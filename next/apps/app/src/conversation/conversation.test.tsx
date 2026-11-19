@@ -5,10 +5,10 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { useEffect, useState } from "react"
 
 import { answered, failed, fakeClient, waiting, type Frame, type Script } from "../../../../packages/client/src/fake"
-import { Effort, LadderName, ModelId, ProgramName, RoleId, TendyId, type LiveLine, type Pickable, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { Effort, LadderName, ModelId, ProgramName, RoleId, SayId, TendyId, type LiveLine, type Pickable, type QueuedSay, type Row, type TendyHosting, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
-import { manualClock } from "../../../../packages/world/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
 import { LOST_WORDS, NOTHING_HELD, Talk, type Held } from "./conversation"
@@ -24,7 +24,7 @@ const REED = TendyId.spelled("t-reed")
 const FERN = TendyId.spelled("t-fern")
 
 const ROWS: readonly TranscriptRow[] = [
-  { kind: "person", words: "put jam on the shelf" },
+  { kind: "person", words: "put jam on the shelf", id: null },
   { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
   { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full" },
   { kind: "tool", tool: "shelf.drop", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: { kind: "whole" } },
@@ -51,24 +51,35 @@ const resting = (data: Data, tendy: TendyId, state: Data["tendies"][number]["sta
   tendies: data.tendies.map((each) => (each.id === tendy ? { ...each, state } : each)),
 })
 
-const standOf = (rows: readonly TranscriptRow[]): LiveLine => ({ kind: "stand", epoch: "e-1", n: rows.length, page: { rows: rowsOf(rows), older: null, newer: null }, open: [] })
+const standOf = (rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []): LiveLine => ({ kind: "stand", epoch: "e-1", n: rows.length, page: { rows: rowsOf(rows), older: null, newer: null }, open: [], queued })
 
-const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[]) => {
-  const client = fakeClient({ live: [standOf(rows)], reachable: true, script, stream: [] })
+const ID_1 = SayId.spelled("id-1")
+const ID_2 = SayId.spelled("id-2")
+
+const QUEUED_ANSWER = { kind: "queued", condition: { waitsFor: "reed's turn running now to end", on: { kind: "delivery" } } } as const
+
+const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly TranscriptRow[], queued: readonly QueuedSay[] = []) => {
+  const client = fakeClient({ live: [standOf(rows, queued)], reachable: true, script, stream: [] })
   const clock = manualClock(0)
+  const ids = seqIds()
   const notices: Notice[] = []
   const settings: TendyId[] = []
   const shown: { current: (data: Data) => void } = { current: () => {} }
+  const mounts: { current: () => void } = { current: () => {} }
   const Held = () => {
     const [data, setData] = useState(first)
     const [held, setHeld] = useState<Held>(NOTHING_HELD)
+    const [mount, setMount] = useState(0)
     useEffect(() => {
       shown.current = setData
+      mounts.current = () => setMount((now) => now + 1)
     }, [])
     return (
       <TimersContext.Provider value={clock}>
         <Talk
+          key={mount}
           client={client}
+          ids={ids}
           data={data}
           tendy={data.tendies.find((each) => each.id === tendy)!}
           started={<p>deck</p>}
@@ -85,8 +96,15 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
     )
   }
   render(<Held />)
-  return { client, clock, notices, settings, show: (data: Data) => act(() => shown.current(data)) }
+  return { client, clock, notices, settings, show: (data: Data) => act(() => shown.current(data)), remount: () => act(() => mounts.current()) }
 }
+
+const takenBack = (): Promise<HTMLElement> =>
+  waitFor(() => {
+    const line = document.querySelector<HTMLElement>("[data-taken-back]")
+    if (line === null) throw new Error("no Taken back line")
+    return line
+  })
 
 const callsOf = (calls: readonly { readonly name: string }[], name: string): number => calls.filter((call) => call.name === name).length
 
@@ -117,78 +135,228 @@ describe("the conversation region", () => {
     expect([client.follows, callsOf(client.calls, "tendies.transcript")]).toEqual([[{ tendy: REED, since: null }], 0])
   })
 
-  test("⏎ says the trimmed words through tendies.say once, and clears the box", async () => {
+  test("⏎ says the trimmed words through tendies.say once under a new id, and clears the box", async () => {
     const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
     const field = await typed("  put jam on the shelf  ")
     fireEvent.keyDown(field, { key: "Enter" })
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(field.value).toBe(""))
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf" }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "put jam on the shelf", id: ID_1 }])
     expect(body().queryByText("Queued…")).toBeNull()
   })
 
-  test("a refused say keeps the draft and shows the refusal's words under it", async () => {
-    talking({ "tendies.say": () => failed(400, "invalid", "words must not be empty") }, REED, fixture(), [])
-    const field = await typed("hello")
+  test("the words stand as the person's own bubble with a clock the moment send is pressed, and the box clears before the call answers", async () => {
+    const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
+    const field = await typed("put jam on the shelf")
     fireEvent.keyDown(field, { key: "Enter" })
-    expect((await body().findByRole("alert")).textContent).toBe("Not delivered: words must not be empty")
-    expect(field.value).toBe("hello")
-    cleanup()
-    talking({ "tendies.say": () => answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "reed has ended" } }) }, REED, fixture(), [])
-    const again = await typed("hello")
-    fireEvent.click(body().getByRole("button", { name: "Send" }))
-    expect((await body().findByRole("alert")).textContent).toBe("Not delivered: reed has ended")
-    expect(again.value).toBe("hello")
+    expect(field.value).toBe("")
+    const clock = body().getByRole("status", { name: "Sending" })
+    expect(clock.closest("[data-queued]")).toBeNull()
+    expect(clock.parentElement!.parentElement!.textContent).toBe("put jam on the shelf")
+    expect(callsOf(client.calls, "tendies.say")).toBe(1)
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    expect(body().getByText("put jam on the shelf")).toBeDefined()
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: ID_1 } } } }))
+    await waitFor(() => expect(body().getAllByText("put jam on the shelf").length).toBe(1))
+    expect(body().getByText("put jam on the shelf").closest("[data-entry-key]")).not.toBeNull()
   })
 
-  test("words the daemon queues show as a queued row with its caption until the line brings them as the person's row", async () => {
-    const { client } = talking(
-      { "tendies.say": () => answered({ kind: "queued", condition: { waitsFor: "reed's turn running now to end", on: { kind: "delivery" } } }) },
+  test("a send nothing answers is tried again at 1, 2, 4, 8 and 15 s under the same id every time, with the clock and Trying again… under it", async () => {
+    const { client, clock } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
+    const field = await typed("put jam on the shelf")
+    act(() => client.reaches(false))
+    fireEvent.keyDown(field, { key: "Enter" })
+    const waits: number[] = []
+    for (const wait of [1_000, 2_000, 4_000, 8_000]) {
+      await waitFor(() => expect(clock.pending()).toEqual([wait]))
+      expect(body().getByText("Trying again…")).toBeDefined()
+      expect(body().getByRole("status", { name: "Sending" }).getAttribute("title")).toBe("nothing answers at the daemon's address")
+      waits.push(wait)
+      act(() => clock.advance(wait))
+    }
+    await waitFor(() => expect(clock.pending()).toEqual([15_000]))
+    act(() => client.reaches(true))
+    act(() => clock.advance(15_000))
+    await waitFor(() => expect(body().queryByText("Trying again…")).toBeNull())
+    expect(waits).toEqual([1_000, 2_000, 4_000, 8_000])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual(Array.from({ length: 6 }, () => ({ tendy: REED, words: "put jam on the shelf", id: ID_1 })))
+    expect(body().queryByText("Not delivered")).toBeNull()
+  })
+
+  test("after the last wait the send stands as Not delivered with why; a refusal that is not passing is not tried again", async () => {
+    const { client, clock } = talking({}, REED, fixture(), [])
+    const field = await typed("put jam on the shelf")
+    act(() => client.reaches(false))
+    fireEvent.keyDown(field, { key: "Enter" })
+    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
+      await waitFor(() => expect(clock.pending()).toEqual([wait]))
+      act(() => clock.advance(wait))
+    }
+    const failed_ = (await body().findByText("Not delivered")).closest("[data-not-delivered]")!
+    expect(failed_.textContent).toBe("Not deliverednothing answers at the daemon's addressRetryDelete")
+    expect(clock.pending()).toEqual([])
+    cleanup()
+    const refused = talking({ "tendies.say": () => failed(400, "invalid", "words must not be empty") }, REED, fixture(), [])
+    fireEvent.keyDown(await typed("hello"), { key: "Enter" })
+    expect((await body().findByText("Not delivered")).closest("[data-not-delivered]")!.textContent).toBe("Not deliveredwords must not be emptyRetryDelete")
+    expect([callsOf(refused.client.calls, "tendies.say"), refused.clock.pending()]).toEqual([1, []])
+  })
+
+  test("Not delivered stands on the message's own row with why; Retry says it again under the same id and Delete drops it, and it is kept when the conversation is mounted anew", async () => {
+    const answers: { current: "refuse" | "take" } = { current: "refuse" }
+    const { client, remount } = talking(
+      {
+        "tendies.say": () =>
+          answers.current === "refuse" ? answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why: "reed has ended" } }) : answered({ kind: "done", done: { said: true } }),
+      },
       REED,
       fixture(),
-      [{ kind: "agent", words: "working on it", ended: { kind: "whole" } }],
+      [],
     )
+    const field = await typed("hello")
+    fireEvent.click(body().getByRole("button", { name: "Send" }))
+    expect((await body().findByText("Not delivered")).closest("[data-not-delivered]")!.textContent).toBe("Not deliveredreed has endedRetryDelete")
+    expect(field.value).toBe("")
+    expect(body().queryByRole("alert")).toBeNull()
+    remount()
+    expect(await body().findByText("Not delivered")).toBeDefined()
+    answers.current = "take"
+    fireEvent.click(body().getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull())
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([
+      { tendy: REED, words: "hello", id: ID_1 },
+      { tendy: REED, words: "hello", id: ID_1 },
+    ])
+    answers.current = "refuse"
+    fireEvent.keyDown(await typed("goodbye"), { key: "Enter" })
+    await body().findByText("Not delivered")
+    fireEvent.click(body().getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(body().queryByText("goodbye")).toBeNull())
+    expect(body().getByText("hello")).toBeDefined()
+  })
+
+  test("a message settles by its id: of two sends with the same words, the row with the first's id settles only the first", async () => {
+    const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, fixture(), [])
+    fireEvent.keyDown(await typed("again"), { key: "Enter" })
+    fireEvent.keyDown(await typed("again"), { key: "Enter" })
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { readonly id: SayId }).id)).toEqual([ID_1, ID_2])
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "row", row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_1 } } } }))
+    await waitFor(() => expect(document.querySelectorAll("[data-entry-key]").length).toBe(1))
+    expect(body().getAllByText("again").length).toBe(2)
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "again", id: ID_2 } } } }))
+    await waitFor(() => expect(document.querySelectorAll("[data-entry-key]").length).toBe(2))
+    expect(body().getAllByText("again").length).toBe(2)
+  })
+
+  test("what the daemon says is queued shows as a queued row with Queued…, Steer now and Take back, until the line brings it as the person's row", async () => {
+    const { client } = talking({ "tendies.say": () => answered(QUEUED_ANSWER) }, REED, fixture(), [{ kind: "agent", words: "working on it", ended: { kind: "whole" } }])
     const field = await typed("and also this")
     fireEvent.keyDown(field, { key: "Enter" })
-    await waitFor(() => expect(field.value).toBe(""))
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [{ id: ID_1, words: "and also this", waits: "queued" }] } }))
     const queued = await body().findByText("Queued…")
-    expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisQueued…")
+    expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
+    expect(body().getAllByText("and also this").length).toBe(1)
     expect(body().getByRole("status", { name: "working" })).toBeDefined()
-    expect(body().queryByRole("alert")).toBeNull()
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "and also this" } } } }))
+    act(() => {
+      client.tell({ kind: "change", n: 3, change: { kind: "queued", queued: [] } })
+      client.tell({ kind: "change", n: 4, change: { kind: "row", row: { n: 1, at: "2026-11-11T11:31:00.000Z", row: { kind: "person", words: "and also this", id: ID_1 } } } })
+    })
     await waitFor(() => expect(body().queryByText("Queued…")).toBeNull())
     expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
   })
 
-  test("words whose say waits for a link leave the box, show as a queued row while the data lists a say to that Tendy that waits, are not said again, and do not show the Tendy as working", async () => {
+  test("a queued row the daemon holds is drawn from its line, so it is still there when the page mounts anew; one being steered says Steering… with nothing to press", async () => {
+    const queued: readonly QueuedSay[] = [
+      { id: ID_1, words: "and also this", waits: "queued" },
+      { id: ID_2, words: "and the honey", waits: "steering" },
+    ]
+    const { remount } = talking({}, REED, fixture(), [], queued)
+    expect((await body().findByText("Queued…")).closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
+    remount()
+    expect((await body().findByText("Queued…")).closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
+    const steering = body().getByText("Steering…").closest("[data-queued]")!
+    expect([steering.textContent, steering.getAttribute("data-queued"), steering.querySelectorAll("button").length]).toEqual(["and the honeySteering…", "steer", 0])
+    expect([...document.querySelectorAll("[data-queued]")].map((row) => row.getAttribute("data-queued"))).toEqual(["steer", "queue"])
+  })
+
+  test("Steer now asks the daemon to steer that one message by its id; a refusal is said in its words", async () => {
+    const steer: { current: "steer" | "refuse" } = { current: "steer" }
+    const { client, notices } = talking(
+      {
+        "tendies.steer": () =>
+          steer.current === "steer" ? answered({ kind: "done", done: { steered: REED } }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "This program cannot take a message mid-turn; it goes when the turn ends." } }),
+      },
+      REED,
+      fixture(),
+      [],
+      [{ id: ID_1, words: "and also this", waits: "queued" }],
+    )
+    fireEvent.click(await body().findByRole("button", { name: "Steer now" }))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.steer").map((call) => call.input)).toEqual([{ tendy: REED, id: ID_1 }]))
+    expect(notices).toEqual([])
+    steer.current = "refuse"
+    fireEvent.click(body().getByRole("button", { name: "Steer now" }))
+    await waitFor(() => expect(notices).toEqual([{ words: "This program cannot take a message mid-turn; it goes when the turn ends.", tone: "error" }]))
+  })
+
+  test("Take back withdraws one queued message by its id: into an empty box, or into a Taken back line over words already typed, which Restore puts above them", async () => {
+    const { client, notices } = talking(
+      { "tendies.withdraw": ({ id }) => (id === ID_1 ? answered({ kind: "taken", words: "and also this" }) : answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } })) },
+      REED,
+      fixture(),
+      [],
+      [{ id: ID_1, words: "and also this", waits: "queued" }],
+    )
+    fireEvent.click(await body().findByRole("button", { name: "Take back" }))
+    await waitFor(async () => expect((await box()).value).toBe("and also this"))
+    expect(client.calls.filter((call) => call.name === "tendies.withdraw").map((call) => call.input)).toEqual([{ tendy: REED, id: ID_1 }])
+    expect(document.querySelector("[data-taken-back]")).toBeNull()
+    const field = await typed("one more thing")
+    fireEvent.click(body().getByRole("button", { name: "Take back" }))
+    const line = await takenBack()
+    expect([line.textContent, field.value]).toEqual(["Taken back: “and also this”Restore", "one more thing"])
+    fireEvent.click(within(line).getByRole("button", { name: "Restore" }))
+    expect(field.value).toBe("and also this\n\none more thing")
+    expect(document.querySelector("[data-taken-back]")).toBeNull()
+    expect(notices).toEqual([])
+    cleanup()
+    const gone = talking({ "tendies.withdraw": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } }) }, REED, fixture(), [], [{ id: ID_2, words: "x", waits: "queued" }])
+    fireEvent.click(await body().findByRole("button", { name: "Take back" }))
+    await waitFor(() => expect(gone.notices).toEqual([{ words: "That message is no longer queued; it may have been sent already.", tone: "error" }]))
+  })
+
+  test("words whose say waits for a link leave the box, wait on their own row for that link, are not said again, and do not show the Tendy as working", async () => {
     const quiet: Data = { ...fixture(), waiting: [] }
-    const { client, show } = talking({ "tendies.say": () => waiting("call-7", "devbox") }, REED, quiet, [])
+    const { client, show } = talking({ "tendies.say": () => waiting("call-1", "devbox") }, REED, quiet, [])
     const field = await typed("and also this")
     fireEvent.keyDown(field, { key: "Enter" })
-    await waitFor(() => expect(field.value).toBe(""))
-    const queued = await body().findByText("Queued…")
-    expect(queued.closest("[data-queued]")!.textContent).toBe("and also thisQueued…")
+    expect(field.value).toBe("")
+    const caption = await body().findByText("Waits for the link to devbox")
+    expect(caption.closest("[data-queued]")!.textContent).toBe("and also thisWaits for the link to devbox")
     expect(body().queryByRole("alert")).toBeNull()
     expect(body().queryByRole("status", { name: "working" })).toBeNull()
     fireEvent.keyDown(field, { key: "Enter" })
     fireEvent.keyDown(field, { key: "Escape" })
     expect(callsOf(client.calls, "tendies.stop")).toBe(0)
     show(fixture())
-    expect(body().getByText("Queued…")).toBeDefined()
+    expect(body().getByText("Waits for the link to devbox")).toBeDefined()
     expect(document.querySelector("[data-waiting-says]")).toBeNull()
-    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this" }])
+    expect(client.calls.filter((call) => call.name === "tendies.say").map((call) => call.input)).toEqual([{ tendy: REED, words: "and also this", id: ID_1 }])
     show({ ...fixture(), waiting: [] })
-    await waitFor(() => expect(body().queryByText("Queued…")).toBeNull())
+    await waitFor(() => expect(body().queryByText("Waits for the link to devbox")).toBeNull())
+    expect(body().getByText("and also this")).toBeDefined()
   })
 
-  test("words whose say was refused when it landed are let go with the frame that says so", async () => {
+  test("words whose say was refused when it landed stand as Not delivered with the frame's why", async () => {
     const { show } = talking({ "tendies.say": () => waiting("call-1", "devbox") }, REED, fixture(), [])
     const field = await typed("and also this")
     fireEvent.keyDown(field, { key: "Enter" })
-    await body().findByText("Queued…")
+    await body().findByText("Waits for the link to devbox")
     const data = fixture()
     show({ ...data, waiting: data.waiting.map((call) => (call.id === "call-1" ? { ...call, refused: { kind: { kind: "gone" }, why: "reed has ended on devbox" } } : call)) })
-    await waitFor(() => expect(body().queryByText("Queued…")).toBeNull())
+    expect((await body().findByText("Not delivered")).closest("[data-not-delivered]")!.textContent).toBe("Not deliveredreed has ended on devboxRetryDelete")
     expect(document.querySelector("[data-waiting-says]")).toBeNull()
   })
 
@@ -334,24 +502,32 @@ describe("the conversation region", () => {
     expect(body().getByRole("button", { name: "Send" })).toBeDefined()
   })
 
-  test("Escape in the conversation stops; the words taken back go into the box above what was typed since, and their queued row goes", async () => {
+  test("Escape in the conversation stops and takes back everything queued: into the box when it is empty, or into the Taken back line over what was typed since", async () => {
     const { client } = talking(
       {
-            ...hostingScript(HOSTING),
-        "tendies.say": () => answered({ kind: "queued", condition: { waitsFor: "moss's turn running now to end", on: { kind: "delivery" } } }),
+        ...hostingScript(HOSTING),
         "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: ["put jam on the shelf", "and also this"] }),
       },
       MOSS,
-      fixture(), []
+      fixture(),
+      [],
+      [{ id: ID_1, words: "and also this", waits: "queued" }],
     )
-    const field = await typed("and also this")
-    fireEvent.keyDown(field, { key: "Enter" })
+    const field = await typed("one more thing")
     expect(await body().findByText("Queued…")).toBeDefined()
-    fireEvent.change(field, { target: { value: "one more thing" } })
     fireEvent.keyDown(field, { key: "Escape" })
-    await waitFor(() => expect(field.value).toBe("put jam on the shelf\n\nand also this\n\none more thing"))
-    expect(body().queryByText("Queued…")).toBeNull()
+    const line = await takenBack()
+    expect([line.textContent, field.value]).toEqual(["Taken back: “put jam on the shelf\n\nand also this”Restore", "one more thing"])
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "queued", queued: [] } }))
+    await waitFor(() => expect(body().queryByText("Queued…")).toBeNull())
+    fireEvent.click(within(line).getByRole("button", { name: "Restore" }))
+    expect(field.value).toBe("put jam on the shelf\n\nand also this\n\none more thing")
     expect(callsOf(client.calls, "tendies.stop")).toBe(1)
+    cleanup()
+    talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: ["and also this"] }) }, MOSS, fixture(), [])
+    fireEvent.keyDown(await box(), { key: "Escape" })
+    await waitFor(async () => expect((await box()).value).toBe("and also this"))
+    expect(document.querySelector("[data-taken-back]")).toBeNull()
   })
 
   test("Escape on a resting Tendy with nothing queued stops nothing", async () => {
@@ -387,7 +563,7 @@ describe("the conversation region", () => {
   })
 
   test("a reply paints as it is written from the line, with its thinking and a running tool, and no transcript read is asked while lines arrive", async () => {
-    const { client, show } = talking({}, MOSS, fixture(), [{ kind: "person", words: "put jam on the shelf" }])
+    const { client, show } = talking({}, MOSS, fixture(), [{ kind: "person", words: "put jam on the shelf", id: null }])
     const log = await body().findByRole("log", { name: "Transcript with moss" })
     await waitFor(() => expect(log.querySelectorAll("[data-entry-key]").length).toBe(1))
     act(() => {
@@ -426,7 +602,7 @@ describe("the conversation region", () => {
     const dials = client.follows.length
     act(() => client.reaches(true))
     fireEvent.click(body().getByRole("button", { name: "Retry" }))
-    act(() => client.tell({ kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [] }))
+    act(() => client.tell({ kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }))
     await waitFor(() => expect(body().queryByText(LOST_WORDS)).toBeNull())
     expect(client.follows.length).toBe(dials + 1)
   })
@@ -435,7 +611,7 @@ describe("the conversation region", () => {
     const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
     render(
       <TimersContext.Provider value={manualClock(0)}>
-        <Talk client={client} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} />
+        <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} />
       </TimersContext.Provider>,
     )
     await box()

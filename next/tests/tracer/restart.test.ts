@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/lines"
-import { PLANT_WORDS, RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { PLANT_WORDS, RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -65,7 +65,7 @@ const restarted = async (root: string): Promise<Seen> => {
   try {
     const builder = await builderOf(first, under)
     const put = await first.send("POST", "/v1/rpc/tools.call", builder.token, { call: "shelf.put", input: { item: "jam" } })
-    await first.send("POST", "/v1/rpc/tendies.say", first.app, { tendy: builder.id, words: "hello" })
+    await first.send("POST", "/v1/rpc/tendies.say", first.app, { tendy: builder.id, words: "hello", id: "say-hello" })
     let before = await rowsOf(first, builder.id)
     for (let reads = 0; reads < READS && !before.some((row) => row.kind === "agent"); reads += 1) {
       await Bun.sleep(25)
@@ -88,7 +88,7 @@ const restarted = async (root: string): Promise<Seen> => {
     const peek = await second.send("POST", "/v1/rpc/tools.call", after.token, { call: "shelf.peek", input: {} })
     const read = await second.send("POST", "/v1/rpc/tendies.transcript", second.app, { tendy: builder.id, at: null })
     const listed = (await second.send("POST", "/v1/rpc/tendies.list", second.app, {})).body as readonly TendyLine[]
-    const resumed = await second.send("POST", "/v1/rpc/tendies.say", second.app, { tendy: builder.id, words: "are you back?" })
+    const resumed = await second.send("POST", "/v1/rpc/tendies.say", second.app, { tendy: builder.id, words: "are you back?", id: "say-back" })
     let rows = await rowsOf(second, builder.id)
     for (let reads = 0; reads < READS && !rows.some((row) => row.kind === "agent" && row.words === "I heard: are you back?"); reads += 1) {
       await Bun.sleep(25)
@@ -144,7 +144,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
     expect([plant(second), second === first.name]).toEqual([true, false])
     expect((seen.kept.said.body as { kind: string }).kind).toBe("done")
     expect(seen.kept.rows.filter((row) => row.kind !== "thinking").slice(-2)).toEqual([
-      { kind: "person", words: "are you back?" },
+      { kind: "person", words: "are you back?", id: SayId.spelled("say-back") },
       { kind: "agent", words: "I heard: are you back?", ended: { kind: "whole" } },
     ])
     expect([seen.kept.conversations.length, seen.kept.conversations[1]]).toEqual([2, seen.kept.conversations[0]])
@@ -154,7 +154,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
 
   test("a transcript written before the restart is read through tendies.transcript for that Tendy after it", () => {
     expect(seen.before.filter((row) => row.kind !== "thinking")).toEqual([
-      { kind: "person", words: "hello" },
+      { kind: "person", words: "hello", id: SayId.spelled("say-hello") },
       { kind: "agent", words: "I heard: hello", ended: { kind: "whole" } },
     ])
     expect(seen.after.status).toBe(200)

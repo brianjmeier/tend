@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { answerOf, isRefused, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/lines"
-import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow } from "../../packages/protocol/src/index"
+import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -68,12 +68,12 @@ const ran = async (root: string): Promise<Seen> => {
 
     const renamed = await call("tendies.rename", { tendy: builder, name: "shelf keeper" })
     const names = (await list()).map((tendy) => tendy.name)
-    await call("tendies.say", { tendy: builder, words: "hello" })
+    await call("tendies.say", { tendy: builder, words: "hello", id: SayId.spelled("say-71") })
     await until(rows, (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: hello"))
     const firstLaunch = await launch()
     const over = await call("tendies.startOver", { tendy: builder })
     const noted = await rows()
-    await call("tendies.say", { tendy: builder, words: "hello again" })
+    await call("tendies.say", { tendy: builder, words: "hello again", id: SayId.spelled("say-76") })
     const answered = await until(rows, (seen) => seen.length > noted.length && seen.at(-1)?.kind === "agent")
     const second = await until(launch, (seen) => seen.pid !== "" && seen.pid !== firstLaunch.pid)
     daemon.kill("SIGTERM")

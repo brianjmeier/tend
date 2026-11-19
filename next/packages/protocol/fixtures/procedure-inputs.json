@@ -170,7 +170,8 @@
   },
   "tendies.say": {
     "tendy": "t-builder-1",
-    "words": "Start with the slowest query."
+    "words": "Start with the slowest query.",
+    "id": "say-1"
   },
   "tendies.transcript": {
     "tendy": "t-builder-1",
@@ -212,6 +213,14 @@
   },
   "tendies.stop": {
     "tendy": "t-quiet-heron"
+  },
+  "tendies.withdraw": {
+    "tendy": "t-quiet-heron",
+    "id": "say-2"
+  },
+  "tendies.steer": {
+    "tendy": "t-quiet-heron",
+    "id": "say-3"
   },
   "tendies.resume": {
     "tendy": "t-quiet-heron"

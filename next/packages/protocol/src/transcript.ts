@@ -1,6 +1,6 @@
 import { at, json, list, nullable, struct, text, union, whole, type At, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
-import { TendyId } from "./ids"
+import { SayId, TendyId } from "./ids"
 
 export type Cut = { readonly kind: "whole" } | { readonly kind: "cut"; readonly bytes: number; readonly lines: number }
 
@@ -23,7 +23,7 @@ export type Ended = { readonly kind: "whole" } | { readonly kind: "stopped" } | 
 export const ended = union<Ended>({ whole: {}, stopped: {}, failed: { why: text } })
 
 export type TranscriptRow =
-  | { readonly kind: "person"; readonly words: string }
+  | { readonly kind: "person"; readonly words: string; readonly id: SayId | null }
   | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
   | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
   | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut }
@@ -31,7 +31,7 @@ export type TranscriptRow =
   | { readonly kind: "note"; readonly words: string; readonly detail: Json }
 
 export const transcriptRow = union<TranscriptRow>({
-  person: { words: text },
+  person: { words: text, id: nullable(SayId) },
   agent: { words: text, ended },
   thinking: { words: text, cut },
   tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut },

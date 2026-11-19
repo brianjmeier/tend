@@ -132,12 +132,12 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
 
   test("a Tendy away: the same name and the same input go to its machine, and its answer is the caller's as it came", async () => {
     const b = await bench({ reachable: true })
-    const said = await b.run("tendies.say", { tendy: FAR, words: "hello" })
+    const said = await b.run("tendies.say", { tendy: FAR, words: "hello", id: "say-135" })
     const state = await b.run("tendies.state", { tendy: FAR })
     b.life.abort()
     expect([said, state]).toEqual([AWAY_ANSWERS["tendies.say"]!, AWAY_ANSWERS["tendies.state"]!])
     expect(b.here).toEqual([])
-    expect(b.away.map(({ name, input }) => [name, input])).toEqual([["tendies.say", { tendy: FAR, words: "hello" }], ["tendies.state", { tendy: FAR }]])
+    expect(b.away.map(({ name, input }) => [name, input])).toEqual([["tendies.say", { tendy: FAR, words: "hello", id: "say-135" }], ["tendies.state", { tendy: FAR }]])
   })
 
   test("a garden's settings, read or written, are sent to the machine that hosts its Tendy like any procedure about a Tendy", async () => {
@@ -152,7 +152,7 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
 
   test("a Tendy that ended on another machine is refused as gone without asking it: in the answer where the answer can refuse, else as the read's refusal", async () => {
     const b = await bench({ reachable: true })
-    const said = await b.run("tendies.say", { tendy: GONE, words: "hello" })
+    const said = await b.run("tendies.say", { tendy: GONE, words: "hello", id: "say-155" })
     const state = await b.run("tendies.state", { tendy: GONE })
     b.life.abort()
     expect([said, state]).toEqual([
@@ -174,7 +174,7 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
 
   test("a link that cannot reach the machine answers the machine refusal naming it and the procedure", async () => {
     const b = await bench({ reachable: false })
-    const said = await b.run("tendies.say", { tendy: FAR, words: "hello" })
+    const said = await b.run("tendies.say", { tendy: FAR, words: "hello", id: "say-177" })
     const state = await b.run("tendies.state", { tendy: FAR })
     b.life.abort()
     const fault = { kind: { kind: "machine", fault: { id: devbox, procedure: "tendies.say", reason: { kind: "unreachable" }, waited: 0 } }, why: expect.stringContaining("devbox") }
@@ -229,7 +229,7 @@ describe("the id a forwarded call is sent under", () => {
   test("is the router's, one per call it forwards, from the ids it was given", async () => {
     const b = await bench({ reachable: true })
     await b.run("tendies.state", { tendy: FAR })
-    await b.run("tendies.say", { tendy: FAR, words: "hello" })
+    await b.run("tendies.say", { tendy: FAR, words: "hello", id: "say-232" })
     await b.run("tendies.state", { tendy: NEAR })
     b.life.abort()
     expect(b.sentUnder).toEqual(["id-1", "id-2"])
@@ -435,15 +435,15 @@ describe("on a daemon that is not Home", () => {
 
   test("a procedure about a Tendy at Home goes there by the same router; a restore and a forget go to the machine that keeps the Tendy, here or at Home, ended or not", async () => {
     const b = await linkedBench()
-    await b.run("tendies.say", { tendy: AT_HOME, words: "hello" })
+    await b.run("tendies.say", { tendy: AT_HOME, words: "hello", id: "say-438" })
     await b.run("tendies.restore", { tendy: NEAR })
     await b.run("tendies.forget", { tendy: AT_HOME })
     await b.run("tendies.restore", { tendy: ENDED_AT_HOME })
     await b.run("tendies.forget", { tendy: ENDED_AT_HOME })
-    const said = await b.run("tendies.say", { tendy: ENDED_AT_HOME, words: "still there?" })
+    const said = await b.run("tendies.say", { tendy: ENDED_AT_HOME, words: "still there?", id: "say-443" })
     b.life.abort()
     expect([b.atHome.map((one) => [one.name, one.input, one.by]), b.here.map((one) => one.name)]).toEqual([
-      [["tendies.say", { tendy: AT_HOME, words: "hello" }, { kind: "person" }], ["tendies.forget", { tendy: AT_HOME }, { kind: "person" }], ["tendies.restore", { tendy: ENDED_AT_HOME }, { kind: "person" }], ["tendies.forget", { tendy: ENDED_AT_HOME }, { kind: "person" }]],
+      [["tendies.say", { tendy: AT_HOME, words: "hello", id: "say-438" }, { kind: "person" }], ["tendies.forget", { tendy: AT_HOME }, { kind: "person" }], ["tendies.restore", { tendy: ENDED_AT_HOME }, { kind: "person" }], ["tendies.forget", { tendy: ENDED_AT_HOME }, { kind: "person" }]],
       ["tendies.restore"],
     ])
     expect(said).toEqual({ kind: "read", answer: refused("gone", "Sorrel has ended on local") })
@@ -689,7 +689,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
   test("a verb on a Tendy here runs here, and one on a Tendy on devbox runs there, both in the person's hand", async () => {
     const b = await servedBench()
     await settle()
-    const here = await b.run("tendies.say", { tendy: NEAR, words: "hi" })
+    const here = await b.run("tendies.say", { tendy: NEAR, words: "hi", id: "say-692" })
     const there = await b.run("tendies.end", { tendy: FAR, why: "done" })
     const page = await b.run("tendies.transcript", { tendy: FAR, at: null })
     expect([here, there, page]).toEqual([
@@ -769,7 +769,7 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
 
   test("a Tendy that ended on devbox reads gone without asking devbox", async () => {
     const b = await servedBench()
-    const said = await b.run("tendies.say", { tendy: GONE, words: "hi" })
+    const said = await b.run("tendies.say", { tendy: GONE, words: "hi", id: "say-772" })
     const state = await b.run("tendies.state", { tendy: GONE })
     expect([said, state, b.heard]).toEqual([
       { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "gone" }, why: "builder 4 has ended on devbox" } } },

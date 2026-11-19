@@ -604,6 +604,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.end", "runtime", (input, as) => roster.end(input.tendy, handOf(as), input.why)),
     procedure("tendies.told", "runtime", async (input, as) => (as.kind === "runtime" && as.hand.kind === "tend" ? roster.told(input.tendy) : untold(`what ${input.tendy} was told is read in Tend's hand alone`))),
     procedure("tendies.stop", "app", (input, as) => roster.stop(input.tendy, handOf(as))),
+    procedure("tendies.withdraw", "app", (input) => roster.withdraw(input)),
+    procedure("tendies.steer", "app", (input) => roster.steer(input)),
     procedure("tendies.resume", "app", (input, as) => roster.resume(input.tendy, handOf(as))),
     procedure("tendies.pin", "app", (input, as) => roster.pin(input, handOf(as))),
     procedure("tendies.unpin", "app", (input, as) => roster.unpin(input.tendy, handOf(as))),

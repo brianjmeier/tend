@@ -7,13 +7,13 @@ import type { Picks } from "./kit/route-picker"
 export type Outcome<A> =
   | { readonly kind: "answer"; readonly answer: A }
   | { readonly kind: "refused"; readonly cause: string; readonly why: string }
-  | { readonly kind: "waits"; readonly machine: string; readonly waitsFor: string; readonly why: string }
+  | { readonly kind: "waits"; readonly call: string; readonly machine: string; readonly waitsFor: string; readonly why: string }
 
 export const outcomeOf = <A>(called: A | Refused | Waits): Outcome<A> => {
   if (isRefused(called)) return { kind: "refused", cause: called.kind, why: called.why }
   if (isWaits(called)) {
     const waitsFor = `the link to ${called.machine}`
-    return { kind: "waits", machine: called.machine, waitsFor, why: `It waits for ${waitsFor}.` }
+    return { kind: "waits", call: called.id, machine: called.machine, waitsFor, why: `It waits for ${waitsFor}.` }
   }
   return { kind: "answer", answer: called as A }
 }

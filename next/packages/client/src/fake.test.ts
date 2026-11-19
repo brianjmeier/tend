@@ -55,7 +55,7 @@ describe("the fake client's own edge", () => {
 describe("the fake client's line of changes", () => {
   test("keeps what it is told until a page follows, hands that page each line after, and records each ask", async () => {
     const client = fakeClient({ reachable: true, script: {}, stream: [], live: [] })
-    const stand = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [] } as const
+    const stand = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] } as const
     client.tell(stand)
     const seen: unknown[] = []
     const stop = new AbortController()

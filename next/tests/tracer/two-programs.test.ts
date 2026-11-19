@@ -8,6 +8,10 @@ import { startedBy, type Answer, type TendyLine, type TranscriptPage, type Trans
 import { installUnder } from "../../packages/world/src/install"
 import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN } from "./daemon"
 
+let says = 0
+
+const nextSay = (): string => `say-${(says += 1)}`
+
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
 const READS = 400
 
@@ -62,7 +66,7 @@ const ran = async (): Promise<Seen> => {
     const builder = await start("builder")
     const reviewer = await start("reviewer")
     const answered = async (tendy: string): Promise<readonly TranscriptRow[]> => {
-      await rpc("tendies.say", { tendy, words: "hello" })
+      await rpc("tendies.say", { tendy, words: "hello", id: nextSay() })
       for (let read = 0; read < READS; read += 1) {
         const rows = ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
         if (rows.some((row) => row.kind === "agent")) return rows

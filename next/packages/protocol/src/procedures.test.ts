@@ -49,10 +49,30 @@ describe("the procedures the acceptance run drives", () => {
     }
   })
 
-  test("the person's words reach a Tendy by the Tendy alone", () => {
+  test("the person's words reach a Tendy by the Tendy alone, under the one id the page minted for that send", () => {
     const say = PROCEDURES["tendies.say"]
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello" }))).toBe(true)
-    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", machine: "devbox" }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1" }))).toBe(true)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello" }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: null }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: " " }))).toBe(false)
+    expect(decodes(decodeWith(say.input, { tendy: "t-1", words: "hello", id: "say-1", machine: "devbox" }))).toBe(false)
+  })
+
+  test("one queued message is taken back by its id, and the answer hands its words back or says why not", () => {
+    const withdraw = PROCEDURES["tendies.withdraw"]
+    expect(decodes(decodeWith(withdraw.input, { tendy: "t-1", id: "say-1" }))).toBe(true)
+    expect(decodes(decodeWith(withdraw.input, { tendy: "t-1" }))).toBe(false)
+    expect(decodes(decodeWith(withdraw.answer, { kind: "taken", words: "and the honey" }))).toBe(true)
+    expect(decodes(decodeWith(withdraw.answer, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued" } }))).toBe(true)
+    expect(decodes(decodeWith(withdraw.answer, { kind: "taken" }))).toBe(false)
+  })
+
+  test("one queued message is steered into the live run by its id, and it answers as every call does", () => {
+    const steer = PROCEDURES["tendies.steer"]
+    expect(decodes(decodeWith(steer.input, { tendy: "t-1", id: "say-1" }))).toBe(true)
+    expect(decodes(decodeWith(steer.input, { tendy: "t-1", words: "x" }))).toBe(false)
+    expect(decodes(decodeWith(steer.answer, { kind: "done", done: { steered: "t-1" } }))).toBe(true)
+    expect(decodes(decodeWith(steer.answer, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "No turn is running" } }))).toBe(true)
   })
 
   test("a transcript is read a page at a time from a cursor, newest first with none, and a row is the person's words, the agent's words, a tool call, a letter or a note, and nothing else", () => {
@@ -243,6 +263,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.pin": tendy("t-juniper"),
   "tendies.unpin": tendy("t-juniper"),
   "tendies.stop": tendy("t-quiet-heron"),
+  "tendies.withdraw": tendy("t-quiet-heron"),
+  "tendies.steer": tendy("t-quiet-heron"),
   "tendies.resume": tendy("t-quiet-heron"),
   "tendies.state": tendy("t-quiet-heron"),
   "tendies.told": tendy("t-quiet-heron"),
@@ -345,7 +367,7 @@ describe("what a link that gives no answer means", () => {
   })
 
   test("what acts on the turn that runs now, wipes a conversation, starts, restores or forgets, or drops what waits, is refused with the link down", () => {
-    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.restore", "tendies.forget", "waiting.drop"]
+    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.withdraw", "tendies.steer", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.restore", "tendies.forget", "waiting.drop"]
     expect(refusedOnes.map((name) => [name, PROCEDURES[name].silent])).toEqual(refusedOnes.map((name) => [name, "refused"]))
   })
 

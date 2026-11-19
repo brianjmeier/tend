@@ -1,5 +1,5 @@
 import type { Client } from "../../../../packages/client/src/index"
-import type { Grown, LiveChange, LiveLine, OpenItem, Row, Since, TendyId } from "../../../../packages/protocol/src/index"
+import type { Grown, LiveChange, LiveLine, OpenItem, QueuedSay, Row, Since, TendyId } from "../../../../packages/protocol/src/index"
 import type { Clock } from "../../../../packages/world/src/index"
 import type { Transcript } from "./transcript"
 
@@ -11,6 +11,7 @@ export const PAINT_TOOLS = 128
 export type LiveView = {
   readonly transcript: Transcript
   readonly open: readonly OpenItem[]
+  readonly queued: readonly QueuedSay[]
   readonly interrupted: boolean
   readonly lost: boolean
 }
@@ -47,13 +48,14 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
   let why: string | null = null
   let at: Since | null = null
   let interrupted = false
+  let queued: readonly QueuedSay[] = []
   let lost = false
   let failures = 0
   let away = 0
   let dialing: AbortController | null = null
   let waiting: unknown = null
   let stopped = false
-  let shown: LiveView = { transcript: { kind: "reading" }, open: [], interrupted: false, lost: false }
+  let shown: LiveView = { transcript: { kind: "reading" }, open: [], queued: [], interrupted: false, lost: false }
 
   const transcriptOf = (): Transcript => {
     if (rows !== null) return { kind: "read", rows: [...rows.values()].sort((one, other) => one.n - other.n) }
@@ -61,7 +63,7 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
   }
 
   const publish = (): void => {
-    shown = { transcript: transcriptOf(), open: [...open.values()], interrupted, lost }
+    shown = { transcript: transcriptOf(), open: [...open.values()], queued, interrupted, lost }
     for (const listener of listeners) listener()
   }
 
@@ -97,6 +99,7 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
       sizes.delete(change.item)
     }
     if (change.kind === "interrupted") interrupt()
+    if (change.kind === "queued") queued = change.queued
     if (change.kind === "opened" && change.open.kind === "tool" && tools() >= PAINT_TOOLS) interrupt()
     if (change.kind === "opened" && !interrupted) hold(change.open)
     const was = change.kind === "grew" ? open.get(change.item) : undefined
@@ -110,6 +113,7 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
     why = null
     dropOpen()
     for (const item of line.open) hold(item)
+    queued = line.queued
     interrupted = false
     lost = false
     failures = 0

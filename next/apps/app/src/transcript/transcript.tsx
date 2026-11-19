@@ -4,6 +4,7 @@ import type { OpenItem, Row } from "../../../../packages/protocol/src/index"
 import type { Transcript } from "../conversation/transcript"
 import { Loader } from "../kit/loader"
 import { Entry, PersonWords, Writing, type NameOf } from "./rows"
+import type { Caption } from "./turns"
 import { turnTimesOf, turnTimeWords, type ViewerClock } from "./turn-time"
 import { TurnTime } from "./turns"
 
@@ -48,6 +49,8 @@ const shownOf = (transcript: Transcript, nameOf: NameOf, now: number, viewer: Vi
   return <Rows rows={transcript.rows} nameOf={nameOf} now={now} viewer={viewer} />
 }
 
+export type Mine = { readonly key: string; readonly words: string; readonly caption: Caption }
+
 export const INTERRUPTED = "Live output was interrupted. Waiting for the completed message."
 
 export function TranscriptView({
@@ -55,7 +58,7 @@ export function TranscriptView({
   transcript,
   open,
   interrupted,
-  queued,
+  mine,
   nameOf,
   now,
   viewer,
@@ -64,7 +67,7 @@ export function TranscriptView({
   readonly transcript: Transcript
   readonly open: readonly OpenItem[]
   readonly interrupted: boolean
-  readonly queued: readonly string[]
+  readonly mine: readonly Mine[]
   readonly nameOf: NameOf
   readonly now: number
   readonly viewer: ViewerClock
@@ -74,7 +77,7 @@ export function TranscriptView({
   useLayoutEffect(() => {
     const element = scroller.current
     if (element !== null && pinned.current) element.scrollTop = element.scrollHeight
-  }, [transcript, open, interrupted, queued])
+  }, [transcript, open, interrupted, mine])
   return (
     <div
       ref={scroller}
@@ -100,8 +103,8 @@ export function TranscriptView({
             {INTERRUPTED}
           </p>
         ) : null}
-        {queued.map((words, index) => (
-          <PersonWords key={`${index}-${words}`} words={words} queued />
+        {mine.map((one) => (
+          <PersonWords key={one.key} words={one.words} caption={one.caption} />
         ))}
       </div>
     </div>

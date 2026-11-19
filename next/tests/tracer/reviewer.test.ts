@@ -8,6 +8,10 @@ import { startedBy, type Answer, type TendyId, type TendyLine, type TranscriptPa
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
+let says = 0
+
+const nextSay = (): string => `say-${(says += 1)}`
+
 const NEXT = resolve(import.meta.dir, "../..")
 const READS = 1_200
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations"]
@@ -76,7 +80,7 @@ const agentWords = (rows: readonly TranscriptRow[]): readonly string[] => rows.f
 
 const turn = async (running: Running, tendy: TendyId, words: string): Promise<string> => {
   const before = agentWords(await rowsOf(running, tendy)).length
-  await running.rpc("tendies.say", { tendy, words })
+  await running.rpc("tendies.say", { tendy, words, id: nextSay() })
   const after = await until(async () => agentWords(await rowsOf(running, tendy)), (said) => said.length > before)
   return after.at(-1) ?? ""
 }

@@ -10,7 +10,7 @@ const MOVED: HandOffWhy = { kind: "moved", from: CLAUDE, to: PI }
 const FILE = "/tend/runs/run-2/tend-history.md"
 const ROOMY = 1024 * 1024
 
-const person = (words: string): TurnRow => ({ kind: "person", words })
+const person = (words: string): TurnRow => ({ kind: "person", words, id: null })
 const agent = (words: string): TurnRow => ({ kind: "agent", words, ended: { kind: "whole" } })
 const note = (words: string): TurnRow => ({ kind: "note", words, detail: null })
 

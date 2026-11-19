@@ -4,7 +4,7 @@ import type { Cut, Ended, Hand, OpenItem, ToolInput, ToolOutcome, TranscriptRow 
 import { Markdown, ProseLinks } from "./markdown"
 import { ToolOutput } from "./tool-output-view"
 import { FoldedTurn, ToolHeading, Trace, type TraceWord } from "./trace"
-import { UserTurn } from "./turns"
+import { UserTurn, type Caption } from "./turns"
 
 export type NameOf = (hand: Extract<Hand, { kind: "tendy" }>) => string
 
@@ -15,9 +15,11 @@ function Party({ from, nameOf }: { readonly from: Hand; readonly nameOf: NameOf 
   return <span className="text-ink">{from.kind === "person" ? "you" : "Tend"}</span>
 }
 
-export function PersonWords({ words, queued }: { readonly words: string; readonly queued: boolean }) {
+const NO_CAPTION: Caption = { kind: "none" }
+
+export function PersonWords({ words, caption }: { readonly words: string; readonly caption: Caption }) {
   return (
-    <UserTurn queued={queued}>
+    <UserTurn caption={caption}>
       <span className="whitespace-pre-wrap">
         <ProseLinks text={words} />
       </span>
@@ -130,7 +132,7 @@ export function Writing({ open }: { readonly open: OpenItem }) {
 export function Entry({ row, nameOf }: { readonly row: TranscriptRow; readonly nameOf: NameOf }) {
   switch (row.kind) {
     case "person":
-      return <PersonWords words={row.words} queued={false} />
+      return <PersonWords words={row.words} caption={NO_CAPTION} />
     case "agent":
       return <Said words={row.words} ended={row.ended} />
     case "thinking":
@@ -138,7 +140,7 @@ export function Entry({ row, nameOf }: { readonly row: TranscriptRow; readonly n
     case "tool":
       return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} />
     case "mail":
-      return row.from.kind === "person" ? <PersonWords words={row.words} queued={false} /> : <Mail from={row.from} words={row.words} nameOf={nameOf} />
+      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} /> : <Mail from={row.from} words={row.words} nameOf={nameOf} />
     case "note":
       return (
         <p className="my-2 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-note="system">

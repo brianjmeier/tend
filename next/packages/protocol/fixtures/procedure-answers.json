@@ -231,7 +231,8 @@
         "at": "2026-11-14T09:00:00.000Z",
         "row": {
           "kind": "person",
-          "words": "Start with the slowest query."
+          "words": "Start with the slowest query.",
+          "id": "say-1"
         }
       },
       {
@@ -355,6 +356,16 @@
     "withdrawn": [
       "and the honey"
     ]
+  },
+  "tendies.withdraw": {
+    "kind": "taken",
+    "words": "and the honey"
+  },
+  "tendies.steer": {
+    "kind": "done",
+    "done": {
+      "steered": "t-quiet-heron"
+    }
   },
   "tendies.resume": {
     "kind": "done",

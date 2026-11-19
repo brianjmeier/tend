@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 
-import { cx } from "../kit/icons"
+import { cx, Icon } from "../kit/icons"
+import { Press } from "../kit/primitives"
 
 export function TurnTime({ at, words, side }: { readonly at: string; readonly words: string; readonly side: "start" | "end" }) {
   return (
@@ -10,16 +11,101 @@ export function TurnTime({ at, words, side }: { readonly at: string; readonly wo
   )
 }
 
-export function UserTurn({ queued, children }: { readonly queued: boolean; readonly children: ReactNode }) {
+export type Caption =
+  | { readonly kind: "none" }
+  | { readonly kind: "sending" }
+  | { readonly kind: "retrying"; readonly why: string }
+  | { readonly kind: "waits"; readonly machine: string }
+  | { readonly kind: "failed"; readonly why: string; readonly onRetry: () => void; readonly onDelete: () => void }
+  | { readonly kind: "queued"; readonly onSteer: () => void; readonly onTakeBack: () => void }
+  | { readonly kind: "steering" }
+
+const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
+  none: undefined,
+  sending: undefined,
+  retrying: undefined,
+  waits: "link",
+  failed: undefined,
+  queued: "queue",
+  steering: "steer",
+}
+
+function Clock({ label, why }: { readonly label: string; readonly why: string | null }) {
   return (
-    <div className="group mb-[10px] mt-[6px] flex min-w-0 items-start justify-end gap-1" data-queued={queued ? "queue" : undefined}>
+    <span role="status" aria-label={label} title={why ?? undefined} className="flex text-faint" data-pending-mark="">
+      <Icon name="clock" size={11} />
+    </span>
+  )
+}
+
+function TurnCaption({ caption }: { readonly caption: Caption }) {
+  switch (caption.kind) {
+    case "none":
+      return null
+    case "sending":
+      return (
+        <span className="mt-[3px] flex pr-1">
+          <Clock label="Sending" why={null} />
+        </span>
+      )
+    case "retrying":
+      return (
+        <span className="mt-[3px] flex items-center gap-1 pr-1 text-meta text-faint" data-retrying="">
+          <Clock label="Sending" why={caption.why} />
+          Trying again…
+        </span>
+      )
+    case "waits":
+      return (
+        <span className="mt-[3px] flex items-center gap-1 pr-1 text-meta text-faint" data-queued-caption="">
+          <Clock label="Waiting" why={null} />
+          Waits for the link to {caption.machine}
+        </span>
+      )
+    case "failed":
+      return (
+        <div className="mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted" data-not-delivered="">
+          <span role="status" className="text-red">
+            Not delivered
+          </span>
+          <p className="m-0 whitespace-pre-line text-right">{caption.why}</p>
+          <div className="flex items-center gap-1">
+            <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
+              Retry
+            </Press>
+            <Press kind="ghost" icon="trash" onClick={caption.onDelete}>
+              Delete
+            </Press>
+          </div>
+        </div>
+      )
+    case "queued":
+      return (
+        <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
+          <span data-queued-caption="">Queued…</span>
+          <Press kind="ghost" icon="send" onClick={caption.onSteer}>
+            Steer now
+          </Press>
+          <Press kind="ghost" icon="undo" onClick={caption.onTakeBack}>
+            Take back
+          </Press>
+        </div>
+      )
+    case "steering":
+      return (
+        <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
+          Steering…
+        </span>
+      )
+  }
+}
+
+export function UserTurn({ caption, children }: { readonly caption: Caption; readonly children: ReactNode }) {
+  return (
+    <div className="group mb-[10px] mt-[6px] flex min-w-0 items-start justify-end gap-1" data-queued={QUEUED_MARK[caption.kind]}>
       <div className="flex min-w-0 max-w-[88%] flex-col items-end">
         <div className="max-w-full rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch">{children}</div>
-        {queued ? (
-          <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
-            Queued…
-          </span>
-        ) : null}
+        <TurnCaption caption={caption} />
       </div>
     </div>
   )

@@ -32,7 +32,7 @@ describe("one line of changes per Tendy", () => {
     hub.told(tendy, [{ kind: "opened", open: { kind: "message", item: "m", words: "" } }, { kind: "grew", item: "m", grown: { kind: "words", text: "ja" } }])
     const stop = new AbortController()
     expect(await taken(hub.lines(tendy, null, page, stop.signal), 1, stop)).toEqual([
-      { kind: "stand", epoch: "epoch-1", n: 2, page: PAGE, open: [{ kind: "message", item: "m", words: "ja" }] },
+      { kind: "stand", epoch: "epoch-1", n: 2, page: PAGE, open: [{ kind: "message", item: "m", words: "ja" }], queued: [] },
     ])
   })
 
@@ -73,19 +73,19 @@ describe("one line of changes per Tendy", () => {
     hub.reset(tendy)
     const older = new AbortController()
     const [anew] = await taken(hub.lines(tendy, { epoch: "epoch-1", n: 517 }, page, older.signal), 1, older)
-    expect(anew).toEqual({ kind: "stand", epoch: "epoch-2", n: 0, page: PAGE, open: [] })
+    expect(anew).toEqual({ kind: "stand", epoch: "epoch-2", n: 0, page: PAGE, open: [], queued: [] })
   })
 
   test("starting the conversation anew drops what was open and tells a follower where things stand", async () => {
     const hub = liveHub(minted())
     const stop = new AbortController()
     const lines = hub.lines(tendy, null, page, stop.signal)[Symbol.asyncIterator]()
-    expect((await lines.next()).value).toEqual({ kind: "stand", epoch: "epoch-1", n: 0, page: PAGE, open: [] })
+    expect((await lines.next()).value).toEqual({ kind: "stand", epoch: "epoch-1", n: 0, page: PAGE, open: [], queued: [] })
     hub.told(tendy, [{ kind: "opened", open: { kind: "message", item: "m", words: "" } }])
     expect((await lines.next()).value).toEqual({ kind: "change", n: 1, change: { kind: "opened", open: { kind: "message", item: "m", words: "" } } })
     const next = lines.next()
     hub.reset(tendy)
-    expect((await next).value).toEqual({ kind: "stand", epoch: "epoch-2", n: 0, page: PAGE, open: [] })
+    expect((await next).value).toEqual({ kind: "stand", epoch: "epoch-2", n: 0, page: PAGE, open: [], queued: [] })
     stop.abort()
   })
 

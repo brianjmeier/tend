@@ -1,6 +1,7 @@
 import { expect } from "bun:test"
 
 import { prompt } from "../../../packages/programs/src/index"
+import { SayId } from "../../../packages/protocol/src/index"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, eventually, homeTendy, role, start, tendyOf, transcript } from "../steps"
 
@@ -39,7 +40,7 @@ export const builderInAGarden: Scenario = {
     expect(program.launches()).toHaveLength(1)
     expect(program.deliveries()[0]?.text).toContain(BRIEF)
 
-    expect(await home.call("tendies.say", { tendy: builder, words: WORDS }, PERSON)).toMatchObject({ kind: "done" })
+    expect(await home.call("tendies.say", { tendy: builder, words: WORDS, id: SayId.spelled("say-42") }, PERSON)).toMatchObject({ kind: "done" })
     const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "The slowest query is the cart total."))
     expect(rows.some((row) => row.kind === "person" && row.words === WORDS)).toBe(true)
     expect(agentSaid(rows, "The slowest query is the cart total.")).toBe(true)

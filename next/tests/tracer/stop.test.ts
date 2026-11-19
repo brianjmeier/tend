@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { answerOf, isRefused, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/lines"
-import { PLANT_WORDS, RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
+import { PLANT_WORDS, RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState, SayId } from "../../packages/protocol/src/index"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -72,7 +72,7 @@ const ran = async (root: string): Promise<Seen> => {
     }
 
     const hosting = await call("tendies.hosting", { tendy: builder })
-    await call("tendies.say", { tendy: builder, words: "wait until stopped" })
+    await call("tendies.say", { tendy: builder, words: "wait until stopped", id: SayId.spelled("say-75") })
     const working = await until(stateOf, (state) => state.kind === "working")
     const stopped = await call("tendies.stop", { tendy: builder })
     const idle = await until(stateOf, (state) => state.kind === "idle")

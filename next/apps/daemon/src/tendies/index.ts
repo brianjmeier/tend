@@ -34,6 +34,8 @@ import {
   type ResultMark,
   type RoleTaking,
   type Saying,
+  type SayOf,
+  type TakenBack,
   type SettingId,
   type Stopping,
   type TendyHosting,
@@ -113,6 +115,8 @@ export type Tendies = {
   hosting(tendy: TendyId): Hosted
   boardPlace(tendy: TendyId): BoardPlace
   stop(tendy: TendyId, by: Hand): Promise<Stopping>
+  withdraw(saying: SayOf): Promise<TakenBack>
+  steer(saying: SayOf): Promise<Answer>
   resume(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
   roster(): Roster
@@ -593,7 +597,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null
       ? refusedWith("gone", "its program ended before its brief reached it")
-      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words" })
+      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null })
     if (delivered.kind !== "refused") return
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
@@ -651,7 +655,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const continued = async (entry: Live): Promise<void> => {
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND, words: CONTINUE_WORDS, kind: "wake" })
+    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND, words: CONTINUE_WORDS, kind: "wake", id: null })
     if (delivered !== null && delivered.kind !== "refused") return
     owed.add(entry.id)
     report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
@@ -693,7 +697,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(still)) return still
     const conversation = conversations.of(entry.id)
     if (conversation === null) return refused("gone", `${entry.name}'s run ended before it heard you`)
-    return answered(entry, await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words" }))
+    return answered(entry, await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id }))
   }
 
   const mayEnd = (entry: Live, by: Hand): string | null => {
@@ -1111,6 +1115,23 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return { kind: "stopped", ...(await conversation.stop(by)) }
   }
 
+  const withdraw = async (saying: SayOf): Promise<TakenBack> => {
+    const entry = live(saying.tendy)
+    if (!isLive(entry)) return entry
+    const conversation = conversations.of(entry.id)
+    if (conversation === null) return refusedWith("gone", `${entry.name} has no run, so nothing of yours waits queued for it`)
+    return conversation.withdraw(saying.id)
+  }
+
+  const steer = async (saying: SayOf): Promise<Answer> => {
+    const entry = live(saying.tendy)
+    if (!isLive(entry)) return entry
+    const conversation = conversations.of(entry.id)
+    if (conversation === null) return refused("gone", `${entry.name} has no run, so nothing is live to steer into`)
+    const delivered = await conversation.steer(saying.id)
+    return delivered.kind === "refused" ? { kind: "refused", refusal: delivered.refusal } : done("steered", entry.id)
+  }
+
   const resume = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
@@ -1235,6 +1256,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     hosting,
     boardPlace,
     stop,
+    withdraw,
+    steer,
     resume,
     state,
     roster: rosterNow,

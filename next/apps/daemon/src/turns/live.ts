@@ -1,4 +1,4 @@
-import { LIVE_PREVIEW_BYTES, type Grown, type LiveChange, type LiveLine, type OpenItem, type Since, type TendyId, type TranscriptPage } from "../../../../packages/protocol/src/index"
+import { LIVE_PREVIEW_BYTES, type Grown, type QueuedSay, type LiveChange, type LiveLine, type OpenItem, type Since, type TendyId, type TranscriptPage } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 
 export const LIVE_KEPT = 512
@@ -31,7 +31,7 @@ export async function* followed(next: LiveNext, since: Since | null, signal: Abo
 
 type Numbered = { readonly n: number; readonly change: LiveChange }
 
-type Line = { epoch: string; n: number; readonly open: Map<string, OpenItem>; kept: Numbered[]; readonly wakes: Set<() => void> }
+type Line = { epoch: string; n: number; readonly open: Map<string, OpenItem>; queued: readonly QueuedSay[]; kept: Numbered[]; readonly wakes: Set<() => void> }
 
 const encoder = new TextEncoder()
 
@@ -47,7 +47,9 @@ const grownInto = (open: OpenItem, grown: Grown): OpenItem => {
   return open
 }
 
-const applied = (open: Map<string, OpenItem>, change: LiveChange): void => {
+const applied = (line: Line, change: LiveChange): void => {
+  const open = line.open
+  if (change.kind === "queued") line.queued = change.queued
   if (change.kind === "opened") open.set(change.open.item, change.open)
   if (change.kind === "closed") open.delete(change.item)
   const was = change.kind === "grew" ? open.get(change.item) : undefined
@@ -81,7 +83,7 @@ export const liveHub = (ids: Ids): LiveHub => {
   const of = (tendy: TendyId): Line => {
     const found = lines.get(tendy)
     if (found !== undefined) return found
-    const made: Line = { epoch: ids.mint(), n: 0, open: new Map(), kept: [], wakes: new Set() }
+    const made: Line = { epoch: ids.mint(), n: 0, open: new Map(), queued: [], kept: [], wakes: new Set() }
     lines.set(tendy, made)
     return made
   }
@@ -90,7 +92,7 @@ export const liveHub = (ids: Ids): LiveHub => {
     if (changes.length === 0) return
     const line = of(tendy)
     for (const change of changes) {
-      applied(line.open, change)
+      applied(line, change)
       line.n += 1
       line.kept.push({ n: line.n, change: fits(change) })
     }
@@ -103,6 +105,7 @@ export const liveHub = (ids: Ids): LiveHub => {
     line.epoch = ids.mint()
     line.n = 0
     line.open.clear()
+    line.queued = []
     line.kept = []
     wakeAll(line)
   }
@@ -111,8 +114,8 @@ export const liveHub = (ids: Ids): LiveHub => {
     const line = of(tendy)
     if (signal.aborted) return []
     if (since === null || standing(line, since)) {
-      const stand = { epoch: line.epoch, n: line.n, open: [...line.open.values()] }
-      return [{ kind: "stand", epoch: stand.epoch, n: stand.n, page: await page(), open: stand.open }]
+      const stand = { epoch: line.epoch, n: line.n, open: [...line.open.values()], queued: line.queued }
+      return [{ kind: "stand", epoch: stand.epoch, n: stand.n, page: await page(), open: stand.open, queued: stand.queued }]
     }
     const after = line.kept.filter((numbered) => numbered.n > since.n)
     if (after.length > 0) return after.map((numbered) => ({ kind: "change", n: numbered.n, change: numbered.change }))

@@ -168,7 +168,7 @@ const useArchivedWhileOpen = (client: Client, open: boolean): readonly ArchivedL
 
 type Holding = (tendy: TendyId) => (change: (held: Held) => Held) => void
 
-type ShellProps = Omit<GardenAppProps, "ids"> & {
+type ShellProps = GardenAppProps & {
   readonly drafting: Drafting
   readonly data: Data
   readonly home: Tendy
@@ -187,7 +187,7 @@ const whoIn =
     return data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
   }
 
-function Shell({ client, clock, every, opening, viewer, outside, leaves, appearance, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
@@ -376,6 +376,7 @@ function Shell({ client, clock, every, opening, viewer, outside, leaves, appeara
       <Talk
         key={tendy}
         client={client}
+        ids={ids}
         data={data}
         tendy={found}
         started={started}

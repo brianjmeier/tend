@@ -1,0 +1,61 @@
+import type { Call } from "../../../../packages/client/src/index"
+import type { QueuedSay, Row, SayId, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
+import { sleep, type Timers } from "../../../../packages/world/src/index"
+import { outcomeOf } from "../outcome"
+
+export const RETRY_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000]
+
+export const PASSING = "unreachable"
+
+export type Travel =
+  | { readonly kind: "sending" }
+  | { readonly kind: "retrying"; readonly tries: number; readonly why: string }
+  | { readonly kind: "failed"; readonly why: string }
+  | { readonly kind: "accepted" }
+  | { readonly kind: "waits"; readonly call: string; readonly machine: string; readonly seen: boolean }
+
+export type Send = { readonly id: SayId; readonly words: string; readonly travel: Travel }
+
+export type Sends = readonly Send[]
+
+export type Change = (sends: Sends) => Sends
+
+const travelling = (id: SayId, travel: Travel): Change => (sends) => sends.map((send) => (send.id === id ? { ...send, travel } : send))
+
+export const sent = (id: SayId, words: string): Change => (sends) => [...sends.filter((send) => send.id !== id), { id, words, travel: { kind: "sending" } }]
+
+export const retried = (id: SayId): Change => (sends) =>
+  sends.map((send) => (send.id === id && send.travel.kind === "failed" ? { ...send, travel: { kind: "sending" } } : send))
+
+export const deleted = (id: SayId): Change => (sends) => sends.filter((send) => send.id !== id || send.travel.kind !== "failed")
+
+const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
+  const travel = send.travel
+  if (travel.kind !== "waits") return send
+  const found = waiting.find((one) => one.id === travel.call)
+  if (found !== undefined && found.refused !== null) return { ...send, travel: { kind: "failed", why: found.refused.why } }
+  if (found !== undefined) return travel.seen ? send : { ...send, travel: { ...travel, seen: true } }
+  return travel.seen ? { ...send, travel: { kind: "accepted" } } : send
+}
+
+export const standing = (sends: Sends, rows: readonly Row[], queued: readonly QueuedSay[], waiting: readonly WaitingCall[]): Sends => {
+  const landed = new Set<SayId>([...queued.map((one) => one.id), ...rows.flatMap((one) => (one.row.kind === "person" && one.row.id !== null ? [one.row.id] : []))])
+  return sends.flatMap((send) => (landed.has(send.id) ? [] : [linked(send, waiting)]))
+}
+
+export const sameSends = (left: Sends, right: Sends): boolean => left.length === right.length && left.every((send, at) => send === right[at])
+
+export type Carry = { readonly call: Call; readonly timers: Timers; readonly tendy: TendyId; readonly change: (change: Change) => void }
+
+export const deliver = async ({ call, timers, tendy, change }: Carry, id: SayId, words: string): Promise<void> => {
+  for (let tries = 0; ; tries += 1) {
+    const outcome = outcomeOf(await call("tendies.say", { tendy, words, id }))
+    if (outcome.kind === "waits") return change(travelling(id, { kind: "waits", call: outcome.call, machine: outcome.machine, seen: false }))
+    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return change(travelling(id, { kind: "failed", why: outcome.answer.refusal.why }))
+    if (outcome.kind === "answer") return change(travelling(id, { kind: "accepted" }))
+    const wait = RETRY_LADDER_MS[tries]
+    if (outcome.cause !== PASSING || wait === undefined) return change(travelling(id, { kind: "failed", why: outcome.why }))
+    change(travelling(id, { kind: "retrying", tries: tries + 1, why: outcome.why }))
+    await sleep(timers, wait, null)
+  }
+}

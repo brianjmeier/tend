@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { done, PageId, RoleId, TendyId, type InputOf, type LiveLine } from "../../protocol/src/index"
+import { done, PageId, RoleId, TendyId, type InputOf, type LiveLine, SayId } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
 import { fixture } from "../../view/src/fake"
 import { answered, failed, waiting, type Scene } from "./fake"
@@ -68,16 +68,28 @@ export const clientContract = (name: string, make: MakeClient): void => {
 
     test("an error frame comes back as a refusal value with its kind and why", async () => {
       const scene = sceneOf({ script: { "tendies.say": () => failed(400, "invalid", "words must be text") } })
-      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello" }))
+      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-71") }))
       expect(isRefused(answer)).toBe(true)
       expect(answer).toMatchObject({ kind: "invalid", why: "words must be text" })
     })
 
     test("a call that waits comes back as a marked wait with the id it waits under and the machine, never as an answer or a refusal", async () => {
       const scene = sceneOf({ script: { "tendies.say": () => waiting("call-7", "devbox") } })
-      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello" }))
+      const answer = await using(make, scene, (client) => client.call("tendies.say", { tendy: MOSS, words: "hello", id: SayId.spelled("say-78") }))
       expect([isWaits(answer), isRefused(answer)]).toEqual([true, false])
       expect(answer).toEqual({ id: "call-7", machine: "devbox" } as never)
+    })
+
+    test("one queued message is taken back or steered by the id it was said under, and each answer comes back as it was sent", async () => {
+      const id = SayId.spelled("say-honey")
+      const scene = sceneOf({
+        script: {
+          "tendies.withdraw": (input) => answered({ kind: "taken", words: input.id === id ? "and the honey" : "" }),
+          "tendies.steer": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "No turn is running; it goes as the next turn." } }),
+        },
+      })
+      const answers = await using(make, scene, async (client) => [await client.call("tendies.withdraw", { tendy: MOSS, id }), await client.call("tendies.steer", { tendy: MOSS, id })])
+      expect(answers).toEqual([{ kind: "taken", words: "and the honey" }, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "No turn is running; it goes as the next turn." } }])
     })
 
     test("an unknown procedure is a refusal, not a throw", async () => {
@@ -116,7 +128,7 @@ export const clientContract = (name: string, make: MakeClient): void => {
 
     test("a Tendy's line of changes hands on where things stand and each change after, in order, and ends when its signal does", async () => {
       const lines: readonly LiveLine[] = [
-        { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [] },
+        { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] },
         { kind: "change", n: 1, change: { kind: "opened", open: { kind: "thinking", item: "t", words: "" } } },
         { kind: "change", n: 2, change: { kind: "grew", item: "t", grown: { kind: "words", text: "Reading" } } },
       ]

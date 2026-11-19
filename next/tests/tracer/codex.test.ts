@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 
 import { realClient } from "../../packages/client/src/real"
 import { lines } from "../../packages/programs/src/lines"
-import { startedBy, type Answer, type LiveLine, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { SayId, startedBy, type Answer, type LiveLine, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
 import { CODE, DAEMON_ENV, MAIN, ORIGIN, programmed, sender } from "./daemon"
 
@@ -136,7 +136,7 @@ const ran = async (): Promise<Seen> => {
     const agentRows = async (tendy: TendyId): Promise<number> => (await rows(tendy)).filter((row) => row.kind === "agent").length
     const turn = async (tendy: TendyId, words: string): Promise<void> => {
       const before = await agentRows(tendy)
-      await rpc("tendies.say", { tendy, words })
+      await rpc("tendies.say", { tendy, words, id: nextSay() })
       for (let wait = 0; wait < WAITS && (await agentRows(tendy)) === before; wait += 1) await Bun.sleep(25)
     }
     const client = realClient(`http://127.0.0.1:${proxy.port}`)
@@ -144,7 +144,7 @@ const ran = async (): Promise<Seen> => {
       const got: LiveLine[] = []
       const ended = client.live({ tendy, since: null }, following.signal, (line) => got.push(line))
       for (let wait = 0; wait < WAITS && got.length === 0; wait += 1) await Bun.sleep(25)
-      const said = await client.call("tendies.say", { tendy, words })
+      const said = await client.call("tendies.say", { tendy, words, id: nextSay() })
       if ("error" in (said as object)) throw new Error(`tendies.say was refused: ${JSON.stringify(said)}`)
       const answered = (): boolean => got.some((line) => line.kind === "change" && line.change.kind === "row" && line.change.row.row.kind === "agent")
       for (let wait = 0; wait < WAITS && !answered(); wait += 1) await Bun.sleep(25)
@@ -183,6 +183,9 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
+let says = 0
+const nextSay = (): SayId => SayId.spelled(`say-${(says += 1)}`)
+
 describe("the tracer: a Tendy on Codex's stand-in, gated by its own asks, beside a Tendy on Pi's", () => {
   test("each Tendy is launched on its own program", () => {
     const { builder, reviewer, launched } = seen!
@@ -203,7 +206,7 @@ describe("the tracer: a Tendy on Codex's stand-in, gated by its own asks, beside
   test("a command the gate refuses is declined, never runs, and closes blocked", () => {
     expect(seen!.keptOut).toBe(false)
     const [person, thought, tool, said] = seen!.builderRows.slice(-4)
-    expect([person, thought?.kind]).toEqual([{ kind: "person", words: "run `touch kept-out`" }, "thinking"])
+    expect([person?.kind === "person" ? person.words : person, thought?.kind]).toEqual(["run `touch kept-out`", "thinking"])
     expect(tool?.kind === "tool" ? [tool.tool, tool.outcome, tool.output] : tool).toEqual(["command", { kind: "blocked", why: "Tend's gate declined Codex's ask for it" }, ""])
     expect(said).toEqual({ kind: "agent", words: "I could not run `touch kept-out`: Tend's gate declined it.", ended: { kind: "whole" } })
   })

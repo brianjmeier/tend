@@ -25,7 +25,7 @@ describe("what a call answered, read in one place", () => {
   })
 
   test("a call that waits says in words that it waits for the link to its machine", () => {
-    expect(outcomeOf(waits("call-7", "devbox"))).toEqual({ kind: "waits", machine: "devbox", waitsFor: "the link to devbox", why: "It waits for the link to devbox." })
+    expect(outcomeOf(waits("call-7", "devbox"))).toEqual({ kind: "waits", call: "call-7", machine: "devbox", waitsFor: "the link to devbox", why: "It waits for the link to devbox." })
   })
 
   test("a notice is a refusal's words, an answer's refusal, an answer that is queued or a call that waits, and nothing for one that is done", () => {

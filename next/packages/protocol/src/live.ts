@@ -1,5 +1,5 @@
-import { json, list, nullable, struct, text, union, whole, type Json } from "./decode"
-import { TendyId } from "./ids"
+import { json, list, nullable, struct, text, union, whole, words, type Json } from "./decode"
+import { SayId, TendyId } from "./ids"
 import { row, toolInput, transcriptPage, type Row, type ToolInput, type TranscriptPage } from "./transcript"
 
 export type OpenItem =
@@ -21,12 +21,19 @@ export type Grown =
 
 export const grown = union<Grown>({ words: { text }, input: { input: json }, output: { text }, replaced: { text } })
 
+export type SayWaits = "queued" | "steering"
+
+export type QueuedSay = { readonly id: SayId; readonly words: string; readonly waits: SayWaits }
+
+export const queuedSay = struct<QueuedSay>({ id: SayId, words: text, waits: words<SayWaits>(["queued", "steering"]) })
+
 export type LiveChange =
   | { readonly kind: "row"; readonly row: Row }
   | { readonly kind: "opened"; readonly open: OpenItem }
   | { readonly kind: "grew"; readonly item: string; readonly grown: Grown }
   | { readonly kind: "closed"; readonly item: string }
   | { readonly kind: "interrupted" }
+  | { readonly kind: "queued"; readonly queued: readonly QueuedSay[] }
 
 export const liveChange = union<LiveChange>({
   row: { row },
@@ -34,14 +41,15 @@ export const liveChange = union<LiveChange>({
   grew: { item: text, grown },
   closed: { item: text },
   interrupted: {},
+  queued: { queued: list(queuedSay) },
 })
 
 export type LiveLine =
-  | { readonly kind: "stand"; readonly epoch: string; readonly n: number; readonly page: TranscriptPage; readonly open: readonly OpenItem[] }
+  | { readonly kind: "stand"; readonly epoch: string; readonly n: number; readonly page: TranscriptPage; readonly open: readonly OpenItem[]; readonly queued: readonly QueuedSay[] }
   | { readonly kind: "change"; readonly n: number; readonly change: LiveChange }
 
 export const liveLine = union<LiveLine>({
-  stand: { epoch: text, n: whole, page: transcriptPage, open: list(openItem) },
+  stand: { epoch: text, n: whole, page: transcriptPage, open: list(openItem), queued: list(queuedSay) },
   change: { n: whole, change: liveChange },
 })
 

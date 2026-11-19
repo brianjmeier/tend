@@ -11,9 +11,9 @@ const AT = "2026-11-18T09:00:00.000Z"
 
 const rowOf = (n: number, row: TranscriptRow): Row => ({ n, at: AT, row })
 
-const PERSON = rowOf(0, { kind: "person", words: "put jam on the shelf" })
+const PERSON = rowOf(0, { kind: "person", words: "put jam on the shelf", id: null })
 
-const standOf = (epoch: string, n: number, rows: readonly Row[], open: readonly OpenItem[]): LiveLine => ({ kind: "stand", epoch, n, page: { rows, older: null, newer: null }, open })
+const standOf = (epoch: string, n: number, rows: readonly Row[], open: readonly OpenItem[]): LiveLine => ({ kind: "stand", epoch, n, page: { rows, older: null, newer: null }, open, queued: [] })
 
 const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
@@ -37,7 +37,7 @@ describe("a page following a Tendy's line", () => {
     const b = bench()
     await settle()
     await b.tell(standOf("e-1", 3, [PERSON], [{ kind: "message", item: "m", words: "Jam is" }]))
-    expect(b.live.view()).toEqual({ transcript: { kind: "read", rows: [PERSON] }, open: [{ kind: "message", item: "m", words: "Jam is" }], interrupted: false, lost: false })
+    expect(b.live.view()).toEqual({ transcript: { kind: "read", rows: [PERSON] }, open: [{ kind: "message", item: "m", words: "Jam is" }], queued: [], interrupted: false, lost: false })
     expect(b.client.follows).toEqual([{ tendy: REED, since: null }])
     expect(b.heard()).toBeGreaterThan(0)
   })

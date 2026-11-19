@@ -7,6 +7,10 @@ import { RoleId, startedBy, TendyId, type Answer, type TendyLine, type Transcrip
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
+let says = 0
+
+const nextSay = (): string => `say-${(says += 1)}`
+
 const READS = 400
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
@@ -72,7 +76,7 @@ const answeredRows = async (running: Running, tendy: string, agents: number): Pr
 
 const turn = async (running: Running, tendy: string, words: string): Promise<void> => {
   const before = (await rowsOf(running, tendy)).filter((row) => row.kind === "agent").length
-  await rpc(running, "tendies.say", running.app, { tendy, words })
+  await rpc(running, "tendies.say", running.app, { tendy, words, id: nextSay() })
   await answeredRows(running, tendy, before + 1)
 }
 

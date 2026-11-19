@@ -70,7 +70,7 @@ describe("a linked machine's Tendy's line, relayed by Home", () => {
     stop.abort()
     b.life.abort()
     expect(seen).toEqual([
-      { kind: "stand", epoch: "id-1", n: 1, page: PAGE, open: [{ kind: "message", item: "m", words: "" }] },
+      { kind: "stand", epoch: "id-1", n: 1, page: PAGE, open: [{ kind: "message", item: "m", words: "" }], queued: [] },
       { kind: "change", n: 2, change: { kind: "grew", item: "m", grown: { kind: "words", text: "jam" } } },
       { kind: "change", n: 3, change: { kind: "closed", item: "m" } },
     ])

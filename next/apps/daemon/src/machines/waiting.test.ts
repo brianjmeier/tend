@@ -11,6 +11,10 @@ import { openWriter, type Writer } from "../state/index"
 import { askedAgain, route, type Host, type RouteOptions } from "./route"
 import { ASK_AGAIN_MS, openWaits, WAITING, WAITING_AT_MOST, waitingCalls, type Waits } from "./waiting"
 
+let says = 0
+
+const nextSay = (): string => `say-${(says += 1)}`
+
 const devbox = "devbox" as MachineId
 const laptop = "laptop" as MachineId
 const home = "local" as MachineId
@@ -153,7 +157,7 @@ const bench = async (start: Start): Promise<Bench> => {
       const handler = route(table, options()).find((one) => one.name === "mail.deliver")!
       return handler.run({ to, from: "quiet fern", body, key: `key-${body}` }, { kind: "runtime", hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }> }, life.signal)
     },
-    say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words }, { kind: "app" }, life.signal),
+    say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words, id: nextSay() }, { kind: "app" }, life.signal),
     stop: (to) => route(table, options()).find((one) => one.name === "tendies.stop")!.run({ tendy: to }, { kind: "app" }, life.signal),
     follow: () => {
       const stop = new AbortController()

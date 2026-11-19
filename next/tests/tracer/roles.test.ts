@@ -8,6 +8,10 @@ import { startedBy, type Answer, type ListedSetting, type RoleInfo, type TendyLi
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
+let says = 0
+
+const nextSay = (): string => `say-${(says += 1)}`
+
 const NEXT = resolve(import.meta.dir, "../..")
 const READS = 400
 const BUILDER_SKILLS = ["pull-requests", "fixing", "delegating"] as const
@@ -103,7 +107,7 @@ const ran = async (root: string): Promise<Seen> => {
     const agentRows = async (): Promise<number> => (await rows()).filter((row) => row.kind === "agent").length
     const turn = async (words: string): Promise<string> => {
       const before = await agentRows()
-      await rpc("tendies.say", app, { tendy: home.id, words })
+      await rpc("tendies.say", app, { tendy: home.id, words, id: nextSay() })
       for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
       return lastWords(await rows())
     }
@@ -217,7 +221,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
 
   test("a Builder started from the app's procedure answers its brief with nothing said: the brief is the person's first words in its transcript", () => {
     expect(seen.builder.first.filter((row) => row.kind === "person" || row.kind === "agent")).toEqual([
-      { kind: "person", words: "add the missing test on the shelf" },
+      { kind: "person", words: "add the missing test on the shelf", id: null },
       { kind: "agent", words: "I heard: add the missing test on the shelf", ended: { kind: "whole" } },
     ])
   })

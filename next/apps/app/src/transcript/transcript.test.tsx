@@ -8,7 +8,7 @@ import { TendyId, type Row, type TranscriptRow } from "../../../../packages/prot
 import { WordsContext, type Words } from "./markdown"
 import { Entry, type NameOf } from "./rows"
 import type { Transcript } from "../conversation/transcript"
-import { TranscriptView } from "./transcript"
+import { TranscriptView, type Mine } from "./transcript"
 import { voicesOf } from "../../test-support/voices"
 
 afterEach(cleanup)
@@ -32,8 +32,8 @@ const page = (rows: readonly TranscriptRow[]): Transcript => ({
   rows: rows.map((row, n): Row => ({ n, at: `2026-11-11T11:${String(30 + n).padStart(2, "0")}:00.000Z`, row })),
 })
 
-const drawn = (transcript: Transcript, queued: readonly string[]) =>
-  wrapped(<TranscriptView label="Transcript with moss" transcript={transcript} open={[]} interrupted={false} queued={queued} nameOf={nameOf} now={NOW} viewer={VIEWER} />)
+const drawn = (transcript: Transcript, mine: readonly Mine[]) =>
+  wrapped(<TranscriptView label="Transcript with moss" transcript={transcript} open={[]} interrupted={false} mine={mine} nameOf={nameOf} now={NOW} viewer={VIEWER} />)
 
 describe("a system note", () => {
   test("prints as Tend's own muted line, whole — never as the program's words", () => {
@@ -50,7 +50,7 @@ describe("a system note", () => {
 describe("the person's own words", () => {
   test("link a pasted address without turning the turn into Markdown", () => {
     opened.length = 0
-    const view = wrapped(<Entry row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**" }} nameOf={nameOf} />)
+    const view = wrapped(<Entry row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", id: null }} nameOf={nameOf} />)
     expect(fireEvent.click(view.getByRole("link", { name: "https://linear.app/example-org/issue/EX-5077" }))).toBe(false)
     expect(opened).toEqual(["https://linear.app/example-org/issue/EX-5077"])
     expect(view.container.querySelector("strong")).toBeNull()
@@ -58,7 +58,7 @@ describe("the person's own words", () => {
   })
 
   test("sit in a right-aligned turn-coloured bubble that cannot grow its column", () => {
-    const view = wrapped(<Entry row={{ kind: "person", words: "put jam on the shelf ".repeat(40) }} nameOf={nameOf} />)
+    const view = wrapped(<Entry row={{ kind: "person", words: "put jam on the shelf ".repeat(40), id: null }} nameOf={nameOf} />)
     const bubble = view.container.querySelector("div.rounded-pane")!
     expect(bubble.className).toContain("bg-turn")
     expect(bubble.className).toContain("max-w-full")
@@ -97,7 +97,7 @@ describe("the transcript's page", () => {
   test("stamps a turn where it opens, on the side its turn sits, in the viewer's clock", () => {
     const view = drawn(
       page([
-        { kind: "person", words: "put jam on the shelf" },
+        { kind: "person", words: "put jam on the shelf", id: null },
         { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
         { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
         { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full" },
@@ -120,7 +120,7 @@ describe("the transcript's page", () => {
   })
 
   test("keeps the newest row in view while the reader is near the bottom, and lets them read back", () => {
-    const view = drawn(page([{ kind: "person", words: "one" }]), [])
+    const view = drawn(page([{ kind: "person", words: "one", id: null }]), [])
     const log = view.getByRole("log", { name: "Transcript with moss" })
     let height = 1_000
     Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => height })
@@ -128,7 +128,7 @@ describe("the transcript's page", () => {
     height = 1_200
     view.rerender(
       <WordsContext.Provider value={WORDS}>
-        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one" }, { kind: "agent", words: "two", ended: { kind: "whole" } }])} queued={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
+        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one", id: null }, { kind: "agent", words: "two", ended: { kind: "whole" } }])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
       </WordsContext.Provider>,
     )
     expect(log.scrollTop).toBe(1_200)
@@ -137,7 +137,7 @@ describe("the transcript's page", () => {
     height = 1_400
     view.rerender(
       <WordsContext.Provider value={WORDS}>
-        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one" }, { kind: "agent", words: "two", ended: { kind: "whole" } }, { kind: "agent", words: "three", ended: { kind: "whole" } }])} queued={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
+        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one", id: null }, { kind: "agent", words: "two", ended: { kind: "whole" } }, { kind: "agent", words: "three", ended: { kind: "whole" } }])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
       </WordsContext.Provider>,
     )
     expect(log.scrollTop).toBe(700)
@@ -146,7 +146,7 @@ describe("the transcript's page", () => {
     height = 1_600
     view.rerender(
       <WordsContext.Provider value={WORDS}>
-        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one" }])} queued={["four"]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
+        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one", id: null }])} mine={[{ key: "say-4", words: "four", caption: { kind: "steering" } }]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
       </WordsContext.Provider>,
     )
     expect(log.scrollTop).toBe(1_600)
@@ -235,14 +235,14 @@ describe("what is still being written", () => {
     const view = wrapped(
       <TranscriptView
         label="Transcript with moss"
-        transcript={page([{ kind: "person", words: "go" }])}
+        transcript={page([{ kind: "person", words: "go", id: null }])}
         open={[
           { kind: "thinking", item: "t", words: "Reading" },
           { kind: "tool", item: "c", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb" },
           { kind: "message", item: "m", words: "Jam is" },
         ]}
         interrupted={false}
-        queued={[]}
+        mine={[]}
         nameOf={nameOf}
         now={NOW}
         viewer={VIEWER}
@@ -258,7 +258,7 @@ describe("what is still being written", () => {
     const view = drawn(page([]), [])
     expect(view.queryByRole("status")).toBeNull()
     cleanup()
-    const cut = wrapped(<TranscriptView label="Transcript with moss" transcript={page([])} open={[]} interrupted queued={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />)
+    const cut = wrapped(<TranscriptView label="Transcript with moss" transcript={page([])} open={[]} interrupted mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />)
     expect(cut.getByRole("status").textContent).toBe("Live output was interrupted. Waiting for the completed message.")
   })
 })

@@ -1,32 +1,42 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import type { Answer, PinnedOn, Row, TendyId, WaitingCall } from "../../../../packages/protocol/src/index"
+import { SayId, type Answer, type PinnedOn, type QueuedSay, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
+import type { Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
 import { Composer, type Route, type Unbuilt } from "../composer/composer"
 import { placeholderOf } from "../composer/placeholder"
 import type { Notice } from "../kit/refusal"
 import { Icon } from "../kit/icons"
+import { Press } from "../kit/primitives"
+import { useTimers } from "../kit/tip"
 import { RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
-import { outcomeOf, picksOf, toldOf, waitsForOf, type Outcome } from "../outcome"
+import { noticeOf, outcomeOf, picksOf, toldOf } from "../outcome"
 import { WordsContext, type Outside } from "../transcript/markdown"
 import type { NameOf } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
-import { TranscriptView } from "../transcript/transcript"
+import { TranscriptView, type Mine } from "../transcript/transcript"
+import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
 import { useHosting, type Hosting } from "./hosting"
+import { deleted, deliver, retried, sameSends, sent, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
 import { useStop } from "./stop"
 import { useLive } from "./use-live"
 import { Banner } from "../kit/banner"
 
-export type Queued =
-  | { readonly kind: "turn"; readonly words: string; readonly after: number | null }
-  | { readonly kind: "link"; readonly words: string; readonly seen: readonly WaitingCall[] }
+export type Held = { readonly draft: string; readonly sends: Sends; readonly takenBack: string | null }
 
-export type Held = { readonly draft: string; readonly queued: readonly Queued[] }
+export const NOTHING_HELD: Held = { draft: "", sends: [], takenBack: null }
 
-export const NOTHING_HELD: Held = { draft: "", queued: [] }
+const joined = (parts: readonly string[]): string => parts.filter((part) => part.trim() !== "").join("\n\n")
+
+export const intoBox = (held: Held, taken: string): Held => {
+  if (held.draft.trim() === "") return { ...held, draft: taken }
+  return { ...held, takenBack: joined([held.takenBack ?? "", taken]) }
+}
+
+export const restored = (held: Held): Held => ({ ...held, draft: joined([held.takenBack ?? "", held.draft]), takenBack: null })
 
 const UNBUILT: Readonly<Record<Unbuilt, string>> = {
   attach: "Attaching files",
@@ -42,17 +52,12 @@ const choiceOf = (on: PinnedOn | null): RouteChoice => {
 const chosenOf = (hosting: Hosting): RouteChoice | null => (hosting.kind === "read" ? choiceOf(hosting.hosting.pinned) : null)
 
 
-const backInBox = (withdrawn: readonly string[], draft: string): string => [...withdrawn, draft].filter((part) => part.trim() !== "").join("\n\n")
-
-const lastOf = (rows: readonly Row[]): number | null => rows[rows.length - 1]?.n ?? null
-
 const saysWaiting = (waiting: readonly WaitingCall[], tendy: TendyId): readonly WaitingCall[] =>
   waiting.filter((call) => call.procedure === "tendies.say" && isWaiting(call) && isAboutTendy(call, tendy))
 
-const settled = (queued: Queued, rows: readonly Row[], waiting: readonly WaitingCall[], tendy: TendyId): boolean => {
-  if (queued.kind === "link") return waiting !== queued.seen && saysWaiting(waiting, tendy).length === 0
-  return rows.some((one) => one.row.kind === "person" && one.row.words === queued.words && (queued.after === null || one.n > queued.after))
-}
+const heldCall = (sends: Sends, call: WaitingCall): boolean => sends.some((send) => send.travel.kind === "waits" && send.travel.call === call.id)
+
+const inLine = (queued: readonly QueuedSay[]): readonly QueuedSay[] => [...queued.filter((one) => one.waits === "steering"), ...queued.filter((one) => one.waits === "queued")]
 
 const messagesWords = (count: number, machine: string): string => `${count === 1 ? "1 message waits" : `${count} messages wait`} for the link to ${machine}.`
 
@@ -67,15 +72,22 @@ function SaysWaiting({ count, machine }: { readonly count: number; readonly mach
   )
 }
 
-const queuedOf = (outcome: Outcome<Answer>, words: string, after: number | null, seen: readonly WaitingCall[]): readonly Queued[] => {
-  if (outcome.kind === "waits") return [{ kind: "link", words, seen }]
-  return waitsForOf(outcome) === null ? [] : [{ kind: "turn", words, after }]
+function TakenBack({ words, onRestore }: { readonly words: string; readonly onRestore: () => void }) {
+  return (
+    <div role="status" data-taken-back="" className="flex min-w-0 items-center gap-2 px-[6px] pt-2 text-meta text-muted">
+      <span className="min-w-0 truncate">Taken back: “{words}”</span>
+      <Press kind="ghost" icon="restore" onClick={onRestore}>
+        Restore
+      </Press>
+    </div>
+  )
 }
 
 export const LOST_WORDS = "The connection dropped — reconnecting"
 
 export type TalkProps = {
   readonly client: Client
+  readonly ids: Ids
   readonly data: Data
   readonly tendy: Tendy
   readonly started: ReactNode
@@ -89,41 +101,68 @@ export type TalkProps = {
   readonly onSettings: (garden: TendyId) => void
 }
 
-export function Talk({ client, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings }: TalkProps) {
-  const { transcript, open, interrupted, lost, redial } = useLive(client, tendy.id)
+export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings }: TalkProps) {
+  const { transcript, open, queued, interrupted, lost, redial } = useLive(client, tendy.id)
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data)
-  const [sending, setSending] = useState(false)
-  const [refusal, setRefusal] = useState<string | null>(null)
+  const timers = useTimers()
   const rows = transcript.kind === "read" ? transcript.rows : []
-  const latest = useRef(data.waiting)
-  latest.current = data.waiting
-  const waiting = held.queued.filter((queued) => !settled(queued, rows, data.waiting, tendy.id))
-  const pruned = waiting.length !== held.queued.length
-  const turns = waiting.filter((queued) => queued.kind === "turn").length
+  const sends = standing(held.sends, rows, queued, data.waiting)
+  const moved = !sameSends(sends, held.sends)
   const says = saysWaiting(data.waiting, tendy.id)
-  const unheld = says.length - (waiting.length - turns)
+  const unheld = says.filter((call) => !heldCall(sends, call))
 
   useEffect(() => {
-    if (pruned) onHeld((now) => ({ ...now, queued: now.queued.filter((queued) => !settled(queued, rows, data.waiting, tendy.id)) }))
-  }, [pruned, rows, data.waiting, tendy.id, onHeld])
+    if (moved) onHeld((now) => ({ ...now, sends: standing(now.sends, rows, queued, data.waiting) }))
+  }, [moved, rows, queued, data.waiting, onHeld])
 
   const nameOf: NameOf = (hand) => data.tendies.find((each) => each.id === hand.tendy)?.name ?? hand.tendy
 
-  const send = async () => {
+  const carry: Carry = { call: client.call, timers, tendy: tendy.id, change: (change: Change) => onHeld((now) => ({ ...now, sends: change(now.sends) })) }
+
+  const send = () => {
     const words = held.draft.trim()
-    if (sending || words.length === 0) return
-    setSending(true)
-    const after = lastOf(rows)
-    const outcome = outcomeOf(await client.call("tendies.say", { tendy: tendy.id, words }))
-    setSending(false)
-    if (outcome.kind === "refused") return setRefusal(outcome.why)
-    if (outcome.kind === "answer" && outcome.answer.kind === "refused") return setRefusal(outcome.answer.refusal.why)
-    setRefusal(null)
-    const queued: readonly Queued[] = queuedOf(outcome, words, after, latest.current)
-    onHeld((now) => ({ draft: "", queued: [...now.queued, ...queued] }))
+    if (words.length === 0) return
+    const id = SayId.spelled(ids.mint())
+    onHeld((now) => ({ ...now, draft: "", sends: sent(id, words)(now.sends) }))
+    void deliver(carry, id, words)
+  }
+
+  const retry = (send: Send) => {
+    carry.change(retried(send.id))
+    void deliver(carry, send.id, send.words)
   }
 
   const refused = (why: string) => notice({ words: why, tone: "error" })
+
+  const steer = async (id: SayId): Promise<void> => {
+    const why = noticeOf(await client.call("tendies.steer", { tendy: tendy.id, id }))
+    if (why !== null) refused(why)
+  }
+
+  const takeBack = async (id: SayId): Promise<void> => {
+    const outcome = outcomeOf(await client.call("tendies.withdraw", { tendy: tendy.id, id }))
+    if (outcome.kind !== "answer") return refused(outcome.why)
+    if (outcome.answer.kind === "refused") return refused(outcome.answer.refusal.why)
+    const words = outcome.answer.words
+    onHeld((now) => intoBox(now, words))
+  }
+
+  const captionOf = (send: Send): Caption => {
+    const travel = send.travel
+    if (travel.kind === "sending") return { kind: "sending" }
+    if (travel.kind === "retrying") return { kind: "retrying", why: travel.why }
+    if (travel.kind === "waits") return { kind: "waits", machine: travel.machine }
+    if (travel.kind === "accepted") return { kind: "none" }
+    return { kind: "failed", why: travel.why, onRetry: () => retry(send), onDelete: () => carry.change(deleted(send.id)) }
+  }
+
+  const queuedCaption = (one: QueuedSay): Caption =>
+    one.waits === "steering" ? { kind: "steering" } : { kind: "queued", onSteer: () => void steer(one.id), onTakeBack: () => void takeBack(one.id) }
+
+  const mine: readonly Mine[] = [
+    ...inLine(queued).map((one) => ({ key: one.id, words: one.words, caption: queuedCaption(one) })),
+    ...sends.map((one) => ({ key: one.id, words: one.words, caption: captionOf(one) })),
+  ]
 
   const [picking, setPicking] = useState<Picks | null>(null)
   const [routeRefusal, setRouteRefusal] = useState<string | null>(null)
@@ -154,12 +193,10 @@ export function Talk({ client, data, tendy, started, now, viewer, outside, leave
     client,
     tendy.id,
     working,
-    (withdrawn) => {
-      onHeld((now) => ({ draft: backInBox(withdrawn, now.draft), queued: now.queued.filter((queued) => !withdrawn.includes(queued.words)) }))
-    },
+    (withdrawn) => onHeld((now) => intoBox(now, joined(withdrawn))),
     refused,
   )
-  const stoppable = working || turns > 0
+  const stoppable = working || queued.length > 0
   return (
     <WordsContext.Provider value={{ ...outside, notice }}>
       <section
@@ -173,22 +210,22 @@ export function Talk({ client, data, tendy, started, now, viewer, outside, leave
         }}
       >
         {lost ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
-        <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} open={open} interrupted={interrupted} queued={waiting.map((queued) => queued.words)} nameOf={nameOf} now={now} viewer={viewer} />
+        <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} />
         <div className="flex-none px-5" data-composer-column="">
           <div className="mx-auto w-full max-w-[800px]">
             <div className="pt-2 @container">{started}</div>
-            {unheld > 0 ? <SaysWaiting count={unheld} machine={says[0]!.machine} /> : null}
-            {working || turns > 0 ? (
+            {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
+            {stoppable ? (
               <div className="pt-2 @container">
                 <TailLoader word="working" leaves={leaves} />
               </div>
             ) : null}
+            {held.takenBack === null ? null : <TakenBack words={held.takenBack} onRestore={() => onHeld(restored)} />}
             <Composer
               placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou" })}
               draft={held.draft}
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
-              refusal={refusal}
               route={routeOf(hosting)}
               onRoute={openPicker}
               picker={
@@ -209,7 +246,7 @@ export function Talk({ client, data, tendy, started, now, viewer, outside, leave
               }
               routeRefusal={routeRefusal}
               stop={stopper.stop}
-              onSend={() => void send()}
+              onSend={send}
               onStop={stopper.press}
               onUnbuilt={(control) => notice({ words: `${UNBUILT[control]} is not in this version of Tend yet.`, tone: "error" })}
             />

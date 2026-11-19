@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
-import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -168,9 +168,9 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   }, 60_000)
 
   test("words said through Home are answered on devbox, and the transcript read through Home holds them", async () => {
-    expect(((await running().send("tendies.say", { tendy: farTendy, words: "hello devbox" })) as Answer).kind).toBe("done")
+    expect(((await running().send("tendies.say", { tendy: farTendy, words: "hello devbox", id: "say-171" })) as Answer).kind).toBe("done")
     const rows = await answeredBy(farTendy, (seen) => seen.some((row) => row.kind === "agent"))
-    expect(rows.filter((row) => row.kind !== "thinking")).toEqual([{ kind: "person", words: "hello devbox" }, { kind: "agent", words: "I heard: hello devbox", ended: { kind: "whole" } }])
+    expect(rows.filter((row) => row.kind !== "thinking")).toEqual([{ kind: "person", words: "hello devbox", id: SayId.spelled("say-171") }, { kind: "agent", words: "I heard: hello devbox", ended: { kind: "whole" } }])
   }, 30_000)
 
   test("mail from a Builder on Home reaches the Builder on devbox as mail from it, and its answer comes back in its transcript read through Home", async () => {
@@ -186,7 +186,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   }, 60_000)
 
   test("a tool call the Builder on devbox makes through its program runs on devbox: devbox keeps what it shelves, and a Builder at Home reads Home's own empty shelf", async () => {
-    expect(((await running().send("tendies.say", { tendy: farTendy, words: "put jam on the shelf" })) as Answer).kind).toBe("done")
+    expect(((await running().send("tendies.say", { tendy: farTendy, words: "put jam on the shelf", id: "say-189" })) as Answer).kind).toBe("done")
     const there = await answeredBy(farTendy, (seen) => seen.at(-1)?.kind === "agent" && seen.some((row) => row.kind === "person" && row.words === "put jam on the shelf"))
     const near = await builderOn("local")
     const nearToken = await tokenOf(homeUnder(), near)
@@ -199,7 +199,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
 
   test("tendies.end through Home ends the Builder on devbox, and words to it later read gone", async () => {
     expect(((await running().send("tendies.end", { tendy: farTendy, why: "done" })) as Answer).kind).toBe("done")
-    const later = (await running().send("tendies.say", { tendy: farTendy, words: "still there?" })) as Answer
+    const later = (await running().send("tendies.say", { tendy: farTendy, words: "still there?", id: "say-202" })) as Answer
     expect(later.kind === "refused" ? later.refusal.kind.kind : later.kind).toBe("gone")
     expect(await until(listed, (seen) => !seen.some((one) => one.id === farTendy), START_WAIT_MS)).toHaveLength(1)
     farTendy = await builderOn("devbox")
@@ -209,7 +209,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   test("the far daemon killed reads down: words to its Builder wait for the link to devbox and Home still lists it; then devbox is connected again, with a new daemon running there", async () => {
     process.kill(first, "SIGKILL")
     expect(await until(linkOf, (kind) => kind === "down", 10_000)).toBe("down")
-    const said = (await running().send("tendies.say", { tendy: farTendy, words: "are you there?" })) as { readonly waits: { readonly machine: string } }
+    const said = (await running().send("tendies.say", { tendy: farTendy, words: "are you there?", id: "say-212" })) as { readonly waits: { readonly machine: string } }
     expect([said.waits.machine, (await listed()).map((one) => String(one.id))]).toEqual(["devbox", [tendy, farTendy]])
     expect(await until(linkOf, (kind) => kind === "connected", START_WAIT_MS)).toBe("connected")
     const daemons = farDaemons()

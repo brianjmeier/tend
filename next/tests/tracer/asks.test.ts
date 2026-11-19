@@ -8,6 +8,10 @@ import { startedBy, type Answer, type Ask, type TendyLine, type TranscriptPage, 
 import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
+let says = 0
+
+const nextSay = (): string => `say-${(says += 1)}`
+
 const NEXT = resolve(import.meta.dir, "../..")
 const READS = 400
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations"]
@@ -82,7 +86,7 @@ const nextWords = async (running: Running, tendy: string, before: number): Promi
 
 const turn = async (running: Running, tendy: string, words: string): Promise<string> => {
   const before = (await agentWords(running, tendy)).length
-  await running.rpc("tendies.say", { tendy, words })
+  await running.rpc("tendies.say", { tendy, words, id: nextSay() })
   return nextWords(running, tendy, before)
 }
 

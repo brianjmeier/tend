@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
-import { ProgramName, TendyId, type Hand, type LiveLine } from "../../../../packages/protocol/src/index"
+import { ProgramName, SayId, TendyId, type Hand, type LiveLine, type QueuedSay } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, OPENS, type HandOffWhy } from "./hand-off"
-import { STALL_SILENCE_MS, STARTED_OVER, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
+import { NO_LONGER_QUEUED, STALL_SILENCE_MS, STARTED_OVER, STOP_GRACE_MS, conversations, type Conversation, type Conversations, type Delivery, type Launcher, type TurnRow } from "./index"
 import { followed } from "./live"
 import { rowLine } from "./transcript"
 
@@ -25,9 +25,10 @@ const callOf = (tool: string): string => (tool === "mcp__tend_00__shelf_put" ? "
 
 const ends = (code: number): Script => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
 
-const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words" })
-const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail" })
-const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake" })
+const person = (words: string): Delivery => ({ by: PERSON, words, kind: "words", id: null })
+const mail = (words: string): Delivery => ({ by: PEER, words, kind: "mail", id: null })
+const wake = (words: string): Delivery => ({ by: TEND, words, kind: "wake", id: null })
+const say = (words: string, id: string): Delivery => ({ by: PERSON, words, kind: "words", id: SayId.spelled(id) })
 
 const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
 
@@ -120,7 +121,7 @@ describe("a conversation's rows come from the one assembler", () => {
     expect(await conversation.deliver(person("put jam on the shelf"))).toEqual({ kind: "started" })
     await settle()
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "put jam on the shelf" },
+      { kind: "person", words: "put jam on the shelf", id: null },
       { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
@@ -140,9 +141,9 @@ describe("a conversation's rows come from the one assembler", () => {
     first.end.abort()
     await settle()
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "peek" },
+      { kind: "person", words: "peek", id: null },
       { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" } },
-      { kind: "person", words: "again" },
+      { kind: "person", words: "again", id: null },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
     expect(b.kept.of(BUILDER)).toBe(second.conversation)
@@ -197,7 +198,7 @@ describe("deliveries go in the way the program can take them", () => {
     b.freeCalls()
     await settle()
     expect(modes(b.program)).toEqual([["prompt", "first"], ["steer", "and also this"]])
-    expect((await b.rows()).filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "first" }, { kind: "person", words: "and also this" }])
+    expect((await b.rows()).filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "first", id: null }, { kind: "person", words: "and also this", id: null }])
   })
 
   test("during a turn, words queue in a program that only queues", async () => {
@@ -214,9 +215,9 @@ describe("deliveries go in the way the program can take them", () => {
     await settle()
     expect(modes(b.program)).toEqual([["prompt", "first"], ["prompt", "and also this"]])
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "first" },
+      { kind: "person", words: "first", id: null },
       { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
-      { kind: "person", words: "and also this" },
+      { kind: "person", words: "and also this", id: null },
     ])
     expect(conversation.state()).toEqual({ kind: "idle" })
   })
@@ -235,8 +236,8 @@ describe("deliveries go in the way the program can take them", () => {
     await settle()
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "look into it" },
-      { kind: "person", words: "meanwhile" },
+      { kind: "person", words: "look into it", id: null },
+      { kind: "person", words: "meanwhile", id: null },
       { kind: "tool", tool: "helper", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
     ])
   })
@@ -301,7 +302,7 @@ describe("stop", () => {
     expect(await delivered).toEqual({ kind: "started" })
     await settle()
     expect(stops()).toBe(2)
-    expect(await b.rows()).toEqual([{ kind: "person", words: "start" }, { kind: "note", words: "Stopped.", detail: null }])
+    expect(await b.rows()).toEqual([{ kind: "person", words: "start", id: null }, { kind: "note", words: "Stopped.", detail: null }])
     expect(conversation.state()).toEqual({ kind: "idle" })
   })
 
@@ -321,7 +322,7 @@ describe("stop", () => {
     expect(stops()).toBe(2)
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await b.rows()).toEqual([
-      { kind: "person", words: "start" },
+      { kind: "person", words: "start", id: null },
       { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" } },
       { kind: "note", words: "Stopped.", detail: null },
     ])
@@ -388,7 +389,7 @@ describe("notices, wakes and notes", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
     expect(await conversation.deliver(person("next"))).toEqual({ kind: "started" })
     expect(modes(b.program)[1]).toEqual(["prompt", "second notice\n\nnext"])
-    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "second notice" }, { kind: "person", words: "next" }])
+    expect((await b.rows()).slice(-2)).toEqual([{ kind: "mail", from: TEND, words: "second notice" }, { kind: "person", words: "next", id: null }])
   })
 
   test("a wake starts a resting conversation's turn on Tend's words, and a later wake never replaces one not yet read", async () => {
@@ -469,9 +470,9 @@ describe("pages", () => {
     await second.conversation.deliver(person("b"))
     await settle()
     expect((await b.again().pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual([
-      { kind: "person", words: "a" },
+      { kind: "person", words: "a", id: null },
       { kind: "agent", words: "one", ended: { kind: "whole" } },
-      { kind: "person", words: "b" },
+      { kind: "person", words: "b", id: null },
       { kind: "agent", words: "two", ended: { kind: "whole" } },
     ])
     expect(await b.again().pages(BUILDER).personLines()).toEqual([
@@ -562,7 +563,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     await settle()
     expect([asked, b.told.filter((event) => event.kind === "switched"), said]).toEqual([[ELSEWHERE], [{ kind: "switched", route: ELSEWHERE }], { kind: "started" }])
     expect([b.kept.of(BUILDER) === first.conversation, await first.conversation.deliver(person("late"))]).toEqual([false, expect.objectContaining({ kind: "refused" })])
-    expect(await b.rows()).toEqual([{ kind: "person", words: "hello" }, { kind: "agent", words: "on two", ended: { kind: "whole" } }])
+    expect(await b.rows()).toEqual([{ kind: "person", words: "hello", id: null }, { kind: "agent", words: "on two", ended: { kind: "whole" } }])
   })
 
   test("asked during a turn, it waits for that turn to end; words waiting at that end go to the new run, never the old one", async () => {
@@ -582,7 +583,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     await settle()
     expect([asked, b.program.launches().length]).toEqual([[ELSEWHERE], 2])
     expect(b.program.deliveries().map((one) => one.text)).toEqual(["peek", "then this"])
-    expect((await b.rows()).filter((row) => row.kind !== "tool")).toEqual([{ kind: "person", words: "peek" }, { kind: "person", words: "then this" }, { kind: "agent", words: "after the move", ended: { kind: "whole" } }])
+    expect((await b.rows()).filter((row) => row.kind !== "tool")).toEqual([{ kind: "person", words: "peek", id: null }, { kind: "person", words: "then this", id: null }, { kind: "agent", words: "after the move", ended: { kind: "whole" } }])
   })
 
   test("words said while a switch lands are held for it, and go in on the new run once it has", async () => {
@@ -603,7 +604,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     expect([said, await moved]).toEqual([{ kind: "held", why: "switching" }, null])
     await settle()
     await settle()
-    expect(await b.rows()).toEqual([{ kind: "person", words: "while it moves" }, { kind: "agent", words: "heard on the new run", ended: { kind: "whole" } }])
+    expect(await b.rows()).toEqual([{ kind: "person", words: "while it moves", id: null }, { kind: "agent", words: "heard on the new run", ended: { kind: "whole" } }])
   })
 
   test("a switch whose launch is refused leaves the conversation where it was, says so in one note, and answers the refusal", async () => {
@@ -618,7 +619,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     expect([b.kept.of(BUILDER) === conversation, b.told.some((event) => event.kind === "switched")]).toEqual([true, false])
     expect(await b.rows()).toEqual([
       { kind: "note", words: "Tend could not move this conversation to fake on the account two, so it stays where it was: the account two is not on this machine.", detail: null },
-      { kind: "person", words: "hello" },
+      { kind: "person", words: "hello", id: null },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
   })
@@ -833,9 +834,9 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     expect(second).toBe("again")
     expect((await b.rows()).slice(2)).toEqual([
       { kind: "note", words: "Moved from work-claude to fake. fake gets this conversation's history with the next message.", detail: null },
-      { kind: "person", words: "and now?" },
+      { kind: "person", words: "and now?", id: null },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
-      { kind: "person", words: "again" },
+      { kind: "person", words: "again", id: null },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ])
   })
@@ -892,7 +893,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
     await settle()
     const text = sent(b.program).at(-1)!
     expect([text.startsWith(OPENS), text.endsWith(`${CLOSES}\n\nyour role changed again\n\ngo`)]).toEqual([true, true])
-    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND, words: "your role changed again" }, { kind: "person", words: "go" }, { kind: "agent", words: "ok", ended: { kind: "whole" } }])
+    expect((await b.rows()).slice(-3)).toEqual([{ kind: "mail", from: TEND, words: "your role changed again" }, { kind: "person", words: "go", id: null }, { kind: "agent", words: "ok", ended: { kind: "whole" } }])
   })
 
   test("a later hand-off replaces one not yet sent, so the history goes once and says the latest why", async () => {
@@ -1013,5 +1014,190 @@ describe("a conversation's line of changes", () => {
     const stands = seen.filter((line) => line.kind === "stand")
     expect(stands.length).toBe(2)
     expect(stands[0]?.kind === "stand" && stands[1]?.kind === "stand" ? [stands[0].epoch !== stands[1].epoch, stands[1].open] : null).toEqual([true, []])
+  })
+})
+
+const queuesIn = (seen: readonly LiveLine[]): readonly (readonly QueuedSay[])[] =>
+  seen.flatMap((line) => {
+    if (line.kind === "stand") return [line.queued]
+    return line.change.kind === "queued" ? [line.change.queued] : []
+  })
+
+const busy = async (can: Capabilities) => {
+  const b = bench(can, null)
+  const opened = await b.open(b.program)
+  b.holdCalls()
+  b.program.play([{ kind: "call", tool: "shelf_peek" }])
+  await opened.conversation.deliver(person("start"))
+  await settle()
+  return { b, ...opened }
+}
+
+const steerable = async () => {
+  const { b, conversation } = await busy(NONE)
+  await conversation.deliver(say("and the honey", "say-honey"))
+  await conversation.deliver(say("and the bread", "say-bread"))
+  const steering = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+  steering.play([{ kind: "call", tool: "shelf_peek" }])
+  const next = await b.open(steering)
+  await next.conversation.deliver(say("go on", "say-go"))
+  await settle()
+  return { b, steering, conversation: next.conversation }
+}
+
+describe("one id per send", () => {
+  test("the same id said twice, even at once, is delivered once and answers as the first did", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "jam is on the shelf" }])
+    const both = await Promise.all([conversation.deliver(say("put jam on the shelf", "say-1")), conversation.deliver(say("put jam on the shelf", "say-1"))])
+    await settle()
+    expect(await conversation.deliver(say("put jam on the shelf", "say-1"))).toEqual({ kind: "started" })
+    expect([both, modes(b.program)]).toEqual([[{ kind: "started" }, { kind: "started" }], [["prompt", "put jam on the shelf"]]])
+    expect((await b.rows()).filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "put jam on the shelf", id: SayId.spelled("say-1") }])
+  })
+
+  test("two sends with the same words and two ids are two deliveries, each row with its own id", async () => {
+    const { b, conversation } = await busy(NONE)
+    expect([await conversation.deliver(say("again", "say-a")), await conversation.deliver(say("again", "say-b"))]).toEqual([{ kind: "queued" }, { kind: "queued" }])
+    b.freeCalls()
+    await settle()
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => (row.kind === "person" ? row.id : null))).toEqual([null, SayId.spelled("say-a"), SayId.spelled("say-b")])
+  })
+
+  test("an id still queued, or already in the transcript, is not delivered again by a daemon started anew on the same folder", async () => {
+    const { b, conversation } = await busy(NONE)
+    await conversation.deliver(say("and the honey", "say-honey"))
+    const restarted = b.again()
+    const program = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
+    program.play([{ kind: "say", text: "ok" }])
+    const { running } = await launched(program)
+    const next = restarted.open(BUILDER, running, NONE)
+    expect(await next.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "queued" })
+    expect(await next.deliver(say("and more", "say-more"))).toEqual({ kind: "queued" })
+    await settle()
+    expect(await next.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "queued" })
+    const later = fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world)
+    const reopened = b.again().open(BUILDER, (await launched(later)).running, NONE)
+    expect(await reopened.deliver(say("and the honey", "say-honey"))).toEqual({ kind: "started" })
+    expect([modes(program), modes(later)]).toEqual([[["prompt", "and the honey"], ["prompt", "and more"]], []])
+  })
+
+  test("an id whose words were refused is not kept, so the same id sent again is delivered", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.refuseDelivery("not now")
+    expect(await conversation.deliver(say("hello", "say-1"))).toMatchObject({ kind: "refused" })
+    b.program.play([{ kind: "say", text: "hi" }])
+    expect(await conversation.deliver(say("hello", "say-1"))).toEqual({ kind: "started" })
+  })
+})
+
+describe("what waits queued is on the line", () => {
+  test("the person's queued messages are told by id as they queue and leave, and a follower that comes later finds them where things stand; mail is not among them", async () => {
+    const { b, conversation } = await busy(NONE)
+    const stop = new AbortController()
+    const seen = following(b.kept, stop.signal)
+    await settle()
+    await conversation.deliver(say("and the honey", "say-honey"))
+    await conversation.deliver(mail("from a peer"))
+    const later = new AbortController()
+    const late = following(b.kept, later.signal)
+    await settle()
+    b.freeCalls()
+    await settle()
+    stop.abort()
+    later.abort()
+    const honey: QueuedSay = { id: SayId.spelled("say-honey"), words: "and the honey", waits: "queued" }
+    expect(queuesIn(seen)).toEqual([[], [honey], []])
+    expect(late[0]?.kind === "stand" ? late[0].queued : null).toEqual([honey])
+  })
+
+  test("a queue read back after a restart stands on the new line", async () => {
+    const { b, conversation } = await busy(NONE)
+    await conversation.deliver(say("and the honey", "say-honey"))
+    const restarted = b.again()
+    const { running } = await launched(fakeProgram("claude-code", ProgramName.spelled("fake"), NONE, b.w.world))
+    restarted.open(BUILDER, running, NONE)
+    await settle()
+    const stop = new AbortController()
+    const seen: LiveLine[] = []
+    void (async () => {
+      for await (const line of followed(restarted.live(BUILDER), null, stop.signal)) seen.push(line)
+    })()
+    await settle()
+    stop.abort()
+    expect(queuesIn(seen).at(-1)).toEqual([{ id: SayId.spelled("say-honey"), words: "and the honey", waits: "queued" }])
+  })
+})
+
+describe("taking back one queued message", () => {
+  test("takes back only that message by its id and hands back its words; the rest still go, and one not queued is refused", async () => {
+    const { b, conversation } = await busy(NONE)
+    await conversation.deliver(say("and the honey", "say-honey"))
+    await conversation.deliver(say("and the bread", "say-bread"))
+    expect(await conversation.withdraw(SayId.spelled("say-honey"))).toEqual({ kind: "taken", words: "and the honey" })
+    expect(await conversation.withdraw(SayId.spelled("say-honey"))).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED } })
+    b.freeCalls()
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "start"], ["prompt", "and the bread"]])
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["start", "and the bread"])
+  })
+
+  test("Stop still takes back every message of the person's at once", async () => {
+    const { conversation } = await busy(NONE)
+    await conversation.deliver(say("and the honey", "say-honey"))
+    await conversation.deliver(say("and the bread", "say-bread"))
+    expect((await conversation.stop(PERSON)).withdrawn).toEqual(["and the honey", "and the bread"])
+    expect(await conversation.withdraw(SayId.spelled("say-bread"))).toMatchObject({ kind: "refused" })
+  })
+})
+
+describe("steering one queued message", () => {
+  test("pushes it into the live run as a steer, shows it steering on the line, writes its row, and leaves the rest queued", async () => {
+    const { b, steering, conversation } = await steerable()
+    const stop = new AbortController()
+    const seen = following(b.kept, stop.signal)
+    await settle()
+    expect(await conversation.steer(SayId.spelled("say-go"))).toEqual({ kind: "steered" })
+    await settle()
+    stop.abort()
+    expect(modes(steering)).toEqual([["prompt", "and the honey"], ["steer", "go on"]])
+    const bread = { id: SayId.spelled("say-bread"), words: "and the bread", waits: "queued" } as const
+    expect(queuesIn(seen)).toEqual([[bread, { id: SayId.spelled("say-go"), words: "go on", waits: "queued" }], [bread, { id: SayId.spelled("say-go"), words: "go on", waits: "steering" }], [bread]])
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["start", "and the honey", "go on"])
+  })
+
+  test("is refused in words when nothing is live, the program cannot be steered, the turn is stopping, or the message is no longer queued", async () => {
+    const why = async (conversation: Conversation, id: string): Promise<string> => {
+      const answer = await conversation.steer(SayId.spelled(id))
+      return answer.kind === "refused" ? answer.refusal.why : answer.kind
+    }
+    const cannot = await busy(NONE)
+    await cannot.conversation.deliver(say("and the honey", "say-honey"))
+    const stopping = await steerable()
+    await stopping.conversation.stop(TEND)
+    expect([await why(cannot.conversation, "say-honey"), await why(stopping.conversation, "say-go"), await why(cannot.conversation, "say-none")]).toEqual([
+      "This program cannot take a message mid-turn; it goes when the turn ends.",
+      "The turn is stopping; it goes when the next turn starts.",
+      NO_LONGER_QUEUED,
+    ])
+    const left = await busy(STEERS)
+    expect(await why(left.conversation, "say-none")).toBe(NO_LONGER_QUEUED)
+    const idle = await busy(NONE)
+    const pressed = idle.conversation.deliver(say("later", "say-later"))
+    await idle.conversation.stop(PERSON)
+    expect(await pressed).toEqual({ kind: "held", why: "stopping" })
+    idle.b.freeCalls()
+    await settle()
+    expect(await why(idle.conversation, "say-later")).toBe("No turn is running; it goes as the next turn.")
+  })
+
+  test("a steer the program refuses is answered with its why and the message stays queued", async () => {
+    const { steering, conversation } = await steerable()
+    steering.refuseDelivery("the program is busy compacting")
+    const answer = await conversation.steer(SayId.spelled("say-go"))
+    expect(answer.kind).toBe("refused")
+    expect(await conversation.withdraw(SayId.spelled("say-go"))).toEqual({ kind: "taken", words: "go on" })
   })
 })

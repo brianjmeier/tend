@@ -19,7 +19,6 @@ export type ComposerProps = {
   readonly draft: string
   readonly onDraft: (draft: string) => void
   readonly working: boolean
-  readonly refusal: string | null
   readonly route: Route | null
   readonly onRoute: () => void
   readonly picker: ReactNode
@@ -57,7 +56,7 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, refusal, route, onRoute, picker, routeRefusal, stop, onSend, onStop, onUnbuilt }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, onSend, onStop, onUnbuilt }: ComposerProps) {
   const stops = working && draft.trim() === ""
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
   return (
@@ -99,11 +98,6 @@ export function Composer({ placeholder, draft, onDraft, working, refusal, route,
       {routeRefusal === null ? null : (
         <p role="alert" data-route-refusal="" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">
           {routeRefusal}
-        </p>
-      )}
-      {refusal === null ? null : (
-        <p role="alert" className="m-0 whitespace-pre-line px-[6px] pt-[5px] text-meta text-red">
-          Not delivered: {refusal}
         </p>
       )}
       <div className="relative flex items-center gap-[10px] px-[6px] pt-[5px] font-mono text-[10.5px] text-faint" data-print-line="" />

@@ -385,7 +385,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(within(region("conversation")).getByRole("region", { name: "Conversation with moss" })).toBeDefined()
     fireEvent.change(box, { target: { value: "put jam on the shelf" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf" }]))
+    await waitFor(() => expect(callsTo(client, "tendies.say")).toEqual([{ tendy: MOSS, words: "put jam on the shelf", id: "id-1" }]))
   })
 
   test("a Tendy's markdown page is drawn on its canvas when its board is opened", async () => {

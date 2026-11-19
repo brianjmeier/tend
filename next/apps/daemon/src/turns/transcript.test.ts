@@ -54,11 +54,11 @@ describe("a transcript", () => {
   test("rows appended show on the next page, and land in the file after what it held", async () => {
     const files = await seeded(2)
     const kept = transcript(files, manualClock(FAKE_START), PATH)
-    await kept.append([{ kind: "person", words: "hello" }])
+    await kept.append([{ kind: "person", words: "hello", id: null }])
     expect((await kept.page(null)).rows.map((row) => row.row)).toEqual([
       { kind: "agent", words: "row 0", ended: WHOLE },
       { kind: "agent", words: "row 1", ended: WHOLE },
-      { kind: "person", words: "hello" },
+      { kind: "person", words: "hello", id: null },
     ])
     const fresh = transcript(files, manualClock(FAKE_START), PATH)
     expect((await fresh.page(null)).rows.length).toBe(3)
@@ -66,8 +66,8 @@ describe("a transcript", () => {
 
   test("appending hands back the rows it kept, numbered after what the file held", async () => {
     const kept = transcript(await seeded(2), manualClock(FAKE_START), PATH)
-    expect(await kept.append([{ kind: "person", words: "hello" }, { kind: "note", words: "Stopped.", detail: null }])).toEqual([
-      { n: 2, at: AT, row: { kind: "person", words: "hello" } },
+    expect(await kept.append([{ kind: "person", words: "hello", id: null }, { kind: "note", words: "Stopped.", detail: null }])).toEqual([
+      { n: 2, at: AT, row: { kind: "person", words: "hello", id: null } },
       { n: 3, at: AT, row: { kind: "note", words: "Stopped.", detail: null } },
     ])
   })
@@ -96,14 +96,14 @@ describe("a transcript", () => {
     const kept = transcript(memFiles(), manualClock(FAKE_START), PATH)
     const long = "word ".repeat(5000)
     const rows: TurnRow[] = [
-      { kind: "person", words: "first" },
+      { kind: "person", words: "first", id: null },
       { kind: "agent", words: "one", ended: WHOLE },
       { kind: "thinking", words: "hm", cut: WHOLE },
       { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE },
       { kind: "agent", words: "two", ended: WHOLE },
       { kind: "mail", from: { kind: "tend" }, words: "a notice" },
-      { kind: "person", words: long },
-      { kind: "person", words: "third" },
+      { kind: "person", words: long, id: null },
+      { kind: "person", words: "third", id: null },
     ]
     await kept.append(rows)
     expect(await kept.personLines()).toEqual([

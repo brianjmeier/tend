@@ -75,7 +75,7 @@ const ran = async (): Promise<Seen> => {
       throw new Error(`${what}: ${JSON.stringify(await look())}`)
     }
     const answeredTo = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.at(-1)?.kind === "agent" && rows.some((row) => row.kind === "person" && row.words === words)
-    await rpc("tendies.say", { tendy: builder, words: "hello" })
+    await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-78" })
     await until("claude-code did not answer hello", rowsNow, answeredTo("hello"))
     const firstHosting = (await rpc("tendies.hosting", { tendy: builder })) as TendyHosting
     const both = (picks: Pickable): boolean => picks.entries.length === 2 && picks.entries.every((one) => one.models?.listed != null)
@@ -83,7 +83,7 @@ const ran = async (): Promise<Seen> => {
     const startPicks = (await rpc("tendies.picks", { kind: "start", parent: home.id, role: "builder", machine: "local" })) as Pickable
     const pinned = (await rpc("tendies.pin", { tendy: builder, on: { kind: "route", route: { program: "pi", model: "stand-in/thinker", effort: null } } })) as Answer
     await until("the builder was not moved to pi at the pick", rowsNow, (rows) => rows.some((row) => row.kind === "note" && row.words === MOVED))
-    await rpc("tendies.say", { tendy: builder, words: "again" })
+    await rpc("tendies.say", { tendy: builder, words: "again", id: "say-86" })
     const rows = await until("pi did not answer again", rowsNow, answeredTo("again"))
     const moved = (await rpc("tendies.hosting", { tendy: builder })) as TendyHosting
     const launched = (await readFile(`${root}/launched`, "utf8")).trim().split("\n").filter((line) => line.includes(builder))

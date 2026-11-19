@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 
-import type { TendyId } from "../../../packages/protocol/src/index"
+import { SayId, type TendyId } from "../../../packages/protocol/src/index"
 import { prompt } from "../../../packages/programs/src/index"
 import type { Data } from "../../../packages/view/src/index"
 import type { Daemons } from "../harness"
@@ -23,7 +23,7 @@ export const aBuilderOnTheDevbox = async (daemons: Daemons): Promise<TendyId> =>
   expect(daemons.program(0).launches()).toHaveLength(0)
   expect(there.launches()).toHaveLength(1)
 
-  expect(await home.call("tendies.say", { tendy: builder, words: WORDS }, PERSON)).toMatchObject({ kind: "done" })
+  expect(await home.call("tendies.say", { tendy: builder, words: WORDS, id: SayId.spelled("say-26") }, PERSON)).toMatchObject({ kind: "done" })
   const rows = await eventually(daemons, () => transcript(home, builder), (now) => agentSaid(now, "The checkout tests pass."))
   expect(agentSaid(rows, "The checkout tests pass.")).toBe(true)
   expect(there.deliveries()).toContainEqual(prompt(WORDS))
