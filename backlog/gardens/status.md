@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 12:07. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 12:09. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -424,6 +424,12 @@ built, and most of boot.
   13). What I decided in each brief is under the calls below.
   No release builder runs: the gaps between machines and the
   four workflow pieces are all landed.
+- **Three read-only surveys are mapping the rest of the port**,
+  so each brief is ready when a builder frees up: picker extras
+  with the missing settings (slices 15 and 16), notifications
+  with the rest of the archive and palette (18 and 20), and
+  terminals with the health page and what is left of keys and
+  panes (19, 21 and 17). They change nothing.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
