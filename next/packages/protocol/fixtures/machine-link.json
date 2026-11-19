@@ -1,6 +1,7 @@
 [
   {
     "machine": "devbox",
+    "host": "devbox-host",
     "link": {
       "kind": "connected"
     },
@@ -12,6 +13,7 @@
   },
   {
     "machine": "build-box",
+    "host": "build-box-host",
     "link": {
       "kind": "signedOut"
     },
@@ -24,6 +26,7 @@
   },
   {
     "machine": "lab",
+    "host": "lab-host",
     "link": {
       "kind": "down",
       "since": "2026-10-28T09:30:00Z"
@@ -37,6 +40,7 @@
   },
   {
     "machine": "spare",
+    "host": "spare-host",
     "link": {
       "kind": "down",
       "since": "2026-10-28T09:30:00Z"
@@ -49,6 +53,7 @@
   },
   {
     "machine": "lab-two",
+    "host": "lab-two-host",
     "link": {
       "kind": "connected"
     },
@@ -60,6 +65,7 @@
   },
   {
     "machine": "attic",
+    "host": "attic-host",
     "link": {
       "kind": "down",
       "since": "2026-10-28T09:30:00Z"

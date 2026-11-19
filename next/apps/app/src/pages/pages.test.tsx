@@ -329,7 +329,7 @@ describe("the words held, across the app", () => {
         every={() => () => {}}
         opening={HOME_OPENING}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
-        outside={{ open: () => {}, copy: async () => {} }}
+        outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
         leaves={{ random: () => 0, still: () => false }}
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}

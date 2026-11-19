@@ -1,6 +1,6 @@
 {
   "identifier": "window",
-  "description": "The app's own windows, the main one and each tab moved to a window of its own, reach the daemon, open links and show downloaded files only through the shell's commands.",
+  "description": "The app's own windows, the main one and each tab moved to a window of its own, reach the daemon, open links, open a Tendy's files and show downloaded files only through the shell's commands.",
   "windows": [
     "main",
     "tend-board-*"
@@ -10,6 +10,7 @@
     "allow-daemon-stream",
     "allow-daemon-stream-stop",
     "allow-open-outside",
+    "allow-open-machine-file",
     "allow-own-window",
     "allow-reveal-download"
   ],

@@ -429,7 +429,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
-      <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS }}>
+      <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer }}>
           <DownloadsShelf.Provider value={downloads}>
             <GardenShell

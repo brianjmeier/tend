@@ -200,7 +200,7 @@ export const linking = (options: LinkingOptions): Linking => {
       return next
     },
     link: (machine) => links.get(machine),
-    links: () => [...kept].map(([machine, one]) => ({ machine, link: wireLink(one.link.state()), seen: one.heard.seen(), build: one.build, start: one.doing })),
+    links: () => [...kept].map(([machine, one]) => ({ machine, host: one.alias, link: wireLink(one.link.state()), seen: one.heard.seen(), build: one.build, start: one.doing })),
     entries: () => [...kept.values()].map((one) => one.heard.entry()),
     press: async (pressed) => {
       const machine = pressed.machine as MachineId

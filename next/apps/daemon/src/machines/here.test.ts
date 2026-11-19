@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../../packages/pipe/src/index"
-import { FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "../../../../packages/world/src/fake"
+import { FAKE_START, manualClock, memFiles, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
 import { farLink, link, mintLinkCredential, serveLink, servingNothing, type Link } from "../link/index"
 import { machineOf, machinesHere, type Machines, type ThisMachine } from "./here"
@@ -18,7 +18,7 @@ const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 100; tick += 1) await Promise.resolve()
 }
 
-type Bench = { readonly machines: Machines; readonly reported: string[]; readonly reached: string[]; readonly scripts: string[]; readonly life: AbortController }
+type Bench = { readonly machines: Machines; readonly clock: ManualClock; readonly reported: string[]; readonly reached: string[]; readonly scripts: string[]; readonly life: AbortController }
 
 const bench = (here: (reach: (alias: string) => Pipe) => ThisMachine): Bench => {
   const reported: string[] = []
@@ -30,11 +30,12 @@ const bench = (here: (reach: (alias: string) => Pipe) => ThisMachine): Bench => 
     return OK
   })
   const life = new AbortController()
+  const clock = manualClock(FAKE_START)
   const machines = machinesHere(here((alias) => {
     reached.push(alias)
     return pipe
-  }), { world: { clock: manualClock(FAKE_START), ids: seqIds(), random: seededRandom(3n), files: memFiles() }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, heard: { seen: () => null, keep: async () => {}, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => null, build: BuildId.spelled("home-1"), log: () => {}, touched: () => {} })
-  return { machines, reported, reached, scripts, life }
+  }), { world: { clock, ids: seqIds(), random: seededRandom(3n), files: memFiles() }, report: (what, error) => reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`), life: life.signal, listings: { follow: () => {}, keepOnly: async () => {} }, heard: { seen: () => null, keep: async () => {}, keepOnly: async () => {} }, serves: servingNothing(devbox), upward: () => null, build: BuildId.spelled("home-1"), log: () => {}, touched: () => {} })
+  return { machines, clock, reported, reached, scripts, life }
 }
 
 const told = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "dialing", far: { kind: "told", far: FAR, reach } })
@@ -82,8 +83,19 @@ describe("Home started with neither --ships nor --far", () => {
     const named = b.machines.links()
     await b.machines.start({})
     expect([b.reported, b.reached, b.machines.links(), b.machines.reaches()]).toEqual([["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none"], [], [], []])
-    expect(named).toEqual([{ machine: "devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "nothingToPlace" } }])
+    expect(named).toEqual([{ machine: "devbox", host: "devbox-host", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "nothingToPlace" } }])
     expect((await b.machines.press({ machine: "devbox", verb: "reconnect" })).kind).toBe("refused")
+  })
+})
+
+describe("Home started with neither --ships nor --far, a machine named", () => {
+  test("answers the ssh host the setting names for it, and a changed host keeps when it was named", async () => {
+    const b = bench(untold)
+    await b.machines.start({ devbox: "devbox-host" })
+    b.reported.splice(0)
+    b.clock.advance(5_000)
+    await b.machines.follow({ devbox: "devbox-host-2" })
+    expect(b.machines.links().map((one) => [one.machine, one.host, one.link])).toEqual([["devbox", "devbox-host-2", { kind: "down", since: new Date(FAKE_START).toISOString() }]])
   })
 })
 

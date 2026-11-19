@@ -35,9 +35,10 @@ describe("what a linked machine's row says Tend is doing there", () => {
   ]
 
   test("each state decodes in a row, and a row without one is refused", () => {
-    const rows = STARTS.map((start) => ({ machine: "devbox", link: { kind: "connected" }, seen: null, build: null, start }))
+    const rows = STARTS.map((start) => ({ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: null, build: null, start }))
     expect(rows.map((row) => decodeWith(machineLink, row).kind)).toEqual(STARTS.map(() => "decoded"))
     expect(decodeWith(machineLink, { machine: "devbox", link: { kind: "connected" }, seen: null, build: null }).kind).toBe("refused")
+    expect(decodeWith(machineLink, { machine: "devbox", link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" } }).kind).toBe("refused")
   })
 
   test("each state but steady is said in words naming the machine", () => {

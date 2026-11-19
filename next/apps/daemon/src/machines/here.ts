@@ -91,13 +91,13 @@ const untoldRefusal = (value: Json): string | null => {
 }
 
 const untold = (report: Report, listings: Pick<Listings, "keepOnly">, heard: HeardKept, clock: World["clock"]): Machines => {
-  const named = new Map<string, string>()
+  const named = new Map<string, { readonly host: string; readonly since: string }>()
   const name = (value: Json): void => {
     const read = readLinked(value)
     if (read.kind === "refused") return
     const since = new Date(clock.now()).toISOString()
     for (const machine of [...named.keys()]) if (!read.linked.has(machine as MachineId)) named.delete(machine)
-    for (const machine of read.linked.keys()) if (!named.has(machine)) named.set(machine, since)
+    for (const [machine, host] of read.linked) named.set(machine, { host, since: named.get(machine)?.since ?? since })
   }
   return {
     link: () => null,
@@ -113,7 +113,7 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">, heard: Hea
       const why = untoldRefusal(value)
       if (why !== null) report(AT_START, new Error(why))
     },
-    links: () => [...named].map(([machine, since]) => ({ machine, link: { kind: "down", since }, seen: null, build: null, start: { kind: "nothingToPlace" } })),
+    links: () => [...named].map(([machine, { host, since }]) => ({ machine, host, link: { kind: "down", since }, seen: null, build: null, start: { kind: "nothingToPlace" } })),
     entries: () => [ownEntry],
     reaches: () => [],
     press: async (pressed) => refused({ kind: "unknown", closest: closest(pressed.machine, []) }, `Tend links no machine ${pressed.machine}: ${UNTOLD}`),

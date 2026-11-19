@@ -24,7 +24,7 @@ const FERN = TendyId.spelled("t-fern")
 
 const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "fern" : hand.tendy)
 
-const WORDS: Words = { open: () => {}, copy: async () => {}, notice: () => {}, tendies: NO_TENDY_REFS }
+const WORDS: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
 
 const VIEWER = { timeZone: "UTC", locale: "en-US" }
 

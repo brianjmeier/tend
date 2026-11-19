@@ -66,6 +66,7 @@ const stashes: Stashes = (tendy) => keptAt(stashKey(tendy))
 const browserOutside: Outside = {
   open: (href) => void window.open(href, "_blank", "noopener,noreferrer"),
   copy: (text) => navigator.clipboard.writeText(text),
+  file: async () => ({ kind: "desktop" }),
 }
 
 const browserWindows: BoardWindows = {

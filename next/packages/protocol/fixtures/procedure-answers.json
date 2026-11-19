@@ -66,6 +66,7 @@
   "machines.links": [
     {
       "machine": "devbox",
+      "host": "tend-devbox",
       "link": {
         "kind": "slow"
       },

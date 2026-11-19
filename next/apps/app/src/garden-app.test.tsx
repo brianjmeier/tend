@@ -83,7 +83,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
       every={ticks.every}
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
-      outside={{ open: () => {}, copy: async () => {} }}
+      outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
       leaves={{ random: () => 0, still: () => false }}
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
       ids={seqIds()}
@@ -136,7 +136,7 @@ describe("the Settings tab", () => {
         every={manualEvery().every}
         opening={openingOf([{ kind: "settings" }], { kind: "settings" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
-        outside={{ open: () => {}, copy: async () => {} }}
+        outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
         leaves={{ random: () => 0, still: () => false }}
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}
@@ -215,7 +215,7 @@ describe("the Archive tab", () => {
         every={manualEvery().every}
         opening={openingOf([{ kind: "archive" }], { kind: "archive" })}
         viewer={{ timeZone: "UTC", locale: "en-US" }}
-        outside={{ open: () => {}, copy: async () => {} }}
+        outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
         leaves={{ random: () => 0, still: () => false }}
         appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
         ids={seqIds()}
@@ -860,7 +860,7 @@ describe("the garden shell on the daemon's data", () => {
     const placeRows = () => [...document.querySelectorAll("[data-place]")].map((row) => [row.getAttribute("data-place"), row.querySelector('[role="radio"]')!.getAttribute("aria-label")])
     const rowOf = (machine: string): HTMLElement => body().getByRole("radio", { name: machine }).closest("[data-place]") as HTMLElement
     const hostsAre = (hosts: readonly string[], notes: readonly string[] = []): Script => ({ "machines.hosts": () => answered({ hosts, notes }) })
-    const linkOf = (machine: string, link: unknown, start: unknown) => ({ machine, link, seen: null, build: null, start })
+    const linkOf = (machine: string, link: unknown, start: unknown) => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start })
     const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: {}, items: null }]) })
     const DONE = () => answered({ kind: "done", done: {} })
 

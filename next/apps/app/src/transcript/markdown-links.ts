@@ -1,10 +1,78 @@
 const SAFE_HREF = /^(https?:|mailto:|#|\/|\.\/)/i
+const POSITION_SUFFIX = /:(\d+)(?::(\d+))?$/
+const POSITION_FRAGMENT = /^#L(\d+)(?:C(\d+))?$/i
+const EXTENSION = /\.[A-Za-z0-9_-]+$/
+const POSIX_FILE_ROOTS = [
+  "/Users/",
+  "/home/",
+  "/tmp/",
+  "/var/",
+  "/etc/",
+  "/opt/",
+  "/mnt/",
+  "/Volumes/",
+  "/private/",
+  "/root/",
+  "/usr/",
+  "/bin/",
+  "/sbin/",
+  "/lib/",
+  "/lib64/",
+  "/srv/",
+  "/workspace/",
+  "/workspaces/",
+] as const
 
 const unwrapDestination = (href: string): string => (href.startsWith("<") && href.endsWith(">") ? href.slice(1, -1) : href)
 
 export const hrefOf = (authoredHref: string): string => {
   const href = unwrapDestination(authoredHref)
   return SAFE_HREF.test(href) ? href : "#"
+}
+
+export type Position = { readonly kind: "none" } | { readonly kind: "line"; readonly line: number } | { readonly kind: "column"; readonly line: number; readonly column: number }
+
+export type FileLink = { readonly path: string; readonly position: Position }
+
+const decoded = (value: string): string => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+const looksLikePosixFile = (path: string): boolean =>
+  path.startsWith("/") && (POSIX_FILE_ROOTS.some((root) => path.startsWith(root)) || POSITION_SUFFIX.test(path) || EXTENSION.test(path.slice(path.lastIndexOf("/") + 1)))
+
+type Spelled = { readonly path: string; readonly fragment: string }
+
+const fileUrlOf = (destination: string): Spelled | null => {
+  const url = parsed(destination)
+  if (url === null || url.protocol !== "file:") return null
+  if (url.hostname !== "" && url.hostname !== "localhost") return null
+  return { path: decoded(url.pathname), fragment: url.hash }
+}
+
+const spelledOf = (destination: string): Spelled | null => {
+  if (/^file:/i.test(destination)) return fileUrlOf(destination)
+  const hashAt = destination.indexOf("#")
+  if (hashAt < 0) return { path: decoded(destination), fragment: "" }
+  return { path: decoded(destination.slice(0, hashAt)), fragment: destination.slice(hashAt) }
+}
+
+const positionOf = (found: RegExpExecArray | null): Position => {
+  if (found === null || found[1] === undefined) return { kind: "none" }
+  if (found[2] === undefined) return { kind: "line", line: Number(found[1]) }
+  return { kind: "column", line: Number(found[1]), column: Number(found[2]) }
+}
+
+export const fileOf = (authoredHref: string): FileLink | null => {
+  const spelled = spelledOf(unwrapDestination(authoredHref))
+  if (spelled === null || !looksLikePosixFile(spelled.path)) return null
+  const suffix = POSITION_SUFFIX.exec(spelled.path)
+  if (suffix !== null) return { path: spelled.path.slice(0, suffix.index), position: positionOf(suffix) }
+  return { path: spelled.path, position: positionOf(POSITION_FRAGMENT.exec(spelled.fragment)) }
 }
 
 const DEFAULT_SCHEME = "https://"
@@ -56,7 +124,7 @@ const trimProse = (raw: string): string => {
 
 const namesItsScheme = (text: string): boolean => /^[A-Za-z][A-Za-z0-9+.\-]*:\/\//.test(text) || /^[A-Za-z][A-Za-z0-9+\-]*:/.test(text)
 
-export type Autolink = { readonly consumed: string; readonly text: string; readonly href: string }
+export type Autolink = { readonly consumed: string; readonly text: string; readonly href: string; readonly file: FileLink | null }
 
 const parsed = (candidate: string): URL | null => {
   try {
@@ -73,7 +141,11 @@ export const resolveAutolink = (raw: string): Autolink | null => {
   if (text === "") return null
   const url = parsed(namesItsScheme(text) ? text : `${DEFAULT_SCHEME}${text}`)
   if (url === null) return null
+  if (url.protocol === "file:") {
+    const file = fileOf(text)
+    return file === null ? null : { consumed, text, href: hrefOf(text), file }
+  }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null
   if (url.hostname === "") return null
-  return { consumed, text, href: url.href }
+  return { consumed, text, href: url.href, file: null }
 }

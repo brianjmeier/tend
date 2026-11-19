@@ -140,7 +140,7 @@ describe("linking follows Home's machines.linked", () => {
     expect(host("tend-devbox").scripts[0]?.split("\n")[0]).not.toContain(credential.line())
     await pass(clock, 2_000)
     expect(machines.link(devbox)?.state().kind).toBe("connected")
-    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString(), build: BuildId.spelled("far-1"), start: { kind: "steady" } }])
+    expect(machines.links()).toEqual([{ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString(), build: BuildId.spelled("far-1"), start: { kind: "steady" } }])
     life.abort()
   })
 
@@ -196,11 +196,22 @@ describe("linking follows Home's machines.linked", () => {
 })
 
 describe("what machines.links answers for a link", () => {
+  test("a machine answers the ssh host that reaches it, never its name, and a changed host is answered once it is linked again", async () => {
+    const { clock, machines, life } = bench()
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 2_000)
+    const first = machines.links().map((one) => [one.machine, one.host])
+    await machines.follow({ devbox: "tend-devbox-2" })
+    await pass(clock, 2_000)
+    expect([first, machines.links().map((one) => [one.machine, one.host])]).toEqual([[["devbox", "tend-devbox"]], [["devbox", "tend-devbox-2"]]])
+    life.abort()
+  })
+
   test("a machine never reached reads down from when it was linked, never connected before its first answer", async () => {
     const { machines, host, life } = bench()
     host("tend-devbox").serving = false
     await machines.follow({ devbox: "tend-devbox" })
-    expect(machines.links()).toEqual([{ machine: "devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "starting" } }])
+    expect(machines.links()).toEqual([{ machine: "devbox", host: "tend-devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "starting" } }])
     await settle()
     expect(machines.links()[0]?.link.kind).toBe("down")
     life.abort()

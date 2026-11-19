@@ -121,7 +121,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             started={null}
             now={0}
             viewer={{ timeZone: "UTC", locale: "en-US" }}
-            outside={{ open: () => {}, copy: async () => {} }}
+            outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
             leaves={{ random: () => 0, still: () => true }}
             notice={(notice) => notices.push(notice)}
             held={held}

@@ -1,11 +1,14 @@
 import type { ReactNode } from "react"
 
-import { AUTOLINK_PATTERN, hrefOf, resolveAutolink, startsAutolink } from "./markdown-links"
+import { Icon } from "../kit/icons"
+import { AUTOLINK_PATTERN, fileOf, hrefOf, resolveAutolink, startsAutolink, type Autolink, type FileLink } from "./markdown-links"
 import { TendyChip, withTendyChips, type TendyRefs } from "./tendy-refs"
 
 export type OpenLink = (href: string) => void
 
-export type Links = { readonly web: OpenLink; readonly tendies: TendyRefs }
+export type OpenFile = (file: FileLink) => void
+
+export type Links = { readonly web: OpenLink; readonly file: OpenFile | null; readonly tendies: TendyRefs }
 
 const INLINE_PATTERN = new RegExp(
   ["(`[^`\\n]*`)", "(\\*\\*[^*\\n]+\\*\\*)", "(\\*[^*\\n]+\\*)", "(\\[[^\\]\\n]+\\]\\((?:<[^>\\n]+>|[^)\\s]+)\\))", `(${AUTOLINK_PATTERN})`].join("|"),
@@ -33,6 +36,43 @@ function WebLink({ href, words, open }: { readonly href: string; readonly words:
   )
 }
 
+function FileAnchor({ href, words, file, open }: { readonly href: string; readonly words: string; readonly file: FileLink; readonly open: OpenFile }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      data-file-link=""
+      className="font-mono text-fact text-accent-text"
+      onAuxClick={(event) => {
+        event.stopPropagation()
+        event.preventDefault()
+      }}
+      onClick={(event) => {
+        event.stopPropagation()
+        event.preventDefault()
+        open(file)
+      }}
+    >
+      <span aria-hidden="true" className="mr-[3px] inline-block translate-y-[1px] align-baseline">
+        <Icon name="file" size={11} />
+      </span>
+      {words}
+    </a>
+  )
+}
+
+const anchorOf = (key: string, href: string, words: string, file: FileLink | null, links: Links): ReactNode => {
+  if (file === null || links.file === null) return <WebLink key={key} href={href} words={words} open={links.web} />
+  return <FileAnchor key={key} href={href} words={words} file={file} open={links.file} />
+}
+
+const autolinkOf = (text: string, index: number, token: string, links: Links): Autolink | null => {
+  const auto = startsAutolink(text, index, token) ? resolveAutolink(token) : null
+  if (auto === null || (auto.file !== null && links.file === null)) return null
+  return auto
+}
+
 type Step = { readonly nodes: readonly ReactNode[]; readonly last: number; readonly resume: number }
 
 const markOf = (token: string, key: string, links: Links): ReactNode => {
@@ -47,7 +87,8 @@ const markOf = (token: string, key: string, links: Links): ReactNode => {
   if (token.startsWith("**")) return <strong key={key}>{renderMarkdownInline(token.slice(2, -2), key, links)}</strong>
   if (token.startsWith("*")) return <em key={key}>{renderMarkdownInline(token.slice(1, -1), key, links)}</em>
   const split = token.indexOf("](")
-  return <WebLink key={key} href={hrefOf(token.slice(split + 2, -1))} words={token.slice(1, split)} open={links.web} />
+  const destination = token.slice(split + 2, -1)
+  return anchorOf(key, hrefOf(destination), token.slice(1, split), fileOf(destination), links)
 }
 
 const gap = (text: string, from: number, to: number, key: string, links: Links): readonly ReactNode[] => (to > from ? withTendyChips(text.slice(from, to), `${key}-g`, links.tendies) : [])
@@ -57,10 +98,10 @@ const stepAt = (text: string, match: RegExpExecArray, last: number, key: string,
   const before = gap(text, last, match.index, key, links)
   const marked = token.startsWith("`") || token.startsWith("*") || token.startsWith("[")
   if (marked) return { nodes: [...before, markOf(token, key, links)], last: match.index + token.length, resume: match.index + token.length }
-  const auto = startsAutolink(text, match.index, token) ? resolveAutolink(token) : null
+  const auto = autolinkOf(text, match.index, token, links)
   if (auto === null) return { nodes: [], last, resume: match.index + 1 }
   const end = match.index + auto.consumed.length
-  return { nodes: [...before, <WebLink key={key} href={auto.href} words={auto.text} open={links.web} />], last: end, resume: end }
+  return { nodes: [...before, anchorOf(key, auto.href, auto.text, auto.file, links)], last: end, resume: end }
 }
 
 export const renderMarkdownInline = (text: string, keyPrefix: string, links: Links): ReactNode[] => {
@@ -89,11 +130,11 @@ export const renderProseAutolinks = (text: string, keyPrefix: string, links: Lin
   let match = pattern.exec(text)
   while (match !== null) {
     count += 1
-    const auto = startsAutolink(text, match.index, match[0]) ? resolveAutolink(match[0]) : null
+    const auto = autolinkOf(text, match.index, match[0], links)
     if (auto === null) pattern.lastIndex = match.index + 1
     else {
       nodes.push(...gap(text, last, match.index, `${keyPrefix}-a${count}`, links))
-      nodes.push(<WebLink key={`${keyPrefix}-a${count}`} href={auto.href} words={auto.text} open={links.web} />)
+      nodes.push(anchorOf(`${keyPrefix}-a${count}`, auto.href, auto.text, auto.file, links))
       last = match.index + auto.consumed.length
       pattern.lastIndex = last
     }

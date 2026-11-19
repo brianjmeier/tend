@@ -99,7 +99,7 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
             started={<p>deck</p>}
             now={Date.parse("2026-11-11T12:00:00.000Z")}
             viewer={{ timeZone: "UTC", locale: "en-US" }}
-            outside={{ open: () => {}, copy: async () => {} }}
+            outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
             leaves={{ random: () => 0, still: () => true }}
             notice={(notice) => notices.push(notice)}
             held={held}
@@ -742,7 +742,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}>
-          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {} }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} />
+          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} />
         </ScrollContext.Provider>
       </TimersContext.Provider>,
     )

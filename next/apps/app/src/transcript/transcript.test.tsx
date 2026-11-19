@@ -26,7 +26,7 @@ const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "fern" : hand.tendy)
 
 const opened: string[] = []
 
-const WORDS: Words = { open: (href) => void opened.push(href), copy: async () => {}, notice: () => {}, tendies: NO_TENDY_REFS }
+const WORDS: Words = { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
 
 const NOTHING_KEPT: Wholes = { read: async () => ({ kind: "refused", why: "nothing is kept" }) }
 

@@ -22,7 +22,7 @@ const whoOf = (hand: Hand): string => {
 export function CommentsGiven({ call, ids, threads, waiting, named, now, children }: Commented) {
   const drafting = useDrafting(call, ids, waiting)
   return (
-    <WordsContext.Provider value={{ open: () => {}, copy: async () => {}, notice: () => {}, tendies: NO_TENDY_REFS }}>
+    <WordsContext.Provider value={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }}>
       <CommentsContext.Provider value={{ drafting, threads, waiting, whoOf, call, now, viewer: VIEWER }}>
         <PagesGiven call={call} named={named}>
           {children}

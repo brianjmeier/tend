@@ -479,7 +479,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
   const READING: SetUpReads = { hosts: { kind: "reading" }, links: [], chosen: null, programs: new Map(), listed: [] }
   const hostsRead = (hosts: readonly string[], notes: readonly string[] = []): SetUpReads["hosts"] => ({ kind: "read", hosts: { hosts, notes } })
   const rootless = (machines: readonly MachineEntry[]): Data => ({ ...fixture(), tendies: [], machines })
-  const linkOf = (machine: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, link, seen: null, build: null, start })
+  const linkOf = (machine: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start })
   const DOWN: MachineLink["link"] = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
   const placeIn = (shown: SetUp): Extract<SetUp, { readonly kind: "place" }> => {
     if (shown.kind !== "place") throw new Error(`the page is on ${shown.kind}`)

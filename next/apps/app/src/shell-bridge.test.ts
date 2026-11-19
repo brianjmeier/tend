@@ -35,7 +35,7 @@ const browser = (): Bindings & { readonly opened: string[] } => {
   return {
     opened,
     client: fakeClient({ reachable: true, script: {}, stream: [], live: [] }),
-    outside: { open: (href) => void opened.push(href), copy: async () => {} },
+    outside: { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }) },
     windows: { open: async () => "the browser's window" },
     reveal: revealInBrowser,
   }
@@ -114,6 +114,24 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
     ])
     expect([held.opened, said]).toEqual([[], ['"file:///x" was not opened: only http, https and mailto links open in your browser']])
     expect(bound.outside.copy).toBe(held.outside.copy)
+  })
+
+  test("inside the shell, a file opens through the shell's own opener with its whole target, and a refusal comes back in the shell's words or none", async () => {
+    const refusals: unknown[] = ["Tend refused this file link.", new Error("Tend could not open this file link."), "", null]
+    const shell = scripted(() => (refusals.length === 0 ? null : Promise.reject(refusals.shift())))
+    const held = browser()
+    const bound = bindingsOf(shell, held, () => {})
+    const target = { machine: "devbox", host: { kind: "ssh", name: "devbox-host" }, path: "/home/someone/a.ts", position: { kind: "line", line: 3 } } as const
+    const answers = [await bound.outside.file(target), await bound.outside.file(target), await bound.outside.file(target), await bound.outside.file(target), await bound.outside.file(target)]
+    expect(answers).toEqual([
+      { kind: "refused", why: "Tend refused this file link." },
+      { kind: "refused", why: "Tend could not open this file link." },
+      { kind: "refused", why: "" },
+      { kind: "refused", why: "" },
+      { kind: "opened" },
+    ])
+    expect(shell.asked).toEqual(Array.from({ length: 5 }, () => ({ command: "open_machine_file", args: { target } })))
+    expect(held.opened).toEqual([])
   })
 
   test("inside the shell, a tab moved to its own window is a window of the shell, titled by the tab, at the own window's size", async () => {

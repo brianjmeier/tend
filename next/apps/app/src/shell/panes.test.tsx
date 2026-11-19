@@ -59,7 +59,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       every={() => () => {}}
       opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
-      outside={{ open: () => {}, copy: async () => {} }}
+      outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
       leaves={{ random: () => 0, still: () => false }}
       appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
       ids={seqIds()}

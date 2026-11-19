@@ -5,7 +5,8 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 
 import { TendyId } from "../../../../packages/protocol/src/index"
 import type { Notice } from "../kit/refusal"
-import { Markdown, WordsContext, type Words } from "./markdown"
+import { DIALING_MACHINE, type MachineLink } from "../../../../packages/protocol/src/index"
+import { couldNotOpen, fileMachineOf, Markdown, noHostFor, opensFromTheDesktop, WordsContext, type FileOpened, type MachineFile, type Words } from "./markdown"
 import { NO_TENDY_REFS, tendyRefsOf, type TendyRefs } from "./tendy-refs"
 
 afterEach(cleanup)
@@ -28,6 +29,8 @@ const held = (copy: (text: string) => Promise<void>): Held => {
       },
       notice: (notice) => void said.push(notice),
       tendies: NO_TENDY_REFS,
+      file: async () => ({ kind: "opened" }),
+      machine: null,
     },
   }
 }
@@ -78,6 +81,169 @@ describe("markdown links", () => {
     expect(view.getByRole("link", { name: "unsafe" }).getAttribute("href")).toBe("#")
     expect(fireEvent.click(view.getByRole("link", { name: "unsafe" }))).toBe(true)
     expect(opened).toEqual([])
+  })
+})
+
+describe("file links in a reply (from chat-markdown-links.ts, chat-markdown-inline.tsx and machine-file-links.ts)", () => {
+  const linkTo = (machine: string, host: string): MachineLink => ({ machine, host, link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" } })
+  const LINKED = [linkTo("devbox", "devbox-host"), linkTo("studio", "devbox")]
+
+  type Filed = { readonly view: ReturnType<typeof render>; readonly asked: MachineFile[]; readonly said: Notice[]; readonly opened: string[]; readonly read: { count: number } }
+
+  const filed = (text: string, machine: string, links: readonly MachineLink[], answer: (target: MachineFile) => FileOpened): Filed => {
+    const world = held(writes)
+    const asked: MachineFile[] = []
+    const read = { count: 0 }
+    const here = machine === DIALING_MACHINE
+    const words: Words = {
+      ...world.words,
+      file: async (target) => {
+        asked.push(target)
+        return answer(target)
+      },
+      machine: fileMachineOf(machine, here, async () => {
+        read.count += 1
+        return links
+      }),
+    }
+    const view = render(
+      <WordsContext.Provider value={words}>
+        <Markdown text={text} drawnIn="row" />
+      </WordsContext.Provider>,
+    )
+    return { view, asked, said: world.said, opened: world.opened, read }
+  }
+
+  const OPENS = (): FileOpened => ({ kind: "opened" })
+
+  const fileLinks = (view: { container: HTMLElement }): readonly (string | null)[] => anchors(view).filter((one) => one.hasAttribute("data-file-link")).map((one) => one.textContent)
+
+  test("opens an absolute file link on the machine that authored it, through that machine's ssh host", async () => {
+    const { view, asked, opened } = filed("[worker](/home/someone/tend/src/worker.ts:42:7)", "devbox", LINKED, OPENS)
+    expect(fireEvent.click(view.getByRole("link", { name: "worker" }))).toBe(false)
+    await waitFor(() => expect(asked).toEqual([{ machine: "devbox", host: { kind: "ssh", name: "devbox-host" }, path: "/home/someone/tend/src/worker.ts", position: { kind: "column", line: 42, column: 7 } }]))
+    expect(opened).toEqual([])
+  })
+
+  test("is the machine's own ssh host, never its name, so two machines named alike open on their own hosts", async () => {
+    const studio = filed("[a](/srv/a.ts)", "studio", LINKED, OPENS)
+    fireEvent.click(studio.view.getByRole("link", { name: "a" }))
+    await waitFor(() => expect(studio.asked.map((one) => one.host)).toEqual([{ kind: "ssh", name: "devbox" }]))
+    cleanup()
+    const devbox = filed("[a](/srv/a.ts)", "devbox", LINKED, OPENS)
+    fireEvent.click(devbox.view.getByRole("link", { name: "a" }))
+    await waitFor(() => expect(devbox.asked.map((one) => one.host)).toEqual([{ kind: "ssh", name: "devbox-host" }]))
+  })
+
+  test("this machine's files open here, with no ssh host and without asking which hosts are linked", async () => {
+    const { view, asked, read } = filed("[worker](/home/someone/tend/src/worker.ts:42:7)", DIALING_MACHINE, LINKED, OPENS)
+    fireEvent.click(view.getByRole("link", { name: "worker" }))
+    await waitFor(() => expect(asked).toEqual([{ machine: DIALING_MACHINE, host: { kind: "here" }, path: "/home/someone/tend/src/worker.ts", position: { kind: "column", line: 42, column: 7 } }]))
+    expect(read.count).toBe(0)
+  })
+
+  test("a machine this one knows no ssh host for is told so, and its file is never opened here", async () => {
+    const { view, asked, said } = filed("[notes](/home/someone/notes.md:12)", "attic", LINKED, OPENS)
+    expect(fireEvent.click(view.getByRole("link", { name: "notes" }))).toBe(false)
+    await waitFor(() => expect(said).toEqual([{ words: noHostFor("attic", "/home/someone/notes.md"), tone: "error" }]))
+    expect(asked).toEqual([])
+    expect(noHostFor("attic", "/home/someone/notes.md")).toBe("/home/someone/notes.md is on attic, and Tend knows no ssh host that reaches attic from here")
+  })
+
+  test("decodes an angle-wrapped file URL and its line fragment", async () => {
+    const { view, asked } = filed("[report](<file:///Users/someone/My%20Report.pdf#L12C3>)", DIALING_MACHINE, [], OPENS)
+    expect(fireEvent.click(view.getByRole("link", { name: "report" }))).toBe(false)
+    await waitFor(() => expect(asked.map((one) => [one.path, one.position])).toEqual([["/Users/someone/My Report.pdf", { kind: "column", line: 12, column: 3 }]]))
+  })
+
+  test("the position comes from a :line or :line:column suffix or a #L fragment, and is none without one", async () => {
+    const spelled = ["[a](/tmp/a.ts)", "[b](/tmp/b.ts:12)", "[c](/tmp/c.ts:12:4)", "[d](/tmp/d.ts#L12)", "[e](/tmp/e.ts#l12c4)", "[f](file://localhost/tmp/f.ts#L7)"].join(" ")
+    const { view, asked } = filed(spelled, DIALING_MACHINE, [], OPENS)
+    for (const name of ["a", "b", "c", "d", "e", "f"]) fireEvent.click(view.getByRole("link", { name }))
+    await waitFor(() => expect(asked).toHaveLength(6))
+    expect(asked.map((one) => [one.path, one.position])).toEqual([
+      ["/tmp/a.ts", { kind: "none" }],
+      ["/tmp/b.ts", { kind: "line", line: 12 }],
+      ["/tmp/c.ts", { kind: "column", line: 12, column: 4 }],
+      ["/tmp/d.ts", { kind: "line", line: 12 }],
+      ["/tmp/e.ts", { kind: "column", line: 12, column: 4 }],
+      ["/tmp/f.ts", { kind: "line", line: 7 }],
+    ])
+  })
+
+  test("an absolute path under a known root, with a position, or with an extension is a file; nothing else is", () => {
+    const roots = ["/Users/", "/home/", "/tmp/", "/var/", "/etc/", "/opt/", "/mnt/", "/Volumes/", "/private/", "/root/", "/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/", "/srv/", "/workspace/", "/workspaces/"]
+    const files = [...roots.map((root, index) => `[r${index}](${root}x)`), "[suffix](/build/out:3)", "[extension](/build/out.log)", "[url](file:///build/out.txt)", "[localhost](file://localhost/build/out.txt)"]
+    const plain = ["[relative](./src/worker.ts)", "[bare](src/worker.ts)", "[route](/chat/settings)", "[remote](file://otherhost/home/someone/a.ts)", "[web](https://tend.dev/a.ts)", "[unsafe](javascript:alert(1))", "[mail](mailto:someone@example.com)", "[rootless](file:///build/out)"]
+    const { view } = filed([...files, ...plain].join(" "), DIALING_MACHINE, [], OPENS)
+    expect(fileLinks(view)).toEqual([...roots.map((_, index) => `r${index}`), "suffix", "extension", "url", "localhost"])
+    expect(anchors(view).filter((one) => !one.hasAttribute("data-file-link")).map((one) => one.textContent)).toEqual(["relative", "bare", "route", "remote", "web", "unsafe", "mail", "rootless"])
+  })
+
+  test("a bare path in prose is not linked; a bare file URL is, when it names a file", () => {
+    const { view } = filed("See /home/someone/notes.md and file:///home/someone/notes.md and file://otherhost/home/a.ts or file:///chat/settings", DIALING_MACHINE, [], OPENS)
+    expect(fileLinks(view)).toEqual(["file:///home/someone/notes.md"])
+    expect(anchors(view)).toHaveLength(1)
+  })
+
+  test("does not open an app route or an unsafe scheme as a machine file", () => {
+    const { view, asked, opened } = filed("[route](/chat/settings) [unsafe](javascript:alert(1))", DIALING_MACHINE, [], OPENS)
+    expect(fireEvent.click(view.getByRole("link", { name: "route" }))).toBe(true)
+    expect(fireEvent.click(view.getByRole("link", { name: "unsafe" }))).toBe(true)
+    expect([asked, opened]).toEqual([[], []])
+  })
+
+  test("a file link wears a file glyph and the mono fact voice; a web link and a Tendy's name stay as they are", () => {
+    const refs = tendyRefsOf([{ id: TendyId.spelled("t-moss"), name: "moss" }], () => {})
+    const world = held(writes)
+    const view = render(
+      <WordsContext.Provider value={{ ...world.words, tendies: refs, machine: fileMachineOf(DIALING_MACHINE, true, async () => []) }}>
+        <Markdown text="[worker](/home/someone/tend/src/worker.ts:42) [docs](https://tend.dev/docs) `moss`" drawnIn="row" />
+      </WordsContext.Provider>,
+    )
+    const file = view.getByRole("link", { name: "worker" })
+    expect(file.hasAttribute("data-file-link")).toBe(true)
+    expect(file.querySelector("svg")).not.toBeNull()
+    expect(file.className.split(" ")).toEqual(expect.arrayContaining(["font-mono", "text-fact", "text-accent-text"]))
+    const web = view.getByRole("link", { name: "docs" })
+    expect(web.hasAttribute("data-file-link")).toBe(false)
+    expect(web.querySelector("svg")).toBeNull()
+    expect(web.className).not.toContain("font-mono")
+    expect(view.container.querySelector("[data-tendy-ref]")?.textContent).toBe("moss")
+  })
+
+  test("a click and a command click each ask once to open the file and navigate nowhere", async () => {
+    const { view, asked, opened } = filed("[worker](/home/someone/worker.ts)", DIALING_MACHINE, [], OPENS)
+    const link = view.getByRole("link", { name: "worker" })
+    expect(fireEvent.click(link)).toBe(false)
+    expect(fireEvent.click(link, { metaKey: true })).toBe(false)
+    expect(fireEvent(link, new window.MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }))).toBe(false)
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(opened).toEqual([])
+  })
+
+  test("without the desktop shell the press says where the file opens", async () => {
+    const { view, said, asked } = filed("[worker](/home/someone/worker.ts:42)", "devbox", LINKED, () => ({ kind: "desktop" }))
+    expect(fireEvent.click(view.getByRole("link", { name: "worker" }))).toBe(false)
+    await waitFor(() => expect(said).toEqual([{ words: "Opens on devbox from the desktop", tone: "info" }]))
+    expect([asked.length, opensFromTheDesktop("devbox")]).toEqual([1, "Opens on devbox from the desktop"])
+  })
+
+  test("a shell that refuses is said in its own words, one with no words names the path, and one that opens says nothing", async () => {
+    const answers: FileOpened[] = [{ kind: "refused", why: "Tend refused this file link." }, { kind: "refused", why: "" }, { kind: "opened" }]
+    const { view, said, asked } = filed("[worker](/home/someone/worker.ts:42)", DIALING_MACHINE, [], () => answers[Math.min(asked.length, answers.length) - 1]!)
+    for (const _ of answers) {
+      fireEvent.click(view.getByRole("link", { name: "worker" }))
+      await waitFor(() => expect(asked.length).toBe(answers.indexOf(_) + 1))
+    }
+    await waitFor(() => expect(said).toEqual([{ words: "Tend refused this file link.", tone: "error" }, { words: couldNotOpen("/home/someone/worker.ts"), tone: "error" }]))
+    expect(couldNotOpen("/home/someone/worker.ts")).toBe("Tend could not open /home/someone/worker.ts")
+  })
+
+  test("outside a conversation no machine is known, so a path is a plain link and a bare file URL is not linked", () => {
+    const { view, opened } = md("[worker](/home/someone/tend/src/worker.ts:42:7) and file:///home/someone/notes.md")
+    expect(fireEvent.click(view.getByRole("link", { name: "worker" }))).toBe(true)
+    expect([fileLinks(view), anchors(view).length, opened]).toEqual([[], 1, []])
   })
 })
 

@@ -3,7 +3,7 @@ import type { Client } from "../../../packages/client/src/index"
 import type { Reveal, Revealed } from "./files/downloads"
 import { boardWindowAddress, OWN_WINDOW_SIZE } from "./shell/own-window"
 import type { BoardWindows } from "./shell/tabs"
-import type { Outside } from "./transcript/markdown"
+import type { FileOpened, MachineFile, Outside } from "./transcript/markdown"
 
 export type Heard = { readonly kind: "line"; readonly text: string } | { readonly kind: "ended"; readonly ended: Ended }
 
@@ -42,12 +42,25 @@ export const shellBridge = (shell: Shell): Bridge => ({
     }),
 })
 
+const messageOf = (error: unknown): unknown => (typeof error === "object" && error !== null && "message" in error ? error.message : error)
+
+const refusalWords = (error: unknown): string => {
+  const message = messageOf(error)
+  return typeof message === "string" ? message : ""
+}
+
+const fileOpened = (shell: Shell, target: MachineFile): Promise<FileOpened> =>
+  shell.invoke("open_machine_file", { target }).then(
+    (): FileOpened => ({ kind: "opened" }),
+    (error: unknown): FileOpened => ({ kind: "refused", why: refusalWords(error) }),
+  )
+
 export const bindingsOf = (shell: Shell | null, browser: Bindings, said: Said): Bindings => {
   if (shell === null) return browser
   const told = (error: unknown): void => said(wordsOf(error))
   return {
     client: bridgeClient(shellBridge(shell)),
-    outside: { open: (href) => void shell.invoke("open_outside", { href }).catch(told), copy: browser.outside.copy },
+    outside: { open: (href) => void shell.invoke("open_outside", { href }).catch(told), copy: browser.outside.copy, file: (target) => fileOpened(shell, target) },
     windows: {
       open: (tab, title) => {
         const { name, query } = boardWindowAddress(tab)

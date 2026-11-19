@@ -43,7 +43,7 @@ import { Press } from "../kit/primitives"
 import { useTimers } from "../kit/tip"
 import { OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, toldOf } from "../outcome"
-import { WordsContext, type Outside } from "../transcript/markdown"
+import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
 import type { Carried, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
@@ -623,8 +623,13 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   useEffect(() => boxes.hold(tendy.id, (command) => ran.current(command)), [boxes, tendy.id])
   const { isDraggingFiles, dropHandlers } = useFileDrop(attach)
   const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
+  const here = data.machines.some((one) => one.kind === "here" && one.machine === tendy.machine)
+  const machine = useMemo(() => fileMachineOf(tendy.machine, here, async () => {
+    const outcome = outcomeOf(await client.call("machines.links", {}))
+    return outcome.kind === "answer" ? outcome.answer : []
+  }), [client, tendy.machine, here])
   return (
-    <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs }}>
+    <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs, machine }}>
       <section
         aria-label={`Conversation with ${tendy.name}`}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"

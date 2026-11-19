@@ -4,15 +4,59 @@ import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { parseMarkdownBlocks, type MarkdownBlock, type TableAlignment } from "./markdown-blocks"
+import type { MachineLink } from "../../../../packages/protocol/src/index"
 import { renderMarkdownInline, renderProseAutolinks, type Links, type OpenLink } from "./markdown-inline"
+import type { FileLink, Position } from "./markdown-links"
 import type { TendyRefs } from "./tendy-refs"
+
+export type FileHost = { readonly kind: "here" } | { readonly kind: "ssh"; readonly name: string }
+
+export type MachineFile = { readonly machine: string; readonly host: FileHost; readonly path: string; readonly position: Position }
+
+export type FileOpened = { readonly kind: "opened" } | { readonly kind: "desktop" } | { readonly kind: "refused"; readonly why: string }
 
 export type Outside = {
   readonly open: OpenLink
   readonly copy: (text: string) => Promise<void>
+  readonly file: (target: MachineFile) => Promise<FileOpened>
 }
 
-export type Words = Outside & { readonly notice: (notice: Notice) => void; readonly tendies: TendyRefs }
+export type FileMachine = { readonly name: string; readonly host: () => Promise<FileHost | null> }
+
+export type Words = Outside & { readonly notice: (notice: Notice) => void; readonly tendies: TendyRefs; readonly machine: FileMachine | null }
+
+export const fileMachineOf = (machine: string, here: boolean, links: () => Promise<readonly MachineLink[]>): FileMachine => ({
+  name: machine,
+  host: async () => {
+    if (here) return { kind: "here" }
+    const linked = (await links()).find((one) => one.machine === machine)
+    return linked === undefined ? null : { kind: "ssh", name: linked.host }
+  },
+})
+
+export const opensFromTheDesktop = (machine: string): string => `Opens on ${machine} from the desktop`
+
+export const noHostFor = (machine: string, path: string): string => `${path} is on ${machine}, and Tend knows no ssh host that reaches ${machine} from here`
+
+export const couldNotOpen = (path: string): string => `Tend could not open ${path}`
+
+const openedNotice = (machine: string, path: string, opened: FileOpened): Notice | null => {
+  if (opened.kind === "desktop") return { words: opensFromTheDesktop(machine), tone: "info" }
+  if (opened.kind === "refused") return { words: opened.why === "" ? couldNotOpen(path) : opened.why, tone: "error" }
+  return null
+}
+
+const openOn = async (machine: FileMachine, file: FileLink, words: Words): Promise<Notice | null> => {
+  const host = await machine.host()
+  if (host === null) return { words: noHostFor(machine.name, file.path), tone: "error" }
+  return openedNotice(machine.name, file.path, await words.file({ machine: machine.name, host, path: file.path, position: file.position }))
+}
+
+const opening = (machine: FileMachine, words: Words) => (file: FileLink) =>
+  void openOn(machine, file, words).then(
+    (notice) => (notice === null ? undefined : words.notice(notice)),
+    () => words.notice({ words: couldNotOpen(file.path), tone: "error" }),
+  )
 
 export const WordsContext = createContext<Words | null>(null)
 
@@ -23,8 +67,8 @@ const useWords = (): Words => {
 }
 
 const useLinks = (): Links => {
-  const { open, tendies } = useWords()
-  return { web: open, tendies }
+  const words = useWords()
+  return { web: words.open, file: words.machine === null ? null : opening(words.machine, words), tendies: words.tendies }
 }
 
 function CodeBlock({ block }: { readonly block: Extract<MarkdownBlock, { kind: "code" }> }) {

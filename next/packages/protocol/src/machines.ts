@@ -21,9 +21,9 @@ export const machineStartWords = (machine: string, start: MachineStart): string 
   return null
 }
 
-export type MachineLink = { readonly machine: string; readonly link: LinkState; readonly seen: At | null; readonly build: BuildId | null; readonly start: MachineStart }
+export type MachineLink = { readonly machine: string; readonly host: string; readonly link: LinkState; readonly seen: At | null; readonly build: BuildId | null; readonly start: MachineStart }
 
-export const machineLink = struct<MachineLink>({ machine: text, link: linkState, seen: nullable(at), build: nullable(BuildId), start: machineStart })
+export const machineLink = struct<MachineLink>({ machine: text, host: text, link: linkState, seen: nullable(at), build: nullable(BuildId), start: machineStart })
 
 export type MachineEntry =
   | { readonly kind: "here"; readonly machine: string }

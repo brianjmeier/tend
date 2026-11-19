@@ -14,8 +14,7 @@ use tokio::sync::oneshot;
 
 use crate::{
     door::{self, Called, Door, Ended, LINE_BOUND, Route},
-    download,
-    outside,
+    download, machine_file, outside,
     place::{self, PLACE_FILE, Told},
 };
 
@@ -131,6 +130,12 @@ fn open_outside(href: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn open_machine_file(target: machine_file::Target) -> Result<(), String> {
+    let command = machine_file::machine_file_command(&target, machine_file::installed_editor())?;
+    tauri::async_runtime::spawn_blocking(move || machine_file::run_file_opener(&command)).await.map_err(|_| machine_file::UNAVAILABLE.to_owned())?
+}
+
+#[tauri::command]
 fn reveal_download(shell: State<'_, Arc<Shell>>, path: String) -> Result<(), String> {
     let root = shell.downloads.as_ref().map_err(Clone::clone)?;
     download::reveal_download(root, &path, download::open_folder)
@@ -181,7 +186,7 @@ pub fn run() -> ExitCode {
     let opening = Arc::clone(&shell);
     let ran = tauri::Builder::default()
         .manage(shell)
-        .invoke_handler(tauri::generate_handler![daemon_call, daemon_stream, daemon_stream_stop, open_outside, own_window, reveal_download])
+        .invoke_handler(tauri::generate_handler![daemon_call, daemon_stream, daemon_stream_stop, open_outside, open_machine_file, own_window, reveal_download])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
                 webview.state::<Arc<Shell>>().stop_all(webview.label());
