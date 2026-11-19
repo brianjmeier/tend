@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 01:51. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 01:55. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -199,9 +199,13 @@ built, and most of boot.
     words wait in a "Taken back: … Restore" line when the box
     holds something. Pictures of each state, light and dark, are
     in `.cache/app-shots/words/`.
-- **Two builders run now**, each in its own checkout: OpenCode
-  as a port, on top of Codex; and Home's Tendy started by you on
-  the machine you pick.
+- **Three builders run now**, each in its own checkout: OpenCode
+  as a port, on top of Codex; Home's Tendy started by you on the
+  machine you pick; and long conversations with the rest of what
+  a Tendy did (port slice 7 and the rest of 3): load earlier
+  rows, keep your place, read the rest of a cut row, "Message to
+  X", and a switch, a compaction and a start over drawn as their
+  own rows.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -3067,6 +3071,8 @@ wait for all of it. Two builders at a time.
       are written
 - [ ] 3. What the Tendy did: thinking rows, tool rows that open,
       "Message to X", the compaction divider, a switch drawn
+      (thinking and tool rows landed with slice 2; a builder is
+      running on the rest, with slice 7)
 - [ ] 4. Files: attach, paste, drop, limits, chips, a long
       message as a file
 - [ ] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
@@ -3074,7 +3080,7 @@ wait for all of it. Two builders at a time.
 - [ ] 6. The line under the box: context %, tokens per second,
       the status line, the usage limit
 - [ ] 7. Long conversations: load earlier and newer, keep your
-      place, the rest of a cut row
+      place, the rest of a cut row (a builder is running)
 - [x] 8. The queue: "Steer now" and take back one message.
       "Steer now" also shows where the program cannot be
       steered and answers with a refusal there; hiding it waits
