@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 19:54. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 20:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -540,14 +540,21 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **No builder is at work.** Every part of the port that does
-  not wait for you is built and landed. What is left of the
-  port waits on your answers below (a Tendy's terminal, where
-  updates come from) or on the first install (signing in).
-- **Two parts of the port wait for you**, under "Decisions
-  waiting on you": what a Tendy's terminal is (slice 19), and
-  where the app's updates come from (part of 16).
-- **No survey is running.** All four are done.
+- **Two port builders are at work, on your answers of 19
+  November.** One on a Tendy's terminal (slice 19): your login
+  shell in the folder the Tendy's program runs in, on its
+  machine, ported from the old terminal's daemon side and panel.
+  One on how a program is launched: on the daemon's whole
+  environment, as the old daemon does. The rebuild had handed
+  Pi only a named list of variables, which is why Pi's key
+  command failed twice.
+- **One survey is running**: how the old app is built locally
+  and swapped in, and what the rebuild's install does, so that
+  the swap is ported and not reinvented (the Updates part of
+  16).
+- **Every part of the port that did not wait for you is built
+  and landed.** Signing in from Tend comes after the first
+  install, as you ruled.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -662,33 +669,8 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-Three.
-
-- **What is a Tendy's terminal here?** In the old app a terminal
-  was only for a session with no agent conversation: it attached
-  to the zellij or tmux session that session lived in. Here every
-  program runs over pipes, so a Tendy has nothing to attach to.
-  The choices: a new shell in the Tendy's folder on its machine
-  (large: a terminal held by the daemon, a stream to the window,
-  the terminal on the page, and the same across a link); a
-  terminal for a machine and not a Tendy; or none. My lean: none
-  before your QA, and your QA does not wait for it. It blocks
-  slice 19 only.
-- **Where do the app's updates come from?** The old app checked a
-  release feed and verified a signing key. Tend Gardens has
-  neither. My lean: after the first install, and until then the
-  install command is how it is updated. It blocks only the
-  Updates section of slice 16.
-- **What does Pi's key command need?** Pi's one real turn failed
-  twice because `sh ~/.config/pi/secrets/resolve-litellm-key.sh`
-  fails when the daemon starts Pi. I have not read that script
-  and will not without your word. Any one of these unblocks it:
-  tell me which variables it reads; say I may read it; or tell
-  me the key tag your Pi account uses under the old Tend. It
-  blocks nothing else: every other slice goes on.
-
-The twelve you answered on 18 November, late, are first under
-"What you decided".
+None. You answered the last three on 19 November; they are first
+under "What you decided" and are being built.
 
 ### Waiting on you to unblock
 
@@ -798,9 +780,12 @@ weigh when it comes up.
     and sleep through its coming back; it now wakes when the
     link is back.
 - **What proxied servers leave.**
-  - No role picks the `proxied` tool yet, so no Tendy can use a
-    proxied server until you say which roles should. It is one
-    line in a role.
+  - No role picks the `proxied` tool, and I leave it so. It is
+    the old app's "proxied MCP servers": Tend signs in to an MCP
+    server once and an agent uses its tools through Tend. In the
+    old app a station had to grant it, and no station in this
+    repository or in your own setup did. A role gains it with
+    one line when you want one to.
   - A linked machine's proxied servers are on the page now, in
     that machine's section (built with accounts).
   - A role narrowed to one tool cannot search or describe the
@@ -3970,6 +3955,21 @@ describes what the flip of 17 November replaced.
 
 ## What you decided
 
+### 19 November: the terminal, updates and Pi's key
+
+1. **A Tendy's terminal is "a terminal on the same directory the
+   agent runs."**
+2. **Updates come from nowhere for now**: "we just build locally
+   and then switch with the same system as the old TS version.
+   The swap works great, no need to reinvent it. Eventually they
+   will be built on CD once the repo goes public, but not yet."
+3. **Pi's key works "exactly the same as the old TS version"**,
+   and where the old app already did a job I read its code and
+   copy it instead of asking or inventing.
+4. **The `proxied` tool** was not known to you by that name; it
+   is explained under "What proxied servers leave" and no role
+   picks it.
+
 ### 19 November: your feedback list before the install
 
 Asked whether to install Tend Gardens on your Mac now that the
@@ -4703,8 +4703,10 @@ Its own program, `dev.tend`, beside the installed Tend:
 - [x] A turn Pi ends with an error says so under the reply
 - [ ] One real turn on Pi (tried twice on 19 November, the
       second time with the login shell's `PATH`: Pi's key command
-      fails when the daemon starts Pi; nothing was spent; waits
-      on your answer about what that command needs)
+      fails when the daemon starts Pi; nothing was spent. The
+      cause is found in the old code: the old daemon hands a
+      program its whole environment and the rebuild handed Pi a
+      named list. Being fixed; the turn is run when it lands)
 - [x] The app is named "Tend Gardens"
 - [ ] The first real start on your Mac with real Claude Code and
       Pi, then the devbox. Asked before each. Waits for the whole
@@ -4834,7 +4836,9 @@ wait for all of it. Two builders at a time.
         account's home, a section per machine
   - [x] proxied servers, on this machine and on a linked one.
         Not ported: the keychain store
-  - [ ] updates (waits for your answer)
+  - [ ] updates: built locally and swapped in as the old app
+        is (answered 19 November; the old swap is being
+        surveyed)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
 - [x] 17. Keys and panes: the keys, back and forward, split
@@ -4843,8 +4847,9 @@ wait for all of it. Two builders at a time.
       tab's menu
 - [x] 18. Notifications. Not ported: opening a conversation at
       a given message, the dock badge
-- [ ] 19. Terminals (waits for your answer: nothing to attach
-      to here)
+- [ ] 19. Terminals: your login shell in the folder the Tendy's
+      program runs in, on its machine, in a tab (answered 19
+      November; being built)
 - [x] 20. Archive and palette: clear all, the machine on a row,
       read an ended conversation, recents kept
 - [x] 21. Health page (a new page, the old app had none)
