@@ -87,3 +87,21 @@ describe("a conversation's history on the page", () => {
     expect(held.bytes()).toBe(new TextEncoder().encode(JSON.stringify(rowOf(0))).length * 6)
   })
 })
+
+describe("the rows that no longer stand after going back to an earlier message", () => {
+  const marker = (n: number, before: number): Row => ({ n, at: AT, row: { kind: "wentBack", before } })
+
+  test("the numbers a held marker cut are no gap, while a jump the marker does not cover still is", () => {
+    const held = history(HISTORY_BYTES)
+    held.merge([...span(0, 2), marker(5, 2), ...span(6, 7), marker(9, 7)], "newest")
+    expect(held.navigation()).toEqual({ earlier: null, gaps: [] })
+    held.merge(span(20, 22), "newest")
+    expect(held.navigation().gaps).toEqual([9])
+  })
+
+  test("a conversation that went back to its very first message has nothing earlier to read", () => {
+    const held = history(HISTORY_BYTES)
+    held.merge([marker(4, 0), ...span(5, 7)], "newest")
+    expect(held.navigation()).toEqual({ earlier: null, gaps: [] })
+  })
+})

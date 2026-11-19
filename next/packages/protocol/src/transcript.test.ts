@@ -68,3 +68,10 @@ describe("a start over, a switch and a compaction", () => {
     expect([{ kind: "switched", from: route("pi", null, null), to: route("pi", null, null) }, { kind: "compacted" }, { kind: "compacted", summary: { kind: "said", words: "x" } }].map((row) => decoded(row).kind)).toEqual(["refused", "refused", "refused"])
   })
 })
+
+describe("going back to an earlier message", () => {
+  test("is a row of its own that names the row the conversation went back before, by its number", () => {
+    expect(decoded({ kind: "wentBack", before: 4 })).toEqual({ kind: "decoded", value: { kind: "wentBack", before: 4 } })
+    expect([{ kind: "wentBack" }, { kind: "wentBack", before: -1 }, { kind: "wentBack", before: "4" }].map((row) => decoded(row).kind)).toEqual(["refused", "refused", "refused"])
+  })
+})

@@ -39,7 +39,7 @@ export const holdLive = (client: Client, tendy: TendyId, timers: Timers): Held =
   }
 }
 
-const READING: LiveView = { transcript: { kind: "reading" }, history: NO_HISTORY, open: [], queued: [], interrupted: false, lost: false }
+const READING: LiveView = { transcript: { kind: "reading" }, history: NO_HISTORY, open: [], queued: [], interrupted: false, lost: false, epoch: null }
 
 const nothingHeard = (): (() => void) => () => {}
 

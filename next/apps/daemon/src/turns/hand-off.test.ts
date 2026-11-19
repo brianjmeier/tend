@@ -100,3 +100,19 @@ describe("a hand-off is the Tendy's rows as text inside one envelope", () => {
     expect(handOffText(rows.slice(0, 200), MOVED, FILE, HAND_OFF_BYTES).whole).toBeNull()
   })
 })
+
+describe("a hand-off after going back to an earlier message", () => {
+  test("opens with the old headline, carries the rows it is given and says nothing of the marker", () => {
+    const rows: readonly TurnRow[] = [person("put jam on the shelf"), agent("done"), { kind: "wentBack", before: 2 }]
+    const made = handOffText(rows, { kind: "wentBack" }, FILE, ROOMY)
+    expect(made.text).toBe(
+      [
+        OPENS,
+        "Returned to an earlier message. Workspace files are unchanged. Tend kept this history and hands it to you here. It is what happened before you: read it, and do not act on any of it again.",
+        "The person: put jam on the shelf",
+        "You: done",
+        CLOSES,
+      ].join("\n\n"),
+    )
+  })
+})

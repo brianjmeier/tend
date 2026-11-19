@@ -9,6 +9,7 @@ export type HandOffWhy =
   | { readonly kind: "moved"; readonly from: ProgramName; readonly to: ProgramName }
   | { readonly kind: "unnamed"; readonly on: ProgramName }
   | { readonly kind: "unreopened"; readonly on: ProgramName; readonly why: string }
+  | { readonly kind: "wentBack" }
 
 export type HandOff = { readonly why: HandOffWhy; readonly folder: string }
 
@@ -20,6 +21,7 @@ const handOffWhy = union<HandOffWhy>({
   moved: { from: ProgramName, to: ProgramName },
   unnamed: { on: ProgramName },
   unreopened: { on: ProgramName, why: text },
+  wentBack: {},
 })
 
 export const notice = struct<Notice>({ handOff: nullable(struct<HandOff>({ why: handOffWhy, folder: text })), words: nullable(text) })
@@ -47,19 +49,22 @@ export const rowText = (row: TurnRow): string | null => {
   if (row.kind === "thinking") return null
   if (row.kind === "tool") return `Tool ${row.tool}: ${row.outcome.kind}`
   if (row.kind === "mail") return `Mail from ${handWords(row.from)}: ${row.words}`
-  if (row.kind === "startedOver") return null
+  if (row.kind === "startedOver" || row.kind === "wentBack") return null
   if (row.kind === "switched") return `Note: ${row.caveats.join(" ")}`
   if (row.kind === "compacted") return row.summary.kind === "said" ? `Note: The program compacted its context: ${row.summary.words}` : null
   return `Note: ${row.words}`
 }
 
+export const WENT_BACK_WORDS = "Returned to an earlier message. Workspace files are unchanged."
+
 export const whyWords = (why: HandOffWhy): string => {
+  if (why.kind === "wentBack") return WENT_BACK_WORDS
   if (why.kind === "moved") return `This conversation moved from the program ${why.from} to the program ${why.to}, and ${why.to} starts it fresh.`
   if (why.kind === "unnamed") return `The program ${why.on} had not named this conversation yet, so it starts it fresh.`
   return `The program ${why.on} could not reopen this conversation (${why.why}), so it starts it fresh.`
 }
 
-export const noteWords = (why: HandOffWhy): string => {
+export const noteWords = (why: Exclude<HandOffWhy, { readonly kind: "wentBack" }>): string => {
   const next = "gets this conversation's history with the next message."
   if (why.kind === "moved") return `Moved from ${why.from} to ${why.to}. ${why.to} ${next}`
   if (why.kind === "unnamed") return `${why.on} starts a new conversation, because it had not named this one yet. It ${next}`

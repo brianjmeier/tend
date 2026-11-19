@@ -77,9 +77,9 @@ function Slots({ slots }: { readonly slots: readonly SlotShown[] }) {
   )
 }
 
-export function PersonWords({ words, caption, carried }: { readonly words: string; readonly caption: Caption; readonly carried: Carried }) {
+export function PersonWords({ words, caption, carried, edit }: { readonly words: string; readonly caption: Caption; readonly carried: Carried; readonly edit: (() => void) | null }) {
   return (
-    <UserTurn caption={caption}>
+    <UserTurn caption={caption} edit={edit}>
       {words === "" ? null : (
         <span className="whitespace-pre-wrap">
           <ProseLinks text={words} />
@@ -347,10 +347,12 @@ function MessageTo({ mail, outcome, nameOf }: { readonly mail: SentMail; readonl
   )
 }
 
-export function Entry({ n, row, nameOf }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf }) {
+export const WENT_BACK = "Went back to an earlier message"
+
+export function Entry({ n, row, nameOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf; readonly edit: (() => void) | null }) {
   switch (row.kind) {
     case "person":
-      return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} />
+      return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} edit={edit} />
     case "agent":
       return <Said words={row.words} ended={row.ended} />
     case "thinking":
@@ -361,7 +363,7 @@ export function Entry({ n, row, nameOf }: { readonly n: number; readonly row: Tr
       return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} kept={{ kind: "row", n, part: "output" }} />
     }
     case "mail":
-      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} /> : <Mail from={row.from} words={row.words} nameOf={nameOf} />
+      return row.from.kind === "person" ? <PersonWords words={row.words} caption={NO_CAPTION} carried={NOTHING_CARRIED} edit={null} /> : <Mail from={row.from} words={row.words} nameOf={nameOf} />
     case "note":
       return (
         <p className="my-2 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-note="system">
@@ -370,6 +372,8 @@ export function Entry({ n, row, nameOf }: { readonly n: number; readonly row: Tr
       )
     case "startedOver":
       return <Divider kind="startedOver">started over</Divider>
+    case "wentBack":
+      return <Divider kind="wentBack">{WENT_BACK}</Divider>
     case "switched":
       return <Switched from={row.from} to={row.to} caveats={row.caveats} />
     case "compacted":

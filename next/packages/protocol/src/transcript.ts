@@ -43,6 +43,7 @@ export type TranscriptRow =
   | { readonly kind: "mail"; readonly from: Hand; readonly words: string }
   | { readonly kind: "note"; readonly words: string; readonly detail: Json }
   | { readonly kind: "startedOver" }
+  | { readonly kind: "wentBack"; readonly before: number }
   | { readonly kind: "switched"; readonly from: RunsOn; readonly to: RunsOn; readonly caveats: readonly string[] }
   | { readonly kind: "compacted"; readonly summary: Summary }
 
@@ -54,6 +55,7 @@ export const transcriptRow = union<TranscriptRow>({
   mail: { from: hand, words: text },
   note: { words: text, detail: json },
   startedOver: {},
+  wentBack: { before: whole },
   switched: { from: runsOn, to: runsOn, caveats: list(text) },
   compacted: { summary },
 })

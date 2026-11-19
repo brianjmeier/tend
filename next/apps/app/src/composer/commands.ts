@@ -6,7 +6,7 @@ export const MENU_ROWS = 8
 
 const COMPACT: CommandRow = { id: "compact", description: "Compact the context" }
 
-export const TEND_COMMANDS: readonly CommandRow[] = [COMPACT, { id: "model", description: "Choose the model" }, { id: "effort", description: "Set the thinking level" }]
+export const TEND_COMMANDS: readonly CommandRow[] = [COMPACT, { id: "model", description: "Choose the model" }, { id: "effort", description: "Set the thinking level" }, { id: "fork", description: "Return to a previous message to edit it" }]
 
 export const tendCommandsFor = (can: ProgramCan): readonly CommandRow[] => (can.compact ? TEND_COMMANDS : TEND_COMMANDS.filter((row) => row !== COMPACT))
 

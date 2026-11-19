@@ -67,6 +67,16 @@ export type Conversation = {
 
 export type Offers = { readonly can: ProgramCan; readonly commands: readonly ProgramCommand[] }
 
+export type GoneBack = { readonly kind: "wentBack"; readonly words: string } | { readonly kind: "refused"; readonly refusal: Refusal }
+
+export const BACK_UNSETTLED = "Wait for the conversation to settle before going back to an earlier message."
+
+export const BACK_WORDS_WAIT = "Words wait to go into this conversation: take yours back, or let them go, before going back to an earlier message."
+
+export const BACK_NOT_YOURS = "That row is not a message of yours in this conversation, so there is nothing to go back to."
+
+export const BACK_CUT = "That message no longer stands: the conversation already went back before it."
+
 export const UNSETTLED_COMPACT = "Wait for the conversation to settle before compacting it."
 
 export const CANNOT_COMPACT = "This conversation's program cannot compact it."
@@ -90,6 +100,7 @@ export type Conversations = {
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
   startedOver(tendy: TendyId): Promise<void>
+  goBack(tendy: TendyId, row: number): Promise<GoneBack>
   notify(tendy: TendyId, notice: string): Promise<void>
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>
   draft(tendy: TendyId): Promise<string>
@@ -162,8 +173,23 @@ const STARTED_OVER: TurnRow = { kind: "startedOver" }
 
 const ranOn = (route: Route): RunsOn => ({ program: route.program, model: route.model, effort: route.effort })
 
-const owedNote = async (kept: Transcript, why: HandOffWhy): Promise<TurnRow | null> =>
-  sinceStartOver(await kept.rows()).length === 0 ? null : { kind: "note", words: noteWords(why), detail: why.kind === "unreopened" ? why.why : null }
+const owedRows = async (kept: Transcript, why: HandOffWhy): Promise<readonly TurnRow[] | null> => {
+  if (sinceStartOver(await kept.rows()).length === 0) return null
+  if (why.kind === "wentBack") return []
+  return [{ kind: "note", words: noteWords(why), detail: why.kind === "unreopened" ? why.why : null }]
+}
+
+const backRefused = (why: string): GoneBack => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
+
+const pointOf = async (kept: Transcript, n: number): Promise<GoneBack> => {
+  const found = await kept.at(n)
+  if (found.kind === "cut") return backRefused(BACK_CUT)
+  if (found.kind === "none" || found.row.row.kind !== "person") return backRefused(BACK_NOT_YOURS)
+  const over = (await kept.standing()).filter((one) => one.row.kind === "startedOver").at(-1)?.n ?? -1
+  return n > over ? { kind: "wentBack", words: found.row.row.words } : backRefused(BACK_NOT_YOURS)
+}
+
+const markerOf = (before: number): TurnRow => ({ kind: "wentBack", before })
 
 type Live = {
   readonly stops: number
@@ -191,6 +217,7 @@ type Owned = {
   switchTo(to: Route): Promise<Refusal | null>
   carry(): void
   handOff(why: HandOffWhy, folder: string): Promise<void>
+  goBack(row: number): Promise<GoneBack>
 }
 
 type Retiring = { readonly promise: Promise<readonly Delivery[]>; readonly resolve: (held: readonly Delivery[]) => void }
@@ -819,10 +846,22 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     },
     handOff: (why, folder) =>
       job(async () => {
-        const row = await owedNote(owner.transcript, why)
-        if (row === null) return
-        await write([row])
+        const rows = await owedRows(owner.transcript, why)
+        if (rows === null) return
+        await write(rows)
         notice = { ...notice, handOff: { why, folder } }
+      }),
+    goBack: (row) =>
+      job(async () => {
+        if (turn !== null || closing || compacting || switching !== null || retiring !== null) return backRefused(BACK_UNSETTLED)
+        if (queue.length > 0) return backRefused(BACK_WORDS_WAIT)
+        const point = await pointOf(owner.transcript, row)
+        if (point.kind === "refused") return point
+        rested = true
+        quiet()
+        if (owner.current?.conversation === conversation) owner.current = null
+        await write([markerOf(row)])
+        return point
       }),
     supersede: () => {
       void run(async () => {
@@ -934,6 +973,28 @@ export const conversations = (
     return written
   }
 
+  const backWhileResting = (tendy: TendyId, row: number): Promise<GoneBack> => {
+    const owner = ownerOf(tendy)
+    const done = owner.chain.then(async (): Promise<GoneBack> => {
+      const read = await readHeld(world.files, `${under}/${tendy}/held.json`)
+      if (read.kind === "read" && read.held.words.length > 0) return backRefused(BACK_WORDS_WAIT)
+      const point = await pointOf(owner.transcript, row)
+      if (point.kind === "refused") return point
+      const made = await owner.transcript.append([markerOf(row)])
+      appended(tendy, made, nothingClosed(made))
+      return point
+    })
+    owner.chain = done.catch(() => undefined)
+    return done
+  }
+
+  const keepDraft = (tendy: TendyId, draft: string): Promise<void> => {
+    const owner = ownerOf(tendy)
+    const written = owner.drafts.then(() => writeDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`, draft))
+    owner.drafts = written.catch(() => undefined)
+    return written
+  }
+
   const written = (tendy: TendyId, writing: (kept: Transcript) => Promise<readonly Row[]>): Promise<void> => {
     const owner = ownerOf(tendy)
     const done = owner.chain.then(async () => {
@@ -998,17 +1059,23 @@ export const conversations = (
       const open = openOwned(tendy)
       if (open !== null) return open.handOff(why, folder)
       return owedWhileResting(tendy, async (kept) => {
-        const row = await owedNote(kept, why)
-        return row === null ? null : { rows: [row], change: (now) => ({ ...now, handOff: { why, folder } }) }
+        const rows = await owedRows(kept, why)
+        return rows === null ? null : { rows, change: (now) => ({ ...now, handOff: { why, folder } }) }
       })
     },
-    draft: (tendy) => ownerOf(tendy).drafts.then(() => readDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`)),
-    keepDraft: (tendy, draft) => {
+    goBack: async (tendy, row) => {
+      const open = openOwned(tendy)
+      const gone = open !== null ? await open.goBack(row) : await backWhileResting(tendy, row)
+      if (gone.kind === "refused") return gone
       const owner = ownerOf(tendy)
-      const written = owner.drafts.then(() => writeDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`, draft))
-      owner.drafts = written.catch(() => undefined)
-      return written
+      owner.facts = []
+      owner.warning = null
+      hub.reset(tendy)
+      await keepDraft(tendy, gone.words)
+      return gone
     },
+    draft: (tendy) => ownerOf(tendy).drafts.then(() => readDraft(world.files, `${under}/${tendy}/${DRAFT_FILE}`)),
+    keepDraft,
     sent: async (tendy) => sentOf((await ownerOf(tendy).transcript.personLines()).map((line) => line.line)),
     forget: async (tendy) => {
       const owner = owners.get(tendy)

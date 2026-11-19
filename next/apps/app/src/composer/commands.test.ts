@@ -15,18 +15,19 @@ describe("the / rows (from composer-keys.ts slashQueryOf and SessionSurface.tsx)
 
   test("Tend's rows come first and the program's after; those whose id starts with the query first, then those that hold it, in any case", () => {
     const ids = (query: string) => commandRowsOf(query, TEND_COMMANDS, PROGRAM).map((row) => row.id)
-    expect(ids("")).toEqual(["compact", "model", "effort", "review", "reload"])
+    expect(ids("")).toEqual(["compact", "model", "effort", "fork", "review", "reload"])
     expect(ids("RE")).toEqual(["review", "reload"])
     expect(ids("e")).toEqual(["effort", "model", "review", "reload"])
     expect(ids("mod")).toEqual(["model"])
     expect(ids("nothing")).toEqual([])
   })
 
-  test("Tend's own rows are compact, model and effort with the old words, and a program's row of the same id gives way to Tend's", () => {
+  test("Tend's own rows are compact, model, effort and fork with the old words, and a program's row of the same id gives way to Tend's", () => {
     expect(TEND_COMMANDS).toEqual([
       { id: "compact", description: "Compact the context" },
       { id: "model", description: "Choose the model" },
       { id: "effort", description: "Set the thinking level" },
+      { id: "fork", description: "Return to a previous message to edit it" },
     ])
     expect(commandRowsOf("compact", TEND_COMMANDS, PROGRAM)).toEqual([{ id: "compact", description: "Compact the context" }])
   })
@@ -38,7 +39,7 @@ describe("the / rows (from composer-keys.ts slashQueryOf and SessionSurface.tsx)
   })
 
   test("/compact is not offered where the program cannot compact", () => {
-    expect(tendCommandsFor({ steer: true, compact: false }).map((row) => row.id)).toEqual(["model", "effort"])
+    expect(tendCommandsFor({ steer: true, compact: false }).map((row) => row.id)).toEqual(["model", "effort", "fork"])
     expect(tendCommandsFor({ steer: false, compact: true })).toEqual(TEND_COMMANDS)
   })
 

@@ -22,6 +22,7 @@ export type LiveView = {
   readonly queued: readonly QueuedSay[]
   readonly interrupted: boolean
   readonly lost: boolean
+  readonly epoch: string | null
 }
 
 export type Live = {
@@ -69,7 +70,7 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
   let dialing: AbortController | null = null
   let waiting: unknown = null
   let stopped = false
-  let shown: LiveView = { transcript: { kind: "reading" }, history: NO_HISTORY, open: [], queued: [], interrupted: false, lost: false }
+  let shown: LiveView = { transcript: { kind: "reading" }, history: NO_HISTORY, open: [], queued: [], interrupted: false, lost: false, epoch: null }
 
   const transcriptOf = (): Transcript => {
     if (standing) return { kind: "read", rows: held.rows() }
@@ -86,7 +87,7 @@ export const following = (client: Client, tendy: TendyId, timers: Timers): Live 
   }
 
   const publish = (): void => {
-    shown = { transcript: transcriptOf(), history: historyOf(), open: [...open.values()], queued, interrupted, lost }
+    shown = { transcript: transcriptOf(), history: historyOf(), open: [...open.values()], queued, interrupted, lost, epoch: at?.epoch ?? null }
     for (const listener of listeners) listener()
   }
 

@@ -776,11 +776,11 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
   test("/ lists Tend's rows and then the commands the program lists, from tendies.hosting; /compact is left out where the program cannot compact", async () => {
     talking(hostingScript(RELOADS), REED, fixture(), [])
     await typed("/")
-    await waitFor(() => expect(menuRows()).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/reloadReload the extensions", "/review"]))
+    await waitFor(() => expect(menuRows()).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reloadReload the extensions", "/review"]))
     cleanup()
     talking(hostingScript({ ...RELOADS, can: { steer: true, compact: false } }), REED, fixture(), [])
     await typed("/")
-    await waitFor(() => expect(menuRows()).toEqual(["/modelChoose the model", "/effortSet the thinking level", "/reloadReload the extensions", "/review"]))
+    await waitFor(() => expect(menuRows()).toEqual(["/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reloadReload the extensions", "/review"]))
   })
 
   test("/model alone opens the route picker and says nothing; words after it go to the program as words", async () => {
@@ -904,5 +904,168 @@ describe("Tendies named in the conversation's replies (from chat-session-refs.ts
       { kind: "open", subject: { kind: "tendy", tendy: FERN } },
       { kind: "open", subject: { kind: "tendy", tendy: MOSS } },
     ])
+  })
+})
+
+describe("going back to an earlier message (from SessionSurface.tsx forkAt and kit chat.tsx UserTurn)", () => {
+  const TALK: readonly TranscriptRow[] = [
+    { kind: "person", words: "put jam on the shelf", id: null, files: [] },
+    { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
+    { kind: "mail", from: { kind: "person" }, words: "and the honey" },
+    { kind: "person", words: "now the honey", id: null, files: [] },
+    { kind: "agent", words: "Honey is up.", ended: { kind: "whole" } },
+  ]
+  const WENT: Frame = answered({ kind: "done", done: { wentBack: "now the honey" } })
+  const NOT_BACK = "That message no longer stands: the conversation already went back before it."
+  const REFUSED: Frame = answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NOT_BACK } })
+  const SAID: Frame = answered({ kind: "done", done: { said: true } })
+  const AFTER: LiveLine = {
+    kind: "stand",
+    epoch: "e-2",
+    n: 6,
+    page: { rows: [...rowsOf(TALK.slice(0, 3)), { n: 5, at: "2026-11-11T11:40:00.000Z", row: { kind: "wentBack", before: 3 } }], older: null, newer: null },
+    open: [],
+    queued: [],
+  }
+
+  const pencils = (): readonly string[] => [...document.querySelectorAll<HTMLElement>("[data-entry-key]")].filter((row) => within(row).queryByRole("button", { name: "Edit message" }) !== null).map((row) => row.getAttribute("data-entry-key")!)
+  const entries = (): readonly string[] => [...document.querySelectorAll<HTMLElement>("[data-entry-key]")].map((row) => row.getAttribute("data-entry-key")!)
+  const press = (n: string): void => {
+    fireEvent.click(within(document.querySelector<HTMLElement>(`[data-entry-key="${n}"]`)!).getByRole("button", { name: "Edit message" }))
+  }
+  const restoring = (): boolean => body().queryByText("Restoring earlier message…") !== null
+  const saidWords = (calls: readonly { readonly name: string; readonly input: unknown }[]): readonly string[] => calls.filter((call) => call.name === "tendies.say").map((call) => (call.input as { words: string }).words)
+
+  test("the pencil stands on the person's own messages only, never on mail, never before the last start over, and on none while the Tendy works", async () => {
+    const { show } = talking({}, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [] }, { kind: "startedOver" }, ...TALK])
+    await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
+    show(resting(fixture(), REED, { kind: "working", verb: "shelving" }))
+    await waitFor(() => expect(pencils()).toEqual([]))
+    show(resting(fixture(), REED, { kind: "waitingOnYou", ask: GO_ON.id, since: "2026-11-11T11:00:00.000Z" }))
+    expect(pencils()).toEqual([])
+    show(fixture())
+    await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
+  })
+
+  test("a press takes the later rows out of view at once, says Restoring earlier message… over the box, puts the message's words in the box, and a second press asks nothing more", async () => {
+    const { client, notices } = talking({ "tendies.goBack": () => WENT }, REED, fixture(), TALK)
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]))
+    const release = client.holds()
+    const pencil = within(document.querySelector<HTMLElement>(`[data-entry-key="3"]`)!).getByRole("button", { name: "Edit message" })
+    act(() => {
+      fireEvent.click(pencil)
+      fireEvent.click(pencil)
+    })
+    expect([entries(), restoring(), (await box()).value, pencils()]).toEqual([["0", "1", "2"], true, "now the honey", []])
+    const field = await typed("/fork")
+    fireEvent.keyDown(field, { key: "Enter" })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    expect(notices).toEqual([{ words: "Edit after the current run settles.", tone: "error" }])
+    release()
+    await waitFor(() => expect(restoring()).toBe(false))
+    expect(client.calls.filter((call) => call.name === "tendies.goBack").map((call) => call.input)).toEqual([{ tendy: REED, row: 3 }])
+    expect(entries()).toEqual(["0", "1", "2"])
+    act(() => client.tell(AFTER))
+    await waitFor(() => expect(entries()).toEqual(["0", "1", "2", "5"]))
+    expect([body().getByText("Went back to an earlier message").closest("[data-entry-key]")?.getAttribute("data-entry-key"), pencils()]).toEqual(["5", ["0"]])
+  })
+
+  test("words sent while it goes back wait in the page and go, in order, once the call is answered", async () => {
+    const { client } = talking({ "tendies.goBack": () => WENT, "tendies.say": () => SAID }, REED, fixture(), TALK)
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]))
+    const release = client.holds()
+    press("3")
+    for (const words of ["the honey, but runny", "and a spoon"]) {
+      const field = await typed(words)
+      fireEvent.keyDown(field, { key: "Enter" })
+    }
+    expect([saidWords(client.calls), body().getByText("and a spoon").closest("[data-entry-key]"), (await box()).value]).toEqual([[], null, ""])
+    release()
+    await waitFor(() => expect(saidWords(client.calls)).toEqual(["the honey, but runny", "and a spoon"]))
+    expect(client.calls.map((call) => call.name).filter((name) => name === "tendies.goBack" || name === "tendies.say")).toEqual(["tendies.goBack", "tendies.say", "tendies.say"])
+  })
+
+  test("a refusal brings the rows back, says the daemon's words in the old place, and returns the old draft and the words sent meanwhile to the box", async () => {
+    const { client } = talking(
+      {
+        "tendies.goBack": () => REFUSED,
+        "tendies.say": () => SAID,
+        "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
+        "files.append": (input) => answered({ kind: "appended", received: Buffer.from(input.data, "base64").length }),
+        "files.complete": () => answered({ kind: "kept", file: { id: "f-1", name: "shot.png", mimeType: "image/png", sizeBytes: 3 } }),
+      },
+      REED,
+      fixture(),
+      TALK,
+    )
+    const chips = (): number => document.querySelectorAll("[data-box-files] [data-file-chip]").length
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]))
+    fireEvent.paste(await typed("half a thought"), { clipboardData: { items: [{ kind: "file", getAsFile: () => new File(["png"], "shot.png", { type: "image/png" }) }] } })
+    await waitFor(() => expect(chips()).toBe(1))
+    const release = client.holds()
+    press("3")
+    const field = await typed("the honey, but runny")
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(chips()).toBe(0)
+    release()
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe(NOT_BACK))
+    expect([entries(), restoring(), field.value, chips(), saidWords(client.calls), pencils()]).toEqual([["0", "1", "2", "3", "4"], false, "half a thought\n\nthe honey, but runny", 1, [], ["0", "3"]])
+  })
+
+  test("a draft in the box is stashed, not lost, and words typed while it goes back win over the message's", async () => {
+    const { client } = talking({ "tendies.goBack": () => WENT, "tendies.keepDraft": () => answered({ kind: "done", done: { kept: true } }) }, REED, fixture(), TALK)
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]))
+    await typed("half a thought")
+    press("3")
+    await waitFor(() => expect(restoring()).toBe(false))
+    expect([(await box()).value, [...document.querySelectorAll("[data-stashed]")].map((chip) => chip.textContent)]).toEqual(["now the honey", ["stashed · half a thought"]])
+    act(() => client.tell(AFTER))
+    await waitFor(() => expect(pencils()).toEqual(["0"]))
+    const release = client.holds()
+    press("0")
+    await typed("jam, but apricot")
+    release()
+    await waitFor(() => expect(restoring()).toBe(false))
+    expect((await box()).value).toBe("jam, but apricot")
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.keepDraft").map((call) => (call.input as { draft: string }).draft)).toContain("jam, but apricot"))
+  })
+
+  test("/fork opens Fork from a message on the messages a pencil stands on, newest first and none before the last start over, and choosing one goes back to it", async () => {
+    const { client } = talking({ "tendies.goBack": () => WENT }, REED, fixture(), [{ kind: "person", words: "before", id: null, files: [] }, { kind: "startedOver" }, ...TALK])
+    await waitFor(() => expect(pencils()).toEqual(["2", "5"]))
+    const field = await typed("/fork")
+    if (body().queryByRole("listbox", { name: "Commands" }) !== null) fireEvent.keyDown(field, { key: "Enter" })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    const list = await body().findByRole("listbox", { name: "Fork from a message" })
+    expect(within(list).getAllByRole("option").map((one) => one.textContent)).toEqual(["now the honey", "put jam on the shelf"])
+    fireEvent.keyDown(field, { key: "ArrowDown" })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.goBack").map((call) => call.input)).toEqual([{ tendy: REED, row: 2 }]))
+    expect([body().queryByRole("listbox", { name: "Fork from a message" }), saidWords(client.calls)]).toEqual([null, []])
+  })
+
+  test("/fork is refused in the old words while the Tendy works and where there is no message yet, and asks nothing", async () => {
+    const working = talking({}, MOSS, fixture(), TALK)
+    const sent = async (): Promise<void> => {
+      const field = await typed("/fork")
+      if (body().queryByRole("listbox", { name: "Commands" }) !== null) fireEvent.keyDown(field, { key: "Enter" })
+      await act(async () => {
+        fireEvent.keyDown(field, { key: "Enter" })
+      })
+    }
+    await sent()
+    await waitFor(() => expect(working.notices).toEqual([{ words: "Edit after the current run settles.", tone: "error" }]))
+    cleanup()
+    const empty = talking({}, REED, fixture(), [{ kind: "agent", words: "Hello.", ended: { kind: "whole" } }])
+    await waitFor(() => expect(entries()).toEqual(["0"]))
+    await sent()
+    await waitFor(() => expect(empty.notices).toEqual([{ words: "There is no previous message to fork from yet.", tone: "error" }]))
+    expect([callsOf(working.client.calls, "tendies.goBack"), callsOf(empty.client.calls, "tendies.goBack"), body().queryByRole("listbox", { name: "Fork from a message" })]).toEqual([0, 0, null])
   })
 })

@@ -236,6 +236,10 @@
   "tendies.startOver": {
     "tendy": "t-builder-1"
   },
+  "tendies.goBack": {
+    "tendy": "t-builder-1",
+    "row": 4
+  },
   "tendies.pin": {
     "tendy": "t-juniper",
     "on": {

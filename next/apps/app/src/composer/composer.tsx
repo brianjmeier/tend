@@ -19,6 +19,14 @@ export type Route = { readonly program: string; readonly model: string | null; r
 
 export type Commands = { readonly tend: readonly CommandRow[]; readonly program: readonly CommandRow[] }
 
+export type ForkRow = { readonly key: string; readonly label: string; readonly choose: () => void }
+
+export type Forks = { readonly kind: "closed" } | { readonly kind: "open"; readonly rows: readonly ForkRow[]; readonly onClose: () => void }
+
+export const FORKS_CLOSED: Forks = { kind: "closed" }
+
+export const FORK_LIST = "Fork from a message"
+
 export type Stop = { readonly kind: "none" } | { readonly kind: "stopping" } | { readonly kind: "stillStopping" }
 
 const STOP_WORD: Readonly<Record<Exclude<Stop["kind"], "none">, string>> = { stopping: "Stopping…", stillStopping: "Still stopping…" }
@@ -47,15 +55,16 @@ export type ComposerProps = {
   readonly onFiles: (files: readonly File[]) => void
   readonly onRemove: (key: string) => void
   readonly printLine: PrintLine
+  readonly forks: Forks
 }
 
 const STASH_SHOWN = 60
 
 type Caret = "start" | "end" | number
 
-type MenuRow = { readonly label: string; readonly sub: string; readonly choose: () => void }
+type MenuRow = { readonly key: string; readonly label: string; readonly sub: string; readonly choose: () => void }
 
-type Menu = { readonly name: "Commands" | "Tendies"; readonly icon: "program" | "users"; readonly key: string; readonly rows: readonly MenuRow[] }
+type Menu = { readonly name: "Commands" | "Tendies" | typeof FORK_LIST; readonly icon: "program" | "users" | "pencil"; readonly key: string; readonly rows: readonly MenuRow[]; readonly dismiss: () => void }
 
 const caretOf = (at: Caret, length: number): number => {
   if (at === "start") return 0
@@ -70,7 +79,7 @@ function BoxMenu({ menu, selected, onHover }: { readonly menu: Menu; readonly se
     <div data-menu="" className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 overflow-hidden rounded-menu bg-card p-1 shadow-pop">
       <div role="listbox" aria-label={menu.name}>
         {menu.rows.map((row, index) => (
-          <PaletteRow key={row.label} id={`${ids}-${index}`} icon={menu.icon} parts={[{ text: row.label, matched: false }]} sub={row.sub} keys={null} selected={index === selected} onSelect={row.choose} onHover={() => onHover(index)} />
+          <PaletteRow key={row.key} id={`${ids}-${index}`} icon={menu.icon} parts={[{ text: row.label, matched: false }]} sub={row.sub} keys={null} selected={index === selected} onSelect={row.choose} onHover={() => onHover(index)} />
         ))}
       </div>
       <div data-menu-foot="" />
@@ -169,7 +178,7 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks }: ComposerProps) {
   const stops = working && draft.trim() === "" && files.length === 0
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
   const field = useRef<HTMLTextAreaElement>(null)
@@ -192,18 +201,21 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
     onDraft(next)
   }
   const menuOf = (): Menu | null => {
+    if (forks.kind === "open") return { name: FORK_LIST, icon: "pencil", key: "fork", rows: forks.rows.map((row) => ({ key: row.key, label: row.label, sub: "", choose: row.choose })), dismiss: forks.onClose }
     const query = slashQueryOf(draft)
     if (query !== null) {
-      const rows = commandRowsOf(query, commands.tend, commands.program).map((row) => ({ label: `/${row.id}`, sub: row.description ?? "", choose: () => completeTo(completeCommand(row), "end") }))
-      return { name: "Commands", icon: "program", key: `/${query}`, rows }
+      const key = `/${query}`
+      const rows = commandRowsOf(query, commands.tend, commands.program).map((row) => ({ key: row.id, label: `/${row.id}`, sub: row.description ?? "", choose: () => completeTo(completeCommand(row), "end") }))
+      return { name: "Commands", icon: "program", key, rows, dismiss: () => setDismissed(key) }
     }
     const mention = mentionQueryOf(draft, Math.min(at, draft.length))
     if (mention === null) return null
     const rows = mentionRowsOf(tendies, mention.query, own).map((tendy) => {
       const done = completeMention(draft, mention, tendy.name)
-      return { label: `@${tendy.name}`, sub: "", choose: () => completeTo(done.draft, done.caret) }
+      return { key: tendy.name, label: `@${tendy.name}`, sub: "", choose: () => completeTo(done.draft, done.caret) }
     })
-    return { name: "Tendies", icon: "users", key: `@${mention.start}:${mention.query}`, rows }
+    const key = `@${mention.start}:${mention.query}`
+    return { name: "Tendies", icon: "users", key, rows, dismiss: () => setDismissed(key) }
   }
   const found = menuOf()
   const menu = found === null || found.rows.length === 0 || found.key === dismissed ? null : found
@@ -217,7 +229,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
       return
     }
     if (event.key === "Escape") {
-      setDismissed(open.key)
+      open.dismiss()
       return
     }
     open.rows[chosen]?.choose()

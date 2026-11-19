@@ -957,6 +957,33 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     expect(home.body).toMatchObject({ displayName: "home", role: GARDENER, alive: false, runsOn: null })
   })
 
+  test("going back to an earlier message of a Tendy on devbox, asked through Home, is answered by devbox: its program there starts fresh with the history before the point, and Home reads the rows that stand and the draft", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    for (const words of ["one", "two"]) {
+      pair.far().program.play([{ kind: "say", text: `heard ${words}` }])
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words, id: sayOf(words), goes: "now", files: [] })
+      await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "agent" && row.words === `heard ${words}`))
+    }
+    const page = (await rpc(pair.home, "tendies.transcript", pair.home.app, { tendy: far, at: null })).body as unknown as TranscriptPage
+    const second = page.rows.find((one) => one.row.kind === "person" && one.row.words === "two")!.n
+    const back = (await rpc(pair.home, "tendies.goBack", pair.home.app, { tendy: far, row: second })).body
+    const launched = await until(async () => pair.far().program.launches(), (seen) => seen.length >= 2)
+    const rows = await rowsOf(pair.home, far)
+    const draft = (await rpc(pair.home, "tendies.draft", pair.home.app, { tendy: far })).body
+    pair.far().program.play([{ kind: "say", text: "heard other" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "other", id: sayOf("other"), goes: "now", files: [] })
+    await until(() => rowsOf(pair.home, far), (seen) => seen.some((row) => row.kind === "agent" && row.words === "heard other"))
+    const heard = pair.far().program.deliveries().at(-1)!.text
+    const homeLaunches = pair.home.program.launches().length
+    await pair.stop()
+    expect([back, launched.length, launched[1]!.resume, draft, homeLaunches]).toEqual([{ kind: "done", done: { wentBack: "two" } }, 2, null, "two", 0])
+    expect(rows).toEqual([{ kind: "person", words: "one", id: sayOf("one"), files: [] }, { kind: "agent", words: "heard one", ended: { kind: "whole" } }, { kind: "wentBack", before: second }])
+    expect([heard.includes("Returned to an earlier message. Workspace files are unchanged."), heard.includes("The person: one"), heard.includes("The person: two"), heard.endsWith("other")]).toEqual([true, true, false, true])
+  })
+
   const CONTEXT = [{ id: "context", label: "context", value: "1k / 200k (1%)" }]
   const COSTED = [{ id: "context", label: "context", value: "2k / 200k (1%)" }, { id: "cost", label: "cost", value: "$0.04" }]
 
@@ -4707,6 +4734,46 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     expect([over.body, noted.at(-1)]).toEqual([{ kind: "done", done: { startedOver: tendy } }, { kind: "startedOver" }])
     expect([plans.length, plans[0]!.resume, plans[1]!.resume, plans[1]!.guidance.items.at(-1), plans[2]!.resume?.kind]).toEqual([3, null, null, "Your brief: build the shelf", "continue"])
     expect(rows.slice(0, noted.length)).toEqual([...noted])
+  })
+})
+
+describe("the person goes back to an earlier message, through the daemon's socket", () => {
+  const openedOn = async (under: string): Promise<Daemon> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() })
+  }
+
+  const talkedTwice = async (daemon: Daemon) => {
+    const tendy = await startBuilder(daemon)
+    for (const words of ["one", "two"]) {
+      daemon.program.play([{ kind: "say", text: `heard ${words}` }])
+      await rpc(daemon, "tendies.say", daemon.app, { tendy, words, id: sayOf(words), goes: "now", files: [] })
+      await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent" && row.words === `heard ${words}`))
+    }
+    const page = (await rpc(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).body as unknown as TranscriptPage
+    return { tendy, second: page.rows.find((one) => one.row.kind === "person" && one.row.words === "two")!.n }
+  }
+
+  test("the call is the app's alone; the rows after the point leave every read, the message's words are the draft after a restart, and going back to a row that no longer stands is refused in words", async () => {
+    const under = await scratch()
+    const first = await openedOn(under)
+    const { tendy, second } = await talkedTwice(first)
+    const asTendy = await rpc(first, "tendies.goBack", tendyToken(first, 0), { tendy, row: second })
+    const back = (await rpc(first, "tendies.goBack", first.app, { tendy, row: second })).body
+    const again = (await rpc(first, "tendies.goBack", first.app, { tendy, row: second })).body
+    const sent = (await rpc(first, "tendies.sent", first.app, { tendy })).body
+    const cutRead = await rpc(first, "tendies.transcript", first.app, { tendy, at: { kind: "after", row: second - 1 } })
+    await first.stop()
+    const restarted = await openedOn(under)
+    const draft = (await rpc(restarted, "tendies.draft", restarted.app, { tendy })).body
+    const rows = await rowsOf(restarted, tendy)
+    await restarted.stop()
+    expect([asTendy.status, back, again, sent, draft]).toEqual([401, { kind: "done", done: { wentBack: "two" } }, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message no longer stands: the conversation already went back before it." } }, ["one"], "two"])
+    expect([(cutRead.body as unknown as TranscriptPage).rows.map((one) => one.row.kind), rows.map((row) => row.kind)]).toEqual([["wentBack"], ["person", "agent", "wentBack"]])
   })
 })
 

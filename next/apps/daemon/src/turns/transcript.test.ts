@@ -205,3 +205,80 @@ describe("the whole of a text a row cut", () => {
     expect((await readAll(transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES), 0)).text).toBe(whole)
   })
 })
+
+describe("which rows stand after going back to an earlier message", () => {
+  const said = (words: string): TurnRow => ({ kind: "person", words, id: null, files: [] })
+  const answered = (words: string): TurnRow => ({ kind: "agent", words, ended: WHOLE })
+  const numbers = (rows: readonly { readonly n: number }[]): readonly number[] => rows.map((row) => row.n)
+
+  const wentBackOnce = async () => {
+    const files = memFiles()
+    const kept = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES)
+    await kept.append([said("one"), answered("first"), said("two"), answered("second"), said("three"), answered("third")])
+    await kept.append([{ kind: "wentBack", before: 2 }])
+    await kept.append([said("again"), answered("anew")])
+    return { files, kept }
+  }
+
+  test("a row from the point up to its marker no longer stands: no read hands it out, and every other row keeps its number", async () => {
+    const { kept } = await wentBackOnce()
+    expect(numbers((await kept.page(null)).rows)).toEqual([0, 1, 6, 7, 8])
+    expect(numbers(await kept.standing())).toEqual([0, 1, 6, 7, 8])
+    expect(await kept.rows()).toEqual([said("one"), answered("first"), { kind: "wentBack", before: 2 }, said("again"), answered("anew")])
+    expect((await kept.personLines()).map((line) => [line.line, line.answered])).toEqual([["one", null], ["again", "first"]])
+  })
+
+  test("nothing is deleted: the file still holds every row it held, in its place", async () => {
+    const { files } = await wentBackOnce()
+    const lines = new TextDecoder().decode(await files.read(PATH)).split("\n").filter((line) => line !== "")
+    expect(lines.map((line) => (JSON.parse(line) as { row: { words?: string; kind: string } }).row.words ?? JSON.parse(line).row.kind)).toEqual(["one", "first", "two", "second", "three", "third", "wentBack", "again", "anew"])
+  })
+
+  test("an earlier page across the cut skips the rows that do not stand and still answers by number", async () => {
+    const files = memFiles()
+    const kept = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES)
+    await kept.append(Array.from({ length: PAGE + 10 }, (_, n) => said(`early ${n}`)))
+    await kept.append([{ kind: "wentBack", before: PAGE }])
+    await kept.append(Array.from({ length: PAGE - 5 }, (_, n) => said(`late ${n}`)))
+    const newest = await kept.page(null)
+    expect(numbers(newest.rows)).toEqual([...Array.from({ length: 4 }, (_, at) => PAGE - 4 + at), ...Array.from({ length: PAGE - 4 }, (_, at) => PAGE + 10 + at)])
+    expect(newest.older).toEqual({ kind: "before", row: PAGE - 4 })
+    const older = await kept.page({ kind: "before", row: PAGE + 11 })
+    expect(numbers(older.rows)).toEqual([...Array.from({ length: PAGE - 1 }, (_, at) => at + 1), PAGE + 10])
+    expect([older.older, older.newer]).toEqual([{ kind: "before", row: 1 }, { kind: "after", row: PAGE + 10 }])
+    const after = await kept.page({ kind: "after", row: PAGE - 1 })
+    expect(numbers(after.rows)[0]).toBe(PAGE + 10)
+    expect(after.older).toEqual({ kind: "before", row: PAGE + 10 })
+  })
+
+  test("the whole of a cut row's text is refused once the row no longer stands", async () => {
+    const store = transcript(memFiles(), manualClock(FAKE_START), PATH, WHOLES_BYTES)
+    const whole = "x".repeat(KEPT_BYTES + 1)
+    const made = kept(whole)
+    await store.keep([{ row: said("read it"), wholes: [] }, { row: { kind: "tool", tool: "read", input: { kind: "unsaid" }, output: made.text, outcome: { kind: "done" }, cut: made.cut }, wholes: [{ part: "output", text: whole }] }])
+    expect((await store.whole(1, "output", 0)).kind).toBe("read")
+    await store.append([{ kind: "wentBack", before: 0 }])
+    expect(await store.whole(1, "output", 0)).toEqual({ kind: "refused", why: "row 1 no longer stands: the conversation went back to an earlier message before it" })
+  })
+
+  test("going back twice holds, and going back before a row that stands before an older marker cuts that marker and all after it", async () => {
+    const { kept } = await wentBackOnce()
+    await kept.append([{ kind: "wentBack", before: 7 }, said("third try")])
+    expect(numbers(await kept.standing())).toEqual([0, 1, 6, 9, 10])
+    await kept.append([{ kind: "wentBack", before: 0 }, said("from the top")])
+    expect(numbers(await kept.standing())).toEqual([11, 12])
+    expect(await kept.rows()).toEqual([{ kind: "wentBack", before: 0 }, said("from the top")])
+  })
+
+  test("a transcript opened after a restart reads the same rows as standing", async () => {
+    const { files } = await wentBackOnce()
+    const reopened = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES)
+    expect(numbers((await reopened.page(null)).rows)).toEqual([0, 1, 6, 7, 8])
+  })
+
+  test("words that merely mention the marker's name are a person's words, and cut nothing", async () => {
+    const files = memFiles()
+    await transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES).append([said('{"kind":"wentBack","before":0}'), answered("ok")])
+    expect(numbers(await transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES).standing())).toEqual([0, 1])
+  })
+})

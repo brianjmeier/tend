@@ -37,7 +37,7 @@ describe("a page following a Tendy's line", () => {
     const b = bench()
     await settle()
     await b.tell(standOf("e-1", 3, [PERSON], [{ kind: "message", item: "m", words: "Jam is" }]))
-    expect(b.live.view()).toEqual({ transcript: { kind: "read", rows: [PERSON] }, history: { earlier: false, gaps: [], loading: false, note: null }, open: [{ kind: "message", item: "m", words: "Jam is" }], queued: [], interrupted: false, lost: false })
+    expect(b.live.view()).toEqual({ transcript: { kind: "read", rows: [PERSON] }, history: { earlier: false, gaps: [], loading: false, note: null }, open: [{ kind: "message", item: "m", words: "Jam is" }], queued: [], interrupted: false, lost: false, epoch: "e-1" })
     expect(b.client.follows).toEqual([{ tendy: REED, since: null }])
     expect(b.heard()).toBeGreaterThan(0)
   })

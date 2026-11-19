@@ -34,8 +34,10 @@ export type Launching = {
   readonly route: Route
   readonly home: Route
   readonly resume: Holding | null
-  readonly history: "new" | "kept"
+  readonly history: History
 }
+
+export type History = "new" | "kept" | "wentBack"
 
 export type RunRecord = Run & { readonly home: Route; readonly leftFrom: Route | null }
 
@@ -64,6 +66,12 @@ type Started = { readonly kind: "launched"; readonly run: RunId } | { readonly k
 const resumeOf = (going: Continuing): LaunchPlan["resume"] => (going.kind === "continue" ? { kind: "continue", token: going.token } : null)
 
 const whyOf = (going: Continuing): HandOffWhy | null => (going.kind === "fresh" ? going.why : null)
+
+const owedOf = (history: History, going: Continuing): HandOffWhy | null => {
+  if (history === "new") return null
+  if (history === "wentBack" && going.kind === "fresh") return { kind: "wentBack" }
+  return whyOf(going)
+}
 
 export const TOKEN_VARIABLE = "TEND_TENDY_TOKEN"
 
@@ -153,7 +161,7 @@ export const runs = (options: RunsOptions): Runs => {
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      return opening(id, tendy, program, await planFor(id, launching, token, program, going), token, launching.home, sameRoute(launching.route, launching.home) ? null : launching.home, launching.history === "new" ? null : whyOf(going))
+      return opening(id, tendy, program, await planFor(id, launching, token, program, going), token, launching.home, sameRoute(launching.route, launching.home) ? null : launching.home, owedOf(launching.history, going))
     })
   }
 

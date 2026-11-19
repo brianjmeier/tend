@@ -21,6 +21,8 @@ export type Whole = { readonly part: WholePart; readonly text: string }
 
 export type Kept = { readonly row: TurnRow; readonly wholes: readonly Whole[] }
 
+export type Found = { readonly kind: "standing"; readonly row: Row } | { readonly kind: "cut" } | { readonly kind: "none" }
+
 export type WholeRead = { readonly kind: "read"; readonly segment: WholeSegment } | { readonly kind: "refused"; readonly why: string }
 
 export type Transcript = {
@@ -30,18 +32,29 @@ export type Transcript = {
   dropWholes(): Promise<void>
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
+  standing(): Promise<readonly Row[]>
+  at(n: number): Promise<Found>
   rows(): Promise<readonly TurnRow[]>
 }
 
-const spanOf = (cursor: Cursor | null, total: number): readonly [number, number] => {
-  if (cursor === null) return [Math.max(0, total - PAGE), total]
+type Span = { readonly from: number; readonly to: number }
+
+const spanOf = (cursor: Cursor | null, numbers: readonly number[]): Span => {
+  const total = numbers.length
+  if (cursor === null) return { from: Math.max(0, total - PAGE), to: total }
   if (cursor.kind === "before") {
-    const to = Math.min(cursor.row, total)
-    return [Math.max(0, to - PAGE), to]
+    const below = numbers.findIndex((n) => n >= cursor.row)
+    const to = below < 0 ? total : below
+    return { from: Math.max(0, to - PAGE), to }
   }
-  const from = Math.min(cursor.row + 1, total)
-  return [from, Math.min(from + PAGE, total)]
+  const above = numbers.findIndex((n) => n > cursor.row)
+  const from = above < 0 ? total : above
+  return { from, to: Math.min(from + PAGE, total) }
 }
+
+const MARKER = '"wentBack"'
+
+const NOT_STANDING = (n: number): string => `row ${n} no longer stands: the conversation went back to an earlier message before it`
 
 const parsed = (line: string): unknown => {
   try {
@@ -79,12 +92,19 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
   const lines: string[] = []
   const decoded = new Map<number, Row>()
   let held: Held[] | null = null
+  const cuts: Span[] = []
+  let standingNs: number[] | null = null
   let loaded: Promise<void> | null = null
   let written: Promise<void> = Promise.resolve()
 
   const load = (): Promise<void> => {
     loaded ??= files.read(path).then(
-      (bytes) => { lines.push(...linesOf(bytes)) },
+      (bytes) => {
+        lines.push(...linesOf(bytes))
+        lines.forEach((line, n) => {
+          if (line.includes(MARKER)) cutBy(rowAt(n))
+        })
+      },
       (error: unknown) => {
         if (error instanceof FileError && error.kind === "missing") return
         loaded = null
@@ -103,6 +123,19 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
       : { n, at: stampOf(clock), row: { kind: "note", words: "This row could not be read.", detail: read.why } }
     decoded.set(n, made)
     return made
+  }
+
+  const cutBy = (row: Row): void => {
+    if (row.row.kind !== "wentBack") return
+    cuts.push({ from: row.row.before, to: row.n })
+    standingNs = null
+  }
+
+  const stands = (n: number): boolean => !cuts.some((cut) => cut.from <= n && n < cut.to)
+
+  const numbersStanding = (): readonly number[] => {
+    standingNs ??= Array.from({ length: lines.length }, (_, n) => n).filter(stands)
+    return standingNs
   }
 
   const heldOf = (name: string): readonly Held[] => {
@@ -155,6 +188,8 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     }
     for (const row of made) decoded.set(row.n, row)
     lines.push(...added.map((line) => line.slice(0, -1)))
+    standingNs = null
+    made.forEach(cutBy)
     const bytes = new TextEncoder().encode(added.join(""))
     const write = written.then(() => files.appendPrivate(path, bytes))
     written = write.catch(() => undefined)
@@ -167,6 +202,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
   const whole = async (n: number, part: WholePart, from: number): Promise<WholeRead> => {
     await load()
     if (n >= lines.length) return { kind: "refused", why: `this conversation has no row ${n}` }
+    if (!stands(n)) return { kind: "refused", why: NOT_STANDING(n) }
     const cut = cutOf(rowAt(n).row, part)
     if (cut === null || cut.kind === "whole") return { kind: "refused", why: `row ${n} has no ${part} that was cut, so there is nothing more to read` }
     if (cut.rest.kind === "lost") return { kind: "refused", why: `row ${n}'s ${part} was cut for good: ${cut.rest.why}` }
@@ -186,21 +222,26 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
 
   const page = async (cursor: Cursor | null): Promise<TranscriptPage> => {
     await load()
-    const [from, to] = spanOf(cursor, lines.length)
-    const rows = Array.from({ length: to - from }, (_, offset) => rowAt(from + offset))
+    const numbers = numbersStanding()
+    const { from, to } = spanOf(cursor, numbers)
+    const rows = numbers.slice(from, to).map(rowAt)
+    const last = numbers[to - 1]
     return {
       rows,
-      older: from > 0 ? { kind: "before", row: from } : null,
-      newer: to < lines.length ? { kind: "after", row: to - 1 } : null,
+      older: from > 0 ? { kind: "before", row: numbers[from] ?? lines.length } : null,
+      newer: to < numbers.length && last !== undefined ? { kind: "after", row: last } : null,
     }
   }
 
-  const personLines = async (): Promise<readonly PersonLine[]> => {
+  const standing = async (): Promise<readonly Row[]> => {
     await load()
+    return numbersStanding().map(rowAt)
+  }
+
+  const personLines = async (): Promise<readonly PersonLine[]> => {
     const found: PersonLine[] = []
     let answered: string | null = null
-    for (let n = 0; n < lines.length; n += 1) {
-      const { row, at: when } = rowAt(n)
+    for (const { row, at: when } of await standing()) {
       if (row.kind === "agent" && row.words.trim() !== "") answered = row.words
       if (row.kind === "person") {
         found.push({ line: row.words, answered, at: when })
@@ -210,10 +251,13 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     return found
   }
 
-  const rows = async (): Promise<readonly TurnRow[]> => {
+  const rows = async (): Promise<readonly TurnRow[]> => (await standing()).map((one) => one.row)
+
+  const at = async (n: number): Promise<Found> => {
     await load()
-    return Array.from({ length: lines.length }, (_, n) => rowAt(n).row)
+    if (!Number.isSafeInteger(n) || n < 0 || n >= lines.length) return { kind: "none" }
+    return stands(n) ? { kind: "standing", row: rowAt(n) } : { kind: "cut" }
   }
 
-  return { append, keep, whole, dropWholes, page, personLines, rows }
+  return { append, keep, whole, dropWholes, page, personLines, standing, at, rows }
 }

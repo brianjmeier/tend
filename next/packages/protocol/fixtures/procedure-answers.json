@@ -414,6 +414,12 @@
       "startedOver": "t-builder-1"
     }
   },
+  "tendies.goBack": {
+    "kind": "done",
+    "done": {
+      "wentBack": "the jam shelf"
+    }
+  },
   "tendies.pin": {
     "kind": "done",
     "done": {

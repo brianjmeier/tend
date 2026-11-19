@@ -306,6 +306,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.dropName": tendy("t-builder-1"),
   "tendies.adopt": tendy("t-builder-1"),
   "tendies.startOver": tendy("t-builder-1"),
+  "tendies.goBack": tendy("t-builder-1"),
   "tendies.pin": tendy("t-juniper"),
   "tendies.unpin": tendy("t-juniper"),
   "tendies.stop": tendy("t-quiet-heron"),
@@ -420,7 +421,7 @@ describe("what a link that gives no answer means", () => {
   })
 
   test("what acts on the turn that runs now, wipes a conversation, starts a Tendy or Home, restores or forgets, or drops what waits, is refused with the link down", () => {
-    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.withdraw", "tendies.steer", "tendies.compact", "tendies.resume", "tendies.startOver", "tendies.start", "tendies.startHome", "tendies.restore", "tendies.forget", "waiting.drop"]
+    const refusedOnes: readonly ProcedureName[] = ["tendies.stop", "tendies.withdraw", "tendies.steer", "tendies.compact", "tendies.resume", "tendies.startOver", "tendies.goBack", "tendies.start", "tendies.startHome", "tendies.restore", "tendies.forget", "waiting.drop"]
     expect(refusedOnes.map((name) => [name, PROCEDURES[name].silent])).toEqual(refusedOnes.map((name) => [name, "refused"]))
   })
 

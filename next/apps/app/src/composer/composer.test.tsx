@@ -7,7 +7,7 @@ import { useState } from "react"
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
 import type { Slot } from "./attachments"
 import { TEND_COMMANDS, type CommandRow } from "./commands"
-import { Composer, type BoxCommand, type Route, type Stop } from "./composer"
+import { Composer, FORKS_CLOSED, type BoxCommand, type Forks, type Route, type Stop } from "./composer"
 import type { Mentionable } from "./mentions"
 import { NO_PRINT_LINE, type PrintLine } from "./print-line"
 
@@ -53,6 +53,7 @@ const composing = (working: boolean, route: Route | null = NO_ROUTE, stop: Stop 
         onFiles={(chosen) => given.push(...chosen.map((file) => file.name))}
         onRemove={(key) => removed.push(key)}
         printLine={printLine}
+        forks={FORKS_CLOSED}
       />
     )
   }
@@ -244,6 +245,7 @@ const menuing = (working: boolean) => {
         onFiles={() => {}}
         onRemove={() => {}}
         printLine={NO_PRINT_LINE}
+        forks={FORKS_CLOSED}
       />
     )
   }
@@ -266,7 +268,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
   test("/ opens the Commands list over the box with Tend's rows first, then the program's, each with its description; typing narrows it to one row and a space closes it", () => {
     const box = menuing(false)
     box.type("/")
-    expect(box.rows("Commands")).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/reviewReview the branch", "/reload"])
+    expect(box.rows("Commands")).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reviewReview the branch", "/reload"])
     expect(box.view.container.querySelector("[data-composer] > [data-menu]")?.compareDocumentPosition(box.field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     box.type("/rev")
     expect(box.rows("Commands")).toEqual(["/reviewReview the branch"])
@@ -311,7 +313,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
     fireEvent.keyDown(box.field, { key: "Escape" })
     expect(box.rows("Commands")).toEqual([])
     box.type("/r")
-    expect([box.rows("Commands").length, box.chosen("Commands")]).toEqual([3, "/reviewReview the branch"])
+    expect([box.rows("Commands").length, box.chosen("Commands")]).toEqual([4, "/reviewReview the branch"])
     fireEvent.keyDown(box.field, { key: "ArrowDown" })
     box.type("/re")
     expect(box.chosen("Commands")).toBe("/reviewReview the branch")
@@ -376,5 +378,74 @@ describe("the @ menu over the box (from SessionSurface.tsx and composer-keys.ts)
     fireEvent.keyDown(box.field, { key: "Escape" })
     expect(box.rows("Tendies")).toEqual([])
     box.done()
+  })
+})
+
+describe("the list of earlier messages /fork opens over the box (from SessionSurface.tsx's fork float)", () => {
+  const forking = (labels: readonly string[]) => {
+    const chosen: string[] = []
+    const closed: string[] = []
+    const sent: string[] = []
+    const Held = () => {
+      const [forks, setForks] = useState<Forks>({ kind: "open", rows: labels.map((label, at) => ({ key: `${at}`, label, choose: () => chosen.push(label) })), onClose: () => { closed.push("closed"); setForks(FORKS_CLOSED) } })
+      return (
+        <Composer
+          placeholder="Message…"
+          draft=""
+          onDraft={() => {}}
+          working={false}
+          route={NO_ROUTE}
+          onRoute={() => {}}
+          picker={null}
+          routeRefusal={null}
+          stop={NOT_STOPPING}
+          commands={{ tend: TEND_COMMANDS, program: [] }}
+          tendies={[]}
+          own="t-own"
+          onSend={() => sent.push("sent")}
+          onBox={() => false}
+          stash={[]}
+          onRestore={() => {}}
+          onDiscard={() => {}}
+          onStop={() => {}}
+          files={NO_FILES}
+          onAttach={() => {}}
+          onFiles={() => {}}
+          onRemove={() => {}}
+          printLine={NO_PRINT_LINE}
+          forks={forks}
+        />
+      )
+    }
+    const view = render(<Held />)
+    const field = view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+    const options = () => [...(view.queryByRole("listbox", { name: "Fork from a message" })?.querySelectorAll<HTMLElement>("[role=option]") ?? [])]
+    const selected = () => options().find((one) => one.getAttribute("aria-selected") === "true")?.textContent ?? null
+    return { view, field, chosen, closed, sent, options, selected }
+  }
+
+  test("is a list named Fork from a message, one row per message labelled by its words, the first selected", () => {
+    const box = forking(["the newest words", "older words"])
+    expect([box.options().map((one) => one.textContent), box.selected()]).toEqual([["the newest words", "older words"], "the newest words"])
+  })
+
+  test("↓ and ↑ move with wrap, Enter chooses and never sends, Escape closes", () => {
+    const box = forking(["three", "two", "one"])
+    fireEvent.keyDown(box.field, { key: "ArrowUp" })
+    const wrapped = box.selected()
+    fireEvent.keyDown(box.field, { key: "ArrowDown" })
+    fireEvent.keyDown(box.field, { key: "ArrowDown" })
+    const moved = box.selected()
+    fireEvent.keyDown(box.field, { key: "Enter" })
+    fireEvent.keyDown(box.field, { key: "Escape" })
+    expect([wrapped, moved, box.chosen, box.sent, box.closed, box.options()]).toEqual(["one", "two", ["two"], [], ["closed"], []])
+  })
+
+  test("a row under the pointer is selected, and a click chooses it", () => {
+    const box = forking(["three", "two", "one"])
+    fireEvent.pointerMove(box.options()[2]!)
+    const hovered = box.selected()
+    fireEvent.click(box.options()[1]!)
+    expect([hovered, box.chosen]).toEqual(["one", ["two"]])
   })
 })

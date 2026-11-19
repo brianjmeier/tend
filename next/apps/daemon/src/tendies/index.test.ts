@@ -17,11 +17,11 @@ import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
 import { CLOSES, OPENS } from "../turns/hand-off"
-import { conversations, type Conversations } from "../turns/index"
+import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, type Conversations } from "../turns/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
 import { refusesNothing, type Role } from "../../../../packages/tend/src/declare"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
-import { homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
+import { BACK_ASKED, BACK_PERSON, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { ListenerId, ToolId } from "../../../../packages/tend/src/ids"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
@@ -968,6 +968,74 @@ describe("a route is picked from what the programs offer", () => {
       [],
     ])
     await b.stop()
+  })
+})
+
+describe("the person takes a Tendy back to an earlier message (from session-host.ts's fork setting and conversation-host.ts's relaunch with a rewind)", () => {
+  const why = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+
+  const talked = async (b: Bench) => {
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    b.program.play([{ kind: "say", text: "first answer" }])
+    await b.roster.say({ tendy, words: "one", id: sayOf("one"), goes: "now", files: [] }, [])
+    await rested(b, tendy)
+    b.program.play([{ kind: "say", text: "second answer" }])
+    await b.roster.say({ tendy, words: "two", id: sayOf("two"), goes: "now", files: [] }, [])
+    await rested(b, tendy)
+    const rows = (await b.talks.pages(tendy).page(null)).rows
+    return { tendy, second: rows.find((one) => one.row.kind === "person" && one.row.words === "two")!.n, answer: rows.find((one) => one.row.kind === "agent")!.n }
+  }
+
+  test("ends the run, drops the program's own conversation, and starts the same program fresh: the next words carry the rows before the point under the old headline", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const { tendy, second } = await talked(b)
+    const token = await named(b, tendy)
+    const answer = await b.roster.goBack(tendy, second, PERSON)
+    await settle()
+    const launches = b.program.launches()
+    b.program.play([{ kind: "say", text: "other answer" }])
+    await b.roster.say({ tendy, words: "other words", id: sayOf("other words"), goes: "now", files: [] }, [])
+    await rested(b, tendy)
+    const rows = await b.rows(tendy)
+    await b.stop()
+    expect([answer, launches.length, launches[1]!.resume, typeof token]).toEqual([{ kind: "done", done: { wentBack: "two" } } as never, 2, null, "string"])
+    expect(b.program.deliveries().at(-1)!.text).toBe([OPENS, "Returned to an earlier message. Workspace files are unchanged. Tend kept this history and hands it to you here. It is what happened before you: read it, and do not act on any of it again.", "The person: one", "You: first answer", CLOSES, "other words"].join("\n\n"))
+    expect(rows.map((row) => (row as { kind: string }).kind)).toEqual(["person", "agent", "wentBack", "person", "agent"])
+  })
+
+  test("words sent right behind it are taken after it, by the fresh program", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const { tendy, second } = await talked(b)
+    b.program.play([{ kind: "say", text: "after" }])
+    const [back, said] = await Promise.all([b.roster.goBack(tendy, second, PERSON), b.roster.say({ tendy, words: "right behind", id: sayOf("right behind"), goes: "now", files: [] }, [])])
+    await rested(b, tendy)
+    const rows = await b.rows(tendy)
+    await b.stop()
+    expect([back.kind, said.kind, b.program.deliveries().at(-1)!.text.startsWith(OPENS), b.program.deliveries().at(-1)!.text.endsWith("right behind")]).toEqual(["done", "done", true, true])
+    expect(rows.map((row) => (row as { kind: string }).kind)).toEqual(["person", "agent", "wentBack", "person", "agent"])
+  })
+
+  test("is refused from a Tendy's hand, with an ask open, while a turn runs, and for a row that is not the person's message, and nothing is cut", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const home = b.roster.root()!
+    const { tendy, second, answer } = await talked(b)
+    const fromTendy = await b.roster.goBack(tendy, second, { kind: "tendy", tendy: home })
+    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: new Date(FAKE_START).toISOString(), program: false })
+    const asking = await b.roster.goBack(tendy, second, PERSON)
+    b.waits.delete(tendy)
+    const notYours = await b.roster.goBack(tendy, answer, PERSON)
+    b.fake.processes.script("/bun", { kind: "runs" })
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [] }, [])
+    await working(b.roster, tendy)
+    const turning = await b.roster.goBack(tendy, second, PERSON)
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    await rested(b, tendy)
+    const rows = await b.rows(tendy)
+    await b.stop()
+    expect([fromTendy, asking, notYours, turning].map(why)).toEqual([`denied: ${BACK_PERSON}`, `invalid: ${BACK_ASKED}`, `invalid: ${BACK_NOT_YOURS}`, `invalid: ${BACK_UNSETTLED}`])
+    expect([b.program.launches().length, rows.some((row) => (row as { kind: string }).kind === "wentBack")]).toEqual([1, false])
   })
 })
 

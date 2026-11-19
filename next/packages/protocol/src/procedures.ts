@@ -176,6 +176,9 @@ export const sayOf = struct<SayOf>({ tendy: TendyId, id: SayId })
 export type TakenBack = { readonly kind: "taken"; readonly words: string; readonly files: readonly KeptFile[] } | { readonly kind: "refused"; readonly refusal: Refusal }
 export const takenBack = union<TakenBack>({ taken: { words: text, files: list(keptFile) }, refused: { refusal } })
 
+export type GoingBack = { readonly tendy: TendyId; readonly row: number }
+export const goingBack = struct<GoingBack>({ tendy: TendyId, row: whole })
+
 export type RoleTaking = { readonly tendy: TendyId; readonly role: RoleId }
 export const roleTaking = struct<RoleTaking>({ tendy: TendyId, role: RoleId })
 
@@ -307,6 +310,7 @@ export const PROCEDURES = {
   "tendies.dropName": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.adopt": procedure(adopting, answer, itsTendy, "kept"),
   "tendies.startOver": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.goBack": procedure(goingBack, answer, itsTendy, unkept),
   "tendies.pin": procedure(pinning, answer, itsTendy, "kept"),
   "tendies.unpin": procedure(tendyOf, answer, itsTendy, "kept"),
   "tendies.stop": procedure(tendyOf, stopping, itsTendy, unkept),

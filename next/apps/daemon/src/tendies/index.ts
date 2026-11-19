@@ -63,7 +63,7 @@ import { listenerParts } from "../listeners/index"
 import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import type { Models } from "../models/index"
 import type { Registry } from "../registry/index"
-import type { RunRecord, Runs } from "../runs/index"
+import type { History, RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -80,7 +80,7 @@ export type TendiesOptions = {
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit">
   readonly repinned: (tendy: TendyId) => void
   readonly runs: Pick<Runs, "launch" | "end" | "live" | "all">
-  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "notify" | "forget" | "facts" | "warning">
+  readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "goBack" | "notify" | "forget" | "facts" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
@@ -109,6 +109,7 @@ export type Tendies = {
   keepName(tendy: TendyId, by: Hand): Promise<Answer>
   dropName(tendy: TendyId, by: Hand): Promise<Answer>
   startOver(tendy: TendyId, by: Hand): Promise<Answer>
+  goBack(tendy: TendyId, row: number, by: Hand): Promise<Answer>
   takeRole(taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer>
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
@@ -148,6 +149,10 @@ type Turn = { readonly kind: "resting" } | { readonly kind: "running"; readonly 
 const RESTING: Turn = { kind: "resting" }
 
 export const CONTINUE_WORDS = "Continue the interrupted work."
+
+export const BACK_PERSON = "Only the person takes a Tendy's conversation back to an earlier message."
+
+export const BACK_ASKED = "Answer what is asked of you before going back to an earlier message."
 
 type Live = {
   readonly kind: "live"
@@ -354,6 +359,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const relaunching = new Map<TendyId, Promise<Woken>>()
   const ending = new Set<TendyId>()
   const startingOver = new Map<TendyId, Promise<Answer>>()
+  const goingBack = new Map<TendyId, Promise<Answer>>()
   const changingRole = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
   let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
@@ -645,7 +651,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return keep(tendy, (was) => (sameHeld(was.conversation, conversation) ? was : { ...was, conversation }))
   }
 
-  const launchAgain = async (asked: Live): Promise<Woken> => {
+  const launchAgain = async (asked: Live, history: History): Promise<Woken> => {
     await following
     const kept = find(asked.id)
     const entry = kept?.kind === "live" ? kept : asked
@@ -661,7 +667,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       route: route.routes.on,
       home: route.routes.home,
       resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program },
-      history: "kept",
+      history,
     })
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
     await keepHeld(entry.id)
@@ -677,10 +683,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
   }
 
-  const relaunch = (entry: Live): Promise<Woken> => {
+  const relaunch = (entry: Live, history: History): Promise<Woken> => {
     const running = relaunching.get(entry.id)
     if (running !== undefined) return running
-    const launch = launchAgain(entry)
+    const launch = launchAgain(entry, history)
     relaunching.set(entry.id, launch)
     void launch.finally(() => relaunching.delete(entry.id)).catch(() => undefined)
     return launch
@@ -696,25 +702,37 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const wake = async (tendy: TendyId): Promise<Woken> => {
     const over = startingOver.get(tendy)
     if (over !== undefined) await over.catch(() => undefined)
+    const back = goingBack.get(tendy)
+    if (back !== undefined) await back.catch(() => undefined)
     const changing = changingRole.get(tendy)
     if (changing !== undefined) await changing
     const entry = live(tendy)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
-    return relaunch(entry)
+    return relaunch(entry, "kept")
   }
 
   const say = async (saying: Saying, files: readonly KeptFile[]): Promise<Answer> => {
+    const answer = await sayOnce(saying, files)
+    return answer.kind === "replaced" ? (await sayOnce(saying, files)).answer : answer.answer
+  }
+
+  type Said = { readonly kind: "said" | "replaced"; readonly answer: Answer }
+
+  const sayOnce = async (saying: Saying, files: readonly KeptFile[]): Promise<Said> => {
+    const said = (answer: Answer): Said => ({ kind: "said", answer })
     const entry = live(saying.tendy)
-    if (!isLive(entry)) return entry
+    if (!isLive(entry)) return said(entry)
     const woken = await wake(entry.id)
-    if (woken.kind === "asleep") return refused("unreachable", woken.why)
+    if (woken.kind === "asleep") return said(refused("unreachable", woken.why))
     const still = live(saying.tendy)
-    if (!isLive(still)) return still
+    if (!isLive(still)) return said(still)
     const conversation = conversations.of(entry.id)
-    if (conversation === null) return refused("gone", `${entry.name}'s run ended before it heard you`)
+    if (conversation === null) return said(refused("gone", `${entry.name}'s run ended before it heard you`))
     if (saying.goes === "now") await dismissAsks(entry.id)
-    return answered(entry, await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files }))
+    const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files })
+    const replaced = delivered.kind === "refused" && conversations.of(entry.id) !== conversation
+    return { kind: replaced ? "replaced" : "said", answer: answered(entry, delivered) }
   }
 
   const mayEnd = (entry: Live, by: Hand): string | null => {
@@ -970,6 +988,33 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return over
   }
 
+  const backNow = async (entry: Live, row: number, by: Hand): Promise<Answer> => {
+    if (waiting(entry.id) !== null) return refused("invalid", BACK_ASKED)
+    await relaunching.get(entry.id)?.catch(() => undefined)
+    const gone = await conversations.goBack(entry.id, row)
+    if (gone.kind === "refused") return gone
+    await runs.end(entry.id, by)
+    try {
+      await keep(entry.id, (was) => ({ ...was, conversation: null }))
+    } catch (error) {
+      return refused("unreachable", `${entry.name} went back to an earlier message, but its record could not be kept (${whyOf(error)})`)
+    }
+    const woken = await relaunch(entry, "wentBack")
+    if (woken.kind === "asleep") report(`launching ${entry.name} after it went back to an earlier message`, new Error(woken.why))
+    return done("wentBack", gone.words)
+  }
+
+  const goBack = async (tendy: TendyId, row: number, by: Hand): Promise<Answer> => {
+    if (by.kind !== "person") return refused("denied", BACK_PERSON)
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    if (launching.has(tendy)) return refused("invalid", `${entry.name} is still starting: go back once it has started`)
+    const back = (goingBack.get(tendy) ?? Promise.resolve(null)).catch(() => undefined).then(() => backNow(entry, row, by))
+    goingBack.set(tendy, back)
+    void back.finally(() => { if (goingBack.get(tendy) === back) goingBack.delete(tendy) }).catch(() => undefined)
+    return back
+  }
+
   const takeable = (): readonly RoleId[] => registry().roles().filter((info) => info.pickable).map((info) => info.id)
 
   const unworn = (role: Role): string => {
@@ -991,7 +1036,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await runs.end(tendy, TEND)
     const entry = live(tendy)
     if (held.length === 0 || !isLive(entry)) return
-    const woken = await relaunch(entry)
+    const woken = await relaunch(entry, "kept")
     if (woken.kind === "asleep") report(`launching ${entry.name} for its new role`, new Error(woken.why))
     await conversations.of(tendy)?.carry()
   }
@@ -1207,7 +1252,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = find(tendy)
     if (!cutHere(entry) || ending.has(tendy) || runs.live(tendy) !== null || relaunching.has(tendy)) return { kind: "untouched" }
     owed.add(tendy)
-    const woken = await relaunch(entry)
+    const woken = await relaunch(entry, "kept")
     return woken.kind === "asleep" ? { kind: "refused", why: woken.why } : { kind: "revived" }
   }
 
@@ -1288,6 +1333,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     keepName,
     dropName,
     startOver,
+    goBack,
     takeRole,
     leaveResult,
     resultOf,

@@ -367,6 +367,18 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
+  test("a launch after going back to an earlier message starts the program fresh with no resume token, owing a hand-off that says it went back", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
+    const { runtime, kept, owed } = composed(fake.world, program, true)
+    await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null, history: "new" })
+    await kept.end(BUILDER, { kind: "tend" })
+    const again = await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null, history: "wentBack" })
+    if (again.kind !== "launched") throw new Error(again.why)
+    expect([program.launches()[1]!.resume, owed]).toEqual([null, [{ tendy: BUILDER, why: { kind: "wentBack" }, folder: `/under/runs/${again.run}` }]])
+    await runtime.dispose()
+  })
+
   test("a launch holding no conversation owes a hand-off only for a Tendy that has a history: a new Tendy owes none, a relaunch one saying its program had not named it", async () => {
     const fake = fakeWorld(FAKE_START)
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)

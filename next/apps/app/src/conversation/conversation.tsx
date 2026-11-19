@@ -29,7 +29,7 @@ import {
   type Uploaded,
 } from "../composer/attachments"
 import { tendCommandsFor } from "../composer/commands"
-import { Composer, type BoxCommand, type Commands, type Route } from "../composer/composer"
+import { Composer, FORKS_CLOSED, type BoxCommand, type Commands, type Forks, type Route } from "../composer/composer"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import type { ComposerCommand } from "../composer/keys"
 import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
@@ -47,7 +47,7 @@ import { WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
 import type { Carried, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
-import { TranscriptView, type Mine } from "../transcript/transcript"
+import { TranscriptView, type Back, type Mine } from "../transcript/transcript"
 import { WholesContext, type Wholes } from "../transcript/wholes"
 import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
@@ -58,12 +58,13 @@ import { useStop } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useLive } from "./use-live"
 import { discarded, uploaded } from "./upload"
+import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
 import { Banner } from "../kit/banner"
 import { AskCard } from "../regions/ask-card"
 
-export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null }
+export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null }
 
-export const NOTHING_HELD: Held = { draft: "", files: [], sends: [], takenBack: null }
+export const NOTHING_HELD: Held = { draft: "", files: [], sends: [], takenBack: null, goingBack: null }
 
 const joined = (parts: readonly string[]): string => parts.filter((part) => part.trim() !== "").join("\n\n")
 
@@ -133,6 +134,10 @@ export const effortStep = (levels: readonly Effort[], at: Effort | null, delta: 
 }
 
 export type Boxes = { readonly hold: (tendy: TendyId, run: (command: ComposerCommand) => void) => () => void }
+
+const forkLabel = (words: string): string => words.replace(/\s+/g, " ").trim()
+
+const pending = (going: GoingBack | null): boolean => going !== null && !going.answered
 
 const lastSaid = (rows: readonly Row[]): number => rows.filter((one) => one.row.kind === "person").at(-1)?.n ?? -1
 
@@ -226,7 +231,7 @@ const useSent = (client: Client, tendy: TendyId, said: number): readonly string[
 }
 
 export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files }: TalkProps) {
-  const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin } = useLive(client, tendy.id)
+  const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
       const outcome = outcomeOf(await client.call("tendies.whole", { tendy: tendy.id, row, part, from }))
@@ -318,12 +323,21 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     })
   }
 
-  const go = (words: string, goes: Goes, slots: readonly Slot[]): void => {
+  const dispatch = (words: string, goes: Goes, slots: readonly Slot[]): void => {
     const id = SayId.spelled(ids.mint())
-    browse.current = null
-    onHeld((was) => ({ ...was, draft: "", files: [], sends: sent(id, words, goes, slots)(was.sends) }))
+    onHeld((was) => ({ ...was, sends: sent(id, words, goes, slots)(was.sends) }))
     const files = slots.every((slot) => slot.kind === "attached") ? attachedFiles(slots) : null
     if (files !== null) void deliver(carry, { id, words, goes }, files)
+  }
+
+  const backing = useRef(false)
+
+  const go = (words: string, goes: Goes, slots: readonly Slot[]): void => {
+    browse.current = null
+    setBackRefusal(null)
+    if (backing.current || pending(latest.current.goingBack)) return onHeld((was) => waited(was, { key: ids.mint(), words, goes, slots }))
+    onHeld((was) => ({ ...was, draft: "", files: [] }))
+    dispatch(words, goes, slots)
   }
 
   const sendLong = async (words: string, goes: Goes): Promise<void> => {
@@ -382,6 +396,60 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     kept.forEach((file) => void discarded(client.call, tendy.id, file))
   }
 
+  const [backRefusal, setBackRefusal] = useState<string | null>(null)
+  const [forking, setForking] = useState(false)
+  const settled = !unsettled(tendy.state, queued.length)
+  const going = held.goingBack
+  const pointed = transcript.kind === "read" && epoch !== null && settled && going === null ? pointsOf(rows) : []
+
+  useEffect(() => {
+    if (going !== null && settledBack(going, epoch)) onHeld((was) => ({ ...was, goingBack: null }))
+  }, [going, epoch, onHeld])
+
+  const answeredBack = (at: GoingBack, words: string, typed: string): void => {
+    onHeld((was) => wentBack(was, at, words))
+    if (at.was.trim() !== "") setStash([...loadStash(stashAt), at.was.trim()])
+    at.waiting.forEach((one) => dispatch(one.words, one.goes, one.slots))
+    if (typed !== at.words) void client.call("tendies.keepDraft", { tendy: tendy.id, draft: typed })
+  }
+
+  const goBack = async (row: number, words: string): Promise<void> => {
+    if (backing.current || pending(latest.current.goingBack) || epoch === null) return
+    if (!settled) return refused(EDIT_AFTER_RUN)
+    backing.current = true
+    browse.current = null
+    setBackRefusal(null)
+    onHeld((was) => pressed(was, row, words, epoch))
+    const restored = restoredOf(await client.call("tendies.goBack", { tendy: tendy.id, row }))
+    backing.current = false
+    const at = latest.current
+    const now = at.goingBack
+    if (now === null) return
+    if (restored.kind === "wentBack") return answeredBack(now, restored.words, at.draft)
+    onHeld((was) => refusedBack(was, now))
+    setBackRefusal(restored.why)
+  }
+
+  const back: Back = { points: new Set(pointed.map((one) => one.n)), press: (row, words) => void goBack(row, words) }
+
+  const forkRows = (points: readonly Point[]) =>
+    [...points].reverse().map((one) => ({
+      key: String(one.n),
+      label: forkLabel(one.words),
+      choose: () => {
+        setForking(false)
+        void goBack(one.n, one.words)
+      },
+    }))
+
+  const forks: Forks = forking ? { kind: "open", rows: forkRows(pointed), onClose: () => setForking(false) } : FORKS_CLOSED
+
+  const fork = (): void => {
+    if (!settled || pending(latest.current.goingBack)) return refused(EDIT_AFTER_RUN)
+    if (pointed.length === 0) return refused(NO_FORK)
+    setForking(true)
+  }
+
   const steer = async (id: SayId): Promise<void> => {
     const why = noticeOf(await client.call("tendies.steer", { tendy: tendy.id, id }))
     if (why !== null) refused(why)
@@ -415,6 +483,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const mine: readonly Mine[] = [
     ...inLine(queued).map((one) => ({ key: one.id, words: one.words, carried: { kind: "sent", files: one.files } as const, caption: queuedCaption(one) })),
     ...sends.map((one) => ({ key: one.id, words: one.words, carried: carriedOf(one.slots), caption: captionOf(one) })),
+    ...(going?.waiting ?? []).map((one) => ({ key: one.key, words: one.words, carried: carriedOf(one.slots), caption: { kind: "sending" } as const })),
   ]
 
   const [picking, setPicking] = useState<Picks | null>(null)
@@ -488,6 +557,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
       if (picking === null) openPicker()
     },
     "/effort": () => void openEffort(),
+    "/fork": fork,
   }
 
   const ranHere = (words: string): boolean => {
@@ -569,7 +639,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
         {isDraggingFiles ? <DropTarget /> : null}
         {lost ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
         <WholesContext.Provider value={wholes}>
-          <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} />
+          <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
         </WholesContext.Provider>
         <div className="flex-none px-5" data-composer-column="">
           <div className="mx-auto w-full max-w-[800px]">
@@ -587,6 +657,16 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
                 <TailLoader word={compacting ? COMPACTING : "working"} still={compacting} leaves={leaves} />
               </div>
             ) : null}
+            {pending(going) ? (
+              <p role="status" data-going-back="" className="m-0 pt-2 text-meta text-muted">
+                {RESTORING}
+              </p>
+            ) : null}
+            {backRefusal === null ? null : (
+              <p role="alert" data-back-refusal="" className="m-0 pt-2 text-meta text-red">
+                {backRefusal}
+              </p>
+            )}
             {held.takenBack === null ? null : <TakenBack taken={held.takenBack} onRestore={() => onHeld(restored)} />}
             <Composer
               placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: boxAnswer?.placeholder ?? null })}
@@ -628,6 +708,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               onFiles={attach}
               onRemove={remove}
               printLine={printedOf(hosting, now, viewer.timeZone)}
+              forks={forks}
             />
           </div>
         </div>

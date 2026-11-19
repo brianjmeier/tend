@@ -86,12 +86,14 @@ export const history = (bound: number): History => {
     },
     navigation: () => {
       const rows = ordered()
+      const cuts = rows.flatMap((one) => (one.row.row.kind === "wentBack" ? [{ from: one.row.row.before, to: one.row.n }] : []))
+      const cut = (from: number, to: number): boolean => cuts.some((span) => span.from <= from && to <= span.to)
       const first = rows[0]
       const gaps = rows.flatMap((one, at) => {
         const after = rows[at + 1]
-        return after !== undefined && after.row.n > one.row.n + 1 ? [one.row.n] : []
+        return after !== undefined && after.row.n > one.row.n + 1 && !cut(one.row.n + 1, after.row.n) ? [one.row.n] : []
       })
-      return { earlier: first === undefined || first.row.n === 0 ? null : { kind: "before", row: first.row.n }, gaps }
+      return { earlier: first === undefined || first.row.n === 0 || cut(0, first.row.n) ? null : { kind: "before", row: first.row.n }, gaps }
     },
     bytes: () => totalOf(held),
     clear: () => {
