@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 00:06. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 00:33. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -83,11 +83,11 @@ built, and most of boot.
   out.** Installed beside the other Tend; a set-up flow at first
   launch that picks where Home runs from your ssh hosts; the first
   connection installs the daemon on that machine by itself. None
-  of the four is built yet. Built: the daemon as one file for the
-  Mac and for Linux, which is what gets installed and copied.
-  Being built now: the first connection copies it to a machine
-  and starts it. Then the set-up flow, then the window, the
-  launch agent and the install command. By your word of 18
+  Built: the daemon as one file for the Mac and for Linux, and
+  the first connection, which puts that file on a machine and
+  starts it with no step by hand. Still to build: where Home
+  runs as a choice, the set-up flow, the window, the launch
+  agent and the install command. By your word of 18
   November, late, the install itself waits for the whole port
   and for the four gaps between machines to be closed.
 - **Every open question is answered** (18 November, late). Twelve
@@ -126,10 +126,9 @@ built, and most of boot.
   - Claude Code: works. Home's Tendy answered "ready" in 5 s
     through the daemon, and the daemon stopped with nothing left
     running. It ran as it is signed in on your Mac.
-  - Claude Code's list of models is refused whole: it names
+  - Claude Code's list of models was refused whole: it names
     `claude-sonnet-5-5[1m]`, and Tend's rule for a model's name
-    has no square brackets. The picker would show Claude Code
-    with no models. Owed.
+    had no square brackets. Fixed: a model's name may hold them.
   - Pi's list of models reads: 76 models, each with its own
     effort levels (some reach `xhigh` or `max`, two have none),
     your usual one marked. The three field names I had taken on
@@ -141,32 +140,31 @@ built, and most of boot.
     agent.
   - That failure showed a second defect: the Tendy went back to
     idle with nothing said. Pi reported the error and the rebuild
-    dropped it. Owed, with the live-replies slice, which adds how
-    a reply ended.
-  - Pi's turn is owed again once those are in.
-- **Live replies are built and not yet on the branch** (port
-  slice 2, with the opening half of 3). Its builder handed back:
-  words, thinking and a running tool's arguments and output paint
-  as they are written, the page follows one line of changes per
-  Tendy and no longer re-reads every second, and the line is
-  relayed from a linked machine. Its own runs: 3,696 pass outside
-  the app and 747 in it, three times each. I read the daemon's
-  side and three of the pictures, and made two changes in its
-  checkout: Pi's error before a first word is now said (the
-  defect the real run showed), and a stopped reply no longer says
-  both "aborted" and "Stopped.". My confirming run is going: the
-  app's suite and the types have passed, the large suite has not
-  finished. Nothing of it is committed, so no box is ticked.
-- **Two builders run now.** One on the port: the shell's keys,
-  tabs, back and forward, and split panes, in its own checkout.
-  One on the release, in this checkout: the first connection
-  puts Tend on a machine and starts it.
-- **The release builder may be stuck.** It last changed a file at
-  21:11 and its one full run, at 21:13, ended with a failing
-  test. Nothing of its has moved since. I look at it next; this
-  update stops and starts nothing.
-- **Next to start: Codex**, as a port, on top of live replies.
-  Its brief is written.
+    dropped it. Fixed with live replies: the error is said under
+    the reply.
+  - Pi's turn is owed again once the `PATH` fix is in.
+- **Three things landed since the last update**, each checked by
+  my own full run after the builder's (3,756 pass outside the
+  app, 812 in it, no failure, the four checks pass).
+  - **The first connection to a machine puts Tend there and
+    starts it.** The builder was not stuck: it had been cut off
+    with one test left failing on stale words. I finished it.
+  - **Live replies** (port slice 2, with the opening half of 3):
+    words, thinking and a running tool's arguments and output
+    paint as they are written; the page follows one line of
+    changes per Tendy and no longer re-reads every second; the
+    line is relayed from a linked machine.
+  - **Keys and panes** (port slice 17): one table of keys read by
+    the app, the palette and a Keyboard page in settings; back
+    and forward; panes split by a key or by dragging a tab or a
+    row to an edge; the layout kept across a reload; a board in a
+    window of its own. Four things are still less than the old
+    app, listed under slice 17 in the plan.
+- **Three builders run now**, each in its own checkout: Codex as
+  a port; your words standing at once with steer and take back
+  for a queued message (port slices 1 and 8); and the daemon
+  taking `PATH` from your login shell.
+- **Next to start: OpenCode**, when Codex hands back.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -573,6 +571,18 @@ After that:
     section's name in lower case ("programs" over "Programs").
     Every settings group does this; it is one fix for the page,
     not for these two.
+- **Keys and panes (19 November).**
+  - ⌘\ opens the focused tab again in the new pane. The old app
+    opened an empty pane there; gardens have no empty pane.
+  - Each pane draws its own garden's Tendy and its "asks wait on
+    you" bubble. In a short or narrow pane they sit over the
+    content. Left as built; say if you want one per window.
+  - Not carried, because gardens have no such thing: ⌥← and ⌥→,
+    ⌘⇧B and B (the old sheet and places).
+- **A stopped reply (19 November).** The old app wrote "aborted"
+  under a reply you stopped. The rebuild already writes
+  "Stopped." as a note there, so I left "aborted" out instead of
+  saying it twice.
 - **Codex, in the brief its builder gets (19 November).**
   - Its policy is the old app's gated config, carried as it is
     (`approval_policy="untrusted"` with the read-only sandbox).
@@ -1153,6 +1163,27 @@ After that:
 Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
+
+- Keys and panes (19 November). One table of keys answers in the
+  app, lists itself in the palette and on a Keyboard page in
+  settings. ⌘W, ⌘⇧[ and ⌘⇧], ⌘[ and ⌘], ⌘B, ⌘1 to ⌘9, ⌘\ and
+  ⌘⇧\, ⌘E and ⌫ to archive, R to rename, ⌘↵ to open beside. A
+  tab or a row dragged to a pane's edge splits it there; the
+  layout is kept across a reload; a pane's board opens in a
+  window of its own.
+- A model's name may hold square brackets (19 November), so
+  Claude Code's real list of models reads.
+- A reply paints as it is written (19 November): words, thinking
+  and each tool with what it was asked and what it answered, on
+  one line of changes per Tendy that the page follows instead of
+  re-reading. Kept text is capped and says how much was left
+  out. A reply says how it ended. Pi's error before a first word
+  is said.
+- The first connection to a machine puts Tend there and starts
+  it (19 November). Home holds one archive per system; it asks
+  the machine what it is, copies the right one over the same ssh
+  connection, checks it, unpacks it, starts it, and sweeps other
+  builds away. The link's row says where the start stands.
 
 - The app picks a program, a model and an effort level, with
   nothing typed (18 November).
@@ -2821,9 +2852,9 @@ Its own program, `dev.tend`, beside the installed Tend:
 - [x] The daemon as one file, with the helper and the isolated
       child inside it, for the Mac and for Linux
 - [ ] Home's machine is a choice, not a fixed value
-- [ ] The first connection to a machine copies the daemon there
+- [x] The first connection to a machine copies the daemon there
       and starts it, with no step by hand, and again when the
-      builds differ (a builder is running)
+      builds differ
 - [ ] A set-up flow at first launch: where Home runs, picked from
       the ssh hosts the Mac knows, and the programs found on that
       machine
@@ -2833,11 +2864,12 @@ Its own program, `dev.tend`, beside the installed Tend:
       word
 - [x] One real turn on Claude Code, from the built file in a
       scratch folder with automations off
-- [ ] A model's name may hold square brackets, so Claude Code's
+- [x] A model's name may hold square brackets, so Claude Code's
       real list reads (`claude-sonnet-5-5[1m]`)
 - [ ] The daemon takes `PATH` from the person's login shell, as
       the old one does (`apps/daemon/src/bootstrap/shell-launch-path.ts`)
-- [ ] A turn Pi ends with an error says so under the reply
+      (a builder is running)
+- [x] A turn Pi ends with an error says so under the reply
 - [ ] One real turn on Pi (tried 19 November: Pi could not get
       its key in the daemon's environment; nothing was spent)
 - [ ] The app is named "Tend Gardens"
@@ -2916,9 +2948,10 @@ starts from the old files it names there. Your QA and the install
 wait for all of it. Two builders at a time.
 
 - [ ] 1. Your words at once: your row on send, the retry ladder,
-      "Not delivered" on the row with Retry and Delete
-- [ ] 2. Live replies: words, thinking and tools paint as they
-      are written (a builder is running)
+      "Not delivered" on the row with Retry and Delete (a builder
+      is running)
+- [x] 2. Live replies: words, thinking and tools paint as they
+      are written
 - [ ] 3. What the Tendy did: thinking rows, tool rows that open,
       "Message to X", the compaction divider, a switch drawn
 - [ ] 4. Files: attach, paste, drop, limits, chips, a long
@@ -2929,7 +2962,8 @@ wait for all of it. Two builders at a time.
       the status line, the usage limit
 - [ ] 7. Long conversations: load earlier and newer, keep your
       place, the rest of a cut row
-- [ ] 8. The queue: "Steer now" and take back one message
+- [ ] 8. The queue: "Steer now" and take back one message (a
+      builder is running, with slice 1)
 - [ ] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
       Tendy, Tendy names as links
 - [ ] 10. Go back to a message: the pencil and `/fork`
@@ -2943,7 +2977,12 @@ wait for all of it. Two builders at a time.
 - [ ] 15. Picker extras: search, recents, a list's age
 - [ ] 16. Settings: updates, accounts and sign-in, ladder
       policies, agent sign-ins, proxied servers, the keyboard list
-- [ ] 17. Keys and panes (a builder is running)
+- [~] 17. Keys and panes. Built: the keys, back and forward,
+      split panes, drag to an edge, the layout kept, a board in
+      its own window, the Keyboard page. Still less than the old
+      app: a tab moved to its own window stays in the main one
+      too, and that window has no title (with the native
+      window); "Close others" and "Close to the right" on a tab
 - [ ] 18. Notifications
 - [ ] 19. Terminals
 - [ ] 20. Archive and palette: clear all, read an ended
