@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 00:10. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 00:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -271,6 +271,16 @@ first under "What you decided".
 ### Waiting on you to unblock
 
 Nothing.
+
+### Coming from you
+
+- **Your list of feedback on the old Tend** (said 19 November).
+  When it arrives, each item is checked against the rebuild: does
+  the rebuild have the same cause, yes or no, with the file that
+  shows it. Each yes becomes a fix with a test that fails on the
+  old behaviour, done before your QA. Each no names what makes it
+  impossible here. The result is a page beside this one,
+  `reviews/old-tend-feedback.md`.
 
 ### Decided by you, not built yet
 
@@ -2089,6 +2099,11 @@ describes what the flip of 17 November replaced.
   stays one per daemon, and a tool action opens a pull request.
 
 ## What you decided
+
+### 19 November: the old Tend's issues must not come back
+
+1. **You will send a list of feedback on the old Tend**, and the
+   gardens version must not run into the same issues.
 
 ### 19 November: Codex and OpenCode before the QA, ported
 
