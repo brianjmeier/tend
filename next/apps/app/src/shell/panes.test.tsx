@@ -21,6 +21,7 @@ import { boardOfQuery, boardWindowAddress, MAIN_PLACE, ownWindowOpening } from "
 import { NOWHERE, type Opening } from "./tabs"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
+import { revealInBrowser } from "../files/downloads"
 
 afterEach(cleanup)
 
@@ -64,6 +65,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       ids={seqIds()}
       scroll={fakeScroll()}
       files={pickingNothing}
+      reveal={revealInBrowser}
     />,
   )
   return { view, client, outside }

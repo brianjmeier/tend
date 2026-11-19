@@ -347,6 +347,10 @@ const benchOn = async (shared: Shared, order: (tools: readonly Tool[]) => readon
       c.events.push(`on ${machine} ${call} ${JSON.stringify(input)}`)
       return done("ranOn", machine)
     },
+    give: async (tendy, path, label) => {
+      c.events.push(`give ${tendy} ${path} ${String(label)}`)
+      return done("given", path)
+    },
   })
   return {
     ...shared,

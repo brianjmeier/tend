@@ -437,6 +437,19 @@ export const memFiles = (): MemFiles => {
       if (entry.kind === "file" || entry.kind === "program") return entry.bytes.slice()
       throw new FileError("other", path, "is a folder")
     },
+    readRange: async (path, offset, length) => (await files.read(path)).slice(offset, offset + length),
+    copyPrivate: async (from, to, most) => {
+      const bytes = await files.read(from)
+      if (bytes.length > most) return { kind: "over", most }
+      put(to, { kind: "file", bytes })
+      return { kind: "copied", bytes: bytes.length }
+    },
+    placeNew: async (from, to) => {
+      if (!entries.has(reach(from, false))) throw missing(from)
+      if ((await files.kind(to)).kind !== "missing") return { kind: "taken" }
+      await files.rename(from, to)
+      return { kind: "placed" }
+    },
     writeAtomic: async (path, bytes) => { put(path, { kind: "file", bytes: bytes.slice() }) },
     writePrivate: async (path, bytes) => { put(path, { kind: "file", bytes: bytes.slice() }) },
     appendPrivate: async (path, bytes) => {

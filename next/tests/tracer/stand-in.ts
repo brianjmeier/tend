@@ -45,6 +45,7 @@ const HOOK_ONLY = /\bhook only\b/i
 const NO_HOOK = /\bwithout the hook\b/i
 const PLAN = /^show the person a plan$/i
 const THROUGH_TEND = /^ask through Tend "([^"]+)"$/i
+const GIVE = /^give the person (\/\S+) labelled "([^"]+)"$/i
 const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
 
@@ -361,6 +362,13 @@ const main = async (): Promise<void> => {
     return `I asked through Tend (${asks[0]}).`
   }
 
+  const gave = async (path: string, label: string): Promise<string> => {
+    const given = await called("files_give", { path, label })
+    if (given.kind === "missing") return `I have no files_give tool, so I gave nothing.`
+    if (given.kind === "refused") return `I could not give ${path}: ${given.why}`
+    return given.failed ? `Tend refused to take ${path}.` : `I gave you ${String(fieldsOf(given.said.done).name)}.`
+  }
+
   const judgedCheck = async (check: string, text: string): Promise<string> => {
     const allows = (CALL.exec(text)?.[2] ?? "").includes(ALLOWS)
     const input = allows
@@ -379,6 +387,8 @@ const main = async (): Promise<void> => {
     if (heard !== null) return `I heard the answer: ${heard}.`
     const throughTend = THROUGH_TEND.exec(text.trim())?.[1] ?? null
     if (throughTend !== null) return askedThroughTend(throughTend)
+    const give = GIVE.exec(text.trim())
+    if (give !== null) return gave(give[1]!, give[2]!)
     if (thing !== null) return shelved(thing)
     if (line !== null) return ran(line)
     if (question !== null) return asked(question, text)

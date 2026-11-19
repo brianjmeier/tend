@@ -19,6 +19,7 @@ import { runsOn, transcriptAt, transcriptPage, wholeAt, wholeSegment, type RunsO
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
 import { DRAFT_BYTES, isLongMessage } from "./long-message"
+import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead } from "./given"
 
 export type NoInput = {}
 
@@ -339,6 +340,11 @@ export const PROCEDURES = {
   "files.append": procedure(uploadPiece, appended, itsTendy, unkept),
   "files.complete": procedure(uploadOf, completed, itsTendy, unkept),
   "files.discard": procedure(fileOf, fileDiscarded, itsTendy, unkept),
+  "files.given": procedure(givenAfter, givenListing, itsMachine, unkept),
+  "files.read": procedure(givenRead, givenPiece, itsMachine, unkept),
+  "downloads.list": procedure(noInput, list(download), daemon, unkept),
+  "downloads.retry": procedure(downloadOf, download, daemon, unkept),
+  "downloads.again": procedure(downloadOf, download, daemon, unkept),
   "runs.list": procedure(noInput, list(runLine), daemon, unkept),
   "runs.cancel": procedure(runOf, doneCodec, keptBy("run", (input: RunOf) => input.run), unkept),
   "workflows.run": procedure(workflowRun, answer, daemon, unkept),

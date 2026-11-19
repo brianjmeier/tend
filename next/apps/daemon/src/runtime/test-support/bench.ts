@@ -249,6 +249,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     automations: lit,
     root: roster.root,
     onMachine: async () => refused("unreachable", "no action runs on another machine on the daemon's bench"),
+    give: async () => refused("unreachable", "no file is given in this test"),
   })
   const looking = listeners({
     world,

@@ -4,8 +4,9 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 
+import files from "../../../../tools/files/index"
 import messages from "../../../../tools/messages/index"
-import { ProgramName, TendyId, type Row, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { GIVE_CALL, ProgramName, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import type { HistoryView } from "../conversation/live"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { ConversationDetail, type Detailed } from "./detail"
@@ -183,6 +184,32 @@ describe("mail a Tendy sent", () => {
   test("an ordinary tool with the same fields is left a tool row", () => {
     const shown = drawnRow(2, sent("shelf.put", { to: FERN, body: "jam" }))
     expect([shown.container.querySelector("[data-turn='sent']"), shown.container.querySelector("[data-trace='tool']") === null]).toEqual([null, false])
+  })
+})
+
+describe("a file a Tendy gave, in the conversation", () => {
+  const RECEIPT = { id: "0a13cbcf", name: "sheet.csv", bytes: 2048 }
+  const answered = JSON.stringify([{ type: "text", text: JSON.stringify({ kind: "done", done: RECEIPT }) }])
+  const gave = (outcome: ToolOutcome, output: string): TranscriptRow => ({ kind: "tool", tool: GIVE_CALL, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output, outcome, cut: { kind: "whole" } })
+
+  test("the give call is the files tool's own give action", () => {
+    expect([`${files.id}.give`, "give" in files.actions]).toEqual([GIVE_CALL, true])
+  })
+
+  test("a give that is done and holds a receipt draws the file's card, not a tool row", () => {
+    const shown = drawnRow(2, gave({ kind: "done" }, answered))
+    expect([shown.container.querySelector("[data-download]")?.getAttribute("data-download"), shown.container.querySelector("[data-trace='tool']")]).toEqual(["unknown", null])
+  })
+
+  test("a refused or stopped give, or one whose output holds no receipt, stays a tool row", () => {
+    const refused = drawnRow(2, gave({ kind: "failed", why: "No file at /work/sheet.csv" }, "No file at /work/sheet.csv"))
+    const bare = drawnRow(3, gave({ kind: "done" }, "given"))
+    const stopped = drawnRow(4, gave({ kind: "stopped" }, answered))
+    expect([refused, bare, stopped].map((one) => [one.container.querySelector("[data-download]"), one.container.querySelector("[data-trace='tool']") === null])).toEqual([
+      [null, false],
+      [null, false],
+      [null, false],
+    ])
   })
 })
 

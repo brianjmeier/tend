@@ -483,6 +483,17 @@ describe("listeners, draws and the repository", () => {
     expect([record.draws.length, record.pages.length, record.pushes.length, record.squashes.length]).toEqual([1, 1, 1, 1])
     expect(record.pushes[0]?.by).toEqual(tend.caller.who)
   })
+
+  test("a Tendy's give is kept with its hand and answers a receipt; the person's is refused, and a missing file is refused in words", async () => {
+    const g = planted()
+    const tend = g.wear("planner")
+    await g.world.files.writeAtomic("/work/out/sheet.csv", new TextEncoder().encode("a,b\n"))
+    const given = await tend.give("/work/out/sheet.csv", "The numbers")
+    expect(given.kind === "done" ? [given.done.name, given.done.bytes] : given).toEqual(["sheet.csv", 4])
+    expect(kindOf(await g.press(g.home).give("/work/out/sheet.csv", null))).toBe("denied")
+    expect(kindOf(await tend.give("/work/out/none.csv", null))).toBe("invalid")
+    expect(g.record().gives).toEqual([{ by: tend.caller.who, path: "/work/out/sheet.csv", label: "The numbers" }])
+  })
 })
 
 describe("the role book", () => {

@@ -1,6 +1,6 @@
 {
   "identifier": "window",
-  "description": "The app's own windows, the main one and each tab moved to a window of its own, reach the daemon and open links only through the shell's commands.",
+  "description": "The app's own windows, the main one and each tab moved to a window of its own, reach the daemon, open links and show downloaded files only through the shell's commands.",
   "windows": [
     "main",
     "tend-board-*"
@@ -10,7 +10,8 @@
     "allow-daemon-stream",
     "allow-daemon-stream-stop",
     "allow-open-outside",
-    "allow-own-window"
+    "allow-own-window",
+    "allow-reveal-download"
   ],
   "platforms": [
     "macOS"

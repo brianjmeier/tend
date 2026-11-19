@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react"
 
-import { isImage, isRecord, TendyId, type Cut, type FileFacts, type Ended, type Hand, type Json, type OpenItem, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { GIVE_CALL, isImage, isRecord, receiptIn, TendyId, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type OpenItem, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
+import { GivenFileCard } from "../files/downloads"
 import { FOCUS_RING } from "../kit/primitives"
 import { useDetail } from "./detail-context"
 import { Markdown, ProseLinks } from "./markdown"
@@ -319,6 +320,8 @@ const fieldOf = (input: Json, field: string): string | null => {
 
 export type SentMail = { readonly to: string; readonly body: string }
 
+export const givenOf = (tool: string, outcome: ToolOutcome, output: string): GiveReceipt | null => (tool === GIVE_CALL && outcome.kind === "done" ? receiptIn(output) : null)
+
 export const sentMailOf = (tool: string, input: ToolInput): SentMail | null => {
   if (tool !== MAIL_CALL || input.kind !== "said") return null
   const to = fieldOf(input.input, "to")
@@ -360,6 +363,8 @@ export function Entry({ n, row, nameOf, edit }: { readonly n: number; readonly r
     case "tool": {
       const mail = sentMailOf(row.tool, row.input)
       if (mail !== null) return <MessageTo mail={mail} outcome={row.outcome} nameOf={nameOf} />
+      const receipt = givenOf(row.tool, row.outcome, row.output)
+      if (receipt !== null) return <GivenFileCard receipt={receipt} />
       return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} kept={{ kind: "row", n, part: "output" }} />
     }
     case "mail":

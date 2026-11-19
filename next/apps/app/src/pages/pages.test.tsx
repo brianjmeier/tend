@@ -18,6 +18,7 @@ import { keptAppearance } from "../settings/appearance"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
+import { revealInBrowser } from "../files/downloads"
 
 afterEach(cleanup)
 
@@ -334,6 +335,7 @@ describe("the words held, across the app", () => {
         ids={seqIds()}
         scroll={fakeScroll()}
         files={pickingNothing}
+        reveal={revealInBrowser}
       />,
     )
 

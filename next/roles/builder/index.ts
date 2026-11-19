@@ -186,6 +186,7 @@ export default defineRole({
     "databases.held",
     "databases.release",
     "messages.mail",
+    "files.give",
     "messages.ask",
     "messages.withdraw",
     "tendy.start",

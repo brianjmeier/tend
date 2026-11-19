@@ -13,7 +13,7 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role Home's Tendy wears", () => {
   test("picks no supervisor, is on Home's board, and picks only calls that answer today", () => {
-    expect(["supervisedBy" in gardener, gardener.template, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "home", ["tendy.start", "tendy.peers", "messages.mail", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.template, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "home", ["tendy.start", "tendy.peers", "messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], false, [], []] as never)
   })
 
   test("its one skill, gardening, names only the calls the role picks", () => {

@@ -19,6 +19,7 @@ import { answersBodies } from "../test-support/pages"
 import { keptAppearance } from "./settings/appearance"
 import { fakeScroll } from "../test-support/scroll"
 import { pickingNothing } from "../test-support/files"
+import { revealInBrowser } from "./files/downloads"
 
 afterEach(cleanup)
 
@@ -88,6 +89,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
       ids={seqIds()}
       scroll={fakeScroll()}
       files={pickingNothing}
+      reveal={revealInBrowser}
     />,
   )
   return { view, client, clock, ticks }
@@ -140,6 +142,7 @@ describe("the Settings tab", () => {
         ids={seqIds()}
         scroll={fakeScroll()}
         files={pickingNothing}
+        reveal={revealInBrowser}
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -218,6 +221,7 @@ describe("the Archive tab", () => {
         ids={seqIds()}
         scroll={fakeScroll()}
         files={pickingNothing}
+        reveal={revealInBrowser}
       />,
     )
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement
@@ -514,6 +518,24 @@ describe("the garden shell on the daemon's data", () => {
     })
     await waitFor(() => expect(strip()!.textContent).toContain(why))
     expect([(within(row).getByRole("button", { name: "Drop" }) as HTMLButtonElement).disabled, callsTo(client, "tendies.keepName")]).toEqual([false, [{ tendy: REED }]])
+  })
+
+  test("files a Tendy gave are read from this daemon, offered as Downloads (n) in its row's menu, and Retry's refusal shows in the strip", async () => {
+    const record = (id: string, kind: "done" | "failed") => {
+      const common = { id, give: `g-${id}`, machine: "devbox", tendy: MOSS, named: "moss", name: `${id}.csv`, label: null, bytes: 10, at: "2026-11-19T10:00:00.000Z" }
+      return kind === "done" ? { ...common, kind, path: `/Users/person/Downloads/Tend/moss/${id}.csv` } : { ...common, kind, cause: "The link to devbox closed." }
+    }
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "downloads.list": () => answered([record("a", "done"), record("b", "failed")]), "downloads.retry": () => failed(400, "invalid", "b.csv is still downloading.") } })
+    await waitFor(() => gardenLine(MOSS))
+    await waitFor(() => expect(callsTo(client, "downloads.list").length).toBeGreaterThan(0))
+    await menuOf(gardenLine(MOSS), "Downloads (2)")
+    const dialog = body().getByRole("dialog", { name: "Downloads from moss" })
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }))
+      await frame()
+    })
+    expect(callsTo(client, "downloads.retry")).toEqual([{ id: "b" }])
+    await waitFor(() => expect(strip()?.textContent).toContain("b.csv is still downloading."))
   })
 
   test("a row's menu acts through the daemon's own calls, and a refusal shows in the strip under the board until it leaves", async () => {

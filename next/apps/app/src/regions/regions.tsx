@@ -29,7 +29,8 @@ import { AskCard } from "./ask-card"
 import { RoleChip } from "./role-chip"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
-import { MenuButton, menuGroups, type MenuEntry } from "../kit/menu"
+import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../kit/menu"
+import { DownloadsDialog, downloadsOf, useDownloads } from "../files/downloads"
 import { Loader } from "../kit/loader"
 import { EmptyState, FOCUS_RING, pressClass, STATE_WORD, StateDot, type DotState } from "../kit/primitives"
 import { Tip } from "../kit/tip"
@@ -225,9 +226,11 @@ const POSE_OF: Readonly<Record<FaceState, Pose>> = { needs: "attentive", working
 
 const opened = (row: TendyRowView): Act => ({ kind: "open", subject: { kind: "tendy", tendy: row.id } })
 
-const rowMenu = (row: TendyRowView, act: Acts): readonly MenuEntry[] =>
+const downloadsItem = (count: number, onSelect: () => void): readonly MenuItem[] => (count === 0 ? [] : [{ kind: "glyph", label: `Downloads (${String(count)})`, icon: "download", onSelect }])
+
+const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[]): readonly MenuEntry[] =>
   menuGroups(
-    [{ kind: "item", label: "Rename", onSelect: () => void act({ kind: "rename", tendy: row.id }) }],
+    [{ kind: "item", label: "Rename", onSelect: () => void act({ kind: "rename", tendy: row.id }) }, ...downloads],
     [
       {
         kind: "choice",
@@ -249,6 +252,19 @@ const rowMenu = (row: TendyRowView, act: Acts): readonly MenuEntry[] =>
   )
 
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
+
+function RowMenu({ row, box }: { readonly row: TendyRowView; readonly box: number }) {
+  const act = useAct()
+  const shelf = useDownloads()
+  const [showing, setShowing] = useState(false)
+  const count = downloadsOf(shelf, row.id).length
+  return (
+    <>
+      <MenuButton items={rowMenu(row, act, downloadsItem(count, () => setShowing(true)))} label="More" size={13} box={box} width={280} />
+      {showing && shelf !== null ? <DownloadsDialog tendy={row.id} name={row.name} view={shelf} onClose={() => setShowing(false)} /> : null}
+    </>
+  )
+}
 
 const LINE_STEP = 18
 
@@ -363,7 +379,7 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
       <NeedsCount count={shown.waiting} />
       <span className={cx(FACT, "flex-none")}>{row.age}</span>
       <span className="flex flex-none" onClick={keep} onKeyDown={keep}>
-        <MenuButton items={rowMenu(row, act)} label="More" size={13} box={24} width={280} />
+        <RowMenu row={row} box={24} />
       </span>
     </div>
   )
@@ -522,14 +538,13 @@ const REACHED = "group-hover/line:opacity-100 group-focus-within/line:opacity-10
 const GIVEN_WAY = "group-hover/line:opacity-0 group-focus-within/line:opacity-0 group-has-[[data-popup-open]]/line:opacity-0 [@media(hover:none)]:opacity-0"
 
 function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: boolean }) {
-  const act = useAct()
   return (
     <span className="relative ml-[6px] flex h-5 w-[30px] flex-none items-center justify-end">
       <span data-age="" className={cx("hidden tabular-nums @[168px]:inline", GIVEN_WAY, waits ? "text-amber" : "text-muted")}>
         {row.age}
       </span>
       <span className={cx("absolute inset-y-0 right-0 flex items-center opacity-0", REACHED)} onClick={keep} onKeyDown={keep}>
-        <MenuButton items={rowMenu(row, act)} label="More" size={13} box={20} width={280} />
+        <RowMenu row={row} box={20} />
       </span>
     </span>
   )

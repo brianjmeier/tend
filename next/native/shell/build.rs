@@ -6,6 +6,7 @@ fn main() {
         "daemon_stream_stop",
         "open_outside",
         "own_window",
+        "reveal_download",
     ])))
     .expect("the window's build configuration is valid");
 }

@@ -799,5 +799,89 @@
     "done": {
       "dropped": "call-7"
     }
+  },
+  "files.given": {
+    "revision": 3,
+    "files": [
+      {
+        "id": "g-1",
+        "name": "sheet.xlsx",
+        "bytes": 4096,
+        "tendy": "t-quiet-heron",
+        "named": "quiet heron",
+        "label": null,
+        "at": "2026-11-19T10:00:00.000Z"
+      }
+    ]
+  },
+  "files.read": {
+    "data": "aGVsbG8="
+  },
+  "downloads.list": [
+    {
+      "id": "d-1",
+      "give": "g-1",
+      "machine": "devbox",
+      "tendy": "t-quiet-heron",
+      "named": "quiet heron",
+      "name": "sheet.xlsx",
+      "label": "The October numbers",
+      "bytes": 4096,
+      "at": "2026-11-19T10:00:00.000Z",
+      "kind": "downloading",
+      "doneBytes": 1024
+    },
+    {
+      "id": "d-2",
+      "give": "g-1",
+      "machine": "devbox",
+      "tendy": "t-quiet-heron",
+      "named": "quiet heron",
+      "name": "sheet.xlsx",
+      "label": "The October numbers",
+      "bytes": 4096,
+      "at": "2026-11-19T10:00:00.000Z",
+      "kind": "done",
+      "path": "/home/a/Downloads/Tend/quiet heron/sheet.xlsx"
+    },
+    {
+      "id": "d-3",
+      "give": "g-1",
+      "machine": "devbox",
+      "tendy": "t-quiet-heron",
+      "named": "quiet heron",
+      "name": "sheet.xlsx",
+      "label": "The October numbers",
+      "bytes": 4096,
+      "at": "2026-11-19T10:00:00.000Z",
+      "kind": "failed",
+      "cause": "devbox sent more of sheet.xlsx than its 4096 bytes."
+    }
+  ],
+  "downloads.retry": {
+    "id": "d-1",
+    "give": "g-1",
+    "machine": "devbox",
+    "tendy": "t-quiet-heron",
+    "named": "quiet heron",
+    "name": "sheet.xlsx",
+    "label": "The October numbers",
+    "bytes": 4096,
+    "at": "2026-11-19T10:00:00.000Z",
+    "kind": "downloading",
+    "doneBytes": 0
+  },
+  "downloads.again": {
+    "id": "d-4",
+    "give": "g-1",
+    "machine": "devbox",
+    "tendy": "t-quiet-heron",
+    "named": "quiet heron",
+    "name": "sheet.xlsx",
+    "label": "The October numbers",
+    "bytes": 4096,
+    "at": "2026-11-19T10:00:00.000Z",
+    "kind": "downloading",
+    "doneBytes": 0
   }
 }

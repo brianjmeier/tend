@@ -1,7 +1,7 @@
 import { dlopen, FFIType } from "bun:ffi"
 import { spawn, type ChildProcess } from "node:child_process"
 import { constants as fileConstants } from "node:fs"
-import { chmod, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, statfs, symlink, unlink, type FileHandle } from "node:fs/promises"
+import { chmod, link, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, rm, stat, statfs, symlink, unlink, type FileHandle } from "node:fs/promises"
 import { constants as systemConstants, uptime } from "node:os"
 import { basename, dirname, join } from "node:path"
 import type { Readable } from "node:stream"
@@ -13,11 +13,13 @@ import {
   mintGroupId,
   type Clock,
   type Command,
+  type Copied,
   type Env,
   type Exit,
   type FileErrorKind,
   type FileKind,
   type Files,
+  type Placed,
   type Gauges,
   type Group,
   type GroupId,
@@ -269,6 +271,8 @@ type Access = "shared" | "owner" | "program"
 
 const MODES: Record<Access, number> = { shared: 0o666, owner: 0o600, program: 0o755 }
 
+const COPY_PIECE = 1024 * 1024
+
 const LOCK_EX = 2
 const LOCK_NB = 4
 
@@ -335,8 +339,67 @@ const realFiles = (): Files => {
       }
     })
 
+  const copyPrivate = (from: string, to: string, most: number): Promise<Copied> =>
+    io(from, async () => {
+      const source = await open(from, "r")
+      try {
+        const folder = dirname(to)
+        await mkdir(folder, { recursive: true, mode: 0o700 })
+        written += 1
+        const draft = join(folder, `.${basename(to)}.${process.pid}.${written}.tmp`)
+        const target = await open(draft, "wx", MODES.owner)
+        const piece = new Uint8Array(COPY_PIECE)
+        let copied = 0
+        let over = false
+        try {
+          let read = (await source.read(piece, 0, COPY_PIECE, null)).bytesRead
+          while (read > 0 && !over) {
+            copied += read
+            over = copied > most
+            if (!over) await target.write(piece, 0, read)
+            read = over ? 0 : (await source.read(piece, 0, COPY_PIECE, null)).bytesRead
+          }
+        } finally {
+          await target.close()
+        }
+        if (over) {
+          await rm(draft, { force: true })
+          return { kind: "over", most }
+        }
+        await rename(draft, to)
+        return { kind: "copied", bytes: copied }
+      } finally {
+        await source.close()
+      }
+    })
+
+  const placeNew = (from: string, to: string): Promise<Placed> =>
+    io(from, async () => {
+      try {
+        await link(from, to)
+      } catch (error) {
+        if (errorCode(error) === "EEXIST") return { kind: "taken" }
+        throw error
+      }
+      await unlink(from)
+      return { kind: "placed" }
+    })
+
   return {
     read: (path) => io(path, async () => new Uint8Array(await readFile(path))),
+    readRange: (path, offset, length) =>
+      io(path, async () => {
+        const file = await open(path, "r")
+        try {
+          const buffer = new Uint8Array(length)
+          const { bytesRead } = await file.read(buffer, 0, length, offset)
+          return buffer.slice(0, bytesRead)
+        } finally {
+          await file.close()
+        }
+      }),
+    copyPrivate,
+    placeNew,
     writeAtomic: (path, bytes) => write(path, bytes, "shared"),
     writePrivate: (path, bytes) => write(path, bytes, "owner"),
     appendPrivate: (path, bytes) =>

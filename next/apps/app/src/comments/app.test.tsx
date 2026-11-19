@@ -15,6 +15,7 @@ import { keptAppearance } from "../settings/appearance"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
+import { revealInBrowser } from "../files/downloads"
 
 afterEach(cleanup)
 
@@ -45,6 +46,7 @@ const mounted = () => {
       ids={seqIds()}
       scroll={fakeScroll()}
       files={pickingNothing}
+      reveal={revealInBrowser}
     />,
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }

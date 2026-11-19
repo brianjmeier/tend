@@ -13,6 +13,7 @@ import { GardenApp } from "./garden-app"
 import { bindingsOf } from "./shell-bridge"
 import { keptAppearance } from "./settings/appearance"
 import { boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
+import { revealInBrowser } from "./files/downloads"
 import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
 import type { Scroll } from "./transcript/scroll"
@@ -77,7 +78,7 @@ const browserWindows: BoardWindows = {
   },
 }
 
-const { client, outside, windows } = bindingsOf(shellIn(window), { client: realClient(window.location.origin), outside: browserOutside, windows: browserWindows }, (why) => console.error(why))
+const { client, outside, windows, reveal } = bindingsOf(shellIn(window), { client: realClient(window.location.origin), outside: browserOutside, windows: browserWindows, reveal: revealInBrowser }, (why) => console.error(why))
 
 const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
 
@@ -127,6 +128,6 @@ const opening = ownWindowOpening(window.location.search, { keptAt, windows, relo
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} />
+    <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} />
   </StrictMode>,
 )

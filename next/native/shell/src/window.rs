@@ -14,6 +14,7 @@ use tokio::sync::oneshot;
 
 use crate::{
     door::{self, Called, Door, Ended, LINE_BOUND, Route},
+    download,
     outside,
     place::{self, PLACE_FILE, Told},
 };
@@ -32,6 +33,7 @@ struct Shell {
     door: Door,
     store: Option<[u8; 16]>,
     streams: Mutex<HashMap<(String, u32), oneshot::Sender<()>>>,
+    downloads: Result<PathBuf, String>,
 }
 
 impl Shell {
@@ -129,6 +131,12 @@ fn open_outside(href: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn reveal_download(shell: State<'_, Arc<Shell>>, path: String) -> Result<(), String> {
+    let root = shell.downloads.as_ref().map_err(Clone::clone)?;
+    download::reveal_download(root, &path, download::open_folder)
+}
+
+#[tauri::command]
 async fn own_window(app: AppHandle, shell: State<'_, Arc<Shell>>, name: String, query: String, title: String, width: f64, height: f64) -> Result<(), String> {
     if !board_name(&name) {
         return Err(format!("{name:?} is not the name of a tab's window"));
@@ -155,9 +163,11 @@ fn place_file() -> Result<PathBuf, String> {
 
 fn shell() -> Result<Shell, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let told = place::told(&args, std::env::var_os("HOME").map(PathBuf::from))?;
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let downloads = home.clone().filter(|home| home.is_absolute()).map(|home| home.join(download::DOWNLOADS)).ok_or_else(|| "Tend shows a download in its folder under your home folder, and HOME is not an absolute path".to_owned());
+    let told = place::told(&args, home)?;
     let place = place::read_place(&place_file()?)?;
-    Ok(Shell { door: place::door_of(&place, &told), store: store_of(&told), streams: Mutex::default() })
+    Ok(Shell { door: place::door_of(&place, &told), store: store_of(&told), streams: Mutex::default(), downloads })
 }
 
 pub fn run() -> ExitCode {
@@ -171,7 +181,7 @@ pub fn run() -> ExitCode {
     let opening = Arc::clone(&shell);
     let ran = tauri::Builder::default()
         .manage(shell)
-        .invoke_handler(tauri::generate_handler![daemon_call, daemon_stream, daemon_stream_stop, open_outside, own_window])
+        .invoke_handler(tauri::generate_handler![daemon_call, daemon_stream, daemon_stream_stop, open_outside, own_window, reveal_download])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
                 webview.state::<Arc<Shell>>().stop_all(webview.label());

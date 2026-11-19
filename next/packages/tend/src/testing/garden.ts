@@ -81,6 +81,7 @@ export type Pushed = { readonly by: Hand; readonly push: Push }
 export type Squashed = { readonly by: Hand; readonly base: Branch; readonly message: string }
 export type Listened = { readonly by: TendyId; readonly listener: ListenerSource }
 export type RanOn = { readonly machine: string; readonly call: CallName; readonly input: Json }
+export type Gave = { readonly by: Hand; readonly path: string; readonly label: string | null }
 
 export type Recorded = {
   readonly asks: readonly Ask[]
@@ -94,6 +95,7 @@ export type Recorded = {
   readonly pushes: readonly Pushed[]
   readonly squashes: readonly Squashed[]
   readonly ranOn: readonly RanOn[]
+  readonly gives: readonly Gave[]
 }
 
 type Kept = { -readonly [Key in keyof Recorded]: Recorded[Key][number][] }
@@ -168,6 +170,7 @@ const emptyRecord = (): Kept => ({
   pushes: [],
   squashes: [],
   ranOn: [],
+  gives: [],
 })
 
 const unique = <T extends { readonly id: string }>(what: string, declared: readonly T[]): Map<T["id"], T> => {
@@ -548,6 +551,12 @@ export const garden = (planted: Planted): Garden => {
     squash: async (tend, base, message) => {
       kept.squashes.push({ by: tend.caller.who, base, message })
       return done("squashed", mint().toString(16).padStart(40, "0"))
+    },
+    give: async (tend, path, label) => {
+      const bytes = await tend.world.files.size(path)
+      if (bytes === null) return refused("invalid", `No file at ${path}: check the path, then give it again.`)
+      kept.gives.push({ by: tend.caller.who, path, label })
+      return doneAll({ id: `g-${mint()}`, name: path.slice(path.lastIndexOf("/") + 1), bytes })
     },
     step: (_tend, _name, work) => work(),
     setting: (_tend, setting) => {

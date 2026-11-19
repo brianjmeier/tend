@@ -5,7 +5,7 @@ import { useState } from "react"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { fakeClient } from "../../../../packages/client/src/fake"
-import { AskId, own, PageId, RoleId, starterBoard, TendyId, type Region, type Template } from "../../../../packages/protocol/src/index"
+import { AskId, own, PageId, RoleId, starterBoard, TendyId, type Download, type Region, type Template } from "../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, ProposalView, SourceView, TendyRowView } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -29,6 +29,7 @@ import {
 import { CommentsGiven } from "../../test-support/comments"
 import { answersBodies, namedBy } from "../../test-support/pages"
 import { ListingKept, Surfacing } from "../regions/regions"
+import { DownloadsShelf, type DownloadsView } from "../files/downloads"
 import { GardenBoard, type Seat } from "./board"
 
 afterEach(cleanup)
@@ -480,6 +481,34 @@ describe("a garden's board", () => {
 
     shown(gardenBoard(SAMPLE_SCENE, DUSK_OTTER, SAMPLE_GARDEN))
     expect((document.querySelector("[data-handed]") as HTMLElement).textContent).toBe("")
+  })
+
+  test("a row whose Tendy gave files offers Downloads (n) with a glyph, and it opens that Tendy's downloads until Close", async () => {
+    const record = (id: string, tendy: string): Download => ({ kind: "done", id, give: `g-${id}`, machine: "devbox", tendy: TendyId.spelled(tendy), named: "quiet heron", name: `${id}.csv`, label: null, bytes: 10, at: "2026-11-19T10:00:00.000Z", path: `/Users/person/Downloads/Tend/quiet heron/${id}.csv` })
+    const shelf: DownloadsView = { records: [record("a", "quiet-heron"), record("b", "quiet-heron"), record("c", "someone-else")], open: () => {}, again: () => {}, retry: () => {} }
+    const { view } = drawnWith(
+      <DownloadsShelf.Provider value={shelf}>
+        <ListingKept current={null}>
+          <GardenBoard board={BILLING_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+        </ListingKept>
+      </DownloadsShelf.Provider>,
+    )
+    unfold(region("tendies"))
+    const row = () => region("tendies").querySelector('[data-tendy="quiet-heron"]') as HTMLElement
+    await act(async () => {
+      openMenu(within(row()).getByRole("button", { name: "More" }))
+      await frame()
+    })
+    const item = view.getByRole("menuitem", { name: "Downloads (2)" })
+    expect(item.querySelector("svg")).not.toBeNull()
+    await act(async () => {
+      fireEvent.click(item)
+      await frame()
+    })
+    const dialog = view.getByRole("dialog", { name: /^Downloads from / })
+    expect([...dialog.querySelectorAll("[data-download]")].length).toBe(2)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }))
+    expect(view.queryByRole("dialog")).toBeNull()
   })
 
   test("a row's ⋯ is a menu that renames, changes role, gives a new parent, starts over and archives, without opening the row", async () => {

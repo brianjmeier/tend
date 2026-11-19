@@ -12,8 +12,11 @@ import {
   Clock,
   Columns2,
   Copy,
+  Download,
   Ellipsis,
   ExternalLink,
+  File,
+  FolderOpen,
   House,
   Inbox,
   Leaf,
@@ -82,6 +85,9 @@ const ICONS = {
   split_down: Rows2,
   window: AppWindow,
   tree: PanelLeft,
+  file: File,
+  folder: FolderOpen,
+  download: Download,
 } as const
 
 export type IconName = keyof typeof ICONS

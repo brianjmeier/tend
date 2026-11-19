@@ -82,10 +82,11 @@ describe("the registry", () => {
       ["crew.start", "crew_start"],
       ["crew.mail", "crew_mail"],
       ["crew.takeRole", "crew_takeRole"],
+      ["files.give", "files_give"],
       ["shelf.peek", "shelf_peek"],
       ["shelf.put", "shelf_put"],
     ])
-    expect(listed[4]!.input).toMatchObject({ type: "object", properties: { item: { type: "string" } }, required: ["item"] })
+    expect(listed[5]!.input).toMatchObject({ type: "object", properties: { item: { type: "string" } }, required: ["item"] })
   })
 
   test("refuses a code folder with no Gardener", async () => {

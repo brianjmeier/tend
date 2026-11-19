@@ -90,6 +90,7 @@ export type Tend = {
   listeners(): readonly ListenerSource[]
   push(push: Push): Promise<Answer>
   squash(base: Branch, message: string): Promise<Answer>
+  give(path: string, label: string | null): Promise<Answer>
   roster(): Roster
   covered(): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
@@ -121,6 +122,7 @@ export type Host = {
   listeners(tend: Tend): readonly ListenerSource[]
   push(tend: Tend, push: Push): Promise<Answer>
   squash(tend: Tend, base: Branch, message: string): Promise<Answer>
+  give(tend: Tend, path: string, label: string | null): Promise<Answer>
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>
   setting(tend: Tend, id: SettingId): SettingValue | null
   roster(tend: Tend): Roster
@@ -175,6 +177,8 @@ const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: 
 export const RUN_BY_A_TOOL = "only a tool's own code runs one of its actions on a machine: a Tendy, a role and the person call a tool instead"
 
 const notItsOwnWords = (tool: ToolId, call: CallName): string => `${tool} runs only its own actions on a machine, and ${call} is ${toolOf(call)}'s`
+
+export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, from its own call: the person, a supervisor, a tool's own hand and a listener give none"
 
 export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a tool's own hand propose none"
 
@@ -287,6 +291,7 @@ export const openTend = (opening: Opening): Opened => {
     listeners: () => host.listeners(tend),
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
+    give: (path, label) => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
     roster: () => host.roster(tend),
     covered: () => host.covered(tend),
     told: (tendy) => host.told(tendy),

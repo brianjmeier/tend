@@ -4,6 +4,7 @@ import { fakeClient } from "../../../packages/client/src/fake"
 import { isRefused } from "../../../packages/client/src/index"
 import { TendyId } from "../../../packages/protocol/src/index"
 import { fixture } from "../../../packages/view/src/fake"
+import { revealInBrowser } from "./files/downloads"
 import { bindingsOf, type Bindings, type Heard, type Shell } from "./shell-bridge"
 import { OWN_WINDOW_SIZE } from "./shell/own-window"
 
@@ -36,6 +37,7 @@ const browser = (): Bindings & { readonly opened: string[] } => {
     client: fakeClient({ reachable: true, script: {}, stream: [], live: [] }),
     outside: { open: (href) => void opened.push(href), copy: async () => {} },
     windows: { open: async () => "the browser's window" },
+    reveal: revealInBrowser,
   }
 }
 
@@ -57,7 +59,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
   test("a page with no shell keeps the browser's client, links and windows", () => {
     const held = browser()
     const bound = bindingsOf(null, held, () => {})
-    expect([bound.client, bound.outside, bound.windows]).toEqual([held.client, held.outside, held.windows])
+    expect([bound.client, bound.outside, bound.windows, bound.reveal]).toEqual([held.client, held.outside, held.windows, held.reveal])
   })
 
   test("inside the shell, a call goes through the shell with the procedure's name and its input as JSON", async () => {
@@ -127,5 +129,24 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
     const bound = bindingsOf(shell, browser(), (why) => said.push(why))
     expect(await bound.windows.open({ kind: "tendy", tendy: TendyId.spelled("t-moss") }, "moss")).toBe("a window is named in plain letters, and this one is not")
     expect(said).toEqual([])
+  })
+})
+
+describe("showing a downloaded file", () => {
+  const LANDED = "/Users/person/Downloads/Tend/quiet heron/sheet.csv"
+
+  test("in the browser, the page tells where the file is, since a page cannot open a folder", async () => {
+    expect(await revealInBrowser(LANDED)).toEqual({ kind: "told", notice: { words: "sheet.csv is in /Users/person/Downloads/Tend/quiet heron.", tone: "info" } })
+  })
+
+  test("inside the shell, Open asks the shell to show the landed file's folder", async () => {
+    const shell = scripted(() => null)
+    expect(await bindingsOf(shell, browser(), () => {}).reveal(LANDED)).toEqual({ kind: "shown" })
+    expect(shell.asked).toEqual([{ command: "reveal_download", args: { path: LANDED } }])
+  })
+
+  test("inside the shell, a folder the shell refuses to show is told in the shell's words", async () => {
+    const shell = scripted(() => Promise.reject("Tend shows only what it downloaded, under ~/Downloads/Tend; /etc is outside it."))
+    expect(await bindingsOf(shell, browser(), () => {}).reveal("/etc/passwd")).toEqual({ kind: "told", notice: { words: "Tend shows only what it downloaded, under ~/Downloads/Tend; /etc is outside it.", tone: "error" } })
   })
 })

@@ -418,5 +418,23 @@
   },
   "waiting.drop": {
     "id": "call-7"
+  },
+  "files.given": {
+    "machine": "devbox",
+    "after": -1,
+    "waitMs": 20000
+  },
+  "files.read": {
+    "machine": "devbox",
+    "id": "g-1",
+    "offset": 0,
+    "length": 1048576
+  },
+  "downloads.list": {},
+  "downloads.retry": {
+    "id": "d-1"
+  },
+  "downloads.again": {
+    "id": "d-1"
   }
 }

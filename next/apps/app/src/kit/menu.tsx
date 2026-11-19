@@ -8,6 +8,7 @@ export type MenuOption = { readonly value: string; readonly label: string; reado
 
 export type MenuItem =
   | { readonly kind: "item"; readonly label: string; readonly onSelect: () => void }
+  | { readonly kind: "glyph"; readonly label: string; readonly icon: IconName; readonly onSelect: () => void }
   | { readonly kind: "note"; readonly label: string }
   | { readonly kind: "choice"; readonly label: string; readonly value: string; readonly options: readonly MenuOption[] }
 
@@ -62,6 +63,13 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
           return (
             <BaseMenu.Item key={index} disabled title={item.label} className={cx(ITEM, "text-ink")}>
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            </BaseMenu.Item>
+          )
+        if (item.kind === "glyph")
+          return (
+            <BaseMenu.Item key={index} title={item.label} onClick={item.onSelect} className={cx(ITEM, "text-ink")}>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              <Icon name={item.icon} size={13} />
             </BaseMenu.Item>
           )
         return (

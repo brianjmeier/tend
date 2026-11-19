@@ -10,6 +10,7 @@ import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packa
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
 import { useDrafting, type Drafting } from "./comments/book"
+import { DownloadsShelf, useDownloadsFeed, type Reveal } from "./files/downloads"
 import { CommentsContext, type Commenting } from "./comments/context"
 import { PagesContext, usePageBook } from "./pages/context"
 import { restoreTendy } from "./archive/restore"
@@ -139,6 +140,7 @@ export type GardenAppProps = {
   readonly ids: Ids
   readonly scroll: Scroll
   readonly files: FilePorts
+  readonly reveal: Reveal
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -212,10 +214,11 @@ const useBoxes = (): { readonly boxes: Boxes; readonly run: (tendy: TendyId, com
   return { boxes, run: (tendy, command) => held.current.get(tendy)?.(command) }
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, drafting, data, home, tabs, holds, holding, remembered, lost }: ShellProps) {
   const { boxes, run: runInBox } = useBoxes()
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice })
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<TendyId | null>(null)
   const [renaming, setRenaming] = useState<TendyId | null>(null)
@@ -428,17 +431,19 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     <div className="relative flex h-dvh flex-col" data-app="">
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer }}>
-          <GardenShell
-            held={tabs}
-            home={home.id}
-            boardOf={boardFor}
-            onAct={onAct}
-            onWindow={openWindow}
-            onNotice={setRefusal}
-            surfaces={{ conversation }}
-            settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} />}
-            archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
-          />
+          <DownloadsShelf.Provider value={downloads}>
+            <GardenShell
+              held={tabs}
+              home={home.id}
+              boardOf={boardFor}
+              onAct={onAct}
+              onWindow={openWindow}
+              onNotice={setRefusal}
+              surfaces={{ conversation }}
+              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} />}
+              archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
+            />
+          </DownloadsShelf.Provider>
         </CommentsContext.Provider>
       </WordsContext.Provider>
       {jumping === null ? null : (

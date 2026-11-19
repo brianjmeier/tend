@@ -15,7 +15,7 @@ const REVIEWER = RoleId.spelled("reviewer")
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 const GITHUB_TOOLS: readonly string[] = ["pr", "push", "github"]
 
-const PICKS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.peers", "tendy.result", "tendy.leaveResult", "tendy.proposeName", "messages.mail"]
+const PICKS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.peers", "tendy.result", "tendy.leaveResult", "tendy.proposeName", "messages.mail", "files.give"]
 
 const REVIEWING = `You review one piece of work and say whether it is ready. Read what its author says it does, then the change itself: the diff against its base, the code around it and its tests. Run the tests and typechecks of the scope it touches, in your own worktree.
 

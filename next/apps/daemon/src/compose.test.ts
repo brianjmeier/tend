@@ -409,7 +409,7 @@ describe("the composed daemon, over its socket", () => {
     await startBuilder(daemon)
     const listed = await send(daemon, "POST", "/v1/mcp", tendyToken(daemon, 0), { jsonrpc: "2.0", id: 1, method: "tools/list" })
     await daemon.stop()
-    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "shelf_peek", "shelf_put"])
+    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put"])
   })
 
   test("stopping the daemon stops the run, so its credential opens nothing, and removes the socket", async () => {
@@ -514,7 +514,7 @@ describe("roles.words", () => {
     const unknown = await rpc(daemon, "roles.words", daemon.app, { role: "buildr" })
     const asTendy = await rpc(daemon, "roles.words", tendyToken(daemon, 0), { role: "builder" })
     await daemon.stop()
-    expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "crew.takeRole", "shelf.peek", "shelf.put"], listens: [] } })
+    expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put"], listens: [] } })
     expect([safety.status, Object.keys(safety.body as Record<string, Json>)]).toEqual([200, ["tools", "listens"]])
     expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds gardener, builder, fixer, reviewer, safety-reviewer" } }])
     expect(asTendy.status).toBe(401)
@@ -540,8 +540,8 @@ describe("the composed daemon, while its code changes", () => {
     const counted = await count()
     const listed = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
     await daemon.stop()
-    expect(before).toEqual([["crew_start", "crew_mail", "crew_takeRole", "shelf_peek", "shelf_put"], expect.objectContaining({ kind: "refused" })])
-    expect([after, counted]).toEqual([["crew_start", "crew_mail", "crew_takeRole", "shelf_peek", "shelf_put", "shelf_count"], { kind: "done", done: { count: 0 } }])
+    expect(before).toEqual([["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put"], expect.objectContaining({ kind: "refused" })])
+    expect([after, counted]).toEqual([["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put", "shelf_count"], { kind: "done", done: { count: 0 } }])
     expect(listed.filter((one) => one.id === tendy).map((one): string => one.role)).toEqual(["builder"])
   })
   test("roles.words reads the registry as it stands, so a reload shows in it", async () => {
@@ -557,8 +557,8 @@ describe("the composed daemon, while its code changes", () => {
     const after = await until(words, (seen) => (seen as { tools: readonly string[] }).tools.includes("shelf.count"))
     await daemon.stop()
     expect([before, after]).toEqual([
-      { tools: ["crew.start", "crew.mail", "crew.takeRole", "shelf.peek", "shelf.put"], listens: [] },
-      { tools: ["crew.start", "crew.mail", "crew.takeRole", "shelf.peek", "shelf.put", "shelf.count"], listens: [] },
+      { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put"], listens: [] },
+      { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "shelf.count"], listens: [] },
     ])
   })
 })
@@ -2488,7 +2488,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
     await pair.stop()
     expect([put.body, peeked.body]).toEqual([{ kind: "done", done: { items: ["jam"] } }, { kind: "done", done: { items: [] } }])
-    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "shelf_peek", "shelf_put"])
+    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put"])
     expect((mcp.body as { result: { structuredContent: Json } }).result.structuredContent).toEqual({ kind: "done", done: { items: ["jam"] } })
     expect(parts.map((held) => held.some((part) => part.startsWith(partKey(["tools", "shelf"]))))).toEqual([false, true])
     expect(pair.reports).toEqual([])
@@ -8084,4 +8084,98 @@ describe("a call across the link is judged after the receiver has read what its 
     await three.stop()
     expect([meanwhile, answers.map((one) => kindOfBody(one as unknown as Json))]).toEqual([["waiting", "waiting"], ["done", "done"]])
   }, 60_000)
+})
+
+type Landed = { readonly kind: string; readonly path: string; readonly name: string; readonly bytes: number; readonly named: string; readonly label: string | null }
+
+const downloadsOn = async (daemon: Daemon): Promise<readonly Landed[]> => (await rpc(daemon, "downloads.list", daemon.app, {})).body as unknown as readonly Landed[]
+
+const whyOfError = (body: Json): string => (body as { readonly error: { readonly why: string } }).error.why
+
+const lastToken = (daemon: Daemon): string => daemon.program.launches().at(-1)!.mcp.env[TOKEN_VARIABLE]!
+
+const gaveFrom = async (daemon: Daemon, token: string, path: string, label: string): Promise<Answer> => (await rpc(daemon, "tools.call", token, { call: "files.give", input: { path, label } })).body as unknown as Answer
+
+describe("a file a Tendy gives the person, through the composed daemons", () => {
+  test("a Tendy on a linked machine gives a file there, and it lands here in Downloads/Tend under its name, byte for byte", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    const work = await scratch()
+    const sent = new Uint8Array(300_000).map((_, at) => at % 251)
+    await writeFile(join(work, "sheet.bin"), sent)
+    const given = await gaveFrom(pair.far(), lastToken(pair.far()), join(work, "sheet.bin"), "The numbers")
+    const landed = await until(() => downloadsOn(pair.home), (seen) => seen.some((one) => one.kind === "done"))
+    const named = await nameOn(pair.home, far)
+    const bytes = new Uint8Array(await readFile(landed[0]!.path))
+    const farHas = await downloadsOn(pair.far())
+    await pair.stop()
+    expect(given.kind === "done" ? (given.done as Json) : given).toEqual({ id: expect.any(String), name: "sheet.bin", bytes: 300_000 } as never)
+    expect(landed.map((one) => [one.kind, one.name, one.bytes, one.named, one.label, one.path.endsWith(`/Downloads/Tend/${named}/sheet.bin`)])).toEqual([["done", "sheet.bin", 300_000, named, "The numbers", true]])
+    expect(Buffer.from(bytes).equals(Buffer.from(sent))).toBe(true)
+    expect(farHas).toEqual({ error: { kind: "invalid", why: "downloads run on the machine the person sits at, and this daemon is one it links" } } as never)
+  }, 60_000)
+
+  test("a Tendy on this machine gives a file, it is copied here with no call, and a second give of the same name takes (2)", async () => {
+    const daemon = await started("yolo")
+    const tendy = await startBuilder(daemon)
+    const token = lastToken(daemon)
+    const work = await scratch()
+    await writeFile(join(work, "notes.txt"), "first")
+    await gaveFrom(daemon, token, join(work, "notes.txt"), "one")
+    await writeFile(join(work, "notes.txt"), "second")
+    await gaveFrom(daemon, token, join(work, "notes.txt"), "two")
+    const landed = await until(() => downloadsOn(daemon), (seen) => seen.filter((one) => one.kind === "done").length === 2)
+    const named = await nameOn(daemon, tendy)
+    const read = await Promise.all(landed.map((one) => readFile(one.path, "utf8")))
+    await daemon.stop()
+    expect(landed.map((one) => one.path.slice(one.path.indexOf("/Downloads/Tend/")))).toEqual([`/Downloads/Tend/${named}/notes.txt`, `/Downloads/Tend/${named}/notes (2).txt`])
+    expect(read).toEqual(["first", "second"])
+  })
+
+  test("over its link a daemon lists and reads its gives only in Tend's hand: in the person's it is refused at the door, in a Tendy's by the handler", async () => {
+    const under = await scratch()
+    const credential = mintLinkCredential(realWorld())
+    const daemon = await daemonOf(await composedAs(linkedAs(credential, () => {}), under, []), under)
+    const life = new AbortController()
+    const near = listingNear(socketPipe(installUnder(under).linkSocket), credential, life.signal)
+    const asked = { machine: "devbox", after: -1, waitMs: 0 }
+    const inTends = await near.request("g-1", { kind: "tend" }, "files.given", asked, null)
+    const inPersons = await near.request("g-2", { kind: "person" }, "files.given", asked, null)
+    const inTendys = await near.request("g-3", { kind: "tendy", tendy: TendyId.spelled("t-stranger") }, "files.given", asked, null)
+    const readInTendys = await near.request("g-4", { kind: "tendy", tendy: TendyId.spelled("t-stranger") }, "files.read", { machine: "devbox", id: "g-1", offset: 0, length: 1 }, null)
+    life.abort()
+    await daemon.stop()
+    const answerOf = (one: typeof inTends): Json => (one.kind === "answered" ? one.value : one.fault.reason)
+    const refusedInTendys = { kind: "refused", error: "invalid", why: "the files a machine gives are read in Tend's hand alone, by the daemon on the machine the person sits at" }
+    expect([answerOf(inTends), answerOf(inPersons), answerOf(inTendys), answerOf(readInTendys)]).toEqual([
+      { kind: "read", answer: { revision: 0, files: [] } },
+      "files.given is the runtime's to call, in a Tendy's hand or Tend's",
+      refusedInTendys,
+      refusedInTendys,
+    ])
+  })
+
+  test("the person gives nothing, a Tendy reads no gives, and the app waits on no listing", async () => {
+    const daemon = await started("yolo")
+    await startBuilder(daemon)
+    const token = lastToken(daemon)
+    const work = await scratch()
+    await writeFile(join(work, "notes.txt"), "kept")
+    const byPerson = (await rpc(daemon, "tools.call", daemon.app, { call: "files.give", input: { path: join(work, "notes.txt") } })).body as unknown as Answer
+    const listedByTendy = await rpc(daemon, "files.given", token, { machine: "local", after: -1, waitMs: 0 })
+    const readByTendy = await rpc(daemon, "files.read", token, { machine: "local", id: "id-1", offset: 0, length: 1 })
+    const listedByApp = await rpc(daemon, "files.given", daemon.app, { machine: "local", after: -1, waitMs: 0 })
+    const downloadsByTendy = await rpc(daemon, "downloads.list", token, {})
+    const landed = await downloadsOn(daemon)
+    await daemon.stop()
+    expect(byPerson).toEqual({ error: { kind: "unauthorized", why: "tools.call is the Tendy's to call, with its own credential" } } as never)
+    expect([listedByTendy, listedByApp, readByTendy, downloadsByTendy].map((one) => [one.status, whyOfError(one.body)])).toEqual([
+      [401, "files.given is the runtime's to call, in a Tendy's hand or Tend's"],
+      [401, "files.given is the runtime's to call, in a Tendy's hand or Tend's"],
+      [401, "files.read is the runtime's to call, in a Tendy's hand or Tend's"],
+      [401, "downloads.list is the app's to call, with its own credential"],
+    ])
+    expect(landed).toEqual([])
+  })
 })

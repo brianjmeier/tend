@@ -1,4 +1,4 @@
-import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { AUTOMATIONS_CHOICES, closest, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, decodeWith, tendyResult, type TendyResult, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type ResultMark, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -45,7 +45,7 @@ import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { roleBookOf, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
-import { doorOf, handOf, procedure, reading, serve, type Handler, type Read as Answered, type ReadError } from "./serve/index"
+import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered, type ReadError } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -55,6 +55,8 @@ import { homeRunsWords, openTendies } from "./tendies/index"
 import { routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
+import { downloads, localSource, remoteSource, type Asking, type Changed } from "./downloads/index"
+import { gives } from "./gives/index"
 import { worktreeActs } from "./worktrees/acts"
 import { sweepEvery, worktrees } from "./worktrees/index"
 
@@ -245,6 +247,16 @@ const toldIn = (asked: AnswerOf<"tendies.told"> | Waited): AnswerOf<"tendies.tol
 
 const ranIn = (asked: Answer | Waited): Answer => (asked.kind === "waits" ? refused("invalid", `tools.run is never kept, yet it was answered that it waits for the link to ${asked.machine}`) : asked)
 
+const GIVES_IN_TENDS_HAND = "the files a machine gives are read in Tend's hand alone, by the daemon on the machine the person sits at"
+
+const inTendsHand = (as: Caller): boolean => as.kind === "runtime" && as.hand.kind === "tend"
+
+const DOWNLOADS_HERE = "downloads run on the machine the person sits at, and this daemon is one it links"
+
+const noShelf = <A>(): Answered<A> => ({ kind: "refused", error: "invalid", why: DOWNLOADS_HERE })
+
+const changedRead = (changed: Changed): Answered<Download> => (changed.kind === "download" ? answered(changed.download) : { kind: "refused", error: "invalid", why: changed.why })
+
 const RUN_IN_TENDS_HAND = "tools.run is asked in Tend's hand alone: a tool runs one of its own actions on a machine through its own code, never in a Tendy's hand"
 
 const doneRead = (answer: Answer): Answered<Done> => {
@@ -397,6 +409,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const choices = models({ world, writer, ladders: laddersFor, gardenOf: standing, usable, ...modelSettings })
   const handed = attached(world, `${under}/conversations`)
+  const given = gives({ world, under: `${under}/conversations`, writer })
+  await given.start()
   const talks = conversations(world, `${under}/conversations`, handed.prepare, callOf(registry), life.signal, changes.touch, async (tendy, to) => {
     const moved = await ran.replace(tendy, to)
     return moved.kind === "launched" ? null : moved.why
@@ -425,7 +439,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     registry,
     models: choices,
     runs: ran,
-    conversations: talks,
+    conversations: {
+      ...talks,
+      forget: async (tendy) => {
+        await talks.forget(tendy)
+        await given.forgotten(tendy)
+      },
+    },
     repinned: (tendy) => following.repinned(tendy),
     forget: async (tendy) => {
       following.forget(tendy)
@@ -584,6 +604,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     automations: automationsFor,
     root: roster.root,
     onMachine: async (on, call, input, signal) => ranIn(outcomeIn(await askedIn("tools.run", { machine: on, call, input }, TEND, signal))),
+    give: async (tendy, path, label) => {
+      const entry = getTendy(roster.roster(), tendy)
+      return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
+    },
   })
   calls = running
   const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
@@ -788,6 +812,15 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("tools.run", "runtime", async (input, as, signal) => (as.kind === "runtime" && as.hand.kind === "tend" ? running.run(input.call, input.input, signal) : refused("denied", RUN_IN_TENDS_HAND))),
       procedure("mail.deliver", "runtime", (input, as) => letters.deliver(handOf(as), input)),
       procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
+      reading("files.given", "runtime", async (input, as, signal) => (inTendsHand(as) ? answered(await given.waitFor(input.after, input.waitMs, signal)) : { kind: "refused", error: "invalid", why: GIVES_IN_TENDS_HAND })),
+      reading("files.read", "runtime", async (input, as) => {
+        if (!inTendsHand(as)) return { kind: "refused", error: "invalid", why: GIVES_IN_TENDS_HAND }
+        const piece = await given.read(input.id, input.offset, input.length)
+        return piece.kind === "read" ? answered({ data: Buffer.from(piece.bytes).toString("base64") }) : { kind: "refused", error: "invalid", why: piece.why }
+      }),
+      reading("downloads.list", "app", async () => (shelf === null ? noShelf() : answered(shelf.list()))),
+      reading("downloads.retry", "app", async (input) => (shelf === null ? noShelf() : changedRead(await shelf.retry(input.id)))),
+      reading("downloads.again", "app", async (input) => (shelf === null ? noShelf() : changedRead(await shelf.again(input.id)))),
   ]
   const neverWritten = (name: KeptName, input: unknown): string | null => (name === "asks.answer" && hiddenAnswer(farListings.asks(), input as Answering) ? HIDDEN_ANSWER : null)
   const tableRoute: RouteOptions = { machine, host: hostOf, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten }
@@ -811,6 +844,45 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
 
   const asked = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => askedIn(name, input, by, unrouting.signal)
+
+  const readOrThrown = <A>(read: Answered<A>): A => {
+    if (read.kind === "read") return read.answer
+    throw new Error(read.kind === "waits" ? `the link to ${read.machine} gave no answer` : read.why)
+  }
+  const reaching: Asking = {
+    given: async (on, after, waitMs, signal) => readOrThrown(await askedIn("files.given", { machine: on, after, waitMs }, TEND, signal)),
+    read: async (on, id, offset, length, signal) => readOrThrown(await askedIn("files.read", { machine: on, id, offset, length }, TEND, signal)).data,
+  }
+  const linksMoved = async (signal: AbortSignal): Promise<void> => {
+    const was = machines.reaches().join(" ")
+    let seen = changes.sequence()
+    let moved = false
+    while (!moved && !signal.aborted) {
+      const next = await changes.after(seen, signal)
+      seen = next ?? seen
+      moved = machines.reaches().join(" ") !== was
+    }
+  }
+  const shelf =
+    here.kind === "dialing"
+      ? downloads({
+          world,
+          writer,
+          root: `${home}/Downloads/Tend`,
+          sources: {
+            machines: () => [machine, ...machines.reaches()],
+            of: (on) => {
+              if (on === machine) return localSource(given, world.files)
+              return machines.link(on as MachineId) === null ? null : remoteSource(on, reaching, world.files)
+            },
+          },
+          own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
+          log: diagnostics.log,
+          report,
+          touched: changes.touch,
+          rewatch: linksMoved,
+        })
+      : null
 
   const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.root }
   const relayedTo = (to: MachineId): Relayed | null => {
@@ -884,6 +956,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await world.files.writePrivate(credential, new TextEncoder().encode(hex(app)))
   asks.resume()
   await steps.next("the revive")
+  await shelf?.start()
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   ownTask(runtime.scope("serve"), "running again the tools' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))

@@ -442,6 +442,39 @@ export const filesContract = (adapter: string, make: () => Promise<FilesSubject>
       expect(await files.free(`${root}/sized`)).toBeGreaterThan(0)
     })
 
+    test("a ranged read answers the bytes from its offset, fewer at the end, none past it, and a missing file is refused as missing", async () => {
+      const { files, root } = await make()
+      await files.writePrivate(`${root}/ranged/one`, bytes("abcdef"))
+      expect(text(await files.readRange(`${root}/ranged/one`, 1, 3))).toBe("bcd")
+      expect(text(await files.readRange(`${root}/ranged/one`, 4, 10))).toBe("ef")
+      expect((await files.readRange(`${root}/ranged/one`, 6, 4)).length).toBe(0)
+      expect(await refusedAs(files.readRange(`${root}/ranged/none`, 0, 1))).toBe("missing")
+    })
+
+    test("a bounded copy makes the folders and a private file of the same bytes; one over the bound leaves nothing; a missing source is refused as missing", async () => {
+      const { files, root } = await make()
+      await files.writeAtomic(`${root}/copy/from`, bytes("twelve bytes"))
+      expect(await files.copyPrivate(`${root}/copy/from`, `${root}/copy/deep/to`, 12)).toEqual({ kind: "copied", bytes: 12 })
+      expect(text(await files.read(`${root}/copy/deep/to`))).toBe("twelve bytes")
+      await files.writeAtomic(`${root}/copy/from`, bytes("changed"))
+      expect(text(await files.read(`${root}/copy/deep/to`))).toBe("twelve bytes")
+      await files.writeAtomic(`${root}/copy/from`, bytes("thirteen byte"))
+      expect(await files.copyPrivate(`${root}/copy/from`, `${root}/copy/over`, 12)).toEqual({ kind: "over", most: 12 })
+      expect(await files.list(`${root}/copy`)).toEqual([`${root}/copy/deep`, `${root}/copy/from`])
+      expect(await refusedAs(files.copyPrivate(`${root}/copy/none`, `${root}/copy/x`, 12))).toBe("missing")
+    })
+
+    test("a file placed under a free name takes it and leaves its old name; a taken name refuses and both files stay as they were", async () => {
+      const { files, root } = await make()
+      await files.writeAtomic(`${root}/place/.part`, bytes("new"))
+      await files.writeAtomic(`${root}/place/taken`, bytes("old"))
+      expect(await files.placeNew(`${root}/place/.part`, `${root}/place/taken`)).toEqual({ kind: "taken" })
+      expect([text(await files.read(`${root}/place/.part`)), text(await files.read(`${root}/place/taken`))]).toEqual(["new", "old"])
+      expect(await files.placeNew(`${root}/place/.part`, `${root}/place/free`)).toEqual({ kind: "placed" })
+      expect(await files.list(`${root}/place`)).toEqual([`${root}/place/free`, `${root}/place/taken`])
+      expect(text(await files.read(`${root}/place/free`))).toBe("new")
+    })
+
     test("removing a symlink removes it and never what it points to", async () => {
       const { files, root } = await make()
       await files.writeAtomic(`${root}/kept/note.txt`, bytes("kept"))

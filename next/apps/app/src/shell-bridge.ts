@@ -1,5 +1,6 @@
 import { bridgeClient, type Bridge, type Bridged, type Ended } from "../../../packages/client/src/bridge"
 import type { Client } from "../../../packages/client/src/index"
+import type { Reveal, Revealed } from "./files/downloads"
 import { boardWindowAddress, OWN_WINDOW_SIZE } from "./shell/own-window"
 import type { BoardWindows } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
@@ -13,7 +14,7 @@ export type Shell = {
   readonly lines: (heard: (message: Heard) => void) => Lines
 }
 
-export type Bindings = { readonly client: Client; readonly outside: Outside; readonly windows: BoardWindows }
+export type Bindings = { readonly client: Client; readonly outside: Outside; readonly windows: BoardWindows; readonly reveal: Reveal }
 
 export type Said = (why: string) => void
 
@@ -53,5 +54,10 @@ export const bindingsOf = (shell: Shell | null, browser: Bindings, said: Said): 
         return shell.invoke("own_window", { name, query, title, width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height }).then(() => null, wordsOf)
       },
     },
+    reveal: (path) =>
+      shell.invoke("reveal_download", { path }).then(
+        (): Revealed => ({ kind: "shown" }),
+        (error: unknown): Revealed => ({ kind: "told", notice: { words: wordsOf(error), tone: "error" } }),
+      ),
   }
 }

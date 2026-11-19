@@ -168,8 +168,15 @@ export type Locking =
   | { readonly kind: "locked"; readonly lock: Lock }
   | { readonly kind: "held"; readonly by: string }
 
+export type Copied = { readonly kind: "copied"; readonly bytes: number } | { readonly kind: "over"; readonly most: number }
+
+export type Placed = { readonly kind: "placed" } | { readonly kind: "taken" }
+
 export type Files = {
   read(path: string): Promise<Uint8Array>
+  readRange(path: string, offset: number, length: number): Promise<Uint8Array>
+  copyPrivate(from: string, to: string, most: number): Promise<Copied>
+  placeNew(from: string, to: string): Promise<Placed>
   writeAtomic(path: string, bytes: Uint8Array): Promise<void>
   writePrivate(path: string, bytes: Uint8Array): Promise<void>
   appendPrivate(path: string, bytes: Uint8Array): Promise<void>
