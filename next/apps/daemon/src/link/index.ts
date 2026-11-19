@@ -112,7 +112,7 @@ const heardIn = (served: Served, call: { readonly id: string; readonly procedure
 }
 
 export const servingNothing = (machine: MachineId): Served => ({
-  call: async (_id, _by, procedure) => ({ kind: "failed", why: `Home serves no ${procedure} over its link to ${machine}: it serves nothing` }),
+  call: async (_id, _by, procedure) => ({ kind: "failed", why: `the machine you sit at serves no ${procedure} over its link to ${machine}: it serves nothing` }),
   frames: async function* () {},
 })
 
@@ -688,7 +688,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const lanes = new Set<Promise<void>>()
   const upward = new Map<string, Upward>()
   const unsentCancels: string[] = []
-  const stoppedWhy = "the link from Home was stopped"
+  const stoppedWhy = "the link from the machine you sit at was stopped"
   let control: Outgoing | null = null
   let lostAt = clock.now()
   let reachedAt: number | null = null
@@ -702,7 +702,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     const now = clock.now()
     if (control !== null) return { kind: "connected", since: stamp(reachedAt ?? now) }
     if (reachedAt === null && now < lostAt + PING_WAIT_MS) return { kind: "dialing", since: stamp(lostAt) }
-    return { kind: "down", since: stamp(lostAt), why: `Home has not reached this machine since ${stamp(lostAt)}`, retryAt: stamp(nextTryAfter(lostAt, now)) }
+    return { kind: "down", since: stamp(lostAt), why: `the machine you sit at has not reached this machine since ${stamp(lostAt)}`, retryAt: stamp(nextTryAfter(lostAt, now)) }
   }
 
   const told = (): void => {
@@ -743,7 +743,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const upFault = (procedure: string, reason: string, waitMs: number | null): Extract<Forwarded, { readonly kind: "fault" }> => ({ kind: "fault", fault: { machine: from, procedure, reason, waitMs } })
 
   const unreachable = (procedure: string): Extract<Forwarded, { readonly kind: "fault" }> =>
-    upFault(procedure, `Home is unreachable: it has not reached this machine since ${stamp(lostAt)}`, nextTryAfter(lostAt, clock.now()) - clock.now())
+    upFault(procedure, `the machine you sit at is unreachable: it has not reached this machine since ${stamp(lostAt)}`, nextTryAfter(lostAt, clock.now()) - clock.now())
 
   const faultUpward = (answer: (procedure: string) => Extract<Forwarded, { readonly kind: "fault" }>): void => {
     const waiting = [...upward]
@@ -752,7 +752,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   }
 
   const sendUp = (bytes: Uint8Array): void => {
-    if (control !== null) void control.send(bytes).catch(owned(report, `a call to Home could not be sent`))
+    if (control !== null) void control.send(bytes).catch(owned(report, `a call to the machine you sit at could not be sent`))
   }
 
   const announce = (id: string, call: Upward): void => {
@@ -798,7 +798,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const taken = (id: string, near: Outgoing): boolean => {
     const call = upward.get(id)
     if (call === undefined) return false
-    void near.send(call.line).catch(owned(report, `a large call to Home could not be sent`))
+    void near.send(call.line).catch(owned(report, `a large call to the machine you sit at could not be sent`))
     return true
   }
 

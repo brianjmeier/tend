@@ -6,7 +6,7 @@ import { diagnostics } from "../../apps/daemon/src/diagnostics/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
 import { fakeSecretStore } from "../../apps/daemon/src/settings/fake"
 import type { FarEnd, FarEnds } from "../../packages/pipe/src/index"
-import { BuildId, HOME_MACHINE, SettingId, type Hand, type TendyId } from "../../packages/protocol/src/index"
+import { BuildId, DIALING_MACHINE, SettingId, type Hand, type TendyId } from "../../packages/protocol/src/index"
 import { fakeAdapters, type FakeProgram } from "../../packages/programs/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import type { Install } from "../../packages/world/src/install"
@@ -206,12 +206,12 @@ const linkedFrom = async (home: Daemon, fakes: Fakes): Promise<void> => {
   if (waiting.length > 0) throw new Error(`Home's link to ${waiting.join(", ")} was not connected after ${DRIVEN_MS / 1000} s on the clock: it waited for the daemon there to start and answer on its link socket`)
 }
 
-const programNamed = (machine: string): string => (machine === HOME_MACHINE ? String(PROGRAM) : `${PROGRAM}-${machine}`)
+const programNamed = (machine: string): string => (machine === DIALING_MACHINE ? String(PROGRAM) : `${PROGRAM}-${machine}`)
 
 const programmed = async (home: Daemon, fakes: Fakes): Promise<void> => {
   const gardener = (await home.call("tendies.list", {}, PERSON)).find((tendy) => tendy.parent === null)
   if (gardener === undefined) throw new Error("Home's Tendy was never planted, so nothing can write the programs and ladders")
-  const machines = [HOME_MACHINE, ...fakes.reaches.map(String)]
+  const machines = [DIALING_MACHINE, ...fakes.reaches.map(String)]
   const programs = machines.map((machine) => ({ name: programNamed(machine), kind: "claude-code", machine, executable: `/acceptance/programs/${programNamed(machine)}`, on: true }))
   const rungs = machines.map((machine) => ({ program: programNamed(machine), credential: { kind: "own" }, model: null, effort: null }))
   const ladders = [{ name: "acceptance", rungs, returnOnReset: true, onRefusal: null, serves: ["rest"] }]
@@ -223,11 +223,11 @@ const programmed = async (home: Daemon, fakes: Fakes): Promise<void> => {
 
 const homeOf = async (world: World, install: Install, fakes: Fakes, code: Code): Promise<Daemon> => {
   if (fakes.reaches.length === 0) {
-    const { daemon } = await composedOn(world, install, fakes, code, { kind: "home", far: { kind: "not-told" } })
+    const { daemon } = await composedOn(world, install, fakes, code, { kind: "dialing", far: { kind: "not-told" } })
     await programmed(daemon, fakes)
     return daemon
   }
-  const { daemon } = await composedOn(world, install, fakes, code, { kind: "home", far: { kind: "told", far: FAR_COMMAND, reach: () => fakes.pipe } })
+  const { daemon } = await composedOn(world, install, fakes, code, { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => fakes.pipe } })
   try {
     await programmed(daemon, fakes)
     await linkedFrom(daemon, fakes)
@@ -240,7 +240,7 @@ const homeOf = async (world: World, install: Install, fakes: Fakes, code: Code):
 
 export const composedHarness: Harness = {
   compose: async (world, install, fakes, code) => {
-    if (fakes.machine === HOME_MACHINE) return homeOf(world, install, fakes, code)
+    if (fakes.machine === DIALING_MACHINE) return homeOf(world, install, fakes, code)
     if (fakes.reaches.length > 0) throw new Error(`${fakes.machine} reaches ${fakes.reaches.join(", ")}, but only Home links other machines`)
     return farDaemon(world, install, fakes, code)
   },

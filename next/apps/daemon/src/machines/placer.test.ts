@@ -63,7 +63,7 @@ const machine = (): Far => {
       const [archive, wanted, folder] = words
       const handed = pipe.landed(devbox).get(archive ?? "")
       if (far.failsPlacing !== null) return output(1, "", far.failsPlacing)
-      if (handed === undefined || sha256(handed) !== wanted) return output(1, "", `the archive handed to ${archive} has sha256 ${handed === undefined ? "none" : sha256(handed)}, where Home sent ${wanted}\n`)
+      if (handed === undefined || sha256(handed) !== wanted) return output(1, "", `the archive handed to ${archive} has sha256 ${handed === undefined ? "none" : sha256(handed)}, where the machine you sit at sent ${wanted}\n`)
       far.placed.set(`${folder}/tend-daemon`, `${wanted}\n`)
       return output(0, "", "")
     }
@@ -107,7 +107,7 @@ describe("what Home was told it can put on other machines", () => {
       readShips("/ships", manifest({ build: "home-1", files: [], archives: [{ ...ARCHIVE, sha256: "short" }] }), BUILD),
       readShips("/ships", encoded("not json"), BUILD),
     ].map((read) => (read.kind === "refused" ? read.why : "read"))).toEqual([
-      "--ships /ships holds Tend other-2, and this daemon is home-1: Home puts its own build on other machines",
+      "--ships /ships holds Tend other-2, and this daemon is home-1: the machine you sit at puts its own build on other machines",
       "--ships /ships holds no archive for any system: build it with bun run build:next",
       expect.stringContaining("--ships /ships/manifest.json is not a manifest the build command wrote:"),
       expect.stringContaining("--ships /ships/manifest.json is not a manifest the build command wrote:"),
@@ -143,7 +143,7 @@ describe("placing Tend on a machine before it is started", () => {
   test("a system Home has no archive for is refused naming it, and nothing is handed", async () => {
     const b = await bench()
     b.far.uname = "Linux aarch64"
-    expect(await readied(b)).toEqual({ kind: "refused", why: "devbox runs Linux aarch64, and Home has Tend for linux-x64, macos-arm64 only" })
+    expect(await readied(b)).toEqual({ kind: "refused", why: "devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64, macos-arm64 only" })
     expect([b.far.pipe.landed(devbox).size, b.far.scripts.length]).toEqual([0, 1])
   })
 
@@ -159,8 +159,8 @@ describe("placing Tend on a machine before it is started", () => {
 
   test("an archive whose sha256 does not match there is refused in the machine's words, and the lanes are not opened over it", async () => {
     const b = await bench()
-    b.far.failsPlacing = "the archive handed to x has sha256 0, where Home sent 1\n"
-    expect(await readied(b)).toEqual({ kind: "refused", why: "Tend could not be put on devbox: the archive handed to x has sha256 0, where Home sent 1" })
+    b.far.failsPlacing = "the archive handed to x has sha256 0, where the machine you sit at sent 1\n"
+    expect(await readied(b)).toEqual({ kind: "refused", why: "Tend could not be put on devbox: the archive handed to x has sha256 0, where the machine you sit at sent 1" })
     expect(b.lanes).toEqual([])
     expect(await b.reached.pipe.open(devbox, "control", null)).toEqual({ kind: "unreachable" })
   })
@@ -189,7 +189,7 @@ describe("placing Tend on a machine before it is started", () => {
   test("once linked, every build but the one placed is removed from the programs' folder, and nothing is removed before it was placed", async () => {
     const b = await bench()
     const early = await b.reached.linked(new AbortController().signal)
-    expect([early, b.far.scripts]).toEqual([{ kind: "refused", why: "Tend was not put on devbox by this Home yet, so nothing there is removed" }, []])
+    expect([early, b.far.scripts]).toEqual([{ kind: "refused", why: "Tend was not put on devbox from the machine you sit at yet, so nothing there is removed" }, []])
     await readied(b)
     expect(await b.reached.linked(new AbortController().signal)).toEqual({ kind: "done" })
     expect(wordsGiven(b.far.scripts.at(-1) ?? "")).toEqual([ROOT, "home-1"])

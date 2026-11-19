@@ -147,7 +147,7 @@ describe("who serves far ends", () => {
     const { world, sockets } = fakeWorld(FAKE_START)
     const life = new AbortController()
     const credential = mintLinkCredential({ random: seededRandom(1n) })
-    expect(await serveFar({ machine: home, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied()) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "Home serves no far ends: other machines are reached from Home, never the other way" })
+    expect(await serveFar({ machine: home, credential, socket: SOCKET, served: farServed(procedures, [], noFrames, nobodyClaims, freshApplied()) }, world, report, life.signal)).toEqual({ kind: "not-serving", why: "the machine you sit at serves no far ends: other machines are reached from it, never the other way" })
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")
   })
 

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeHomeGarden, HOME_GARDEN_ID } from "./garden-home"
 import { holds, placementRefusal, treeOf, type Tree } from "./garden-tree"
 import { decodeGardenBoard } from "./garden-board"
 
@@ -11,7 +10,7 @@ const refuse = (detail: string): never => {
 const tendies = { id: "tendies", title: "Tendies", area: { column: 1, row: 1, columns: 6, rows: 2 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
 
 describe("a garden's board on the wire", () => {
-  test("decodes a board's template and the proposals made to it, whoever proposed them, and Home's board beside Home's Tendy", () => {
+  test("decodes a board's template and the proposals made to it, whoever proposed them", () => {
     const board = {
       template: { id: "garden", regions: [tendies] },
       proposals: [
@@ -22,9 +21,6 @@ describe("a garden's board on the wire", () => {
       ],
     }
     expect(decodeGardenBoard(structuredClone(board), "board", refuse)).toEqual(board as never)
-    expect(decodeHomeGarden({ board, tendy: { kind: "tendy", id: "sess-a" } }, "homeGarden", refuse)).toEqual({ board, tendy: { kind: "tendy", id: "sess-a" } } as never)
-    expect(() => decodeHomeGarden({ board }, "homeGarden", refuse)).toThrow("homeGarden")
-    expect(() => decodeHomeGarden({ board, tendy: { kind: "tendy" } }, "homeGarden", refuse)).toThrow("homeGarden.tendy is missing \"id\"")
   })
 })
 

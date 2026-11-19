@@ -1,4 +1,4 @@
-import { closest, HOME_MACHINE, type Answer, type BuildId, type Json, type MachineEntry, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
+import { closest, DIALING_MACHINE, type Answer, type BuildId, type Json, type MachineEntry, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { MachineId, World } from "../../../../packages/world/src/index"
@@ -13,7 +13,7 @@ import type { Listings } from "./listings"
 import { placer, SHIPS_FLAG, type Ships } from "./placer"
 import type { FarCommand } from "./start"
 
-const HOME = HOME_MACHINE as MachineId
+const DIALING = DIALING_MACHINE as MachineId
 
 export type Told =
   | { readonly kind: "told"; readonly far: FarCommand; readonly reach: (alias: string) => Pipe }
@@ -21,10 +21,10 @@ export type Told =
   | { readonly kind: "not-told" }
 
 export type ThisMachine =
-  | { readonly kind: "home"; readonly far: Told }
+  | { readonly kind: "dialing"; readonly far: Told }
   | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void }
 
-export const machineOf = (here: ThisMachine): MachineId => (here.kind === "home" ? HOME : here.machine)
+export const machineOf = (here: ThisMachine): MachineId => (here.kind === "dialing" ? DIALING : here.machine)
 
 export type Machines = {
   link(machine: MachineId): Link | null
@@ -58,7 +58,7 @@ const shapeRefusal = (value: Json): string | null => {
   return read.kind === "refused" ? read.why : null
 }
 
-const ownEntry: MachineEntry = { kind: "here", machine: HOME }
+const ownEntry: MachineEntry = { kind: "here", machine: DIALING }
 
 const reachOf = (far: Exclude<Told, { readonly kind: "not-told" }>, files: World["files"]): ((machine: MachineId, alias: string) => Reached) =>
   far.kind === "told" ? toldReach(far.reach, far.far) : placer({ files, ships: far.ships, shell: far.shell, lanes: far.lanes })
@@ -117,21 +117,21 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">, clock: Wor
 }
 
 const elsewhere = (machine: MachineId, { upward, listings, life, touched }: MachinesOptions): Machines => {
-  const away = `links run from Home, and this daemon is ${machine}'s`
-  let home: Heard | null = null
+  const away = `links run from the machine you sit at, and this daemon is ${machine}'s`
+  let dialing: Heard | null = null
   return {
-    link: (to) => (to === HOME ? upward() : null),
+    link: (to) => (to === DIALING ? upward() : null),
     refusal: () => `${MACHINES_LINKED} is not written here: ${away}`,
     follow: async () => refused("invalid", `${MACHINES_LINKED} is not followed here: ${away}`),
     start: async () => {
       const up = upward()
       if (up === null) return
-      home = heardOver(HOME, up, touched, life)
-      listings.follow(HOME, up, life)
+      dialing = heardOver(DIALING, up, touched, life)
+      listings.follow(DIALING, up, life)
     },
     links: () => [],
-    entries: () => [{ kind: "here", machine }, home === null ? unheard(HOME) : home.entry()],
-    reaches: () => [HOME],
+    entries: () => [{ kind: "here", machine }, dialing === null ? unheard(DIALING) : dialing.entry()],
+    reaches: () => [DIALING],
     press: async (pressed) => refused("invalid", `${pressed.machine} is not pressed here: ${away}`),
   }
 }

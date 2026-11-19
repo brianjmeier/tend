@@ -59,7 +59,7 @@ describe("Home is told by --ships where the archives of its own build are", () =
     ])
     expect([both[0], linked[0]]).toEqual([2, 2])
     expect(both[1]).toContain("--ships and --far are two ways to say how a linked machine runs Tend: give one")
-    expect(linked[1]).toContain("--ships is told to Home alone, never to a daemon started with --machine")
+    expect(linked[1]).toContain("--ships is told to the daemon on the machine you sit at alone, never to a daemon started with --machine")
   })
 
   test("a folder whose manifest is missing, or names another build, is refused before the daemon starts, saying why", async () => {
@@ -67,6 +67,6 @@ describe("Home is told by --ships where the archives of its own build are", () =
     const [missing, otherBuild] = await Promise.all([started(["--build", "next-7", "--ships", `${root}/nowhere`]), started(["--build", "next-7", "--ships", other])])
     expect([missing[0], otherBuild[0]]).toEqual([2, 2])
     expect(missing[1]).toContain(`--ships ${root}/nowhere/manifest.json could not be read`)
-    expect(otherBuild[1]).toContain(`--ships ${other} holds Tend other-2, and this daemon is next-7: Home puts its own build on other machines`)
+    expect(otherBuild[1]).toContain(`--ships ${other} holds Tend other-2, and this daemon is next-7: the machine you sit at puts its own build on other machines`)
   })
 })

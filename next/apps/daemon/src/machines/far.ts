@@ -1,4 +1,4 @@
-import { decodeWith, HOME_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, DIALING_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { farLink, type Link, type LinkCredential, type Served } from "../link/index"
@@ -69,12 +69,12 @@ export type FarSide = { readonly machine: MachineId; readonly credential: LinkCr
 export type Serving = { readonly kind: "serving"; readonly link: Link } | { readonly kind: "not-serving"; readonly why: string } | { readonly kind: "refused"; readonly why: string }
 
 export const serveFar = async (side: FarSide, world: Pick<World, "sockets" | "clock">, report: Report, life: AbortSignal): Promise<Serving> => {
-  if (side.machine === HOME_MACHINE) return { kind: "not-serving", why: "Home serves no far ends: other machines are reached from Home, never the other way" }
+  if (side.machine === DIALING_MACHINE) return { kind: "not-serving", why: "the machine you sit at serves no far ends: other machines are reached from it, never the other way" }
   if (side.credential === null) return { kind: "not-serving", why: `${side.machine} was handed no link credential when it started, so it serves no far ends` }
   const ends = await farEnds(world, side.socket)
   if (ends.kind !== "serving") return ends
   life.addEventListener("abort", () => { void ends.close().catch((error: unknown) => report(`the far ends on ${side.socket} would not close`, error)) }, { once: true })
-  const linked = farLink(ends.ends, HOME_MACHINE as MachineId, side.credential, side.served, world, report, life)
-  void linked.served.catch((error: unknown) => report(`serving the link from Home on ${side.socket} failed`, error))
+  const linked = farLink(ends.ends, DIALING_MACHINE as MachineId, side.credential, side.served, world, report, life)
+  void linked.served.catch((error: unknown) => report(`serving the link from the machine you sit at on ${side.socket} failed`, error))
   return { kind: "serving", link: linked.link }
 }

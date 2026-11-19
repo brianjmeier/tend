@@ -34,7 +34,7 @@ const usageOf = (itself: Itself): string => {
 
 type Told = { readonly kind: "far"; readonly file: string } | { readonly kind: "ships"; readonly folder: string } | { readonly kind: "not-told" }
 
-type Here = { readonly kind: "home"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId }
+type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId }
 
 type Flags = { readonly under: string; readonly code: string; readonly build: BuildId; readonly here: Here }
 
@@ -54,8 +54,8 @@ const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   if (missing.length > 0) return `${USAGE} (missing ${missing.join(", ")})`
   const named = read.get(MACHINE_FLAG) ?? null
   if ((named === null) !== !handed) return `${MACHINE_FLAG} and ${CREDENTIAL_FLAG} are given together or not at all; ${USAGE}`
-  if (named !== null && read.has(FAR_FLAG)) return `${FAR_FLAG} is told to Home alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
-  if (named !== null && read.has(SHIPS_FLAG)) return `${SHIPS_FLAG} is told to Home alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
+  if (named !== null && read.has(FAR_FLAG)) return `${FAR_FLAG} is told to the daemon on the machine you sit at alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
+  if (named !== null && read.has(SHIPS_FLAG)) return `${SHIPS_FLAG} is told to the daemon on the machine you sit at alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
   if (read.has(SHIPS_FLAG) && read.has(FAR_FLAG)) return `${SHIPS_FLAG} and ${FAR_FLAG} are two ways to say how a linked machine runs Tend: give one; ${USAGE}`
   const build = buildOf(itself, read.get(BUILD_FLAG) ?? null)
   if (build.kind === "refused") return build.why
@@ -63,9 +63,9 @@ const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   const far = read.get(FAR_FLAG) ?? null
   const ships = read.get(SHIPS_FLAG) ?? null
   if (named === null) {
-    if (far !== null) return { ...flags, here: { kind: "home", told: { kind: "far", file: far } } }
-    if (ships !== null) return { ...flags, here: { kind: "home", told: { kind: "ships", folder: ships } } }
-    return { ...flags, here: { kind: "home", told: { kind: "not-told" } } }
+    if (far !== null) return { ...flags, here: { kind: "dialing", told: { kind: "far", file: far } } }
+    if (ships !== null) return { ...flags, here: { kind: "dialing", told: { kind: "ships", folder: ships } } }
+    return { ...flags, here: { kind: "dialing", told: { kind: "not-told" } } }
   }
   const machine = parseMachineId(named)
   if (typeof machine !== "string") return `${MACHINE_FLAG} ${named} is not a machine's name: letters, digits, dots and dashes, at most 64`
@@ -149,7 +149,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       return { kind: "linked", machine: here.machine, credential, askToStop }
     }
     const { told } = here
-    if (told.kind === "not-told") return { kind: "home", far: { kind: "not-told" } }
+    if (told.kind === "not-told") return { kind: "dialing", far: { kind: "not-told" } }
     const flag = told.kind === "far" ? FAR_FLAG : SHIPS_FLAG
     const ssh = Bun.which("ssh", { PATH: launchWorld.env.var("PATH") ?? "" })
     if (ssh === null) return ended(`${flag} was given, but no ssh is on the PATH to reach a linked machine with`)
@@ -158,11 +158,11 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       const bytes = await world.files.read(`${folder}/${MANIFEST}`).catch((error: unknown) => ended(`${SHIPS_FLAG} ${folder}/${MANIFEST} could not be read: ${String(error)}`))
       const read = readShips(folder, bytes, flags.build)
       if (read.kind === "refused") return ended(read.why)
-      return { kind: "home", far: { kind: "ships", ships: read.ships, shell: shellOver(launchWorld, ssh), lanes: (far) => reachOver(launchWorld, ssh, far) } }
+      return { kind: "dialing", far: { kind: "ships", ships: read.ships, shell: shellOver(launchWorld, ssh), lanes: (far) => reachOver(launchWorld, ssh, far) } }
     }
     const read = readFarFile(await world.files.read(resolve(told.file)).catch((error: unknown) => ended(`${FAR_FLAG} ${told.file} could not be read: ${String(error)}`)))
     if (read.kind === "refused") return ended(read.why)
-    return { kind: "home", far: { kind: "told", far: read.far, reach: reachOver(launchWorld, ssh, read.far) } }
+    return { kind: "dialing", far: { kind: "told", far: read.far, reach: reachOver(launchWorld, ssh, read.far) } }
   }
 
   const machine = await thisMachine(flags.here)

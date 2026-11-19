@@ -28,7 +28,7 @@ describe("Home's machines.linked setting", () => {
   })
 
   test("Home's own name is refused: Home does not link to itself", () => {
-    expect(readLinked({ local: "tend-local" })).toEqual({ kind: "refused", why: "machines.linked names local, which is this machine, Home: name each other machine by its own name" })
+    expect(readLinked({ local: "tend-local" })).toEqual({ kind: "refused", why: "machines.linked names local, which is this machine, the one you sit at: name each other machine by its own name" })
   })
 
   test("a host the ssh pipe would refuse is refused in the pipe's words", () => {

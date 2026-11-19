@@ -29,7 +29,7 @@ describe("what a linked machine's row says Tend is doing there", () => {
     { kind: "steady" },
     { kind: "placing", build: "abc1234" as never },
     { kind: "starting" },
-    { kind: "failed", why: "devbox runs Linux aarch64, and Home has Tend for linux-x64, macos-arm64 only" },
+    { kind: "failed", why: "devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64, macos-arm64 only" },
     { kind: "nothingToPlace" },
   ]
 
@@ -44,8 +44,8 @@ describe("what a linked machine's row says Tend is doing there", () => {
       null,
       "putting Tend abc1234 on devbox",
       "starting Tend on devbox",
-      "Tend did not start on devbox: devbox runs Linux aarch64, and Home has Tend for linux-x64, macos-arm64 only",
-      "Home has nothing to put on devbox: it was started with neither --ships nor --far",
+      "Tend did not start on devbox: devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64, macos-arm64 only",
+      "This machine has nothing to put on devbox: it was started with neither --ships nor --far",
     ])
   })
 })

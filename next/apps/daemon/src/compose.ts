@@ -359,7 +359,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const changes = pulse()
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const hostsRoot = here.kind === "home"
+  const hostsRoot = here.kind === "dialing"
   const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {
     changes.touch()
     catalogued?.heard()
@@ -747,7 +747,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
   }
   const ownProcedures: Readonly<Record<string, Procedure>> =
-    here.kind === "home"
+    here.kind === "dialing"
       ? servedBoth
       : {
           [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
@@ -771,7 +771,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     farLife.signal,
   )
   if (far.kind === "refused") return { kind: "refused", why: `the link socket ${linkSocket}: ${far.why}` }
-  if (here.kind === "linked" && far.kind !== "serving") return { kind: "refused", why: `${machine} serves no link to Home, so Home cannot reach it or the Tendies it hosts: ${far.why}` }
+  if (here.kind === "linked" && far.kind !== "serving") return { kind: "refused", why: `${machine} serves no link to the machine you sit at, so that machine cannot reach it or the Tendies it hosts: ${far.why}` }
   if (far.kind === "serving") upward = far.link
   const top = roster.root()
   await machines.start(valueOf(top === null ? null : settings.read(top, MACHINES_LINKED)))

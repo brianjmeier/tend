@@ -641,7 +641,7 @@ type HomeProcedure = (from: MachineId, input: Json, signal: AbortSignal) => Prom
 const servedOf = (serves: Readonly<Record<string, HomeProcedure>>): Served => ({
   call: (_id, _by, procedure, input, signal, from) => {
     const one = Object.hasOwn(serves, procedure) ? serves[procedure] : undefined
-    return one === undefined ? Promise.resolve({ kind: "failed", why: `Home serves no ${procedure} over its link to ${from}: it serves ${Object.keys(serves).join(", ")}` }) : one(from, input, signal)
+    return one === undefined ? Promise.resolve({ kind: "failed", why: `the machine you sit at serves no ${procedure} over its link to ${from}: it serves ${Object.keys(serves).join(", ")}` }) : one(from, input, signal)
   },
   frames: async function* () {},
 })
@@ -717,7 +717,7 @@ const TEND: Hand = { kind: "tend" }
 
 const homeFault = (procedure: string, reason: string, waitMs: number | null): Forwarded => ({ kind: "fault", fault: { machine: laptop, procedure, reason, waitMs } })
 
-const unreachableSince = (at: number): string => `Home is unreachable: it has not reached this machine since ${new Date(at).toISOString()}`
+const unreachableSince = (at: number): string => `the machine you sit at is unreachable: it has not reached this machine since ${new Date(at).toISOString()}`
 
 describe("a call from the far side to Home", () => {
   test("is answered by the procedure Home serves under that name, which is given the link's machine", async () => {
@@ -733,7 +733,7 @@ describe("a call from the far side to Home", () => {
 
   test("a name Home does not serve is refused in words, naming what it serves", async () => {
     const { home, toHome } = await upAnd()
-    expect(await toHome.request(nextId(), TEND, "tools.burn", null, null)).toEqual(homeFault("tools.burn", "Home serves no tools.burn over its link to devbox: it serves echo, fail, slow, big, write", null))
+    expect(await toHome.request(nextId(), TEND, "tools.burn", null, null)).toEqual(homeFault("tools.burn", "the machine you sit at serves no tools.burn over its link to devbox: it serves echo, fail, slow, big, write", null))
     expect(home.heard).toEqual([])
   })
 
@@ -745,7 +745,7 @@ describe("a call from the far side to Home", () => {
     const toHome = farLink(fake.serve(devbox), laptop, credential, far().served, { clock }, report, life.signal).link
     link(devbox, fake, credential, { clock }, report, life.signal)
     await settle()
-    expect(await toHome.request(nextId(), TEND, "tools.call", null, null)).toEqual(homeFault("tools.call", "Home serves no tools.call over its link to devbox: it serves nothing", null))
+    expect(await toHome.request(nextId(), TEND, "tools.call", null, null)).toEqual(homeFault("tools.call", "the machine you sit at serves no tools.call over its link to devbox: it serves nothing", null))
     life.abort()
   })
 
@@ -876,9 +876,9 @@ describe("a call from the far side to Home", () => {
     await settle()
     life.abort()
     await settle()
-    expect(await running).toEqual(homeFault("slow", "the link from Home was stopped", null))
-    expect(await waiting).toEqual(homeFault("echo", "the link from Home was stopped", null))
-    expect(await toHome.request(nextId(), TEND, "echo", null, null)).toEqual(homeFault("echo", "the link from Home was stopped", null))
+    expect(await running).toEqual(homeFault("slow", "the link from the machine you sit at was stopped", null))
+    expect(await waiting).toEqual(homeFault("echo", "the link from the machine you sit at was stopped", null))
+    expect(await toHome.request(nextId(), TEND, "echo", null, null)).toEqual(homeFault("echo", "the link from the machine you sit at was stopped", null))
     expect(home.aborted).toEqual(["slow"])
     expect(clock.pending()).toEqual([])
   })

@@ -117,18 +117,18 @@ export const linking = (options: LinkingOptions): Linking => {
     const replace = (other: BuildId): void => {
       if (reached.otherBuild !== "replaced" || one.starting) return
       if (one.replacedFrom === other) {
-        report(`Home's build did not take the place of another on ${machine}`, new Error(`${machine} still runs build ${other} after Home put ${build} there and started it`))
+        report(`the build of the machine you sit at did not take the place of another on ${machine}`, new Error(`${machine} still runs build ${other} after the machine you sit at put ${build} there and started it`))
         return
       }
       one.replacedFrom = other
       void one.start(signal).then((answer) => {
-        if (answer.kind === "refused" && !signal.aborted) report(`Home's build was not put in place of another on ${machine}`, new Error(answer.refusal.why))
-      }, (error: unknown) => report(`putting Home's build in place of another on ${machine} failed`, error))
+        if (answer.kind === "refused" && !signal.aborted) report(`the build of the machine you sit at was not put in place of another on ${machine}`, new Error(answer.refusal.why))
+      }, (error: unknown) => report(`putting the build of the machine you sit at in place of another on ${machine} failed`, error))
     }
     const sweep = (): void => {
       void reached.linked(signal).then((swept) => {
-        if (swept.kind === "refused" && !signal.aborted) report(`the builds Home no longer runs were left on ${machine}`, new Error(swept.why))
-      }, (error: unknown) => report(`removing the builds Home no longer runs from ${machine} failed`, error))
+        if (swept.kind === "refused" && !signal.aborted) report(`the builds the machine you sit at no longer runs were left on ${machine}`, new Error(swept.why))
+      }, (error: unknown) => report(`removing the builds the machine you sit at no longer runs from ${machine} failed`, error))
     }
     let was: LinkState = added.state()
     let connection = 0
@@ -146,7 +146,7 @@ export const linking = (options: LinkingOptions): Linking => {
         sweep()
         return
       }
-      log({ kind: "link", reason: "another build", subject: machine, words: `${machine} runs build ${read.value}, and Home runs ${build}` })
+      log({ kind: "link", reason: "another build", subject: machine, words: `${machine} runs build ${read.value}, and the machine you sit at runs ${build}` })
       replace(read.value)
     }
     added.watch((next) => {

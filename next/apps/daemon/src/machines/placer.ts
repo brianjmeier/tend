@@ -46,7 +46,7 @@ if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum < "$a"); else h=$(sh
 h=\${h%% *}
 if [ "$h" != "$s" ]; then
   rm -f -- "$a"
-  printf 'the archive handed to %s has sha256 %s, where Home sent %s\\n' "$a" "$h" "$s" >&2
+  printf 'the archive handed to %s has sha256 %s, where the machine you sit at sent %s\\n' "$a" "$h" "$s" >&2
   exit 1
 fi
 rm -rf -- "$t"
@@ -92,7 +92,7 @@ export const readShips = (folder: string, bytes: Uint8Array, build: BuildId): Re
   const read = decodeWith(manifestCodec, parsed(bytes))
   if (read.kind === "refused") return { kind: "refused", why: `${SHIPS_FLAG} ${folder}/${MANIFEST} is not a manifest the build command wrote: ${read.why}` }
   const { value } = read
-  if (value.build !== build) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds Tend ${value.build}, and this daemon is ${build}: Home puts its own build on other machines` }
+  if (value.build !== build) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds Tend ${value.build}, and this daemon is ${build}: the machine you sit at puts its own build on other machines` }
   if (value.archives.length === 0) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds no archive for any system: build it with bun run build:next` }
   return { kind: "read", ships: { folder, build, archives: value.archives } }
 }
@@ -158,7 +158,7 @@ export const placer = ({ files, ships, shell, lanes }: PlacerOptions) => (machin
       if (where.kind === "refused") return where
       const system = SYSTEMS[where.system]
       const archive = system === undefined ? undefined : ships.archives.find((one) => one.system === system.archive)
-      if (system === undefined || archive === undefined) return refusal(`${machine} runs ${where.system}, and Home has Tend for ${ships.archives.map((one) => one.system).join(", ")} only`)
+      if (system === undefined || archive === undefined) return refusal(`${machine} runs ${where.system}, and the machine you sit at has Tend for ${ships.archives.map((one) => one.system).join(", ")} only`)
       const install = installForHome(where.home, system.install)
       if (install.kind === "refused") return install
       const place = programPlace(where.home, ships.build)
@@ -171,10 +171,10 @@ export const placer = ({ files, ships, shell, lanes }: PlacerOptions) => (machin
       return { kind: "ready", far: { helper: far.helper, daemon: far.daemon, log: far.log } }
     },
     linked: async (signal): Promise<Swept> => {
-      if (placed === null) return refusal(`Tend was not put on ${machine} by this Home yet, so nothing there is removed`)
+      if (placed === null) return refusal(`Tend was not put on ${machine} from the machine you sit at yet, so nothing there is removed`)
       const swept = await ran(scriptOf(SWEEP, [placed.place.root, ships.build]), signal)
       if (swept.kind === "refused") return swept
-      return ranOk(swept.output) ? { kind: "done" } : refusal(`the builds Home no longer runs could not be removed from ${machine}: ${said(swept.output)}`)
+      return ranOk(swept.output) ? { kind: "done" } : refusal(`the builds the machine you sit at no longer runs could not be removed from ${machine}: ${said(swept.output)}`)
     },
   }
 }

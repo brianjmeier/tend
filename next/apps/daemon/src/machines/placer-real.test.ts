@@ -89,7 +89,7 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
   test("an archive whose sha256 does not match is refused there: the archive is removed and nothing is moved into place", async () => {
     const wrong: Ships = { ...ships, build: BuildId.spelled("home-2"), archives: [{ ...ships.archives[0]!, sha256: "f".repeat(64) }] }
     const answer = await ready(placed(wrong, "tend-sha256sum"))
-    expect(answer.kind === "refused" ? answer.why : answer.kind).toContain(`where Home sent ${"f".repeat(64)}`)
+    expect(answer.kind === "refused" ? answer.why : answer.kind).toContain(`where the machine you sit at sent ${"f".repeat(64)}`)
     expect((await readdir(ROOT())).sort()).toEqual(["home-1"])
   })
 
@@ -105,6 +105,6 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
 
   test("this Mac, asked as it is, is refused for want of a macOS archive, naming its system", async () => {
     const answer = await ready(placed(ships, "tend-mac"))
-    expect(answer).toEqual({ kind: "refused", why: "devbox runs Darwin arm64, and Home has Tend for linux-x64 only" })
+    expect(answer).toEqual({ kind: "refused", why: "devbox runs Darwin arm64, and the machine you sit at has Tend for linux-x64 only" })
   })
 })

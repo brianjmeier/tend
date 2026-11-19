@@ -37,9 +37,9 @@ const bench = (here: (reach: (alias: string) => Pipe) => ThisMachine): Bench => 
   return { machines, reported, reached, scripts, life }
 }
 
-const told = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "home", far: { kind: "told", far: FAR, reach } })
+const told = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "dialing", far: { kind: "told", far: FAR, reach } })
 
-const untold = (): ThisMachine => ({ kind: "home", far: { kind: "not-told" } })
+const untold = (): ThisMachine => ({ kind: "dialing", far: { kind: "not-told" } })
 
 const linked = (): ThisMachine => ({ kind: "linked", machine: devbox, credential: mintLinkCredential({ random: seededRandom(4n) }), askToStop: () => {} })
 
@@ -61,7 +61,7 @@ describe("Home told how a linked machine runs Tend", () => {
 
   test("a value that is not a map of machines to hosts is refused before it is written, naming why, and links nothing", async () => {
     const b = bench(told)
-    expect(b.machines.refusal({ local: "home-host" })).toContain("which is this machine, Home")
+    expect(b.machines.refusal({ local: "home-host" })).toContain("which is this machine, the one you sit at")
     expect(b.machines.refusal({ devbox: "devbox-host" })).toBeNull()
     await b.machines.start("devbox")
     expect([b.reached, b.reported.length]).toEqual([[], 1])
@@ -89,7 +89,7 @@ describe("Home started with neither --ships nor --far", () => {
 
 describe("Home told by --ships what it can put on other machines", () => {
   test("links each machine the setting names, and before starting it asks the machine its home and system over the machine's ssh", async () => {
-    const ships = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "home", far: { kind: "ships", ships: { folder: "/ships", build: BuildId.spelled("home-1"), archives: [] }, shell: reach, lanes: () => reach } })
+    const ships = (reach: (alias: string) => Pipe): ThisMachine => ({ kind: "dialing", far: { kind: "ships", ships: { folder: "/ships", build: BuildId.spelled("home-1"), archives: [] }, shell: reach, lanes: () => reach } })
     const b = bench(ships)
     await b.machines.start({ devbox: "devbox-host" })
     await settle()
@@ -106,8 +106,8 @@ describe("a daemon on a linked machine", () => {
     await b.machines.start({ devbox: "devbox-host" })
     const pressed = await b.machines.press({ machine: "devbox", verb: "reconnect" })
     expect([b.machines.links(), b.machines.reaches(), b.reported, b.reached]).toEqual([[], ["local"], [], []])
-    expect(b.machines.refusal({})).toContain("links run from Home")
-    expect(pressed.kind === "refused" ? pressed.refusal.why : "").toBe("devbox is not pressed here: links run from Home, and this daemon is devbox's")
+    expect(b.machines.refusal({})).toContain("links run from the machine you sit at")
+    expect(pressed.kind === "refused" ? pressed.refusal.why : "").toBe("devbox is not pressed here: links run from the machine you sit at, and this daemon is devbox's")
   })
 })
 

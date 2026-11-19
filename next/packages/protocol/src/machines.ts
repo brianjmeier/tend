@@ -15,7 +15,7 @@ export const machineStartWords = (machine: string, start: MachineStart): string 
   if (start.kind === "placing") return `putting Tend ${start.build} on ${machine}`
   if (start.kind === "starting") return `starting Tend on ${machine}`
   if (start.kind === "failed") return `Tend did not start on ${machine}: ${start.why}`
-  if (start.kind === "nothingToPlace") return `Home has nothing to put on ${machine}: it was started with neither --ships nor --far`
+  if (start.kind === "nothingToPlace") return `This machine has nothing to put on ${machine}: it was started with neither --ships nor --far`
   return null
 }
 

@@ -255,7 +255,7 @@ describe("the machines Home links, as the app's data names them", () => {
 })
 
 describe("the build a linked daemon runs", () => {
-  const mismatch = (far: string): Entry => ({ kind: "link", reason: "another build", subject: "devbox", words: `devbox runs build ${far}, and Home runs home-1` })
+  const mismatch = (far: string): Entry => ({ kind: "link", reason: "another build", subject: "devbox", words: `devbox runs build ${far}, and the machine you sit at runs home-1` })
 
   test("the far daemon says its build when the link connects, and a link no longer connected names none", async () => {
     const b = bench()
@@ -386,7 +386,7 @@ describe("a machine Home puts its own build on", () => {
     b.life.abort()
   })
 
-  test("a daemon there of another build is replaced by Home's: placed and started again, logged, and then the builds Home no longer runs are swept", async () => {
+  test("a daemon there of another build is replaced by Home's: placed and started again, logged, and then the builds the machine you sit at no longer runs are swept", async () => {
     const { b, seen } = placingOn()
     seen.builds.push("far-1", "home-1")
     await b.machines.follow({ devbox: "tend-devbox" })
@@ -410,13 +410,13 @@ describe("a machine Home puts its own build on", () => {
     seen.builds.push("far-1", "far-1")
     await b.machines.follow({ devbox: "tend-devbox" })
     await pass(b.clock, 4_000)
-    expect([seen.readied.length, reported.splice(0)]).toEqual([2, ["Home's build did not take the place of another on devbox: devbox still runs build far-1 after Home put home-1 there and started it"]])
+    expect([seen.readied.length, reported.splice(0)]).toEqual([2, ["the build of the machine you sit at did not take the place of another on devbox: devbox still runs build far-1 after the machine you sit at put home-1 there and started it"]])
     b.life.abort()
   })
 
   test("a place refused says why in the row and the start is reported, and the next start tries again", async () => {
     const { b, seen } = placingOn()
-    seen.refuses = "devbox runs Linux aarch64, and Home has Tend for linux-x64 only"
+    seen.refuses = "devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64 only"
     await b.machines.follow({ devbox: "tend-devbox" })
     await settle()
     expect([b.machines.links()[0]?.start, b.host("tend-devbox").scripts.length]).toEqual([{ kind: "failed", why: seen.refuses }, 0])
