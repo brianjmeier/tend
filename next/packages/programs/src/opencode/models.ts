@@ -1,7 +1,7 @@
 import type { Command, Exit, World } from "../../../world/src/index"
 import type { ModelOffer, ModelsAnswer } from "../index"
 import { lines } from "../lines"
-import { listedOf, MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, offerOf, unavailable, unreadable } from "../models"
+import { listedOf, MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, offerOf, routeThrough, unavailable, unreadable, UNSAID } from "../models"
 import { personsLayer } from "./launch"
 
 export const MODELS_ARGS = ["--pure", "models"] as const
@@ -27,7 +27,7 @@ export const offersOf = (said: readonly string[], chosen: string | null): Models
   for (const [at, line] of said.map((one) => one.trim()).filter((one) => one !== "").entries()) {
     if (!MODEL_ID.test(line)) return unreadable(WHO, `line ${at + 1} is not a provider/model`)
     if (offers.some((one) => one.id === line)) return unreadable(WHO, `${WHO} listed ${line} twice`)
-    const made = offerOf(line, line, [], null, line === chosen)
+    const made = offerOf(line, line, [], null, line === chosen, { ...UNSAID, route: routeThrough(line) })
     if (made.kind === "refused") return unreadable(WHO, made.why)
     offers.push(made.offer)
   }

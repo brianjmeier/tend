@@ -1,6 +1,6 @@
 import { ModelId } from "../../protocol/src/index"
 import type { Command, Exit, Piped, World } from "../../world/src/index"
-import { Effort, type ModelOffer, type ModelsAnswer } from "./index"
+import { Effort, type ModelDetails, type ModelOffer, type ModelPrice, type ModelsAnswer } from "./index"
 import { lineBytes, lines } from "./lines"
 
 export const MODELS_WITHIN_MS = 15_000
@@ -40,7 +40,35 @@ const plainText = (value: unknown): value is string => typeof value === "string"
 
 export type Offered = { readonly kind: "offer"; readonly offer: ModelOffer } | { readonly kind: "refused"; readonly why: string }
 
-export const offerOf = (id: string, name: unknown, efforts: readonly unknown[], defaultEffort: unknown, preferred: boolean): Offered => {
+export const UNSAID: ModelDetails = { route: null, price: null, context: null, output: null, reasoning: null, images: null }
+
+const PRICE_AT_MOST = 1_000_000
+
+const TOKENS_AT_MOST = 1_000_000_000
+
+const rate = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= PRICE_AT_MOST
+
+export const priceOf = (cost: unknown): ModelPrice | null => {
+  if (typeof cost !== "object" || cost === null) return null
+  const { input, output } = cost as Record<string, unknown>
+  return rate(input) && rate(output) ? { input, output } : null
+}
+
+export const tokensOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= TOKENS_AT_MOST ? value : null)
+
+export const yesNoOf = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null)
+
+export const imagesOf = (input: unknown): boolean | null => {
+  if (!Array.isArray(input) || !input.includes("text") || !input.every((kind) => kind === "text" || kind === "image")) return null
+  return input.includes("image")
+}
+
+export const routeThrough = (value: string): string | null => {
+  const slash = value.lastIndexOf("/")
+  return slash > 0 ? value.slice(0, slash) : null
+}
+
+export const offerOf = (id: string, name: unknown, efforts: readonly unknown[], defaultEffort: unknown, preferred: boolean, details: ModelDetails): Offered => {
   const model = ModelId.parse(id)
   if (model.kind === "refused") return { kind: "refused", why: `${JSON.stringify(id)} is not a model id Tend can name` }
   if (!plainText(name)) return { kind: "refused", why: `the model ${id} has no name` }
@@ -51,7 +79,7 @@ export const offerOf = (id: string, name: unknown, efforts: readonly unknown[], 
     if (!levels.includes(read.id)) levels.push(read.id)
   }
   const chosen = levels.find((level) => level === defaultEffort) ?? null
-  return { kind: "offer", offer: { id: model.id, name, efforts: levels, defaultEffort: chosen, preferred } }
+  return { kind: "offer", offer: { id: model.id, name, efforts: levels, defaultEffort: chosen, preferred, ...details } }
 }
 
 export const listedOf = (who: string, offers: readonly ModelOffer[]): ModelsAnswer => {

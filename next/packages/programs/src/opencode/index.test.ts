@@ -11,7 +11,7 @@ import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
 import { askedId, CredentialName, Effort, itemRef, prompt, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { lineBytes, lines } from "../lines"
-import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS } from "../models"
+import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, UNSAID } from "../models"
 import { TAPE } from "./fixtures"
 import { hookAnswer, hookBlocked } from "./hook"
 import { OPENCODE, opencode } from "./index"
@@ -688,14 +688,14 @@ const listed = async (w: FakeWorld, text: string, code = 0) => {
 }
 
 describe("OpenCode's models", () => {
-  test("are `opencode --pure models`, one provider/model a line, each named by itself with no effort levels, the person's configured model preferred", async () => {
+  test("are `opencode --pure models`, one provider/model a line, each named by itself with no effort levels and the provider it goes through, the person's configured model preferred", async () => {
     const w = fake({ model: "anthropic/claude-sonnet-4-5" })
     expect<unknown>(await listed(w, "anthropic/claude-sonnet-4-5\nopenai/gpt-5\n\nopencode/big-pickle\n")).toEqual({
       kind: "listed",
       models: [
-        { id: "anthropic/claude-sonnet-4-5", name: "anthropic/claude-sonnet-4-5", efforts: [], defaultEffort: null, preferred: true },
-        { id: "openai/gpt-5", name: "openai/gpt-5", efforts: [], defaultEffort: null, preferred: false },
-        { id: "opencode/big-pickle", name: "opencode/big-pickle", efforts: [], defaultEffort: null, preferred: false },
+        { id: "anthropic/claude-sonnet-4-5", name: "anthropic/claude-sonnet-4-5", efforts: [], defaultEffort: null, preferred: true, ...UNSAID, route: "anthropic" },
+        { id: "openai/gpt-5", name: "openai/gpt-5", efforts: [], defaultEffort: null, preferred: false, ...UNSAID, route: "openai" },
+        { id: "opencode/big-pickle", name: "opencode/big-pickle", efforts: [], defaultEffort: null, preferred: false, ...UNSAID, route: "opencode" },
       ],
     })
     const ran = w.processes.ran()[0]!

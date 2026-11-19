@@ -14,9 +14,8 @@ import { LINKS_EVERY_MS } from "./first-page"
 import { NOWHERE, openingOf, type Opening } from "./shell/tabs"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
-import { fakeAppearanceEdge } from "../test-support/appearance"
+import { RESTING_APPEARANCE } from "../test-support/appearance"
 import { answersBodies } from "../test-support/pages"
-import { keptAppearance } from "./settings/appearance"
 import { fakeScroll } from "../test-support/scroll"
 import { pickingNothing } from "../test-support/files"
 import { revealInBrowser } from "./files/downloads"
@@ -97,7 +96,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
       leaves={{ random: () => 0, still: () => false }}
-      appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+      appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={fakeScroll()}
       files={pickingNothing}
@@ -151,7 +150,7 @@ describe("the Settings tab", () => {
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
         leaves={{ random: () => 0, still: () => false }}
-        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()}
         files={pickingNothing}
@@ -231,7 +230,7 @@ describe("the Archive tab", () => {
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
         leaves={{ random: () => 0, still: () => false }}
-        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()}
         files={pickingNothing}
@@ -1295,7 +1294,7 @@ describe("a question from a Tendy you are not looking at", () => {
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
         leaves={{ random: () => 0, still: () => false }}
-        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()}
         files={pickingNothing}
@@ -1390,7 +1389,7 @@ describe("an ended Tendy's conversation", () => {
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
         leaves={{ random: () => 0, still: () => false }}
-        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()}
         files={pickingNothing}

@@ -43,7 +43,7 @@ import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { useTimers } from "../kit/tip"
 import { OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice } from "../kit/route-picker"
-import { noticeOf, outcomeOf, picksOf, toldOf } from "../outcome"
+import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
 import type { Carried, NameOf, SlotShown } from "../transcript/rows"
@@ -762,6 +762,8 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
                     chosen={chosenOf(hosting)}
                     ladders="each"
                     opens={opens}
+                    host={{ now, viewer, recents: recentsOf(client.call) }}
+                    working={working}
                     onChoose={choose}
                     onSettings={() => {
                       setPicking(null)

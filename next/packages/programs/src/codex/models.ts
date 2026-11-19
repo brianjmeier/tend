@@ -1,7 +1,7 @@
 import type { Command, Exit, World } from "../../../world/src/index"
 import type { ModelOffer, ModelsAnswer } from "../index"
 import { lines } from "../lines"
-import { listedOf, MODELS_AT_MOST, MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, offerOf, unavailable, unreadable } from "../models"
+import { imagesOf, listedOf, MODELS_AT_MOST, MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, offerOf, unavailable, unreadable, UNSAID } from "../models"
 import { CONFIG_CWD } from "./launch"
 import { rpcOver, type Answered, type Rpc } from "./rpc"
 import { fieldsOf, parsed, type Fields } from "../fields"
@@ -43,7 +43,7 @@ const offered = (row: Fields, chosen: Chosen, offers: readonly ModelOffer[]): Mo
   const preferred = chosen.model !== null && (id === chosen.model || row.model === chosen.model)
   const efforts = effortsOf(row)
   const usual = preferred && chosen.effort !== null && efforts.includes(chosen.effort) ? chosen.effort : row.defaultReasoningEffort
-  const made = offerOf(id, row.displayName, efforts, usual, preferred)
+  const made = offerOf(id, row.displayName, efforts, usual, preferred, { ...UNSAID, images: imagesOf(row.inputModalities) })
   return made.kind === "refused" ? made.why : made.offer
 }
 

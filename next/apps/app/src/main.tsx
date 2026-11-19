@@ -12,7 +12,7 @@ import { stashKey, type Stashes } from "./composer/stash"
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
 import { GardenApp } from "./garden-app"
 import { bindingsOf } from "./shell-bridge"
-import { keptAppearance } from "./settings/appearance"
+import { appearanceKept, keptAppearance } from "./settings/appearance"
 import { boardOfQuery, boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
 import { revealInBrowser } from "./files/downloads"
 import type { BoardWindows, Place } from "./shell/tabs"
@@ -44,18 +44,6 @@ const { timeZone, locale } = Intl.DateTimeFormat().resolvedOptions()
 const viewer: ViewerClock = { timeZone, locale }
 
 const dark = window.matchMedia("(prefers-color-scheme: dark)")
-
-const APPEARANCE_KEY = "tend.appearance"
-
-const appearance = keptAppearance({
-  read: () => window.localStorage.getItem(APPEARANCE_KEY),
-  write: (chosen) => window.localStorage.setItem(APPEARANCE_KEY, chosen),
-  machineDark: () => dark.matches,
-  onMachine: (changed) => dark.addEventListener("change", changed),
-  paint: (face) => {
-    document.documentElement.dataset.appearance = face
-  },
-})
 
 const keptAt = (key: string): Place => ({
   read: () => window.localStorage.getItem(key),
@@ -138,8 +126,25 @@ const files: FilePorts = {
 
 const opening = ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} alerts={alerts} />
-  </StrictMode>,
+const shownAgain = (shown: () => void): void => {
+  window.addEventListener("focus", shown)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") shown()
+  })
+}
+
+void keptAppearance({
+  ...appearanceKept(client.call),
+  machineDark: () => dark.matches,
+  onMachine: (changed) => dark.addEventListener("change", changed),
+  onShown: shownAgain,
+  paint: (face) => {
+    document.documentElement.dataset.appearance = face
+  },
+}).then((appearance) =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} alerts={alerts} />
+    </StrictMode>,
+  ),
 )

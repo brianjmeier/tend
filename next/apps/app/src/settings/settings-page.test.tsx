@@ -6,7 +6,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import type { Client } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
 import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ListItem, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
-import { fakeAppearanceEdge } from "../../test-support/appearance"
+import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
+import { TEST_VIEWER } from "../../test-support/picker"
 import { keptAppearance } from "./appearance"
 import type { SecretWords } from "../../../../packages/view/src/fill"
 import { SettingsPage } from "./settings-page"
@@ -117,8 +118,9 @@ const atHome = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
 const PLAIN: SecretWords = { given: "given", notGiven: "not given" }
 
 const pageSaying = async (client: Client, secrets: SecretWords) => {
-  const edge = fakeAppearanceEdge({ kind: "working", holds: null }, false)
-  const view = await act(async () => render(<SettingsPage first="appearance" client={client} home={HOME} gardens={GARDENS} appearance={keptAppearance(edge)} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} roles={[]} now={0} onHealth={() => {}} />))
+  const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)
+  const appearance = await keptAppearance(edge)
+  const view = await act(async () => render(<SettingsPage first="appearance" client={client} home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} />))
   return { view, edge }
 }
 
@@ -177,7 +179,7 @@ describe("appearance", () => {
     const group = view.getByRole("radiogroup", { name: "Appearance" })
     expect(within(group).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Light", "Dark", "System"])
     expect(view.getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true")
-    fireEvent.click(view.getByRole("radio", { name: "Dark" }))
+    await press(view.getByRole("radio", { name: "Dark" }))
     expect(view.getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true")
     expect(edge.painted().at(-1)).toBe("dark")
     expect(edge.stored()).toBe("dark")

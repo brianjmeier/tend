@@ -1,11 +1,11 @@
 import { Kbd } from "../kit/primitives"
-import { KEY_GROUPS, SHORTCUTS } from "../shell/keys"
+import { KEY_GROUPS, KEY_ROWS } from "../shell/keys"
 
 export function KeyboardSection() {
   return (
     <div className="flex flex-col gap-3">
       {KEY_GROUPS.map((group) => {
-        const rows = SHORTCUTS.filter((shortcut) => shortcut.group === group)
+        const rows = KEY_ROWS.filter((shortcut) => shortcut.group === group)
         return (
           <section key={group} aria-label={group} data-key-group={group}>
             <h3 className="m-0 flex items-baseline gap-2 px-[10px] pb-1 pt-[6px] text-eyebrow uppercase text-faint">

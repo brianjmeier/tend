@@ -18,6 +18,7 @@ import { STOP_GRACE_MS } from "./stop"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
+import { UNSAID } from "../../test-support/picker"
 
 afterEach(cleanup)
 
@@ -552,7 +553,7 @@ describe("the conversation region", () => {
     expect(notices).toEqual([])
   })
 
-  const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true }
+  const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 
   const PICKS: Pickable = {
     entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
@@ -588,6 +589,28 @@ describe("the conversation region", () => {
     expect(await body().findByRole("button", { name: "Runs on: claude-code · opus-x · low" })).toBeDefined()
     expect(body().queryByRole("dialog", { name: "What reed runs on" })).toBeNull()
     expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "route", route: { program: "claude-code", model: "opus-x", effort: "low" } } }])
+  })
+
+  test("a model picked is recorded as recent through models.recent, beside the pin; the recents are read when the picker opens", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { client } = talking({ ...pinning(hosted), "models.recents": () => answered([]), "models.recent": () => answered({ kept: "claude-code opus-x" }) }, REED, fixture(), [])
+    const open = await picker()
+    fireEvent.click(await open.findByRole("option", { name: "Opus X" }))
+    fireEvent.click(open.getByRole("option", { name: "low" }))
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "tendies.pin")).toHaveLength(1))
+    expect(client.calls.filter((call) => call.name.startsWith("models.")).map((call) => [call.name, call.input])).toEqual([["models.recents", {}], ["models.recent", { program: "claude-code", model: "opus-x" }]])
+  })
+
+  test("while the Tendy works the picker says a model change applies to the next turn; resting it does not", async () => {
+    talking({ ...pinning({ current: HOSTING }) }, MOSS, fixture(), [])
+    fireEvent.click(await body().findByRole("button", { name: /^Runs on:/ }))
+    const dialog = await body().findByRole("dialog", { name: /runs on$/ })
+    expect(await within(dialog).findByText(/Model changes apply to the next turn\.$/)).toBeDefined()
+    cleanup()
+    talking({ ...pinning({ current: HOSTING }) }, REED, fixture(), [])
+    const open = await picker()
+    await open.findByRole("option", { name: "Opus X" })
+    expect(open.queryByText(/Model changes apply to the next turn/)).toBeNull()
   })
 
   test("a ladder picked pins it through tendies.pin; following the garden's ladder unpins through tendies.unpin", async () => {
@@ -768,7 +791,7 @@ describe("the conversation region", () => {
 })
 
 describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalCommand and chat-session.ts reload)", () => {
-  const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true }
+  const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
   const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-x", effort: "high" } }
   const PICKS: Pickable = {
     entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],

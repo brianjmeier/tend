@@ -1,16 +1,17 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, type PickEntry } from "../../../../packages/protocol/src/index"
-import { OPENS_ON_ROUTE, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice } from "./route-picker"
+import { Effort, LadderName, ModelId, ProgramName, type ModelOffer, type Pickable, type PickEntry, type RecentModel } from "../../../../packages/protocol/src/index"
+import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
+import { modelMatches, OPENS_ON_ROUTE, RoutePicker, type LaddersOffered, type PickerOpens, type Picks, type RouteChoice } from "./route-picker"
 
 afterEach(cleanup)
 
 const AT = "2026-11-18T09:00:00.000Z"
 
-const offer = (id: string, name: string, efforts: readonly string[]): ModelOffer => ({ id: ModelId.spelled(id), name, efforts: efforts.map((one) => Effort.spelled(one)), defaultEffort: null, preferred: false })
+const offer = (id: string, name: string, efforts: readonly string[]): ModelOffer => ({ id: ModelId.spelled(id), name, efforts: efforts.map((one) => Effort.spelled(one)), defaultEffort: null, preferred: false, ...UNSAID })
 
 const OPUS = offer("opus-x", "Opus X", ["low", "high"])
 const HAIKU = offer("haiku-x", "Haiku X", [])
@@ -24,18 +25,36 @@ const PICKS: Pickable = {
   ladders: [LadderName.spelled("agents"), LadderName.spelled("solo")],
 }
 
-const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered, opens: PickerOpens) => {
+type Around = { readonly now: number; readonly recent: readonly RecentModel[]; readonly working: boolean }
+
+const QUIET: Around = { now: Date.parse(AT), recent: [], working: false }
+
+const shownOn = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered, opens: PickerOpens, around: Around) => {
   const chose: RouteChoice[] = []
   const settings: string[] = []
   const closed: string[] = []
-  const view = render(<RoutePicker title="Runs on" picks={picks} chosen={chosen} ladders={ladders} opens={opens} onChoose={(choice) => chose.push(choice)} onSettings={() => settings.push("settings")} onClose={() => closed.push("close")} />)
+  const noted: RecentModel[] = []
+  const view = render(
+    <RoutePicker
+      title="Runs on"
+      picks={picks}
+      chosen={chosen}
+      ladders={ladders}
+      opens={opens}
+      host={pickerHost(around.now, heldRecents(around.recent, noted))}
+      working={around.working}
+      onChoose={(choice) => chose.push(choice)}
+      onSettings={() => settings.push("settings")}
+      onClose={() => closed.push("close")}
+    />,
+  )
   const dialog = view.getByRole("dialog", { name: "Runs on" })
   const group = (name: string) => within(dialog).getByRole("group", { name })
   const options = (name: string) => within(group(name)).getAllByRole("option").map((one) => one.textContent)
-  return { view, dialog, group, options, chose, settings, closed }
+  return { view, dialog, group, options, chose, settings, closed, noted }
 }
 
-const shown = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered) => shownOn(picks, chosen, ladders, OPENS_ON_ROUTE)
+const shown = (picks: Picks, chosen: RouteChoice | null, ladders: LaddersOffered) => shownOn(picks, chosen, ladders, OPENS_ON_ROUTE, QUIET)
 
 const READ = (pickable: Pickable): Picks => ({ kind: "read", pickable })
 
@@ -163,10 +182,145 @@ describe("the route picker", () => {
   })
 })
 
+describe("searching the models (from combined-model-picker.tsx and model-menu.tsx)", () => {
+  const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
+  const SEARCHED: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS]))], ladders: [LadderName.spelled("agents")] }
+  const work = ProgramName.spelled("work-pi")
+
+  test("every word typed must be in the model's name, its id, or the program and id together, in any case", () => {
+    expect([modelMatches(OPUS, work, ""), modelMatches(OPUS, work, "opus"), modelMatches(OPUS, work, "X OPUS"), modelMatches(OPUS, work, "opus-x"), modelMatches(OPUS, work, "work-pi/opus"), modelMatches(OPUS, work, "opus haiku")]).toEqual([true, true, true, true, true, false])
+    expect([modelMatches(SONNET, work, "lab/son"), modelMatches(SONNET, work, "pi/lab"), modelMatches(SONNET, work, "  sonnet   x ")]).toEqual([true, true, true])
+  })
+
+  test("typing keeps only the matching models; the program's own choice, the programs and the ladders stay", () => {
+    const { dialog, options } = shown(READ(SEARCHED), null, "each")
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: "x opus" } })
+    expect(options("Models of work-pi")).toEqual(["the program's own choice", "Opus X"])
+    expect(options("Programs").map((one) => one?.split(" · ")[0])).toEqual(["work-pi", "spare"])
+    expect(options("Ladders")).toEqual(["Follow the garden's ladder", "agents"])
+  })
+
+  test("nothing found reads No matching models", () => {
+    const { dialog, group, options } = shown(READ(SEARCHED), null, "none")
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search models" }), { target: { value: "gemma" } })
+    expect(within(group("Models of work-pi")).getByText("No matching models")).toBeDefined()
+    expect(options("Models of work-pi")).toEqual(["the program's own choice"])
+  })
+
+  test("the words clear when another program is shown, and when the picker opens again", () => {
+    const { dialog, view } = shown(READ(SEARCHED), null, "none")
+    const field = () => within(dialog).getByRole("searchbox", { name: "Search models" }) as HTMLInputElement
+    fireEvent.change(field(), { target: { value: "opus" } })
+    fireEvent.click(within(dialog).getByRole("option", { name: /^spare/ }))
+    expect(field().value).toBe("")
+    fireEvent.change(field(), { target: { value: "opus" } })
+    view.unmount()
+    const again = shown(READ(SEARCHED), null, "none")
+    expect((within(again.dialog).getByRole("searchbox", { name: "Search models" }) as HTMLInputElement).value).toBe("")
+  })
+
+  test("from the field the arrows, Home, End, Enter and Escape work; the cursor starts on the first match and a space is typed, not pressed", () => {
+    const { dialog, chose, closed } = shown(READ(SEARCHED), null, "each")
+    const list = within(dialog).getByRole("listbox")
+    const field = within(dialog).getByRole("searchbox", { name: "Search models" })
+    const cursor = () => document.getElementById(list.getAttribute("aria-activedescendant") ?? "")?.textContent?.split(" · ")[0]
+    fireEvent.change(field, { target: { value: "x" } })
+    expect(cursor()).toBe("Opus X")
+    fireEvent.keyDown(field, { key: "ArrowDown" })
+    expect(cursor()).toBe("Haiku X")
+    fireEvent.keyDown(field, { key: "End" })
+    expect(cursor()).toBe("Sonnet X")
+    fireEvent.keyDown(field, { key: "Home" })
+    expect(cursor()).toBe("Follow the garden's ladder")
+    fireEvent.keyDown(field, { key: "End" })
+    fireEvent.keyDown(field, { key: " " })
+    expect(chose).toEqual([])
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(chose).toEqual([picked("work-pi", "lab/sonnet-x", null)])
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(closed).toEqual(["close"])
+  })
+})
+
+describe("the models picked lately lead (from SessionSurface.tsx)", () => {
+  const recent = (program: string, model: string): RecentModel => ({ program: ProgramName.spelled(program), model: ModelId.spelled(model) })
+  const SONNET = offer("lab/sonnet-x", "Sonnet X", [])
+  const THREE: Pickable = { entries: [entry("work-pi", true, listed([OPUS, HAIKU, SONNET])), entry("spare", true, listed([OPUS, HAIKU]))], ladders: [LadderName.spelled("agents")] }
+
+  test("a program's recent models lead its list newest first, after its own choice, then the rest in the list's order; another program's recents and models it no longer lists are passed over", async () => {
+    const around: Around = { ...QUIET, recent: [recent("spare", "opus-x"), recent("work-pi", "lab/sonnet-x"), recent("work-pi", "gone-x"), recent("work-pi", "haiku-x")] }
+    const { options, dialog } = shownOn(READ(THREE), null, "none", OPENS_ON_ROUTE, around)
+    await act(async () => {})
+    expect(options("Models of work-pi")).toEqual(["the program's own choice", "Sonnet X", "Haiku X", "Opus X"])
+    fireEvent.click(within(dialog).getByRole("option", { name: /^spare/ }))
+    expect(options("Models of spare")).toEqual(["the program's own choice", "Opus X", "Haiku X"])
+  })
+
+  test("a pick of a model is recorded with its program, whether chosen at once or through its level; the program's own choice and a ladder record nothing", async () => {
+    const { dialog, noted, chose } = shownOn(READ(THREE), null, "each", OPENS_ON_ROUTE, QUIET)
+    fireEvent.click(within(dialog).getByRole("option", { name: "Haiku X" }))
+    fireEvent.click(within(dialog).getByRole("option", { name: "the program's own choice" }))
+    fireEvent.click(within(dialog).getByRole("option", { name: "agents" }))
+    fireEvent.click(within(dialog).getByRole("option", { name: "Opus X" }))
+    fireEvent.click(within(dialog).getByRole("option", { name: "high" }))
+    expect(noted).toEqual([recent("work-pi", "haiku-x"), recent("work-pi", "opus-x")])
+    expect(chose).toHaveLength(4)
+  })
+})
+
+describe("how old a program's list is, and when a change lands (from SessionSurface.tsx and combined-model-picker.tsx)", () => {
+  const MINUTE = 60_000
+  const noteOf = (around: Around, models: PickEntry["models"]) => {
+    const { group } = shownOn(READ({ entries: [entry("work-pi", true, models)], ladders: [] }), null, "none", OPENS_ON_ROUTE, around)
+    const notes = [...group("Models of work-pi").querySelectorAll("p")].map((one) => one.textContent)
+    cleanup()
+    return notes
+  }
+
+  test("over a program's models, when they were listed: the time alone today, with the date on another day, in the person's zone", () => {
+    expect(noteOf({ ...QUIET, now: Date.parse(AT) + 5 * MINUTE }, listed([OPUS]))).toEqual(["Models listed 9:00 AM"])
+    expect(noteOf({ ...QUIET, now: Date.parse(AT) + 59 * MINUTE }, listed([OPUS]))).toEqual(["Models listed 9:00 AM"])
+    expect(noteOf({ ...QUIET, now: Date.parse("2026-11-19T08:00:00.000Z") }, listed([OPUS]))).toEqual(["Models listed Nov 18 9:00 AM · may be stale"])
+  })
+
+  test("an hour old or more, or after a failed ask, it may be stale", () => {
+    expect(noteOf({ ...QUIET, now: Date.parse(AT) + 60 * MINUTE }, listed([OPUS]))).toEqual(["Models listed 9:00 AM · may be stale"])
+    expect(noteOf({ ...QUIET, now: Date.parse(AT) + MINUTE }, { listed: { models: [OPUS], at: AT }, failed: { why: "timed out", at: "2026-11-18T09:00:30.000Z" } })).toEqual(["Models listed 9:00 AM · may be stale", "work-pi's last ask for its models failed: timed out"])
+  })
+
+  test("while the Tendy works, Model changes apply to the next turn., joined to the list's age, or alone when there is no list", () => {
+    expect(noteOf({ ...QUIET, working: true }, listed([OPUS]))).toEqual(["Models listed 9:00 AM · Model changes apply to the next turn."])
+    expect(noteOf({ ...QUIET, working: true }, null)).toEqual(["Model changes apply to the next turn.", "work-pi has not been asked for its models yet."])
+    expect(noteOf(QUIET, null)).toEqual(["work-pi has not been asked for its models yet."])
+  })
+})
+
+describe("what a row says of its model (from model-menu.tsx)", () => {
+  const WIDE: ModelOffer = { ...offer("router/lab/wide", "Wide", []), route: "router/lab", price: { input: 3, output: 15 }, context: 200000, output: 64000, reasoning: true, images: true }
+  const PRICED: ModelOffer = { ...offer("local/small", "Small", []), price: { input: 0.8, output: 4 }, reasoning: false, images: false }
+  const DETAILED: Pickable = { entries: [entry("work-pi", true, listed([WIDE, PRICED, HAIKU]))], ladders: [] }
+
+  test("under the name, on one line, the route it goes through and its price per million tokens in and out, a part of a dollar in cents; on hover, its context, the most it writes, Reasoning and Images", () => {
+    const { dialog } = shown(READ(DETAILED), null, "none")
+    const wide = within(dialog).getByRole("option", { name: "Wide" })
+    expect([...wide.querySelectorAll("[data-row-facts]")].map((one) => one.textContent)).toEqual(["router/lab · $3 in · $15 out / 1M"])
+    expect(wide.getAttribute("title")).toBe("Context 200,000 tokens · Output up to 64,000 tokens · Reasoning · Images")
+    expect(wide.getAttribute("aria-description")).toBe("router/lab · $3 in · $15 out / 1M · Context 200,000 tokens · Output up to 64,000 tokens · Reasoning · Images")
+    const small = within(dialog).getByRole("option", { name: "Small" })
+    expect([[...small.querySelectorAll("[data-row-facts]")].map((one) => one.textContent), small.getAttribute("title")]).toEqual([["$0.80 in · $4 out / 1M"], null])
+  })
+
+  test("a row with nothing known is drawn as before: its name alone, one line high", () => {
+    const { dialog } = shown(READ(DETAILED), null, "none")
+    const haiku = within(dialog).getByRole("option", { name: "Haiku X" })
+    expect([haiku.textContent, haiku.getAttribute("title"), haiku.getAttribute("aria-description"), haiku.className.includes("h-8")]).toEqual(["Haiku X", null, null, true])
+  })
+})
+
 describe("the route picker opened by /effort (from SessionSurface.tsx's thinking popover)", () => {
   test("it opens on the levels of the model the Tendy runs on, whatever is pinned, with the level in use under the cursor, and a level pressed is chosen for that model", () => {
     const opens: PickerOpens = { kind: "effort", program: ProgramName.spelled("work-pi"), model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }
-    const { options, dialog, chose } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("agents") }, "each", opens)
+    const { options, dialog, chose } = shownOn(READ(PICKS), { kind: "ladder", ladder: LadderName.spelled("agents") }, "each", opens, QUIET)
     expect(options("Effort of Opus X")).toEqual(["the model's own", "low", "high"])
     expect(within(dialog).getByRole("option", { selected: true }).textContent).toBe("high")
     fireEvent.keyDown(dialog, { key: "ArrowUp" })
@@ -176,7 +330,7 @@ describe("the route picker opened by /effort (from SessionSurface.tsx's thinking
 
   test("with no level in use the model's own is under the cursor", () => {
     const opens: PickerOpens = { kind: "effort", program: ProgramName.spelled("work-pi"), model: ModelId.spelled("opus-x"), effort: null }
-    const { dialog } = shownOn(READ(PICKS), null, "none", opens)
+    const { dialog } = shownOn(READ(PICKS), null, "none", opens, QUIET)
     expect(within(dialog).getByRole("option", { selected: true }).textContent).toBe("the model's own")
   })
 })

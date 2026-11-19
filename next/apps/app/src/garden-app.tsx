@@ -27,7 +27,7 @@ import type { Every } from "./conversation/transcript"
 import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
-import { noticeOf, outcomeOf, picksOf, toldOf, waitsForOf } from "./outcome"
+import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/tip"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
@@ -486,7 +486,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
               onWindow={openWindow}
               onNotice={setRefusal}
               surfaces={{ conversation }}
-              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} onHealth={() => tabs.open({ kind: "health" })} />}
+              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} />}
               archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
               ended={(tendy, gone) => (
                 <EndedOr
@@ -527,6 +527,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           machines={machineChoices(data, now)}
           machine={startingIn.machine}
           readPicks={readPicks}
+          host={{ now, viewer, recents: recentsOf(client.call) }}
           onSettings={() => {
             setStarting(null)
             void onAct({ kind: "settings", garden: startingIn.id })

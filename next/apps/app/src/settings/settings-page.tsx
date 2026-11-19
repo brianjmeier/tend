@@ -4,11 +4,12 @@ import type { Client } from "../../../../packages/client/src/index"
 import type { From, RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import { HOME_NAME, type SecretWords } from "../../../../packages/view/src/fill"
 import type { Choice } from "../../../../packages/view/src/index"
-import { picksOf } from "../outcome"
+import { picksOf, recentsOf } from "../outcome"
+import type { ViewerClock } from "../transcript/turn-time"
 import { LastHeard } from "../kit/heard"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
-import type { Appearances } from "./appearance"
+import { APPEARANCE_SETTING, type Appearances } from "./appearance"
 import { AppearanceSection } from "./appearance-section"
 import { DeclaredSettings, useDeclared, type Place, type WriteSetting } from "./declared"
 import type { Garden } from "./gardens"
@@ -49,7 +50,10 @@ function GardenSettings({ client, garden, place }: { readonly client: Client; re
 }
 
 function MachineSettings({ client, place }: { readonly client: Client; readonly place: Place }) {
-  const read = useCallback(() => client.call("settings.listHere", {}), [client])
+  const read = useCallback(async () => {
+    const listed = await client.call("settings.listHere", {})
+    return Array.isArray(listed) ? listed.filter((one) => one.setting.id !== APPEARANCE_SETTING) : listed
+  }, [client])
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeHere", { id, path: [], value }), [client])
   return <DeclaredSettings settings={useDeclared(client, write, THIS_MACHINE, read)} place={place} />
 }
@@ -66,6 +70,7 @@ export function SettingsPage({
   roles,
   now,
   onHealth,
+  viewer,
 }: {
   readonly first: FirstSection
   readonly client: Client
@@ -78,6 +83,7 @@ export function SettingsPage({
   readonly roles: readonly Choice<RoleId>[]
   readonly now: number
   readonly onHealth: () => void
+  readonly viewer: ViewerClock
 }) {
   const [chosen, setChosen] = useState<string>(first)
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
@@ -86,10 +92,11 @@ export function SettingsPage({
   const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, { kind: "machine" }, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
+  const recents = useMemo(() => recentsOf(client.call), [client])
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
-  const placeOf = (here: From, name: string, picks: ReadMachinePicks): Place => ({ here, name, nameOf: placeName, secrets, machines, roles, now, readPicks: picks })
+  const placeOf = (here: From, name: string, picks: ReadMachinePicks): Place => ({ here, name, nameOf: placeName, secrets, machines, roles, now, viewer, recents, readPicks: picks })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks)
   return (
     <>

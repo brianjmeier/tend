@@ -151,7 +151,7 @@ function LadderRow({ item, at, own, place, picks, words, save }: { readonly item
             Add a rung
           </Press>
           {picking === null ? null : (
-            <RoutePicker title={pickerTitle} picks={picks} chosen={chosenPick === null ? null : { kind: "picked", picked: chosenPick }} ladders="none" opens={OPENS_ON_ROUTE} onChoose={chosenRung} onSettings={() => setPicking(null)} onClose={() => setPicking(null)} />
+            <RoutePicker title={pickerTitle} picks={picks} chosen={chosenPick === null ? null : { kind: "picked", picked: chosenPick }} ladders="none" opens={OPENS_ON_ROUTE} host={{ now: place.now, viewer: place.viewer, recents: place.recents }} working={false} onChoose={chosenRung} onSettings={() => setPicking(null)} onClose={() => setPicking(null)} />
           )}
         </div>
       )}

@@ -39,6 +39,7 @@ import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail, type Waited } from "./mail/index"
 import { ANYTHING, laddersIn, laddersRefusal, models, unlistedRefusal, type Ladder, type ModelsOptions, type Usable } from "./models/index"
+import { recents } from "./models/recents"
 import type { Listed, Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import type { Safety } from "./gate/index"
@@ -100,6 +101,8 @@ export const PROGRAMS = SettingId.spelled("programs")
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
+export const APPEARANCE = SettingId.spelled("appearance")
+
 const NEW_PROGRAM = { name: "", kind: "", machine: "", executable: "", on: true }
 
 const NEW_LADDER = { name: "", rungs: [], returnOnReset: true, onRefusal: null, serves: [] }
@@ -110,6 +113,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: PROGRAMS, label: "Programs", default: [], control: { kind: "list", titledBy: "name", starts: NEW_PROGRAM }, refuses: programsRefusal },
   { id: MODELS_LADDERS, label: "Models", default: [], control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, refuses: laddersRefusal },
   LINKED_SETTING,
+  { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: ["light", "dark", "system"] }, refuses: refusesNothing },
 ]
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
@@ -399,6 +403,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return chosen.kind === "chosen" ? { kind: "here" } : chosen
   }
   const choices = models({ world, writer, ladders: laddersFor, gardenOf: standing, usable, ...modelSettings })
+  const picked = recents(writer)
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
   await given.start()
@@ -490,7 +495,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       automations: joinedRoster().entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: automationsOf(settings.read(entry.id, AUTOMATIONS)) })),
     }
   }
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   } })
@@ -804,6 +809,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         if (registry().role(input.role) === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}` }
         const serving = choices.serving(input.parent, input.role)
         return answered(picksFor(input.parent, serving === null ? [] : [serving]))
+      }),
+      procedure("models.recents", "app", async () => picked.list()),
+      procedure("models.recent", "app", async (input) => {
+        await picked.note(input)
+        return doneOf("kept", `${input.program} ${input.model}`)
       }),
       ...tendyVerbs,
       ...gardenSettings,

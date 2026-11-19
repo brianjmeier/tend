@@ -1,57 +1,103 @@
 import { describe, expect, test } from "bun:test"
 
-import { fakeAppearanceEdge } from "../../test-support/appearance"
-import { keptAppearance } from "./appearance"
+import { answered, failed, fakeClient, type Frame } from "../../../../packages/client/src/fake"
+import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge, type FakeAppearanceEdge } from "../../test-support/appearance"
+import { appearanceKept, keptAppearance, type Appearance } from "./appearance"
 
-describe("the appearance the page keeps", () => {
-  test("with nothing kept it is System, painted as the machine is", () => {
-    const edge = fakeAppearanceEdge({ kind: "working", holds: null }, true)
-    const appearance = keptAppearance(edge)
+const holding = (holds: Appearance): FakeAppearanceEdge => fakeAppearanceEdge({ kind: "daemon", holds, refuses: null }, false)
+
+describe("the appearance the daemon keeps for this machine (from packages/renderer/src/platform/appearance.ts)", () => {
+  test("with nothing chosen it is System, painted as the machine is", async () => {
+    const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, true)
+    const appearance = await keptAppearance(edge)
     expect(appearance.chosen()).toBe("system")
     expect(edge.painted()).toEqual(["dark"])
   })
 
-  test("the kept choice paints the document before anything else, and outranks the machine", () => {
-    const edge = fakeAppearanceEdge({ kind: "working", holds: "light" }, true)
-    keptAppearance(edge)
-    expect(edge.painted()).toEqual(["light"])
+  test("nothing is painted until the daemon has said what is chosen; then its choice is painted first, and outranks the machine", async () => {
+    const edge = fakeAppearanceEdge({ kind: "daemon", holds: "light", refuses: null }, true)
+    const answer = Promise.withResolvers<void>()
+    const kept = keptAppearance({ ...edge, read: () => answer.promise.then(edge.read) })
+    await Promise.resolve()
+    const before = [...edge.painted()]
+    answer.resolve()
+    await kept
     edge.machineTurns(false)
     edge.machineTurns(true)
-    expect(edge.painted()).toEqual(["light"])
+    expect([before, edge.painted()]).toEqual([[], ["light"]])
   })
 
-  test("choosing Dark paints it at once and is what the next load finds", () => {
-    const edge = fakeAppearanceEdge({ kind: "working", holds: null }, false)
-    keptAppearance(edge).choose("dark")
+  test("choosing Dark paints it at once and writes it to the daemon, so the next load and every other window find it", async () => {
+    const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)
+    const appearance = await keptAppearance(edge)
+    const chosen = appearance.choose("dark")
     expect(edge.painted()).toEqual(["light", "dark"])
+    expect(await chosen).toBeNull()
     expect(edge.stored()).toBe("dark")
-    const reloaded = keptAppearance(edge)
+    const reloaded = await keptAppearance(edge)
     expect(reloaded.chosen()).toBe("dark")
     expect(edge.painted().at(-1)).toBe("dark")
   })
 
-  test("System is kept as System, so after a reload the page follows the machine again", () => {
-    const edge = fakeAppearanceEdge({ kind: "working", holds: "dark" }, false)
-    keptAppearance(edge).choose("system")
+  test("System is kept as System, so the page follows the machine again", async () => {
+    const edge = holding("dark")
+    await (await keptAppearance(edge)).choose("system")
     expect(edge.stored()).toBe("system")
-    const reloaded = keptAppearance(edge)
-    expect(reloaded.chosen()).toBe("system")
     expect(edge.painted().at(-1)).toBe("light")
     edge.machineTurns(true)
     expect(edge.painted().at(-1)).toBe("dark")
   })
 
-  test("a kept word that is not a choice reads as System", () => {
-    const edge = fakeAppearanceEdge({ kind: "working", holds: "sepia" }, true)
-    expect(keptAppearance(edge).chosen()).toBe("system")
+  test("a choice made in another window is taken when this one is shown again, and those watching hear it", async () => {
+    const edge = holding("light")
+    const appearance = await keptAppearance(edge)
+    const heard: string[] = []
+    const stop = appearance.watch(() => heard.push(appearance.chosen()))
+    edge.chosenElsewhere("dark")
+    edge.shownAgain()
+    await Promise.resolve()
+    await Promise.resolve()
+    stop()
+    edge.chosenElsewhere("system")
+    edge.shownAgain()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect([heard, edge.painted()]).toEqual([["dark"], ["light", "dark", "light"]])
   })
 
-  test("storage that cannot be read or written leaves the choice at System and the page working", () => {
-    const edge = fakeAppearanceEdge({ kind: "broken" }, false)
-    const appearance = keptAppearance(edge)
+  test("a choice the daemon refuses is painted back to what was chosen, and its words are given", async () => {
+    const edge = fakeAppearanceEdge({ kind: "daemon", holds: "light", refuses: "appearance cannot take that value" }, false)
+    const appearance = await keptAppearance(edge)
+    expect(await appearance.choose("dark")).toBe("appearance cannot take that value")
+    expect([appearance.chosen(), edge.painted()]).toEqual(["light", ["light", "dark", "light"]])
+  })
+
+  test("with the daemon unreachable it is System and the page works; a choice says it was not kept", async () => {
+    const edge = fakeAppearanceEdge({ kind: "unreachable" }, false)
+    const appearance = await keptAppearance(edge)
     expect(appearance.chosen()).toBe("system")
-    expect(() => appearance.choose("dark")).not.toThrow()
-    expect(edge.painted().at(-1)).toBe("dark")
-    expect(keptAppearance(edge).chosen()).toBe("system")
+    expect(await appearance.choose("dark")).toBe("The daemon is not reachable.")
+    expect(appearance.chosen()).toBe("system")
+  })
+})
+
+describe("the appearance read and written through the daemon's machine settings", () => {
+  const listedWith = (value: unknown): Frame =>
+    answered([{ setting: { id: "appearance", path: [], label: "Appearance", control: { kind: "select", options: ["light", "dark", "system"] }, value }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "system", items: null }])
+
+  const kept = (listHere: () => Frame) => {
+    const client = fakeClient({ reachable: true, script: { "settings.listHere": listHere, "settings.writeHere": () => answered({ kind: "done", done: { written: "appearance" } }) }, stream: [], live: [] })
+    return { client, kept: appearanceKept(client.call) }
+  }
+
+  test("it is read from this machine's settings, and a word that is not a choice, a refused read or no such setting reads as nothing", async () => {
+    const reads = await Promise.all([listedWith("dark"), listedWith("sepia"), failed(400, "invalid", "no"), answered([])].map((frame) => kept(() => frame).kept.read()))
+    expect(reads).toEqual(["dark", null, null, null])
+  })
+
+  test("it is written to this machine's settings as appearance", async () => {
+    const { client, kept: through } = kept(() => listedWith("light"))
+    expect(await through.write("dark")).toBeNull()
+    expect(client.calls.filter((call) => call.name === "settings.writeHere").map((call) => call.input)).toEqual([{ id: "appearance", path: [], value: "dark" }])
   })
 })

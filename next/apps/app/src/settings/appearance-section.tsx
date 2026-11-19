@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 
 import { Segmented, type SegmentedOption } from "../kit/segmented"
 import type { Appearance, Appearances } from "./appearance"
@@ -11,18 +11,24 @@ const APPEARANCE_OPTIONS: readonly SegmentedOption<Appearance>[] = [
 ]
 
 export function AppearanceSection({ appearance }: { readonly appearance: Appearances }) {
-  const [chosen, setChosen] = useState<Appearance>(() => appearance.chosen())
+  const chosen = useSyncExternalStore(appearance.watch, appearance.chosen)
+  const [refusal, setRefusal] = useState<string | null>(null)
   return (
-    <div className={`flex ${SECTION_BODY}`}>
+    <div className={`flex flex-col gap-2 ${SECTION_BODY}`}>
       <Segmented
         label="Appearance"
         value={chosen}
         options={APPEARANCE_OPTIONS}
         onChange={(next) => {
-          appearance.choose(next)
-          setChosen(next)
+          setRefusal(null)
+          void appearance.choose(next).then(setRefusal)
         }}
       />
+      {refusal === null ? null : (
+        <p role="alert" className="m-0 text-meta text-red">
+          {refusal}
+        </p>
+      )}
     </div>
   )
 }

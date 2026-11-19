@@ -293,6 +293,11 @@
     "role": "builder",
     "machine": "mac"
   },
+  "models.recents": {},
+  "models.recent": {
+    "program": "pi",
+    "model": "lab/sonnet"
+  },
   "tendies.revealed": {
     "tendy": "t-quiet-heron"
   },

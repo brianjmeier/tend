@@ -3,9 +3,10 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked } from "../../../../packages/protocol/src/index"
+import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked, type RecentModel } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import { openMenu } from "../../test-support/dom"
+import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
 import { Icon, type IconName } from "../kit/icons"
 import type { Picks } from "../kit/route-picker"
 import { SpawnTendyDialog, type Spawned } from "./spawn"
@@ -16,7 +17,7 @@ const roles = (...names: readonly string[]): readonly Choice<RoleId>[] => names.
 
 type Start = { readonly role: RoleId; readonly name: string | null; readonly brief: string }
 
-const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: null, preferred: true }
+const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 
 const SERVED: Pickable = {
   entries: [{ name: ProgramName.spelled("work-pi"), kind: "pi", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],
@@ -40,6 +41,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], answer: Spawned, machines:
   const routes: (Picked | null)[] = []
   const asked: Asked[] = []
   const settings: string[] = []
+  const noted: RecentModel[] = []
   const shown = (held: readonly Choice<RoleId>[]) => (
     <SpawnTendyDialog
       garden="Home"
@@ -50,6 +52,7 @@ const dialogOn = (offered: readonly Choice<RoleId>[], answer: Spawned, machines:
         asked.push({ role, machine: on })
         return offers({ role, machine: on })
       }}
+      host={pickerHost(0, heldRecents([], noted))}
       onSettings={() => settings.push("settings")}
       onStart={async (role, name, brief, on, route) => {
         started.push({ role, name, brief })

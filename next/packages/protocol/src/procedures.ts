@@ -13,7 +13,7 @@ import { machineLink, machinePress, machineReports, memoryFloor, programFound, p
 import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
-import { picked, pickable, picksOf, pinnedOn, type Picked, type PicksOf, type PinnedOn } from "./picks"
+import { picked, pickable, picksOf, pinnedOn, recentModel, type Picked, type PicksOf, type PinnedOn } from "./picks"
 import { pageBody, subject, view, type PageBody, type Subject } from "./view"
 import { runsOn, transcriptAt, transcriptPage, wholeAt, wholeSegment, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
@@ -340,6 +340,8 @@ export const PROCEDURES = {
   "tendies.landed": procedure(tendyOf, landing, itsTendy, unkept),
   "tendies.hosting": procedure(tendyOf, tendyHosting, itsTendy, unkept),
   "tendies.picks": procedure(picksOf, pickable, picksAddress, unkept),
+  "models.recents": procedure(noInput, list(recentModel), daemon, unkept),
+  "models.recent": procedure(recentModel, doneCodec, daemon, unkept),
   "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy, unkept),
   "tendies.holdings": procedure(tendyOf, holdings, itsTendy, unkept),
   "tendies.settings": procedure(tendyOf, list(listedSetting), itsTendy, unkept),

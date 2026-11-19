@@ -383,6 +383,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "daemon.report": machine("mac"),
   "mail.deliver": tendy("t-quiet-heron"),
   "waiting.drop": DAEMON,
+  "models.recents": DAEMON,
+  "models.recent": DAEMON,
 }
 
 describe("what each procedure addresses", () => {

@@ -1,8 +1,8 @@
-import { isRefused, isWaits, type Refused, type Waits } from "../../../packages/client/src/index"
+import { isRefused, isWaits, type Call, type Refused, type Waits } from "../../../packages/client/src/index"
 import type { Answer, Pickable } from "../../../packages/protocol/src/index"
 import { waitsWords } from "../../../packages/view/src/waiting"
 import type { Notice } from "./kit/refusal"
-import type { Picks } from "./kit/route-picker"
+import type { Picks, Recents } from "./kit/route-picker"
 
 export type Outcome<A> =
   | { readonly kind: "answer"; readonly answer: A }
@@ -41,3 +41,11 @@ export const picksOf = (called: Pickable | Refused | Waits): Picks => {
   const outcome = outcomeOf(called)
   return outcome.kind === "answer" ? { kind: "read", pickable: outcome.answer } : { kind: "refused", why: outcome.why }
 }
+
+export const recentsOf = (call: Call): Recents => ({
+  read: async () => {
+    const read = outcomeOf(await call("models.recents", {}))
+    return read.kind === "answer" ? read.answer : []
+  },
+  note: (model) => void call("models.recent", model).catch(() => null),
+})

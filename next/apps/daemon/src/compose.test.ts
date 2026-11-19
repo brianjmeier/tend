@@ -12,6 +12,7 @@ import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
 import type { Told } from "../../../packages/tend/src/ports"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type ProgramEvent, type Route } from "../../../packages/programs/src/index"
+import { UNSAID } from "../../../packages/programs/src/models"
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Channel, Pipe } from "../../../packages/pipe/src/index"
 import { fakeRepo } from "../../../packages/repo/src/fake"
@@ -851,7 +852,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
 })
 
 describe("what may be picked is read from the daemon that would run the Tendy", () => {
-  const OFFER = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: Effort.spelled("high"), preferred: true }
+  const OFFER = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: Effort.spelled("high"), preferred: true, ...UNSAID }
   const LISTED = { kind: "listed", models: [OFFER] } as const
   type Picks = { readonly entries: readonly { readonly name: string; readonly kind: string; readonly on: boolean; readonly models: { readonly listed: { readonly models: Json } | null } | null }[]; readonly ladders: readonly string[] }
   const picksOf = async (daemon: Daemon, input: Json) => (await rpc(daemon, "tendies.picks", daemon.app, input))
@@ -911,6 +912,58 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     expect([kindOfBody(written.body), before.entries.map((one) => one.name)]).toEqual(["done", ["stand-in-devbox"]])
     expect([modelsOf(after), after.ladders]).toEqual([[["stand-in-devbox", null], ["spare", [OFFER] as unknown as Json]], ["stand-in"]])
     expect([forTendy, onDevbox, gardenOnDevbox]).toEqual([after, after, after])
+  })
+})
+
+describe("appearance is a setting of the machine whose daemon the page talks to (from packages/protocol/src/client.ts)", () => {
+  type Listed = readonly { readonly setting: { readonly id: string; readonly value: Json }; readonly from: { readonly kind: string } }[]
+  const appearanceIn = (body: unknown) => (body as Listed).filter((one) => one.setting.id === "appearance").map((one) => [one.setting.value, one.from.kind])
+
+  test("it is System until chosen, is chosen among Light, Dark and System under This machine, and is never a garden's", async () => {
+    const daemon = await posted(POST_TOOL)
+    const home = await homeOf(daemon)
+    const before = appearanceIn((await rpc(daemon, "settings.listHere", daemon.app, {})).body)
+    const chose = await rpc(daemon, "settings.writeHere", daemon.app, { id: "appearance", path: [], value: "dark" })
+    const odd = await rpc(daemon, "settings.writeHere", daemon.app, { id: "appearance", path: [], value: "sepia" })
+    const inGarden = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "appearance", path: [], value: "light" })
+    const after = appearanceIn((await rpc(daemon, "settings.listHere", daemon.app, {})).body)
+    const homeLists = appearanceIn((await rpc(daemon, "settings.list", daemon.app, {})).body)
+    await daemon.stop()
+    expect([before, kindOfBody(chose.body), kindOfBody(odd.body), kindOfBody(inGarden.body), after, homeLists]).toEqual([[["system", "default"]], "done", "refused invalid", "refused invalid", [["dark", "machine"]], []])
+  })
+})
+
+describe("the models the person picked lately are kept by the daemon the page talks to, and by no other", () => {
+  const recentsOf = async (daemon: Daemon) => (await rpc(daemon, "models.recents", daemon.app, {})).body
+
+  test("a pick is recorded and read back newest first, a repeat moved to the front; a Tendy may neither record nor read them", async () => {
+    const under = await scratch()
+    const daemon = await socketOf(await composedAs(UNTOLD, under, []), under)
+    const before = await recentsOf(daemon)
+    const said = [
+      await rpc(daemon, "models.recent", daemon.app, { program: "stand-in", model: "opus-x" }),
+      await rpc(daemon, "models.recent", daemon.app, { program: "stand-in", model: "haiku-x" }),
+      await rpc(daemon, "models.recent", daemon.app, { program: "stand-in", model: "opus-x" }),
+    ]
+    const after = await recentsOf(daemon)
+    const byTendy = [await rpc(daemon, "models.recent", null, { program: "stand-in", model: "sonnet-x" }), await rpc(daemon, "models.recents", null, {})]
+    const still = await recentsOf(daemon)
+    await daemon.stop()
+    expect(before).toEqual([])
+    expect(said.map((one) => one.body)).toEqual([{ kept: "stand-in opus-x" }, { kept: "stand-in haiku-x" }, { kept: "stand-in opus-x" }])
+    expect(after).toEqual([{ program: "stand-in", model: "opus-x" }, { program: "stand-in", model: "haiku-x" }])
+    expect(byTendy.map((one) => one.status === 200)).toEqual([false, false])
+    expect(still).toEqual(after)
+  })
+
+  test("a pick recorded on Home is not on devbox, and one recorded on devbox's own socket is not on Home", async () => {
+    const pair = await linkedPair("yolo")
+    await rpc(pair.home, "models.recent", pair.home.app, { program: "stand-in-devbox", model: "opus-x" })
+    await rpc(pair.far(), "models.recent", pair.far().app, { program: "stand-in", model: "haiku-x" })
+    const home = await recentsOf(pair.home)
+    const far = await recentsOf(pair.far())
+    await pair.stop()
+    expect([home, far]).toEqual([[{ program: "stand-in-devbox", model: "opus-x" }], [{ program: "stand-in", model: "haiku-x" }]])
   })
 })
 
@@ -3984,7 +4037,7 @@ export default defineTool({
     const again = await socketOf(await composedAs(UNTOLD, under, []), under)
     const after = await linesOf(again)
     await again.stop()
-    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local" }], [], "done", "refused unknown", [["machines.linked", {}, true]], []])
+    expect([data.tendies, data.machines, homeSettings, kindOfBody(written.body), kindOfBody(inHome.body), here, after]).toEqual([[], [{ kind: "here", machine: "local" }], [], "done", "refused unknown", [["machines.linked", {}, true], ["appearance", "system", false]], []])
   })
 
   test("Home started on devbox from the dialing daemon's socket runs there, and the dialing daemon's data shows the tree; asked again on either socket for either machine it is refused naming devbox", async () => {

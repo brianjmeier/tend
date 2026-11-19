@@ -5,7 +5,7 @@ import type { Choice } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
 import { ALWAYS_RETURNS_FOCUS, Intake, IntakeChoice, IntakeField, IntakeLine, IntakeOneLine, IntakeText, useOverlayFocus } from "../kit/intake"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
-import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
+import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
 
 export type Spawned = { readonly kind: "started" } | { readonly kind: "refused"; readonly why: string }
 
@@ -37,6 +37,7 @@ export function SpawnTendyDialog({
   machines,
   machine,
   readPicks,
+  host,
   onSettings,
   onStart,
   onCancel,
@@ -46,6 +47,7 @@ export function SpawnTendyDialog({
   readonly machines: readonly Choice<string>[]
   readonly machine: string
   readonly readPicks: ReadPicks
+  readonly host: PickerHost
   readonly onSettings: () => void
   readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null) => Promise<Spawned>
   readonly onCancel: () => void
@@ -156,6 +158,8 @@ export function SpawnTendyDialog({
                     chosen={choice}
                     ladders="garden"
                     opens={OPENS_ON_ROUTE}
+                    host={host}
+                    working={false}
                     onChoose={(next) => {
                       setChoice(next)
                       setPicking(false)

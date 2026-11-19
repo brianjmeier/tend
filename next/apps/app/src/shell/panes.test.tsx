@@ -7,15 +7,14 @@ import { answered, fakeClient, type Script } from "../../../../packages/client/s
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
-import { fakeAppearanceEdge } from "../../test-support/appearance"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { answersBodies } from "../../test-support/pages"
 import { GardenApp } from "../garden-app"
-import { keptAppearance } from "../settings/appearance"
 import { KeyboardSection } from "../settings/keyboard-section"
 import { JumpPalette } from "../palette/palette"
 import { paletteView } from "../../../../packages/view/src/palette"
 import { homeOf } from "../../../../packages/view/src/index"
-import { KEY_GROUPS, SHORTCUTS } from "./keys"
+import { KEY_GROUPS, KEY_ROWS, SHORTCUTS } from "./keys"
 import { HOME, opened, split, workspaceOf, workspaceText, type Workspace } from "./layout"
 import { boardOfQuery, boardWindowAddress, MAIN_PLACE, ownWindowOpening } from "./own-window"
 import { NOWHERE, type Opening } from "./tabs"
@@ -62,7 +61,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
       leaves={{ random: () => 0, still: () => false }}
-      appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+      appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={fakeScroll()}
       files={pickingNothing}
@@ -207,13 +206,20 @@ describe("every key of the table, answered in the app", () => {
 })
 
 describe("one table, read three times", () => {
-  test("the Keyboard section lists every shortcut of the table, grouped, in the table's order", () => {
+  test("the Keyboard section lists every row of the table, grouped, in the table's order", () => {
     render(<KeyboardSection />)
     for (const group of KEY_GROUPS) {
       const listed = [...document.querySelectorAll(`[data-key-group="${group}"] [data-key-row]`)].map((row) => [row.getAttribute("data-key-row"), row.lastElementChild!.textContent])
-      expect(listed).toEqual(SHORTCUTS.filter((each) => each.group === group).map((each) => [each.keys.printed, each.words]))
+      expect(listed).toEqual(KEY_ROWS.filter((each) => each.group === group).map((each) => [each.keys.printed, each.words]))
     }
-    expect(document.querySelectorAll("[data-key-row]")).toHaveLength(SHORTCUTS.length)
+    expect(document.querySelectorAll("[data-key-row]")).toHaveLength(KEY_ROWS.length)
+  })
+
+  test("⇧↵ New line and / Commands are listed under Composer (from packages/renderer/src/shell/SettingsPage.tsx:222, 229), and neither is offered in the palette nor answered by any key handler", () => {
+    render(<KeyboardSection />)
+    const composer = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => [row.getAttribute("data-key-row"), row.lastElementChild!.textContent])
+    expect(composer.slice(-2)).toEqual([["⇧↵", "New line"], ["/", "Commands"]])
+    expect(SHORTCUTS.filter((each) => ["New line", "Commands"].includes(each.words))).toEqual([])
   })
 
   test("the palette offers the table's pane and tab actions under Shell, printing the same keys, and runs them", async () => {
@@ -232,7 +238,7 @@ describe("one table, read three times", () => {
   test("each of the composer's keys is listed on the Keyboard page and offered in the palette, and runs as a composer command", () => {
     render(<KeyboardSection />)
     const composerRows = [...document.querySelectorAll('[data-key-group="Composer"] [data-key-row]')].map((row) => row.getAttribute("data-key-row"))
-    expect(composerRows).toEqual(["↵", "⌘↵", "Tab", "⌘S", "↑", "↓", "⌥↑", "⌥↓", "Esc"])
+    expect(composerRows).toEqual(["↵", "⌘↵", "Tab", "⌘S", "↑", "↓", "⌥↑", "⌥↓", "Esc", "⇧↵", "/"])
     cleanup()
     const data = fixture()
     const home = homeOf(data)!

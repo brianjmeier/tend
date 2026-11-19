@@ -651,7 +651,16 @@
                   "high"
                 ],
                 "defaultEffort": "high",
-                "preferred": true
+                "preferred": true,
+                "route": null,
+                "price": {
+                  "input": 3,
+                  "output": 15
+                },
+                "context": 200000,
+                "output": 64000,
+                "reasoning": true,
+                "images": false
               }
             ],
             "at": "2026-11-18T09:00:00.000Z"
@@ -669,6 +678,19 @@
     "ladders": [
       "second"
     ]
+  },
+  "models.recents": [
+    {
+      "program": "pi",
+      "model": "lab/sonnet"
+    },
+    {
+      "program": "claude-code",
+      "model": "opus"
+    }
+  ],
+  "models.recent": {
+    "kept": "pi lab/sonnet"
   },
   "tendies.revealed": null,
   "tendies.holdings": {

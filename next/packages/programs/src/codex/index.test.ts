@@ -11,7 +11,7 @@ import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
 import { askedId, CredentialName, Effort, prompt, type Asked, resumeToken, tendGuidance, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { lineBytes, lines } from "../lines"
-import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS } from "../models"
+import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, UNSAID } from "../models"
 import { hookAnswer, hookBlocked } from "./hook"
 import { CODEX, codex } from "./index"
 import { ASK_PATIENCE_MS, NO_TURN_TO_STEER } from "./running"
@@ -676,7 +676,7 @@ const listingOn = async (w: FakeWorld, answer: (frame: Fields) => Reply, signal:
 }
 
 const ROWS = [
-  { id: "gpt-a", displayName: "GPT A", hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "low", description: "" }, { reasoningEffort: "high", description: "" }], defaultReasoningEffort: "high" },
+  { id: "gpt-a", displayName: "GPT A", hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "low", description: "" }, { reasoningEffort: "high", description: "" }], defaultReasoningEffort: "high", inputModalities: ["text", "image"] },
   { id: "gpt-hidden", displayName: "Hidden", hidden: true, supportedReasoningEfforts: [], defaultReasoningEffort: null },
 ]
 
@@ -686,19 +686,19 @@ const pages = (frame: Fields): Reply => {
   if (frame.method === "config/read") return { result: { config: { model: "gpt-b", model_reasoning_effort: "medium" } } }
   if (frame.method !== "model/list") return null
   if (params.cursor === undefined) return { result: { data: ROWS, nextCursor: "p2" } }
-  return { result: { data: [{ id: "gpt-b-2026", model: "gpt-b", displayName: "GPT B", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }], defaultReasoningEffort: "low" }, { id: "gpt-c", displayName: "GPT C", supportedReasoningEfforts: [{ reasoningEffort: "medium" }], defaultReasoningEffort: "minimal" }], nextCursor: null } }
+  return { result: { data: [{ id: "gpt-b-2026", model: "gpt-b", displayName: "GPT B", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }], defaultReasoningEffort: "low", inputModalities: ["text"] }, { id: "gpt-c", displayName: "GPT C", supportedReasoningEfforts: [{ reasoningEffort: "medium" }], defaultReasoningEffort: "minimal" }], nextCursor: null } }
 }
 
 describe("Codex's models", () => {
-  test("are read from an app server that opens no thread, initialized, its config's model preferred at its config's effort, page by page, each with its own levels and its own default, hidden ones left off", async () => {
+  test("are read from an app server that opens no thread, initialized, its config's model preferred at its config's effort, page by page, each with its own levels and its own default and whether it takes images, hidden ones left off", async () => {
     const w = fake()
     const { asking, sent } = await listingOn(w, pages)
     expect<unknown>(await asking).toEqual({
       kind: "listed",
       models: [
-        { id: "gpt-a", name: "GPT A", efforts: ["low", "high"], defaultEffort: "high", preferred: false },
-        { id: "gpt-b-2026", name: "GPT B", efforts: ["low", "medium"], defaultEffort: "medium", preferred: true },
-        { id: "gpt-c", name: "GPT C", efforts: ["medium"], defaultEffort: null, preferred: false },
+        { id: "gpt-a", name: "GPT A", efforts: ["low", "high"], defaultEffort: "high", preferred: false, ...UNSAID, images: true },
+        { id: "gpt-b-2026", name: "GPT B", efforts: ["low", "medium"], defaultEffort: "medium", preferred: true, ...UNSAID, images: false },
+        { id: "gpt-c", name: "GPT C", efforts: ["medium"], defaultEffort: null, preferred: false, ...UNSAID },
       ],
     })
     expect(sent.map((frame) => frame.method)).toEqual(["initialize", "initialized", "config/read", "model/list", "model/list"])

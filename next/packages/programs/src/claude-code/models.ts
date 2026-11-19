@@ -1,6 +1,6 @@
 import { isRecord } from "../../../protocol/src/index"
 import type { ModelOffer, ModelsAnswer } from "../index"
-import { frameOf, listedOf, offerOf, unavailable, unreadable } from "../models"
+import { frameOf, listedOf, offerOf, unavailable, unreadable, UNSAID } from "../models"
 
 export const MODELS_REQUEST = "tend-models"
 
@@ -18,7 +18,7 @@ const offersOf = (models: unknown): ModelsAnswer => {
   for (const [index, model] of models.entries()) {
     if (!isRecord(model) || typeof model.value !== "string") return unreadable(WHO, `model ${index + 1} has no value`)
     const levels = model.supportsEffort === true && Array.isArray(model.supportedEffortLevels) ? model.supportedEffortLevels : []
-    const offered = offerOf(model.value, model.displayName, levels, null, model.value === PREFERRED)
+    const offered = offerOf(model.value, model.displayName, levels, null, model.value === PREFERRED, UNSAID)
     if (offered.kind === "refused") return unreadable(WHO, offered.why)
     if (offers.some((one) => one.id === offered.offer.id)) return unreadable(WHO, `it lists ${offered.offer.id} twice`)
     offers.push(offered.offer)

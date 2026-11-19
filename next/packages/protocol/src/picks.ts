@@ -1,14 +1,49 @@
-import { at, flag, list, nullable, struct, text, union, type At } from "./decode"
+import { at, flag, list, nullable, real, refined, struct, text, union, whole, type At } from "./decode"
 import { Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 
 export type Picked = { readonly program: ProgramName; readonly model: ModelId | null; readonly effort: Effort | null }
 export const picked = struct<Picked>({ program: ProgramName, model: nullable(ModelId), effort: nullable(Effort) })
 
+export type RecentModel = { readonly program: ProgramName; readonly model: ModelId }
+export const recentModel = struct<RecentModel>({ program: ProgramName, model: ModelId })
+
+export const RECENT_AT_MOST = 5
+
 export type PinnedOn = { readonly kind: "ladder"; readonly ladder: LadderName } | { readonly kind: "route"; readonly route: Picked }
 export const pinnedOn = union<PinnedOn>({ ladder: { ladder: LadderName }, route: { route: picked } })
 
-export type ModelOffer = { readonly id: ModelId; readonly name: string; readonly efforts: readonly Effort[]; readonly defaultEffort: Effort | null; readonly preferred: boolean }
-export const modelOffer = struct<ModelOffer>({ id: ModelId, name: text, efforts: list(Effort), defaultEffort: nullable(Effort), preferred: flag })
+export type ModelPrice = { readonly input: number; readonly output: number }
+
+const amount = refined(real, (value) => (value >= 0 ? null : "a price is never below nothing"))
+
+export const modelPrice = struct<ModelPrice>({ input: amount, output: amount })
+
+export type ModelOffer = {
+  readonly id: ModelId
+  readonly name: string
+  readonly efforts: readonly Effort[]
+  readonly defaultEffort: Effort | null
+  readonly preferred: boolean
+  readonly route: string | null
+  readonly price: ModelPrice | null
+  readonly context: number | null
+  readonly output: number | null
+  readonly reasoning: boolean | null
+  readonly images: boolean | null
+}
+export const modelOffer = struct<ModelOffer>({
+  id: ModelId,
+  name: text,
+  efforts: list(Effort),
+  defaultEffort: nullable(Effort),
+  preferred: flag,
+  route: nullable(text),
+  price: nullable(modelPrice),
+  context: nullable(whole),
+  output: nullable(whole),
+  reasoning: nullable(flag),
+  images: nullable(flag),
+})
 
 export type KeptModels = {
   readonly listed: { readonly models: readonly ModelOffer[]; readonly at: At } | null

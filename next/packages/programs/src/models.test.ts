@@ -8,7 +8,7 @@ import { realWorld } from "../../world/src/real"
 import { ADAPTERS } from "./adapters"
 import type { ModelsAnswer, Program } from "./index"
 import { lineBytes, lines } from "./lines"
-import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS } from "./models"
+import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, UNSAID } from "./models"
 
 type Frame = { readonly [key: string]: unknown }
 
@@ -210,11 +210,32 @@ describe("Pi's levels are per model, as Pi says them", () => {
     expect(seen(await settled(bench))).toEqual({
       kind: "listed",
       models: [
-        { id: "lab/plain", name: "Plain", efforts: [], defaultEffort: null, preferred: false },
-        { id: "lab/thinker", name: "Thinker", efforts: ["off", "minimal", "low", "medium", "high"], defaultEffort: "high", preferred: false },
-        { id: "lab/deep", name: "Deep", efforts: ["off", "minimal", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high", preferred: true },
+        { id: "lab/plain", name: "Plain", efforts: [], defaultEffort: null, preferred: false, ...UNSAID, route: "lab", reasoning: false },
+        { id: "lab/thinker", name: "Thinker", efforts: ["off", "minimal", "low", "medium", "high"], defaultEffort: "high", preferred: false, ...UNSAID, route: "lab", reasoning: true },
+        { id: "lab/deep", name: "Deep", efforts: ["off", "minimal", "low", "medium", "high", "xhigh", "max"], defaultEffort: "high", preferred: true, ...UNSAID, route: "lab", reasoning: true },
       ],
     })
+  })
+})
+
+describe("what Pi says of each model besides its levels (from apps/daemon/src/conversations/program-palette.ts and packages/tend/src/pi-transport.ts)", () => {
+  test("the provider it goes through, its price per million tokens in and out, its context and the most it writes, whether it reasons and takes images; each unsaid or unusable value is null", async () => {
+    const bench = await asking(SUBJECTS[1]!)
+    const [state, list] = await bench.asked()
+    await said(bench.program, [
+      { id: list!.id, type: "response", success: true, data: { models: [
+        { provider: "router", id: "lab/wide", name: "Wide", reasoning: true, input: ["text", "image"], cost: { input: 3, output: 15, cacheRead: 0.3 }, contextWindow: 200000, maxTokens: 64000 },
+        { provider: "local", id: "small", name: "Small", reasoning: false, input: ["text"], cost: { input: 0, output: 0 }, contextWindow: 32768, maxTokens: 4096 },
+        { provider: "odd", id: "odd", name: "Odd", reasoning: "yes", input: ["image"], cost: { input: -1, output: 2 }, contextWindow: 1.5, maxTokens: 0 },
+      ] } },
+      { id: state!.id, type: "response", success: true, data: { model: { provider: "local", id: "small" }, thinkingLevel: "off" } },
+    ])
+    const listed = seen(await settled(bench)) as { readonly models: readonly Record<string, unknown>[] }
+    expect(listed.models.map(({ id, route, price, context, output, reasoning, images }) => ({ id, route, price, context, output, reasoning, images }))).toEqual([
+      { id: "router/lab/wide", route: "router/lab", price: { input: 3, output: 15 }, context: 200000, output: 64000, reasoning: true, images: true },
+      { id: "local/small", route: "local", price: { input: 0, output: 0 }, context: 32768, output: 4096, reasoning: false, images: false },
+      { id: "odd/odd", route: "odd", price: null, context: null, output: null, reasoning: null, images: null },
+    ])
   })
 })
 
@@ -230,9 +251,9 @@ describe("Claude Code's levels are per model, as Claude Code says them", () => {
     expect(seen(await settled(bench))).toEqual({
       kind: "listed",
       models: [
-        { id: "default", name: "Default (recommended)", efforts: ["low", "high"], defaultEffort: null, preferred: true },
-        { id: "quick", name: "Quick", efforts: [], defaultEffort: null, preferred: false },
-        { id: "keen", name: "Keen", efforts: [], defaultEffort: null, preferred: false },
+        { id: "default", name: "Default (recommended)", efforts: ["low", "high"], defaultEffort: null, preferred: true, ...UNSAID },
+        { id: "quick", name: "Quick", efforts: [], defaultEffort: null, preferred: false, ...UNSAID },
+        { id: "keen", name: "Keen", efforts: [], defaultEffort: null, preferred: false, ...UNSAID },
       ],
     })
   })
@@ -247,8 +268,8 @@ describe("Claude Code's levels are per model, as Claude Code says them", () => {
     expect(seen(await settled(bench))).toEqual({
       kind: "listed",
       models: [
-        { id: "default", name: "Default (recommended)", efforts: [], defaultEffort: null, preferred: true },
-        { id: "claude-sonnet-5-5[1m]", name: "Sonnet (1M context)", efforts: [], defaultEffort: null, preferred: false },
+        { id: "default", name: "Default (recommended)", efforts: [], defaultEffort: null, preferred: true, ...UNSAID },
+        { id: "claude-sonnet-5-5[1m]", name: "Sonnet (1M context)", efforts: [], defaultEffort: null, preferred: false, ...UNSAID },
       ],
     })
   })
@@ -262,9 +283,9 @@ describe("each adapter on its stand-in", () => {
     expect(seen(await program.models(new AbortController().signal))).toEqual({
       kind: "listed",
       models: [
-        { id: "default", name: "Default (recommended)", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: null, preferred: true },
-        { id: "stand-in-large", name: "Stand-in Large", efforts: ["low", "medium", "high"], defaultEffort: null, preferred: false },
-        { id: "stand-in-small", name: "Stand-in Small", efforts: [], defaultEffort: null, preferred: false },
+        { id: "default", name: "Default (recommended)", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: null, preferred: true, ...UNSAID },
+        { id: "stand-in-large", name: "Stand-in Large", efforts: ["low", "medium", "high"], defaultEffort: null, preferred: false, ...UNSAID },
+        { id: "stand-in-small", name: "Stand-in Small", efforts: [], defaultEffort: null, preferred: false, ...UNSAID },
       ],
     })
   })
@@ -274,9 +295,9 @@ describe("each adapter on its stand-in", () => {
     expect(seen(await program.models(new AbortController().signal))).toEqual({
       kind: "listed",
       models: [
-        { id: "stand-in/plain", name: "Stand-in Plain", efforts: [], defaultEffort: null, preferred: false },
-        { id: "stand-in/thinker", name: "Stand-in Thinker", efforts: ["off", "minimal", "low", "medium", "high"], defaultEffort: "medium", preferred: true },
-        { id: "stand-in/deep", name: "Stand-in Deep", efforts: ["off", "minimal", "low", "medium", "high", "xhigh"], defaultEffort: "medium", preferred: false },
+        { id: "stand-in/plain", name: "Stand-in Plain", efforts: [], defaultEffort: null, preferred: false, ...UNSAID, route: "stand-in", reasoning: false },
+        { id: "stand-in/thinker", name: "Stand-in Thinker", efforts: ["off", "minimal", "low", "medium", "high"], defaultEffort: "medium", preferred: true, ...UNSAID, route: "stand-in", reasoning: true },
+        { id: "stand-in/deep", name: "Stand-in Deep", efforts: ["off", "minimal", "low", "medium", "high", "xhigh"], defaultEffort: "medium", preferred: false, ...UNSAID, route: "stand-in", reasoning: true },
       ],
     })
   })

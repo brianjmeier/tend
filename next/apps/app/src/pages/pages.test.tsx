@@ -8,13 +8,12 @@ import { PageId, TendyId, ThreadId, type PageBody, type Thread } from "../../../
 import type { Data, DrawingView, DrawnPage } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
-import { fakeAppearanceEdge } from "../../test-support/appearance"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { drawnWith } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
 import { answersBodies } from "../../test-support/pages"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { RENDERS } from "../regions/regions"
-import { keptAppearance } from "../settings/appearance"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
@@ -332,7 +331,7 @@ describe("the words held, across the app", () => {
         viewer={{ timeZone: "UTC", locale: "en-US" }}
         outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
         leaves={{ random: () => 0, still: () => false }}
-        appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+        appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()}
         files={pickingNothing}

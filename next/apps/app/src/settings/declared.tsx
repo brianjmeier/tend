@@ -8,6 +8,8 @@ import { procedureWords } from "../../../../packages/view/src/waiting"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Notice } from "../kit/refusal"
+import type { Recents } from "../kit/route-picker"
+import type { ViewerClock } from "../transcript/turn-time"
 import { noticeOf, outcomeOf, toldOf } from "../outcome"
 import { PressMenu } from "../kit/menu"
 import { Segmented } from "../kit/segmented"
@@ -33,6 +35,8 @@ export type Place = {
   readonly machines: readonly Choice<string>[]
   readonly roles: readonly Choice<RoleId>[]
   readonly now: number
+  readonly viewer: ViewerClock
+  readonly recents: Recents
   readonly readPicks: ReadMachinePicks
 }
 

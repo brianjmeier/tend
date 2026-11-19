@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { ModelId, ProgramName, TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { Effort, type ModelsAnswer } from "../../../../packages/programs/src/index"
+import { UNSAID } from "../../../../packages/programs/src/models"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { localMachine, parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { openWriter, type Writer } from "../state/index"
@@ -21,8 +22,8 @@ const claude = (name: string, overrides: Partial<ProgramEntry> = {}): ProgramEnt
 
 const piEntry = (name: string, passes: readonly string[]): ProgramEntry => ({ kind: "pi", name: ProgramName.spelled(name), machine: HERE, executable: "/bin/pi", on: true, passes })
 
-const LISTED: ModelsAnswer = { kind: "listed", models: [{ id: ModelId.spelled("large"), name: "Large", efforts: [Effort.spelled("low")], defaultEffort: null, preferred: true }] }
-const RELISTED: ModelsAnswer = { kind: "listed", models: [{ id: ModelId.spelled("small"), name: "Small", efforts: [], defaultEffort: null, preferred: false }] }
+const LISTED: ModelsAnswer = { kind: "listed", models: [{ id: ModelId.spelled("large"), name: "Large", efforts: [Effort.spelled("low")], defaultEffort: null, preferred: true, ...UNSAID }] }
+const RELISTED: ModelsAnswer = { kind: "listed", models: [{ id: ModelId.spelled("small"), name: "Small", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }] }
 const SIGNED_OUT: ModelsAnswer = { kind: "unavailable", why: "Claude Code refused to say its models: signed out" }
 
 type Asked = { readonly entry: ProgramEntry; readonly signal: AbortSignal; readonly answer: (answer: ModelsAnswer) => void }

@@ -9,14 +9,13 @@ import type { Data } from "../../../../packages/view/src/index"
 import { PALETTE_TITLE } from "../../../../packages/view/src/palette"
 import { FIXTURE_NOW, fixture, fixtureBodies, linkDownFixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
-import { fakeAppearanceEdge } from "../../test-support/appearance"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { pickingNothing } from "../../test-support/files"
 import { answersBodies } from "../../test-support/pages"
 import { fakeScroll } from "../../test-support/scroll"
 import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "../garden-app"
-import { keptAppearance } from "../settings/appearance"
 import { NOWHERE, openingOf, type Opening } from "../shell/tabs"
 
 afterEach(cleanup)
@@ -70,7 +69,7 @@ const mountedOn = (data: Data, script: Script, opening: Opening) => {
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
       leaves={{ random: () => 0, still: () => false }}
-      appearance={keptAppearance(fakeAppearanceEdge({ kind: "working", holds: null }, false))}
+      appearance={RESTING_APPEARANCE}
       ids={seqIds()}
       scroll={fakeScroll()}
       files={pickingNothing}

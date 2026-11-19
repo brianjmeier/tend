@@ -326,13 +326,24 @@ export type HookDoor = {
 
 export type AdapterKind = "claude-code" | "pi" | "codex" | "opencode"
 
+export type ModelPrice = { readonly input: number; readonly output: number }
+
+export type ModelDetails = {
+  readonly route: string | null
+  readonly price: ModelPrice | null
+  readonly context: number | null
+  readonly output: number | null
+  readonly reasoning: boolean | null
+  readonly images: boolean | null
+}
+
 export type ModelOffer = {
   readonly id: ModelId
   readonly name: string
   readonly efforts: readonly Effort[]
   readonly defaultEffort: Effort | null
   readonly preferred: boolean
-}
+} & ModelDetails
 
 export type ModelsAnswer =
   | { readonly kind: "listed"; readonly models: readonly ModelOffer[] }

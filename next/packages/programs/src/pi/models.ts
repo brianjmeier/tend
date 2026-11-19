@@ -1,6 +1,6 @@
 import { isRecord } from "../../../protocol/src/index"
 import type { ModelOffer, ModelsAnswer } from "../index"
-import { frameOf, listedOf, offerOf, unavailable, unreadable } from "../models"
+import { frameOf, imagesOf, listedOf, offerOf, priceOf, routeThrough, tokensOf, unavailable, unreadable, yesNoOf } from "../models"
 
 export const STATE_REQUEST = "tend-models-state"
 
@@ -35,7 +35,8 @@ const offersOf = (state: Record<string, unknown>, listed: unknown): ModelsAnswer
   for (const [index, model] of models.entries()) {
     const route = routeOf(model)
     if (route === null || !isRecord(model)) return unreadable(WHO, `model ${index + 1} has no provider and id`)
-    const offered = offerOf(route, model.name, levelsOf(model), state.thinkingLevel, route === current)
+    const details = { route: routeThrough(route), price: priceOf(model.cost), context: tokensOf(model.contextWindow), output: tokensOf(model.maxTokens), reasoning: yesNoOf(model.reasoning), images: imagesOf(model.input) }
+    const offered = offerOf(route, model.name, levelsOf(model), state.thinkingLevel, route === current, details)
     if (offered.kind === "refused") return unreadable(WHO, offered.why)
     if (!offers.some((one) => one.id === offered.offer.id)) offers.push(offered.offer)
   }

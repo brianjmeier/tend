@@ -16,6 +16,7 @@ import type { Place } from "../shell/tabs"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
+import { UNSAID } from "../../test-support/picker"
 import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { DRAFT_SAVE_MS } from "./draft"
 import { UNSAVED } from "./use-draft"
@@ -29,7 +30,7 @@ const MOSS = TendyId.spelled("t-moss")
 
 const LEVELS = [Effort.spelled("low"), Effort.spelled("medium"), Effort.spelled("high")]
 
-const offerOf = (efforts: readonly Effort[]) => ({ id: ModelId.spelled("opus-x"), name: "Opus X", efforts, defaultEffort: null, preferred: true })
+const offerOf = (efforts: readonly Effort[]) => ({ id: ModelId.spelled("opus-x"), name: "Opus X", efforts, defaultEffort: null, preferred: true, ...UNSAID })
 
 const picksOf = (efforts: readonly Effort[]): Pickable => ({
   entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [offerOf(efforts)], at: "2026-11-18T09:00:00.000Z" }, failed: null } }],

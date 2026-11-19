@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments"
 import { attached } from "../attached/index"
 
-import { ProgramName, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay } from "../../../../packages/protocol/src/index"
+import { ModelId, ProgramName, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
@@ -640,6 +640,23 @@ describe("a switch moves the conversation to another route between turns", () =>
     expect([asked, b.program.launches().length]).toEqual([[ELSEWHERE], 2])
     expect(b.program.deliveries().map((one) => one.text)).toEqual(["peek", "then this"])
     expect((await b.rows()).filter((row) => row.kind !== "tool")).toEqual([{ kind: "person", words: "peek", id: null, files: [] }, { kind: "person", words: "then this", id: null, files: [] }, { kind: "agent", words: "after the move", ended: { kind: "whole" } }])
+  })
+
+  test("a change of model alone, the program and account the same, asked during a turn, also waits for that turn to end: no program switches its model in place", async () => {
+    const { b, first, asked } = await switchable()
+    const otherModel: Route = { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: ModelId.spelled("other-model"), effort: null }
+    b.holdCalls()
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await first.conversation.deliver(person("peek"))
+    await settle()
+    const moved = b.kept.events.switch(BUILDER, otherModel)
+    await settle()
+    const during = [...asked, ...b.program.launches().slice(1)]
+    b.program.play([{ kind: "say", text: "done" }])
+    b.freeCalls()
+    expect([during, await moved]).toEqual([[], null])
+    await settle()
+    expect([asked, b.program.launches().length]).toEqual([[otherModel], 2])
   })
 
   test("words said while a switch lands are held for it, and go in on the new run once it has", async () => {

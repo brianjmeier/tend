@@ -81,6 +81,15 @@ const SHELL_KEYS: readonly Shortcut[] = [
 
 export const SHORTCUTS: readonly Shortcut[] = [...SHELL_KEYS, ...COMPOSER_KEYS]
 
+export type KeyRow = Pick<Shortcut, "keys" | "group" | "words">
+
+const LISTED_ONLY: readonly KeyRow[] = [
+  { keys: chord("none", "⇧↵", []), group: "Composer", words: "New line" },
+  { keys: chord("none", "/", []), group: "Composer", words: "Commands" },
+]
+
+export const KEY_ROWS: readonly KeyRow[] = [...SHORTCUTS, ...LISTED_ONLY]
+
 export const KEY_GROUPS: readonly KeyGroup[] = ["Shell", "Garden", "Composer"]
 
 const REPEATS: ReadonlySet<ShellCommand["kind"]> = new Set(["tab", "history"])

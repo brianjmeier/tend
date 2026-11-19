@@ -24,6 +24,7 @@ import {
   type Running,
 } from "./index"
 import { recorder, type Recording } from "./record"
+import { UNSAID } from "./models"
 
 const NAME = ProgramName.spelled("fake")
 
@@ -176,6 +177,7 @@ const offer = (id: string, efforts: readonly string[], defaultEffort: string | n
   efforts: efforts.map((level) => Effort.spelled(level)),
   defaultEffort: defaultEffort === null ? null : Effort.spelled(defaultEffort),
   preferred,
+  ...UNSAID,
 })
 
 const offering = async (answer: ModelsAnswer): Promise<string | null> => {

@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, fakeClient, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
 import { Effort, ModelId, ProgramName, RoleId, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../packages/protocol/src/index"
-import { fakeAppearanceEdge } from "../../test-support/appearance"
-import { keptAppearance } from "./appearance"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { TEST_VIEWER, UNSAID } from "../../test-support/picker"
 import { SettingsPage } from "./settings-page"
 
 afterEach(cleanup)
@@ -22,8 +22,8 @@ const CLAUDE = { name: "claude", kind: "claude-code", machine: "local", executab
 const PI = { name: "work-pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true, passes: ["--quiet"] }
 const FAR = { name: "far-pi", kind: "pi", machine: "devbox", executable: "/opt/pi", on: true, passes: [] }
 
-const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true }
-const HAIKU = { id: ModelId.spelled("haiku-x"), name: "Haiku X", efforts: [], defaultEffort: null, preferred: false }
+const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
+const HAIKU = { id: ModelId.spelled("haiku-x"), name: "Haiku X", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }
 
 const OFFERS: Readonly<Record<string, Pickable>> = {
   local: {
@@ -78,9 +78,8 @@ const ROLES = [
 ]
 
 const opened = async (client: FakeClient) => {
-  const edge = fakeAppearanceEdge({ kind: "working", holds: null }, false)
   const view = await act(async () =>
-    render(<SettingsPage first="home" client={client} home={HOME} gardens={[]} appearance={keptAppearance(edge)} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} roles={ROLES} now={NOW} onHealth={() => {}} />),
+    render(<SettingsPage first="home" client={client} home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} />),
   )
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
   return view
