@@ -18,6 +18,14 @@ Code adds". A full list of what the old app does and the rebuild
 does not is being made; this page is rewritten from it, with T3
 Code's ideas only where they go past what the old composer does.
 
+You also said of "Compact and send": "this is also something we
+have but the ui on t3 is better and we only do it for pi". So that
+row is three things: the old rule carried over (compact from a
+chosen percent full, when the cache has gone cold), made to work
+for every program that can compact on request, and shown T3 Code's
+way (the send press says "Compact and send" with what it will
+summarise, and a divider afterwards says before and after).
+
 It comes from a reading of T3 Code's public source (the commit of
 18 November) against the rebuild's composer and conversation. Your
 installed T3 Code is a beta and may be ahead of that source;

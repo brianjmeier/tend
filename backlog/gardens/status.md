@@ -2060,6 +2060,10 @@ describes what the flip of 17 November replaced.
    "Dont buld from scratch leaving stuff behind."
 2. **The same for anything that is not part of the change from
    stations to gardens:** "like this and settings and others."
+3. **Compacting before a send on a cold cache is ours already**,
+   for Pi only. It comes over, for every program that can compact
+   on request, and it takes T3 Code's way of showing it: "the ui
+   on t3 is better".
 
 ### 18 November: the composer, after the QA
 
