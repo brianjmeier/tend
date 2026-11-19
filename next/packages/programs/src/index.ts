@@ -150,6 +150,7 @@ export const itemRef = (text: string): ItemRef => text as ItemRef
 
 export type ItemKind =
   | { readonly kind: "message" }
+  | { readonly kind: "thinking" }
   | { readonly kind: "tool"; readonly tool: string }
   | { readonly kind: "command"; readonly line: string }
   | { readonly kind: "agent"; readonly name: string }
@@ -158,6 +159,9 @@ export type ItemOutcome =
   | { readonly kind: "done" }
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "blocked"; readonly why: string }
+  | { readonly kind: "stopped" }
+
+export type ToolOutput = { readonly kind: "grew"; readonly text: string } | { readonly kind: "whole"; readonly text: string }
 
 export type ModelRefusal =
   | { readonly kind: "spent"; readonly window: WindowName; readonly resets: At | null; readonly reason: string | null }
@@ -181,6 +185,8 @@ export type ProgramEvent =
   | { readonly kind: "turn-started" }
   | { readonly kind: "item-opened"; readonly item: ItemRef; readonly what: ItemKind }
   | { readonly kind: "text-delta"; readonly item: ItemRef; readonly text: string }
+  | { readonly kind: "tool-input"; readonly item: ItemRef; readonly input: Json }
+  | { readonly kind: "tool-output"; readonly item: ItemRef; readonly output: ToolOutput }
   | { readonly kind: "item-closed"; readonly item: ItemRef; readonly outcome: ItemOutcome }
   | { readonly kind: "usage"; readonly inputTokens: number; readonly outputTokens: number }
   | { readonly kind: "compacting" }
@@ -191,7 +197,7 @@ export type ProgramEvent =
   | { readonly kind: "exited"; readonly code: number | null }
 
 export const itemOf = (event: ProgramEvent): ItemRef | null => {
-  if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "item-closed") return event.item
+  if (event.kind === "item-opened" || event.kind === "text-delta" || event.kind === "tool-input" || event.kind === "tool-output" || event.kind === "item-closed") return event.item
   return null
 }
 

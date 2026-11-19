@@ -1,4 +1,5 @@
-import { WindowName, itemRef, providerReason, type ItemKind, type ItemOutcome, type ModelRefusal, type ProgramEvent } from "../index"
+import type { Json } from "../../../protocol/src/index"
+import { WindowName, itemOf, itemRef, providerReason, type ItemKind, type ItemOutcome, type ItemRef, type ModelRefusal, type ProgramEvent } from "../index"
 import { tendTool } from "../server"
 
 export const GATE_SAYS = "Tend's gate"
@@ -55,24 +56,31 @@ export const refusalOf = (error: string): ModelRefusal | null => {
   return error.endsWith("finish_reason: content_filter") ? { kind: "content-refused" } : null
 }
 
+const endedAs = (said: Fields): ItemOutcome => {
+  if (said.stopReason === "aborted") return { kind: "stopped" }
+  if (said.stopReason === "error") return { kind: "failed", why: textOf(said.errorMessage) ?? "no reason given" }
+  return { kind: "done" }
+}
+
+const spokenIn = (said: Fields, item: ItemRef | null, words: readonly string[], refusal: ModelRefusal | null): readonly ProgramEvent[] => {
+  if (item === null) return []
+  const opened: ProgramEvent = { kind: "item-opened", item, what: { kind: "message" } }
+  const closed: ProgramEvent = { kind: "item-closed", item, outcome: endedAs(said) }
+  if (words.length > 0) return [opened, { kind: "text-delta", item, text: words.join("") }, closed]
+  return said.stopReason === "error" && refusal === null ? [opened, closed] : []
+}
+
 const message = (said: Fields): readonly ProgramEvent[] => {
   if (said.role !== "assistant") return []
   const words = listOf(said.content).flatMap((block) => (fieldsOf(block).type === "text" ? (textOf(fieldsOf(block).text) ?? []) : []))
   const at = countOf(said.timestamp)
   const name = textOf(said.responseId) ?? (at === null ? null : String(at))
-  const item = name === null ? null : itemRef(name)
-  const spoken: readonly ProgramEvent[] = words.length === 0 || item === null
-    ? []
-    : [
-      { kind: "item-opened", item, what: { kind: "message" } },
-      { kind: "text-delta", item, text: words.join("") },
-      { kind: "item-closed", item, outcome: { kind: "done" } },
-    ]
+  const refusal = said.stopReason === "error" ? refusalOf(textOf(said.errorMessage) ?? "") : null
+  const spoken = spokenIn(said, name === null ? null : itemRef(name), words, refusal)
   const usage = fieldsOf(said.usage)
   const inputTokens = countOf(usage.input)
   const outputTokens = countOf(usage.output)
   const counted: readonly ProgramEvent[] = inputTokens === null || outputTokens === null ? [] : [{ kind: "usage", inputTokens, outputTokens }]
-  const refusal = said.stopReason === "error" ? refusalOf(textOf(said.errorMessage) ?? "") : null
   return [...spoken, ...counted, ...(refusal === null ? [] : [{ kind: "model-refused", refusal } as const])]
 }
 
@@ -86,7 +94,17 @@ const opened = (frame: Fields): readonly ProgramEvent[] => {
   const id = textOf(frame.toolCallId)
   const name = textOf(frame.toolName)
   if (id === null || name === null) return []
-  return [{ kind: "item-opened", item: itemRef(id), what: called(name, frame.args) }]
+  const item = itemRef(id)
+  const asked: readonly ProgramEvent[] = frame.args === undefined ? [] : [{ kind: "tool-input", item, input: frame.args as Json }]
+  return [{ kind: "item-opened", item, what: called(name, frame.args) }, ...asked]
+}
+
+const saidIn = (result: unknown): string => listOf(fieldsOf(result).content).flatMap((block) => textOf(fieldsOf(block).text) ?? []).join("\n")
+
+const progressed = (frame: Fields): readonly ProgramEvent[] => {
+  const id = textOf(frame.toolCallId)
+  if (id === null) return []
+  return [{ kind: "tool-output", item: itemRef(id), output: { kind: "whole", text: saidIn(frame.partialResult) } }]
 }
 
 const outcomeOf = (isError: boolean, said: string): ItemOutcome => {
@@ -98,8 +116,12 @@ const outcomeOf = (isError: boolean, said: string): ItemOutcome => {
 const closed = (frame: Fields): readonly ProgramEvent[] => {
   const id = textOf(frame.toolCallId)
   if (id === null) return []
-  const said = listOf(fieldsOf(frame.result).content).flatMap((block) => textOf(fieldsOf(block).text) ?? []).join("\n")
-  return [{ kind: "item-closed", item: itemRef(id), outcome: outcomeOf(frame.isError === true, said) }]
+  const said = saidIn(frame.result)
+  const item = itemRef(id)
+  return [
+    { kind: "tool-output", item, output: { kind: "whole", text: said } },
+    { kind: "item-closed", item, outcome: outcomeOf(frame.isError === true, said) },
+  ]
 }
 
 const nested = (frame: Fields): boolean => Object.hasOwn(frame, "parentToolCallId")
@@ -113,8 +135,85 @@ export const translate = (line: string): readonly ProgramEvent[] => {
   if (frame.type === "compaction_end") return [{ kind: isFields(frame.result) ? "context-reset" : "compaction-failed" }]
   if (frame.type === "message_end") return message(fieldsOf(frame.message))
   if (frame.type === "tool_execution_start" && !nested(frame)) return opened(frame)
+  if (frame.type === "tool_execution_update" && !nested(frame)) return progressed(frame)
   if (frame.type === "tool_execution_end" && !nested(frame)) return closed(frame)
   return []
+}
+
+const PART_KINDS: Readonly<Record<string, "message" | "thinking">> = { text: "message", thinking: "thinking" }
+
+const partOf = (type: string): readonly ["message" | "thinking", string] | null => {
+  const at = type.lastIndexOf("_")
+  const kind = PART_KINDS[type.slice(0, at)]
+  return kind === undefined ? null : [kind, type.slice(at + 1)]
+}
+
+const isWords = (event: ProgramEvent): boolean => event.kind === "item-opened" && (event.what.kind === "message" || event.what.kind === "thinking")
+
+export type Follow = (line: string) => readonly ProgramEvent[]
+
+export const following = (): Follow => {
+  let messages = 0
+  let message = ""
+  let streamed = false
+  const parts = new Map<number, ItemRef>()
+
+  const begun = (said: Fields): void => {
+    messages += 1
+    const at = countOf(said.timestamp)
+    message = at === null ? `message-${messages}` : String(at)
+    streamed = false
+    parts.clear()
+  }
+
+  const opening = (index: number, kind: "message" | "thinking"): readonly ProgramEvent[] => {
+    if (parts.has(index)) return []
+    const item = itemRef(`${message}.${index}`)
+    parts.set(index, item)
+    streamed = true
+    return [{ kind: "item-opened", item, what: { kind } }]
+  }
+
+  const written = (event: Fields): readonly ProgramEvent[] => {
+    const part = partOf(textOf(event.type) ?? "")
+    const index = countOf(event.contentIndex) ?? 0
+    if (part === null) return []
+    const [kind, step] = part
+    if (step === "start") return opening(index, kind)
+    const item = parts.get(index)
+    if (step === "end") {
+      parts.delete(index)
+      return item === undefined ? [] : [{ kind: "item-closed", item, outcome: { kind: "done" } }]
+    }
+    const text = textOf(event.delta) ?? ""
+    if (step !== "delta" || text === "") return []
+    const opened = opening(index, kind)
+    return [...opened, { kind: "text-delta", item: parts.get(index)!, text }]
+  }
+
+  const ended = (said: Fields, read: readonly ProgramEvent[]): readonly ProgramEvent[] => {
+    if (!streamed) return read
+    const outcome = endedAs(said)
+    const left = [...parts.values()].map((item): ProgramEvent => ({ kind: "item-closed", item, outcome }))
+    parts.clear()
+    const words = new Set(read.filter(isWords).flatMap((event) => itemOf(event) ?? []))
+    const rest = read.filter((event) => !words.has(itemOf(event) ?? itemRef("")))
+    const unsaid = left.length === 0 && outcome.kind === "failed" && !rest.some((event) => event.kind === "model-refused")
+    const failed = itemRef(`${message}.failed`)
+    const told: readonly ProgramEvent[] = unsaid ? [{ kind: "item-opened", item: failed, what: { kind: "message" } }, { kind: "item-closed", item: failed, outcome }] : []
+    return [...left, ...told, ...rest]
+  }
+
+  return (line) => {
+    const frame = parsed(line)
+    if (frame === null) return []
+    const said = fieldsOf(frame.message)
+    const assistant = said.role === "assistant"
+    if (frame.type === "message_start" && assistant) begun(said)
+    if (frame.type === "message_update") return written(fieldsOf(frame.assistantMessageEvent))
+    const read = translate(line)
+    return frame.type === "message_end" && assistant ? ended(said, read) : read
+  }
 }
 
 export type Answer = { readonly id: string; readonly success: boolean; readonly error: string }

@@ -111,6 +111,6 @@ describe("the tracer: the person renames a Builder on a real daemon and starts i
   })
 
   test("the words said after it are answered in the fresh conversation, after the note", () => {
-    expect(seen.answered.slice(seen.noted.length).map((row) => row.kind)).toEqual(["person", "agent"])
+    expect(seen.answered.slice(seen.noted.length).map((row) => row.kind)).toEqual(["person", "thinking", "agent"])
   })
 })

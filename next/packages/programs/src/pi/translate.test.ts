@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { WindowName, itemRef, type ModelRefusal } from "../index"
-import { answerOf, refusalOf, translate } from "./translate"
+import { WindowName, itemRef, type ItemOutcome, type ModelRefusal, type ProgramEvent } from "../index"
+import { answerOf, following, refusalOf, translate } from "./translate"
 
 const line = (frame: object): string => JSON.stringify(frame)
 
@@ -55,6 +55,27 @@ describe("how Pi's failures decode", () => {
     const aborted = ended({ role: "assistant", content: [], usage: { input: 0, output: 0 }, stopReason: "aborted", errorMessage: "Request aborted" })
     expect(translate(aborted)).toEqual([{ kind: "usage", inputTokens: 0, outputTokens: 0 }])
   })
+
+  test("a reply that failed before its first word, for a reason that is no refusal Tend knows, is an empty reply closed failed with Pi's words", () => {
+    const why = 'API key auth failed for provider litellm: Failed to resolve API key for provider "litellm" from shell command'
+    const unsaid = ended({ role: "assistant", content: [], usage: { input: 0, output: 0 }, stopReason: "error", errorMessage: why, timestamp: 1793355134821 })
+    const item = itemRef("1793355134821")
+    const heard: ProgramEvent[] = [
+      { kind: "item-opened", item, what: { kind: "message" } },
+      { kind: "item-closed", item, outcome: { kind: "failed", why } },
+      { kind: "usage", inputTokens: 0, outputTokens: 0 },
+    ]
+    expect(translate(unsaid)).toEqual(heard)
+    expect([STARTED, unsaid].flatMap(following())).toEqual(heard)
+  })
+
+  test("words cut short by a stop close stopped, and words a failure cut short close failed with Pi's message", () => {
+    const item = itemRef("chatcmpl-2")
+    const cut = (stopReason: string, errorMessage: string | null): string =>
+      ended({ role: "assistant", content: [{ type: "text", text: "Jam is" }], responseId: "chatcmpl-2", stopReason, ...(errorMessage === null ? {} : { errorMessage }) })
+    expect(translate(cut("aborted", null))[2]).toEqual({ kind: "item-closed", item, outcome: { kind: "stopped" } })
+    expect(translate(cut("error", "connection reset"))[2]).toEqual({ kind: "item-closed", item, outcome: { kind: "failed", why: "connection reset" } })
+  })
 })
 
 describe("a Pi rpc line becomes the program's events", () => {
@@ -84,32 +105,119 @@ describe("a Pi rpc line becomes the program's events", () => {
   test("Pi's own tool opens a command item and Tend's tool a tool item under the tool's own name; a call another tool made says nothing", () => {
     const start = (toolName: string, args: object, nested: boolean): string =>
       line({ type: "tool_execution_start", toolCallId: "call_1", toolName, args, ...(nested ? { parentToolCallId: "call_0" } : {}) })
-    expect(translate(start("bash", { command: "true" }, false))).toEqual([{ kind: "item-opened", item: itemRef("call_1"), what: { kind: "command", line: "true" } }])
-    expect(translate(start("read", { path: "a.ts" }, false))).toEqual([{ kind: "item-opened", item: itemRef("call_1"), what: { kind: "command", line: "read {\"path\":\"a.ts\"}" } }])
-    expect(translate(start("mcp__tend_00112233445566ff__shelf_put", { item: "jam" }, false))).toEqual([{ kind: "item-opened", item: itemRef("call_1"), what: { kind: "tool", tool: "shelf_put" } }])
+    const call = itemRef("call_1")
+    expect(translate(start("bash", { command: "true" }, false))).toEqual([
+      { kind: "item-opened", item: call, what: { kind: "command", line: "true" } },
+      { kind: "tool-input", item: call, input: { command: "true" } },
+    ])
+    expect(translate(start("read", { path: "a.ts" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "command", line: "read {\"path\":\"a.ts\"}" } })
+    expect(translate(start("mcp__tend_00112233445566ff__shelf_put", { item: "jam" }, false))[0]).toEqual({ kind: "item-opened", item: call, what: { kind: "tool", tool: "shelf_put" } })
     expect(translate(start("bash", { command: "true" }, true))).toEqual([])
+  })
+
+  test("a running tool's update is its whole output so far, and one another tool made says nothing", () => {
+    const update = (text: string, nested: boolean): string =>
+      line({ type: "tool_execution_update", toolCallId: "call_1", toolName: "bash", args: { command: "ls" }, partialResult: { content: [{ type: "text", text }] }, ...(nested ? { parentToolCallId: "call_0" } : {}) })
+    expect(translate(update("a.ts\n", false))).toEqual([{ kind: "tool-output", item: itemRef("call_1"), output: { kind: "whole", text: "a.ts\n" } }])
+    expect(translate(update("a.ts\n", true))).toEqual([])
   })
 
   test("a tool's end closes its item done, failed with its words when it errs, or blocked with the gate's words when its error carries them", () => {
     const end = (text: string, isError: boolean): string =>
       line({ type: "tool_execution_end", toolCallId: "call_1", toolName: "bash", result: { content: [{ type: "text", text }] }, isError })
-    expect(translate(end("(no output)", false))).toEqual([{ kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "done" } }])
-    expect(translate(end("exit 1", true))).toEqual([{ kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "failed", why: "exit 1" } }])
+    const call = itemRef("call_1")
+    const output = (text: string): ProgramEvent => ({ kind: "tool-output", item: call, output: { kind: "whole", text } })
+    expect(translate(end("(no output)", false))).toEqual([output("(no output)"), { kind: "item-closed", item: call, outcome: { kind: "done" } }])
+    expect(translate(end("exit 1", true))).toEqual([output("exit 1"), { kind: "item-closed", item: call, outcome: { kind: "failed", why: "exit 1" } }])
     expect(translate(end("Tend's gate: the gate refused this command", true))).toEqual([
-      { kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "blocked", why: "Tend's gate: the gate refused this command" } },
+      output("Tend's gate: the gate refused this command"),
+      { kind: "item-closed", item: call, outcome: { kind: "blocked", why: "Tend's gate: the gate refused this command" } },
     ])
   })
 
   test("a failed call whose own output names the gate further in reads failed, not blocked", () => {
     const said = "grep: no rule matched \"Tend's gate\""
     const end = line({ type: "tool_execution_end", toolCallId: "call_1", toolName: "bash", result: { content: [{ type: "text", text: said }] }, isError: true })
-    expect(translate(end)).toEqual([{ kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "failed", why: said } }])
+    expect(translate(end)[1]).toEqual({ kind: "item-closed", item: itemRef("call_1"), outcome: { kind: "failed", why: said } })
   })
 
   test("a line that is not JSON, or says nothing Tend reads, gives no event", () => {
     expect(translate("not json")).toEqual([])
     expect(translate(line({ type: "message_update" }))).toEqual([])
     expect(translate(line({ type: "extension_error", error: "no loaded extension connects MCP servers" }))).toEqual([])
+  })
+})
+
+const update = (assistantMessageEvent: object): string => line({ type: "message_update", usage: { input: 0, output: 0 }, assistantMessageEvent })
+
+const STARTED = line({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending", timestamp: 1793355134821 } })
+
+describe("Pi's stream, read along one run", () => {
+  test("thinking and words open as they start, grow with each delta and close at their end, and the message's end says its words no second time", () => {
+    const follow = following()
+    const thinking = itemRef("1793355134821.0")
+    const words = itemRef("1793355134821.1")
+    const heard = [
+      STARTED,
+      update({ type: "thinking_start", contentIndex: 0 }),
+      update({ type: "thinking_delta", contentIndex: 0, delta: "The person " }),
+      update({ type: "thinking_delta", contentIndex: 0, delta: "wants jam." }),
+      update({ type: "thinking_end", contentIndex: 0 }),
+      update({ type: "text_start", contentIndex: 1 }),
+      update({ type: "text_delta", contentIndex: 1, delta: "Jam is " }),
+      update({ type: "text_delta", contentIndex: 1, delta: "shelved." }),
+      update({ type: "text_end", contentIndex: 1 }),
+      ended({ role: "assistant", content: [{ type: "thinking", thinking: "The person wants jam." }, { type: "text", text: "Jam is shelved." }], responseId: "chatcmpl-9", usage: { input: 5, output: 2 }, stopReason: "stop", timestamp: 1793355134821 }),
+    ].flatMap(follow)
+    expect(heard).toEqual([
+      { kind: "item-opened", item: thinking, what: { kind: "thinking" } },
+      { kind: "text-delta", item: thinking, text: "The person " },
+      { kind: "text-delta", item: thinking, text: "wants jam." },
+      { kind: "item-closed", item: thinking, outcome: { kind: "done" } },
+      { kind: "item-opened", item: words, what: { kind: "message" } },
+      { kind: "text-delta", item: words, text: "Jam is " },
+      { kind: "text-delta", item: words, text: "shelved." },
+      { kind: "item-closed", item: words, outcome: { kind: "done" } },
+      { kind: "usage", inputTokens: 5, outputTokens: 2 },
+    ])
+  })
+
+  test("a delta whose part never said it started opens it, and a message stopped mid-part closes what is open stopped", () => {
+    const follow = following()
+    const words = itemRef("1793355134821.0")
+    const heard = [
+      STARTED,
+      update({ type: "text_delta", contentIndex: 0, delta: "Count: one" }),
+      ended({ role: "assistant", content: [{ type: "text", text: "Count: one" }], stopReason: "aborted", timestamp: 1793355134821 }),
+    ].flatMap(follow)
+    expect(heard).toEqual([
+      { kind: "item-opened", item: words, what: { kind: "message" } },
+      { kind: "text-delta", item: words, text: "Count: one" },
+      { kind: "item-closed", item: words, outcome: { kind: "stopped" } },
+    ])
+  })
+
+  test("a message that fails after its parts closed says why in an empty reply of its own, and one that fails mid-part says it on that part alone", () => {
+    const said = { role: "assistant", content: [{ type: "text", text: "Count: one" }], usage: { input: 4, output: 2 }, stopReason: "error", errorMessage: "connection reset by peer", timestamp: 1793355134821 }
+    const failed: ItemOutcome = { kind: "failed", why: "connection reset by peer" }
+    const words = itemRef("1793355134821.0")
+    const after = [STARTED, update({ type: "text_delta", contentIndex: 0, delta: "Count: one" }), update({ type: "text_end", contentIndex: 0 }), ended(said)].flatMap(following())
+    expect(after.slice(2)).toEqual([
+      { kind: "item-closed", item: words, outcome: { kind: "done" } },
+      { kind: "item-opened", item: itemRef("1793355134821.failed"), what: { kind: "message" } },
+      { kind: "item-closed", item: itemRef("1793355134821.failed"), outcome: failed },
+      { kind: "usage", inputTokens: 4, outputTokens: 2 },
+    ])
+    const during = [STARTED, update({ type: "text_delta", contentIndex: 0, delta: "Count: one" }), ended(said)].flatMap(following())
+    expect(during.slice(2)).toEqual([{ kind: "item-closed", item: words, outcome: failed }, { kind: "usage", inputTokens: 4, outputTokens: 2 }])
+  })
+
+  test("a message that streamed nothing is read whole at its end, and the next message's parts are named apart", () => {
+    const follow = following()
+    const whole = ended({ role: "assistant", content: [{ type: "text", text: "hi" }], responseId: "chatcmpl-3", stopReason: "stop", timestamp: 1 })
+    expect([line({ type: "message_start", message: { role: "assistant", content: [], timestamp: 1 } }), whole].flatMap(follow)).toEqual([...translate(whole)])
+    const next = line({ type: "message_start", message: { role: "assistant", content: [], timestamp: 2 } })
+    expect([next, update({ type: "text_start", contentIndex: 0 })].flatMap(follow)).toEqual([{ kind: "item-opened", item: itemRef("2.0"), what: { kind: "message" } }])
   })
 })
 

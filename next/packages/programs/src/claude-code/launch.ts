@@ -49,6 +49,7 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   "--output-format",
   "stream-json",
   "--verbose",
+  "--include-partial-messages",
   "--replay-user-messages",
   "--append-system-prompt",
   renderGuidance(plan.guidance, toolsAt(server)),

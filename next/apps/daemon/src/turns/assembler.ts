@@ -1,30 +1,88 @@
-import type { ToolOutcome, TranscriptRow } from "../../../../packages/protocol/src/index"
-import type { ItemKind, ItemRef, ProgramEvent } from "../../../../packages/programs/src/index"
+import type { Ended, Grown, OpenItem, ToolInput, ToolOutcome, TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { ItemKind, ItemOutcome, ItemRef, ProgramEvent } from "../../../../packages/programs/src/index"
+import { kept, trimmed } from "./caps"
 
 type Slot =
   | { readonly kind: "agent"; words: string }
-  | { readonly kind: "tool"; readonly tool: string; readonly background: boolean }
+  | { readonly kind: "thinking"; words: string }
+  | { readonly kind: "tool"; readonly tool: string; readonly background: boolean; input: ToolInput; output: string }
+
+export type Moved =
+  | { readonly kind: "row"; readonly item: string; readonly row: TranscriptRow }
+  | { readonly kind: "opened"; readonly open: OpenItem }
+  | { readonly kind: "grew"; readonly item: string; readonly grown: Grown }
 
 export type Assembler = {
-  read(event: ProgramEvent): readonly TranscriptRow[]
-  rest(): readonly TranscriptRow[]
+  read(event: ProgramEvent): readonly Moved[]
+  rest(how: Ended): readonly Moved[]
   holding(): boolean
   programIdle(): boolean
   resting(): boolean
 }
 
+const EXITED: Ended = { kind: "failed", why: "its program ended" }
+const UNFINISHED: ToolOutcome = { kind: "blocked", why: "the turn ended before it finished" }
+
 const toolNamed = (what: ItemKind, callOf: (programTool: string) => string): string => {
   if (what.kind === "tool") return callOf(what.tool)
   if (what.kind === "command") return "command"
   if (what.kind === "agent") return what.name
-  return "message"
+  return what.kind
 }
 
-const opened = (what: ItemKind, callOf: (programTool: string) => string): Slot =>
-  what.kind === "message" ? { kind: "agent", words: "" } : { kind: "tool", tool: toolNamed(what, callOf), background: what.kind === "agent" }
+const opened = (what: ItemKind, callOf: (programTool: string) => string): Slot => {
+  if (what.kind === "message") return { kind: "agent", words: "" }
+  if (what.kind === "thinking") return { kind: "thinking", words: "" }
+  return { kind: "tool", tool: toolNamed(what, callOf), background: what.kind === "agent", input: { kind: "unsaid" }, output: "" }
+}
 
-const shown = (slot: Slot, outcome: ToolOutcome): TranscriptRow =>
-  slot.kind === "agent" ? { kind: "agent", words: slot.words } : { kind: "tool", tool: slot.tool, outcome }
+const openOf = (item: string, slot: Slot): OpenItem => {
+  if (slot.kind === "agent") return { kind: "message", item, words: slot.words }
+  if (slot.kind === "thinking") return { kind: "thinking", item, words: slot.words }
+  return { kind: "tool", item, tool: slot.tool, input: slot.input, output: slot.output }
+}
+
+const endedBy = (outcome: ItemOutcome): Ended => {
+  if (outcome.kind === "done") return { kind: "whole" }
+  if (outcome.kind === "stopped") return outcome
+  return { kind: "failed", why: outcome.why }
+}
+
+const toolEnd = (how: Ended): ToolOutcome => {
+  if (how.kind === "whole") return UNFINISHED
+  return how
+}
+
+const shown = (slot: Slot, agentEnded: Ended, toolEnded: ToolOutcome): TranscriptRow => {
+  if (slot.kind === "agent") return { kind: "agent", words: slot.words, ended: agentEnded }
+  if (slot.kind === "thinking") {
+    const made = kept(slot.words)
+    return { kind: "thinking", words: made.text, cut: made.cut }
+  }
+  const made = kept(slot.output)
+  return { kind: "tool", tool: slot.tool, input: slot.input, output: made.text, outcome: toolEnded, cut: made.cut }
+}
+
+const grownBy = (slot: Slot, event: ProgramEvent): Grown | null => {
+  if (event.kind === "text-delta" && slot.kind !== "tool") {
+    slot.words += event.text
+    return { kind: "words", text: event.text }
+  }
+  if (event.kind === "tool-input" && slot.kind === "tool") {
+    const input = trimmed(event.input)
+    slot.input = { kind: "said", input }
+    return { kind: "input", input }
+  }
+  if (event.kind === "tool-output" && slot.kind === "tool" && event.output.kind === "grew") {
+    slot.output += event.output.text
+    return { kind: "output", text: event.output.text }
+  }
+  if (event.kind === "tool-output" && slot.kind === "tool") {
+    slot.output = event.output.text
+    return { kind: "replaced", text: event.output.text }
+  }
+  return null
+}
 
 export const assembler = (callOf: (programTool: string) => string): Assembler => {
   const open = new Map<ItemRef, Slot>()
@@ -33,29 +91,37 @@ export const assembler = (callOf: (programTool: string) => string): Assembler =>
 
   const agents = (): number => [...open.values()].filter((slot) => slot.kind === "tool" && slot.background).length
 
-  const read = (event: ProgramEvent): readonly TranscriptRow[] => {
-    if (event.kind === "turn-started") over = false
-    if (event.kind === "turn-ended") over = true
-    if (event.kind === "exited") {
-      const left = rest()
-      over = true
-      return left
-    }
-    if (event.kind === "item-opened" && !open.has(event.item) && !closed.has(event.item)) open.set(event.item, opened(event.what, callOf))
-    const slot = event.kind === "text-delta" || event.kind === "item-closed" ? (open.get(event.item) ?? null) : null
-    if (slot?.kind === "agent" && event.kind === "text-delta") slot.words += event.text
-    if (slot === null || event.kind !== "item-closed") return []
-    open.delete(event.item)
-    closed.add(event.item)
-    return [shown(slot, event.outcome.kind)]
-  }
-
-  const rest = (): readonly TranscriptRow[] => {
+  const rest = (how: Ended): readonly Moved[] => {
     const left = [...open.entries()]
     open.clear()
     over = false
     for (const [item] of left) closed.add(item)
-    return left.map(([, slot]) => shown(slot, "blocked"))
+    return left.map(([item, slot]) => ({ kind: "row", item, row: shown(slot, how, toolEnd(how)) }))
+  }
+
+  const read = (event: ProgramEvent): readonly Moved[] => {
+    if (event.kind === "turn-started") over = false
+    if (event.kind === "turn-ended") over = true
+    if (event.kind === "exited") {
+      const left = rest(EXITED)
+      over = true
+      return left
+    }
+    if (event.kind === "item-opened" && !open.has(event.item) && !closed.has(event.item)) {
+      const slot = opened(event.what, callOf)
+      open.set(event.item, slot)
+      return [{ kind: "opened", open: openOf(event.item, slot) }]
+    }
+    if (event.kind !== "text-delta" && event.kind !== "tool-input" && event.kind !== "tool-output" && event.kind !== "item-closed") return []
+    const slot = open.get(event.item) ?? null
+    if (slot === null) return []
+    if (event.kind !== "item-closed") {
+      const grown = grownBy(slot, event)
+      return grown === null ? [] : [{ kind: "grew", item: event.item, grown }]
+    }
+    open.delete(event.item)
+    closed.add(event.item)
+    return [{ kind: "row", item: event.item, row: shown(slot, endedBy(event.outcome), event.outcome) }]
   }
 
   return {

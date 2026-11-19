@@ -77,6 +77,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
       }
     })
   const client = fakeClient({
+    live: [],
     reachable: true,
     stream: [],
     script: {
@@ -209,7 +210,7 @@ describe("Home's settings, as they are declared", () => {
   })
 
   test("a list the daemon refuses says why", async () => {
-    const client = fakeClient({ reachable: true, stream: [], script: { "settings.list": () => failed(401, "unauthorized", "the app's credential is not this daemon's") } })
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => failed(401, "unauthorized", "the app's credential is not this daemon's") } })
     const { view } = await page(client)
     await press(view.getByRole("button", { name: "Home" }))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the app's credential is not this daemon's"))
@@ -469,6 +470,7 @@ const gatedWrites = (inner: Client): Gated => {
   return {
     client: {
       data: inner.data,
+      live: inner.live,
       call: (name, input) => (name === "settings.write" ? new Promise<void>((resolve) => held.push(resolve)).then(() => inner.call(name, input)) : inner.call(name, input)),
     },
     open: () => held.splice(0).forEach((resolve) => resolve()),

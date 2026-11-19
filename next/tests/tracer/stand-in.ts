@@ -25,9 +25,9 @@ type Server = {
 }
 
 const VERSION = "2.1.300 (Claude Code)"
-const SWITCHES = new Set(["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions", "--no-session-persistence", "--safe-mode"])
+const SWITCHES = new Set(["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions", "--no-session-persistence", "--safe-mode"])
 const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings", "--plugin-dir"])
-const REQUIRED = ["-p", "--verbose", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
+const REQUIRED = ["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
 const LISTING = "--no-session-persistence"
 const LISTING_ONLY = ["-p", "--verbose", "--input-format", "--output-format", "--safe-mode", LISTING]
 const MODELS = [
@@ -193,6 +193,28 @@ const main = async (): Promise<void> => {
     return `${prefix}${items}`
   }
   const tagged = (frame: Fields): Fields => ({ ...frame, session_id: conversation, uuid: mint("stand-in-") })
+  const streamed = (event: Fields): void => say(tagged({ type: "stream_event", event, parent_tool_use_id: null }))
+  let messages = 0
+  const begun = (): string => {
+    messages += 1
+    const id = `msg_stand_in_${messages}`
+    streamed({ type: "message_start", message: { id, type: "message", role: "assistant", content: [] } })
+    return id
+  }
+  const BLOCKS = { text: { start: { type: "text", text: "" }, delta: "text_delta", field: "text" }, thinking: { start: { type: "thinking", thinking: "", signature: "" }, delta: "thinking_delta", field: "thinking" } } as const
+  const pieces = (text: string): readonly string[] => text.match(/\S+\s*|\s+/g) ?? []
+  const opening = (kind: keyof typeof BLOCKS, text: string): void => {
+    const block = BLOCKS[kind]
+    streamed({ type: "content_block_start", index: 0, content_block: block.start })
+    for (const piece of pieces(text)) streamed({ type: "content_block_delta", index: 0, delta: { type: block.delta, [block.field]: piece } })
+  }
+  const written = (kind: keyof typeof BLOCKS, text: string): void => {
+    const id = begun()
+    opening(kind, text)
+    streamed({ type: "content_block_stop", index: 0 })
+    const whole = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text, signature: "stand-in" }
+    say(tagged({ type: "assistant", message: { id, role: "assistant", content: [whole] } }))
+  }
   say({ type: "system", subtype: "init", session_id: conversation, mcp_servers: server === null ? [] : [{ name: server.name, status: "connected" }], tools: server === null ? [] : server.tools.map((tool) => `mcp__${server.name}__${tool}`) })
 
   const rejected = (id: string, why: string): void => {
@@ -304,13 +326,16 @@ const main = async (): Promise<void> => {
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
     if (WAIT.test(text.trim())) {
       waiting = true
+      begun()
+      opening("thinking", "Waiting to be stopped.")
       return
     }
+    written("thinking", `Reading what was asked: ${text.trim().split("\n")[0]!.slice(0, 60)}`)
     const thing = SHELF.exec(text.trim())?.[1] ?? null
     const line = COMMAND.exec(text)?.[1] ?? null
     const question = ASK.exec(text.trim())?.[1] ?? null
     const reply = await replyTo(text, thing, line, question)
-    say(tagged({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: reply }] } }))
+    written("text", reply)
     say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: reply, usage: { input_tokens: 0, output_tokens: 0 } })
   }
 

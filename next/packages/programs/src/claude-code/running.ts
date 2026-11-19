@@ -2,7 +2,7 @@ import type { Piped } from "../../../world/src/index"
 import type { Delivered, Interrupt, Launched, ProgramEvent, Running } from "../index"
 import { interruptFrame, promptFrame } from "./frames"
 import { lineBytes, lines } from "../lines"
-import { stopAnswer, translate } from "./translate"
+import { following, stopAnswer } from "./translate"
 
 const STOP_PREFIX = "tend-stop-"
 
@@ -36,10 +36,12 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     return written
   }
 
+  const follow = following()
+
   const heard = (line: string): void => {
     const answer = stopAnswer(line)
     if (answer !== null) settle(answer.request, answer.interrupt)
-    for (const event of translate(line)) push(event)
+    for (const event of follow(line)) push(event)
   }
 
   const readAll = async (): Promise<void> => {

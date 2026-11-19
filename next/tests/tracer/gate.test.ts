@@ -7,6 +7,11 @@ import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, ty
 import { CODE, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
+const WHOLE = { kind: "whole" } as const
+const thought = (asked: string) => ({ kind: "thinking", words: `Reading what was asked: ${asked}`, cut: WHOLE }) as const
+const ran = (command: string) => ({ kind: "said", input: { command, description: "Run what the person asked" } }) as const
+const REFUSED = "Tend's gate refused this call: gatekeeper refused it: the gatekeeper keeps kept-out out\n\nNote: refusal 1 since the person last spoke. Do not retry this call or variants to route around the decision; other unrelated calls are still fine."
+
 const GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 
 type Own = Exclude<Gated, { readonly kind: "tool" }>
@@ -100,36 +105,40 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
 
   test("a command the gatekeeper allows runs", () => {
     expect(seen.letIn).toBe(true)
-    expect(seen.rows.slice(0, 3)).toEqual([
+    expect(seen.rows.slice(0, 4)).toEqual([
       { kind: "person", words: "run `touch let-in`" },
-      { kind: "tool", tool: "command", outcome: "done" },
-      { kind: "agent", words: "I ran `touch let-in`." },
+      thought("run `touch let-in`"),
+      { kind: "tool", tool: "command", input: ran("touch let-in"), output: "", outcome: { kind: "done" }, cut: WHOLE },
+      { kind: "agent", words: "I ran `touch let-in`.", ended: WHOLE },
     ])
   })
 
   test("a command the gatekeeper refuses never runs, and its reason reaches the program", () => {
     expect(seen.keptOut).toBe(false)
-    expect(seen.rows.slice(3, 5)).toEqual([
+    expect(seen.rows.slice(4, 7)).toEqual([
       { kind: "person", words: "run `touch kept-out`" },
-      { kind: "tool", tool: "command", outcome: "blocked" },
+      thought("run `touch kept-out`"),
+      { kind: "tool", tool: "command", input: ran("touch kept-out"), output: REFUSED, outcome: { kind: "blocked", why: REFUSED }, cut: WHOLE },
     ])
-    const said = seen.rows[5]
+    const said = seen.rows[7]
     expect(said?.kind === "agent" && said.words).toContain("gatekeeper refused it: the gatekeeper keeps kept-out out")
   })
 
   test("a call to Tend's own MCP tool skips the hook, so it is judged once, by Tend, and runs", () => {
-    expect(seen.rows.slice(6, 9)).toEqual([
+    expect(seen.rows.slice(8, 12)).toEqual([
       { kind: "person", words: "put jam on the shelf" },
-      { kind: "tool", tool: "shelf.put", outcome: "done" },
-      { kind: "agent", words: "I put jam on the shelf." },
+      thought("put jam on the shelf"),
+      { kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: WHOLE },
+      { kind: "agent", words: "I put jam on the shelf.", ended: WHOLE },
     ])
   })
 
-  test("a command the gatekeeper allows that runs and exits non-zero reads failed, not done or blocked", () => {
-    expect(seen.rows.slice(9)).toEqual([
+  test("a command the gatekeeper allows that runs and exits non-zero reads failed with why, not done or blocked", () => {
+    expect(seen.rows.slice(12)).toEqual([
       { kind: "person", words: "run `false`" },
-      { kind: "tool", tool: "command", outcome: "failed" },
-      { kind: "agent", words: "I ran `false`, and it failed." },
+      thought("run `false`"),
+      { kind: "tool", tool: "command", input: ran("false"), output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE },
+      { kind: "agent", words: "I ran `false`, and it failed.", ended: WHOLE },
     ])
   })
 })

@@ -46,6 +46,7 @@ const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) =>
     { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Models", control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, value: held.ladders }, chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
   ]
   const client: FakeClient = fakeClient({
+    live: [],
     reachable: true,
     stream: [],
     script: {

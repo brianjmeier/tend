@@ -26,7 +26,7 @@ const done = (field: string): Frame => answered({ kind: "done", done: { [field]:
 const refused = (why: string): Frame => answered({ kind: "refused", refusal: { kind: { kind: "gone" }, why } })
 
 const page = async (lines: readonly ArchivedLine[], script: Script) => {
-  const client = fakeClient({ reachable: true, stream: [], script: { "tendies.archived": () => answered(lines), ...script } })
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered(lines), ...script } })
   const opened: TendyId[] = []
   const view = render(<Harness client={client} data={fixture()} opened={opened} />)
   await waitFor(() => expect(client.calls.length).toBeGreaterThan(0))
@@ -117,7 +117,7 @@ describe("the archive page", () => {
   })
 
   test("while a restore is on its way a change in the daemon's data leaves every press held", async () => {
-    const inner = fakeClient({ reachable: true, stream: [], script: { "tendies.archived": () => answered(archivedFixture()), "tendies.restore": () => done("restored") } })
+    const inner = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered(archivedFixture()), "tendies.restore": () => done("restored") } })
     let release = () => {}
     const gate = new Promise<void>((resolve) => (release = resolve))
     const call = (async (name: string, input: unknown) => {

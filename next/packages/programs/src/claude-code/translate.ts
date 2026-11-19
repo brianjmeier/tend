@@ -1,5 +1,6 @@
 import { tendTool } from "../server"
-import { itemRef, resumeToken, type Interrupt, type ItemOutcome, type ProgramEvent } from "../index"
+import type { Json } from "../../../protocol/src/index"
+import { itemOf, itemRef, resumeToken, type Interrupt, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
 
 type Fields = { readonly [key: string]: unknown }
 
@@ -61,7 +62,11 @@ const outcomeOf = (frame: Fields, id: string, block: Fields): ItemOutcome => {
 const closed = (frame: Fields, block: Fields): readonly ProgramEvent[] => {
   const id = textOf(block.tool_use_id)
   if (block.type !== "tool_result" || id === null) return []
-  return [{ kind: "item-closed", item: itemRef(id), outcome: outcomeOf(frame, id, block) }]
+  const item = itemRef(id)
+  return [
+    { kind: "tool-output", item, output: { kind: "whole", text: said(block.content) } },
+    { kind: "item-closed", item, outcome: outcomeOf(frame, id, block) },
+  ]
 }
 
 const user = (frame: Fields): readonly ProgramEvent[] => {
@@ -70,30 +75,41 @@ const user = (frame: Fields): readonly ProgramEvent[] => {
   return results
 }
 
+const what = (name: string, input: Fields, given: unknown): ItemKind => {
+  const tool = tendTool(name)
+  if (tool !== null) return { kind: "tool", tool }
+  if (AGENTS.includes(name)) return { kind: "agent", name: textOf(input.description) ?? textOf(input.subagent_type) ?? name }
+  return { kind: "command", line: textOf(input.command) ?? `${name} ${JSON.stringify(given ?? null)}` }
+}
+
 const opened = (block: Fields): readonly ProgramEvent[] => {
   const id = textOf(block.id)
   const name = textOf(block.name)
   if (block.type !== "tool_use" || id === null || name === null) return []
-  const tool = tendTool(name)
-  if (tool !== null) return [{ kind: "item-opened", item: itemRef(id), what: { kind: "tool", tool } }]
-  const input = fieldsOf(block.input)
-  if (AGENTS.includes(name)) return [{ kind: "item-opened", item: itemRef(id), what: { kind: "agent", name: textOf(input.description) ?? textOf(input.subagent_type) ?? name } }]
-  const line = textOf(input.command) ?? `${name} ${JSON.stringify(block.input ?? null)}`
-  return [{ kind: "item-opened", item: itemRef(id), what: { kind: "command", line } }]
+  const item = itemRef(id)
+  const asked: readonly ProgramEvent[] = block.input === undefined ? [] : [{ kind: "tool-input", item, input: block.input as Json }]
+  return [{ kind: "item-opened", item, what: what(name, fieldsOf(block.input), block.input) }, ...asked]
 }
+
+const spoken = (item: ItemRef, kind: "message" | "thinking", text: string): readonly ProgramEvent[] => [
+  { kind: "item-opened", item, what: { kind } },
+  { kind: "text-delta", item, text },
+  { kind: "item-closed", item, outcome: { kind: "done" } },
+]
+
+const joined = (blocks: readonly Fields[], type: string, field: string): string =>
+  blocks.flatMap((block) => (block.type === type ? (textOf(block[field]) ?? []) : [])).join("")
 
 const assistant = (frame: Fields): readonly ProgramEvent[] => {
   const blocks = blocksOf(frame)
-  const words = blocks.flatMap((block) => (block.type === "text" ? (textOf(block.text) ?? []) : []))
+  const words = joined(blocks, "text", "text")
+  const thought = joined(blocks, "thinking", "thinking")
   const uuid = textOf(frame.uuid)
-  const message: readonly ProgramEvent[] = words.length === 0 || uuid === null
-    ? []
-    : [
-      { kind: "item-opened", item: itemRef(uuid), what: { kind: "message" } },
-      { kind: "text-delta", item: itemRef(uuid), text: words.join("") },
-      { kind: "item-closed", item: itemRef(uuid), outcome: { kind: "done" } },
-    ]
-  return [...message, ...blocks.flatMap(opened)]
+  const message = textOf(fieldsOf(frame.message).id)
+  const thinkingRef = words === "" ? uuid : message
+  const thinking = thought === "" || thinkingRef === null ? [] : spoken(itemRef(thinkingRef), "thinking", thought)
+  const said = words === "" || uuid === null ? [] : spoken(itemRef(uuid), "message", words)
+  return [...thinking, ...said, ...blocks.flatMap(opened)]
 }
 
 const result = (frame: Fields): readonly ProgramEvent[] => {
@@ -112,6 +128,69 @@ export const translate = (line: string): readonly ProgramEvent[] => {
   if (frame.type === "assistant") return assistant(frame)
   if (frame.type === "result") return result(frame)
   return []
+}
+
+const PART_KINDS: Readonly<Record<string, "message" | "thinking">> = { text: "message", thinking: "thinking" }
+
+const DELTA_FIELDS: Readonly<Record<string, string>> = { text_delta: "text", thinking_delta: "thinking" }
+
+const isWords = (event: ProgramEvent): boolean => event.kind === "item-opened" && (event.what.kind === "message" || event.what.kind === "thinking")
+
+export type Follow = (line: string) => readonly ProgramEvent[]
+
+export const following = (): Follow => {
+  let message: string | null = null
+  const streamed = new Set<string>()
+  const parts = new Map<number, ItemRef>()
+
+  const started = (index: number, block: Fields): readonly ProgramEvent[] => {
+    const kind = PART_KINDS[textOf(block.type) ?? ""]
+    if (kind === undefined || message === null) return []
+    const item = itemRef(`${message}.${index}`)
+    parts.set(index, item)
+    const first = textOf(block.text) ?? textOf(block.thinking) ?? ""
+    return [{ kind: "item-opened", item, what: { kind } }, ...(first === "" ? [] : [{ kind: "text-delta", item, text: first } as const])]
+  }
+
+  const grown = (index: number, delta: Fields): readonly ProgramEvent[] => {
+    const item = parts.get(index)
+    const field = DELTA_FIELDS[textOf(delta.type) ?? ""]
+    const text = field === undefined ? null : textOf(delta[field])
+    return item === undefined || text === null || text === "" ? [] : [{ kind: "text-delta", item, text }]
+  }
+
+  const stopped = (index: number): readonly ProgramEvent[] => {
+    const item = parts.get(index)
+    if (item === undefined) return []
+    parts.delete(index)
+    return [{ kind: "item-closed", item, outcome: { kind: "done" } }]
+  }
+
+  const stream = (event: Fields): readonly ProgramEvent[] => {
+    const index = countOf(event.index)
+    if (event.type === "message_start") {
+      message = textOf(fieldsOf(event.message).id)
+      if (message !== null) streamed.add(message)
+      parts.clear()
+      return []
+    }
+    if (index === null) return []
+    if (event.type === "content_block_start") return started(index, fieldsOf(event.content_block))
+    if (event.type === "content_block_delta") return grown(index, fieldsOf(event.delta))
+    if (event.type === "content_block_stop") return stopped(index)
+    return []
+  }
+
+  return (line) => {
+    const frame = parsed(line)
+    if (frame === null) return []
+    if (frame.type === "stream_event") return typeof frame.parent_tool_use_id === "string" ? [] : stream(fieldsOf(frame.event))
+    const read = translate(line)
+    const id = textOf(fieldsOf(frame.message).id)
+    if (frame.type !== "assistant" || id === null || !streamed.has(id)) return read
+    const said = new Set(read.filter(isWords).flatMap((event) => itemOf(event) ?? []))
+    return read.filter((event) => !said.has(itemOf(event) ?? itemRef("")))
+  }
 }
 
 export type StopAnswer = { readonly request: string; readonly interrupt: Interrupt }

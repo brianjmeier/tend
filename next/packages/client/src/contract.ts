@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { done, PageId, RoleId, TendyId, type InputOf } from "../../protocol/src/index"
+import { done, PageId, RoleId, TendyId, type InputOf, type LiveLine } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
 import { fixture } from "../../view/src/fake"
 import { answered, failed, waiting, type Scene } from "./fake"
@@ -14,7 +14,7 @@ const MOSS = TendyId.spelled("t-moss")
 
 const START: InputOf<"tendies.start"> = { name: null, role: RoleId.spelled("builder"), parent: TendyId.spelled("t-juniper"), brief: "", machine: "local", route: null }
 
-const sceneOf = (scene: Partial<Scene>): Scene => ({ reachable: true, script: {}, stream: [], ...scene })
+const sceneOf = (scene: Partial<Scene>): Scene => ({ reachable: true, script: {}, stream: [], live: [], ...scene })
 
 const using = async <T>(make: MakeClient, scene: Scene, use: (client: Client) => Promise<T>): Promise<T> => {
   const made = await make(scene)
@@ -112,6 +112,29 @@ export const clientContract = (name: string, make: MakeClient): void => {
         await followed
       })
       expect(seen).toEqual([...lines])
+    })
+
+    test("a Tendy's line of changes hands on where things stand and each change after, in order, and ends when its signal does", async () => {
+      const lines: readonly LiveLine[] = [
+        { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [] },
+        { kind: "change", n: 1, change: { kind: "opened", open: { kind: "thinking", item: "t", words: "" } } },
+        { kind: "change", n: 2, change: { kind: "grew", item: "t", grown: { kind: "words", text: "Reading" } } },
+      ]
+      const seen: LiveLine[] = []
+      await using(make, sceneOf({ live: lines }), async (client) => {
+        const stop = new AbortController()
+        await client.live({ tendy: MOSS, since: null }, stop.signal, (line) => {
+          seen.push(line)
+          if (seen.length === lines.length) stop.abort()
+        })
+      })
+      expect(seen).toEqual([...lines])
+    })
+
+    test("a line of changes from a daemon that is not there fails instead of waiting", async () => {
+      const stop = new AbortController()
+      const followed = using(make, sceneOf({ reachable: false }), (client) => client.live({ tendy: MOSS, since: null }, stop.signal, () => {}))
+      await expect(followed).rejects.toBeInstanceOf(Error)
     })
 
     test("a data stream from a daemon that is not there fails instead of waiting", async () => {

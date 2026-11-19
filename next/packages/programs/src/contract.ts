@@ -11,6 +11,7 @@ import {
   tendGuidance,
   type Delivery,
   type Hook,
+  type ItemKind,
   type ItemOutcome,
   type Launched,
   type LaunchPlan,
@@ -252,6 +253,40 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
       if (advertised && answered.kind !== "taken") fail(`${mode} is advertised, but one mid-turn was refused: ${shown(answered)}`)
       const unsupported = answered.kind === "unsupported" && answered.mode === mode
       if (!advertised && !unsupported) fail(`a ${mode} the port does not advertise answered ${shown(answered)}, not unsupported`)
+    }
+  },
+
+  "a reply's thinking and words grow while their item is open, and a command it runs gives its arguments and its output before it closes": async (bench) => {
+    const { world } = bench.subject
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened, RUN_A_COMMAND)
+    const open = new Map<string, ItemKind>()
+    const said = new Map<string, number>()
+    const asked = new Set<string>()
+    const answered = new Set<string>()
+    const closed: [string, ItemKind][] = []
+    let event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") {
+      const item = itemOf(event)
+      if (event.kind === "item-opened") open.set(event.item, event.what)
+      else if (item !== null && !open.has(item)) fail(`${shown(event)} names an item that is not open`)
+      if (event.kind === "text-delta") said.set(event.item, (said.get(event.item) ?? 0) + event.text.length)
+      if (event.kind === "tool-input") asked.add(event.item)
+      if (event.kind === "tool-output") answered.add(event.item)
+      if (event.kind === "item-closed") {
+        closed.push([event.item, open.get(event.item)!])
+        open.delete(event.item)
+      }
+      event = await nextEvent(opened.events, world)
+    }
+    const of = (kind: ItemKind["kind"]): readonly string[] => closed.flatMap(([item, what]) => (what.kind === kind ? [item] : []))
+    if (of("thinking").every((item) => (said.get(item) ?? 0) === 0)) fail("the reply's thinking said nothing before it closed")
+    if (of("message").every((item) => (said.get(item) ?? 0) === 0)) fail("the reply's words said nothing before they closed")
+    const commands = of("command")
+    if (commands.length === 0) fail("the program was asked to run a command and closed none")
+    for (const item of commands) {
+      if (!asked.has(item)) fail(`command ${item} closed without its arguments`)
+      if (!answered.has(item)) fail(`command ${item} closed without its output`)
     }
   },
 }

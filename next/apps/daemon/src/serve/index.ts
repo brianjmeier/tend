@@ -1,4 +1,4 @@
-import { decodeWith, PROCEDURES, type AnswerOf, type Hand, type Health, type InputOf, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, liveAsk, PROCEDURES, type AnswerOf, type Hand, type Health, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -54,6 +54,10 @@ export const doorOf = (handlers: readonly Handler[], name: string, caller: Calle
   return handler === undefined ? { kind: "closed", why: closedWhy(name, named) } : { kind: "open", handler }
 }
 
+export type LiveFollow =
+  | { readonly kind: "follows"; readonly lines: AsyncIterable<LiveLine> }
+  | { readonly kind: "refused"; readonly error: "unknown" | "gone" | "machine"; readonly why: string }
+
 export type ServeOptions = {
   readonly health: Health
   readonly app: string
@@ -61,6 +65,7 @@ export type ServeOptions = {
   readonly procedures: readonly Handler[]
   readonly mcp: McpDoor
   readonly data: () => Data
+  readonly live: (ask: LiveAsk, signal: AbortSignal) => LiveFollow
   readonly pulse: Pulse
   readonly closing: AbortSignal
   readonly held: Diagnostics["held"]
@@ -78,6 +83,8 @@ const whole = (status: number, value: unknown): Served => ({ kind: "whole", stat
 
 const refusedWith = (kind: ErrorKind, why: string): Served => whole(STATUS[kind], { error: { kind, why } })
 
+const NDJSON: readonly (readonly [string, string])[] = [["content-type", "application/x-ndjson"]]
+
 const WAITS_STATUS = 202
 
 const answered = (ran: Read<unknown>): Served => {
@@ -92,6 +99,16 @@ const credentialOf = (arrived: Arrived): string | null => {
   const header = arrived.headers.find(([name]) => name.toLowerCase() === "authorization")?.[1] ?? null
   if (header === null || !header.startsWith(BEARER)) return null
   return header.slice(BEARER.length).trim()
+}
+
+type Parsed = { readonly kind: "read"; readonly value: unknown } | { readonly kind: "unread" }
+
+const parsedBody = (arrived: Arrived): Parsed => {
+  try {
+    return { kind: "read", value: JSON.parse(new TextDecoder().decode(arrived.body)) }
+  } catch {
+    return { kind: "unread" }
+  }
 }
 
 const isProcedure = (name: string): name is ProcedureName => Object.hasOwn(PROCEDURES, name)
@@ -119,13 +136,7 @@ export const serve = (options: ServeOptions): Serve => {
     if (door.kind === "none") return refusedWith("unwired", `${name} is not served by the daemon yet`)
     if (door.kind === "closed") return refusedWith("unauthorized", door.why)
     const handler = door.handler
-    const read = ((): { readonly kind: "read"; readonly value: unknown } | { readonly kind: "unread" } => {
-      try {
-        return { kind: "read", value: JSON.parse(new TextDecoder().decode(arrived.body)) }
-      } catch {
-        return { kind: "unread" }
-      }
-    })()
+    const read = parsedBody(arrived)
     if (read.kind === "unread") return refusedWith("invalid", `the body of ${name} is not JSON`)
     const input = decodeWith(PROCEDURES[name].input, read.value)
     if (input.kind === "refused") return refusedWith("invalid", input.why)
@@ -144,7 +155,24 @@ export const serve = (options: ServeOptions): Serve => {
     const caller = callerOf(arrived)
     if (caller === null) return unheld()
     if (caller.kind !== "app") return refusedWith("unauthorized", "the data stream is the app's, with its own credential")
-    return { kind: "lines", status: 200, headers: [["content-type", "application/x-ndjson"]], lines: lines(AbortSignal.any([arrived.signal, closing])) }
+    return { kind: "lines", status: 200, headers: NDJSON, lines: lines(AbortSignal.any([arrived.signal, closing])) }
+  }
+
+  const encodedLines = async function* (lines: AsyncIterable<LiveLine>): AsyncGenerator<Uint8Array> {
+    for await (const line of lines) yield new TextEncoder().encode(`${JSON.stringify(line)}\n`)
+  }
+
+  const live = (arrived: Arrived): Served => {
+    const caller = callerOf(arrived)
+    if (caller === null) return unheld()
+    if (caller.kind !== "app") return refusedWith("unauthorized", "a Tendy's line of changes is the app's, with its own credential")
+    const body = parsedBody(arrived)
+    if (body.kind === "unread") return refusedWith("invalid", "the body of a line of changes is not JSON")
+    const ask = decodeWith(liveAsk, body.value)
+    if (ask.kind === "refused") return refusedWith("invalid", ask.why)
+    const follow = options.live(ask.value, AbortSignal.any([arrived.signal, closing]))
+    if (follow.kind === "refused") return refusedWith(follow.error, follow.why)
+    return { kind: "lines", status: 200, headers: NDJSON, lines: encodedLines(follow.lines) }
   }
 
   const mcp = async (arrived: Arrived): Promise<Served> => {
@@ -162,6 +190,7 @@ export const serve = (options: ServeOptions): Serve => {
     if (method === "POST" && path.startsWith(RPC)) return rpc(arrived, path.slice(RPC.length))
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived)
     if (method === "POST" && path === "/v1/mcp") return mcp(arrived)
+    if (method === "POST" && path === "/v1/live") return live(arrived)
     return refusedWith("unknown", `nothing is served at ${method} ${path}`)
   }
 }

@@ -239,7 +239,10 @@
         "at": "2026-11-14T09:01:00.000Z",
         "row": {
           "kind": "agent",
-          "words": "Looking at the query plan."
+          "words": "Looking at the query plan.",
+          "ended": {
+            "kind": "whole"
+          }
         }
       },
       {
@@ -248,7 +251,19 @@
         "row": {
           "kind": "tool",
           "tool": "crew.mail",
-          "outcome": "done"
+          "input": {
+            "kind": "said",
+            "input": {
+              "to": "t-reviewer-2"
+            }
+          },
+          "output": "sent",
+          "outcome": {
+            "kind": "done"
+          },
+          "cut": {
+            "kind": "whole"
+          }
         }
       },
       {

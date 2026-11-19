@@ -16,7 +16,7 @@ export const rowLine = (at: At, row: TurnRow): string => `${JSON.stringify({ at,
 export const stampOf = (clock: Clock): At => new Date(clock.now()).toISOString()
 
 export type Transcript = {
-  append(rows: readonly TurnRow[]): Promise<void>
+  append(rows: readonly TurnRow[]): Promise<readonly Row[]>
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
   rows(): Promise<readonly TurnRow[]>
@@ -72,17 +72,19 @@ export const transcript = (files: Files, clock: Clock, path: string): Transcript
     return made
   }
 
-  const append = async (rows: readonly TurnRow[]): Promise<void> => {
+  const append = async (rows: readonly TurnRow[]): Promise<readonly Row[]> => {
     await load()
-    if (rows.length === 0) return
+    if (rows.length === 0) return []
     const stamp = stampOf(clock)
     const added = rows.map((row) => rowLine(stamp, row))
-    for (const [offset, row] of rows.entries()) decoded.set(lines.length + offset, { n: lines.length + offset, at: stamp, row })
+    const made = rows.map((row, offset): Row => ({ n: lines.length + offset, at: stamp, row }))
+    for (const row of made) decoded.set(row.n, row)
     lines.push(...added.map((line) => line.slice(0, -1)))
     const bytes = new TextEncoder().encode(added.join(""))
     const write = written.then(() => files.appendPrivate(path, bytes))
     written = write.catch(() => undefined)
     await write
+    return made
   }
 
   const page = async (cursor: Cursor | null): Promise<TranscriptPage> => {

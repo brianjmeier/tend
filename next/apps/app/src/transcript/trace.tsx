@@ -7,7 +7,7 @@ export type TraceWord = { readonly words: string; readonly tone: "faint" | "erro
 
 export type Fold = { readonly open: boolean; readonly onToggle: () => void; readonly body: ReactNode }
 
-export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "message"; readonly heading: ReactNode; readonly word: TraceWord | null; readonly fold: Fold | null }) {
+export function Trace({ kind, heading, word, fold }: { readonly kind: "tool" | "message" | "thinking"; readonly heading: ReactNode; readonly word: TraceWord | null; readonly fold: Fold | null }) {
   const toggle = fold?.onToggle
   return (
     <div data-trace={kind}>

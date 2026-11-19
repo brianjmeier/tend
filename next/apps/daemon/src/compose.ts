@@ -30,6 +30,8 @@ import { askedAgain, forPeers, route, type Host, type RouteOptions } from "./mac
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { FAR_BUILD } from "./machines/linking"
+import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
+import type { LiveNext } from "./turns/live"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail, type Waited } from "./mail/index"
@@ -732,7 +734,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const asked = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand): Promise<Answered<AnswerOf<N>>> => askedIn(name, input, by, unrouting.signal)
 
   const peers = { machine, hosts: (tendy: TendyId) => roster.known(tendy), root: roster.root }
+  const liveHere = (tendy: TendyId): LiveNext | null => (roster.known(tendy) ? talks.live(tendy) : null)
   const servedBoth: Readonly<Record<string, Procedure>> = {
+    [FAR_LIVE]: farLive(liveHere),
     [FAR_LISTED]: async () => {
       const live = roster.data().tendies.map((one) => ({ ...one, result: resultIn(roster.resultOf(one.id)) }))
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
@@ -783,6 +787,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       call: (tendy, call, input, signal) => running.call(tendy, call, input, signal),
     },
     data: joinedData,
+    live: liveFollow({ local: liveHere, host: hostOf, link: machines.link, ids: world.ids }),
     pulse: changes,
     closing: closing.signal,
     held: diagnostics.held,

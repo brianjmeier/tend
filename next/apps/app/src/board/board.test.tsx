@@ -675,7 +675,7 @@ describe("a garden's board", () => {
       view: { tendy: BILLING, drawn: { by: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, format: "markdown", revision: 1 } } },
     })
     const { view } = drawnWith(
-      <CommentsGiven call={fakeClient({ reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>
+      <CommentsGiven call={fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>
         <Seated board={paged} />
       </CommentsGiven>,
     )

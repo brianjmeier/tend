@@ -6,6 +6,7 @@ import { PAGE, rowLine, transcript, type TurnRow } from "./transcript"
 
 const PATH = "/tend/turns/t-builder/rows.ndjson"
 const AT = new Date(FAKE_START).toISOString()
+const WHOLE = { kind: "whole" } as const
 
 const counted = (files: Files) => {
   const reads: { readonly path: string; readonly bytes: number }[] = []
@@ -22,7 +23,7 @@ const counted = (files: Files) => {
 
 const seeded = async (count: number) => {
   const files = memFiles()
-  const lines = Array.from({ length: count }, (_, n) => rowLine(AT, { kind: "agent", words: `row ${n}` })).join("")
+  const lines = Array.from({ length: count }, (_, n) => rowLine(AT, { kind: "agent", words: `row ${n}`, ended: WHOLE })).join("")
   await files.writePrivate(PATH, new TextEncoder().encode(lines))
   return files
 }
@@ -55,33 +56,40 @@ describe("a transcript", () => {
     const kept = transcript(files, manualClock(FAKE_START), PATH)
     await kept.append([{ kind: "person", words: "hello" }])
     expect((await kept.page(null)).rows.map((row) => row.row)).toEqual([
-      { kind: "agent", words: "row 0" },
-      { kind: "agent", words: "row 1" },
+      { kind: "agent", words: "row 0", ended: WHOLE },
+      { kind: "agent", words: "row 1", ended: WHOLE },
       { kind: "person", words: "hello" },
     ])
     const fresh = transcript(files, manualClock(FAKE_START), PATH)
     expect((await fresh.page(null)).rows.length).toBe(3)
   })
 
-  test("a file kept before tool rows could fail still reads, and a failed tool row reads back failed", async () => {
+  test("appending hands back the rows it kept, numbered after what the file held", async () => {
+    const kept = transcript(await seeded(2), manualClock(FAKE_START), PATH)
+    expect(await kept.append([{ kind: "person", words: "hello" }, { kind: "note", words: "Stopped.", detail: null }])).toEqual([
+      { n: 2, at: AT, row: { kind: "person", words: "hello" } },
+      { n: 3, at: AT, row: { kind: "note", words: "Stopped.", detail: null } },
+    ])
+  })
+
+  test("a row kept in an older shape reads as a note saying so, and a failed tool row reads back with its arguments, output and why", async () => {
     const files = memFiles()
-    const before = `{"at":"${AT}","row":{"kind":"tool","tool":"command","outcome":"done"}}\n{"at":"${AT}","row":{"kind":"tool","tool":"shelf.put","outcome":"blocked"}}\n`
+    const before = `{"at":"${AT}","row":{"kind":"tool","tool":"command","outcome":"done"}}\n`
     await files.writePrivate(PATH, new TextEncoder().encode(before))
     const kept = transcript(files, manualClock(FAKE_START), PATH)
-    await kept.append([{ kind: "tool", tool: "command", outcome: "failed" }])
-    expect((await transcript(files, manualClock(FAKE_START), PATH).page(null)).rows.map((row) => row.row)).toEqual([
-      { kind: "tool", tool: "command", outcome: "done" },
-      { kind: "tool", tool: "shelf.put", outcome: "blocked" },
-      { kind: "tool", tool: "command", outcome: "failed" },
-    ])
+    const failed: TurnRow = { kind: "tool", tool: "command", input: { kind: "said", input: { command: "false" } }, output: "", outcome: { kind: "failed", why: "Exit code 1" }, cut: WHOLE }
+    await kept.append([failed])
+    const rows = (await transcript(files, manualClock(FAKE_START), PATH).page(null)).rows.map((row) => row.row)
+    expect(rows[0]).toMatchObject({ kind: "note", words: "This row could not be read." })
+    expect(rows[1]).toEqual(failed)
   })
 
   test("a row that does not read is a note saying so, and the rest still read", async () => {
     const files = memFiles()
-    await files.writePrivate(PATH, new TextEncoder().encode(`not json\n${rowLine(AT, { kind: "agent", words: "fine" })}`))
+    await files.writePrivate(PATH, new TextEncoder().encode(`not json\n${rowLine(AT, { kind: "agent", words: "fine", ended: WHOLE })}`))
     const rows = (await transcript(files, manualClock(FAKE_START), PATH).page(null)).rows.map((row) => row.row)
     expect(rows[0]).toMatchObject({ kind: "note", words: "This row could not be read." })
-    expect(rows[1]).toEqual({ kind: "agent", words: "fine" })
+    expect(rows[1]).toEqual({ kind: "agent", words: "fine", ended: WHOLE })
   })
 
   test("person lines are the person's words whole, each with the agent message it answered, never mail or a tool", async () => {
@@ -89,9 +97,10 @@ describe("a transcript", () => {
     const long = "word ".repeat(5000)
     const rows: TurnRow[] = [
       { kind: "person", words: "first" },
-      { kind: "agent", words: "one" },
-      { kind: "tool", tool: "shelf.put", outcome: "done" },
-      { kind: "agent", words: "two" },
+      { kind: "agent", words: "one", ended: WHOLE },
+      { kind: "thinking", words: "hm", cut: WHOLE },
+      { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE },
+      { kind: "agent", words: "two", ended: WHOLE },
       { kind: "mail", from: { kind: "tend" }, words: "a notice" },
       { kind: "person", words: long },
       { kind: "person", words: "third" },

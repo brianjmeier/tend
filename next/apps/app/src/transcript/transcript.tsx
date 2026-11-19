@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react"
 
-import type { Row } from "../../../../packages/protocol/src/index"
+import type { OpenItem, Row } from "../../../../packages/protocol/src/index"
 import type { Transcript } from "../conversation/transcript"
 import { Loader } from "../kit/loader"
-import { Entry, PersonWords, type NameOf } from "./rows"
+import { Entry, PersonWords, Writing, type NameOf } from "./rows"
 import { turnTimesOf, turnTimeWords, type ViewerClock } from "./turn-time"
 import { TurnTime } from "./turns"
 
@@ -48,9 +48,13 @@ const shownOf = (transcript: Transcript, nameOf: NameOf, now: number, viewer: Vi
   return <Rows rows={transcript.rows} nameOf={nameOf} now={now} viewer={viewer} />
 }
 
+export const INTERRUPTED = "Live output was interrupted. Waiting for the completed message."
+
 export function TranscriptView({
   label,
   transcript,
+  open,
+  interrupted,
   queued,
   nameOf,
   now,
@@ -58,6 +62,8 @@ export function TranscriptView({
 }: {
   readonly label: string
   readonly transcript: Transcript
+  readonly open: readonly OpenItem[]
+  readonly interrupted: boolean
   readonly queued: readonly string[]
   readonly nameOf: NameOf
   readonly now: number
@@ -68,7 +74,7 @@ export function TranscriptView({
   useLayoutEffect(() => {
     const element = scroller.current
     if (element !== null && pinned.current) element.scrollTop = element.scrollHeight
-  }, [transcript, queued])
+  }, [transcript, open, interrupted, queued])
   return (
     <div
       ref={scroller}
@@ -84,6 +90,16 @@ export function TranscriptView({
     >
       <div className="mx-auto w-full max-w-[800px]" data-column="">
         {shownOf(transcript, nameOf, now, viewer)}
+        {open.map((item) => (
+          <div key={item.item} data-open-item={item.kind}>
+            <Writing open={item} />
+          </div>
+        ))}
+        {interrupted ? (
+          <p className="my-3 text-meta" role="status">
+            {INTERRUPTED}
+          </p>
+        ) : null}
         {queued.map((words, index) => (
           <PersonWords key={`${index}-${words}`} words={words} queued />
         ))}

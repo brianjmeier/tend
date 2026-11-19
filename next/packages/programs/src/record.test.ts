@@ -159,6 +159,18 @@ describe("a recorded scenario", () => {
     expect([closed({ kind: "crashed", why: "exit 1" }), closed({ kind: "failed" })].map(readEvent)).toEqual([null, null])
   })
 
+  test("a thinking item, a stopped close, a tool's arguments and its output grown or whole each read back as written, and an output of no known kind reads as nothing", () => {
+    const events = [
+      { kind: "item-opened", item: "think-1", what: { kind: "thinking" } },
+      { kind: "item-closed", item: "msg-1", outcome: { kind: "stopped" } },
+      { kind: "tool-input", item: "cmd-1", input: { command: "ls", flags: ["-l"] } },
+      { kind: "tool-output", item: "cmd-1", output: { kind: "grew", text: "a\n" } },
+      { kind: "tool-output", item: "cmd-1", output: { kind: "whole", text: "a\nb\n" } },
+    ]
+    expect(events.map((event) => readEvent(JSON.stringify(event)))).toEqual(events.map((event) => ({ ...event, item: itemRef(event.item) })) as never)
+    expect(readEvent(JSON.stringify({ kind: "tool-output", item: "cmd-1", output: { kind: "half", text: "a" } }))).toBeNull()
+  })
+
   test("replays into the events its run reported", async () => {
     const w = fakeWorld(FAKE_START)
     const { program, events } = await run(w, "What time is it?")

@@ -95,6 +95,6 @@ describe("two programs of different kinds, run at once by one real daemon", () =
       ["claude-code", true, false],
       ["pi", false, true],
     ])
-    expect([builderRows.at(-1)?.kind, reviewerRows.at(-1)]).toEqual(["agent", { kind: "agent", words: "done" }])
+    expect([builderRows.at(-1)?.kind, reviewerRows.at(-1)]).toEqual(["agent", { kind: "agent", words: "done", ended: { kind: "whole" } }])
   })
 })

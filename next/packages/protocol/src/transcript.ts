@@ -1,20 +1,40 @@
-import { at, json, list, nullable, struct, text, union, whole, words, type At, type Json } from "./decode"
+import { at, json, list, nullable, struct, text, union, whole, type At, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
 import { TendyId } from "./ids"
 
-export type ToolOutcome = "done" | "failed" | "blocked"
+export type Cut = { readonly kind: "whole" } | { readonly kind: "cut"; readonly bytes: number; readonly lines: number }
+
+export const cut = union<Cut>({ whole: {}, cut: { bytes: whole, lines: whole } })
+
+export type ToolInput = { readonly kind: "unsaid" } | { readonly kind: "said"; readonly input: Json }
+
+export const toolInput = union<ToolInput>({ unsaid: {}, said: { input: json } })
+
+export type ToolOutcome =
+  | { readonly kind: "done" }
+  | { readonly kind: "failed"; readonly why: string }
+  | { readonly kind: "blocked"; readonly why: string }
+  | { readonly kind: "stopped" }
+
+export const toolOutcome = union<ToolOutcome>({ done: {}, failed: { why: text }, blocked: { why: text }, stopped: {} })
+
+export type Ended = { readonly kind: "whole" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly why: string }
+
+export const ended = union<Ended>({ whole: {}, stopped: {}, failed: { why: text } })
 
 export type TranscriptRow =
   | { readonly kind: "person"; readonly words: string }
-  | { readonly kind: "agent"; readonly words: string }
-  | { readonly kind: "tool"; readonly tool: string; readonly outcome: ToolOutcome }
+  | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
+  | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
+  | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut }
   | { readonly kind: "mail"; readonly from: Hand; readonly words: string }
   | { readonly kind: "note"; readonly words: string; readonly detail: Json }
 
 export const transcriptRow = union<TranscriptRow>({
   person: { words: text },
-  agent: { words: text },
-  tool: { tool: text, outcome: words<ToolOutcome>(["done", "failed", "blocked"]) },
+  agent: { words: text, ended },
+  thinking: { words: text, cut },
+  tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut },
   mail: { from: hand, words: text },
   note: { words: text, detail: json },
 })

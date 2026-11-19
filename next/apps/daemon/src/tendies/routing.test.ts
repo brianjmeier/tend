@@ -107,7 +107,7 @@ describe("a Tendy is moved when its route is spent", () => {
       { kind: "person", words: "build it" },
       "Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent.",
       { kind: "mail", from: { kind: "tend" }, words: "build it" },
-      { kind: "agent", words: "carried on" },
+      { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     expect(b.reported).toEqual([])
     expect(b.choices.land(TENDY, TWO)).toMatchObject({ requested: { program: STAND_IN }, reason: "budgetSpent", until: { kind: "at", at: spent.resets } })
@@ -132,7 +132,7 @@ describe("a Tendy is moved when its route is spent", () => {
     expect((await b.rows()).slice(-3).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
       "Tend moved this conversation from stand-in on the account two to stand-in on the account one: stand-in on the account one is free again.",
       { kind: "person", words: "and the tests" },
-      { kind: "agent", words: "back on one" },
+      { kind: "agent", words: "back on one", ended: { kind: "whole" } },
     ])
     await b.stop()
   })
@@ -156,7 +156,7 @@ describe("a Tendy is moved when its route is spent", () => {
     await settle()
     expect(held).toEqual([[ONE], 1])
     expect([routes(b.program), b.program.deliveries().map((one) => one.text)]).toEqual([[ONE], ["build it", "build it"]])
-    expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "after the reset" })
+    expect((await b.rows()).at(-1)).toEqual({ kind: "agent", words: "after the reset", ended: { kind: "whole" } })
     await b.stop()
   })
 })
@@ -172,7 +172,7 @@ describe("a refused turn is asked again", () => {
     const early = b.program.deliveries().length
     b.fake.clock.advance(1)
     await settle()
-    expect([early, b.program.deliveries().map((one) => one.text), (await b.rows()).at(-1)]).toEqual([1, ["build it", "build it"], { kind: "agent", words: "it went through" }])
+    expect([early, b.program.deliveries().map((one) => one.text), (await b.rows()).at(-1)]).toEqual([1, ["build it", "build it"], { kind: "agent", words: "it went through", ended: { kind: "whole" } }])
     await b.stop()
   })
 
@@ -213,7 +213,7 @@ describe("a move whose launch is refused", () => {
     b.fake.clock.advance(HOUR_MS)
     await settle()
     expect(notes).toEqual(["Tend could not move this conversation to pi on the account two, so it stays where it was: the program pi is not listed: list it under Programs in the garden's settings."])
-    expect([routes(b.program), piFree, (await b.rows()).at(-1), b.reported]).toEqual([[ONE], stampOf(FAKE_START + 5 * 60_000), { kind: "agent", words: "after the reset" }, []])
+    expect([routes(b.program), piFree, (await b.rows()).at(-1), b.reported]).toEqual([[ONE], stampOf(FAKE_START + 5 * 60_000), { kind: "agent", words: "after the reset", ended: { kind: "whole" } }, []])
     await b.stop()
   })
 })
@@ -246,7 +246,7 @@ describe("a move to another program", () => {
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       "Tend moved this conversation from stand-in on the account one to pi on the account two: stand-in on the account one is spent.",
       { kind: "mail", from: { kind: "tend" }, words: "and the tests" },
-      { kind: "agent", words: "carried on" },
+      { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ])
     await b.stop()
   })
@@ -270,7 +270,7 @@ describe("a pin takes effect at once", () => {
       "Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       "Tend moved this conversation from stand-in on the account one to pi on its own sign-in: its pin changed.",
       { kind: "person", words: "and the tests" },
-      { kind: "agent", words: "on pi" },
+      { kind: "agent", words: "on pi", ended: { kind: "whole" } },
     ])
     expect(b.choices.land(TENDY, PICKED).reason).toBe("asAsked")
     await b.stop()

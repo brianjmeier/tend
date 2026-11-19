@@ -39,9 +39,8 @@ const ASKING: Capabilities = { ...NONE, ownApprovalAsks: true }
 
 const fake = (w: FakeWorld, can: Capabilities): FakeProgram => {
   const program = fakeProgram("claude-code", NAME, can, w.world)
-  const turn: readonly Step[] = [{ kind: "run", line: "true" }, { kind: "fail", line: "false", why: "exit 1" }, { kind: "call", tool: "hours.now" }]
-  program.play(turn)
-  program.play(turn)
+  const turn: readonly Step[] = [{ kind: "think", pieces: ["Asked to run ", "true."] }, { kind: "run", line: "true" }, { kind: "fail", line: "false", why: "exit 1" }, { kind: "call", tool: "hours.now" }, { kind: "write", pieces: ["Ran ", "it."] }]
+  for (let played = 0; played < 6; played += 1) program.play(turn)
   return program
 }
 

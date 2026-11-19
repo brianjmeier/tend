@@ -1,4 +1,4 @@
-import type { Hand, ProgramName, Refusal, TendyId } from "../../protocol/src/index"
+import type { Hand, Json, ProgramName, Refusal, TendyId } from "../../protocol/src/index"
 import { FileError, succeeded, type Command, type MachineId, type World } from "../../world/src/index"
 import { ADAPTERS, type Adapters } from "./adapters"
 import type { ProgramEntry } from "./entries"
@@ -26,6 +26,7 @@ import {
   type Route,
   type Running,
   type TendyTurnEvent,
+  type ToolOutput,
   type TurnEvent,
   type TurnEvents,
 } from "./index"
@@ -33,6 +34,10 @@ import { readEvent, type Traffic } from "./record"
 
 export type Step =
   | { readonly kind: "say"; readonly text: string }
+  | { readonly kind: "write"; readonly pieces: readonly string[] }
+  | { readonly kind: "think"; readonly pieces: readonly string[] }
+  | { readonly kind: "use"; readonly tool: string; readonly input: Json; readonly output: readonly ToolOutput[]; readonly outcome: ItemOutcome }
+  | { readonly kind: "pause" }
   | { readonly kind: "call"; readonly tool: string }
   | { readonly kind: "run"; readonly line: string }
   | { readonly kind: "fail"; readonly line: string; readonly why: string }
@@ -50,6 +55,7 @@ export type FakeProgram = Program & {
   refuseStop(why: string): void
   offer(answer: ModelsAnswer): void
   report(agent: string): void
+  carryOn(): void
   launches(): readonly LaunchPlan[]
   deliveries(): readonly Delivery[]
   traffic(): readonly Traffic[]
@@ -57,6 +63,7 @@ export type FakeProgram = Program & {
 
 type Pending =
   | { readonly kind: "event"; readonly event: ProgramEvent }
+  | { readonly kind: "pause" }
   | { readonly kind: "run"; readonly item: ItemRef; readonly line: string; readonly ran: ItemOutcome }
   | { readonly kind: "call"; readonly item: ItemRef; readonly tool: string }
 
@@ -69,6 +76,7 @@ type Shared = {
   readonly deliveries: Delivery[]
   readonly traffic: Traffic[]
   readonly reporters: ((agent: string) => void)[]
+  readonly carriers: (() => void)[]
   readonly offers: ModelsAnswer[]
 }
 
@@ -114,6 +122,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
   let items = 0
   let busy = false
   let ended = false
+  let paused = false
 
   const poke = (): void => {
     for (const wake of waiters.splice(0)) wake()
@@ -135,6 +144,11 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     poke()
   })
 
+  shared.carriers.push(() => {
+    paused = false
+    poke()
+  })
+
   const item = (): ItemRef => {
     items += 1
     return itemRef(`item-${items}`)
@@ -144,22 +158,29 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
   const opened = (at: ItemRef, what: ItemKind): Pending => event({ kind: "item-opened", item: at, what })
   const closed = (at: ItemRef, outcome: ItemOutcome): Pending => event({ kind: "item-closed", item: at, outcome })
 
+  const spoken = (kind: "message" | "thinking", pieces: readonly string[]): Pending[] => {
+    const at = item()
+    return [opened(at, { kind }), ...pieces.map((text) => event({ kind: "text-delta", item: at, text })), closed(at, { kind: "done" })]
+  }
+
   const played = (step: Step): Pending[] => {
-    if (step.kind === "say") {
+    if (step.kind === "say") return spoken("message", [step.text])
+    if (step.kind === "write") return spoken("message", step.pieces)
+    if (step.kind === "think") return spoken("thinking", step.pieces)
+    if (step.kind === "pause") return [{ kind: "pause" }]
+    if (step.kind === "use") {
       const at = item()
-      return [opened(at, { kind: "message" }), event({ kind: "text-delta", item: at, text: step.text }), closed(at, { kind: "done" })]
+      const outputs = step.output.map((output) => event({ kind: "tool-output", item: at, output }))
+      return [opened(at, { kind: "tool", tool: step.tool }), event({ kind: "tool-input", item: at, input: step.input }), ...outputs, closed(at, step.outcome)]
     }
     if (step.kind === "call") {
       const at = item()
       return [opened(at, { kind: "tool", tool: step.tool }), { kind: "call", item: at, tool: step.tool }]
     }
-    if (step.kind === "run") {
+    if (step.kind === "run" || step.kind === "fail") {
       const at = item()
-      return [opened(at, { kind: "command", line: step.line }), { kind: "run", item: at, line: step.line, ran: { kind: "done" } }]
-    }
-    if (step.kind === "fail") {
-      const at = item()
-      return [opened(at, { kind: "command", line: step.line }), { kind: "run", item: at, line: step.line, ran: { kind: "failed", why: step.why } }]
+      const ran: ItemOutcome = step.kind === "run" ? { kind: "done" } : { kind: "failed", why: step.why }
+      return [opened(at, { kind: "command", line: step.line }), event({ kind: "tool-input", item: at, input: { command: step.line } }), { kind: "run", item: at, line: step.line, ran }]
     }
     if (step.kind === "agent") return [opened(item(), { kind: "agent", name: step.name })]
     if (step.kind === "refused") return [event({ kind: "model-refused", refusal: step.refusal })]
@@ -176,27 +197,39 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     poke()
   }
 
-  const gate = async (at: ItemRef, line: string, ran: ItemOutcome): Promise<ProgramEvent> => {
-    if (plan.hook === null) return { kind: "item-closed", item: at, outcome: ran }
+  const ending = (at: ItemRef, said: string, outcome: ItemOutcome): readonly ProgramEvent[] => [
+    { kind: "tool-output", item: at, output: { kind: "whole", text: said } },
+    { kind: "item-closed", item: at, outcome },
+  ]
+
+  const gate = async (at: ItemRef, line: string, ran: ItemOutcome): Promise<readonly ProgramEvent[]> => {
+    const said = ran.kind === "failed" ? ran.why : ""
+    if (plan.hook === null) return ending(at, said, ran)
     const answer = await world.processes.run(helperCommand(plan.hook, [line], plan.cwd, new Uint8Array()), null)
-    const outcome: ItemOutcome = succeeded(answer) ? ran : { kind: "blocked", why: `the hook did not let it run: ${JSON.stringify(answer.exit)}` }
-    return { kind: "item-closed", item: at, outcome }
+    if (succeeded(answer)) return ending(at, said, ran)
+    const why = `the hook did not let it run: ${JSON.stringify(answer.exit)}`
+    return ending(at, why, { kind: "blocked", why })
   }
 
-  const call = async (at: ItemRef, tool: string): Promise<ProgramEvent> => {
+  const call = async (at: ItemRef, tool: string): Promise<readonly ProgramEvent[]> => {
     const answer = await world.processes.run(helperCommand(plan.mcp, [], plan.cwd, toolCall(items, tool)), null)
-    const outcome: ItemOutcome = succeeded(answer) ? { kind: "done" } : { kind: "blocked", why: `Tend's MCP server did not answer: ${JSON.stringify(answer.exit)}` }
-    return { kind: "item-closed", item: at, outcome }
+    if (succeeded(answer)) return ending(at, new TextDecoder().decode(answer.stdout), { kind: "done" })
+    const why = `Tend's MCP server did not answer: ${JSON.stringify(answer.exit)}`
+    return ending(at, why, { kind: "blocked", why })
   }
 
-  const settle = (front: Pending): Promise<ProgramEvent> => {
+  const settle = (front: Exclude<Pending, { readonly kind: "pause" }>): Promise<readonly ProgramEvent[]> => {
     if (front.kind === "run") return gate(front.item, front.line, front.ran)
     if (front.kind === "call") return call(front.item, front.tool)
-    return Promise.resolve(front.event)
+    return Promise.resolve([front.event])
   }
 
   const next = async (): Promise<ProgramEvent | null> => {
-    while (pending.length === 0 && !ended) {
+    while (pending[0]?.kind === "pause" && !ended) {
+      pending.shift()
+      paused = true
+    }
+    while ((pending.length === 0 || paused) && !ended) {
       const agent = reports.shift()
       if (agent === undefined) {
         await new Promise<void>((resolve) => { waiters.push(resolve) })
@@ -207,8 +240,10 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       }
     }
     const front = pending.shift()
-    if (front === undefined) return null
-    const read = await settle(front)
+    if (front === undefined || front.kind === "pause") return null
+    const [read, ...after] = await settle(front)
+    if (read === undefined) return null
+    pending.unshift(...after.map(event))
     shared.traffic.push({ kind: "received", message: JSON.stringify(read) })
     if (read.kind === "item-opened" && read.what.kind === "agent") agents.push({ item: read.item, name: read.what.name })
     ended = ended || read.kind === "exited"
@@ -240,6 +275,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       const refused = shared.refusedStops.shift()
       if (refused !== undefined) return { kind: "refused", why: refused }
       pending.splice(0, pending.length, event({ kind: "turn-ended" }))
+      paused = false
       poke()
       return { kind: "accepted" }
     },
@@ -248,7 +284,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
 
 export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilities, world: World): FakeProgram => {
   const launches: LaunchPlan[] = []
-  const shared: Shared = { world, can, turns: [], refusedDeliveries: [], refusedStops: [], deliveries: [], traffic: [], reporters: [], offers: [] }
+  const shared: Shared = { world, can, turns: [], refusedDeliveries: [], refusedStops: [], deliveries: [], traffic: [], reporters: [], carriers: [], offers: [] }
 
   const written = async (plan: LaunchPlan): Promise<LaunchRefusal | null> => {
     try {
@@ -292,6 +328,9 @@ export const fakeProgram = (kind: AdapterKind, name: ProgramName, can: Capabilit
     refuseStop: (why) => { shared.refusedStops.push(why) },
     report: (agent) => {
       for (const reporter of shared.reporters) reporter(agent)
+    },
+    carryOn: () => {
+      for (const carrier of shared.carriers) carrier()
     },
     launches: () => [...launches],
     deliveries: () => [...shared.deliveries],

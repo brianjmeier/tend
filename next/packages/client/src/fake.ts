@@ -1,4 +1,4 @@
-import type { InputOf, ProcedureName } from "../../protocol/src/index"
+import type { InputOf, LiveAsk, LiveLine, ProcedureName } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
 import { answerOf, refusal, WAITS_STATUS, type Client, type WireError } from "./index"
 
@@ -6,7 +6,7 @@ export type Frame = { readonly kind: "answer"; readonly body: unknown } | { read
 
 export type Script = { readonly [N in ProcedureName]?: (input: InputOf<N>) => Frame }
 
-export type Scene = { readonly reachable: boolean; readonly script: Script; readonly stream: readonly Data[] }
+export type Scene = { readonly reachable: boolean; readonly script: Script; readonly stream: readonly Data[]; readonly live: readonly LiveLine[] }
 
 export type Called = { readonly name: ProcedureName; readonly input: unknown }
 
@@ -18,6 +18,9 @@ export type FakeClient = Client & {
   readonly breaks: (why: string) => void
   readonly ends: () => void
   readonly holds: () => () => void
+  readonly follows: readonly LiveAsk[]
+  readonly tell: (line: LiveLine) => void
+  readonly cuts: (why: string) => void
 }
 
 export const answered = (body: unknown): Frame => ({ kind: "answer", body })
@@ -30,12 +33,36 @@ const UNREACHABLE = "nothing answers at the daemon's address"
 
 const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 
-type Watcher = { readonly seen: (data: Data) => void; readonly broke: (why: string) => void; readonly ended: () => void }
+type Watcher<T> = { readonly seen: (value: T) => void; readonly broke: (why: string) => void; readonly ended: () => void }
+
+const watched = <T>(watchers: Set<Watcher<T>>, signal: AbortSignal, seen: (value: T) => void, already: readonly T[]): Promise<void> =>
+  new Promise<void>((resolve, reject) => {
+    const watcher: Watcher<T> = {
+      seen,
+      broke: (why) => {
+        watchers.delete(watcher)
+        reject(new Error(why))
+      },
+      ended: () => {
+        watchers.delete(watcher)
+        resolve()
+      },
+    }
+    watchers.add(watcher)
+    signal.addEventListener("abort", () => {
+      watchers.delete(watcher)
+      resolve()
+    })
+    already.forEach((value) => seen(value))
+  })
 
 export const fakeClient = (scene: Scene): FakeClient => {
   const calls: Called[] = []
-  const watchers = new Set<Watcher>()
+  const watchers = new Set<Watcher<Data>>()
+  const followers = new Set<Watcher<LiveLine>>()
   const lines: Data[] = [...scene.stream]
+  const told: LiveLine[] = [...scene.live]
+  const follows: LiveAsk[] = []
   let reachable = scene.reachable
   let dials = 0
   let held: Promise<void> = Promise.resolve()
@@ -56,31 +83,22 @@ export const fakeClient = (scene: Scene): FakeClient => {
       if (frame.kind === "waits") return answerOf(name, WAITS_STATUS, { waits: { id: frame.id, machine: frame.machine } })
       return answerOf(name, 200, wire(frame.body))
     },
-    data: (signal, seen) =>
-      new Promise<void>((resolve, reject) => {
-        dials += 1
-        if (!reachable) {
-          reject(new Error(UNREACHABLE))
-          return
-        }
-        const watcher: Watcher = {
-          seen,
-          broke: (why) => {
-            watchers.delete(watcher)
-            reject(new Error(why))
-          },
-          ended: () => {
-            watchers.delete(watcher)
-            resolve()
-          },
-        }
-        watchers.add(watcher)
-        signal.addEventListener("abort", () => {
-          watchers.delete(watcher)
-          resolve()
-        })
-        lines.forEach((data) => seen(data))
-      }),
+    data: (signal, seen) => {
+      dials += 1
+      if (!reachable) return Promise.reject(new Error(UNREACHABLE))
+      return watched(watchers, signal, seen, lines)
+    },
+    follows,
+    live: (ask, signal, seen) => {
+      follows.push(wire(ask) as LiveAsk)
+      if (!reachable) return Promise.reject(new Error(UNREACHABLE))
+      return watched(followers, signal, seen, told.splice(0))
+    },
+    tell: (line) => {
+      if (followers.size === 0) told.push(line)
+      for (const follower of [...followers]) follower.seen(line)
+    },
+    cuts: (why) => [...followers].forEach((follower) => follower.broke(why)),
     show: (data) => {
       lines.push(data)
       watchers.forEach((watcher) => watcher.seen(data))

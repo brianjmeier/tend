@@ -5,22 +5,86 @@
   },
   {
     "kind": "agent",
-    "words": "Looking at the query plan."
+    "words": "Looking at the query plan.",
+    "ended": {
+      "kind": "whole"
+    }
+  },
+  {
+    "kind": "thinking",
+    "words": "The plan scans the whole table.",
+    "cut": {
+      "kind": "whole"
+    }
   },
   {
     "kind": "tool",
     "tool": "crew.mail",
-    "outcome": "done"
+    "input": {
+      "kind": "said",
+      "input": {
+        "to": "t-reviewer-2"
+      }
+    },
+    "output": "sent",
+    "outcome": {
+      "kind": "done"
+    },
+    "cut": {
+      "kind": "whole"
+    }
   },
   {
     "kind": "tool",
     "tool": "command",
-    "outcome": "failed"
+    "input": {
+      "kind": "said",
+      "input": {
+        "command": "false"
+      }
+    },
+    "output": "Exit code 1",
+    "outcome": {
+      "kind": "failed",
+      "why": "Exit code 1"
+    },
+    "cut": {
+      "kind": "whole"
+    }
   },
   {
     "kind": "tool",
     "tool": "shelf.drop",
-    "outcome": "blocked"
+    "input": {
+      "kind": "said",
+      "input": {
+        "command": "false"
+      }
+    },
+    "output": "the gate refused it",
+    "outcome": {
+      "kind": "blocked",
+      "why": "the gate refused it"
+    },
+    "cut": {
+      "kind": "whole"
+    }
+  },
+  {
+    "kind": "tool",
+    "tool": "command",
+    "input": {
+      "kind": "unsaid"
+    },
+    "output": "",
+    "outcome": {
+      "kind": "stopped"
+    },
+    "cut": {
+      "kind": "cut",
+      "bytes": 9000,
+      "lines": 120
+    }
   },
   {
     "kind": "mail",

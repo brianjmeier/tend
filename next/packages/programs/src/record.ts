@@ -87,6 +87,7 @@ const decodeLaunched = (value: unknown): Launched | null => {
 const decodeItemKind = (value: unknown): ItemKind | null => {
   if (!isFields(value)) return null
   if (exactly(value, ["kind"]) !== null && value.kind === "message") return { kind: "message" }
+  if (exactly(value, ["kind"]) !== null && value.kind === "thinking") return { kind: "thinking" }
   const tool = exactly(value, ["kind", "tool"])
   if (tool !== null && tool.kind === "tool" && isText(tool.tool)) return { kind: "tool", tool: tool.tool }
   const command = exactly(value, ["kind", "line"])
@@ -98,6 +99,7 @@ const decodeItemKind = (value: unknown): ItemKind | null => {
 
 const decodeOutcome = (value: unknown): ItemOutcome | null => {
   if (exactly(value, ["kind"]) !== null && (value as Fields).kind === "done") return { kind: "done" }
+  if (exactly(value, ["kind"]) !== null && (value as Fields).kind === "stopped") return { kind: "stopped" }
   const said = exactly(value, ["kind", "why"])
   if (said === null || !isText(said.why)) return null
   if (said.kind === "failed") return { kind: "failed", why: said.why }
@@ -138,6 +140,15 @@ export const decodeProgramEvent = (value: unknown): ProgramEvent | null => {
   if (value.kind === "text-delta") {
     const fits = exactly(value, ["kind", "item", "text"]) !== null && isText(value.item) && isText(value.text)
     return fits ? { kind: "text-delta", item: itemRef(value.item as string), text: value.text as string } : null
+  }
+  if (value.kind === "tool-input") {
+    const fits = exactly(value, ["kind", "item", "input"]) !== null && isText(value.item)
+    return fits ? { kind: "tool-input", item: itemRef(value.item as string), input: value.input as Json } : null
+  }
+  if (value.kind === "tool-output") {
+    const output = exactly(value.output, ["kind", "text"])
+    const fits = exactly(value, ["kind", "item", "output"]) !== null && isText(value.item) && output !== null && (output.kind === "grew" || output.kind === "whole") && isText(output.text)
+    return fits ? { kind: "tool-output", item: itemRef(value.item as string), output: { kind: output.kind as "grew" | "whole", text: output.text as string } } : null
   }
   if (value.kind === "item-closed") {
     const outcome = exactly(value, ["kind", "item", "outcome"]) === null || !isText(value.item) ? null : decodeOutcome(value.outcome)

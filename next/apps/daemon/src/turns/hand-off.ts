@@ -43,10 +43,11 @@ const handWords = (hand: Hand): string => {
   return `the Tendy ${hand.tendy}`
 }
 
-export const rowText = (row: TurnRow): string => {
+export const rowText = (row: TurnRow): string | null => {
   if (row.kind === "person") return `The person: ${row.words}`
   if (row.kind === "agent") return `You: ${row.words}`
-  if (row.kind === "tool") return `Tool ${row.tool}: ${row.outcome}`
+  if (row.kind === "thinking") return null
+  if (row.kind === "tool") return `Tool ${row.tool}: ${row.outcome.kind}`
   if (row.kind === "mail") return `Mail from ${handWords(row.from)}: ${row.words}`
   return `Note: ${row.words}`
 }
@@ -72,7 +73,10 @@ const bytesOf = (words: string): number => new TextEncoder().encode(words).lengt
 const SEPARATOR = "\n\n"
 
 export const handOffText = (rows: readonly TurnRow[], why: HandOffWhy, file: string, budget: number): HandOffText => {
-  const carried = sinceStartOver(rows).map(rowText)
+  const carried = sinceStartOver(rows).flatMap((row) => {
+    const text = rowText(row)
+    return text === null ? [] : [text]
+  })
   let used = 0
   let from = carried.length
   while (from > 0 && used + bytesOf(carried[from - 1]!) + bytesOf(SEPARATOR) <= budget) {

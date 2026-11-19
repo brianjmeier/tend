@@ -27,7 +27,7 @@ const SCRIPT: Script = {
 }
 
 const mounted = () => {
-  const client = fakeClient({ reachable: true, script: SCRIPT, stream: [fixture()] })
+  const client = fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [fixture()] })
   render(
     <GardenApp
       client={client}

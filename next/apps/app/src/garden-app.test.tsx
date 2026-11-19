@@ -68,7 +68,7 @@ const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [],
 const mounted = (scene: Partial<Scene>) => mountedOn(scene, HOME_OPENING)
 
 const mountedOn = (scene: Partial<Scene>, opening: Opening) => {
-  const client = fakeClient({ reachable: true, script: NO_TRANSCRIPT, stream: [fixture()], ...scene })
+  const client = fakeClient({ live: [], reachable: true, script: NO_TRANSCRIPT, stream: [fixture()], ...scene })
   const clock = manualClock(FIXTURE_NOW)
   const ticks = manualEvery()
   const view = render(
@@ -115,6 +115,7 @@ describe("the Settings tab", () => {
   test("holds the settings page, with a section for every Tendy under Home in the order the gardens list draws them, which reads Home's settings and writes them to Home's Tendy", async () => {
     const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: true, items: null }
     const client = fakeClient({
+      live: [],
       reachable: true,
       stream: [fixture()],
       script: { ...NO_TRANSCRIPT, "settings.list": () => answered([listed]), "settings.write": (choice) => answered({ kind: "done", done: { written: choice.id } }) },
@@ -193,7 +194,7 @@ describe("the Archive tab", () => {
   })
 
   test("Restore on a row opens the restored Tendy's tab", async () => {
-    const client = fakeClient({ reachable: true, stream: [fixture()], script: { ...archived(), "tendies.restore": () => answered({ kind: "done", done: { restored: CLOVER } }) } })
+    const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: { ...archived(), "tendies.restore": () => answered({ kind: "done", done: { restored: CLOVER } }) } })
     render(
       <GardenApp
         client={client}

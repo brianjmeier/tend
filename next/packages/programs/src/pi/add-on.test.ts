@@ -37,7 +37,7 @@ const bash = (command: string) => ({ type: "tool_call", toolCallId: "call_1", to
 
 const asked = async (hook: Hook, event: object = bash("true")): Promise<Judged> => (await held(hook))(event, { cwd: "/work/tendy" })
 
-const blockedRow = (reason: string) => translate(JSON.stringify({ type: "tool_execution_end", toolCallId: "call_1", toolName: "bash", result: { content: [{ type: "text", text: reason }] }, isError: true }))
+const blockedRow = (reason: string) => translate(JSON.stringify({ type: "tool_execution_end", toolCallId: "call_1", toolName: "bash", result: { content: [{ type: "text", text: reason }] }, isError: true })).filter((event) => event.kind === "item-closed")
 
 describe("Tend's add-on holds every one of Pi's tool calls on the plan's hook", () => {
   test("sends the hook the call's tool, input and folder, and lets it run when the hook allows it", async () => {

@@ -443,7 +443,7 @@ describe("the roster", () => {
     const said = await b.roster.say({ tendy, words: "put jam on the shelf" })
     await settle()
     expect(said).toEqual({ kind: "done", done: { said: tendy } as never })
-    expect([b.program.deliveries().map((one) => one.text), await b.rows(tendy)]).toEqual([["put jam on the shelf"], [{ kind: "person", words: "put jam on the shelf" }, { kind: "agent", words: "jam is on the shelf" }]])
+    expect([b.program.deliveries().map((one) => one.text), await b.rows(tendy)]).toEqual([["put jam on the shelf"], [{ kind: "person", words: "put jam on the shelf" }, { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } }]])
     expect([b.roster.data().tendies.find((one) => one.id === tendy)!.line, b.roster.state(tendy)]).toEqual(["jam is on the shelf", { kind: "idle" }])
     await b.stop()
   })
@@ -604,7 +604,7 @@ describe("words relaunch a Tendy with no live run", () => {
     await settle()
     const [firstPlan, again] = b.program.launches()
     expect([said.kind, b.program.launches().length, again!.resume, again!.route, again!.skills, again!.guidance.items.at(-1)]).toEqual(["done", 2, { kind: "continue", token }, firstPlan!.route, firstPlan!.skills, "Your brief: build the shelf"])
-    expect((await b.rows(tendy)).at(-1)).toEqual({ kind: "agent", words: "back again" })
+    expect((await b.rows(tendy)).at(-1)).toEqual({ kind: "agent", words: "back again", ended: { kind: "whole" } })
     await b.stop()
   })
 
@@ -1454,7 +1454,7 @@ describe("the person starts a Tendy over", () => {
     const rows = await b.rows(tendy)
     expect([over, after.conversation, b.writer.doc().revision, b.ran.live(tendy), b.program.launches().length]).toEqual([{ kind: "done", done: { startedOver: tendy } as never }, null, revision + 1, null, 1])
     expect({ ...after, conversation: before.conversation } as Json).toEqual(before)
-    expect(rows).toEqual([{ kind: "person", words: "build the shelf" }, { kind: "person", words: "build it" }, { kind: "agent", words: "on it" }, { kind: "note", words: "Started over.", detail: null }])
+    expect(rows).toEqual([{ kind: "person", words: "build the shelf" }, { kind: "person", words: "build it" }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "note", words: "Started over.", detail: null }])
     await b.stop()
   })
 
@@ -2605,7 +2605,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const rows = await b.rows(tendy)
     await b.stop()
     expect([kindOf(answer), during, b.program.deliveries().map((one) => [one.mode, one.text])]).toEqual(["done", "working", [["prompt", BRIEF]]])
-    expect(rows.filter((row) => (row as { kind: string }).kind === "person" || (row as { kind: string }).kind === "agent")).toEqual([{ kind: "person", words: BRIEF }, { kind: "agent", words: "on the shelf now" }])
+    expect(rows.filter((row) => (row as { kind: string }).kind === "person" || (row as { kind: string }).kind === "agent")).toEqual([{ kind: "person", words: BRIEF }, { kind: "agent", words: "on the shelf now", ended: { kind: "whole" } }])
   })
 
   test("a Tendy's start: the brief shows as words from that Tendy, in the mail row, unframed, and nothing goes through mail", async () => {
@@ -2616,7 +2616,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await idle(b, tendy, 1)
     const rows = await b.rows(tendy)
     await b.stop()
-    expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: BRIEF }, { kind: "agent", words: "starting on the shelf" }]])
+    expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: BRIEF }, { kind: "agent", words: "starting on the shelf", ended: { kind: "whole" } }]])
   })
 
   test("the brief also stays in the guidance it is launched with", async () => {
@@ -2825,7 +2825,7 @@ describe("a turn cut off by a restart", () => {
     const third = await bench(fake)
     const later = [third.roster.cut(), third.roster.state(tendy), await third.roster.revive(tendy), third.program.launches().length]
     await third.stop()
-    expect(seen).toEqual([{ kind: "revived" }, [{ kind: "continue", token }], [CONTINUED], [{ kind: "mail", from: { kind: "tend" }, words: CONTINUED }, { kind: "agent", words: "carrying on" }], []])
+    expect(seen).toEqual([{ kind: "revived" }, [{ kind: "continue", token }], [CONTINUED], [{ kind: "mail", from: { kind: "tend" }, words: CONTINUED }, { kind: "agent", words: "carrying on", ended: { kind: "whole" } }], []])
     expect(later).toEqual([[], { kind: "idle" }, { kind: "untouched" }, 0])
   })
 

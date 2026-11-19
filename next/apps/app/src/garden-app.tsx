@@ -314,7 +314,6 @@ function Shell({ client, clock, every, viewer, outside, leaves, appearance, draf
         client={client}
         data={data}
         tendy={found}
-        every={every}
         started={started}
         now={now}
         viewer={viewer}

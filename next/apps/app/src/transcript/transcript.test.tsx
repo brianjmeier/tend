@@ -33,7 +33,7 @@ const page = (rows: readonly TranscriptRow[]): Transcript => ({
 })
 
 const drawn = (transcript: Transcript, queued: readonly string[]) =>
-  wrapped(<TranscriptView label="Transcript with moss" transcript={transcript} queued={queued} nameOf={nameOf} now={NOW} viewer={VIEWER} />)
+  wrapped(<TranscriptView label="Transcript with moss" transcript={transcript} open={[]} interrupted={false} queued={queued} nameOf={nameOf} now={NOW} viewer={VIEWER} />)
 
 describe("a system note", () => {
   test("prints as Tend's own muted line, whole — never as the program's words", () => {
@@ -76,7 +76,7 @@ describe("the person's own words", () => {
 
 describe("an agent's answer", () => {
   test("is markdown on the page's own side, with no bubble", () => {
-    const view = drawn(page([{ kind: "agent", words: "## Shelf\n\n- jam\n- bread\n\n```sh\nshelf ls\n```\n\nSee https://example.com/shelf" }]), [])
+    const view = drawn(page([{ kind: "agent", words: "## Shelf\n\n- jam\n- bread\n\n```sh\nshelf ls\n```\n\nSee https://example.com/shelf", ended: { kind: "whole" } }]), [])
     const turn = view.container.querySelector("[data-turn='agent']")!
     expect(turn.querySelector("h4")!.textContent).toBe("Shelf")
     expect(turn.querySelector("ul")!.textContent).toBe("jambread")
@@ -86,7 +86,7 @@ describe("an agent's answer", () => {
   })
 
   test("draws every heading level at the row's one size", () => {
-    const view = drawn(page([{ kind: "agent", words: ["# One", "## Two", "### Three", "###### Six"].join("\n\n") }]), [])
+    const view = drawn(page([{ kind: "agent", words: ["# One", "## Two", "### Three", "###### Six"].join("\n\n"), ended: { kind: "whole" } }]), [])
     const turn = view.container.querySelector("[data-turn='agent']")!
     expect([...turn.querySelectorAll("h4")].map((heading) => heading.textContent)).toEqual(["One", "Two", "Three", "Six"])
     expect(voicesOf(turn)).toEqual(["text-row-title", "text-row-title", "text-row-title", "text-row-title"])
@@ -98,10 +98,10 @@ describe("the transcript's page", () => {
     const view = drawn(
       page([
         { kind: "person", words: "put jam on the shelf" },
-        { kind: "tool", tool: "shelf.put", outcome: "done" },
-        { kind: "agent", words: "Jam is on the shelf." },
+        { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
+        { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
         { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full" },
-        { kind: "agent", words: "Noted." },
+        { kind: "agent", words: "Noted.", ended: { kind: "whole" } },
       ]),
       [],
     )
@@ -128,7 +128,7 @@ describe("the transcript's page", () => {
     height = 1_200
     view.rerender(
       <WordsContext.Provider value={WORDS}>
-        <TranscriptView label="Transcript with moss" transcript={page([{ kind: "person", words: "one" }, { kind: "agent", words: "two" }])} queued={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
+        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one" }, { kind: "agent", words: "two", ended: { kind: "whole" } }])} queued={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
       </WordsContext.Provider>,
     )
     expect(log.scrollTop).toBe(1_200)
@@ -137,7 +137,7 @@ describe("the transcript's page", () => {
     height = 1_400
     view.rerender(
       <WordsContext.Provider value={WORDS}>
-        <TranscriptView label="Transcript with moss" transcript={page([{ kind: "person", words: "one" }, { kind: "agent", words: "two" }, { kind: "agent", words: "three" }])} queued={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
+        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one" }, { kind: "agent", words: "two", ended: { kind: "whole" } }, { kind: "agent", words: "three", ended: { kind: "whole" } }])} queued={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
       </WordsContext.Provider>,
     )
     expect(log.scrollTop).toBe(700)
@@ -146,16 +146,18 @@ describe("the transcript's page", () => {
     height = 1_600
     view.rerender(
       <WordsContext.Provider value={WORDS}>
-        <TranscriptView label="Transcript with moss" transcript={page([{ kind: "person", words: "one" }])} queued={["four"]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
+        <TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([{ kind: "person", words: "one" }])} queued={["four"]} nameOf={nameOf} now={NOW} viewer={VIEWER} />
       </WordsContext.Provider>,
     )
     expect(log.scrollTop).toBe(1_600)
   })
 })
 
+const WHOLE = { kind: "whole" } as const
+
 describe("a tool row", () => {
-  test("is the tool's name and done, closed, with nothing to open", () => {
-    const view = wrapped(<Entry row={{ kind: "tool", tool: "shelf.put", outcome: "done" }} nameOf={nameOf} />)
+  test("is the tool's name and done, closed, with nothing to open when it kept nothing", () => {
+    const view = wrapped(<Entry row={{ kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE }} nameOf={nameOf} />)
     const row = view.container.querySelector("[data-trace='tool'] > div")!
     expect(row.textContent).toBe("shelf.putdone")
     expect(row.getAttribute("role")).toBeNull()
@@ -164,21 +166,100 @@ describe("a tool row", () => {
     expect(row.querySelector(".font-mono")!.className).toContain("text-faint")
   })
 
-  test("a blocked call says so in red", () => {
-    const view = wrapped(<Entry row={{ kind: "tool", tool: "shelf.drop", outcome: "blocked" }} nameOf={nameOf} />)
-    const word = view.getByText("blocked")
-    expect(word.className).toContain("text-red")
-    expect(word.className).toContain("font-mono")
+  test("a closed call opens to its arguments and its result, the result read into a JSON block", () => {
+    const view = wrapped(
+      <Entry row={{ kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: '{"kind":"done","done":{"items":["jam"]}}', outcome: { kind: "done" }, cut: WHOLE }} nameOf={nameOf} />,
+    )
+    const heading = view.container.querySelector("[data-trace='tool'] [aria-expanded]")!
+    expect([heading.textContent, heading.getAttribute("aria-expanded"), view.container.querySelector("[data-tool-body]")]).toEqual(["shelf.putdone", "false", null])
+    fireEvent.click(heading)
+    const body = view.container.querySelector("[data-tool-body]")!
+    expect([...body.querySelectorAll("p.text-faint")].map((label) => label.textContent)).toEqual(["Arguments", "Result"])
+    expect([...body.querySelectorAll("[data-tool-output] [aria-label='Code']")].map((code) => code.textContent)).toEqual(['{  "item": "jam"}', '{  "kind": "done",  "done": {    "items": [      "jam"    ]  }}'])
   })
 
-  test("a call that ran and failed says failed in red, with nothing to open", () => {
-    const view = wrapped(<Entry row={{ kind: "tool", tool: "command", outcome: "failed" }} nameOf={nameOf} />)
-    const row = view.container.querySelector("[data-trace='tool'] > div")!
-    expect(row.textContent).toBe("commandfailed")
-    expect(row.getAttribute("role")).toBeNull()
-    const word = view.getByText("failed")
-    expect(word.className).toContain("text-red")
-    expect(word.className).toContain("font-mono")
+  test("a blocked call says so in red and is open on why, once", () => {
+    const view = wrapped(<Entry row={{ kind: "tool", tool: "shelf.drop", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: WHOLE }} nameOf={nameOf} />)
+    const word = view.getByText("blocked")
+    expect([word.className.includes("text-red"), word.className.includes("font-mono")]).toEqual([true, true])
+    expect(view.container.querySelector("[data-why]")!.textContent).toBe("the gate refused it")
+  })
+
+  test("a call that ran and failed says failed in red and is open on its output in red, which already says why", () => {
+    const view = wrapped(<Entry row={{ kind: "tool", tool: "command", input: { kind: "said", input: { command: "false" } }, output: "Exit code 1\n", outcome: { kind: "failed", why: "Exit code 1\n" }, cut: WHOLE }} nameOf={nameOf} />)
+    expect(view.getByText("failed").className).toContain("text-red")
+    expect(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!.getAttribute("aria-expanded")).toBe("true")
+    expect(view.getByText("Exit code 1").className).toContain("text-red")
+    expect(view.container.querySelector("[data-why]")).toBeNull()
+  })
+
+  test("a capped row says how much was left out, and long output shows twelve rows until asked for all", () => {
+    const output = Array.from({ length: 30 }, (_, n) => `line ${n}`).join("\n")
+    const view = wrapped(<Entry row={{ kind: "tool", tool: "read", input: { kind: "unsaid" }, output, outcome: { kind: "done" }, cut: { kind: "cut", bytes: 9000, lines: 412 } }} nameOf={nameOf} />)
+    fireEvent.click(view.container.querySelector("[data-trace='tool'] [aria-expanded]")!)
+    expect(view.container.querySelector("[data-cut]")!.textContent).toBe("+412 lines not shown")
+    expect(view.container.querySelector("[data-tool-output] p")!.textContent!.split("\n")).toHaveLength(12)
+    fireEvent.click(view.getByRole("button", { name: "Show all 30 lines" }))
+    expect(view.container.querySelector("[data-tool-output] p")!.textContent!.split("\n")).toHaveLength(30)
+  })
+})
+
+describe("thinking", () => {
+  test("is folded under Thinking, and opens to its words, muted", () => {
+    const view = wrapped(<Entry row={{ kind: "thinking", words: "Reading what was asked", cut: WHOLE }} nameOf={nameOf} />)
+    const heading = view.container.querySelector("[data-trace='thinking'] [aria-expanded]")!
+    expect([heading.textContent, heading.getAttribute("aria-expanded")]).toEqual(["Thinking", "false"])
+    fireEvent.click(heading)
+    expect(view.getByText("Reading what was asked").className).toContain("text-muted")
+  })
+
+  test("with no words draws nothing", () => {
+    expect(wrapped(<Entry row={{ kind: "thinking", words: " ", cut: WHOLE }} nameOf={nameOf} />).container.textContent).toBe("")
+  })
+})
+
+describe("a reply cut short", () => {
+  test("a stopped reply keeps its words and adds no line of its own: the note that follows it says it was stopped", () => {
+    const view = wrapped(<Entry row={{ kind: "agent", words: "Half of it", ended: { kind: "stopped" } }} nameOf={nameOf} />)
+    expect(view.container.textContent).toBe("Half of it")
+  })
+
+  test("a failed reply says why in red", () => {
+    const view = wrapped(<Entry row={{ kind: "agent", words: "", ended: { kind: "failed", why: "overloaded" } }} nameOf={nameOf} />)
+    expect(view.getByText("overloaded").className).toContain("text-red")
+  })
+})
+
+describe("what is still being written", () => {
+  test("draws open words, thinking and a running tool open on its arguments and output so far, after the rows", () => {
+    const view = wrapped(
+      <TranscriptView
+        label="Transcript with moss"
+        transcript={page([{ kind: "person", words: "go" }])}
+        open={[
+          { kind: "thinking", item: "t", words: "Reading" },
+          { kind: "tool", item: "c", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb" },
+          { kind: "message", item: "m", words: "Jam is" },
+        ]}
+        interrupted={false}
+        queued={[]}
+        nameOf={nameOf}
+        now={NOW}
+        viewer={VIEWER}
+      />,
+    )
+    expect([...view.container.querySelectorAll("[data-open-item]")].map((item) => item.getAttribute("data-open-item"))).toEqual(["thinking", "tool", "message"])
+    const tool = view.container.querySelector("[data-open-item='tool']")!
+    expect([tool.querySelector("[aria-expanded]")!.textContent, [...tool.querySelectorAll("p.text-faint")].map((label) => label.textContent)]).toEqual(["commandrunning", ["Arguments", "Progress · preview"]])
+    expect(view.container.querySelector("[data-open-item='message']")!.textContent).toBe("Jam is")
+  })
+
+  test("says when live output was interrupted", () => {
+    const view = drawn(page([]), [])
+    expect(view.queryByRole("status")).toBeNull()
+    cleanup()
+    const cut = wrapped(<TranscriptView label="Transcript with moss" transcript={page([])} open={[]} interrupted queued={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} />)
+    expect(cut.getByRole("status").textContent).toBe("Live output was interrupted. Waiting for the completed message.")
   })
 })
 

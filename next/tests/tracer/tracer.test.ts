@@ -178,12 +178,13 @@ describe("the tracer: a daemon, a program and its helper as real processes", () 
     expect([seen.shown?.parent, seen.shown?.role]).toEqual([seen.home, RoleId.spelled("builder")])
   })
 
-  test("the person's words reach the program: the transcript holds them once, a shelf.put that is done, and the agent's words once, from one run", () => {
+  test("the person's words reach the program: the transcript holds them once, the thinking, a shelf.put that is done with its arguments and result, and the agent's words once, from one run", () => {
     expect(seen.said).toMatchObject({ kind: "done" })
     expect(seen.rows).toEqual([
       { kind: "person", words: SAID },
-      { kind: "tool", tool: "shelf.put", outcome: "done" },
-      { kind: "agent", words: "I put jam on the shelf." },
+      { kind: "thinking", words: "Reading what was asked: put jam on the shelf", cut: { kind: "whole" } },
+      { kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: { kind: "whole" } },
+      { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },
     ])
     expect(seen.runs).toHaveLength(1)
   })

@@ -23,12 +23,12 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
 })
 
 describe("a launch's argument list", () => {
-  test("is the tracer's launch line with Tend's server named for the launch", () => {
+  test("is the tracer's launch line, asking for each part as it is written, with Tend's server named for the launch", () => {
     const args = launchArgs(plan({}), SERVER)
-    expect(args.slice(0, 7)).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages"])
-    expect(args[7]).toBe("--append-system-prompt")
-    expect(args[8]).toContain(toolsAt(SERVER))
-    expect(args.slice(9)).toEqual([
+    expect(args.slice(0, 8)).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages"])
+    expect(args[8]).toBe("--append-system-prompt")
+    expect(args[9]).toContain(toolsAt(SERVER))
+    expect(args.slice(10)).toEqual([
       "--mcp-config",
       mcpConfig(SERVER, plan({}).mcp),
       "--strict-mcp-config",

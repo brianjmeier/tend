@@ -231,8 +231,8 @@ describe("the composed daemon, over its socket", () => {
     expect([(said.body as { kind: string }).kind, launches]).toEqual(["done", 1])
     expect(transcript).toEqual([
       { kind: "person", words: "put jam on the shelf" },
-      { kind: "tool", tool: "shelf.put", outcome: "done" },
-      { kind: "agent", words: "jam is on the shelf" },
+      { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } },
+      { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
   })
 
@@ -415,7 +415,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
     const tendy = startedBy(answer.body as Answer)!
     const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     await daemon.stop()
-    expect(rows).toEqual([{ kind: "person", words: "build the shelf" }, { kind: "agent", words: "the shelf is next" }])
+    expect(rows).toEqual([{ kind: "person", words: "build the shelf" }, { kind: "agent", words: "the shelf is next", ended: { kind: "whole" } }])
   })
 
   test("a Tendy started by a tool gets its first turn on the brief, shown as words from the Tendy that started it", async () => {
@@ -426,7 +426,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
     const tendy = startedBy(answer.body as Answer)!
     const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     await daemon.stop()
-    expect(rows).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: "stack the jars" }, { kind: "agent", words: "stacking them" }])
+    expect(rows).toEqual([{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: "stack the jars" }, { kind: "agent", words: "stacking them", ended: { kind: "whole" } }])
   })
 })
 
@@ -634,7 +634,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const resumed = daemon.program.launches()[1]?.resume?.kind
     await daemon.stop()
     expect([routes, resumed]).toEqual([[FIRST, SECOND], "continue"])
-    expect(rows.slice(-2)).toEqual([{ kind: "person", words: "and the tests" }, { kind: "agent", words: "tests pass" }])
+    expect(rows.slice(-2)).toEqual([{ kind: "person", words: "and the tests" }, { kind: "agent", words: "tests pass", ended: { kind: "whole" } }])
     expect(rows.filter((row) => row.kind === "note").map((row) => (row.kind === "note" ? row.words : ""))).toEqual([
       "Tend moved this conversation from stand-in on the account first to stand-in on the account second: stand-in on the account first is spent.",
     ])
@@ -652,7 +652,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     expect(rows.slice(-3).map((row) => (row.kind === "note" ? row.words : row))).toEqual([
       "Tend moved this conversation from stand-in on the account second to stand-in on the account first: stand-in on the account first is free again.",
       { kind: "person", words: "and the tests" },
-      { kind: "agent", words: "tests pass on first" },
+      { kind: "agent", words: "tests pass on first", ended: { kind: "whole" } },
     ])
   })
 
@@ -672,7 +672,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const routes = daemon.program.launches().map((plan) => plan.route)
     await daemon.stop()
     expect([(pinned.body as { kind: string }).kind, held, routes]).toEqual(["done", [1, 1], [FIRST]])
-    expect([rows.at(-1), daemon.program.deliveries().map((one) => one.text), unpinned.body]).toEqual([{ kind: "agent", words: "after the reset" }, ["build it", "build it"], { kind: "done", done: { unpinned: "solo", by: { kind: "person" } } }])
+    expect([rows.at(-1), daemon.program.deliveries().map((one) => one.text), unpinned.body]).toEqual([{ kind: "agent", words: "after the reset", ended: { kind: "whole" } }, ["build it", "build it"], { kind: "done", done: { unpinned: "solo", by: { kind: "person" } } }])
   })
 })
 
@@ -903,7 +903,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       "queued",
       1,
     ])
-    expect([resumed.body, after.at(-2)?.kind, after.at(-1)]).toEqual([{ kind: "done", done: { resumed: tendy } }, "mail", { kind: "agent", words: "read it" }])
+    expect([resumed.body, after.at(-2)?.kind, after.at(-1)]).toEqual([{ kind: "done", done: { resumed: tendy } }, "mail", { kind: "agent", words: "read it", ended: { kind: "whole" } }])
     expect(refused).toEqual(["refused gone", "refused unknown"])
   })
 
@@ -1789,7 +1789,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const kept = [await partsOf(pair.home), await partsOf(pair.far())].map((one) => one.includes(partKey(["settings", "gardens", far])))
     await pair.stop()
     expect(kept).toEqual([false, true])
-    expect([kindOfBody(said.body), rows]).toEqual(["done", [{ kind: "person", words: "hello devbox" }, { kind: "agent", words: "heard you on devbox" }]])
+    expect([kindOfBody(said.body), rows]).toEqual(["done", [{ kind: "person", words: "hello devbox" }, { kind: "agent", words: "heard you on devbox", ended: { kind: "whole" } }]])
     expect([(state.body as { kind: string }).kind, (hosting.body as { role: string }).role, kindOfBody(written.body)]).toEqual(["idle", "builder", "done"])
     expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true], ["automations", "off", false], ...programmedAs(false)], [["gate.safety", "yolo", true], ["automations", "off", false], ...programmedAs(false)], ["gate.safety", "yolo", true]])
   })
@@ -1954,7 +1954,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const state = await rpc(pair.far(), "tendies.state", pair.far().app, { tendy: near })
     const atHome = await rowsOf(pair.home, near)
     await pair.stop()
-    expect([kindOfBody(said.body), rows, (state.body as { kind: string }).kind]).toEqual(["done", [{ kind: "person", words: "hello from devbox" }, { kind: "agent", words: "heard you at Home" }], "idle"])
+    expect([kindOfBody(said.body), rows, (state.body as { kind: string }).kind]).toEqual(["done", [{ kind: "person", words: "hello from devbox" }, { kind: "agent", words: "heard you at Home", ended: { kind: "whole" } }], "idle"])
     expect(atHome).toEqual(rows)
   })
 
@@ -5661,7 +5661,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const plans = daemon.program.launches()
     const delivered = daemon.program.deliveries().map((one) => one.text)
     await daemon.stop()
-    expect(turn.filter((row) => row.kind === "tool")).toEqual([{ kind: "tool", tool: "tendy.takeRole", outcome: "done" }])
+    expect(turn.filter((row) => row.kind === "tool")).toEqual([{ kind: "tool", tool: "tendy.takeRole", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } }])
     expect([afterTurn, ended]).toEqual([{ launches: 1, role: "fixer" }, 401])
     expect([plans.length, plans[0]!.skills.map((skill) => String(skill.name)), plans[1]!.skills.map((skill) => String(skill.name)), plans[1]!.resume?.kind as string | undefined]).toEqual([2, ["building"], ["fixing"], "continue"])
     expect(delivered).toEqual(["take the fixer's role", `${OWN}\n\nfix it`])
@@ -5816,7 +5816,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const turn = await rowsOf(daemon, peer)
     await daemon.stop()
-    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([done("listening", "review-back"), "approved", [{ kind: "tool", tool: "tendy.leaveResult", outcome: "done" }]])
+    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([done("listening", "review-back"), "approved", [{ kind: "tool", tool: "tendy.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" } }]])
     expect([woken.length, woken[0]?.endsWith(`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`), clock.now() - wokeAt >= 4 * MINUTE_MS]).toEqual([1, true, true])
     expect([later, toBuilder.length, chased]).toEqual([woken, 1, []])
   }, 60_000)

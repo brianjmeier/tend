@@ -23,7 +23,10 @@ import {
   waitingCall,
   whole,
   workState,
+  liveLine,
   type AnswerOf,
+  type LiveAsk,
+  type LiveLine,
   type Decoder,
   type GardenBoard,
   type InputOf,
@@ -66,6 +69,7 @@ export type Call = <N extends ProcedureName>(name: N, input: InputOf<N>) => Prom
 export type Client = {
   readonly call: Call
   readonly data: (signal: AbortSignal, seen: (data: Data) => void) => Promise<void>
+  readonly live: (ask: LiveAsk, signal: AbortSignal, seen: (line: LiveLine) => void) => Promise<void>
 }
 
 export type WireError = { readonly kind: string; readonly why: string }
@@ -144,6 +148,16 @@ export const lineOf = (line: string): Line => {
   const decoded = decodeWith(streamLine, parsed.value)
   if (decoded.kind === "refused") return { kind: "broken", why: `a line of the data stream does not decode: ${decoded.why}` }
   return { kind: "data", data: decoded.value.data }
+}
+
+export type Followed = { readonly kind: "line"; readonly line: LiveLine } | { readonly kind: "broken"; readonly why: string }
+
+export const followedOf = (line: string): Followed => {
+  const parsed = parsedJson(line)
+  if (parsed.kind === "broken") return parsed
+  const decoded = decodeWith(liveLine, parsed.value)
+  if (decoded.kind === "refused") return { kind: "broken", why: `a line of changes does not decode: ${decoded.why}` }
+  return { kind: "line", line: decoded.value }
 }
 
 type Parsed = { readonly kind: "parsed"; readonly value: unknown } | { readonly kind: "broken"; readonly why: string }

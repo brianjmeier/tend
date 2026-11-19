@@ -68,8 +68,9 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     await ended
     const rows: TurnRow[] = [
       { kind: "person", words: "put jam on the shelf" },
-      { kind: "tool", tool: "shelf_put", outcome: "done" },
-      { kind: "agent", words: "I put jam on the shelf." },
+      { kind: "thinking", words: "Reading what was asked: put jam on the shelf", cut: { kind: "whole" } },
+      { kind: "tool", tool: "shelf_put", input: { kind: "said", input: { item: "jam" } }, output: "shelved", outcome: { kind: "done" }, cut: { kind: "whole" } },
+      { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },
     ]
     expect((await conversation.page(null)).rows.map((row) => row.row)).toEqual(rows)
     const reader = conversations(world, `${folder}/turns`, (tool) => tool, life.signal, () => {}, async () => "no move in this test")

@@ -17,7 +17,8 @@ import { TranscriptView } from "../transcript/transcript"
 import type { ViewerClock } from "../transcript/turn-time"
 import { useHosting, type Hosting } from "./hosting"
 import { useStop } from "./stop"
-import { useTranscript, type Every } from "./transcript"
+import { useLive } from "./use-live"
+import { Banner } from "../kit/banner"
 
 export type Queued =
   | { readonly kind: "turn"; readonly words: string; readonly after: number | null }
@@ -71,11 +72,12 @@ const queuedOf = (outcome: Outcome<Answer>, words: string, after: number | null,
   return waitsForOf(outcome) === null ? [] : [{ kind: "turn", words, after }]
 }
 
+export const LOST_WORDS = "The connection dropped — reconnecting"
+
 export type TalkProps = {
   readonly client: Client
   readonly data: Data
   readonly tendy: Tendy
-  readonly every: Every
   readonly started: ReactNode
   readonly now: number
   readonly viewer: ViewerClock
@@ -87,8 +89,8 @@ export type TalkProps = {
   readonly onSettings: (garden: TendyId) => void
 }
 
-export function Talk({ client, data, tendy, every, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings }: TalkProps) {
-  const { transcript, again } = useTranscript(client, tendy.id, data, every)
+export function Talk({ client, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings }: TalkProps) {
+  const { transcript, open, interrupted, lost, redial } = useLive(client, tendy.id)
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data)
   const [sending, setSending] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -114,7 +116,6 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
     const after = lastOf(rows)
     const outcome = outcomeOf(await client.call("tendies.say", { tendy: tendy.id, words }))
     setSending(false)
-    again()
     if (outcome.kind === "refused") return setRefusal(outcome.why)
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return setRefusal(outcome.answer.refusal.why)
     setRefusal(null)
@@ -155,7 +156,6 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
     working,
     (withdrawn) => {
       onHeld((now) => ({ draft: backInBox(withdrawn, now.draft), queued: now.queued.filter((queued) => !withdrawn.includes(queued.words)) }))
-      again()
     },
     refused,
   )
@@ -172,7 +172,8 @@ export function Talk({ client, data, tendy, every, started, now, viewer, outside
           stopper.press()
         }}
       >
-        <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} queued={waiting.map((queued) => queued.words)} nameOf={nameOf} now={now} viewer={viewer} />
+        {lost ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
+        <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript} open={open} interrupted={interrupted} queued={waiting.map((queued) => queued.words)} nameOf={nameOf} now={now} viewer={viewer} />
         <div className="flex-none px-5" data-composer-column="">
           <div className="mx-auto w-full max-w-[800px]">
             <div className="pt-2 @container">{started}</div>

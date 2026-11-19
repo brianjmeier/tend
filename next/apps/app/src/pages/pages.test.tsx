@@ -35,7 +35,7 @@ type Shows = { readonly revision: number; readonly regions: "canvas" | "both" | 
 const read = (revision: number, body: PageBody): Frame => answered({ revision, body })
 
 const board = (frames: () => Frame) => {
-  const client = fakeClient({ reachable: true, script: { "boards.page": () => frames() }, stream: [] })
+  const client = fakeClient({ live: [], reachable: true, script: { "boards.page": () => frames() }, stream: [] })
   const Canvas = RENDERS.canvas
   const Drawn = RENDERS.drawn
   const ui = ({ revision, regions, threads }: Shows) => (
@@ -239,7 +239,7 @@ describe("a page refused while Tend could not be reached", () => {
 describe("an html page on a canvas, whose frame runs edge to edge", () => {
   const CHART = PageId.spelled("chart")
   const htmlCanvas = (frames: () => Frame) => {
-    const client = fakeClient({ reachable: true, script: { "boards.page": () => frames() }, stream: [] })
+    const client = fakeClient({ live: [], reachable: true, script: { "boards.page": () => frames() }, stream: [] })
     const Canvas = RENDERS.canvas
     const { view } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[{ tendy: OTTER, page: CHART, format: "html", revision: 1 }]} now={FIXTURE_NOW}>
@@ -339,7 +339,7 @@ describe("the words held, across the app", () => {
   }
 
   test("a lost connection changes nothing: the body already held stays shown, and nothing is fetched again", async () => {
-    const client = fakeClient({ reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [fixture()] })
+    const client = fakeClient({ live: [], reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [fixture()] })
     mounted(client)
     await openOtter()
     await act(async () => client.breaks("the line went quiet"))
@@ -351,7 +351,7 @@ describe("the words held, across the app", () => {
   test("a page the data stops naming is let go at the root, and fetched again once the data names it again", async () => {
     const whole = fixture()
     const without: Data = { ...whole, drawn: whole.drawn.filter((one) => one.by !== OTTER), pages: whole.pages.filter((one) => one.tendy !== OTTER) }
-    const client = fakeClient({ reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [whole] })
+    const client = fakeClient({ live: [], reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [whole] })
     mounted(client)
     await openOtter()
     await act(async () => client.show(without))

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BuildId, TendyId, type Json, type WorkState } from "../../../../packages/protocol/src/index"
+import { BuildId, TendyId, type Json, type LiveAsk, type LiveLine, type WorkState } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Data } from "../../../../packages/view/src/index"
@@ -21,6 +21,7 @@ const made = () => {
   const closing = new AbortController()
   const calls: string[] = []
   const signals: AbortSignal[] = []
+  const follows: LiveAsk[] = []
   const handlers: readonly Handler[] = [
     procedure("roles.list", "app", async () => []),
     reading("tendies.state", "app", async (input): Promise<Read<WorkState>> => {
@@ -59,10 +60,24 @@ const made = () => {
       },
     },
     data: () => DATA,
+    live: (ask, signal) => {
+      follows.push(ask)
+      if (ask.tendy !== BUILDER) return { kind: "refused", error: "unknown", why: `no Tendy ${ask.tendy} is kept here` }
+      return { kind: "follows", lines: liveLines(signal) }
+    },
     pulse: changes,
     closing: closing.signal,
   })
-  return { door, changes, closing, calls, signals, handlers }
+  return { door, changes, closing, calls, signals, handlers, follows }
+}
+
+const STAND: LiveLine = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [] }
+const GREW: LiveLine = { kind: "change", n: 1, change: { kind: "opened", open: { kind: "message", item: "m", words: "" } } }
+
+const liveLines = async function* (signal: AbortSignal): AsyncGenerator<LiveLine> {
+  yield STAND
+  yield GREW
+  if (!signal.aborted) await new Promise((resolve) => { signal.addEventListener("abort", resolve, { once: true }) })
 }
 
 const arrived = (method: string, path: string, credential: string | null, body: string): Arrived => ({
@@ -140,8 +155,11 @@ describe("the door", () => {
       door(arrived("POST", "/v1/rpc/tools.call", APP, '{"call":"shelf.peek","input":{}}')),
       door(arrived("GET", "/v1/data/stream", TENDY_TOKEN, "")),
       door(arrived("POST", "/v1/mcp", APP, mcp({ id: 1, method: "ping" }))),
+      door(arrived("POST", "/v1/live", TENDY_TOKEN, JSON.stringify({ tendy: BUILDER, since: null }))),
+      door(arrived("POST", "/v1/live", null, JSON.stringify({ tendy: BUILDER, since: null }))),
     ])
-    expect(answers.map((one) => read(one).status)).toEqual([401, 401, 401, 401, 401, 401])
+    expect(answers.map((one) => read(one).status)).toEqual([401, 401, 401, 401, 401, 401, 401, 401])
+    expect(read(answers[6]!).body).toEqual({ error: { kind: "unauthorized", why: "a Tendy's line of changes is the app's, with its own credential" } })
     expect(read(answers[0]!).body).toEqual({ error: { kind: "unauthorized", why: "no credential, or one this daemon did not draw" } })
   })
 
@@ -223,5 +241,36 @@ describe("the door", () => {
     const last = await reading.next()
     const lineOf = (chunk: IteratorResult<Uint8Array>) => JSON.parse(new TextDecoder().decode(chunk.value as Uint8Array))
     expect([lineOf(first), lineOf(second).sequence, last.done]).toEqual([{ sequence: 0, data: DATA }, 1, true])
+  })
+
+  test("a Tendy's line of changes is streamed to the app one line each, from where it left off, until the app leaves", async () => {
+    const { door, follows } = made()
+    const leaving = new AbortController()
+    const served = await door({ ...arrived("POST", "/v1/live", APP, JSON.stringify({ tendy: BUILDER, since: { epoch: "e-1", n: 0 } })), signal: leaving.signal })
+    if (served.kind !== "lines") throw new Error("a stream was expected")
+    const reading = served.lines[Symbol.asyncIterator]()
+    const lineOf = (chunk: IteratorResult<Uint8Array>) => JSON.parse(new TextDecoder().decode(chunk.value as Uint8Array))
+    const [first, second] = [await reading.next(), await reading.next()]
+    leaving.abort()
+    const last = await reading.next()
+    expect([served.status, served.headers, lineOf(first), lineOf(second), last.done, follows]).toEqual([
+      200,
+      [["content-type", "application/x-ndjson"]],
+      STAND,
+      GREW,
+      true,
+      [{ tendy: BUILDER, since: { epoch: "e-1", n: 0 } }],
+    ])
+  })
+
+  test("a line asked for a Tendy it does not keep, or in a body it cannot read, is refused before anything follows", async () => {
+    const { door, follows } = made()
+    const answers = await Promise.all([
+      door(arrived("POST", "/v1/live", APP, JSON.stringify({ tendy: "t-nobody", since: null }))),
+      door(arrived("POST", "/v1/live", APP, "not json")),
+      door(arrived("POST", "/v1/live", APP, JSON.stringify({ tendy: BUILDER }))),
+    ])
+    expect(answers.map((one) => [read(one).status, (read(one).body as { error: { kind: string } }).error.kind])).toEqual([[404, "unknown"], [400, "invalid"], [400, "invalid"]])
+    expect(follows.map((ask) => String(ask.tendy))).toEqual(["t-nobody"])
   })
 })

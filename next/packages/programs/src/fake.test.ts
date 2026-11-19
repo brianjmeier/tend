@@ -101,7 +101,7 @@ const settled = async (promise: Promise<unknown>): Promise<boolean> => {
 
 const scripted = (w: FakeWorld, can: Capabilities): FakeProgram => {
   const program = fake(w, can)
-  program.play([{ kind: "run", line: "true" }, { kind: "fail", line: "false", why: "exit 1" }, { kind: "call", tool: "hours.now" }])
+  program.play([{ kind: "think", pieces: ["Asked to run ", "true."] }, { kind: "run", line: "true" }, { kind: "fail", line: "false", why: "exit 1" }, { kind: "call", tool: "hours.now" }, { kind: "write", pieces: ["Ran ", "it."] }])
   return program
 }
 
@@ -277,7 +277,7 @@ describe("the fake program's own commands", () => {
     await opened.running.deliver(prompt("List the folder."))
 
     let event = await pull(opened.events)
-    while (event.kind !== "item-opened") event = await pull(opened.events)
+    while (event.kind !== "tool-input") event = await pull(opened.events)
 
     expect(await settled(opened.events.next())).toBe(false)
   })

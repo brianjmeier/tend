@@ -1,7 +1,7 @@
 import type { Piped } from "../../../world/src/index"
 import type { Delivered, Delivery, Interrupt, ProgramEvent, Running } from "../index"
 import { lineBytes, lines } from "../lines"
-import { answerOf, translate, type Answer } from "./translate"
+import { answerOf, following, type Answer } from "./translate"
 
 const BUSY = ["Agent is already processing", "Cannot submit a prompt while compaction is in progress"]
 
@@ -56,10 +56,12 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], sign
     return { written: wrote, answered }
   }
 
+  const follow = following()
+
   const heard = (line: string): void => {
     const answer = answerOf(line)
     if (answer !== null) settle(answer.id, answer)
-    for (const event of translate(line)) push(event)
+    for (const event of follow(line)) push(event)
   }
 
   const finish = async (): Promise<void> => {

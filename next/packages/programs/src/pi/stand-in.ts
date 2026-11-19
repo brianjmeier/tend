@@ -100,6 +100,17 @@ const main = async (): Promise<void> => {
     if (code === 0) return { said: out === "" ? "(no output)" : out, failed: false }
     return { said: `${out}${err}\n\nCommand exited with code ${code}`, failed: true }
   }
+  let stamps = 1_793_355_000_000
+  const written = (responseId: string, kind: "text" | "thinking", text: string, stopReason: string): void => {
+    stamps += 1
+    const timestamp = stamps
+    const block = kind === "text" ? { type: "text", text } : { type: "thinking", thinking: text }
+    say({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending", timestamp } })
+    say({ type: "message_update", assistantMessageEvent: { type: `${kind}_start`, contentIndex: 0 } })
+    for (const delta of text.match(/\S+\s*|\s+/g) ?? []) say({ type: "message_update", assistantMessageEvent: { type: `${kind}_delta`, contentIndex: 0, delta } })
+    say({ type: "message_update", assistantMessageEvent: { type: `${kind}_end`, contentIndex: 0 } })
+    say({ type: "message_end", message: { role: "assistant", content: [block], responseId, usage: { input: 0, output: 0 }, stopReason, timestamp } })
+  }
   const turn = async (id: unknown, message: string): Promise<void> => {
     calls += 1
     messages += 1
@@ -107,11 +118,14 @@ const main = async (): Promise<void> => {
     const input = { command: COMMAND.exec(message)?.[1] ?? "true" }
     say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
     say({ type: "agent_start" })
+    written(`thinking-${messages}`, "thinking", `Reading what was asked: ${message.trim().split("\n")[0]!.slice(0, 60)}`, "toolUse")
     say({ type: "tool_execution_start", toolCallId: call, toolName: "bash", args: input })
     const judged = await held({ type: "tool_call", toolCallId: call, toolName: "bash", input }, { cwd: process.cwd() })
     const result = judged === undefined ? await ran(input.command) : { said: judged.reason, failed: true }
+    const first = result.said.split("\n")[0]!
+    if (judged === undefined && first !== result.said) say({ type: "tool_execution_update", toolCallId: call, toolName: "bash", args: input, partialResult: { content: [{ type: "text", text: first }] } })
     say({ type: "tool_execution_end", toolCallId: call, toolName: "bash", result: { content: [{ type: "text", text: result.said }] }, isError: result.failed })
-    say({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "done" }], responseId: `stand-in-${messages}`, usage: { input: 0, output: 0 }, stopReason: "stop" } })
+    written(`stand-in-${messages}`, "text", "done", "stop")
     say({ type: "agent_end", messages: [] })
     say({ type: "agent_settled", aborted: false })
   }

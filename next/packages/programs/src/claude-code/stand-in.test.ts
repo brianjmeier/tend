@@ -75,12 +75,23 @@ const shapeOf = (line: Line): string => {
   return [line.type, line.subtype ?? content.map((block) => block.type).join("+")].join(":")
 }
 
+const whole = (out: readonly Line[]): readonly Line[] => out.filter((line) => line.type !== "stream_event")
+
+const streamOf = (out: readonly Line[]): readonly string[] =>
+  out.flatMap((line) => {
+    if (line.type !== "stream_event") return []
+    const event = line.event as { readonly type: string; readonly delta?: { readonly text?: string; readonly thinking?: string } }
+    return [event.delta === undefined ? event.type : `${event.type}:${event.delta.text ?? event.delta.thinking ?? ""}`]
+  })
+
 describe("the stand-in speaks Claude Code's lines", () => {
-  test("one 'put jam on the shelf' turn, in order, calling shelf_put through its MCP server", async () => {
-    const out = await turnOf("put jam on the shelf")
+  test("one 'put jam on the shelf' turn, in order, thinking first and calling shelf_put through its MCP server", async () => {
+    const all = await turnOf("put jam on the shelf")
+    const out = whole(all)
     expect(out.map(shapeOf)).toEqual([
       "system:init",
       "user:text",
+      "assistant:thinking",
       "assistant:tool_use",
       "user:tool_result",
       "assistant:text",
@@ -89,21 +100,44 @@ describe("the stand-in speaks Claude Code's lines", () => {
     ])
     const conversation = out[0]?.session_id
     expect(typeof conversation).toBe("string")
-    expect(out.slice(0, 6).every((line) => line.session_id === conversation)).toBe(true)
+    expect(all.filter((line) => line.type !== "control_response").every((line) => line.session_id === conversation)).toBe(true)
     expect(out[1]).toMatchObject({ isReplay: true, message: { content: [{ type: "text", text: "put jam on the shelf" }] } })
-    expect(out[2]).toMatchObject({ message: { content: [{ type: "tool_use", name: `mcp__${SERVER}__shelf_put`, input: { item: "jam" } }] } })
-    expect(out[3]).toMatchObject({ message: { content: [{ type: "tool_result", is_error: false, content: [{ type: "text", text: `shelved jam as ${TOKEN}` }] }] } })
-    expect(out[4]).toMatchObject({ message: { content: [{ type: "text", text: "I put jam on the shelf." }] } })
-    expect(out[6]).toEqual({ type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: {} } })
+    expect(out[2]).toMatchObject({ message: { id: "msg_stand_in_1", content: [{ type: "thinking", thinking: "Reading what was asked: put jam on the shelf" }] } })
+    expect(out[3]).toMatchObject({ message: { content: [{ type: "tool_use", name: `mcp__${SERVER}__shelf_put`, input: { item: "jam" } }] } })
+    expect(out[4]).toMatchObject({ message: { content: [{ type: "tool_result", is_error: false, content: [{ type: "text", text: `shelved jam as ${TOKEN}` }] }] } })
+    expect(out[5]).toMatchObject({ message: { id: "msg_stand_in_2", content: [{ type: "text", text: "I put jam on the shelf." }] } })
+    expect(out[7]).toEqual({ type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: {} } })
+  })
+
+  test("each part is streamed piece by piece before its whole block, as Claude Code does with partial messages", async () => {
+    const out = await turnOf("hello")
+    expect(streamOf(out)).toEqual([
+      "message_start",
+      "content_block_start",
+      "content_block_delta:Reading ",
+      "content_block_delta:what ",
+      "content_block_delta:was ",
+      "content_block_delta:asked: ",
+      "content_block_delta:hello",
+      "content_block_stop",
+      "message_start",
+      "content_block_start",
+      "content_block_delta:I ",
+      "content_block_delta:heard: ",
+      "content_block_delta:hello",
+      "content_block_stop",
+    ])
   })
 
   test("other words are replayed and answered with one line of text, and no tool", async () => {
-    const out = await turnOf("hello")
-    expect(out.map(shapeOf).slice(0, 4)).toEqual(["system:init", "user:text", "assistant:text", "result:success"])
+    const out = whole(await turnOf("hello"))
+    expect(out.map(shapeOf).slice(0, 5)).toEqual(["system:init", "user:text", "assistant:thinking", "assistant:text", "result:success"])
   })
 
-  test("'wait until stopped' stays in its turn until an interrupt, which ends the turn as Claude Code does", async () => {
-    const out = await turnOf("wait until stopped")
+  test("'wait until stopped' stays in its turn, thinking, until an interrupt, which cuts its thinking short and ends the turn as Claude Code does", async () => {
+    const all = await turnOf("wait until stopped")
+    expect(streamOf(all)).toEqual(["message_start", "content_block_start", "content_block_delta:Waiting ", "content_block_delta:to ", "content_block_delta:be ", "content_block_delta:stopped."])
+    const out = whole(all)
     expect(out.map(shapeOf)).toEqual(["system:init", "user:text", "control_response:", "result:error_during_execution"])
     expect(out[3]).toMatchObject({ is_error: true, session_id: out[0]?.session_id })
   })

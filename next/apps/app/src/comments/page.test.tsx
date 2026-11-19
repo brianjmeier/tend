@@ -63,7 +63,7 @@ const DONE: Script = {
 const mounted = async (body: PageBody, threads: readonly Thread[], script: Script) => {
   let held = { revision: 1, body }
   const bodies = () => [{ tendy: OTTER, page: HANDOFF, ...held }]
-  const client = fakeClient({ reachable: true, script: { ...script, "boards.page": (asked) => answersBodies(bodies())(asked) }, stream: [] })
+  const client = fakeClient({ live: [], reachable: true, script: { ...script, "boards.page": (asked) => answersBodies(bodies())(asked) }, stream: [] })
   const ids = seqIds()
   const Drawn = RENDERS.drawn
   const drawing = (): DrawingView => ({ by: "dusk otter", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: held.body.kind, revision: held.revision } })

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { TendyId } from "../../protocol/src/index"
 import { fixture } from "../../view/src/fake"
 import { clientContract } from "./contract"
 import type { Frame, Scene } from "./fake"
@@ -32,12 +33,16 @@ const reply = (frame: Frame): Response => {
 
 type Daemon = { readonly origin: string; readonly stop: () => Promise<void> }
 
-const daemonOf = (scene: Scene, lines: readonly string[]): Daemon => {
+const daemonOf = (scene: Scene, lines: readonly string[], asks: unknown[]): Daemon => {
   const server = Bun.serve({
     port: 0,
     fetch: async (request) => {
       const path = new URL(request.url).pathname
       if (request.method === "GET" && path === "/v1/data/stream") return streamOf(lines, request.signal)
+      if (request.method === "POST" && path === "/v1/live") {
+        asks.push(await request.json())
+        return streamOf(scene.live.map((line) => `${JSON.stringify(line)}\n`), request.signal)
+      }
       const name = path.startsWith("/v1/rpc/") ? path.slice("/v1/rpc/".length) : ""
       const scripted = (scene.script as Record<string, ((input: unknown) => Frame) | undefined>)[name]
       if (request.method !== "POST" || scripted === undefined) return reply({ kind: "error", status: 404, error: { kind: "unknown", why: `no procedure ${name}` } })
@@ -50,17 +55,17 @@ const daemonOf = (scene: Scene, lines: readonly string[]): Daemon => {
 const lined = (scene: Scene): readonly string[] => scene.stream.map((data, sequence) => `${JSON.stringify({ sequence, data })}\n`)
 
 clientContract("the real client over HTTP", async (scene) => {
-  const daemon = daemonOf(scene, lined(scene))
+  const daemon = daemonOf(scene, lined(scene), [])
   if (!scene.reachable) await daemon.stop()
   return { client: realClient(daemon.origin), close: daemon.stop }
 })
 
 describe("the real client's data stream", () => {
-  const scene: Scene = { reachable: true, script: {}, stream: [] }
+  const scene: Scene = { reachable: true, script: {}, stream: [], live: [] }
 
   test("a line that does not decode ends the stream with why, and nothing of it is handed on", async () => {
     const good = `${JSON.stringify({ sequence: 0, data: fixture() })}\n`
-    const daemon = daemonOf(scene, [good, `${JSON.stringify({ sequence: 1, data: { roles: "none" } })}\n`])
+    const daemon = daemonOf(scene, [good, `${JSON.stringify({ sequence: 1, data: { roles: "none" } })}\n`], [])
     const seen: unknown[] = []
     try {
       await expect(realClient(daemon.origin).data(new AbortController().signal, (data) => seen.push(data))).rejects.toThrow("does not decode")
@@ -71,10 +76,36 @@ describe("the real client's data stream", () => {
   })
 
   test("a stream the daemon ends unasked fails, so the page can say the daemon went away", async () => {
-    const daemon = daemonOf(scene, [])
+    const daemon = daemonOf(scene, [], [])
     const client = realClient(daemon.origin)
     const followed = client.data(new AbortController().signal, () => {})
     await daemon.stop()
     await expect(followed).rejects.toBeInstanceOf(Error)
+  })
+})
+
+describe("the real client's line of changes", () => {
+  test("it asks for the Tendy and where it left off, and a line that does not decode ends it with why", async () => {
+    const asks: unknown[] = []
+    const stand = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [] } as const
+    const scene: Scene = { reachable: true, script: {}, stream: [], live: [stand, { kind: "change", n: 1, change: { kind: "shout" } } as never] }
+    const daemon = daemonOf(scene, [], asks)
+    const seen: unknown[] = []
+    try {
+      const since = { epoch: "e-0", n: 9 }
+      await expect(realClient(daemon.origin).live({ tendy: TendyId.spelled("t-moss"), since }, new AbortController().signal, (line) => seen.push(line))).rejects.toThrow("does not decode")
+      expect([seen, asks]).toEqual([[stand], [{ tendy: "t-moss", since }]])
+    } finally {
+      await daemon.stop()
+    }
+  })
+
+  test("a line the daemon refuses fails with the daemon's why", async () => {
+    const server = Bun.serve({ port: 0, fetch: () => Response.json({ error: { kind: "unauthorized", why: "a Tendy's line of changes is the app's, with its own credential" } }, { status: 401 }) })
+    try {
+      await expect(realClient(`http://127.0.0.1:${server.port}`).live({ tendy: TendyId.spelled("t-moss"), since: null }, new AbortController().signal, () => {})).rejects.toThrow("the line of changes was refused: a Tendy's line of changes is the app's, with its own credential")
+    } finally {
+      await server.stop(true)
+    }
   })
 })

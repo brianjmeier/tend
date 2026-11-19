@@ -126,7 +126,7 @@ describe("the tracer: the person stops a Builder's turn on a real daemon and let
 
   test("after tendies.resume the mail is delivered and answered", () => {
     expect(seen.resumed).toEqual({ kind: "done", done: { resumed: seen.builder } as never })
-    expect(seen.answeredRows.slice(seen.stoppedRows.length).map((row) => row.kind)).toEqual(["mail", "agent"])
-    expect(seen.answeredRows.at(-1)).toEqual({ kind: "agent", words: expect.stringContaining("the shelf is ready") })
+    expect(seen.answeredRows.slice(seen.stoppedRows.length).map((row) => row.kind)).toEqual(["mail", "thinking", "agent"])
+    expect(seen.answeredRows.at(-1)).toEqual({ kind: "agent", words: expect.stringContaining("the shelf is ready"), ended: { kind: "whole" } })
   })
 })

@@ -143,9 +143,9 @@ describe("the tracer: what a tool keeps survives a restart", () => {
     expect([kept?.name, kept?.role, kept?.parent, plant(first.name)]).toEqual([first.name, first.role, first.parent, true])
     expect([plant(second), second === first.name]).toEqual([true, false])
     expect((seen.kept.said.body as { kind: string }).kind).toBe("done")
-    expect(seen.kept.rows.slice(-2)).toEqual([
+    expect(seen.kept.rows.filter((row) => row.kind !== "thinking").slice(-2)).toEqual([
       { kind: "person", words: "are you back?" },
-      { kind: "agent", words: "I heard: are you back?" },
+      { kind: "agent", words: "I heard: are you back?", ended: { kind: "whole" } },
     ])
     expect([seen.kept.conversations.length, seen.kept.conversations[1]]).toEqual([2, seen.kept.conversations[0]])
     expect(seen.kept.args.split("\n")).toContain("--resume")
@@ -153,9 +153,9 @@ describe("the tracer: what a tool keeps survives a restart", () => {
   })
 
   test("a transcript written before the restart is read through tendies.transcript for that Tendy after it", () => {
-    expect(seen.before).toEqual([
+    expect(seen.before.filter((row) => row.kind !== "thinking")).toEqual([
       { kind: "person", words: "hello" },
-      { kind: "agent", words: "I heard: hello" },
+      { kind: "agent", words: "I heard: hello", ended: { kind: "whole" } },
     ])
     expect(seen.after.status).toBe(200)
     expect((seen.after.body as TranscriptPage).rows.map((one): TranscriptRow => one.row)).toEqual([...seen.before])

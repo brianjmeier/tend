@@ -11,7 +11,7 @@ const FILE = "/tend/runs/run-2/tend-history.md"
 const ROOMY = 1024 * 1024
 
 const person = (words: string): TurnRow => ({ kind: "person", words })
-const agent = (words: string): TurnRow => ({ kind: "agent", words })
+const agent = (words: string): TurnRow => ({ kind: "agent", words, ended: { kind: "whole" } })
 const note = (words: string): TurnRow => ({ kind: "note", words, detail: null })
 
 const bodyOf = (text: string): readonly string[] => text.split("\n\n").slice(2, -1)
@@ -20,8 +20,9 @@ describe("a hand-off is the Tendy's rows as text inside one envelope", () => {
   test("every kind of row is its speaker and its words, oldest first, between an opening and a closing that say it is history from Tend not to be acted on again", () => {
     const rows: readonly TurnRow[] = [
       person("put jam on the shelf"),
-      { kind: "tool", tool: "shelf.put", outcome: "done" },
-      { kind: "tool", tool: "Bash", outcome: "blocked" },
+      { kind: "thinking", words: "where is the shelf", cut: { kind: "whole" } },
+      { kind: "tool", tool: "shelf.put", input: { kind: "said", input: { jar: "jam" } }, output: "put", outcome: { kind: "done" }, cut: { kind: "whole" } },
+      { kind: "tool", tool: "Bash", input: { kind: "unsaid" }, output: "", outcome: { kind: "blocked", why: "the gate refused it" }, cut: { kind: "whole" } },
       { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled("t-peer") }, words: "the jar is cracked" },
       { kind: "mail", from: { kind: "tend" }, words: "your role changed" },
       agent("jam is on the shelf"),

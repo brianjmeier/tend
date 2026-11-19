@@ -109,7 +109,11 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
       if (tool?.kind !== "item-opened") throw new Error(`no tool item in ${JSON.stringify(seen)}`)
       expect(tool.what).toEqual({ kind: "tool", tool: "shelf_put" })
       expect(seen).toContainEqual({ kind: "item-closed", item: tool.item, outcome: { kind: "done" } })
-      expect(seen.filter((event) => event.kind === "text-delta").map((event) => (event.kind === "text-delta" ? event.text : ""))).toEqual(["I put jam on the shelf."])
+      const said = (kind: "message" | "thinking"): string => {
+        const items = new Set(seen.flatMap((event) => (event.kind === "item-opened" && event.what.kind === kind ? [event.item] : [])))
+        return seen.map((event) => (event.kind === "text-delta" && items.has(event.item) ? event.text : "")).join("")
+      }
+      expect([said("thinking"), said("message")]).toEqual(["Reading what was asked: put jam on the shelf", "I put jam on the shelf."])
       expect(bearers.length).toBeGreaterThanOrEqual(3)
       expect(bearers.every((bearer) => bearer === `Bearer ${TOKEN}`)).toBe(true)
       expect([...new Set(paths)]).toEqual(["/v1/mcp"])

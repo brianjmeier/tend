@@ -1,4 +1,4 @@
-import type { Hand, Json, Refusal, RefusalKind, TendyId, WorkState } from "../../../../packages/protocol/src/index"
+import type { Hand, Json, LiveChange, Refusal, RefusalKind, Row, TendyId, WorkState } from "../../../../packages/protocol/src/index"
 import {
   prompt,
   type Capabilities,
@@ -13,9 +13,10 @@ import {
   type TurnEvents,
 } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
-import { assembler } from "./assembler"
+import { assembler, type Moved } from "./assembler"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
 import { heldText, NOTHING_HELD, readHeld, writeHeld } from "./held"
+import { liveHub, type LiveNext } from "./live"
 import { transcript, type Cursor, type PersonLine, type Transcript, type TranscriptPage, type TurnRow } from "./transcript"
 
 export type { Cursor, PersonLine, Row, TranscriptPage, TurnRow } from "./transcript"
@@ -56,6 +57,7 @@ export type Conversations = {
   open(tendy: TendyId, running: Running, can: Capabilities): Conversation
   of(tendy: TendyId): Conversation | null
   pages(tendy: TendyId): Pages
+  live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
   notify(tendy: TendyId, notice: string): Promise<void>
@@ -140,7 +142,8 @@ type Parts = {
   readonly owner: Owner
   readonly heldAt: string
   readonly tell: (tendy: TendyId, event: TurnEvent) => void
-  readonly appended: (tendy: TendyId, rows: readonly TurnRow[]) => void
+  readonly appended: (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]) => void
+  readonly grew: (tendy: TendyId, changes: readonly LiveChange[]) => void
   readonly launch: Launcher
 }
 
@@ -151,7 +154,7 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
 
-const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, appended, launch }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, appended, grew, launch }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -191,9 +194,20 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
       return answer
     })
 
-  const write = async (rows: readonly TurnRow[]): Promise<void> => {
-    await owner.transcript.append(rows)
-    appended(tendy, rows)
+  const keepRows = async (rows: readonly TurnRow[], items: readonly (string | null)[]): Promise<void> => {
+    appended(tendy, await owner.transcript.append(rows), items)
+  }
+
+  const write = (rows: readonly TurnRow[]): Promise<void> => keepRows(rows, rows.map(() => null))
+
+  const move = async (steps: readonly Moved[]): Promise<void> => {
+    grew(tendy, steps.flatMap((step): LiveChange[] => {
+      if (step.kind === "opened") return [{ kind: "opened", open: step.open }]
+      if (step.kind === "grew") return [{ kind: "grew", item: step.item, grown: step.grown }]
+      return []
+    }))
+    const closed = steps.flatMap((step) => (step.kind === "row" ? [step] : []))
+    await keepRows(closed.map((step) => step.row), closed.map((step) => step.item))
   }
 
   const noted = (error: unknown): Promise<void> =>
@@ -221,12 +235,13 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
 
   const restTurn = async (): Promise<void> => {
     const live = turn
-    const left = items.rest()
+    const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
     turn = null
     quiet()
     stalled = false
     if (live !== null) ungrace(live)
-    await write([...left, ...(live?.aborted === true ? [STOPPED_NOTE] : [])])
+    await move(left)
+    if (live?.aborted === true) await write([STOPPED_NOTE])
     if (live !== null && !life.aborted) tell(tendy, { kind: "ended" })
     await dispatch()
   }
@@ -445,7 +460,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
     if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal })
     if (turn !== null && event.kind === "item-opened") turn.unanswered = null
     if (turn !== null) listen()
-    await write(items.read(event))
+    await move(items.read(event))
     if (items.resting()) await restTurn()
     if (event.kind === "context-reset" || event.kind === "compaction-failed") await dispatch()
   }
@@ -594,7 +609,7 @@ const owned = ({ world, tendy, running, can, callOf, life, owner, heldAt, tell, 
         retired([])
         rested = true
         const live = turn
-        await write(items.rest())
+        await move(items.rest({ kind: "stopped" }))
         turn = null
         quiet()
         if (live !== null) {
@@ -649,12 +664,24 @@ export const conversations = (
     touched()
   }
 
-  const appended = (tendy: TendyId, rows: readonly TurnRow[]): void => {
+  const hub = liveHub(world.ids)
+
+  const heard = (tendy: TendyId, changes: readonly LiveChange[]): void => {
+    hub.told(tendy, changes)
+  }
+
+  const appended = (tendy: TendyId, rows: readonly Row[], items: readonly (string | null)[]): void => {
     if (rows.length === 0) return
-    const agent = rows.filter((row) => row.kind === "agent").at(-1)
+    const agent = rows.map(({ row }) => row).filter((row) => row.kind === "agent").at(-1)
     if (agent?.kind === "agent") spoken.set(tendy, agent.words)
+    hub.told(tendy, rows.flatMap((row, at): LiveChange[] => {
+      const item = items[at] ?? null
+      return item === null ? [{ kind: "row", row }] : [{ kind: "row", row }, { kind: "closed", item }]
+    }))
     touched()
   }
+
+  const nothingClosed = (rows: readonly Row[]): readonly null[] => rows.map(() => null)
 
   const ownerOf = (tendy: TendyId): Owner => {
     const found = owners.get(tendy)
@@ -674,8 +701,8 @@ export const conversations = (
       if (owed === null) return
       const read = await readHeld(world.files, heldAt)
       const rows: readonly TurnRow[] = [...(read.kind === "unreadable" ? [{ kind: "note", words: UNREADABLE_HELD, detail: read.why } as const] : []), ...owed.rows]
-      if (rows.length > 0) await owner.transcript.append(rows)
-      if (rows.length > 0) appended(tendy, rows)
+      const made = await owner.transcript.append(rows)
+      appended(tendy, made, nothingClosed(made))
       const was = read.kind === "read" ? read.held : NOTHING_HELD
       await writeHeld(world.files, heldAt, { ...was, notice: owed.change(was.notice) })
     })
@@ -697,7 +724,8 @@ export const conversations = (
     open: (tendy, running, can) => {
       const owner = ownerOf(tendy)
       owner.current?.supersede()
-      const made = owned({ world, tendy, running, can, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended, launch })
+      hub.reset(tendy)
+      const made = owned({ world, tendy, running, can, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, appended, grew: heard, launch })
       owner.current = made
       return made.conversation
     },
@@ -706,13 +734,17 @@ export const conversations = (
       const { transcript: kept } = ownerOf(tendy)
       return { page: (at) => kept.page(at), personLines: () => kept.personLines() }
     },
+    live: (tendy) => (since, signal) => {
+      const { transcript: kept } = ownerOf(tendy)
+      return hub.next(tendy, since, () => kept.page(null), signal)
+    },
     said: (tendy) => spoken.get(tendy) ?? "",
     note: (tendy, words) => {
       const owner = ownerOf(tendy)
       const rows: readonly TurnRow[] = [{ kind: "note", words, detail: null }]
       const written = owner.chain.then(async () => {
-        await owner.transcript.append(rows)
-        appended(tendy, rows)
+        const made = await owner.transcript.append(rows)
+        appended(tendy, made, nothingClosed(made))
       })
       owner.chain = written.catch(() => undefined)
       return written
@@ -736,6 +768,7 @@ export const conversations = (
       owners.delete(tendy)
       spoken.delete(tendy)
       await world.files.remove(`${under}/${tendy}`)
+      hub.reset(tendy)
     },
     events: {
       subscribe: (signal) => subscribed(listeners, signal),

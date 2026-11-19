@@ -44,7 +44,7 @@ const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "
 
 const shown = async (ui: ReactNode, body: PageBody | null) => {
   const bodies = body === null ? [] : [{ tendy: OTTER, page: HANDOFF, revision: 1, body }]
-  const call = fakeClient({ reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call
+  const call = fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call
   const { container } = drawnWith(
     <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>
       {ui}
