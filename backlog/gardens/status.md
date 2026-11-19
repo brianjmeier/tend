@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 01:39. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 01:48. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -187,10 +187,19 @@ built, and most of boot.
   - **A run's credential opens while its program is still
     launching.** Codex reaches Tend's tools during its launch
     and would have been turned away.
-- **Three builders run now**, each in its own checkout: OpenCode
-  as a port, on top of Codex; your words standing at once with
-  steer and take back for a queued message (port slices 1 and
-  8); and Home's Tendy started by you on the machine you pick.
+- **Built and not yet on the branch: your words standing at
+  once, with steer and take back for a queued message** (port
+  slices 1 and 8). Its builder handed back with all seven
+  behaviours carried and its own runs green. I rebased it onto
+  the branch in its own checkout and fixed what the rebase
+  showed (two newer tests lacked the new send id; its new test
+  started a daemon that would have asked your login shell, which
+  the new guard test caught). My confirming run is going: the
+  types, the four checks and the app's suite (820 pass) have
+  passed, the large suite has not finished. No box is ticked.
+- **Two builders run now**, each in its own checkout: OpenCode
+  as a port, on top of Codex; and Home's Tendy started by you on
+  the machine you pick.
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -637,6 +646,16 @@ After that:
   under a reply you stopped. The rebuild already writes
   "Stopped." as a note there, so I left "aborted" out instead of
   saying it twice.
+- **A queued message's presses (19 November), in work not yet
+  on the branch.**
+  - "Take back" is a new press on a queued row. The old app
+    could take back one message but had no press for it.
+  - "Steer now" shows on every queued row, also under Claude
+    Code, which cannot be steered; there it answers with a
+    refusal. Hiding it needs the page to know what a program can
+    do, which is a later slice.
+  - A message that is trying again says "Trying again…" under
+    it. The old app showed only the clock.
 - **Codex's gate, after an automated security review of its
   commit (19 November).** Three findings; one fixed, two left as
   the old app has them.
@@ -3028,8 +3047,8 @@ starts from the old files it names there. Your QA and the install
 wait for all of it. Two builders at a time.
 
 - [ ] 1. Your words at once: your row on send, the retry ladder,
-      "Not delivered" on the row with Retry and Delete (a builder
-      is running)
+      "Not delivered" on the row with Retry and Delete (built,
+      being checked, not on the branch)
 - [x] 2. Live replies: words, thinking and tools paint as they
       are written
 - [ ] 3. What the Tendy did: thinking rows, tool rows that open,
@@ -3042,8 +3061,8 @@ wait for all of it. Two builders at a time.
       the status line, the usage limit
 - [ ] 7. Long conversations: load earlier and newer, keep your
       place, the rest of a cut row
-- [ ] 8. The queue: "Steer now" and take back one message (a
-      builder is running, with slice 1)
+- [ ] 8. The queue: "Steer now" and take back one message
+      (built with slice 1, being checked, not on the branch)
 - [ ] 9. Commands: the `/` menu, `/compact`, `/reload`, `@` a
       Tendy, Tendy names as links
 - [ ] 10. Go back to a message: the pencil and `/fork`
