@@ -2306,6 +2306,63 @@ describe("Reviewing on", () => {
 		await tend.tick();
 		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "yes, on", from: "user" }]);
 	});
+
+	describe("a review that reports failed at a head (R-724)", () => {
+		const BLOCKED = "the security specialist returned BLOCKED after Safety refused its tracing";
+		const failedReview = async (tend: Tend) => {
+			await tend.tick();
+			await tend.reports.filed("sess-1", { kind: "failed", reason: BLOCKED });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			await tend.tick();
+		};
+
+		test("is not briefed again while the head stays; it rests as review failed on the page and with the lead", async () => {
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+			await failedReview(tend);
+			for (let pass = 0; pass < 4; pass += 1) {
+				tend.wait(61);
+				await tend.tick();
+			}
+			expect(spoken(tend)).toEqual([]);
+			expect(started(tend)).toHaveLength(1);
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: `review failed: ${BLOCKED}` });
+			expect(tend.leadMails().map((mail) => mail.body.split("\n")[0])).toEqual([`Station trouble on #7 at ${headOf(7).slice(0, 8)} (PR 7, review lane): review failed: ${BLOCKED}.`]);
+		});
+
+		test("a new head brings a fresh brief that says the head moved", async () => {
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+			await failedReview(tend);
+			tend.github(7, { head: PUSHED });
+			await tend.tick();
+			await tend.tick();
+			const briefs = [...spoken(tend).map((event) => event.words), ...started(tend).slice(1).map((event) => String(event.goal))];
+			expect(briefs).toHaveLength(1);
+			expect(briefs[0]!.startsWith("What changed: the work moved on while it was review failed")).toBe(true);
+		});
+
+		test("his retry press briefs it again and says he pressed it on", async () => {
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+			await failedReview(tend);
+			await tend.press.review(7);
+			await tend.tick();
+			await tend.tick();
+			const briefs = [...spoken(tend).map((event) => event.words), ...started(tend).slice(1).map((event) => String(event.goal))];
+			expect(briefs).toHaveLength(1);
+			expect(briefs[0]!.startsWith("What changed: a person pressed it on while it was review failed")).toBe(true);
+		});
+
+		test("a Safety decision saved for its reviewer after the failure briefs it again and says so", async () => {
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+			await failedReview(tend);
+			tend.wait(5);
+			tend.decisionSavedFor("sess-1");
+			await tend.tick();
+			await tend.tick();
+			expect(spoken(tend)).toHaveLength(1);
+			expect(spoken(tend)[0]!.words.startsWith("What changed: Safety saved a decision for its reviewer.")).toBe(true);
+		});
+	});
 });
 
 const REWORKED = "4".repeat(40);

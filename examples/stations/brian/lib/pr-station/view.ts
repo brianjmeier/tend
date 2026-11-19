@@ -251,6 +251,7 @@ const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [gaveUpR
 const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusalsOf(fixLane, pr, me).length > 0
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
 const isFixParked: Holds = (pr, me) => isAuthor(pr, me) && pr.memory.parked?.lane === "fix" && isParkedAt(pr.memory.parked, pr.gh.head)
+const isReviewParked: Holds = (pr, me) => !isAuthor(pr, me) && pr.memory.parked?.lane === "review" && isParkedAt(pr.memory.parked, pr.gh.head)
 const parkedHeadline = (pr: PullRequest): string => (pr.memory.parked === null ? "" : waitingWordOf(pr.memory.parked.waitsOn))
 const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
 const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review"])
@@ -400,6 +401,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
   row("Parked", [on("isFixParked", "no fix parked", isFixParked), cannotLand], "yours", "fix", "resting", says(parkedHeadline, "none", null)),
+  row("Review failed", [on("isReviewParked", "no review resting on its failure", isReviewParked)], "needsYou", "review", "needs", says(parkedHeadline, "bad", null)),
   row("Fixer paused", [on("isFixerPaused", "the fixer is not paused on bot findings", (pr, me) => botPauseOf(pr, me) !== null)], "needsYou", "fixThese", "needs", says((pr, me) => { const pause = botPauseOf(pr, me); return pause === null ? "" : botPauseWords(pause) }, "warn", null)),
   row("Station trouble", [on("hasStationTrouble", "no station trouble", hasStationTrouble), waitsOnNothingOfYours], "stuck", null, "broken", says(troubleHeadline, "warn", null)),
   rowFrom("Self-review findings with Workers", [hasFindingsWithWorkers], "queued", null, "queued", saysFrom(findingsHeadline, "ok", null)),

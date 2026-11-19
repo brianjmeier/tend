@@ -64,6 +64,8 @@ export type Io = Omit<LaneIo<Report>, "roster"> & {
   isLeaseReady: (requestId: string) => Promise<boolean>
   /** Whether the Safety checker's newest own answer judged a call, rather than saying it could not. */
   isCheckerAnswering: () => Promise<boolean>
+  /** Whether Safety saved a decision in force for this session at or after `since`. */
+  hasSavedDecisionSince: (sessionId: string, since: number) => Promise<boolean>
   lead: { mail: (body: string, requestId: string) => Promise<void> }
   /** Mails, queued, the agent session that pressed a PR; sends nothing once that session is gone. */
   callers: { mail: (sessionId: string, body: string, requestId: string) => Promise<void> }
@@ -510,7 +512,7 @@ export const reviewLane: Lane = {
   needsWorker: true,
   rebrief: null,
   hears: [isNotMuted],
-  rules: [...theirs, isProviderUp, ...idle, hasNoDraftAtHead, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
+  rules: [...theirs, isProviderUp, ...idle, hasNoDraftAtHead, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotParked("review"), isNotGivenUp, isAllowed],
   work: (pr, io, handoff, execution) => startReviewer(onGitHub, pr, io, onGitHub.brief(pr, io.settings), handoff, execution),
 }
 

@@ -42,7 +42,7 @@ describe("a store reading a budgeted GitHub", () => {
       backlogStation: "backlog",
       station: "fixers",
       fileStamp: async () => null,
-      isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
+      isLeaseReady: async () => false, isCheckerAnswering: async () => false, hasSavedDecisionSince: async () => false, leases: memoryLeases(),
       lead: { mail: async () => {} },
       callers: { mail: async () => {} },
       sessions: { list: async () => [], stamp: async () => {}, rename: async () => {} },

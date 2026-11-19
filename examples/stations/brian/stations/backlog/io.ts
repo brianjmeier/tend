@@ -152,6 +152,7 @@ export const backlogIo = (world: IoWorld): StationIo => {
       isMet: async (waitsOn) => {
         if (waitsOn.kind === "pr-merged") return hasMerged(waitsOn.pr)
         if (waitsOn.kind === "checker-back") return now() >= waitsOn.at
+        if (waitsOn.kind === "decision-saved") return false
         return isLeaseAnswered(current().tend.requests, waitsOn.requestId)
       },
     },

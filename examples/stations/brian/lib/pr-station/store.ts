@@ -1335,8 +1335,15 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     return settleFiled(pr, guidedHandoff(report, guiding.label), { ...filed, session: { ...guiding.fixer, running: false } }, io)
   }
 
+  const settleFailedReview = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
+    if (report.kind !== "failed" || filed.lane !== "review" || filed.execution.kind !== "assignment") return settleGuided(pr, report, filed, io)
+    const waitsOn: WaitsOn = { kind: "decision-saved", sessionId: filed.session.id, since: io.now(), failed: `review failed: ${report.reason}` }
+    await quietly(wallToLead(stuckPr(pr), filed.lane, waitingWordOf(waitsOn), report.reason, filed.execution.assignment.id, io))
+    return { kind: "parked", session: { ...filed.session, running: false }, stamp: pr.gh.head, assignmentId: filed.execution.assignment.id, waitsOn, reason: report.reason }
+  }
+
   const settleChecked = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
-    if (report.kind !== "failed" || filed.execution.kind !== "assignment" || !(await io.metCheckerOutage(filed.session).catch(() => false))) return settleGuided(pr, report, filed, io)
+    if (report.kind !== "failed" || filed.execution.kind !== "assignment" || !(await io.metCheckerOutage(filed.session).catch(() => false))) return settleFailedReview(pr, report, filed, io)
     if (guidedRuns.get(pr.gh.number)?.cheapId === filed.session.id) await changeGuided((runs) => { runs.delete(pr.gh.number) })
     const at = io.now() + CHECKER_WALL_MS
     const waitsOn: WaitsOn = { kind: "checker-back", at }
@@ -1403,6 +1410,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       isMet: async (waitsOn) => {
         if (waitsOn.kind === "pr-merged") return merges.hasLeft(openNumbers(), waitsOn.pr)
         if (waitsOn.kind === "checker-back") return outer.now() >= waitsOn.at || (await outer.isCheckerAnswering().catch(() => false))
+        if (waitsOn.kind === "decision-saved") return outer.hasSavedDecisionSince(waitsOn.sessionId, waitsOn.since).catch(() => false)
         return outer.isLeaseReady(waitsOn.requestId)
       },
     },

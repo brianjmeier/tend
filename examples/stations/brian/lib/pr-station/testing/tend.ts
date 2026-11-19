@@ -323,6 +323,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const goneCallers = new Set<string>()
   const checkerOutages = new Set<string>()
   let isCheckerAnswering = true
+  const decisionsSaved = new Map<string, number[]>()
   const mailbox = new Map<string, { id: string; report: Report }[]>()
   let reportSequence = 0
   const files = options.filesFrom ?? new Map<string, string>()
@@ -595,6 +596,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     fileStamp: async (path) => files.get(path) ?? null,
     isLeaseReady: async (requestId) => readyLeases.has(requestId),
     isCheckerAnswering: async () => isCheckerAnswering,
+    hasSavedDecisionSince: async (sessionId, since) => (decisionsSaved.get(sessionId) ?? []).some((at) => at >= since),
     lead: { mail: async (body, requestId) => { if (!leadMails.some((mail) => mail.requestId === requestId)) leadMails.push({ body, requestId }) } },
     callers: { mail: async (sessionId, body, requestId) => { if (!goneCallers.has(sessionId) && !callerMails.some((mail) => mail.requestId === requestId)) callerMails.push({ sessionId, body, requestId }) } },
     sessions: {
@@ -1188,6 +1190,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     leaseReady: (requestId: string) => { readyLeases.add(requestId) },
     checkerUnavailableFor: (session: string) => { checkerOutages.add(session); isCheckerAnswering = false },
     checkerBack: () => { checkerOutages.clear(); isCheckerAnswering = true },
+    decisionSavedFor: (session: string) => { decisionsSaved.set(session, [...(decisionsSaved.get(session) ?? []), nowMs]) },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
     gitPushFailsOnce: (reason: string) => { gitPushFailure = reason },
     gitPushesAsRebase: () => { gitPushOnto = "base" },

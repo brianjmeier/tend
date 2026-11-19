@@ -1,6 +1,6 @@
 
 
-export type WaitsOn = { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } | { kind: "checker-back"; at: number }
+export type WaitsOn = { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } | { kind: "checker-back"; at: number } | { kind: "decision-saved"; sessionId: string; since: number; failed: string }
 
 /** A lane's assignment held, not failed, until what it waits on changes. */
 export type Parked<L extends string = string> = { lane: L; assignmentId: string; waitsOn: WaitsOn; stamp: string; reason: string; met: boolean; pressed: boolean }
@@ -10,11 +10,13 @@ export type Conditions = { isMet: (waitsOn: WaitsOn) => Promise<boolean> }
 export const waitingWordOf = (waitsOn: WaitsOn): string => {
   if (waitsOn.kind === "pr-merged") return `waiting on #${waitsOn.pr} to merge`
   if (waitsOn.kind === "checker-back") return "waiting for the Safety checker; it retries when it answers"
+  if (waitsOn.kind === "decision-saved") return waitsOn.failed
   return "waiting for its database"
 }
 const metWordOf = (waitsOn: WaitsOn): string => {
   if (waitsOn.kind === "pr-merged") return `#${waitsOn.pr} is merged or closed`
   if (waitsOn.kind === "checker-back") return "the Safety checker may be answering again"
+  if (waitsOn.kind === "decision-saved") return "Safety saved a decision for its reviewer"
   return "its database is ready"
 }
 

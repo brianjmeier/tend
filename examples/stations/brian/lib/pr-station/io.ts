@@ -35,6 +35,8 @@ import { workerCard, type WorkerCard, type WorkerDelegation, type WorkerSummary,
 import { heldByChildren } from "../worker-projection";
 import { databaseRestoreChips, type DatabaseWritesReader } from "../database-writes";
 import { isCheckerAnswered, isLeaseAnswered } from "../lanes/parking";
+import { READ_DECISIONS_ACTION } from "../decisions-guidance";
+import { savedDecisionsIn } from "../reviewer-requests";
 import type { Io, Settings } from "./lanes";
 import type { SideName } from "./side";
 import type { Report } from "./memory";
@@ -350,6 +352,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		isLeaseReady: (requestId) => isLeaseAnswered(current().tend.requests, requestId),
 		isCheckerAnswering: () => isCheckerAnswered(current().tend.permissions),
+		hasSavedDecisionSince: async (sessionId, since) => savedDecisionsIn(await current().tend.actions.invoke({ as: sessionId, operation: READ_DECISIONS_ACTION, input: {} })).some((decision) => decision.revokedAt === null && decision.savedAt !== null && Date.parse(decision.savedAt) >= since),
 		lead: { mail: (body, requestId) => world.leadMail(current(), body, requestId) },
 		callers: {
 			mail: async (id, body, requestId) => {
