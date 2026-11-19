@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 03:05. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 03:21. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 3,934 pass
-  outside the app; 828 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 3,961 pass
+  outside the app; 869 in the app, the view and the client; no
   failure; the four checks clean. The old tree's whole
   suite was last run after the rebase: 22,390 pass, none fail.
 - **All three branches stand on today's main** (alpha.267), rebased
@@ -155,9 +155,9 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Nine things landed today**, each checked by my own full run
-  after the builder's. The last run: 3,934 pass outside the app,
-  828 in it, no failure, the four checks pass.
+- **Ten things landed today**, each checked by my own full run
+  after the builder's. The last run: 3,961 pass outside the app,
+  869 in it, no failure, the four checks pass.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -219,22 +219,22 @@ built, and most of boot.
     Proved on two real daemon processes on this Mac over a
     stand-in for ssh, not on two machines. Pictures are in
     `.cache/app-shots/home-placed/`.
-- **Long conversations are built and being checked by their
-  builder; not on the branch.** It stopped early with a run
-  still going and was sent back to finish and hand back.
-- **Three builders run now**, each in its own checkout: the
-  set-up flow (the first page offers the ssh hosts your Mac
-  knows, connects to the one you press, and after Home is
-  started lists the programs found on that machine for you to
-  add); the box
-  remembers (port slice 5): the draft kept by the daemon, ⌘S,
-  ↑ and ↓ through what you sent, ⌥↑ and ⌥↓ for effort, ⌘↵ and
-  Tab to queue on purpose; and long
-  conversations with the rest of what a Tendy did (port slice 7
-  and the rest of 3): load earlier
-  rows, keep your place, read the rest of a cut row, "Message to
-  X", and a switch, a compaction and a start over drawn as their
-  own rows.
+  - **A long conversation reads whole, and what the Tendy did is
+    drawn** (port slice 7 and the rest of 3). Earlier rows load
+    from the daemon; the page shows 200 at a time from the last
+    compaction and keeps your place when rows come in above. A
+    cut row says "+N lines — show the rest" and reads it; a very
+    large one opens in a paged dialog. A Tendy's message to
+    another is "Message to X"; a switch is drawn old → new with
+    why; a compaction and a start over are dividers. Pictures
+    are in `.cache/app-shots/long/`.
+- **The box remembers (port slice 5) is built and being checked
+  by its builder; not on the branch.** It stopped early with a
+  check still going and was sent back to finish and hand back.
+- **One other builder runs now**: the set-up flow (the first
+  page offers the ssh hosts your Mac knows, connects to the one
+  you press, and after Home is started lists the programs found
+  on that machine for you to add).
 - **`backlog/gardens/composer-proposal.md` is rewritten** on the
   right base: part 1 is the port, part 2 the twelve things T3
   Code does past the old Tend, for after the QA.
@@ -677,6 +677,25 @@ After that:
     machine icon: the builder gave "This machine" the house
     icon, which is the Home tab's and read as "Home is here"
     before you chose.
+- **Long conversations (19 November).**
+  - Tend now keeps the whole of a text it cuts, so "show the
+    rest" can read it: up to 16 MiB a text, as the old app. I
+    added a bound the builder had not: 256 MiB a conversation,
+    past which the oldest are let go and their rows say so. The
+    number is mine.
+  - No "Load newer messages" press. The page always holds the
+    newest row, so there is nothing newer to ask the daemon for.
+  - The compaction divider does not open yet: no program hands
+    Tend a summary through the contract. Pi reports one. It
+    comes with slice 6, which carries usage and context size
+    from the programs anyway.
+  - A switch to another program shows two rows: "old → new" with
+    why, and the note that the next program gets the history. I
+    left both. They are written by two owners for two events (a
+    route moved; a launch that starts a conversation fresh), and
+    the second also happens with no route moved.
+  - A start over bounds the 200-row window as a compaction does,
+    as in the old app.
 - **The set-up flow, in the brief its builder gets (19
   November).** The old app has no such flow, so this is new.
   - Your ssh hosts are read from `~/.ssh/config` (and the files
@@ -1328,6 +1347,17 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- A long conversation reads whole, and what the Tendy did is
+  drawn (19 November). A start over, a switch and a compaction
+  are rows of their own, and a start over is found by its kind,
+  not by a note's words. The daemon keeps the whole of a text it
+  cuts beside the conversation's rows and serves it 64 KiB at a
+  time, on this machine and across a link. The page asks for
+  earlier rows with a cursor and never drops a row on screen. A
+  tracer with real processes writes more than three pages, reads
+  back to the first row, and reads a 109 KB cut output whole.
+  - Checked: 3,961 pass outside the app and 869 in the app, the
+    four checks pass, on the work rebased onto the branch.
 - Where Home runs is a choice (19 November). Opening a daemon
   never makes Home; one call for the person's hand starts it once
   on the machine named, and is refused when a Home is already
@@ -3170,18 +3200,20 @@ wait for all of it. Two builders at a time.
       as a count after a full reload, not as its own row
 - [x] 2. Live replies: words, thinking and tools paint as they
       are written
-- [ ] 3. What the Tendy did: thinking rows, tool rows that open,
-      "Message to X", the compaction divider, a switch drawn
-      (thinking and tool rows landed with slice 2; a builder is
-      running on the rest, with slice 7)
+- [x] 3. What the Tendy did: thinking rows, tool rows that open,
+      "Message to X", the compaction divider, a switch drawn.
+      The divider does not open until a program hands over a
+      summary (with slice 6)
 - [ ] 4. Files: attach, paste, drop, limits, chips, a long
       message as a file
 - [ ] 5. The box remembers: the draft in the daemon, ⌘S, ↑ ↓,
       ⌥↑ ⌥↓, ⌘↵ and Tab to queue (a builder is running)
 - [ ] 6. The line under the box: context %, tokens per second,
-      the status line, the usage limit
-- [ ] 7. Long conversations: load earlier and newer, keep your
-      place, the rest of a cut row (a builder is running)
+      the status line, the usage limit; and a compaction's
+      summary on its row, from the programs that report one
+- [x] 7. Long conversations: load earlier, keep your place, the
+      rest of a cut row, the paged dialog. No "Load newer"
+      press: the page always holds the newest row
 - [x] 8. The queue: "Steer now" and take back one message.
       "Steer now" also shows where the program cannot be
       steered and answers with a refusal there; hiding it waits
