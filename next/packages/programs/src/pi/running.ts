@@ -10,7 +10,9 @@ import { fieldsOf } from "../fields"
 import { skillKind } from "./skills"
 import { answerOf, following, STATS_COMMAND, type Answer } from "./translate"
 
-const BUSY = ["Agent is already processing", "Cannot submit a prompt while compaction is in progress"]
+const PROCESSING = "Agent is already processing"
+
+const BUSY = [PROCESSING, "Cannot submit a prompt while compaction is in progress"]
 
 const COMMAND_PREFIX = "tend-"
 
@@ -37,14 +39,22 @@ const wordsOf = (delivery: Delivery, type: string): Worded => {
   return { kind: "command", command: images.length === 0 ? { type, message } : { type, message, images } }
 }
 
-const kindOf = (delivery: Delivery, busy: boolean): string => {
-  if (!busy) return "prompt"
-  return delivery.mode === "steer" ? "steer" : "follow_up"
+const STREAMING: Readonly<Record<Delivery["mode"], string | null>> = { prompt: null, steer: "steer", followUp: "followUp", queue: null }
+
+const promptOf = (command: Command, delivery: Delivery): Command => {
+  const streaming = STREAMING[delivery.mode]
+  return streaming === null ? command : { ...command, streamingBehavior: streaming }
+}
+
+const runs = (answer: Answer): boolean => {
+  if (!answer.success) return answer.error.startsWith(PROCESSING)
+  return fieldsOf(answer.data).disposition !== "handled"
 }
 
 export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], handed: readonly string[], signal: AbortSignal): Running => {
   const queue = eventQueue(opening)
   const waiting = new Map<string, (answer: Answer | null) => void>()
+  const prompts = new Set<string>()
   const asks = book<Spelling>()
   let tools: { readonly call: string; readonly name: string }[] = []
   let followUp: { readonly id: AskedId; readonly words: string; readonly done: (taken: AskTaken) => void } | null = null
@@ -67,6 +77,13 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
   const send = (command: Command): Sent => {
     sent += 1
     return sendAs(`${COMMAND_PREFIX}${sent}`, command)
+  }
+
+  const sendPrompt = (command: Command): Sent => {
+    sent += 1
+    const id = `${COMMAND_PREFIX}${sent}`
+    prompts.add(id)
+    return sendAs(id, command)
   }
 
   const sendAs = (id: string, command: Command): Sent => {
@@ -130,11 +147,14 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
 
   const heard = (line: string): void => {
     const answer = answerOf(line)
+    if (answer !== null && prompts.delete(answer.id) && runs(answer)) busy = true
     if (answer !== null) settle(answer.id, answer)
     asked(line)
     toolEnded(line)
     for (const event of follow(line)) {
+      if (event.kind === "turn-started") busy = true
       if (event.kind === "turn-ended") {
+        busy = false
         takenBack("turn-ended")
         tools = []
         askStats()
@@ -153,6 +173,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
       for await (const line of lines(piped.output)) heard(line)
     })().catch(() => null)
     gone = true
+    busy = false
     for (const id of [...waiting.keys()]) settle(id, null)
     takenBack("exited")
     const exit = await piped.group.wait()
@@ -175,22 +196,17 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
     deliver: async (delivery): Promise<Delivered> => {
       if (gone) return { kind: "gone" }
       if (delivery.mode === "queue") return { kind: "unsupported", mode: delivery.mode }
-      if (busy && delivery.mode === "prompt") return { kind: "busy" }
-      const kind = kindOf(delivery, busy)
-      const worded = wordsOf(delivery, kind)
+      const worded = wordsOf(delivery, "prompt")
       if (worded.kind === "refused") return worded
-      busy = true
-      const command = send(worded.command)
+      const command = sendPrompt(promptOf(worded.command, delivery))
       if (!(await command.written)) return { kind: "gone" }
-      if (kind !== "prompt") return { kind: "taken" }
       const answer = await command.answered
       if (answer === null) return { kind: "gone" }
       if (answer.success) return { kind: "taken" }
-      busy = false
       if (BUSY.some((said) => answer.error.startsWith(said))) return { kind: "busy" }
       return { kind: "refused", why: answer.error }
     },
-    events: () => queue.events((event) => { busy = busy && event.kind !== "turn-ended" && event.kind !== "exited" }),
+    events: () => queue.events(),
     stop: async (): Promise<Interrupt> => {
       if (gone || !busy) return { kind: "nothing-running" }
       takenBack("stopped")

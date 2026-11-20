@@ -226,7 +226,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       if (prompting === asked.id) prompting = null
       return { kind: "gone" }
     },
-    events: () => queue.events(() => undefined),
+    events: () => queue.events(),
     compact: async (): Promise<Delivered> => {
       if (gone) return { kind: "gone" }
       if (prompting !== null) return { kind: "busy" }

@@ -47,7 +47,10 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     if (answer !== null) settle(answer.request, answer.interrupt)
     controlled(line)
     for (const event of [...commandsAnswer(line), ...follow(line)].filter((one) => fresh(line, one))) {
-      if (event.kind === "turn-ended") takenBack("turn-ended")
+      if (event.kind === "turn-ended") {
+        busy = false
+        takenBack("turn-ended")
+      }
       if (event.kind === "commands" && !isInit(line)) known = true
       push(event)
     }
@@ -60,6 +63,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   const finish = async (): Promise<void> => {
     await readAll().catch(() => null)
     gone = true
+    busy = false
     for (const request of [...stops.keys()]) settle(request, { kind: "nothing-running" })
     takenBack("exited")
     const exit = await piped.group.wait()
@@ -89,7 +93,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       busy = false
       return { kind: "gone" }
     },
-    events: () => queue.events((event) => { busy = busy && event.kind !== "turn-ended" && event.kind !== "exited" }),
+    events: () => queue.events(),
     stop: (): Promise<Interrupt> => {
       if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
       takenBack("stopped")

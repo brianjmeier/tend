@@ -211,7 +211,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       busy = false
       return started.kind === "gone" ? { kind: "gone" } : { kind: "refused", why: started.why }
     },
-    events: () => queue.events(() => undefined),
+    events: () => queue.events(),
     stop: async (): Promise<Interrupt> => {
       const stopping = turn
       if (gone || stopping === null) return { kind: "nothing-running" }

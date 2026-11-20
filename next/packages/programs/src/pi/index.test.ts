@@ -380,16 +380,39 @@ describe("an account home", () => {
 })
 
 describe("words delivered to a running Pi", () => {
-  test("a prompt waits on Pi's answer to its id; mid-turn a prompt is busy, a steer and a follow-up go to the turn, and a queue is not taken", async () => {
+  test("every delivery is a prompt that waits on Pi's answer to its id; Pi says whether one goes into a running turn: a steer and a follow-up name how, a plain prompt mid-turn is Pi's busy, and a queue is not taken", async () => {
     const bench = await launched()
     const first = await delivered(bench, prompt("go"), null)
-    expect([first.answer, first.command.type, first.command.message, first.command.id]).toEqual([{ kind: "taken" }, "prompt", "go", "tend-1"])
-    expect(await bench.running.deliver(prompt("again"))).toEqual({ kind: "busy" })
+    expect([first.answer, first.command.type, first.command.message, first.command.id, first.command.streamingBehavior]).toEqual([{ kind: "taken" }, "prompt", "go", "tend-1", undefined])
+    expect((await delivered(bench, prompt("again"), PROCESSING)).answer).toEqual({ kind: "busy" })
     expect(await bench.running.deliver(words("later", "queue"))).toEqual({ kind: "unsupported", mode: "queue" })
-    expect(await bench.running.deliver(words("and this", "steer"))).toEqual({ kind: "taken" })
-    expect((await nextWritten(bench)).type).toBe("steer")
-    expect(await bench.running.deliver(words("then", "followUp"))).toEqual({ kind: "taken" })
-    expect((await nextWritten(bench)).type).toBe("follow_up")
+    const steered = await delivered(bench, words("and this", "steer"), null)
+    expect([steered.answer, steered.command.type, steered.command.streamingBehavior]).toEqual([{ kind: "taken" }, "prompt", "steer"])
+    const followed = await delivered(bench, words("then", "followUp"), null)
+    expect([followed.answer, followed.command.type, followed.command.streamingBehavior]).toEqual([{ kind: "taken" }, "prompt", "followUp"])
+  })
+
+  test("a turn runs from when Pi says a prompt started it until Pi says the turn ended, whoever reads the events: a stop or a compaction then is told so", async () => {
+    const bench = await launched()
+    expect(await bench.running.stop()).toEqual({ kind: "nothing-running" })
+    await delivered(bench, prompt("go"), null)
+    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    await said(bench, { type: "agent_settled", aborted: false })
+    while ((await anyWritten(bench)).type !== STATS_COMMAND) {}
+    expect(await bench.running.stop()).toEqual({ kind: "nothing-running" })
+    await delivered(bench, prompt("again"), null)
+    const [stopped] = await Promise.all([bench.running.stop(), answered(bench, null)])
+    expect(stopped).toEqual({ kind: "accepted" })
+  })
+
+  test("words said after Pi has said its turn ended, before anyone has taken that, are a prompt Pi decides on, never a steer or a follow-up to a turn that is over", async () => {
+    const bench = await launched()
+    await delivered(bench, prompt("go"), null)
+    await said(bench, { type: "agent_settled", aborted: false })
+    const steered = await delivered(bench, words("now", "steer"), null)
+    const followed = await delivered(bench, words("then", "followUp"), null)
+    expect([steered.answer, steered.command.type, steered.command.streamingBehavior, steered.command.message]).toEqual([{ kind: "taken" }, "prompt", "steer", "now"])
+    expect([followed.answer, followed.command.type, followed.command.streamingBehavior, followed.command.message]).toEqual([{ kind: "taken" }, "prompt", "followUp", "then"])
   })
 
   test("between turns a steer or a follow-up starts a turn as a prompt", async () => {

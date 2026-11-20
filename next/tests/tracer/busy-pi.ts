@@ -45,10 +45,23 @@ const gateOpened = async (): Promise<void> => {
   while (!existsSync(`${GATE}/open`)) await Bun.sleep(POLL_MS)
 }
 
+const PROCESSING = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message."
+
 const running = async (): Promise<void> => {
   let turns = 0
+  let live = false
   for await (const command of commandsOf()) {
-    if (command.type === "prompt") {
+    const steered = command.type === "prompt" && live && typeof command.streamingBehavior === "string"
+    if (command.type === "prompt" && live && !steered) say({ id: command.id, type: "response", command: "prompt", success: false, error: PROCESSING })
+    if (steered) {
+      say({ id: command.id, type: "response", command: "prompt", success: true, data: { disposition: "queued" } })
+      written(`busy-pi-${turns}`, `heard: ${typeof command.message === "string" ? command.message : ""}`)
+      say({ type: "agent_end", messages: [] })
+      live = false
+      say({ type: "agent_settled", aborted: false })
+    }
+    if (command.type === "prompt" && !live && !steered) {
+      live = true
       turns += 1
       say({ id: command.id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
       say({ type: "agent_start" })
@@ -59,13 +72,7 @@ const running = async (): Promise<void> => {
         writeFileSync(`${GATE}/compacted`, "")
       })
     }
-    if (command.type === "steer") {
-      say({ id: command.id, type: "response", command: "steer", success: true })
-      written(`busy-pi-${turns}`, `heard: ${typeof command.message === "string" ? command.message : ""}`)
-      say({ type: "agent_end", messages: [] })
-      say({ type: "agent_settled", aborted: false })
-    }
-    if (command.type === "follow_up" || command.type === "abort") say({ id: command.id, type: "response", command: command.type, success: true })
+    if (command.type === "abort") say({ id: command.id, type: "response", command: command.type, success: true })
   }
 }
 

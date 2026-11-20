@@ -3,7 +3,7 @@ import type { ProgramEvent } from "./index"
 export type EventQueue = {
   push(...events: readonly ProgramEvent[]): void
   end(): void
-  events(taken: (event: ProgramEvent) => void): AsyncGenerator<ProgramEvent>
+  events(): AsyncGenerator<ProgramEvent>
 }
 
 export const eventQueue = (first: readonly ProgramEvent[]): EventQueue => {
@@ -24,13 +24,12 @@ export const eventQueue = (first: readonly ProgramEvent[]): EventQueue => {
       ended = true
       wake()
     },
-    events: async function* (taken) {
+    events: async function* () {
       while (!ended || queued.length > 0) {
         const event = queued.shift()
         if (event === undefined) {
           await new Promise<void>((resolve) => { wakes.push(resolve) })
         } else {
-          taken(event)
           yield event
         }
       }

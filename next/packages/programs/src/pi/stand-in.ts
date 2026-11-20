@@ -19,6 +19,7 @@ const COMMANDS = [
 ]
 const PLAN_WIDGET = { widgetKey: "plan", widgetPlacement: "aboveEditor", widgetLines: ["\x1b[1mPlan (2 steps)\x1b[0m", "✓ done read what was asked", "○ next do it"] }
 const FREEFORM = "\u270f\ufe0f Type custom response..."
+const PROCESSING = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message."
 
 const refuse = refuserFor("pi")
 
@@ -159,11 +160,9 @@ const main = async (): Promise<void> => {
     say({ type: "extension_ui_request", id, ...request })
     return answered
   }
-  const askedTurn = async (id: unknown): Promise<void> => {
+  const asking = async (): Promise<void> => {
     calls += 1
     const call = `call_stand_in_${calls}`
-    say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
-    say({ type: "agent_start" })
     say({ type: "tool_execution_start", toolCallId: call, toolName: "ask_user", args: { question: "Go on?" } })
     const picked = await dialog({ method: "select", title: "Pi asks", message: "Go on?", options: ["Yes", "No", FREEFORM], default: "Yes" })
     const words = picked.value === FREEFORM ? await dialog({ method: "input", title: "Your answer", placeholder: "Type it here" }) : picked
@@ -171,17 +170,13 @@ const main = async (): Promise<void> => {
     say({ type: "tool_execution_end", toolCallId: call, toolName: "ask_user", result: { content: [{ type: "text", text: said }] }, isError: false })
     messages += 1
     written(`stand-in-${messages}`, "text", said, "stop")
-    say({ type: "agent_end", messages: [] })
-    say({ type: "agent_settled", aborted: false })
   }
-  const turn = async (id: unknown, message: string): Promise<void> => {
-    if (ASKS.test(message)) return askedTurn(id)
+  const working = async (message: string): Promise<void> => {
+    if (ASKS.test(message)) return asking()
     calls += 1
     messages += 1
     const call = `call_stand_in_${calls}`
     const input = { command: COMMAND.exec(message)?.[1] ?? "true" }
-    say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
-    say({ type: "agent_start" })
     if (WIDGET.test(message)) say({ type: "extension_ui_request", id: `widget-${messages}`, method: "setWidget", ...PLAN_WIDGET })
     written(`thinking-${messages}`, "thinking", `Reading what was asked: ${message.trim().split("\n")[0]!.slice(0, 60)}`, "toolUse")
     say({ type: "tool_execution_start", toolCallId: call, toolName: "bash", args: input })
@@ -191,8 +186,31 @@ const main = async (): Promise<void> => {
     if (judged === undefined && first !== result.said) say({ type: "tool_execution_update", toolCallId: call, toolName: "bash", args: input, partialResult: { content: [{ type: "text", text: first }] } })
     say({ type: "tool_execution_end", toolCallId: call, toolName: "bash", result: { content: [{ type: "text", text: result.said }] }, isError: result.failed })
     written(`stand-in-${messages}`, "text", "done", "stop")
+  }
+  const queued: string[] = []
+  let active = false
+  const turn = async (id: unknown, message: string): Promise<void> => {
+    say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
+    say({ type: "agent_start" })
+    await working(message)
+    for (let next = queued.shift(); next !== undefined; next = queued.shift()) await working(next)
     say({ type: "agent_end", messages: [] })
+    active = false
     say({ type: "agent_settled", aborted: false })
+  }
+  const prompted = (command: Fields): void => {
+    const message = typeof command.message === "string" ? command.message : ""
+    if (!active) {
+      active = true
+      turns = turns.then(() => turn(command.id, message))
+      return
+    }
+    if (typeof command.streamingBehavior !== "string") {
+      say({ id: command.id, type: "response", command: "prompt", success: false, error: PROCESSING })
+      return
+    }
+    queued.push(message)
+    say({ id: command.id, type: "response", command: "prompt", success: true, data: { disposition: "queued" } })
   }
   const compacted = (id: unknown): void => {
     say({ type: "compaction_start", reason: "manual" })
@@ -204,12 +222,16 @@ const main = async (): Promise<void> => {
   for await (const line of lines(Bun.stdin.stream())) {
     const frame: unknown = line.trim() === "" ? {} : JSON.parse(line)
     const command = isFields(frame) ? frame : {}
-    if (command.type === "prompt") turns = turns.then(() => turn(command.id, typeof command.message === "string" ? command.message : ""))
+    if (command.type === "prompt") prompted(command)
     if (command.type === "extension_ui_response" && typeof command.id === "string") dialogs.get(command.id)?.(command)
-    if (command.type === "steer" || command.type === "follow_up" || command.type === "abort") {
-      say({ id: command.id, type: "response", command: command.type, success: true })
+    if (command.type === "steer" || command.type === "follow_up") {
+      queued.push(typeof command.message === "string" ? command.message : "")
+      say({ id: command.id, type: "response", command: command.type, success: true, data: { disposition: "queued" } })
     }
-    if (command.type === "abort") aborted?.()
+    if (command.type === "abort") {
+      say({ id: command.id, type: "response", command: command.type, success: true })
+      aborted?.()
+    }
     if (command.type === "get_session_stats") say({ id: command.id, type: "response", command: "get_session_stats", success: true, data: STATS })
     if (command.type === "get_commands") say({ id: command.id, type: "response", command: "get_commands", success: true, data: { commands: [...COMMANDS, ...handed.map((folder) => ({ name: `skill:${folder.split("/").at(-1)}`, description: null, source: "skill", location: "path", sourceInfo: { path: `${folder}/SKILL.md` } }))] } })
     if (command.type === "compact") turns = turns.then(() => compacted(command.id))

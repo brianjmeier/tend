@@ -159,6 +159,17 @@ describe("Claude Code launched through the world", () => {
     expect(await bench.running.deliver({ text: "now", mode: "steer", attachments: [] })).toEqual({ kind: "unsupported", mode: "steer" })
   })
 
+  test("once Claude Code has said its turn ended, before anyone has taken that, a prompt is taken and a stop finds nothing running", async () => {
+    const bench = await launched()
+    await bench.running.deliver(prompt("hello"))
+    await nextWritten(bench)
+    await said(bench, { type: "result", subtype: "success", usage: { input_tokens: 1, output_tokens: 2 } })
+    await said(bench, { type: "control_request", request_id: "heard-it", request: { subtype: "unknown" } })
+    expect(await nextWritten(bench)).toMatchObject({ type: "control_response", response: { request_id: "heard-it" } })
+    expect(await bench.running.stop()).toEqual({ kind: "nothing-running" })
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
+  })
+
   test("a stop that is never awaited has still been written whole, and its answer accepts it", async () => {
     const bench = await launched()
     await bench.running.deliver(prompt("count to forty"))
