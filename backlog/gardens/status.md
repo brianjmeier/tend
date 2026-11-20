@@ -1,19 +1,32 @@
 # The rebuild: status
 
-Updated 20 November 2026, 12:34. The whole move is
+Updated 20 November 2026, 13:12. The whole move is
 on `main`: `brian/gardens`
 ([#560](https://github.com/brianjmeier/tend/pull/560)) was merged on
 20 November, as you asked, and the station app and the Rust version
 left `main` with it. Both are whole on the branch
 `backup/main-before-gardens`. Of the three earlier pull requests,
 #554 and #555 were closed from your account seconds after the merge
-(not by me) and #556 is still open. "Tend Gardens" 0.1.1 is installed
-beside the daily app, which was not touched, and is ready for your QA.
+(not by me), and I closed #556 on your "yes". "Tend Gardens" 0.1.1 is
+installed beside the daily app, which was not touched, and is ready
+for your QA tonight. Nothing on this Mac was changed for it.
 
 `next/` has moved to the root, on the branch `brian/gardens-root`,
 in draft [#561](https://github.com/brianjmeier/tend/pull/561). It is
-not on `main`: that merge is yours. Entries below that were written
-before the move still write paths with `next/`.
+not on `main`: that merge is yours. The same branch takes "next"
+out of the commands and the cache folders. Entries below that were
+written before either still write `next/` and `install:next`.
+
+| Was | Is |
+|---|---|
+| `bun run install:next` | `bun run install:gardens` |
+| `bun run rollback:next` | `bun run rollback:gardens` |
+| `bun run build:next` | `bun run build` |
+| `bun run build:next-app` | `bun run build:page` |
+| `bun run dev:next-app` | `bun run dev` |
+| `bun run test:next-shell` | `bun run test:shell` |
+| `bun run check:next-shell` | `bun run check:shell` |
+| `.cache/next-updates`, `next-install`, `next-build`, `next-app`, `next-receipts` | `.cache/gardens/updates`, `install`, `build`, `page`, `receipts` |
 
 In order: where it stands, what is pending (what needs you first),
 the calls I made, what landed, what you decided, and the plan with
@@ -80,7 +93,7 @@ built, and most of boot.
   - **Checked on the moved tree:** the types and the three checks
     clean; one run of every test, 6,111 pass, none fail, 9 todo, in
     370 files, the same count as before the move; the window's
-    Rust, 122 pass, and clippy clean; a real `bun run build:next`,
+    Rust, 122 pass, and clippy clean; a real build,
     which made the app with its roles and tools, the icon, and the
     Mac and Linux archives.
   - **Not run:** an install from the new layout. The installed
@@ -90,13 +103,34 @@ built, and most of boot.
     new layout. The update server's launch agent runs
     `next/apps/channel/src/main.ts` from it; updating that worktree
     removes the file and launchd restarts the server without end.
-    The next `bun run install:next` from the new layout rewrites
-    the launch agent.
-  - **The scripts and cache folders still say "next"**
-    (`install:next`, `build:next`, `rollback:next`,
-    `.cache/next-updates`). The app prints those names and the
-    installed update server serves that folder, so a rename is
-    yours to call.
+    The next install from the new layout rewrites the launch
+    agent.
+  - **"next" is out of the commands and the cache folders** (your
+    "yes"). The table at the top has every name.
+    - **Why two commands and the folders say "gardens":** your
+      daily Tend's installer is `bun run install:local`, and it
+      writes `.cache/updates`, `.cache/install` and
+      `.cache/local-updates.log` in its main checkout. Its update
+      server serves that `.cache/updates`, and both apps sign with
+      the same key. Today that server runs from the Upkeep keeper's
+      own clone, so the two do not meet. With the bare names they
+      would meet the day both are installed from one checkout or
+      its worktrees: a Tend Gardens build would land in the folder
+      the daily app updates from. So the two commands that change
+      this Mac, and everything Tend Gardens writes under `.cache`,
+      carry the product's name.
+    - **What it means for the installed 0.1.1:** nothing until the
+      next install. That install publishes to
+      `.cache/gardens/updates` and points the update server there.
+      `.cache/next-updates` and the other old folders in your main
+      checkout are then unused; I did not remove them. The
+      installer's test receipts start empty, so that install runs
+      all four test groups.
+    - The installed 0.1.1 still prints the old command names
+      (`bun run rollback:next`) until it is replaced.
+    - The dev page's two settings are `TEND_GARDENS_SOCKET` and
+      `TEND_GARDENS_CREDENTIAL` now. `TEND_SOCKET` is the daily
+      app's, so they keep a word of their own.
   - **`docs/` went with it, my call on your "idk, maybe, if code is
     self documented enough yes".** 165 files that describe the
     station app: of the 301 code paths they name, 25 still exist.
@@ -3327,6 +3361,19 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- "next" leaves the commands and the cache folders (20 November,
+  draft #561). Seven scripts in `package.json`, the lines the app,
+  the daemon, the installer and the window print about them, and
+  the constants `UPDATES`, `INSTALL_LOGS`, `SERVER_LOG`, `STAGE`
+  (`apps/channel/src/index.ts`), `RECEIPTS`
+  (`apps/channel/src/tests.ts`) and `BUILT_PAGE`
+  (`apps/pack/src/app.ts`). The dev page reads
+  `TEND_GARDENS_SOCKET` and `TEND_GARDENS_CREDENTIAL`.
+  - Checked on the renamed tree: `bun run check-types`, `bun run
+    check-deps`, `bun run test` (6,111 pass, none fail, 9 todo,
+    370 files), `bun run test:shell` (122 pass), `bun run
+    check:shell`, and `bun run build` from the commit, which wrote
+    the app under `.cache/gardens/build`. Not run: an install.
 - `next/` moves to the root (20 November, draft #561). `git mv` of
   the six folders; one `tsconfig.json`; `tooling/check-next.ts`
   becomes `tooling/check-tree.ts` and walks the six folders,
