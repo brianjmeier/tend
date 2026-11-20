@@ -438,6 +438,10 @@ No slice plan. Each goal names the proof that it is met.
 
 ## Where the build stands
 
+The old tree left `main` on 20 November 2026. The files this section
+cites outside `next/` are on the branch `backup/main-before-gardens`,
+and the proofs of goals 2 and 7 with them.
+
 | Goal | State |
 |---|---|
 | 1. A board is data | Met. `packages/protocol/src/garden-template.ts` and its tests. |

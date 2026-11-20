@@ -231,7 +231,9 @@ Every builder reads this before its first file.
   adapter that belongs with its port is `real.ts`.
 - **The reference.** The card in `../rust-rewrite/modules.md` and the crate
   under `dioxus/crates/` say what the module does and what it must keep.
-  The TypeScript in the old tree is where code is copied from. Where the two
+  The TypeScript in the old tree is where code is copied from. Both left
+  `main` on 20 November 2026 and are read on the branch
+  `backup/main-before-gardens`. Where the two
   disagree on a board or a template, the old tree's `garden-*.ts` files win:
   they are the newer ruling.
 - **Vocabulary.** A role (the Rust cards say scarf), a tool, a Tendy, a
@@ -1370,7 +1372,7 @@ the module named, or put to Brian.
 | `safety-rules` | It reads no git config, hooks or submodules on disk, so read-only git passes only under a saved decision. A wrapper it does not know (`bash -c`, `sudo`, `ssh`) is judged as the command itself, never by what it runs. No starter rules are written: with none chosen the rules are empty and every call goes to the reviewer. Push branch checks and GitHub write detection are not carried. A command bash and sh read differently (`&>` or `>&` aimed at a file) can turn a deny into a review; it is never allowed. |
 | The gate's hook | Supervisor picks are kept on each Tendy's record since step 2, and a refused pick is a refusal like any other. A program's call the gate has not decided within its wait is refused: a program cannot wait on a queue. The helper does not dial again while a daemon restarts: the command is blocked. A program's own call runs only when a picked supervisor ruled on it and allowed it, or the garden is set to yolo; the settings Tend passes say hooks stay on, which holds against a repository's own settings but not against a policy an organisation manages. |
 | `pi` adapter | Whether a real Pi waits on the add-on's handler and loads its `node:child_process` import is shown only by the old recordings, made with the same add-on shape. Nothing composes Pi yet; whoever does must pass a hook, or every launch is refused. Pi turns the dot in a Tend tool's name into an underscore (`files.give` arrives as `files_give`), which the daemon does not match yet. No models from Pi's catalog. |
-| `claude-code` adapter | Its nine recordings are not in `next/`: the ones in `dioxus/recordings/claude-code` carry the recording machine's own Claude Code setup (its MCP servers, skills, plugins, and in one a summary of private instructions), so they wait for a recording on a clean setup, and that waits for a sign-in the clean setup can use. Whether `/compact` works with slash commands off is not tried. |
+| `claude-code` adapter | Its nine recordings are not in `next/`: the ones in `backlog/rust-rewrite/recordings/claude-code` (moved there on 20 November, when `dioxus/` left `main`) carry the recording machine's own Claude Code setup (its MCP servers, skills, plugins, and in one a summary of private instructions), so they wait for a recording on a clean setup, and that waits for a sign-in the clean setup can use. Whether `/compact` works with slash commands off is not tried. |
 | SDK | The person is a caller (`tend.caller.kind === "person"`), admitted to every call and never judged by the gate; nothing in the app presses yet, and the test garden shares the person's start-once keys across gardens. A tool's test cannot script what `push` and `squash` answer. Inside `defineTool`, an input written `{ type: "string", description }` types as `never` in its call; tools write the bare `"string"` and say what it means in `says`. |
 
 ## Step 2 as it stands

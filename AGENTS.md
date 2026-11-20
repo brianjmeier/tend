@@ -1,23 +1,11 @@
 # Tend Agent Contract
 
-Tend is a UI for the workflows its user writes: stations hold the sessions they
-control, sessions move between them, and the work stays visible and takeable. It
-is also the surface where the agents in those sessions and the person watching
-them see each other. Tend renders the workflow; it never defines one — so no
-workflow concept ever earns a Tend code path.
+Tend is gardens of agents. A garden is a Tendy and its Tendies, with their
+roles, and a board is how a garden is seen. It is also the surface where the
+agents and the person watching them see each other. Tend draws the work; it
+never defines a workflow, so no workflow concept ever earns a Tend code path.
 
-One catalogued SDK is held by humans and agents alike. The daemon calls authored
-station closures; authors write plain `async`/`await`. Components and adapters
-ship as droppable source the user owns. Tend carries authored draws without
-interpreting their workflow meaning. Read the documentation relevant to the
-area being changed; there is no mandatory historical plan to read.
-
-## Gardens (being built, not yet the product)
-
-Brian ruled on 2026-11-11 that Tend moves from stations to gardens. The rest of
-this contract describes the station product, which stays as it is until the
-garden shell replaces it. Work under `packages/gardens/` and
-`backlog/gardens/` follows these lines instead:
+## The model
 
 - A garden is a Tend core container. Home is the root garden and every other
   garden grows inside one. A garden is a Tendy and its Tendies, with their
@@ -29,79 +17,93 @@ garden shell replaces it. Work under `packages/gardens/` and
   outside a garden's board.
 - A board is data: a template of regions, each a catalogue component bound to
   a source. Changing a layout never changes Tend code.
-- A station's tools and rules become a role. Any role can be started in
-  any garden. "No workflow
-  concept ever earns a Tend code path" still holds for roles and their rules.
+- A role is tools and rules. Any role can be started in any garden.
 
-The goals and their proofs are in `backlog/gardens/README.md`.
+The goals and their proofs are in `backlog/gardens/README.md`. The plan the
+code follows is `backlog/gardens/rebuild.md`, and where it stands is
+`backlog/gardens/status.md`.
 
 ## Where the tree stands
 
-The runtime and feature layout is in `docs/architecture.md`. `apps/daemon/src/`
-owns daemon features; `apps/desktop/` and `apps/mobile/` own platform entries and
-adapters. `packages/renderer/`, `packages/kit/`, `packages/protocol/`,
-`packages/boards/`, and `packages/tend/` are shared code. One Rust crate in
-`native/tend-shell/` holds desktop-only supervision and the shared sealed
-connection. `tooling/` owns development/build tools; `tests/acceptance/` owns
-cross-feature scenarios. The implementation ledger is
-`.scratch/architecture-cleanup/`.
+The product is the code under `next/`. The station app in TypeScript and the
+Rust version in `dioxus/` left `main` on 2026-11-20. Both are kept whole on
+the branch `backup/main-before-gardens`.
 
-- Do not restore deleted machinery by copying it out of git history. The old
-  implementation (branch `claude/two-props-daily-driver` @ `da96f33b`) is an
-  archive for *deliberate salvage only* — copy, trim to the plan, own it.
+- `next/apps/daemon` is the daemon. `next/apps/app` is the page the window
+  shows. `next/native/shell` is the window, in Tauri.
+- `next/apps/helper` runs on a linked machine. `next/apps/pack`,
+  `next/apps/install` and `next/apps/channel` build, install and update the
+  app.
+- `next/packages/` is shared code: `protocol` (the wire), `world` (clock, ids,
+  files, processes, network), `tend` (the SDK: `defineRole`, `defineTool`),
+  `programs` (one adapter per agent program), `pipe`, `repo`, `client`,
+  `view`.
+- `next/roles/` and `next/tools/` are the roles and tools that ship with Tend.
+- `next/tests/acceptance` is the finish line of `rebuild.md`.
+- `tooling/` holds the three checks behind `bun run check-deps`.
+- `apps/site` is the landing page. It deploys on its own from `main`.
+- `docs/` describes the removed station app and is history, except
+  `docs/daemon-runtime-ownership.md`, which is still the rule for the daemon.
+- Where the old app did a job the code here still lacks, read the old code on
+  the backup branch first and copy it on purpose: trim it, own it, bring its
+  tests. Never restore a removed folder whole.
 
 ## Architecture
 
-- One long-lived per-user TypeScript daemon owns the registry, trusted station
-  code, streams, and real resource lifecycles.
+- One long-lived per-user TypeScript daemon owns the state, the role and tool
+  code, the streams, and real resource lifecycles.
+- Nothing under `next/` imports from outside it, and no file there says
+  "station". `bun run check-next` is the gate.
 - Effect lives inside the daemon, where concurrency, typed failure, resources,
   schedules, or streams are real. Ordinary TypeScript for plain data and pure
-  transformations — and never on the authoring surface. A daemon owner takes a
+  transformations, and never on the authoring surface. A daemon owner takes a
   scope from the one runtime and brings foreign work in through the adapter;
   `docs/daemon-runtime-ownership.md` is the rule and `bun run check-runtime`
   the gate.
+- IO is injected. Logic takes the clock, ids, files, processes and network
+  from `next/packages/world`; tests pass the controlled ones through the same
+  parameter.
 - React renders plain daemon-client view models and owns only ephemeral state.
-- UI styling is Tailwind v4: tokens and named text voices live in
-  `packages/kit/src/design-system.css`; presentational kit components compose
-  utilities. Shared fonts live in `packages/renderer/public/fonts/`. Keep the
-  design-system and contrast tests green; see `docs/design-system.md`.
-  Station views receive a content-fingerprinted sheet from
-  `apps/daemon/src/stations/station-view-styles.ts` using these same tokens.
-- Authored draws remain opaque. View `present(ctx)` supplies renderer-local
-  navigation and actions.
-  Core must not infer PR, worker, or ticket semantics from arbitrary JSON.
-- Shared packages may not import application implementations. Native API calls
-  belong in desktop adapters. Run `bun run check-deps` after changing boundaries.
+- UI styling is Tailwind v4. Tokens and named text voices live in
+  `next/apps/app/src/design-system.css`.
+- Shared packages may not import application implementations. Only
+  `next/packages/programs/src/adapters.ts` imports a program's adapter. Run
+  `bun run check-deps` after changing boundaries.
 - Rust and generated outputs live under ignored `.cache/` or native generated
   directories. Never restore a root `target/` tree: Bun discovery can exhaust
   directory descriptors while traversing native outputs.
-- Tauri is limited to window, attachment, settings, daemon lifecycle, and notifications.
-- Zellij is the first session transport.
-- Station-specific behavior belongs in trusted station code, never Tend core.
-- Agents do the work; stations make the flow work. If code can decide it,
+- The Tauri window is limited to the window, notifications, updates, and the
+  bridge to the daemon's socket.
+- Role-specific behavior belongs in role and tool code, never Tend core.
+- Agents do the work; role code makes the flow work. If code can decide it,
   code decides it. An agent never picks, finds or remembers who receives its
-  output or where the next step runs: it hands work to a role ("back to
-  Workers", "for self-review") and the stations resolve the rest, including
-  the case where no one holds it yet. Routing state lives in station state,
-  never in an agent's memory or brief. See `docs/agents/station-rules.md`
-  ("Agents see work, not routing") and the `tend-flows-in-code` skill.
-- Stations assist agents; they never take control of what an agent owns. When
-  a station must keep invariants on an agent's own space (its board, its files),
-  it offers a tool the agent chooses to delegate to: the agent lends control and
-  stays the owner. What the tool makes carries provenance ("drawn by"), not
-  ownership; the tool reconciles its own work on its next run. Nothing refuses
-  the owner's own edits, and guidance says "use X's tool; it does Y for you".
+  output or where the next step runs: it hands work to a role, and the code
+  resolves the rest, including the case where no one holds it yet.
+- A tool assists an agent; it never takes control of what the agent owns. The
+  agent lends control and stays the owner. What the tool makes carries
+  provenance, not ownership.
 - Do not spawn a Node/Bun process per SDK call.
 - Behavior-first TDD. The suite runs as plain `bun test`, never
   `--pass-with-no-tests`: an accidentally missing suite must not pass.
+
+## Checks
+
+- `bun run check-types`
+- `bun run check-deps`
+- `bun run test` (Bun 1.4.2 or newer)
+- `bun run test:next-shell` for a change under `next/native/shell`
+
+GitHub runs none of these. They run on the machine that makes the change, and
+`bun run install:next` runs them again before it builds.
 
 ## Changes and coordination
 
 - Own only the paths named in the task prompt.
 - Do not push, publish, install dependencies, or mutate external systems.
-- **Never touch `~/.config/tend/`.** The installed app (the build named by
-  `TEND_BUILD_ID`) is Brian's daily driver and is out of bounds; never install
-  over it from a task.
+- **Never touch the installed apps or their data.** The station app is still
+  Brian's daily driver: `~/.config/tend/` is out of bounds. So is Tend
+  Gardens' data in `~/Library/Application Support/dev.tend`. Only
+  `bun run install:next` installs, and only when Brian asks for it.
 - Finish with changed paths, decisions, open questions, and verification run.
 - Stop at explicit human checkpoints agreed for the current session. Do not
   invent a checkpoint for every slice.
@@ -110,8 +112,9 @@ cross-feature scenarios. The implementation ledger is
 
 ### Issue tracker
 
-Local markdown — issues live as committed files under `tend/.scratch/<feature>/`,
-including `/wayfinder` maps. See `docs/agents/issue-tracker.md`.
+Local markdown. Issues live as committed files under `backlog/<feature>/issues/`,
+indexed in `backlog/README.md`.
+See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -120,6 +123,4 @@ Default canonical five (`needs-triage`, `needs-info`, `ready-for-agent`,
 
 ### Domain docs
 
-Use the current SDK, architecture and relevant ADRs for domain terms and
-contracts. See `docs/agents/domain.md`.
-Before changing how a station in `examples/stations/` decides, read `docs/agents/station-rules.md`.
+`backlog/gardens/README.md` holds the words and the rulings.
