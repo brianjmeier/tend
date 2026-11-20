@@ -29,7 +29,7 @@ export type Named = { readonly kind: "named"; readonly build: BuildId } | { read
 
 export const itselfOf = (seen: Seen): Itself | string => {
   if (!seen.main.startsWith(COMPILED_ROOT)) return { kind: "source", runtime: seen.execPath, entry: seen.main }
-  if (seen.built === null) return `${seen.execPath} was compiled without a build name: build it with bun run build:next`
+  if (seen.built === null) return `${seen.execPath} was compiled without a build name: build it with bun run build`
   const build = BuildId.parse(seen.built)
   if (build.kind === "refused") return `${seen.execPath} was compiled as ${seen.built}, which is not a build's name: ${BUILD_GRAMMAR}`
   return { kind: "compiled", file: seen.execPath, build: build.id }

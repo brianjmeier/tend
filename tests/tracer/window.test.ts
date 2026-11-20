@@ -53,7 +53,7 @@ const probed = async (under: string, args: readonly string[]): Promise<Ran> => {
 
 beforeAll(async () => {
   root = await realpath(await mkdtemp("/tmp/tgw-"))
-  const page = Bun.spawnSync([process.execPath, "run", "build:next-app"], { cwd: REPO, env: { ...DAEMON_ENV, NODE_ENV: "production" }, stdout: "pipe", stderr: "pipe" })
+  const page = Bun.spawnSync([process.execPath, "run", "build:page"], { cwd: REPO, env: { ...DAEMON_ENV, NODE_ENV: "production" }, stdout: "pipe", stderr: "pipe" })
   if (page.exitCode !== 0) throw new Error(`the page did not build: ${page.stderr.toString()}`)
   const world = realWorld()
   const built = await pack(world, { repo: REPO, out: `${root}/out`, bun: process.execPath, dirty: true })

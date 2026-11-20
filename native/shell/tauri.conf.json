@@ -3,7 +3,7 @@
   "productName": "Tend Gardens",
   "identifier": "dev.tend.gardens",
   "build": {
-    "frontendDist": "../../.cache/next-app"
+    "frontendDist": "../../.cache/gardens/page"
   },
   "app": {
     "windows": [],

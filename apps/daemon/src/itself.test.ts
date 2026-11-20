@@ -35,7 +35,7 @@ describe("how this program runs itself again", () => {
       itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: null }),
       itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "next 7" }),
     ]).toEqual([
-      "/x/tend-daemon was compiled without a build name: build it with bun run build:next",
+      "/x/tend-daemon was compiled without a build name: build it with bun run build",
       "/x/tend-daemon was compiled as next 7, which is not a build's name: 1 to 64 letters, digits, '.', '-', '_' or '+'",
     ])
   })

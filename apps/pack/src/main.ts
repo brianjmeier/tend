@@ -4,7 +4,7 @@ import { realWorld } from "../../../packages/world/src/real"
 import { packApp } from "./app"
 import { MANIFEST, pack } from "./index"
 
-const USAGE = "usage: bun run build:next [--dirty]"
+const USAGE = "usage: bun run build [--dirty]"
 
 const args = process.argv.slice(2)
 if (args.length > 1 || (args.length === 1 && args[0] !== "--dirty")) {
@@ -14,7 +14,7 @@ if (args.length > 1 || (args.length === 1 && args[0] !== "--dirty")) {
 
 const repo = resolve(import.meta.dir, "../../..")
 const world = realWorld()
-const packed = await pack(world, { repo, out: `${repo}/.cache/next-build`, bun: process.execPath, dirty: args[0] === "--dirty" })
+const packed = await pack(world, { repo, out: `${repo}/.cache/gardens/build`, bun: process.execPath, dirty: args[0] === "--dirty" })
 
 if (packed.kind === "refused") {
   process.stderr.write(`${packed.why}\n`)

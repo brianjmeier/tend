@@ -44,13 +44,13 @@ export const LOCAL_UPDATES_ORIGIN = `http://${LOCAL_UPDATES_HOSTNAME}:${LOCAL_UP
 
 export const MANIFEST_NAME = "latest.json"
 
-export const UPDATES = ".cache/next-updates"
+export const UPDATES = ".cache/gardens/updates"
 
-export const INSTALL_LOGS = ".cache/next-install"
+export const INSTALL_LOGS = ".cache/gardens/install"
 
-export const SERVER_LOG = ".cache/next-local-updates.log"
+export const SERVER_LOG = ".cache/gardens/local-updates.log"
 
-export const STAGE = ".cache/next-publish"
+export const STAGE = ".cache/gardens/publish"
 
 export const CHANNEL_MAIN = "apps/channel/src/main.ts"
 
@@ -101,7 +101,7 @@ const gitText = async (context: Context, args: readonly string[]): Promise<strin
 
 export const testMode = (args: readonly string[]): TestMode | string => {
   const unknown = args.filter((arg) => arg !== "--full" && arg !== "--untested")
-  if (unknown.length > 0 || (args.includes("--full") && args.includes("--untested"))) return "usage: bun run install:next [--full | --untested], or bun run install:next remove"
+  if (unknown.length > 0 || (args.includes("--full") && args.includes("--untested"))) return "usage: bun run install:gardens [--full | --untested], or bun run install:gardens remove"
   if (args.includes("--full")) return "full"
   return args.includes("--untested") ? "untested" : "changed"
 }
@@ -117,14 +117,14 @@ const tracked = async (context: Context): Promise<Tracked> => {
   const branch = await gitText(context, ["rev-parse", "--abbrev-ref", "HEAD"])
   const upstream = await git(context, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"])
   const name = textOf(upstream.stdout)
-  if (!succeeded(upstream) || !name.startsWith("origin/")) throw new Refusal(`install:next publishes a branch that tracks one on origin, and ${branch} tracks none; push it with git push -u origin ${branch} first`)
+  if (!succeeded(upstream) || !name.startsWith("origin/")) throw new Refusal(`install:gardens publishes a branch that tracks one on origin, and ${branch} tracks none; push it with git push -u origin ${branch} first`)
   return { branch, upstream: name, remoteBranch: name.slice("origin/".length) }
 }
 
 export const guards = async (context: Context): Promise<Tracked> => {
   const { channel, world } = context
   const machine = `${channel.machine.platform}-${channel.machine.arch}`
-  if (machine !== "darwin-arm64") throw new Refusal(`install:next publishes darwin-aarch64 only, and this is ${machine}`)
+  if (machine !== "darwin-arm64") throw new Refusal(`install:gardens publishes darwin-aarch64 only, and this is ${machine}`)
   if (Bun.semver.order(releaseOf(channel.bunVersion), MINIMUM_BUN_VERSION) < 0) throw new Refusal(`${channel.bun} is bun ${channel.bunVersion}, older than ${MINIMUM_BUN_VERSION}; put a newer bun first on PATH, e.g. PATH="/opt/homebrew/bin:$PATH"`)
   const modules = `${channel.repo}/node_modules`
   if (await world.files.isSymlink(modules)) throw new Refusal(`${modules} is a link into another checkout, and bun install would change that checkout's dependencies; run bun install in ${channel.repo} first`)
@@ -149,7 +149,7 @@ export const signingOf = async (files: Files, home: string, env: Pairs): Promise
   if (key !== undefined && key !== "" && password !== undefined && password !== "") return [[SIGNING_VARIABLES[0], key], [SIGNING_VARIABLES[1], password]]
   const read = async (path: string): Promise<string> => {
     const text = await readText(files, path)
-    if (text === null) throw new Refusal(`${path} is missing; install:next signs the update with it`)
+    if (text === null) throw new Refusal(`${path} is missing; install:gardens signs the update with it`)
     return text
   }
   return [
@@ -394,7 +394,7 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
     if (built.kind === "refused") throw new Refusal(`${built.why}; nothing was published`)
     if (built.build.endsWith("-dirty")) throw new Refusal(`${built.build} was built from a tree with changes, and a dirty build is never published`)
     const carried = built.build.slice(built.build.indexOf("+") + 1)
-    if (carried !== before.digest) throw new Refusal(`The build carries ${carried} but the tests ran on ${before.digest}; the tree changed while install:next ran, so nothing was published`)
+    if (carried !== before.digest) throw new Refusal(`The build carries ${carried} but the tests ran on ${before.digest}; the tree changed while install:gardens ran, so nothing was published`)
     if (versionOfBuild(built.build) !== version) throw new Refusal(`The build is ${built.build}, not version ${version}; nothing was published`)
     const receipt = await receiptFor(world.files, channel.repo, before.digest)
     if (receipt === null || receipt.digest !== before.digest || receipt.untested !== (mode === "untested")) throw new Refusal(`${receiptPath(channel.repo, before.digest)} is not the receipt this run wrote for ${before.digest}; nothing was published`)
@@ -425,7 +425,7 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
     if (pushed.kind === "conflicts") return { installed: true, line: `Published ${built.build}. ${after} ${subject} conflicts with ${branch.upstream} in ${pushed.conflicts.join(", ")}, so it stays local, as it was; the build is tag ${tag}.` }
     return { installed: true, line: `Published ${built.build} and pushed ${subject} to ${branch.upstream}. ${after}${missedSentence(pushed.built, pushed.missed)}` }
   } catch (error) {
-    return { installed: false, line: `${version} was not published: ${thrownWords(error)}. The commit ${subject} stays local; bun run install:next tries it again.` }
+    return { installed: false, line: `${version} was not published: ${thrownWords(error)}. The commit ${subject} stays local; bun run install:gardens tries it again.` }
   }
 }
 

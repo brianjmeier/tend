@@ -11,7 +11,7 @@ const REPO = "/checkout"
 const APPS = "/Applications"
 const UID = 501
 const CONF = { name: "Tend Gardens", identifier: "dev.tend.gardens" }
-const PACKED = `${REPO}/.cache/next-build/abc1234/Tend Gardens.app`
+const PACKED = `${REPO}/.cache/gardens/build/abc1234/Tend Gardens.app`
 const DEST = `${APPS}/Tend Gardens.app`
 const AGENT = launchAgentOf(HOME)
 const SERVICE = `gui/${UID}/dev.tend.daemon`
@@ -172,7 +172,7 @@ const EXPECTED_AGENT = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `
 
-describe("bun run install:next", () => {
+describe("bun run install:gardens", () => {
   test("puts the packed app in Applications, writes the launch agent, starts it and waits for the daemon to answer as the packed build, saying each step", async () => {
     const held = await benched()
     expect(await installed(held)).toEqual({ kind: "done" })
@@ -257,7 +257,7 @@ describe("bun run install:next", () => {
   })
 })
 
-describe("what bun run install:next refuses", () => {
+describe("what bun run install:gardens refuses", () => {
   test("anything but a Mac with Apple silicon, before it reads or runs anything", async () => {
     const held = await benched()
     const intel = { ...ASKED, machine: { ...ASKED.machine, arch: "x64" } }
@@ -296,7 +296,7 @@ describe("what bun run install:next refuses", () => {
   })
 })
 
-describe("bun run install:next remove", () => {
+describe("bun run install:gardens remove", () => {
   test("stops and removes the agent and the app, keeps the data and the log, and says so", async () => {
     const held = await benched()
     await installed(held)

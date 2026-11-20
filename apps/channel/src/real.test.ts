@@ -149,14 +149,14 @@ describe("the artifact (from tooling/release/local-channel.ts releaseLocal)", ()
     const pubkey = (await readFile(`${keys}/test.key.pub`, "utf8")).trim()
     await mkdir(`${repo}/native/shell`, { recursive: true })
     await writeFile(`${repo}/native/shell/tauri.conf.json`, JSON.stringify({ productName: "Tend Gardens", identifier: "dev.tend.gardens", plugins: { updater: { pubkey } } }))
-    const app = `${repo}/.cache/next-build/0.1.1+0123456789ab/Tend Gardens.app`
+    const app = `${repo}/.cache/gardens/build/0.1.1+0123456789ab/Tend Gardens.app`
     await mkdir(`${app}/Contents/MacOS`, { recursive: true })
     await writeFile(`${app}/Contents/MacOS/tend-gardens`, "the window\n")
     await writeFile(`${app}/../manifest.json`, "{}\n")
     for (const marked of [app, `${app}/Contents`]) Bun.spawnSync(["/usr/bin/xattr", "-w", "dev.tend.test", "kept by macOS", marked])
     const signing = [["TAURI_SIGNING_PRIVATE_KEY", await readFile(`${keys}/test.key`, "utf8")], ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "a test password"]] as const
     const artifact = await artifactOf({ world: realWorld(), channel: channelAt(repo) }, app, "0.1.1", signing)
-    expect(artifact.tarball).toBe(`${repo}/.cache/next-publish/0.1.1/Tend-Gardens-0.1.1-macos-arm64.app.tar.gz`)
+    expect(artifact.tarball).toBe(`${repo}/.cache/gardens/publish/0.1.1/Tend-Gardens-0.1.1-macos-arm64.app.tar.gz`)
     const bytes = await readFile(artifact.tarball)
     const listed = entriesOf(Bun.gunzipSync(bytes))
     expect(new Set(listed.map((path) => path.split("/")[0]))).toEqual(new Set(["Tend Gardens.app"]))

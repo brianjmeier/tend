@@ -108,7 +108,7 @@ describe("what Home was told it can put on other machines", () => {
       readShips("/ships", encoded("not json"), BUILD),
     ].map((read) => (read.kind === "refused" ? read.why : "read"))).toEqual([
       "--ships /ships holds Tend other-2, and this daemon is home-1: the machine you sit at puts its own build on other machines",
-      "--ships /ships holds no archive for any system: build it with bun run build:next",
+      "--ships /ships holds no archive for any system: build it with bun run build",
       expect.stringContaining("--ships /ships/manifest.json is not a manifest the build command wrote:"),
       expect.stringContaining("--ships /ships/manifest.json is not a manifest the build command wrote:"),
     ])

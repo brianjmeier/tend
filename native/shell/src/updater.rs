@@ -467,7 +467,7 @@ impl<B: Backend> Updater<B> {
                 });
                 return;
             }
-            Err(InstallFailure::Incomplete(message)) => format!("Installation may be incomplete. Reopen Tend Gardens and check its version; if Tend Gardens is missing, put it back with bun run install:next. {message}"),
+            Err(InstallFailure::Incomplete(message)) => format!("Installation may be incomplete. Reopen Tend Gardens and check its version; if Tend Gardens is missing, put it back with bun run install:gardens. {message}"),
         };
         owner.apply(generation, |state| {
             state.view.phase = Phase::Incomplete;

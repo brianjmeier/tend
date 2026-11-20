@@ -154,7 +154,7 @@ const steps = (held: Bench): readonly string[] =>
   held.ran.map((cmd) => (cmd.program === "rename" ? `move ${cmd.args[0]} -> ${cmd.args[1]}` : [cmd.program.split("/").at(-1), ...cmd.args].join(" ")))
 
 const PLAN = [
-  `bun run rollback:next returns this Mac to Tend Gardens ${A} from ${B}.`,
+  `bun run rollback:gardens returns this Mac to Tend Gardens ${A} from ${B}.`,
   `  The state document goes back from revision 6 to revision 1, written by Tend Gardens ${A}.`,
   `  Conversations and changes made under Tend Gardens ${B} will be lost from the app; they stay on disk in ${ASIDE}.`,
 ]
@@ -166,12 +166,12 @@ const docOf = async (files: Files, dir: string): Promise<Record<string, Json>> =
   return values
 }
 
-describe("bun run rollback:next (from apps/cli/src/rollback.ts)", () => {
+describe("bun run rollback:gardens (from apps/cli/src/rollback.ts)", () => {
   test("without --yes it prints the plan and the way to go ahead, and nothing moves", async () => {
     const held = await benched()
     const before = await tree(held.bench.files, "/")
     expect(await rolled(held, [])).toBe(1)
-    expect(held.out).toEqual([...PLAN, "Run bun run rollback:next --yes to go ahead."])
+    expect(held.out).toEqual([...PLAN, "Run bun run rollback:gardens --yes to go ahead."])
     expect(held.err).toEqual([])
     expect(held.ran).toEqual([])
     expect(await tree(held.bench.files, "/")).toEqual(before)
@@ -218,7 +218,7 @@ describe("bun run rollback:next (from apps/cli/src/rollback.ts)", () => {
     const held = await benched({ holdsAfterBootout: true })
     const before = await tree(held.bench.files, "/")
     expect(await rolled(held, ["--yes"])).toBe(1)
-    expect(held.err).toEqual(["launchd did not let dev.tend.daemon go: it is still running as pid 4242, so nothing was moved. Run bun run rollback:next --yes again."])
+    expect(held.err).toEqual(["launchd did not let dev.tend.daemon go: it is still running as pid 4242, so nothing was moved. Run bun run rollback:gardens --yes again."])
     expect(steps(held).filter((step) => step.startsWith("move "))).toEqual([])
     expect(await tree(held.bench.files, "/")).toEqual(before)
   })
@@ -237,7 +237,7 @@ describe("bun run rollback:next (from apps/cli/src/rollback.ts)", () => {
       `Put Tend Gardens ${B} back at ${APP}.`,
     ])
     expect(held.err).toEqual([
-      `bun run rollback:next stopped part way: ${STATE}/state.json: the disk refused this move. Only the steps printed above were done; Tend Gardens starts again as it stands.`,
+      `bun run rollback:gardens stopped part way: ${STATE}/state.json: the disk refused this move. Only the steps printed above were done; Tend Gardens starts again as it stands.`,
     ])
     const files = held.bench.files
     expect(text(await files.read(`${APP}/Contents/Info.plist`))).toContain(`<string>${B}</string>`)
@@ -265,7 +265,7 @@ describe("bun run rollback:next (from apps/cli/src/rollback.ts)", () => {
   })
 })
 
-describe("what bun run rollback:next refuses, each in its words", () => {
+describe("what bun run rollback:gardens refuses, each in its words", () => {
   const refused = async (held: Bench, args: readonly string[] = ["--yes"]): Promise<readonly string[]> => {
     const before = await tree(held.bench.files, "/")
     const code = await rolled(held, args)
@@ -276,13 +276,13 @@ describe("what bun run rollback:next refuses, each in its words", () => {
   }
 
   test("an argument other than --yes", async () => {
-    expect(await refused(await benched(), ["--force"])).toEqual(["2", "bun run rollback:next takes only --yes, not --force."])
+    expect(await refused(await benched(), ["--force"])).toEqual(["2", "bun run rollback:gardens takes only --yes, not --force."])
   })
 
   test("a machine that is not a Mac", async () => {
     const held = await benched()
     const code = await rolled(held, [], { ...ASKED, machine: { ...ASKED.machine, platform: "linux" } })
-    expect([code, ...held.err]).toEqual([2, "bun run rollback:next runs on the Mac where Tend Gardens is installed, and this machine is linux on arm64."])
+    expect([code, ...held.err]).toEqual([2, "bun run rollback:gardens runs on the Mac where Tend Gardens is installed, and this machine is linux on arm64."])
   })
 
   test("nothing kept", async () => {

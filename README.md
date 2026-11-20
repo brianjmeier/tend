@@ -63,7 +63,7 @@ bun install
 bun run check-types
 bun run check-deps
 bun run test
-bun run test:next-shell
+bun run test:shell
 ```
 
 GitHub runs none of these: they run on the machine that makes the change.
@@ -71,7 +71,7 @@ GitHub runs none of these: they run on the machine that makes the change.
 ### Installing
 
 ```sh
-bun run install:next
+bun run install:gardens
 ```
 
 On a Mac with Apple silicon, from a clean checkout that is not behind its
@@ -81,10 +81,10 @@ and places
 `/Applications/Tend Gardens.app` with its daemon. Later runs publish an update
 the open window offers as "Refresh to install".
 
-- `bun run install:next --full` runs every test group, not only the ones the
+- `bun run install:gardens --full` runs every test group, not only the ones the
   changes since the last install touch.
-- `bun run install:next remove` takes the app and its daemon away.
-- `bun run rollback:next` goes back to the build before.
+- `bun run install:gardens remove` takes the app and its daemon away.
+- `bun run rollback:gardens` goes back to the build before.
 
 The app keeps its data in `~/Library/Application Support/dev.tend` and its
 daemon's log in `~/Library/Logs/dev.tend/daemon.log`.

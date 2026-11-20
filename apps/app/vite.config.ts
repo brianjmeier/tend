@@ -64,7 +64,7 @@ export default defineConfig(({ command }) => {
   if (command === "serve" && daemon.kind === "refused") throw new Error(`apps/app will not start:\n${daemon.why}`)
   return {
     root,
-    cacheDir: `${repository}.cache/vite/next-app`,
+    cacheDir: `${repository}.cache/gardens/vite`,
     publicDir: `${root}public`,
     plugins: [pageOnly, tailwindcss(), react()],
     build: { outDir: `${repository}${BUILT_PAGE}`, emptyOutDir: true },

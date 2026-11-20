@@ -93,7 +93,7 @@ export const readShips = (folder: string, bytes: Uint8Array, build: BuildId): Re
   if (read.kind === "refused") return { kind: "refused", why: `${SHIPS_FLAG} ${folder}/${MANIFEST} is not a manifest the build command wrote: ${read.why}` }
   const { value } = read
   if (value.build !== build) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds Tend ${value.build}, and this daemon is ${build}: the machine you sit at puts its own build on other machines` }
-  if (value.archives.length === 0) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds no archive for any system: build it with bun run build:next` }
+  if (value.archives.length === 0) return { kind: "refused", why: `${SHIPS_FLAG} ${folder} holds no archive for any system: build it with bun run build` }
   return { kind: "read", ships: { folder, build, archives: value.archives } }
 }
 

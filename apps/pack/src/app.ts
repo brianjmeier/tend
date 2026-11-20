@@ -2,7 +2,7 @@ import { daemonPlace, VERSION_PIN } from "../../../packages/world/src/install"
 import { handedOn, succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
 import { archiveName, filesUnder, MANIFEST, PROGRAM, type Archive, type Manifest, type PackWorld, type Shipped } from "./index"
 
-export const BUILT_PAGE = ".cache/next-app"
+export const BUILT_PAGE = ".cache/gardens/page"
 
 export const SHELL = "native/shell"
 
@@ -124,7 +124,7 @@ export const packApp = async (world: PackWorld, built: Built, asked: AppAsked): 
   const conf = await confOf(files, asked.repo)
   if (typeof conf === "string") return refused(conf)
   const name = appName(conf)
-  if ((await files.kind(`${asked.repo}/${BUILT_PAGE}/index.html`)).kind !== "file") return refused(`The page is not built at ${asked.repo}/${BUILT_PAGE}: run bun run build:next-app, or bun run build:next, which runs it first.`)
+  if ((await files.kind(`${asked.repo}/${BUILT_PAGE}/index.html`)).kind !== "file") return refused(`The page is not built at ${asked.repo}/${BUILT_PAGE}: run bun run build:page, or bun run build, which runs it first.`)
   if (asked.cargo === null) return refused(`No Rust toolchain: cargo is not on the PATH, and the window of ${conf.name} is built with it.`)
   const missing = [MAC, LINUX].filter((system) => built.failed.some((failed) => failed.folder === system))
   const linux = manifest.archives.find((archive) => archive.system === LINUX)

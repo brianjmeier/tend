@@ -12,7 +12,7 @@ export type RollbackAsked = Omit<Asked, "tools"> & { readonly tools: RollbackToo
 
 export type Said = (to: "out" | "err", line: string) => void
 
-export const ROLLBACK = "bun run rollback:next"
+export const ROLLBACK = "bun run rollback:gardens"
 
 const DONE = 0
 const REFUSED = 1

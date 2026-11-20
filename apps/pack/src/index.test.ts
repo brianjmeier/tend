@@ -8,7 +8,7 @@ import { FIXED_DIGEST, scriptedDigest } from "./digest-fixture"
 import { filesUnder, mtreeOf, pack, planOf, SOURCE_FOLDERS, type Asked, type PackWorld } from "./index"
 
 const REPO = "/checkout"
-const OUT = "/checkout/.cache/next-build"
+const OUT = "/checkout/.cache/gardens/build"
 const BUN = "/opt/bun/bin/bun"
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["TMPDIR", "/tmp/someone"]] as const
 const ASKED: Asked = { repo: REPO, out: OUT, bun: BUN, dirty: false }

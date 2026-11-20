@@ -7,7 +7,7 @@ import { appName, BUILD_KEY, infoPlist, packApp, plistValue, SIGN, VERIFY, windo
 import type { Manifest, PackWorld } from "./index"
 
 const REPO = "/checkout"
-const AT = "/checkout/.cache/next-build/abc1234"
+const AT = "/checkout/.cache/gardens/build/abc1234"
 const CARGO = "/home/.cargo/bin/cargo"
 const CODESIGN = "/usr/bin/codesign"
 const APP = `${AT}/Tend Gardens.app`
@@ -46,7 +46,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
   for (const [name, value] of ENV) bench.env.set(name, value)
   const write = (path: string, bytes: Uint8Array) => bench.files.writeAtomic(path, bytes)
   await write(`${REPO}/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: CONF.name, identifier: CONF.identifier })))
-  await write(`${REPO}/.cache/next-app/index.html`, encoded("<!doctype html>"))
+  await write(`${REPO}/.cache/gardens/page/index.html`, encoded("<!doctype html>"))
   await write(`${REPO}/native/shell/icons/icon.icns`, encoded("an icon"))
   await bench.files.writeProgram(`${AT}/macos-arm64/tend-daemon`, MAC_DAEMON)
   await write(`${AT}/linux-x64.tar.gz`, LINUX_ARCHIVE)
@@ -151,8 +151,8 @@ describe("what stops the build command from making the app", () => {
   })
 
   test("a page not built is refused in words, and nothing is built", async () => {
-    const { answer, ran } = await refusalOf(ASKED, BUILT, NONE, (bench) => bench.files.remove(`${REPO}/.cache/next-app`))
-    expect([answer, ran]).toEqual([{ kind: "refused", why: "The page is not built at /checkout/.cache/next-app: run bun run build:next-app, or bun run build:next, which runs it first." }, []])
+    const { answer, ran } = await refusalOf(ASKED, BUILT, NONE, (bench) => bench.files.remove(`${REPO}/.cache/gardens/page`))
+    expect([answer, ran]).toEqual([{ kind: "refused", why: "The page is not built at /checkout/.cache/gardens/page: run bun run build:page, or bun run build, which runs it first." }, []])
   })
 
   test("a Mac daemon or a Linux archive not built is refused, naming it", async () => {

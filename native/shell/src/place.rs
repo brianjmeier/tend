@@ -27,7 +27,7 @@ fn inside(path: &str) -> bool {
 }
 
 pub fn read_place(path: &Path) -> Result<Place, String> {
-    let bytes = std::fs::read(path).map_err(|error| format!("Tend Gardens has no file saying where its daemon is at {}: {error}. Build the app with bun run build:next.", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|error| format!("Tend Gardens has no file saying where its daemon is at {}: {error}. Build the app with bun run build.", path.display()))?;
     let place: Place = serde_json::from_slice(&bytes).map_err(|error| format!("{} does not say where the daemon is: {error}", path.display()))?;
     if let Some((what, value)) = [("data", &place.data), ("socket", &place.socket), ("credential", &place.credential)]
         .into_iter()

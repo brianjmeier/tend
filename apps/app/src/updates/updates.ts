@@ -216,7 +216,7 @@ export const progressOf = (snapshot: UpdateSnapshot): string | null => {
   }
 }
 
-export const keptLineOf = (snapshot: UpdateSnapshot): UpdateLine | null => (snapshot.kept === null ? null : news(`${releaseName(snapshot.kept)} is kept: bun run rollback:next`, null))
+export const keptLineOf = (snapshot: UpdateSnapshot): UpdateLine | null => (snapshot.kept === null ? null : news(`${releaseName(snapshot.kept)} is kept: bun run rollback:gardens`, null))
 
 export const STARTUP_GRACE_MS = 3_000
 

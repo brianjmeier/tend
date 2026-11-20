@@ -92,10 +92,10 @@ paths with that prefix.
 - `bun run check-types`
 - `bun run check-deps`
 - `bun run test` (Bun 1.4.2 or newer)
-- `bun run test:next-shell` for a change under `native/shell`
+- `bun run test:shell` for a change under `native/shell`
 
 GitHub runs none of these. They run on the machine that makes the change, and
-`bun run install:next` runs them again before it builds.
+`bun run install:gardens` runs them again before it builds.
 
 ## Changes and coordination
 
@@ -104,7 +104,7 @@ GitHub runs none of these. They run on the machine that makes the change, and
 - **Never touch the installed apps or their data.** The station app is still
   Brian's daily driver: `~/.config/tend/` is out of bounds. So is Tend
   Gardens' data in `~/Library/Application Support/dev.tend`. Only
-  `bun run install:next` installs, and only when Brian asks for it.
+  `bun run install:gardens` installs, and only when Brian asks for it.
 - Finish with changed paths, decisions, open questions, and verification run.
 - Stop at explicit human checkpoints agreed for the current session. Do not
   invent a checkpoint for every slice.
