@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 23:52. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 00:15. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,821 pass
-  outside the app; 1,358 in the app, the view and the client; 122
+- **Tests:** the last full run on what is committed: 4,932 pass
+  outside the app; 1,375 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
@@ -183,8 +183,74 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Forty-two things landed today**, each checked by my own full
-  run after the builder's. The last run is under "Tests" above.
+- **Forty-six things landed since the morning of 19 November**,
+  each checked by my own full run after the builder's. The last
+  run is under "Tests" above.
+  - **Every Tendy tends its own garden, one level down**
+    (`d3132e07f`), on your "go" of 19 November.
+    - A base tool `garden`, held by every role: start, start
+      once, peers, end, rename, the ended ones, and propose a
+      deletion. "One level down" is enforced in the daemon's
+      roster: a Tendy two levels up, one beside it and a
+      helper are each refused in words.
+    - A deletion is only proposed. "Needs you" shows one row
+      per proposal with what would stay of the Tendy (nothing,
+      its commits, or its checkout and why), and **Delete** and
+      **Keep**. The agent is not told which you pressed.
+      Restoring a Tendy drops its proposal.
+    - The Gardener can be worn in any garden. Home still wears
+      it.
+    - Calls of the builder's that I kept and you may overrule:
+      the Gardener is listed last among roles, so the Spawn
+      dialog does not default to it; a proposal's row shows in
+      the proposer's garden and on Home's board.
+    - Proved on the real daemon with the stand-in program: a
+      Builder starts, renames, ends and proposes deleting a
+      Tendy of its own, and the Tendy's own credential is
+      refused the delete.
+    - Pictures: `.cache/app-shots/garden-tool/`.
+  - **The data stream sends what changed** (`3e27082b0`, the
+    second of your three). A line names the items that
+    changed, by part and position, compared as the text that
+    would be sent, so a line cannot be stale and the serve
+    layer learns nothing about what a part means. For a
+    made-up roster of twenty Tendies the first line is 20,045
+    bytes and the line after one Tendy's activity is 878;
+    before, every line was the whole 20,046. Windows in step
+    share one encoding. The page's interface did not change.
+    - Not done: the daemon still builds the whole document
+      once per change.
+  - **Going back to the build before the last** (`97b99568e`),
+    the old `tend rollback` as `bun run rollback:next
+    [--yes]`. The state document names the build that wrote
+    it; a newer build keeps the older build's document once
+    and says so at start; the command prints its plan and,
+    with `--yes`, trades the apps and the documents back,
+    deleting nothing. The Updates page reads "<name> is kept:
+    bun run rollback:next". A linked machine needs nothing:
+    Home already replaces any other build on it when it
+    connects.
+    - Not run on a real install. No press on the page, as in
+      the old Tend.
+  - **Main's ten commits of 18 and 19 November**
+    (`6616b6d97`), carried wherever the rebuild has the thing
+    they fix.
+    - Carried: Cmd K matches a number exactly; `pr.attach`
+      uploads images and mp4 demos through `gh attach`, only
+      from inside the Tendy's checkout.
+    - Already true here, now pinned by main's own tests: the
+      three read-only git commands, a failed review resting, a
+      self-review resting.
+    - No such thing in the rebuild: the preview round runner,
+      the fake-GCS storage sweep, "each PR once" in Cmd K (its
+      palette has no PR rows), the Safety-outage detector, and
+      a review coming back on a press or a Safety decision.
+    - The automated security read flagged two things on
+      `pr.attach`, both main's behaviour carried: a link
+      swapped between the check and the upload, and `gh` run
+      from the checkout. I left both: the only party who could
+      use either is the Tendy's own program in its own
+      checkout.
   - **The program adapters, one of each thing** (the first
     slice of the cleanup). The four adapters shared nothing
     and repeated much: listing models (three copies), the
@@ -769,52 +835,23 @@ built, and most of boot.
   builders whose files they touch land.
 - **Three things you asked for late on 19 November, beyond a
   cleanup that keeps behaviour:**
-  - Built, my own run on it is going: the data stream sends
-    what changed, not the whole document. A line names the
-    items that changed, by part and position, compared as the
-    text that would be sent, so a line cannot be stale and the
-    serve layer learns nothing about what a part means. The
-    page's interface stays. For a made-up roster of twenty
-    Tendies the first line is 20,045 bytes and the line after
-    one Tendy's activity is 878; before, every line was the
-    whole 20,046. Windows in step share one encoding. The
-    daemon still builds the whole document once per change.
+  - Landed: the data stream sends what changed, not the whole
+    document.
   - Landed: the window's updater file in two.
-  - Designed, starts when the garden tool lands (same files):
-    the MCP proxy without a verb of its own in the SDK. The
-    daemon module that implements the proxy provides its tool
-    to the registry; the SDK loses `tend.mcpProxy`, and the
-    tool under `next/tools/` that only forwarded to it goes.
-    What a Tendy sees stays the same to the character.
-- **Built, waiting for my run: main's ten commits since the
-  rebuild branched off**, carried into `next/` wherever the
-  rebuild has the thing they fix.
-  - Carried: Cmd K matches a number exactly; `pr.attach`
-    uploads images and mp4 demos through `gh attach`, only
-    from inside the Tendy's checkout.
-  - Already true here, now pinned by main's own tests: the
-    three read-only git commands, a failed review resting, a
-    self-review resting.
-  - No such thing in the rebuild: the preview round runner,
-    the fake-GCS storage sweep, "each PR once" in Cmd K (its
-    palette has no PR rows), the Safety-outage detector, and
-    a review coming back on a press or a Safety decision.
-  - The rebase onto today's main comes with the one branch.
-- **Built, waiting for my run: going back to the build before
-  the last**, the old `tend rollback` as `bun run
-  rollback:next [--yes]`. The state document names the build
-  that wrote it; a newer build keeps the older build's
-  document once and says so at start; the command prints its
-  plan and, with `--yes`, trades the apps and the documents
-  back, deleting nothing. A linked machine needs nothing:
-  Home already replaces any other build on it when it
-  connects. Not run on your real install.
-- **Three builders are at work.**
-  - On your "go" of 19 November: a base tool `garden` (start,
-    end, rename and propose a deletion, one level down) and
-    the Gardener worn in any garden.
-  - The cleanup's second slice: small helpers written many
-    times over (timestamps, hex tokens, "an error in words").
+  - At work: the MCP proxy without a verb of its own in the
+    SDK. The daemon module that implements the proxy provides
+    its tool to the registry; the SDK loses `tend.mcpProxy`,
+    and the tool under `next/tools/` that only forwarded to it
+    goes. What a Tendy sees stays the same to the character.
+- **Five builders are at work.**
+  - The MCP proxy, above.
+  - The cleanup's second slice, built, my own run on it is
+    going: small helpers written many times over (a timestamp,
+    a hex token, "an error in words", what a process said).
+    Nine of ten findings; no existing test edited.
+  - The cleanup's third slice: the page and the view.
+  - The cleanup's fourth slice: what `compose.ts` knows that a
+    module should own, one piece at a time.
   - A fix: a message said just as a turn closes may be lost.
     One tracer step failed once in a full run and 1 in 18
     under load. The likely cause is real: the Pi adapter
@@ -822,6 +859,9 @@ built, and most of boot.
     not when Pi says so. The builder reproduces it for
     certain first, fixes the cause, and checks the other
     three adapters.
+- **Still to come, in order:** Grisha's rules honoured in what
+  the branch adds; the one branch on today's main and its pull
+  request; the install on this Mac.
 - **The old swap is carried, both halves, and run for real up to
   the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
@@ -5256,6 +5296,12 @@ What main gained that the rebuild lacks:
       starter clears a merge rule its child set; git commands that
       only read pass without the reviewer; a test pins the memory
       gauge
+- [x] Main's ten commits of 18 and 19 November: Cmd K's
+      numbers and `pr.attach` carried; three already true and
+      pinned by main's tests. Not in the rebuild: the preview
+      round runner, the fake-GCS sweep, the Safety-outage
+      detector
+- [ ] The one branch rebased onto today's main
 - [ ] "Never wait in the foreground", as a line of the Lead's
       skill (with the prompts, below)
 - [ ] Board comments never refuse you, keep resolved threads as
@@ -5357,7 +5403,8 @@ wait for all of it. Two builders at a time.
   - [~] updates: built locally and swapped in as the old app
         is (answered 19 November; both sides landed, joined
         and run for real up to the press; going back to the
-        kept build is built and waits for my run)
+        kept build is built and tested, not run on a real
+        install)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
 - [x] 17. Keys and panes: the keys, back and forward, split

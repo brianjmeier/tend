@@ -1863,6 +1863,94 @@ Landed as `d89d4cf8c`.
   helper's stop and a daemon's own start share the wait.
 - The kit's `Confirm` takes its button's `icon`.
 
+### The data stream sends what changed (20 November)
+
+Landed as `3e27082b0`.
+
+- The wire: `next/packages/protocol/src/data-line.ts`. A line is
+  `{kind: "whole", sequence, data}` (the first on a stream) or
+  `{kind: "changed", sequence, parts}`, a part change being
+  `{part, length, items: [{at, item}]}`. A part is one top-level
+  list of the document; an item is named by its index.
+- `textsOf` gives each item's JSON text; `lineBetween(sent, now,
+  sequence)` writes the line from those texts; `appliedTo(held,
+  line, decoders)` gives the document after a line, keeping the
+  objects and arrays a line does not name, and refuses in words
+  what cannot apply.
+- The daemon (`serve/data-lines.ts`) encodes once per sequence
+  for every open stream and remembers what each stream last
+  sent. A touch that changes nothing still sends a line.
+- The client (`dataReader`) holds the document between lines and
+  decodes each part from one table, `PARTS`; adding a list to
+  the document is one line there.
+- Not done: the daemon builds the whole document once per
+  change. Building only what changed would need every module to
+  say what it touched.
+
+### Going back to the build before the last (20 November)
+
+Landed as `97b99568e`, a port of `apps/cli/src/rollback.ts`.
+
+- The state index names the build that wrote it (`build`, absent
+  or null reads as "written by no build"; the format stays
+  version 1). `openBuildWriter` is the daemon's door;
+  `openWriter` opens as no build and keeps nothing (`--prepare`,
+  readers, tests).
+- A newer build opening an older build's document copies the
+  booted index and every part it names to
+  `state/before-<build>/`, once, and the daemon says so at
+  start.
+- `bun run rollback:next [--yes]` (`next/apps/install/src/
+  rollback.ts`): the plan, then with `--yes` the window is
+  asked to quit, the agent booted out and waited for, the apps
+  trade places (the newer one to `installs/rolled-back/`), the
+  kept document comes back and the newer one goes to
+  `state/rolled-back-<from>/`, the agent is booted in and the
+  app opened. Nothing is deleted.
+- Linked machines: nothing built. `linking.ts` already replaces
+  any other build on a machine when it connects.
+
+### Every Tendy tends its own garden (20 November)
+
+Landed as `d3132e07f`.
+
+- A base tool `next/tools/garden/`: `start`, `startOnce` and
+  `peers` moved from `tendy`; `end`, `rename`, `archived` and
+  `proposeDeletion` are new. `of` is resolved among the caller's
+  own Tendies one level down; helpers never count.
+- The SDK gains `rename`, `archived` and `proposeDeletion`; the
+  roster enforces the level, and the shared contract suite runs
+  against the daemon and the fake garden.
+- An ended record keeps a proposal (who, why, when) and what
+  stays of the Tendy. `Data` gains the list `deletions`; the
+  person-only `tendies.dropDeletion` keeps a Tendy.
+- The Gardener is pickable; the refusal to start a second one is
+  gone. It is listed last among roles and keeps colour slot 0.
+- Known limit: a daemon of an older build sends archived
+  listings without `deletion` and `leaves`, which do not decode.
+  Home replaces the other build when it connects.
+
+### Main's commits of 18 and 19 November, carried (20 November)
+
+Landed as `6616b6d97`. Cmd K's number rule
+(`next/packages/view/src/search-match.ts`) and `pr.attach`
+through `gh attach` (`next/tools/pr/writes.ts`) are ports. R-716,
+R-724 and R-729 are pinned by main's tests and needed no change.
+The rebuild has no preview round runner, no fake-GCS storage
+kind, no Safety-outage detector, and its palette has no PR rows.
+
+### The cleanup, first slices (19 and 20 November)
+
+Six reviewers read `next/` (reports in `.cache/simplify/`); the
+fixes keep behaviour and leave the existing tests unedited.
+
+- `54be11d52`: the program adapters share `listModels`,
+  `eventQueue`, `rpcOver`, `lineWriter` and one entry decoder;
+  `pipe` has one `prefixed` stream.
+- `8fa643ee8`: the window's phase machine is
+  `next/native/shell/src/update_state.rs`; `open_detached` is the
+  one hand-off to `/usr/bin/open` for a link and a folder.
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.
