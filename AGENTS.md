@@ -25,25 +25,25 @@ code follows is `backlog/gardens/rebuild.md`, and where it stands is
 
 ## Where the tree stands
 
-The product is the code under `next/`. The station app in TypeScript and the
-Rust version in `dioxus/` left `main` on 2026-11-20. Both are kept whole on
-the branch `backup/main-before-gardens`.
+The station app in TypeScript and the Rust version in `dioxus/` left `main` on
+2026-11-20. Both are kept whole on the branch `backup/main-before-gardens`.
+What is here is the rebuild that replaced them. It was built in a folder named
+`next/`, which moved to the root; older notes in `backlog/` still write its
+paths with that prefix.
 
-- `next/apps/daemon` is the daemon. `next/apps/app` is the page the window
-  shows. `next/native/shell` is the window, in Tauri.
-- `next/apps/helper` runs on a linked machine. `next/apps/pack`,
-  `next/apps/install` and `next/apps/channel` build, install and update the
-  app.
-- `next/packages/` is shared code: `protocol` (the wire), `world` (clock, ids,
+- `apps/daemon` is the daemon. `apps/app` is the page the window shows.
+  `native/shell` is the window, in Tauri.
+- `apps/helper` runs on a linked machine. `apps/pack`, `apps/install` and
+  `apps/channel` build, install and update the app.
+- `packages/` is shared code: `protocol` (the wire), `world` (clock, ids,
   files, processes, network), `tend` (the SDK: `defineRole`, `defineTool`),
   `programs` (one adapter per agent program), `pipe`, `repo`, `client`,
   `view`.
-- `next/roles/` and `next/tools/` are the roles and tools that ship with Tend.
-- `next/tests/acceptance` is the finish line of `rebuild.md`.
+- `roles/` and `tools/` are the roles and tools that ship with Tend.
+- `tests/acceptance` is the finish line of `rebuild.md`.
 - `tooling/` holds the three checks behind `bun run check-deps`.
 - `apps/site` is the landing page. It deploys on its own from `main`.
-- `docs/` describes the removed station app and is history, except
-  `docs/daemon-runtime-ownership.md`, which is still the rule for the daemon.
+- `docs/agents/` holds the backlog's conventions.
 - Where the old app did a job the code here still lacks, read the old code on
   the backup branch first and copy it on purpose: trim it, own it, bring its
   tests. Never restore a removed folder whole.
@@ -52,22 +52,23 @@ the branch `backup/main-before-gardens`.
 
 - One long-lived per-user TypeScript daemon owns the state, the role and tool
   code, the streams, and real resource lifecycles.
-- Nothing under `next/` imports from outside it, and no file there says
-  "station". `bun run check-next` is the gate.
+- Code in `apps/`, `packages/`, `native/`, `roles/`, `tools/` and `tests/`
+  imports nothing from outside those folders, and no file there says
+  "station". `bun run check-tree` is the gate. `apps/site` stands apart from
+  both rules.
 - Effect lives inside the daemon, where concurrency, typed failure, resources,
   schedules, or streams are real. Ordinary TypeScript for plain data and pure
   transformations, and never on the authoring surface. A daemon owner takes a
   scope from the one runtime and brings foreign work in through the adapter;
-  `docs/daemon-runtime-ownership.md` is the rule and `bun run check-runtime`
-  the gate.
+  `bun run check-runtime` is the gate.
 - IO is injected. Logic takes the clock, ids, files, processes and network
-  from `next/packages/world`; tests pass the controlled ones through the same
+  from `packages/world`; tests pass the controlled ones through the same
   parameter.
 - React renders plain daemon-client view models and owns only ephemeral state.
 - UI styling is Tailwind v4. Tokens and named text voices live in
-  `next/apps/app/src/design-system.css`.
+  `apps/app/src/design-system.css`.
 - Shared packages may not import application implementations. Only
-  `next/packages/programs/src/adapters.ts` imports a program's adapter. Run
+  `packages/programs/src/adapters.ts` imports a program's adapter. Run
   `bun run check-deps` after changing boundaries.
 - Rust and generated outputs live under ignored `.cache/` or native generated
   directories. Never restore a root `target/` tree: Bun discovery can exhaust
@@ -91,7 +92,7 @@ the branch `backup/main-before-gardens`.
 - `bun run check-types`
 - `bun run check-deps`
 - `bun run test` (Bun 1.4.2 or newer)
-- `bun run test:next-shell` for a change under `next/native/shell`
+- `bun run test:next-shell` for a change under `native/shell`
 
 GitHub runs none of these. They run on the machine that makes the change, and
 `bun run install:next` runs them again before it builds.

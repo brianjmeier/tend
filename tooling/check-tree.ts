@@ -1,0 +1,155 @@
+import { readdir, readFile } from "node:fs/promises"
+import { isBuiltin } from "node:module"
+import { dirname, relative, resolve } from "node:path"
+import ts from "typescript"
+
+import { importsOf } from "./check-boundaries"
+
+export type TreeEntry = { readonly name: string; readonly kind: "file" | "directory" | "link" }
+
+export type TreeFiles = {
+  readonly list: (directory: string) => Promise<readonly TreeEntry[]>
+  readonly read: (path: string) => Promise<string>
+}
+
+const kindOf = (entry: { isSymbolicLink(): boolean; isDirectory(): boolean }): TreeEntry["kind"] => {
+  if (entry.isSymbolicLink()) return "link"
+  return entry.isDirectory() ? "directory" : "file"
+}
+
+export const nodeTreeFiles: TreeFiles = {
+  list: async (directory) => (await readdir(directory, { withFileTypes: true })).map((entry) => ({ name: entry.name, kind: kindOf(entry) })),
+  read: (path) => readFile(path, "utf8"),
+}
+
+export type TreeCheck =
+  | { readonly kind: "missing"; readonly why: string }
+  | { readonly kind: "checked"; readonly files: number; readonly violations: readonly string[] }
+
+const FOLDERS = ["apps", "packages", "native", "roles", "tools", "tests"]
+const APART = ["apps/site"]
+const TREE = "apps/, packages/, native/, roles/, tools/ and tests/"
+const ROOT_SETTINGS = "tsconfig.json"
+const OLD_WORD = "station"
+const SAYS_OLD_WORD = /station/i
+const SKIPPED = new Set(["node_modules", "dist", ".cache"])
+const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
+const SETTINGS = /^tsconfig.*\.json$/
+const PROGRAMS = "packages/programs/src"
+const ADAPTER_FOLDERS = ["claude-code", "pi", "codex", "opencode"]
+const ADAPTERS = `${PROGRAMS}/adapters.ts`
+
+const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"
+
+const packageOf = (specifier: string): string => specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/")
+
+const mapped = (specifier: string, names: readonly string[]): boolean =>
+  names.some((name) => (name.endsWith("/*") ? specifier.startsWith(name.slice(0, -1)) : specifier === name))
+
+const settingsStrings = (settings: Record<string, unknown>): string[] => {
+  const options = (settings.compilerOptions ?? {}) as Record<string, unknown>
+  const lists = [settings.include, settings.files, settings.exclude, ...Object.values((options.paths ?? {}) as Record<string, unknown>)]
+  const references = Array.isArray(settings.references) ? settings.references.map((reference) => (reference as { path: unknown }).path) : []
+  const single = [settings.extends, options.baseUrl, options.rootDir].flat()
+  return [...single, ...lists.flat(), ...references].filter((value): value is string => typeof value === "string")
+}
+
+export const checkTree = async (root: string, files: TreeFiles): Promise<TreeCheck> => {
+  const folders = FOLDERS.map((name) => resolve(root, name))
+  const apart = APART.map((name) => resolve(root, name))
+  const under = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`)
+  const inside = (path: string): boolean => folders.some((folder) => under(path, folder)) && !apart.some((folder) => under(path, folder))
+  const found: string[] = []
+  const violations: string[] = []
+  const walk = async (directory: string): Promise<void> => {
+    const entries = [...(await files.list(directory))]
+      .filter((entry) => !SKIPPED.has(entry.name) && !apart.includes(resolve(directory, entry.name)))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      const path = resolve(directory, entry.name)
+      if (entry.kind === "link") violations.push(`${relative(root, path)}: is a link; ${TREE} hold only their own files`)
+      else if (entry.kind === "directory") await walk(path)
+      else found.push(path)
+    }
+  }
+  let held = 0
+  for (const folder of folders) {
+    try {
+      await walk(folder)
+      held += 1
+    } catch (error) {
+      if (!isMissing(error)) throw error
+    }
+  }
+  if (held === 0) return { kind: "missing", why: `${root}: holds none of ${TREE}` }
+  if (!found.some((path) => CODE.test(path))) return { kind: "missing", why: `${root}: ${TREE} hold no TypeScript to check` }
+
+  const manifest = JSON.parse(await files.read(resolve(root, "package.json"))) as Record<string, Record<string, string> | undefined>
+  const installed = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})])
+  const names: string[] = []
+  const texts = new Map<string, string>()
+  for (const path of found) texts.set(path, await files.read(path))
+
+  const settingsOf = (path: string, text: string): Record<string, unknown> => {
+    const parsed = ts.parseConfigFileTextToJson(path, text)
+    if (parsed.error !== undefined) violations.push(`${relative(root, path)}: does not read as settings`)
+    return (parsed.config ?? {}) as Record<string, unknown>
+  }
+  const rootSettings = resolve(root, ROOT_SETTINGS)
+  const mappedNames = ((settingsOf(rootSettings, await files.read(rootSettings)).compilerOptions ?? {}) as { paths?: Record<string, unknown> }).paths ?? {}
+  names.push(...Object.keys(mappedNames))
+  for (const [name, targets] of Object.entries(mappedNames)) {
+    for (const target of [targets].flat().filter((value): value is string => typeof value === "string")) {
+      if (!inside(resolve(root, target))) violations.push(`${ROOT_SETTINGS}: maps ${name} to ${target}, which is outside ${TREE}`)
+    }
+  }
+  for (const path of found.filter((one) => SETTINGS.test(one.slice(one.lastIndexOf("/") + 1)))) {
+    for (const value of settingsStrings(settingsOf(path, texts.get(path)!))) {
+      if (!inside(resolve(dirname(path), value))) violations.push(`${relative(root, path)}: names ${value}, which is outside ${TREE}`)
+    }
+  }
+
+  const adapterOf = (path: string): string | undefined => {
+    const [first, ...rest] = relative(resolve(root, PROGRAMS), path).split("/")
+    return rest.length > 0 && ADAPTER_FOLDERS.includes(first!) ? first : undefined
+  }
+  const refusal = (path: string, specifier: string): string | undefined => {
+    if (specifier.startsWith(".") || specifier.startsWith("/")) {
+      const target = resolve(dirname(path), specifier)
+      if (!inside(target)) return `imports ${specifier}, which is outside ${TREE}`
+      const adapter = adapterOf(target)
+      if (adapter === undefined || adapterOf(path) === adapter || path === resolve(root, ADAPTERS)) return undefined
+      return `imports ${specifier}, inside the adapter ${adapter}: only ${ADAPTERS} imports an adapter`
+    }
+    if (isBuiltin(specifier) || installed.has(packageOf(specifier)) || mapped(specifier, names)) return undefined
+    return `imports ${specifier}, which is neither an installed package nor a name ${ROOT_SETTINGS} maps`
+  }
+
+  for (const path of found) {
+    const name = relative(root, path)
+    const text = texts.get(path)!
+    const said = text.split("\n").flatMap((line, index) => (SAYS_OLD_WORD.test(line) ? [index + 1] : []))
+    if (SAYS_OLD_WORD.test(name)) violations.push(`${name}: its name says "${OLD_WORD}"`)
+    if (said.length > 0) violations.push(`${name}:${said[0]}: says "${OLD_WORD}"${said.length > 1 ? ` (${said.length} lines)` : ""}`)
+    const imports = CODE.test(path) ? importsOf(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)) : []
+    for (const { specifier } of imports) {
+      const why = refusal(path, specifier)
+      if (why !== undefined) violations.push(`${name}: ${why}`)
+    }
+  }
+  return { kind: "checked", files: found.length, violations }
+}
+
+if (import.meta.main) {
+  const result = await checkTree(resolve(import.meta.dir, ".."), nodeTreeFiles)
+  if (result.kind === "missing") {
+    console.error(result.why)
+    process.exit(1)
+  }
+  if (result.violations.length > 0) {
+    console.error(result.violations.join("\n"))
+    process.exitCode = 1
+  } else {
+    console.log(`${TREE} stand alone across ${result.files} files.`)
+  }
+}

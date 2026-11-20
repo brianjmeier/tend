@@ -121,8 +121,8 @@ test("a gate file is a test, not shared source: a kit gate may reach a daemon mo
   expect(result.stdout).toBe("Architecture boundaries checked across 3 source modules.")
 })
 
-test("the rebuild itself keeps effect inside its daemon", async () => {
-  const result = await cli(join(repository, "next"))
+test("the repository itself keeps effect inside its daemon", async () => {
+  const result = await cli(repository)
   expect(result.violations).toEqual([])
   expect(result.exit).toBe(0)
   expect(result.stdout).toMatch(/^Architecture boundaries checked across \d+ source modules\.$/)

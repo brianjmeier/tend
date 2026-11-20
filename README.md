@@ -27,8 +27,8 @@ role's code, and Tend core has never heard of them.
 
 ## Status
 
-- The product is **Tend Gardens**, the code under [`next/`](next/). It runs on
-  macOS on Apple silicon, with a helper for a linked Linux machine.
+- The product is **Tend Gardens**. It runs on macOS on Apple silicon, with a
+  helper for a linked Linux machine.
 - What has run for real, what has only run against fakes, and what is still
   open is in [`backlog/gardens/status.md`](backlog/gardens/status.md). The
   goals are in [`backlog/gardens/README.md`](backlog/gardens/README.md) and
@@ -37,20 +37,19 @@ role's code, and Tend core has never heard of them.
   `main` on 20 November 2026. Both are kept whole on the branch
   [`backup/main-before-gardens`](https://github.com/brianjmeier/tend/tree/backup/main-before-gardens).
   The last build of the station app is `v0.0.1-alpha.268`.
-- [`docs/`](docs/) still describes the station app. It is history.
 
 ## Where things are
 
 | Path | Holds |
 |---|---|
-| `next/apps/daemon` | The daemon: one per user, long-lived |
-| `next/apps/app` | The page the window shows, in React |
-| `next/native/shell` | The window, in Tauri |
-| `next/apps/helper` | What runs on a linked machine |
-| `next/apps/pack`, `install`, `channel` | Build, install and update |
-| `next/packages` | The wire, the world (clock, files, processes, network), the SDK, one adapter per agent program |
-| `next/roles`, `next/tools` | The roles and tools that ship with Tend |
-| `next/tests/acceptance` | The finish line of the plan |
+| `apps/daemon` | The daemon: one per user, long-lived |
+| `apps/app` | The page the window shows, in React |
+| `native/shell` | The window, in Tauri |
+| `apps/helper` | What runs on a linked machine |
+| `apps/pack`, `install`, `channel` | Build, install and update |
+| `packages` | The wire, the world (clock, files, processes, network), the SDK, one adapter per agent program |
+| `roles`, `tools` | The roles and tools that ship with Tend |
+| `tests/acceptance` | The finish line of the plan |
 | `tooling` | The three checks behind `bun run check-deps` |
 | `apps/site` | The landing page |
 | `backlog` | The tickets and the plans |

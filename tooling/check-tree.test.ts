@@ -1,0 +1,139 @@
+import { expect, test } from "bun:test"
+import { dirname, resolve } from "node:path"
+
+import { checkTree, nodeTreeFiles, type TreeEntry, type TreeFiles } from "./check-tree"
+
+const ROOT = "/repo"
+const PACKAGE = JSON.stringify({ dependencies: { effect: "3.19.4", "@base-ui/react": "^1.8.0" }, devDependencies: { typescript: "^5.0.0" } })
+const TSCONFIG = JSON.stringify({ compilerOptions: { paths: { tend: ["./packages/tend/src/index.ts"], "tend/*": ["./packages/tend/src/*.ts"] } }, include: ["packages/**/*.ts", "tooling/**/*.ts"] })
+const TREE = "apps/, packages/, native/, roles/, tools/ and tests/"
+
+const memory = (files: Record<string, string>, links: readonly string[] = []): TreeFiles => {
+  const paths = new Map(Object.entries({ "package.json": PACKAGE, ...files }).map(([path, text]) => [resolve(ROOT, path), text]))
+  const linked = new Set(links.map((path) => resolve(ROOT, path)))
+  const kindOf = (path: string): TreeEntry["kind"] => {
+    if (linked.has(path)) return "link"
+    return paths.has(path) ? "file" : "directory"
+  }
+  return {
+    list: async (directory) => {
+      const entries = new Map<string, TreeEntry>()
+      for (const path of [...paths.keys(), ...linked]) {
+        const name = path.startsWith(`${directory}/`) ? path.slice(directory.length + 1).split("/")[0]! : undefined
+        if (name !== undefined) entries.set(name, { name, kind: kindOf(resolve(directory, name)) })
+      }
+      if (entries.size === 0) throw Object.assign(new Error(`${directory}: no such directory`), { code: "ENOENT" })
+      return [...entries.values()]
+    },
+    read: async (path) => {
+      const text = paths.get(path)
+      if (text === undefined) throw Object.assign(new Error(`${path}: no such file`), { code: "ENOENT" })
+      return text
+    },
+  }
+}
+
+const violations = async (files: Record<string, string>, links: readonly string[] = []) => {
+  const result = await checkTree(ROOT, memory({ "tsconfig.json": TSCONFIG, ...files }, links))
+  if (result.kind === "missing") throw new Error(result.why)
+  return [...result.violations].sort()
+}
+
+test("a tree that imports only itself, installed packages and the platform passes, and says how many files it read", async () => {
+  const result = await checkTree(ROOT, memory({
+    "tsconfig.json": TSCONFIG,
+    "apps/site/page.ts": `import { helper } from "../../tooling/helper"\nexport const station = helper\n`,
+    "packages/tend/src/index.ts": `export { defineTool } from "./tool"\n`,
+    "packages/tend/src/tool.ts": `import { readFile } from "node:fs/promises"\nimport { Effect } from "effect"\nimport { Menu } from "@base-ui/react/menu"\nimport { test } from "bun:test"\nexport const defineTool = () => [readFile, Effect, Menu, test]\n`,
+    "roles/builder/role.ts": `import { defineTool } from "tend"\nimport type { Cx } from "tend/cx"\nexport const role = defineTool as unknown as Cx\n`,
+  }))
+  expect(result).toEqual({ kind: "checked", files: 3, violations: [] })
+})
+
+test("a relative import that leaves the tree fails, whether it is a value, a type, an export, a dynamic import or a require", async () => {
+  expect(await violations({
+    "packages/a/src/value.ts": `import { slots } from "../../../tooling/test-slots"\nexport const a = slots\n`,
+    "packages/a/src/type.ts": `import type { Slots } from "../../../tooling/test-slots"\nexport type A = Slots\n`,
+    "packages/a/src/inline.ts": `export type A = import("../../../docs/kit").Kit\n`,
+    "packages/a/src/again.ts": `export * from "../../../apps/site/middleware"\n`,
+    "packages/a/src/later.ts": `export const a = () => import("../../../../elsewhere/state")\n`,
+    "packages/a/src/old.ts": `export const a = require("../../../backlog/notes")\n`,
+    "packages/a/src/inside.ts": `import { a } from "../../b/src/b"\nimport { role } from "../../../roles/builder/role"\nexport const c = [a, role]\n`,
+    "packages/b/src/b.ts": `export const a = 1\n`,
+    "roles/builder/role.ts": `export const role = 1\n`,
+  })).toEqual([
+    `packages/a/src/again.ts: imports ../../../apps/site/middleware, which is outside ${TREE}`,
+    `packages/a/src/inline.ts: imports ../../../docs/kit, which is outside ${TREE}`,
+    `packages/a/src/later.ts: imports ../../../../elsewhere/state, which is outside ${TREE}`,
+    `packages/a/src/old.ts: imports ../../../backlog/notes, which is outside ${TREE}`,
+    `packages/a/src/type.ts: imports ../../../tooling/test-slots, which is outside ${TREE}`,
+    `packages/a/src/value.ts: imports ../../../tooling/test-slots, which is outside ${TREE}`,
+  ])
+})
+
+test("a name is refused unless the root settings map it", async () => {
+  expect(await violations({
+    "packages/a/src/kit.ts": `import { Button } from "tend/kit"\nimport { own } from "tend"\nimport { ui } from "@ui/button"\nimport path from "/etc/hosts"\nexport const a = [Button, own, ui, path]\n`,
+  })).toEqual([
+    `packages/a/src/kit.ts: imports /etc/hosts, which is outside ${TREE}`,
+    "packages/a/src/kit.ts: imports @ui/button, which is neither an installed package nor a name tsconfig.json maps",
+  ])
+})
+
+test("the root settings may map a name only into the tree, and settings inside the tree may not reach out of it", async () => {
+  const result = await checkTree(ROOT, memory({
+    "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { tend: ["./tooling/tend.ts"], inside: ["./packages/a/src/a.ts"] } }, include: ["packages/**/*.ts", "tooling/**/*.ts"] }),
+    "packages/a/tsconfig.json": JSON.stringify({ extends: "../../tsconfig.json", include: ["src/**/*.ts", "../../tooling/**/*.ts"] }),
+    "packages/a/src/a.ts": `export const a = 1\n`,
+  }))
+  expect(result).toEqual({ kind: "checked", files: 2, violations: [
+    `tsconfig.json: maps tend to ./tooling/tend.ts, which is outside ${TREE}`,
+    `packages/a/tsconfig.json: names ../../tsconfig.json, which is outside ${TREE}`,
+    `packages/a/tsconfig.json: names ../../tooling/**/*.ts, which is outside ${TREE}`,
+  ] })
+})
+
+test("no file in the tree says the old word, in its text or its name, whatever its kind or its capitals", async () => {
+  expect(await violations({
+    "packages/a/src/a.ts": `export const a = 1\nexport const stationId = 2\nexport const otherStations = 3\n`,
+    "packages/a/notes.md": `# Notes\n\nNothing here.\n`,
+    "packages/a/data.json": `{ "kind": "STATION" }\n`,
+    "packages/a/src/station-host.ts": `export const b = 1\n`,
+  })).toEqual([
+    `packages/a/data.json:1: says "station"`,
+    `packages/a/src/a.ts:2: says "station" (2 lines)`,
+    `packages/a/src/station-host.ts: its name says "station"`,
+  ])
+})
+
+test("only the programs package's adapters module imports an adapter: an adapter imports its own folder and the package, never another adapter, and nothing else imports one", async () => {
+  expect(await violations({
+    "packages/programs/src/adapters.ts": `import { claudeCode } from "./claude-code/index"\nimport { pi } from "./pi/index"\nexport const all = [claudeCode, pi]\n`,
+    "packages/programs/src/lines.ts": `export const lines = 1\n`,
+    "packages/programs/src/claude-code/index.ts": `import { lines } from "../lines"\nimport { launch } from "./launch"\nexport const claudeCode = [lines, launch]\n`,
+    "packages/programs/src/claude-code/launch.ts": `export const launch = 1\n`,
+    "packages/programs/src/pi/index.ts": `import { launch } from "../claude-code/launch"\nexport const pi = launch\n`,
+    "packages/programs/src/fake.ts": `import { claudeCode } from "./claude-code/index"\nexport const fake = claudeCode\n`,
+    "apps/daemon/src/runs.ts": `import { all } from "../../../packages/programs/src/adapters"\nimport type { Hook } from "../../../packages/programs/src/pi/hook"\nexport const runs = all as unknown as Hook\n`,
+  })).toEqual([
+    "apps/daemon/src/runs.ts: imports ../../../packages/programs/src/pi/hook, inside the adapter pi: only packages/programs/src/adapters.ts imports an adapter",
+    "packages/programs/src/fake.ts: imports ./claude-code/index, inside the adapter claude-code: only packages/programs/src/adapters.ts imports an adapter",
+    "packages/programs/src/pi/index.ts: imports ../claude-code/launch, inside the adapter claude-code: only packages/programs/src/adapters.ts imports an adapter",
+  ])
+})
+
+test("a link is refused, since it can point anywhere", async () => {
+  expect(await violations({ "packages/a/src/a.ts": `export const a = 1\n` }, ["packages/kit"])).toEqual([
+    `packages/kit: is a link; ${TREE} hold only their own files`,
+  ])
+})
+
+test("a tree that is not there, or holds no code, does not pass", async () => {
+  expect(await checkTree(ROOT, memory({ "tooling/a.ts": "export const a = 1\n" }))).toEqual({ kind: "missing", why: `/repo: holds none of ${TREE}` })
+  expect(await checkTree(ROOT, memory({ "packages/notes.md": "# Notes\n", "apps/site/page.ts": "export const page = 1\n" }))).toEqual({ kind: "missing", why: `/repo: ${TREE} hold no TypeScript to check` })
+})
+
+test("this repository's own tree passes", async () => {
+  const result = await checkTree(resolve(dirname(import.meta.dir)), nodeTreeFiles)
+  expect(result).toMatchObject({ kind: "checked", violations: [] })
+})

@@ -6,7 +6,7 @@ const root = resolve(import.meta.dir, "..")
 export type DaemonTree = { readonly source: string; readonly owner: string; readonly bootstrap: string }
 
 export const DAEMON_TREES: readonly DaemonTree[] = [
-  { source: "next/apps/daemon/src/", owner: "next/apps/daemon/src/scope/", bootstrap: "next/apps/daemon/src/main.ts" },
+  { source: "apps/daemon/src/", owner: "apps/daemon/src/scope/", bootstrap: "apps/daemon/src/main.ts" },
 ]
 
 const isChecked = (path: string): boolean => DAEMON_TREES.some((tree) => path.startsWith(tree.source) && !path.startsWith(tree.owner))
@@ -44,7 +44,7 @@ const EFFECT_MODULES = new Set(["Effect", "Runtime", "ManagedRuntime", "Layer"])
 
 export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
   {
-    file: "next/apps/daemon/src/main.ts",
+    file: "apps/daemon/src/main.ts",
     allow: ["createDaemonRuntime"],
     reason: "The rebuilt daemon's entry point creates and disposes its one runtime (backlog/gardens/rebuild.md, the tracer's scope module).",
   },
