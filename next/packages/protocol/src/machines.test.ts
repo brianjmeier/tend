@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { machineEntry, machineLink, machineStartWords, programFound, sshHosts, type MachineStart } from "./machines"
+import { machineEntry, machineLink, machinePress, machineStartWords, programFound, sshHosts, type MachineStart } from "./machines"
 
 describe("a machine entry", () => {
   test("decodes the machine a daemon runs on, a connected link and a link that is not connected", () => {
@@ -11,6 +11,7 @@ describe("a machine entry", () => {
       { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "trying" }, redials: true },
       { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "down", since: "2026-11-11T11:30:00.000Z", cause: "no connection could be opened", alerting: false }, redials: true },
       { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: "2026-11-11T11:30:00.000Z", cause: "its sign-in has run out", alerting: true }, redials: false },
+      { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "stopped", at: "2026-11-11T21:40:00.000Z" }, redials: false },
     ]
     expect(entries.map((entry) => decodeWith(machineEntry, entry))).toEqual(entries.map((value) => ({ kind: "decoded", value }) as never))
   })
@@ -24,6 +25,10 @@ describe("a machine entry", () => {
       { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "trying", since: down.since }, redials: true },
     ]
     expect(refused.map((entry) => decodeWith(machineEntry, entry).kind)).toEqual(["refused", "refused", "refused", "refused"])
+  })
+
+  test("refuses a machine stopped by the person that does not say when", () => {
+    expect(decodeWith(machineEntry, { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "stopped" }, redials: false }).kind).toBe("refused")
   })
 
   test("refuses a link that is not connected and does not say when it last was", () => {
@@ -44,6 +49,8 @@ describe("what a linked machine's row says Tend is doing there", () => {
     { kind: "starting" },
     { kind: "failed", why: "devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64, macos-arm64 only" },
     { kind: "nothingToPlace" },
+    { kind: "stopping" },
+    { kind: "stillHeld", pid: 4242 },
   ]
 
   test("each state decodes in a row, and a row without one is refused", () => {
@@ -61,7 +68,17 @@ describe("what a linked machine's row says Tend is doing there", () => {
       "starting Tend on devbox",
       "Tend did not start on devbox: devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64, macos-arm64 only",
       "This machine has nothing to put on devbox: it was started with neither --ships nor --far",
+      "stopping Tend on devbox",
+      "Tend on devbox would not stop: the daemon with pid 4242 still holds its folder",
     ])
+  })
+})
+
+describe("a press on a linked machine", () => {
+  test("stops, starts and force-stops beside the four verbs, and nothing else", () => {
+    const verbs = ["reconnect", "restart", "reload", "sync", "stop", "start", "forceStop"]
+    expect(verbs.map((verb) => decodeWith(machinePress, { machine: "devbox", verb }).kind)).toEqual(verbs.map(() => "decoded"))
+    expect(decodeWith(machinePress, { machine: "devbox", verb: "kill" }).kind).toBe("refused")
   })
 })
 

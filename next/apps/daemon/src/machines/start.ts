@@ -4,6 +4,7 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Clock, MachineId, Timers } from "../../../../packages/world/src/index"
 import type { Link, LinkCredential, LinkState } from "../link/index"
 import type { Report } from "../scope/task"
+import type { Parking } from "./stop"
 
 export type FarCommand = { readonly helper: readonly string[]; readonly daemon: readonly string[]; readonly log: string }
 
@@ -72,10 +73,13 @@ const until = (link: Link, timers: Timers, waitMs: number | null, signal: AbortS
     }
   })
 
-export const keepStarted = async (machine: MachineId, link: Link, start: (signal: AbortSignal) => Promise<Answer>, timers: Timers, report: Report, signal: AbortSignal): Promise<void> => {
+export const keepStarted = async (machine: MachineId, link: Link, start: (signal: AbortSignal) => Promise<Answer>, parked: Parking, timers: Timers, report: Report, signal: AbortSignal): Promise<void> => {
   while (!signal.aborted) {
-    const answer = await start(signal)
-    if (answer.kind === "refused" && !signal.aborted) report(`the daemon on ${machine} did not start`, new Error(answer.refusal.why))
+    if (parked.parked()) await parked.until(signal).catch(() => undefined)
+    else {
+      const answer = await start(signal)
+      if (answer.kind === "refused" && !signal.aborted) report(`the daemon on ${machine} did not start`, new Error(answer.refusal.why))
+    }
     let waited = await until(link, timers, START_PATIENCE_MS, signal, connected)
     while (waited === "up") {
       const left = await until(link, timers, null, signal, notConnected)

@@ -84,5 +84,8 @@ describe("the health page's words", () => {
     expect(out(down, [linkOf("devbox", { kind: "down", since: "2026-11-19T11:30:00.000Z" }, { kind: "starting" })])).toEqual({ kind: "out", words: "starting Tend on devbox" })
     expect(out(trying, [linkDown])).toEqual({ kind: "out", words: "Not connected since 12:25." })
     expect(out(never, [])).toEqual({ kind: "out", words: "Not connected, and not heard from yet." })
+    const stopped: MachineEntry = { ...trying, reach: { kind: "stopped", at: "2026-11-19T20:40:00.000Z" } }
+    expect(out(stopped, [linkDown])).toEqual({ kind: "out", words: "Stopped by you at 21:40." })
+    expect(out(stopped, [linkOf("devbox", { kind: "down", since: "2026-11-19T11:30:00.000Z" }, { kind: "starting" })])).toEqual({ kind: "out", words: "starting Tend on devbox" })
   })
 })

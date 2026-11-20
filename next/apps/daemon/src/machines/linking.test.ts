@@ -6,6 +6,8 @@ import { BuildId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
+import type { At } from "../../../../packages/protocol/src/index"
+import { TAKE_OVER_MS } from "./take-over"
 import { LISTS_NOTHING, mintLinkCredential, serveLink, servingNothing, type LinkCredential, type Served } from "../link/index"
 import type { Entry } from "../diagnostics/index"
 import { FAR_BUILD, linking, toldReach, type Linking, type Reached } from "./linking"
@@ -22,7 +24,7 @@ afterEach(() => {
   reported.length = 0
 })
 
-const FAR: FarCommand = { helper: ["/opt/bun", "/tend/helper.ts"], daemon: ["/opt/bun", "/tend/daemon.ts"], log: "/far/daemon.log" }
+const FAR: FarCommand = { helper: ["/opt/bun", "/tend/helper.ts"], daemon: ["/opt/bun", "/tend/daemon.ts", "--under", "/far/tend"], log: "/far/daemon.log" }
 
 const OK: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }
 
@@ -48,15 +50,19 @@ const pass = async (clock: ManualClock, ms: number): Promise<void> => {
   }
 }
 
-type Host = { readonly pipe: FakePipe; readonly scripts: string[]; opens: number; serving: boolean; held: (() => void) | null; holds: boolean }
+type Host = { readonly pipe: FakePipe; readonly scripts: string[]; readonly stops: string[]; opens: number; serving: boolean; held: (() => void) | null; holds: boolean; alive: boolean; ignores: boolean; lanes: boolean }
 
-type Bench = { readonly touches: number; readonly followed: string[]; readonly kept: (readonly string[])[]; readonly heardKept: (readonly string[])[]; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[]; readonly logged: Entry[]; farBuild: string }
+type Bench = { readonly touches: number; readonly followed: string[]; readonly kept: (readonly string[])[]; readonly heardKept: (readonly string[])[]; readonly marks: Map<MachineId, At>; readonly clock: ManualClock; readonly credential: LinkCredential; readonly machines: Linking; readonly life: AbortController; host(alias: string): Host; readonly reached: string[]; readonly logged: Entry[]; farBuild: string }
 
 type Shape = (reach: (alias: string) => Pipe) => (machine: MachineId, alias: string) => Reached
 
-const bench = (): Bench => benchOf((reach) => toldReach(reach, FAR))
+const NOT_STOPPED: ReadonlyMap<MachineId, At> = new Map()
 
-const benchOf = (shape: Shape): Bench => {
+const bench = (): Bench => benchOf((reach) => toldReach(reach, FAR), NOT_STOPPED)
+
+const STILL_PID = 4242
+
+const benchOf = (shape: Shape, stopped: ReadonlyMap<MachineId, At>): Bench => {
   const clock = manualClock(FAKE_START)
   const credential = mintLinkCredential({ random: seededRandom(8n) })
   const life = new AbortController()
@@ -69,10 +75,24 @@ const benchOf = (shape: Shape): Bench => {
     if (found !== undefined) return found
     const pipe = fakePipe()
     let daemon = new AbortController()
-    const made: Host = { pipe, scripts: [], opens: 0, serving: true, held: null, holds: false }
+    const made: Host = { pipe, scripts: [], stops: [], opens: 0, serving: true, held: null, holds: false, alive: false, ignores: false, lanes: true }
+    const ranAs = (stdout: string, code: number): Output => ({ exit: { kind: "code", code }, stdout: new TextEncoder().encode(stdout), stderr: new TextEncoder().encode(code === 0 ? "" : `the daemon with pid ${STILL_PID} was asked to stop and still holds /far/tend/state after 30 s`) })
     pipe.shell(devbox, (script) => {
-      made.scripts.push(decoder.decode(script))
+      const words = decoder.decode(script)
+      if (words.includes("'stop'")) {
+        made.stops.push(words)
+        if (!made.alive) return ranAs("nothing-running\n", 0)
+        if (made.ignores && words.includes("'--ask'")) return ranAs(`still-held ${STILL_PID}\n`, 3)
+        daemon.abort()
+        made.alive = false
+        made.lanes = false
+        pipe.cut(devbox)
+        return ranAs("stopped\n", 0)
+      }
+      made.scripts.push(words)
+      made.lanes = true
       if (made.serving) {
+        made.alive = true
         daemon.abort()
         daemon = new AbortController()
         void serveLink(pipe.serve(devbox), home, credential, answering(() => said.farBuild), { clock }, report, AbortSignal.any([life.signal, daemon.signal]))
@@ -88,7 +108,7 @@ const benchOf = (shape: Shape): Bench => {
     return {
       open: (machine, lane, signal) => {
         at.opens += 1
-        return at.pipe.open(machine, lane, signal)
+        return at.lanes ? at.pipe.open(machine, lane, signal) : Promise.resolve({ kind: "unreachable" })
       },
       run: async (machine, script, signal) => {
         if (at.holds) await new Promise<void>((resolve) => { at.held = resolve })
@@ -102,11 +122,12 @@ const benchOf = (shape: Shape): Bench => {
   const heardKept: (readonly string[])[] = []
   const touched = { count: 0 }
   const listings = { follow: (machine: MachineId) => { followed.push(machine) }, keepOnly: async (machines: readonly MachineId[]) => { kept.push([...machines]) } }
-  const heard = { seen: () => null, keep: async () => {}, keepOnly: async (machines: readonly MachineId[]) => { heardKept.push([...machines]) } }
+  const marks = new Map<MachineId, At>(stopped)
+  const heard = { seen: () => null, keep: async () => {}, keepOnly: async (machines: readonly MachineId[]) => { heardKept.push([...machines]) }, stopped: (machine: MachineId) => marks.get(machine) ?? null, markStopped: async (machine: MachineId, at: At | null) => { if (at === null) marks.delete(machine) ; else marks.set(machine, at) } }
   const machines = linking({ credential, serves: servingNothing(devbox), reach: shape(reach), world: { clock, ids: seqIds() }, report, life: life.signal, listings, heard, build: HOME_BUILD, log: (entry) => { logged.push(entry) }, touched: () => { touched.count += 1 } })
   return {
     get touches() { return touched.count },
-    followed, kept, heardKept, clock, credential, machines, life, host, reached, logged,
+    followed, kept, heardKept, marks, clock, credential, machines, life, host, reached, logged,
     get farBuild() { return said.farBuild },
     set farBuild(build: string) { said.farBuild = build },
   }
@@ -415,7 +436,7 @@ describe("a machine Home puts its own build on", () => {
         return { kind: "done" }
       },
     })
-    const b = benchOf(shape)
+    const b = benchOf(shape, NOT_STOPPED)
     at.bench = b
     return { b, seen }
   }
@@ -503,6 +524,148 @@ describe("a machine Home puts its own build on", () => {
     seen.held?.()
     await pass(b.clock, 2_000)
     expect(String(b.machines.links()[0]?.build)).toBe("home-1")
+    b.life.abort()
+  })
+})
+
+const stamp = (ms: number): At => new Date(FAKE_START + ms).toISOString()
+
+const stillWords = `devbox's daemon, pid ${STILL_PID}, was asked to stop and still holds its folder after ${TAKE_OVER_MS / 1000} s: Force stop ends it`
+
+describe("stopping a linked machine's daemon from its settings", () => {
+  const upFirst = async (): Promise<Bench> => {
+    const b = bench()
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 2_000)
+    expect(b.machines.link(devbox)?.state().kind).toBe("connected")
+    return b
+  }
+
+  test("Stop runs the helper's stop on the far state folder: the daemon ends, the machine reads stopped at the time pressed, and Home neither starts it nor dials it when the wait that used to restart it passes", async () => {
+    const b = await upFirst()
+    const at = b.host("tend-devbox")
+    const touched = b.touches
+    expect(await b.machines.press({ machine: "devbox", verb: "stop" })).toEqual(done("stopped", "devbox"))
+    expect(at.stops).toEqual(["exec '/opt/bun' '/tend/helper.ts' 'stop' '--state' '/far/tend/state' '--ask'\n"])
+    await settle()
+    const opened = at.opens
+    await pass(b.clock, 3 * START_PATIENCE_MS)
+    expect([at.scripts.length, at.opens - opened, at.alive, b.marks.get(devbox)]).toEqual([1, 0, false, stamp(2_000)])
+    expect(b.machines.entries()).toEqual([{ kind: "notConnected", machine: "devbox", lastConnected: stamp(2_000), reach: { kind: "stopped", at: stamp(2_000) }, redials: false }])
+    expect(b.machines.links()[0]?.start).toEqual({ kind: "steady" })
+    expect(b.touches).toBeGreaterThan(touched)
+    b.life.abort()
+  })
+
+  test("Start clears the mark and starts it, and its link connects again", async () => {
+    const b = await upFirst()
+    await b.machines.press({ machine: "devbox", verb: "stop" })
+    await pass(b.clock, START_PATIENCE_MS)
+    expect(await b.machines.press({ machine: "devbox", verb: "start" })).toEqual(done("started", "devbox"))
+    await pass(b.clock, 2_000)
+    expect([b.marks.has(devbox), b.machines.entries(), b.host("tend-devbox").scripts.length]).toEqual([false, [{ kind: "connected", machine: "devbox" }], 2])
+    await pass(b.clock, 3 * START_PATIENCE_MS)
+    expect(b.host("tend-devbox").scripts.length).toBe(2)
+    b.life.abort()
+  })
+
+  test("Restart on a stopped machine clears the mark and starts it as Start does", async () => {
+    const b = await upFirst()
+    await b.machines.press({ machine: "devbox", verb: "stop" })
+    expect(await b.machines.press({ machine: "devbox", verb: "restart" })).toEqual(done("started", "devbox"))
+    await pass(b.clock, 2_000)
+    expect([b.marks.has(devbox), b.machines.link(devbox)?.state().kind]).toEqual([false, "connected"])
+    b.life.abort()
+  })
+
+  test("Home started again while a machine is stopped keeps it stopped: nothing is started there and its link is not dialled", async () => {
+    const b = benchOf((reach) => toldReach(reach, FAR), new Map([[devbox, stamp(-60_000)]]))
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 3 * START_PATIENCE_MS)
+    const at = b.host("tend-devbox")
+    expect([at.scripts.length, at.opens, b.machines.entries()]).toEqual([0, 0, [{ kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "stopped", at: stamp(-60_000) }, redials: false }]])
+    expect(await b.machines.press({ machine: "devbox", verb: "start" })).toEqual(done("started", "devbox"))
+    await pass(b.clock, 2_000)
+    expect(b.machines.link(devbox)?.state().kind).toBe("connected")
+    b.life.abort()
+  })
+
+  test("Stop while the link is down and the far daemon is alive still stops it", async () => {
+    const b = await upFirst()
+    const at = b.host("tend-devbox")
+    at.lanes = false
+    at.pipe.cut(devbox)
+    await settle()
+    expect([b.machines.link(devbox)?.state().kind, at.alive]).toEqual(["down", true])
+    expect(await b.machines.press({ machine: "devbox", verb: "stop" })).toEqual(done("stopped", "devbox"))
+    expect([at.alive, b.marks.has(devbox)]).toEqual([false, true])
+    b.life.abort()
+  })
+
+  test("Stop with nothing running there answers so, and the mark stands", async () => {
+    const b = bench()
+    const at = b.host("tend-devbox")
+    at.serving = false
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    expect(await b.machines.press({ machine: "devbox", verb: "stop" })).toEqual(done("nothingRunning", "devbox"))
+    await pass(b.clock, 3 * START_PATIENCE_MS)
+    expect([b.marks.has(devbox), at.scripts.length]).toEqual([true, 1])
+    b.life.abort()
+  })
+
+  test("a daemon that ignores the ask is refused as still held, the row offers Force stop, and Force stop kills that pid and reads stopped", async () => {
+    const b = await upFirst()
+    const at = b.host("tend-devbox")
+    at.ignores = true
+    expect(await b.machines.press({ machine: "devbox", verb: "stop" })).toEqual(refused("invalid", stillWords))
+    expect([b.machines.links()[0]?.start, b.machines.entries()[0]?.kind, b.marks.has(devbox)]).toEqual([{ kind: "stillHeld", pid: STILL_PID }, "connected", true])
+    expect(await b.machines.press({ machine: "devbox", verb: "forceStop" })).toEqual(done("stopped", "devbox"))
+    expect(at.stops.at(-1)).toBe(`exec '/opt/bun' '/tend/helper.ts' 'stop' '--state' '/far/tend/state' '--kill' '${STILL_PID}'\n`)
+    await settle()
+    expect([b.machines.links()[0]?.start, b.machines.entries()[0]]).toEqual([{ kind: "steady" }, { kind: "notConnected", machine: "devbox", lastConnected: stamp(2_000), reach: { kind: "stopped", at: stamp(2_000) }, redials: false }])
+    b.life.abort()
+  })
+
+  test("Force stop is refused unless a stop did not take, and nothing is run", async () => {
+    const b = await upFirst()
+    expect(await b.machines.press({ machine: "devbox", verb: "forceStop" })).toEqual(refused("invalid", "Force stop ends a daemon that would not stop when asked, and devbox's was not refused a stop: press Stop first"))
+    expect(b.host("tend-devbox").stops).toEqual([])
+    b.life.abort()
+  })
+
+  test("the row says stopping while the helper runs, and every press waits it out in words", async () => {
+    const b = await upFirst()
+    const at = b.host("tend-devbox")
+    at.holds = true
+    const stopping = b.machines.press({ machine: "devbox", verb: "stop" })
+    await settle()
+    const presses = await Promise.all((["stop", "start", "restart", "forceStop"] as const).map((verb) => b.machines.press({ machine: "devbox", verb })))
+    expect([b.machines.links()[0]?.start, presses]).toEqual([{ kind: "stopping" }, ["stop", "start", "restart", "forceStop"].map(() => refused("invalid", "devbox's daemon is being stopped already"))])
+    at.holds = false
+    at.held?.()
+    expect(await stopping).toEqual(done("stopped", "devbox"))
+    b.life.abort()
+  })
+
+  test("Stop is refused while the daemon is being started, Start on a machine not stopped is refused, and Reconnect on a stopped one is refused", async () => {
+    const b = bench()
+    const at = b.host("tend-devbox")
+    at.holds = true
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await settle()
+    const whileStarting = await b.machines.press({ machine: "devbox", verb: "stop" })
+    at.holds = false
+    at.held?.()
+    await pass(b.clock, 2_000)
+    const notStopped = await b.machines.press({ machine: "devbox", verb: "start" })
+    await b.machines.press({ machine: "devbox", verb: "stop" })
+    const reconnect = await b.machines.press({ machine: "devbox", verb: "reconnect" })
+    expect([whileStarting, notStopped, reconnect]).toEqual([
+      refused("invalid", "devbox's daemon is being started: stop it once it has started"),
+      refused("invalid", "devbox's daemon was not stopped: Restart starts it again"),
+      refused("invalid", "devbox is stopped, so its link is not dialled: Start starts it"),
+    ])
     b.life.abort()
   })
 })

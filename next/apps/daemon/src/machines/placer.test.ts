@@ -201,3 +201,17 @@ describe("every script sent quotes each word it is given", () => {
     expect(wordsOf(["/home/it's $HOME", "two words"])).toBe(`set -- '/home/it'"'"'s $HOME' 'two words'`)
   })
 })
+
+describe("stopping the daemon on a machine Home puts its build on", () => {
+  test("Home asks the machine its home and system and names its own build's helper and the state folder there, placing nothing", async () => {
+    const b = await bench()
+    expect(await b.reached.stopping(new AbortController().signal)).toEqual({ kind: "ready", stopper: { helper: [`${FOLDER}/tend-daemon`, "helper"], state: `${HOME}/.local/share/dev.tend/state` } })
+    expect([b.far.scripts, b.far.pipe.landed(devbox).size]).toEqual([[ASK], 0])
+  })
+
+  test("a machine that does not say its home, or runs a system Home has no build for, is refused in words", async () => {
+    const b = await bench()
+    b.far.uname = "Plan9 mips"
+    expect(await b.reached.stopping(new AbortController().signal)).toEqual({ kind: "refused", why: "devbox runs Plan9 mips, and the machine you sit at has Tend for linux-x64, macos-arm64 only" })
+  })
+})

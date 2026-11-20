@@ -4,11 +4,12 @@ import type { Client } from "../../../../packages/client/src/index"
 import type { MachineEntry } from "../../../../packages/protocol/src/index"
 import { StandingBanner, type BannerPress } from "../kit/banner"
 import { useTimers } from "../kit/tip"
+import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { reconnect } from "./out-of-reach"
 
 export const UNREACHABLE_AFTER_MS = 2 * 60_000
 
-export type MachineAway = "reconnecting" | "unreachable" | "signIn"
+export type MachineAway = "reconnecting" | "unreachable" | "signIn" | "stopped"
 
 const entryOf = (machines: readonly MachineEntry[], machine: string): MachineEntry | null => machines.find((one) => one.machine === machine) ?? null
 
@@ -17,6 +18,7 @@ export const awayOf = (machines: readonly MachineEntry[], machine: string, now: 
   if (entry === null || entry.kind !== "notConnected") return null
   const { reach } = entry
   if (reach.kind === "signedOut") return "signIn"
+  if (reach.kind === "stopped") return "stopped"
   if (reach.kind === "trying") return "reconnecting"
   return now - Date.parse(reach.since) >= UNREACHABLE_AFTER_MS ? "unreachable" : "reconnecting"
 }
@@ -52,14 +54,18 @@ export const retryOf = (call: Client["call"], machines: readonly MachineEntry[],
 export const awaySentence = (away: MachineAway, name: string): string => {
   if (away === "reconnecting") return `Reconnecting to ${name}. This chat may be behind.`
   if (away === "unreachable") return `${name} is unreachable. This chat stopped updating.`
+  if (away === "stopped") return `${name} is stopped. Start it in ${name}'s settings.`
   return `${name} needs you to sign in. This chat stopped updating.`
 }
 
 export function MachineAwayBanner({ away, name, retry }: { readonly away: MachineAway; readonly name: string; readonly retry: (() => void) | null }) {
-  const press: BannerPress | null = away === "reconnecting" || retry === null ? null : { label: "Retry", icon: "retry", onPress: retry }
+  const calm = away === "reconnecting" || away === "stopped"
+  const press: BannerPress | null = calm || retry === null ? null : { label: "Retry", icon: "retry", onPress: retry }
   return (
-    <StandingBanner tone={away === "reconnecting" ? "warn" : "lost"} busy={away === "reconnecting"} title={null} press={press}>
+    <StandingBanner tone={calm ? "warn" : "lost"} busy={away === "reconnecting"} title={null} press={press}>
       {awaySentence(away, name)}
     </StandingBanner>
   )
 }
+
+export const stoppedWords = (at: string, now: number, viewer: ViewerClock): string => `Stopped by you at ${instantWords(Date.parse(at), now, viewer)}`

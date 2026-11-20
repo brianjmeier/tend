@@ -168,6 +168,7 @@ export function ArchivePage({ archive, data, now, onRead }: { readonly archive: 
         <Confirm
           title={confirm.kind === "delete" ? confirm.row.name : "Delete everything in the archive"}
           verb={confirm.kind === "delete" ? "Delete forever" : `Delete ${confirm.count} forever`}
+          icon="trash"
           onConfirm={() => {
             setConfirm(null)
             if (confirm.kind === "delete") archive.forget(confirm.row.id)

@@ -120,3 +120,13 @@ test("a machine already alerting when the window opens shows no notification, a 
   await act(async () => {})
   expect(view.container.textContent).toBe("")
 })
+
+test("a machine the person stopped draws no banner and sends no notification, however long it stays stopped", () => {
+  const stopped: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: SINCE, reach: { kind: "stopped", at: SINCE }, redials: false }
+  const sent: AskNote[] = []
+  const notifier: AskNotifier = { notify: async (note) => { sent.push(note) } }
+  const view = render(<OutOfReachBanners machines={[HERE, stopped]} naming={NAMING} redial={async () => null} onRefuse={refuseLoudly} />)
+  const notes = render(<OutOfReachNotes machines={[HERE, BACK]} notifier={notifier} naming={NAMING} />)
+  notes.rerender(<OutOfReachNotes machines={[HERE, stopped]} notifier={notifier} naming={NAMING} />)
+  expect([view.container.textContent, sent]).toEqual(["", []])
+})

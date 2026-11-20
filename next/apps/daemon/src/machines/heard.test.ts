@@ -7,7 +7,7 @@ import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import { manualClock, seededRandom, type ManualClock } from "../../../../packages/world/src/fake"
 import { AWAY_AFTER_MS, link, mintLinkCredential, serveLink, servingNothing, type Link, type LinkState } from "../link/index"
 import { openWriter, type PartKey, type Writer } from "../state/index"
-import { HEARD, heardKept, heardOver } from "./heard"
+import { HEARD, heardKept, heardOver, STOPPED } from "./heard"
 
 const devbox = "devbox" as MachineId
 const laptop = "laptop" as MachineId
@@ -161,7 +161,7 @@ const pass = async (clock: ManualClock, ms: number): Promise<void> => {
 
 type Reaching = { readonly clock: ManualClock; readonly fake: FakePipe; readonly near: Link; readonly heard: ReturnType<typeof heardOver>; readonly told: MachineEntry[] }
 
-const reaching = async (first: Parameters<FakePipe["refuse"]>[1]): Promise<Reaching> => {
+const reaching = async (first: Parameters<FakePipe["refuse"]>[1], stopped: At | null): Promise<Reaching> => {
   const clock = manualClock(FAKE_START)
   const fake = fakePipe()
   const life = lifeOf()
@@ -171,8 +171,10 @@ const reaching = async (first: Parameters<FakePipe["refuse"]>[1]): Promise<Reach
   const writer = await writerOf(fakeWorld(FAKE_START).world)
   life.signal.addEventListener("abort", () => void writer.close(), { once: true })
   const near = link(devbox, fake, credential, { clock }, report, life.signal)
+  const kept = heardKept(writer, report)
+  if (stopped !== null) await kept.markStopped(devbox, stopped)
   const told: MachineEntry[] = []
-  const heard: ReturnType<typeof heardOver> = heardOver(devbox, near, () => told.push(heard.entry()), life.signal, heardKept(writer, report), report, true)
+  const heard: ReturnType<typeof heardOver> = heardOver(devbox, near, () => told.push(heard.entry()), life.signal, kept, report, true)
   await ticks()
   return { clock, fake, near, heard, told }
 }
@@ -183,7 +185,7 @@ const reachIn = (entry: MachineEntry): unknown => (entry.kind === "notConnected"
 
 describe("a machine out of reach (from apps/daemon/src/machines/machine-out-of-reach.test.ts)", () => {
   test("a machine whose redials keep failing is out of reach from its first failure, and alerting from 10 minutes, with the latest cause", async () => {
-    const { clock, fake, heard, told } = await reaching({ kind: "unreachable" })
+    const { clock, fake, heard, told } = await reaching({ kind: "unreachable" }, null)
     expect(heard.entry()).toEqual({ kind: "notConnected", machine: devbox, lastConnected: null, reach: { kind: "down", since: START, cause: "no connection could be opened", alerting: false }, redials: true })
     fake.refuse(devbox, { kind: "refused", why: "devbox runs another build." })
     await pass(clock, AWAY_AFTER_MS - 1_000)
@@ -194,7 +196,7 @@ describe("a machine out of reach (from apps/daemon/src/machines/machine-out-of-r
   })
 
   test("a reconnect clears it, and the next absence counts its ten minutes again", async () => {
-    const { clock, fake, near, heard } = await reaching({ kind: "unreachable" })
+    const { clock, fake, near, heard } = await reaching({ kind: "unreachable" }, null)
     await pass(clock, AWAY_AFTER_MS)
     expect(reachIn(heard.entry())).toMatchObject({ alerting: true })
     fake.admit(devbox)
@@ -209,19 +211,84 @@ describe("a machine out of reach (from apps/daemon/src/machines/machine-out-of-r
   })
 
   test("a brief drop that reconnects in 2 minutes never alerts", async () => {
-    const { clock, fake, heard, told } = await reaching({ kind: "unreachable" })
+    const { clock, fake, heard, told } = await reaching({ kind: "unreachable" }, null)
     await pass(clock, 2 * 60_000)
     fake.admit(devbox)
     await pass(clock, 30_000)
     expect(heard.entry()).toEqual({ kind: "connected", machine: devbox })
     await pass(clock, AWAY_AFTER_MS)
-    expect(told.filter((entry) => entry.kind === "notConnected" && entry.reach.kind !== "trying" && entry.reach.alerting)).toEqual([])
+    expect(told.filter((entry) => entry.kind === "notConnected" && (entry.reach.kind === "down" || entry.reach.kind === "signedOut") && entry.reach.alerting)).toEqual([])
   })
 
   test("a link that waits for a sign-in says so at once, with its cause, and alerts from ten minutes too", async () => {
-    const { clock, heard } = await reaching({ kind: "signed-out" })
+    const { clock, heard } = await reaching({ kind: "signed-out" }, null)
     expect(reachIn(heard.entry())).toEqual({ kind: "signedOut", since: START, cause: "its sign-in has run out", alerting: false })
     await pass(clock, AWAY_AFTER_MS)
     expect(reachIn(heard.entry())).toEqual({ kind: "signedOut", since: START, cause: "its sign-in has run out", alerting: true })
+  })
+})
+
+const STOPPED_AT: At = "2026-11-19T21:40:00.000Z"
+
+describe("a machine the person stopped", () => {
+  test("reads stopped at the time it was marked, never out of reach, and is not redialled from a banner", async () => {
+    const w = fakeWorld(FAKE_START)
+    const writer = await writerOf(w.world)
+    const kept = heardKept(writer, report)
+    await kept.keep(devbox, LOST_AT)
+    await kept.markStopped(devbox, STOPPED_AT)
+    const heard = heardOver(devbox, linkIn(down(LOST_AT)), () => {}, lifeOf().signal, kept, report, true)
+    expect([kept.stopped(devbox), heard.entry()]).toEqual([STOPPED_AT, { kind: "notConnected", machine: devbox, lastConnected: LOST_AT, reach: { kind: "stopped", at: STOPPED_AT }, redials: false }])
+    await writer.close()
+  })
+
+  test("the mark is kept across a restart, and a cleared mark reads as the link reads", async () => {
+    const w = fakeWorld(FAKE_START)
+    const writer = await writerOf(w.world)
+    await heardKept(writer, report).markStopped(devbox, STOPPED_AT)
+    expect(writer.doc().part(STOPPED)).toEqual([{ machine: "devbox", at: STOPPED_AT }])
+    await writer.close()
+    const reopened = await writerOf(w.world)
+    const kept = heardKept(reopened, report)
+    expect(kept.stopped(devbox)).toBe(STOPPED_AT)
+    await kept.markStopped(devbox, null)
+    const heard = heardOver(devbox, linkIn(dialing(BACK_AT)), () => {}, lifeOf().signal, kept, report, true)
+    expect([kept.stopped(devbox), reopened.doc().keys().includes(STOPPED), reachIn(heard.entry())]).toEqual([null, false, { kind: "trying" }])
+    await reopened.close()
+  })
+
+  test("a machine stopped whose daemon still answers its link reads connected", async () => {
+    const w = fakeWorld(FAKE_START)
+    const writer = await writerOf(w.world)
+    const kept = heardKept(writer, report)
+    await kept.markStopped(devbox, STOPPED_AT)
+    expect(heardOver(devbox, linkIn(connected(CONNECTED_AT)), () => {}, lifeOf().signal, kept, report, true).entry()).toEqual({ kind: "connected", machine: devbox })
+    await writer.close()
+  })
+
+  test("a machine no longer linked has its mark dropped with it", async () => {
+    const w = fakeWorld(FAKE_START)
+    const writer = await writerOf(w.world)
+    const kept = heardKept(writer, report)
+    await kept.markStopped(devbox, STOPPED_AT)
+    await kept.markStopped(laptop, STOPPED_AT)
+    await kept.keepOnly([laptop])
+    expect([kept.stopped(devbox), kept.stopped(laptop)]).toEqual([null, STOPPED_AT])
+    await writer.close()
+  })
+
+  test("a link that goes away for ten minutes while stopped never alerts and is never shown out of reach", async () => {
+    const { clock, heard, told } = await reaching({ kind: "unreachable" }, STOPPED_AT)
+    await pass(clock, AWAY_AFTER_MS + 60_000)
+    expect([reachIn(heard.entry()), told.map(reachIn).filter((reach) => (reach as { readonly kind: string }).kind !== "stopped")]).toEqual([{ kind: "stopped", at: STOPPED_AT }, []])
+  })
+
+  test("marks that do not read are reported once and the daemon starts with no machine stopped", async () => {
+    const w = fakeWorld(FAKE_START)
+    const writer = await writerOf(w.world)
+    await writer.commit(() => new Map<PartKey, Json | null>([[STOPPED, [{ machine: "devbox", at: "late" }]]]))
+    expect(heardKept(writer, report).stopped(devbox)).toBeNull()
+    expect(reported.splice(0)).toEqual([`the machines you stopped, kept at machines/stopped, do not read, so this daemon starts with none stopped and starts them: value[0].at must be an RFC 3339 time`])
+    await writer.close()
   })
 })

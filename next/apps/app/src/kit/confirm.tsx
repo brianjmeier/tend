@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react"
 
-import { Icon } from "./icons"
+import { Icon, type IconName } from "./icons"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./intake"
 import { pressClass } from "./primitives"
 
@@ -8,12 +8,14 @@ export function Confirm({
   title,
   children,
   verb,
+  icon,
   onConfirm,
   onCancel,
 }: {
   readonly title: string
   readonly children: ReactNode
   readonly verb: string
+  readonly icon: IconName
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }) {
@@ -43,7 +45,7 @@ export function Confirm({
             Cancel
           </button>
           <button type="button" className={pressClass("danger")} onClick={onConfirm}>
-            <Icon name="trash" size={14} />
+            <Icon name={icon} size={14} />
             {verb}
           </button>
         </div>

@@ -34,6 +34,7 @@ import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
 import { RenameTendyDialog, type Renamed } from "./rename/rename"
+import { daemonFactsOf } from "./settings/daemon-row"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { FirstPage } from "./first-page"
 import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
@@ -516,7 +517,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
               onWindow={openWindow}
               onNotice={setRefusal}
               surfaces={{ conversation }}
-              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} updates={updates} />}
+              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} updates={updates} />}
               archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
               ended={(tendy, gone) => (
                 <EndedOr

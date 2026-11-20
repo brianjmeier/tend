@@ -113,6 +113,8 @@ type Asked = { readonly kind: "asked"; readonly home: string; readonly system: s
 
 type Placed = { readonly place: ProgramPlace; readonly far: FarFile }
 
+type Where = { readonly kind: "where"; readonly home: string; readonly install: System; readonly archive: Archive } | { readonly kind: "refused"; readonly why: string }
+
 const refusal = (why: string): { readonly kind: "refused"; readonly why: string } => ({ kind: "refused", why })
 
 export const placer = ({ files, ships, shell, lanes }: PlacerOptions) => (machine: MachineId, alias: string): Reached => {
@@ -146,6 +148,15 @@ export const placer = ({ files, ships, shell, lanes }: PlacerOptions) => (machin
     return ranOk(unpacked.output) ? null : `Tend could not be put on ${machine}: ${said(unpacked.output)}`
   }
 
+  const where = async (signal: AbortSignal): Promise<Where> => {
+    const told = await asked(signal)
+    if (told.kind === "refused") return told
+    const system = SYSTEMS[told.system]
+    const archive = system === undefined ? undefined : ships.archives.find((one) => one.system === system.archive)
+    if (system === undefined || archive === undefined) return refusal(`${machine} runs ${told.system}, and the machine you sit at has Tend for ${ships.archives.map((one) => one.system).join(", ")} only`)
+    return { kind: "where", home: told.home, install: system.install, archive }
+  }
+
   return {
     pipe: {
       open: (to, lane, signal) => (opens === null ? Promise.resolve({ kind: "unreachable" }) : opens.open(to, lane, signal)),
@@ -154,14 +165,12 @@ export const placer = ({ files, ships, shell, lanes }: PlacerOptions) => (machin
     },
     otherBuild: "replaced",
     ready: async (doing: (start: MachineStart) => void, signal) => {
-      const where = await asked(signal)
-      if (where.kind === "refused") return where
-      const system = SYSTEMS[where.system]
-      const archive = system === undefined ? undefined : ships.archives.find((one) => one.system === system.archive)
-      if (system === undefined || archive === undefined) return refusal(`${machine} runs ${where.system}, and the machine you sit at has Tend for ${ships.archives.map((one) => one.system).join(", ")} only`)
-      const install = installForHome(where.home, system.install)
+      const found = await where(signal)
+      if (found.kind === "refused") return found
+      const { archive } = found
+      const install = installForHome(found.home, found.install)
       if (install.kind === "refused") return install
-      const place = programPlace(where.home, ships.build)
+      const place = programPlace(found.home, ships.build)
       doing({ kind: "placing", build: ships.build })
       const why = await put(place, archive, signal)
       if (why !== null) return refusal(why)
@@ -169,6 +178,13 @@ export const placer = ({ files, ships, shell, lanes }: PlacerOptions) => (machin
       placed = { place, far }
       opens = lanes(far)(alias)
       return { kind: "ready", far: { helper: far.helper, daemon: far.daemon, log: far.log } }
+    },
+    stopping: async (signal) => {
+      const found = await where(signal)
+      if (found.kind === "refused") return found
+      const install = installForHome(found.home, found.install)
+      if (install.kind === "refused") return install
+      return { kind: "ready", stopper: { helper: [programPlace(found.home, ships.build).program, "helper"], state: `${install.install.dataDir}/state` } }
     },
     linked: async (signal): Promise<Swept> => {
       if (placed === null) return refusal(`Tend was not put on ${machine} from the machine you sit at yet, so nothing there is removed`)

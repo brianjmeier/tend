@@ -5,7 +5,9 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
-import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
+import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState, SayId } from "../../packages/protocol/src/index"
+import { realWorld } from "../../packages/world/src/real"
+import { done } from "../../packages/tend/src/answers"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -235,6 +237,48 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
       "devbox's daemon cannot be reloaded: a daemon on another machine has no reload call yet; Restart starts it again",
       "devbox cannot be synced: this Tend stages no builds on other machines yet",
     ])
+  })
+
+  const press = (verb: string): Promise<Answer> => running().send("machines.press", { machine: "devbox", verb }) as Promise<Answer>
+
+  const lockFree = async (): Promise<boolean> => {
+    const taken = await realWorld().files.lock(`${farUnder()}/state/writer.lock`, "the tracer's look")
+    if (taken.kind === "held") return false
+    await taken.lock.release()
+    return true
+  }
+
+  const startOf = async (): Promise<MachineLink["start"] | null> => (await links()).find((one) => one.machine === "devbox")?.start ?? null
+
+  test("Stop through Home ends devbox's daemon through the helper there: its folder's lock is free, and Home does not start it again when the wait that used to restart it passes", async () => {
+    expect(((await running().send("settings.write", { tendy, id: "automations", path: [], value: "on" })) as Answer).kind).toBe("done")
+    expect(((await running().send("tendies.say", { tendy: farTendy, words: "wait until stopped", id: "say-stop-1", goes: "now", files: [] })) as Answer).kind).toBe("done")
+    expect((await until(async () => (await running().send("tendies.state", { tendy: farTendy })) as WorkState, (state) => state.kind === "working", ANSWER_WAIT_MS)).kind).toBe("working")
+    expect(await press("stop")).toEqual(done("stopped", "devbox"))
+    expect([alive(first), await lockFree(), await until(linkOf, (kind) => kind !== "connected", 10_000)]).toEqual([false, true, "down"])
+    await Bun.sleep(QUIET_MS)
+    expect([farDaemons(), await linkOf(), await startOf()]).toEqual([[], "down", { kind: "steady" }])
+  }, 60_000)
+
+  test("Home restarted while devbox is stopped keeps it stopped: nothing is started there, and a second Stop answers that nothing runs", async () => {
+    await stopHome()
+    home = await startHome()
+    await Bun.sleep(QUIET_MS)
+    expect([farDaemons(), await linkOf(), await press("stop")]).toEqual([[], "down", done("nothingRunning", "devbox")])
+  }, 60_000)
+
+  test("Start through Home starts devbox again, and the Builder whose turn the stop cut is revived as a restart revives it", async () => {
+    expect(await press("start")).toEqual(done("started", "devbox"))
+    expect(await until(linkOf, (kind) => kind === "connected", START_WAIT_MS)).toBe("connected")
+    const rows = await answeredBy(farTendy, (seen) => seen.some((row) => row.kind === "mail" && row.words === "Continue the interrupted work."))
+    expect(rows.filter((row) => row.kind === "mail").map((row) => (row as { readonly words: string }).words)).toContain("Continue the interrupted work.")
+    const daemons = farDaemons()
+    expect(daemons).toHaveLength(1)
+    first = daemons[0]?.pid ?? 0
+  }, 60_000)
+
+  test("Force stop is refused while no stop failed", async () => {
+    expect(whyOf(await press("forceStop"))).toBe("Force stop ends a daemon that would not stop when asked, and devbox's was not refused a stop: press Stop first")
   })
 
   test("devbox taken out of the setting reads none, its daemon keeps running, and once that daemon is gone nothing is started there again", async () => {

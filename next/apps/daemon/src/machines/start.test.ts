@@ -6,6 +6,7 @@ import type { MachineId, Output } from "../../../../packages/world/src/index"
 import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type LinkCredential, type Served } from "../link/index"
 import { done } from "../../../../packages/tend/src/answers"
 import { DOWN_PATIENCE_MS, keepStarted, START_PATIENCE_MS, startFar, startScript, type FarCommand } from "./start"
+import { parking } from "./stop"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -96,7 +97,7 @@ const machine = (serves: () => boolean): Machine => {
   })
   const near = link(devbox, pipe, credential, { clock }, report, life.signal)
   const keeping = new AbortController()
-  void keepStarted(devbox, near, (signal) => startFar(pipe, devbox, FAR, credential, clock, signal), clock, report, AbortSignal.any([life.signal, keeping.signal]))
+  void keepStarted(devbox, near, (signal) => startFar(pipe, devbox, FAR, credential, clock, signal), parking(false), clock, report, AbortSignal.any([life.signal, keeping.signal]))
   return {
     clock,
     pipe,

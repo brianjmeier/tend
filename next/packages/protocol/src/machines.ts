@@ -9,8 +9,10 @@ export type MachineStart =
   | { readonly kind: "starting" }
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "nothingToPlace" }
+  | { readonly kind: "stopping" }
+  | { readonly kind: "stillHeld"; readonly pid: number }
 
-export const machineStart = union<MachineStart>({ steady: {}, asking: {}, placing: { build: BuildId }, starting: {}, failed: { why: text }, nothingToPlace: {} })
+export const machineStart = union<MachineStart>({ steady: {}, asking: {}, placing: { build: BuildId }, starting: {}, failed: { why: text }, nothingToPlace: {}, stopping: {}, stillHeld: { pid: whole } })
 
 export const machineStartWords = (machine: string, start: MachineStart): string | null => {
   if (start.kind === "asking") return `asking ${machine} what it runs`
@@ -18,6 +20,8 @@ export const machineStartWords = (machine: string, start: MachineStart): string 
   if (start.kind === "starting") return `starting Tend on ${machine}`
   if (start.kind === "failed") return `Tend did not start on ${machine}: ${start.why}`
   if (start.kind === "nothingToPlace") return `This machine has nothing to put on ${machine}: it was started with neither --ships nor --far`
+  if (start.kind === "stopping") return `stopping Tend on ${machine}`
+  if (start.kind === "stillHeld") return `Tend on ${machine} would not stop: the daemon with pid ${start.pid} still holds its folder`
   return null
 }
 
@@ -29,8 +33,9 @@ export type MachineReach =
   | { readonly kind: "trying" }
   | { readonly kind: "down"; readonly since: At; readonly cause: string; readonly alerting: boolean }
   | { readonly kind: "signedOut"; readonly since: At; readonly cause: string; readonly alerting: boolean }
+  | { readonly kind: "stopped"; readonly at: At }
 
-export const machineReach = union<MachineReach>({ trying: {}, down: { since: at, cause: text, alerting: flag }, signedOut: { since: at, cause: text, alerting: flag } })
+export const machineReach = union<MachineReach>({ trying: {}, down: { since: at, cause: text, alerting: flag }, signedOut: { since: at, cause: text, alerting: flag }, stopped: { at } })
 
 export type MachineEntry =
   | { readonly kind: "here"; readonly machine: string }
@@ -67,11 +72,11 @@ export type MemoryFloor = { readonly machine: string; readonly floorBytes: numbe
 
 export const memoryFloor = struct<MemoryFloor>({ machine: text, floorBytes: nullable(whole) })
 
-export type MachineVerb = "reconnect" | "restart" | "reload" | "sync"
+export type MachineVerb = "reconnect" | "restart" | "reload" | "sync" | "stop" | "start" | "forceStop"
 
 export type MachinePress = { readonly machine: string; readonly verb: MachineVerb }
 
-export const machinePress = struct<MachinePress>({ machine: text, verb: words<MachineVerb>(["reconnect", "restart", "reload", "sync"]) })
+export const machinePress = struct<MachinePress>({ machine: text, verb: words<MachineVerb>(["reconnect", "restart", "reload", "sync", "stop", "start", "forceStop"]) })
 
 export type SshHosts = { readonly hosts: readonly string[]; readonly notes: readonly string[] }
 

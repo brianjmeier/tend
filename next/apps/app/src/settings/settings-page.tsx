@@ -12,6 +12,7 @@ import { FOCUS_RING, Press } from "../kit/primitives"
 import { accountCalls, AccountsSection } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "./appearance"
 import { AppearanceSection } from "./appearance-section"
+import { DaemonRow, type DaemonFacts } from "./daemon-row"
 import { DeclaredSettings, SECRETS_HERE, useDeclared, type Place, type SecretsOn, type WriteSetting } from "./declared"
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
@@ -43,6 +44,8 @@ const nameOf = (section: Section): string => {
 }
 
 const THIS_MACHINE = "This machine"
+
+const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] } }
 
 const MACHINE: From = { kind: "machine" }
 
@@ -78,12 +81,15 @@ function Accounts({ client, machine, now, viewer }: { readonly client: Client; r
   )
 }
 
-function LinkedMachine({ client, machine, place }: { readonly client: Client; readonly machine: Choice<string>; readonly place: Place }) {
+function LinkedMachine({ client, machine, place, facts }: { readonly client: Client; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
   const read = useCallback(async () => withoutAppearance(await client.call("settings.listOn", { machine: machine.value })), [client, machine.value])
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeOn", { machine: machine.value, id, path: [], value }), [client, machine.value])
   const settings = useDeclared(client, write, machine.label, read)
+  const daemon = <DaemonRow client={client} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
   if (settings.listing.kind === "refused")
     return (
+      <>
+      {daemon}
       <section aria-label={machine.label} data-machine-waiting={machine.value} className="px-[10px]">
         <div className={ROW}>
           <span className="text-faint">
@@ -96,9 +102,11 @@ function LinkedMachine({ client, machine, place }: { readonly client: Client; re
         </div>
         <p className="m-0 py-1 text-meta text-muted">Its settings appear when it answers.</p>
       </section>
+      </>
     )
   return (
     <>
+      {daemon}
       <DeclaredSettings settings={settings} place={place} />
       <Accounts client={client} machine={machine.value} now={place.now} viewer={place.viewer} />
     </>
@@ -115,6 +123,7 @@ export function SettingsPage({
   heard,
   secrets,
   machines,
+  daemons,
   roles,
   now,
   onHealth,
@@ -130,6 +139,7 @@ export function SettingsPage({
   readonly heard: string | null
   readonly secrets: SecretWords
   readonly machines: readonly Choice<string>[]
+  readonly daemons: ReadonlyMap<string, DaemonFacts>
   readonly roles: readonly Choice<RoleId>[]
   readonly now: number
   readonly onHealth: () => void
@@ -203,7 +213,7 @@ export function SettingsPage({
                 {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
               </>
             ) : null}
-            {section.kind === "linked" ? <LinkedMachine key={section.machine.value} client={client} machine={section.machine} place={linkedPlace(section.machine)} /> : null}
+            {section.kind === "linked" ? <LinkedMachine key={section.machine.value} client={client} machine={section.machine} place={linkedPlace(section.machine)} facts={daemons.get(section.machine.value) ?? UNHEARD} /> : null}
             {section.kind === "home" ? (
               <>
                 {heard === null ? null : (

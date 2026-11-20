@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useState } from "react"
+
+import type { Client } from "../../../../packages/client/src/index"
+import { machineStartWords, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
+import { Confirm } from "../kit/confirm"
+import { Icon, type IconName } from "../kit/icons"
+import { Press, type PressKind } from "../kit/primitives"
+import { noticeOf, outcomeOf } from "../outcome"
+import { stoppedWords } from "../reach/away"
+import { instantWords, type ViewerClock } from "../transcript/turn-time"
+import { ROW } from "./row"
+
+export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
+
+export type DaemonView = { readonly words: string; readonly presses: readonly DaemonPress[] }
+
+export type AtWork = { readonly continues: readonly string[]; readonly waits: readonly string[] }
+
+export type DaemonFacts = { readonly entry: MachineEntry | null; readonly atWork: AtWork }
+
+const RUNNING: readonly DaemonPress[] = ["stop", "restart"]
+
+const STARTING = new Set(["asking", "placing", "starting"])
+
+export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, now: number, viewer: ViewerClock): DaemonView => {
+  const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
+  const offered = (presses: readonly DaemonPress[]): readonly DaemonPress[] => (link === null ? [] : presses)
+  const start = link?.start ?? null
+  if (start?.kind === "stopping") return { words: "Stopping", presses: [] }
+  if (start !== null && STARTING.has(start.kind)) return { words: "Starting", presses: [] }
+  if (start?.kind === "stillHeld") return { words: machineStartWords(machine, start) ?? "", presses: offered(["forceStop", "start"]) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "stopped") return { words: stoppedWords(entry.reach.at, now, viewer), presses: offered(["start"]) }
+  if (start !== null && start.kind !== "steady") return { words: machineStartWords(machine, start) ?? "", presses: offered(start.kind === "failed" ? RUNNING : []) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "down") return { words: `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}`, presses: offered(RUNNING) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return { words: `Signed out of ${machine}: sign in to it again`, presses: offered(RUNNING) }
+  if (entry?.kind === "notConnected") return { words: "Connecting", presses: offered(RUNNING) }
+  const build = link?.build ?? null
+  const since = link?.seen ?? null
+  if (build === null) return { words: "Running", presses: offered(RUNNING) }
+  return { words: since === null ? `Running Tend ${build}` : `Running Tend ${build}, connected since ${at(since)}`, presses: offered(RUNNING) }
+}
+
+const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
+
+export const stopLines = (machine: string, atWork: AtWork): readonly string[] => {
+  const all = [...atWork.continues, ...atWork.waits]
+  if (all.length === 0) return [`No Tendy is at work on ${machine}.`]
+  const one = all.length === 1
+  const lines = [`${all.length} ${one ? "Tendy is" : "Tendies are"} at work on ${machine}: ${listed(all)}. Stopping ends ${one ? "its turn" : "their turns"} now.`]
+  if (atWork.continues.length > 0) lines.push(`When ${machine} starts again, ${listed(atWork.continues)} ${atWork.continues.length === 1 ? "continues" : "continue"} the interrupted work.`)
+  if (atWork.waits.length === 1) lines.push(`${listed(atWork.waits)} waits for you to tell it to continue: its garden's automations are off.`)
+  if (atWork.waits.length > 1) lines.push(`${listed(atWork.waits)} wait for you to tell them to continue: their gardens' automations are off.`)
+  return lines
+}
+
+export const atWorkOn = (data: Data, machine: string): AtWork => {
+  const working = data.tendies.filter((tendy) => tendy.machine === machine && tendy.state.kind === "working")
+  const continues = (garden: string): boolean => data.automations.some((one) => one.garden === garden && one.automations === "on")
+  return {
+    continues: working.filter((tendy) => continues(tendy.parent ?? tendy.id)).map((tendy) => tendy.name),
+    waits: working.filter((tendy) => !continues(tendy.parent ?? tendy.id)).map((tendy) => tendy.name),
+  }
+}
+
+export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => ({ entry: data.machines.find((one) => one.machine === machine) ?? null, atWork: atWorkOn(data, machine) })
+
+const LOOK: Readonly<Record<DaemonPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
+  stop: { label: "Stop", icon: "square", kind: "quiet" },
+  start: { label: "Start", icon: "play", kind: "quiet" },
+  restart: { label: "Restart", icon: "retry", kind: "quiet" },
+  forceStop: { label: "Force stop", icon: "square", kind: "danger" },
+}
+
+type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly kind: "forceStop"; readonly pid: number }
+
+const ASKS_NOTHING: Asking = { kind: "none" }
+
+export function DaemonRow({ client, machine, name, entry, atWork, now, viewer }: { readonly client: Client; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
+  const [link, setLink] = useState<MachineLink | null>(null)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
+  const shown = JSON.stringify(entry)
+
+  const readLink = useCallback(async (): Promise<void> => {
+    const outcome = outcomeOf(await client.call("machines.links", {}))
+    if (outcome.kind === "answer") setLink(outcome.answer.find((one) => one.machine === machine) ?? null)
+  }, [client, machine])
+
+  useEffect(() => {
+    void readLink()
+  }, [readLink, shown])
+
+  const pressed = async (verb: DaemonPress): Promise<void> => {
+    setAsking(ASKS_NOTHING)
+    setRefusal(null)
+    const answering = client.call("machines.press", { machine, verb })
+    await readLink()
+    setRefusal(noticeOf(await answering))
+    await readLink()
+  }
+
+  const press = (verb: DaemonPress): void => {
+    if (verb === "stop") setAsking({ kind: "stop" })
+    else if (verb === "forceStop" && link?.start.kind === "stillHeld") setAsking({ kind: "forceStop", pid: link.start.pid })
+    else void pressed(verb)
+  }
+
+  const view = daemonView(name, entry, link, now, viewer)
+  return (
+    <section aria-label={`${name}'s daemon`} data-daemon-row={machine} className="px-[10px] pb-2">
+      <div className={ROW}>
+        <span className="text-muted">
+          <Icon name="machine" size={14} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col py-1">
+          <span className="font-medium">Daemon</span>
+          <span className="text-meta text-muted">{view.words}</span>
+        </span>
+        {view.presses.map((verb) => (
+          <Press key={verb} kind={LOOK[verb].kind} icon={LOOK[verb].icon} onClick={() => press(verb)}>
+            {LOOK[verb].label}
+          </Press>
+        ))}
+      </div>
+      {refusal === null ? null : (
+        <p role="alert" className="m-0 py-1 text-meta text-red">
+          {refusal}
+        </p>
+      )}
+      {asking.kind === "stop" ? (
+        <Confirm title={`Stop ${name}'s daemon?`} verb="Stop daemon" icon="square" onConfirm={() => void pressed("stop")} onCancel={() => setAsking(ASKS_NOTHING)}>
+          {stopLines(name, atWork).map((line) => (
+            <p key={line} className="m-0 pb-1">
+              {line}
+            </p>
+          ))}
+        </Confirm>
+      ) : null}
+      {asking.kind === "forceStop" ? (
+        <Confirm title={`Force stop ${name}'s daemon?`} verb={`Kill pid ${asking.pid}`} icon="square" onConfirm={() => void pressed("forceStop")} onCancel={() => setAsking(ASKS_NOTHING)}>
+          <p className="m-0 pb-1">{`The daemon with pid ${asking.pid} did not stop when asked. Force stop kills it and everything it started, at once.`}</p>
+          {stopLines(name, atWork).map((line) => (
+            <p key={line} className="m-0 pb-1">
+              {line}
+            </p>
+          ))}
+        </Confirm>
+      ) : null}
+    </section>
+  )
+}

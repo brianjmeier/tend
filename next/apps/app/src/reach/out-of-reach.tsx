@@ -16,7 +16,7 @@ export type Redial = (machine: string) => Promise<string | null>
 export const reconnect = async (call: Client["call"], machine: string): Promise<string | null> => noticeOf(await call("machines.press", { machine, verb: "reconnect" }))
 
 export const alertingOf = (machines: readonly MachineEntry[]): readonly Alerting[] =>
-  machines.flatMap((one) => (one.kind === "notConnected" && one.reach.kind !== "trying" && one.reach.alerting ? [{ machine: one.machine, since: one.reach.since, cause: one.reach.cause, redials: one.redials }] : []))
+  machines.flatMap((one) => (one.kind === "notConnected" && (one.reach.kind === "down" || one.reach.kind === "signedOut") && one.reach.alerting ? [{ machine: one.machine, since: one.reach.since, cause: one.reach.cause, redials: one.redials }] : []))
 
 export const outOfReachSentence = (one: Alerting, naming: Naming): string => `${naming.nameOf(one.machine)} has been out of reach since ${instantWords(Date.parse(one.since), naming.now, naming.viewer)}: ${one.cause}.`
 

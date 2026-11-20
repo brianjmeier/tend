@@ -1,4 +1,5 @@
 import { machineStartWords, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { stoppedWords } from "../reach/away"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 
 export type Reading = { readonly kind: "reading" } | { readonly kind: "read"; readonly report: DaemonReport } | { readonly kind: "refused"; readonly why: string }
@@ -32,6 +33,7 @@ const outWords = (entry: Extract<MachineEntry, { readonly kind: "notConnected" }
   if (link?.link.kind === "updating") return `Tend is being updated on ${entry.machine}.`
   if (entry.reach.kind === "down") return `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}.`
   if (entry.reach.kind === "signedOut") return `Signed out of ${entry.machine}: sign in to it again to read it.`
+  if (entry.reach.kind === "stopped") return `${stoppedWords(entry.reach.at, now, viewer)}.`
   return entry.lastConnected === null ? "Not connected, and not heard from yet." : `Not connected since ${at(entry.lastConnected)}.`
 }
 

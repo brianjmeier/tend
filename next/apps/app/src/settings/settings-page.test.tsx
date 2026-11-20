@@ -121,7 +121,7 @@ const PLAIN: SecretWords = { given: "given", notGiven: "not given" }
 const pageSaying = async (client: Client, secrets: SecretWords) => {
   const edge = fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false)
   const appearance = await keptAppearance(edge)
-  const view = await act(async () => render(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />))
+  const view = await act(async () => render(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />))
   return { view, edge }
 }
 
@@ -791,7 +791,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 
   const openOn = async (client: Client, section: string) => {
     const view = await act(async () =>
-      render(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />),
+      render(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />),
     )
     await press(view.getByRole("button", { name: section }))
     return view

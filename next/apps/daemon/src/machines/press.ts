@@ -16,7 +16,7 @@ export type Pressed = {
   restart(): Promise<Answer>
 }
 
-export const press = async (verb: MachineVerb, on: Pressed): Promise<Answer> => {
+export const press = async (verb: Exclude<MachineVerb, "stop" | "start" | "forceStop">, on: Pressed): Promise<Answer> => {
   const { machine } = on
   if (verb === "reconnect") {
     on.link.redial()

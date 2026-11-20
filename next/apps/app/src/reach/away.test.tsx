@@ -18,6 +18,7 @@ const down = (since: string, redials: boolean): MachineEntry => ({ kind: "notCon
 const trying: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "trying" }, redials: true }
 const signIn: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: false }, redials: true }
 const back: MachineEntry = { kind: "connected", machine: "devbox" }
+const stopped: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: SINCE, reach: { kind: "stopped", at: SINCE }, redials: false }
 const HERE: MachineEntry = { kind: "here", machine: "local" }
 
 type Pressed = { readonly procedure: string; readonly input: Json }
@@ -123,10 +124,20 @@ describe("a conversation says its machine is away (from packages/renderer/src/sh
   })
 
   test("each way a machine is away says what it means for the chat", () => {
-    expect([awaySentence("reconnecting", "devbox"), awaySentence("unreachable", "devbox"), awaySentence("signIn", "devbox")]).toEqual([
+    expect([awaySentence("reconnecting", "devbox"), awaySentence("unreachable", "devbox"), awaySentence("signIn", "devbox"), awaySentence("stopped", "devbox")]).toEqual([
       "Reconnecting to devbox. This chat may be behind.",
       "devbox is unreachable. This chat stopped updating.",
       "devbox needs you to sign in. This chat stopped updating.",
+      "devbox is stopped. Start it in devbox's settings.",
     ])
+  })
+
+  test("a machine the person stopped says so in place of reconnecting, calm, with no press, and never turns unreachable", async () => {
+    const clock = manualClock(START)
+    const { view } = mounted(clock, [HERE, stopped], [])
+    expect(said(view)).toEqual(["status:devbox is stopped. Start it in devbox's settings.", "status:devbox is stopped. Start it in devbox's settings."])
+    expect(view.getAllByRole("status").map((banner) => banner.getAttribute("aria-busy"))).toEqual(["false", "false"])
+    await pass(clock, 2 * UNREACHABLE_AFTER_MS)
+    expect([said(view)[0], view.queryByRole("button")]).toEqual(["status:devbox is stopped. Start it in devbox's settings.", null])
   })
 })

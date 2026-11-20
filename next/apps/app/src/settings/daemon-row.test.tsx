@@ -1,0 +1,143 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+
+import { answered, fakeClient, type FakeClient } from "../../../../packages/client/src/fake"
+import { type MachineEntry, type MachineLink, type MachineStart, type WorkState } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
+import { TEST_VIEWER } from "../../test-support/picker"
+import { atWorkOn, daemonView, DaemonRow, stopLines, type AtWork } from "./daemon-row"
+
+afterEach(cleanup)
+
+const NOW = Date.parse("2026-11-19T21:50:00.000Z")
+const AT = "2026-11-19T21:40:00.000Z"
+const CONNECTED: MachineEntry = { kind: "connected", machine: "devbox" }
+const STOPPED: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: AT, reach: { kind: "stopped", at: AT }, redials: false }
+const DOWN: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: AT, reach: { kind: "down", since: AT, cause: "no connection could be opened", alerting: false }, redials: true }
+
+const linkOf = (start: MachineStart): MachineLink => ({ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: AT, build: "b1d2" as never, start })
+
+const NOBODY: AtWork = { continues: [], waits: [] }
+
+const time = (at: string): string => new Intl.DateTimeFormat(TEST_VIEWER.locale, { timeZone: TEST_VIEWER.timeZone, hour: "numeric", minute: "2-digit" }).format(Date.parse(at))
+
+describe("what a linked machine's daemon row says, and the presses it offers", () => {
+  test("each state reads in words, with the presses that fit it", () => {
+    const views = [
+      daemonView("devbox", CONNECTED, linkOf({ kind: "steady" }), NOW, TEST_VIEWER),
+      daemonView("devbox", STOPPED, linkOf({ kind: "steady" }), NOW, TEST_VIEWER),
+      daemonView("devbox", CONNECTED, linkOf({ kind: "stopping" }), NOW, TEST_VIEWER),
+      daemonView("devbox", DOWN, linkOf({ kind: "placing", build: "b1d2" as never }), NOW, TEST_VIEWER),
+      daemonView("devbox", DOWN, linkOf({ kind: "failed", why: "the far ends socket is taken" }), NOW, TEST_VIEWER),
+      daemonView("devbox", CONNECTED, linkOf({ kind: "stillHeld", pid: 4242 }), NOW, TEST_VIEWER),
+      daemonView("devbox", DOWN, linkOf({ kind: "steady" }), NOW, TEST_VIEWER),
+      daemonView("devbox", CONNECTED, null, NOW, TEST_VIEWER),
+    ]
+    expect(views).toEqual([
+      { words: `Running Tend b1d2, connected since ${time(AT)}`, presses: ["stop", "restart"] },
+      { words: `Stopped by you at ${time(AT)}`, presses: ["start"] },
+      { words: "Stopping", presses: [] },
+      { words: "Starting", presses: [] },
+      { words: "Tend did not start on devbox: the far ends socket is taken", presses: ["stop", "restart"] },
+      { words: "Tend on devbox would not stop: the daemon with pid 4242 still holds its folder", presses: ["forceStop", "start"] },
+      { words: `Out of reach since ${time(AT)}: no connection could be opened`, presses: ["stop", "restart"] },
+      { words: "Running", presses: [] },
+    ])
+  })
+
+  test("the confirm names the Tendies at work there, which carry on when it starts again and which wait, and says so in one line when none are", () => {
+    expect(stopLines("devbox", NOBODY)).toEqual(["No Tendy is at work on devbox."])
+    expect(stopLines("devbox", { continues: ["Ada"], waits: [] })).toEqual(["1 Tendy is at work on devbox: Ada. Stopping ends its turn now.", "When devbox starts again, Ada continues the interrupted work."])
+    expect(stopLines("devbox", { continues: ["Ada", "Bo"], waits: ["Cy"] })).toEqual([
+      "3 Tendies are at work on devbox: Ada, Bo and Cy. Stopping ends their turns now.",
+      "When devbox starts again, Ada and Bo continue the interrupted work.",
+      "Cy waits for you to tell it to continue: its garden's automations are off.",
+    ])
+    expect(stopLines("devbox", { continues: [], waits: ["Cy", "Di"] })[1]).toBe("Cy and Di wait for you to tell them to continue: their gardens' automations are off.")
+  })
+
+  test("the Tendies at work are the ones working on that machine, each told apart by its garden's automations", () => {
+    const base = fixture()
+    const [first, second, third] = base.tendies
+    const working: WorkState = { kind: "working", verb: "Writing" }
+    const data: Data = {
+      ...base,
+      tendies: [{ ...first!, machine: "devbox", state: working }, { ...second!, machine: "devbox", state: { kind: "idle" } }, { ...third!, machine: "local", state: working }],
+      automations: [{ garden: first!.parent ?? first!.id, automations: "on" }],
+    }
+    expect(atWorkOn(data, "devbox")).toEqual({ continues: [first!.name], waits: [] })
+    expect(atWorkOn({ ...data, automations: [] }, "devbox")).toEqual({ continues: [], waits: [first!.name] })
+  })
+})
+
+const daemonOn = (links: () => readonly MachineLink[], answer: (verb: string) => unknown): FakeClient =>
+  fakeClient({
+    reachable: true,
+    stream: [],
+    live: [],
+    script: {
+      "machines.links": () => answered(links()),
+      "machines.press": (input) => answered(answer(input.verb)),
+    },
+  })
+
+const pressesIn = (view: ReturnType<typeof render>): readonly string[] => [...view.container.querySelectorAll("button")].map((button) => `${button.textContent}:${button.querySelector("svg") === null ? "bare" : "glyph"}`)
+
+describe("the daemon row on a linked machine's page", () => {
+  test("it reads what the daemon is doing, and each press carries a glyph", async () => {
+    const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { stopped: "devbox" } }))
+    const view = render(<DaemonRow client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    await waitFor(() => expect(view.getByText(`Running Tend b1d2, connected since ${time(AT)}`)).toBeTruthy())
+    expect(pressesIn(view)).toEqual(["Stop:glyph", "Restart:glyph"])
+  })
+
+  test("Stop asks first, naming the Tendies at work, and acts only once confirmed", async () => {
+    const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { stopped: "devbox" } }))
+    const view = render(<DaemonRow client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={{ continues: ["Ada"], waits: [] }} now={NOW} viewer={TEST_VIEWER} />)
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeTruthy())
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop" })))
+    const dialog = view.getByRole("alertdialog", { name: "Stop devbox's daemon?" })
+    expect(dialog.textContent).toContain("1 Tendy is at work on devbox: Ada. Stopping ends its turn now.")
+    expect(client.calls.filter((one) => one.name === "machines.press")).toEqual([])
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop daemon" })))
+    expect(client.calls.filter((one) => one.name === "machines.press").map((one) => one.input)).toEqual([{ machine: "devbox", verb: "stop" }])
+    expect(view.queryByRole("alertdialog")).toBeNull()
+  })
+
+  test("a stop that did not take shows its words and offers Force stop, which asks first too", async () => {
+    let start: MachineStart = { kind: "steady" }
+    const client = daemonOn(() => [linkOf(start)], (verb) => {
+      if (verb === "stop") start = { kind: "stillHeld", pid: 4242 }
+      return verb === "stop" ? { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "devbox's daemon, pid 4242, was asked to stop and still holds its folder after 30 s: Force stop ends it" } } : { kind: "done", done: { stopped: "devbox" } }
+    })
+    const view = render(<DaemonRow client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeTruthy())
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop" })))
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop daemon" })))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("devbox's daemon, pid 4242, was asked to stop and still holds its folder after 30 s: Force stop ends it"))
+    expect(pressesIn(view)).toEqual(["Force stop:glyph", "Start:glyph"])
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Force stop" })))
+    expect(view.getByRole("alertdialog", { name: "Force stop devbox's daemon?" }).textContent).toContain("pid 4242")
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Kill pid 4242" })))
+    expect(client.calls.filter((one) => one.name === "machines.press").map((one) => one.input)).toEqual([{ machine: "devbox", verb: "stop" }, { machine: "devbox", verb: "forceStop" }])
+  })
+
+  test("a stopped machine offers Start alone, which acts at once", async () => {
+    const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { started: "devbox" } }))
+    const view = render(<DaemonRow client={client} machine="devbox" name="devbox" entry={STOPPED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    await waitFor(() => expect(view.getByText(`Stopped by you at ${time(AT)}`)).toBeTruthy())
+    expect(pressesIn(view)).toEqual(["Start:glyph"])
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Start" })))
+    expect(client.calls.filter((one) => one.name === "machines.press").map((one) => one.input)).toEqual([{ machine: "devbox", verb: "start" }])
+  })
+
+  test("on a second machine's own page, where Home's machine is no link this daemon keeps, the row reads its state and offers no press", async () => {
+    const client = daemonOn(() => [], () => ({ kind: "done", done: {} }))
+    const view = render(<DaemonRow client={client} machine="local" name="Home's machine" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    await waitFor(() => expect(client.calls.some((one) => one.name === "machines.links")).toBe(true))
+    expect([view.getByText("Running").textContent, pressesIn(view)]).toEqual(["Running", []])
+  })
+})
