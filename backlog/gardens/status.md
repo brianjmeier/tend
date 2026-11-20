@@ -1306,6 +1306,33 @@ After that:
     that it builds, publishes and tells the open window, which
     does the swap.
   - Not carried: the cutover floor (it exists for the phone).
+  - Calls the builder made on the daemon's and the command's
+    side, each yours to overrule:
+    - The hold is asked for with no credential, on the daemon's
+      own socket, as in the old Tend. Any program on the machine
+      can ask Tend to hold new work; it cannot make the daemon
+      stop. My lean is to ask for the app's credential there
+      too when the two halves are joined.
+    - While a hold stands, new Tendies are refused as well as
+      new words. A Tendy that a listener starts in those
+      seconds has its brief refused.
+    - A Tendy waiting on your answer counts as at work, as in
+      the old Tend, so a hold that waits for idle waits for
+      your answer. "Switch now" does not.
+    - A build placed, asked or started on a linked machine
+      counts as work in progress.
+    - The channel is its own app (`next/apps/channel/`), not
+      part of the build.
+    - The tests run before a publish are four groups (types,
+      checks, the app, the daemon); only the groups whose
+      folders changed since the last tested build run again.
+    - The version goes up by a patch each time. A build from a
+      checkout with changes is named "-dirty" and is never
+      published.
+    - No `bun install` before publishing; a checkout whose
+      dependencies are a link into another checkout is refused.
+    - The served file is named
+      `Tend-Gardens-<version>-macos-arm64.app.tar.gz`.
   - Built after these two: rolling back to the previous build,
     and what a linked machine does when its build is newer than
     the Mac's.
