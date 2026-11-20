@@ -16,7 +16,7 @@ import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
 import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakeProposingBench, NamingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
-import { localMachine } from "../../../../../packages/world/src/index"
+import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
 import { answerOf, boards, shownBoard, starterOf } from "../../boards/index"
 import { comments } from "../../comments/index"
@@ -160,7 +160,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
   const registry = registryOf(tools.map((tool) => watchedTool(tool, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ")) return
-    throw new Error(`${what}: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`${what}: ${thrownWords(error)}`)
   }
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)

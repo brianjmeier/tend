@@ -8,7 +8,7 @@ import { refusesNothing, type SettingDecl } from "../../../packages/tend/src/dec
 import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
 import type { Data } from "../../../packages/view/src/index"
-import type { MachineId, World } from "../../../packages/world/src/index"
+import { nowAt, tokenOf, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
@@ -17,7 +17,7 @@ import { catalogs, type Catalogs } from "./catalogs/index"
 import { answerOf, boards, catalogueOf, type Place } from "./boards/index"
 import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
-import { isStartPhase, reportOf, stampAt, stepsOf, type Steps } from "./diagnostics/start-phases"
+import { isStartPhase, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
 import { draws } from "./draws/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
@@ -136,15 +136,9 @@ const aboveOf = (roster: Roster, garden: TendyId): readonly TendyId[] => {
 
 const KEY_BYTES = 16
 
-const unguessable = (world: World): string => {
-  const bytes = new Uint8Array(KEY_BYTES)
-  world.random.fill(bytes)
-  return hex(bytes)
-}
+const unguessable = (world: World): string => tokenOf(world.random, KEY_BYTES)
 
 const MADE_HERE = "tend-daemon-folder"
-
-const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
 export const callOf =
   (registry: () => Pick<Registry, "roles" | "listing">): ((programTool: string) => string) =>
@@ -257,8 +251,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const placed = installUnder(under)
   const { socket, linkSocket } = placed
   const credential = appCredential(placed)
-  const app = new Uint8Array(CREDENTIAL_BYTES)
-  world.random.fill(app)
+  const app = tokenOf(world.random, CREDENTIAL_BYTES)
 
   const changes = pulse()
   const life = new AbortController()
@@ -847,11 +840,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await machines.start(valueOf(settings.here(MACHINES_LINKED)))
 
   await steps.next("the socket")
-  const startedAt = stampAt(world.clock.now())
+  const startedAt = nowAt(world.clock)
   const closing = new AbortController()
   const door = serve({
     health: { status: "ready", instance, build: buildId, startedAt },
-    app: hex(app),
+    app,
     holder: ran.holder,
     procedures: handlers,
     mcp: {
@@ -871,7 +864,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     closing.abort()
     await listening.listener.close()
   })
-  await world.files.writePrivate(credential, new TextEncoder().encode(hex(app)))
+  await world.files.writePrivate(credential, new TextEncoder().encode(app))
   asks.resume()
   await steps.next("the revive")
   await shelf?.start()

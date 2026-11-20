@@ -1,5 +1,5 @@
-import { BuildId, type Json } from "../../../../packages/protocol/src/index"
-import { FileError, type Files } from "../../../../packages/world/src/index"
+import { BuildId, isRecord, type Json } from "../../../../packages/protocol/src/index"
+import { FileError, stampOf, type Files } from "../../../../packages/world/src/index"
 import { isPartKey, parsePartKey, type PartKey } from "./key"
 
 export const KEPT = 3
@@ -34,8 +34,6 @@ const decodeJson = (bytes: Uint8Array): Json | null => {
 }
 
 const isCount = (value: unknown, least: number): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= least
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
 export const encodeIndex = (index: Index): Uint8Array =>
   encodeJson({ version: index.version, revision: index.revision, build: index.build, parts: Object.fromEntries([...index.parts].sort(([a], [b]) => (a < b ? -1 : 1))) })
@@ -127,7 +125,7 @@ export const setAside = async (files: Files, dir: string, aside: string, unreada
 }
 
 export const asideFolder = async (files: Files, dir: string, now: number): Promise<string> => {
-  const stamp = new Date(now).toISOString().replaceAll(":", "-")
+  const stamp = stampOf(now).replaceAll(":", "-")
   let path = `${dir}/aside-${stamp}`
   let tries = 1
   while ((await files.kind(path)).kind !== "missing") {

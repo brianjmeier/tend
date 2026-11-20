@@ -67,7 +67,7 @@ import { boardKey, shownBoardOr, starterOf, type Place as BoardPlace } from "../
 import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
-import { parseBranch, parseRefName, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
+import { nowAt, parseBranch, parseRefName, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import type { Models } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { History, RunRecord, Runs } from "../runs/index"
@@ -334,8 +334,6 @@ const NOTHING_OFFERED: Offers = { can: { steer: false, compact: false }, command
 
 const refusedWith = (kind: Parameters<typeof refusal>[0], why: string): Refused => ({ kind: "refused", refusal: refusal(kind, why) })
 
-const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
 type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
 
 const readPart = <T>(value: Json | null, decoder: Decoder<T>, what: string): Read<T> => {
@@ -390,7 +388,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
   const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting, held, dismissAsks, repinned } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
-  const at = (): At => new Date(world.clock.now()).toISOString()
+  const at = (): At => nowAt(world.clock)
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)
   const launching = new Map<TendyId, Live>()
@@ -525,7 +523,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (place.kind !== "worktree") return { kind: "checked-out", at: null }
     const branch = parseBranch(entry.id)
     if (typeof branch !== "string") return refusedWith("invalid", failed(place.remote, `its id ${entry.id} cannot name a branch`))
-    const answer = await worktrees.checkout(entry.id, { remote: place.remote, branch }, null).catch((error: unknown) => ({ kind: "refused", why: whyOf(error) }) as const)
+    const answer = await worktrees.checkout(entry.id, { remote: place.remote, branch }, null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (answer.kind === "checked-out") return { kind: "checked-out", at: answer.worktree.at }
     const why = answer.kind === "branch-held" ? `its branch is checked out for ${answer.by}` : faultWords(answer)
     return refusedWith(answer.kind === "branch-held" ? "invalid" : "unreachable", failed(place.remote, why))
@@ -537,7 +535,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const releasing = async (entry: Live): Promise<void> => {
     if (entry.worktree === null) return
-    const released = await worktrees.release(heldAt(entry.worktree, entry.id), null).catch((error: unknown) => ({ kind: "refused", why: whyOf(error) }) as const)
+    const released = await worktrees.release(heldAt(entry.worktree, entry.id), null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (released.kind !== "removed") report(`giving back the worktree ${entry.worktree} of ${entry.name}`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
   }
 
@@ -595,7 +593,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await runs.end(entry.id, { kind: "tend" })
       await releasing(placed)
       launching.delete(entry.id)
-      return refused("unreachable", `${entry.name} was not started: its record could not be kept, so its run was stopped (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name} was not started: its record could not be kept, so its run was stopped (${thrownWords(error)})`)
     }
     const latest = launching.get(entry.id)!
     records.set(entry.id, latest)
@@ -609,7 +607,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const pinnedAtStart = async (entry: Live, on: PinnedOn, by: Hand): Promise<void> => {
-    const pinned = await models.pin(entry.id, entry.role, on, by).catch((error: unknown): Answer => refused("unreachable", whyOf(error)))
+    const pinned = await models.pin(entry.id, entry.role, on, by).catch((error: unknown): Answer => refused("unreachable", thrownWords(error)))
     if (pinned.kind === "refused") report(`pinning ${entry.name} on the route it was started on`, new Error(pinned.refusal.why))
   }
 
@@ -652,7 +650,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, home.id] }], [keyOf(home.id), home]]))
     } catch (error) {
-      return refused("unreachable", `Home was not started on ${machine}: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `Home was not started on ${machine}: its record could not be kept (${thrownWords(error)})`)
     }
     records.set(home.id, home)
     order.push(home.id)
@@ -675,7 +673,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(entry.id, (was) => ({ ...was, routes }))
     } catch (error) {
-      return { kind: "asleep", why: `${entry.name} was not launched: its route could not be kept (${whyOf(error)})` }
+      return { kind: "asleep", why: `${entry.name} was not launched: its route could not be kept (${thrownWords(error)})` }
     }
     return { kind: "routed", routes }
   }
@@ -820,7 +818,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const { kind: _live, worktree: _held, turn: _turn, interrupted: _interrupted, id, name, role, parent, startedAt, turns, result, proposedName, ...life } = entry
       await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: given, life: { kind: "kept", why: why.trim(), ...life }, turns, result, proposedName, deletion: null })
     } catch (error) {
-      return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
     } finally {
       ending.delete(tendy)
     }
@@ -912,7 +910,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await write(back)
     } catch (error) {
       await releasing(back)
-      return refused("unreachable", `${record.name} was not restored: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${record.name} was not restored: its record could not be kept (${thrownWords(error)})`)
     }
     return done("restored", record.id)
   }
@@ -923,7 +921,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const given = record.worktree
     if (given?.kind === "archived") report(`forgetting ${record.name}: its archived commits stay at ${given.ref}`, new Error("Tend has no way to remove a ref from a remote yet"))
     if (given?.kind !== "kept") return
-    const released = await worktrees.release(heldAt(given.at, record.id), null).catch((error: unknown) => ({ kind: "refused", why: whyOf(error) }) as const)
+    const released = await worktrees.release(heldAt(given.at, record.id), null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (released.kind !== "removed") report(`forgetting ${record.name}: its worktree stays at ${given.at}`, new Error(released.kind === "unpushed" ? `${released.commits.length} commits are not pushed` : faultWords(released)))
   }
 
@@ -940,7 +938,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         touched()
       })
     } catch (error) {
-      return refused("unreachable", `${record.name} was not forgotten: its record could not be removed (${whyOf(error)})`)
+      return refused("unreachable", `${record.name} was not forgotten: its record could not be removed (${thrownWords(error)})`)
     }
     await conversations.forget(tendy).catch((error: unknown) => report(`forgetting ${record.name}: its transcript and held words stay`, error))
     await leftBehind(record)
@@ -962,7 +960,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(entry.id, (was) => ({ ...was, name, proposedName: null }))
     } catch (error) {
-      return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${thrownWords(error)})`)
     }
     return done("name", name)
   }
@@ -1000,7 +998,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keptEnded(record, (was) => ({ ...was, deletion: proposal }))
     } catch (error) {
-      return refused("unreachable", `${record.name}'s deletion was not proposed: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${record.name}'s deletion was not proposed: its record could not be kept (${thrownWords(error)})`)
     }
     return done("proposed", record.id)
   }
@@ -1013,7 +1011,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keptEnded(record, (was) => ({ ...was, deletion: null }))
     } catch (error) {
-      return refused("unreachable", `${record.name}'s proposed deletion was not dropped: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${record.name}'s proposed deletion was not dropped: its record could not be kept (${thrownWords(error)})`)
     }
     return done("dropped", record.id)
   }
@@ -1029,7 +1027,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(entry.id, (was) => (was.proposedName === name ? was : { ...was, proposedName: name }))
     } catch (error) {
-      return refused("unreachable", `${entry.name}'s name was not proposed: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name}'s name was not proposed: its record could not be kept (${thrownWords(error)})`)
     }
     return done("proposed", name)
   }
@@ -1053,7 +1051,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(entry.id, (was) => ({ ...was, name, proposedName: null }))
     } catch (error) {
-      return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name} was not renamed: its record could not be kept (${thrownWords(error)})`)
     }
     return done("name", name)
   }
@@ -1064,7 +1062,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(proposal.entry.id, (was) => ({ ...was, proposedName: null }))
     } catch (error) {
-      return refused("unreachable", `${proposal.entry.name}'s proposed name was not dropped: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${proposal.entry.name}'s proposed name was not dropped: its record could not be kept (${thrownWords(error)})`)
     }
     return done("dropped", proposal.name)
   }
@@ -1076,7 +1074,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(entry.id, (was) => ({ ...was, conversation: null, interrupted: false }))
     } catch (error) {
-      return refused("unreachable", `${entry.name} was not started over: its run is stopped, but its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name} was not started over: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
     }
     await conversations.startedOver(entry.id)
     return done("startedOver", entry.id)
@@ -1103,7 +1101,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         await keep(entry.id, (was) => ({ ...was, conversation: null, interrupted: false }))
         return null
       } catch (error) {
-        return refusal("unreachable", `${entry.name} did not go back to an earlier message: its run is stopped, but its record could not be kept (${whyOf(error)})`)
+        return refusal("unreachable", `${entry.name} did not go back to an earlier message: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
       }
     })
     if (gone.kind === "refused") return gone
@@ -1191,7 +1189,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await keep(entry.id, (was) => ({ ...was, role: taking.role, routes: { home: spawn.route, on: spawn.route } }))
       if (dropped !== null) await models.unpin(entry.id, taking.role, by)
     } catch (error) {
-      return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${thrownWords(error)})`)
     }
     if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${taking.role} may not take it.`)
     await conversations.notify(entry.id, roleChangedWords(changer, entry.role, taking.role))
@@ -1231,7 +1229,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(entry.id, (was) => ({ ...was, parent: adopting.parent }))
     } catch (error) {
-      return refused("unreachable", `${entry.name} was not moved: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name} was not moved: its record could not be kept (${thrownWords(error)})`)
     }
     return done("parent", adopting.parent)
   }
@@ -1247,7 +1245,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(entry.id, (was) => ({ ...was, routes }))
     } catch (error) {
-      return refused("unreachable", `${entry.name}'s pin is kept, but its next route could not be (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name}'s pin is kept, but its next route could not be (${thrownWords(error)})`)
     }
     return answer
   }
@@ -1447,7 +1445,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       await keep(entry.id, (was) => ({ ...was, result }))
     } catch (error) {
-      return refused("unreachable", `${entry.name}'s result was not left: its record could not be kept (${whyOf(error)})`)
+      return refused("unreachable", `${entry.name}'s result was not left: its record could not be kept (${thrownWords(error)})`)
     }
     return done("left", { id: result.id, outcome, at: result.at })
   }
