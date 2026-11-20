@@ -1,8 +1,9 @@
 import { appName, confOf, plistValue, SHIPS, type Conf } from "../../pack/src/app"
 import { PROGRAM } from "../../pack/src/index"
 import { SHIPS_FLAG } from "../../daemon/src/machines/placer"
+import { HEALTH_PATH } from "../../../packages/protocol/src/health"
 import { installForHome, launchAgentOf, type Install, type LaunchAgent } from "../../../packages/world/src/install"
-import { sleep, succeeded, type Clock, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
+import { outputWords, sleep, succeeded, type Clock, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
 
 export type InstallWorld = { readonly files: Files; readonly processes: Processes; readonly http: Http; readonly clock: Clock }
 
@@ -38,18 +39,13 @@ export const HEALTH_WITHIN_MS = 30_000
 
 export const LOG_LINES = 20
 
-const HEALTH_URL = "http://tend.local/v1/health"
+const HEALTH_URL = `http://tend.local${HEALTH_PATH}`
 
 const decoder = new TextDecoder()
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 const failed = (why: string): Done => ({ kind: "failed", why })
-
-export const wordsOf = (output: Output): string => {
-  if (output.exit.kind === "not-started") return output.exit.why
-  return decoder.decode(output.stderr).trim() || decoder.decode(output.stdout).trim() || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
-}
 
 const escaped = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;")
 
@@ -184,7 +180,7 @@ const notOpen = async (context: Context): Promise<string | null> => {
   const found = await ran(context, context.asked.tools.pgrep, ["-x", WINDOW_PROCESS])
   if (found.exit.kind === "code" && found.exit.code === 1) return null
   if (succeeded(found)) return QUIT_FIRST
-  return `pgrep could not tell whether Tend Gardens is open: ${wordsOf(found)}`
+  return `pgrep could not tell whether Tend Gardens is open: ${outputWords(found)}`
 }
 
 export type Ready = { readonly kind: "ready"; readonly context: Context; readonly conf: Conf; readonly install: Install; readonly dest: string } | { readonly kind: "refused"; readonly why: string }
@@ -219,7 +215,7 @@ export const place = async (world: InstallWorld, asked: Asked, say: Say, packed:
   const landing = `${asked.applications}/.${appName(conf)}.installing`
   await files.remove(landing)
   const copied = await ran(context, asked.tools.ditto, [packed.app, landing])
-  if (!succeeded(copied)) return failed(`${packed.app} could not be copied to ${asked.applications}: ${wordsOf(copied)}`)
+  if (!succeeded(copied)) return failed(`${packed.app} could not be copied to ${asked.applications}: ${outputWords(copied)}`)
   await files.remove(dest)
   await files.rename(landing, dest)
   say(`Writing the launch agent ${agent.plist}.`)
@@ -227,7 +223,7 @@ export const place = async (world: InstallWorld, asked: Asked, say: Say, packed:
   await files.writeAtomic(agent.plist, encoded(agentDocument(agent, daemonArguments(dest, placed))))
   say(`Starting the daemon with launchctl bootstrap gui/${asked.machine.uid}.`)
   const booted = await launchctl(context, ["bootstrap", `gui/${asked.machine.uid}`, agent.plist])
-  if (!succeeded(booted)) return failed(`launchd did not start ${agent.label}: ${wordsOf(booted)}\n${await logEnd(files, agent.log)}`)
+  if (!succeeded(booted)) return failed(`launchd did not start ${agent.label}: ${outputWords(booted)}\n${await logEnd(files, agent.log)}`)
   say(`Waiting for the daemon to answer at ${placed.socket}.`)
   const silent = await answering(context, placed.socket, packed.build)
   if (silent !== null) return failed(`${silent}\n${await logEnd(files, agent.log)}`)

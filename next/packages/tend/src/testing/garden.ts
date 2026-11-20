@@ -39,7 +39,7 @@ import {
   type View,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
-import { parseMachineId, type Branch, type MachineId, type Push } from "../../../world/src/index"
+import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../action-schema"
 import { admit } from "../admission"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
@@ -243,7 +243,7 @@ export const garden = (planted: Planted): Garden => {
   let minted = 0
 
   const now = (): number => fake.clock.now()
-  const at = (): string => new Date(now()).toISOString()
+  const at = (): string => stampOf(now())
   const mint = (): number => {
     minted += 1
     return minted

@@ -1,5 +1,6 @@
 import { tendTool } from "../server"
 import type { At, Fact, Json } from "../../../protocol/src/index"
+import { stampOf } from "../../../world/src/index"
 import { commandsOf, UNSAID } from "../commands"
 import { pairOf, pairsIn, unnumbered, type Pair } from "../edits"
 import { contextFact, costFact } from "../facts"
@@ -195,7 +196,7 @@ const contextOf = (usage: Fields): number => (countOf(usage.input_tokens) ?? 0) 
 
 const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null)
 
-const resetOf = (seconds: number | null): At | null => (seconds === null || Math.abs(seconds) > LATEST_EPOCH_SECONDS ? null : new Date(seconds * 1000).toISOString())
+const resetOf = (seconds: number | null): At | null => (seconds === null || Math.abs(seconds) > LATEST_EPOCH_SECONDS ? null : stampOf(seconds * 1000))
 
 const windowOf = (said: unknown): WindowName => {
   const named = typeof said === "string" ? WindowName.parse(said) : null

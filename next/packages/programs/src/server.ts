@@ -1,14 +1,10 @@
-import type { Random } from "../../world/src/index"
+import { tokenOf, type Random } from "../../world/src/index"
 
 const SERVER_PREFIX = "tend_"
 
 const SERVER_BYTES = 8
 
-export const serverName = (random: Random): string => {
-  const bytes = new Uint8Array(SERVER_BYTES)
-  random.fill(bytes)
-  return `${SERVER_PREFIX}${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`
-}
+export const serverName = (random: Random): string => `${SERVER_PREFIX}${tokenOf(random, SERVER_BYTES)}`
 
 const TENDS = /^mcp__tend_[0-9a-f]{16}__(.+)$/
 

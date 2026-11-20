@@ -1,5 +1,5 @@
 import { ProgramName } from "../../../protocol/src/index"
-import type { World } from "../../../world/src/index"
+import { thrownWords, type World } from "../../../world/src/index"
 import { NONE, renderGuidance, type Capabilities, type Launch, type LaunchPlan, type LaunchRefusal, type Program } from "../index"
 import { FOUR_IMAGES } from "../attachments"
 import { ownCall } from "./hook"
@@ -29,7 +29,7 @@ const skillsWritten = async (world: World, plan: LaunchPlan): Promise<LaunchRefu
     try {
       await world.files.writeAtomic(path, new TextEncoder().encode(body))
     } catch (error) {
-      return { kind: "missing", why: `the skills could not be written to ${path}: ${error instanceof Error ? error.message : String(error)}` }
+      return { kind: "missing", why: `the skills could not be written to ${path}: ${thrownWords(error)}` }
     }
   }
   return null

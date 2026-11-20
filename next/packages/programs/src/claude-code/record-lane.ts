@@ -2,7 +2,7 @@ import { hostname } from "node:os"
 import { resolve } from "node:path"
 
 import { ModelId } from "../../../protocol/src/index"
-import type { Env, Input, Processes, World } from "../../../world/src/index"
+import { nowAt, type Env, type Input, type Processes, type World } from "../../../world/src/index"
 import { realWorld } from "../../../world/src/real"
 import { prompt, resumeToken, tendGuidance, type Interrupt, type LaunchPlan, type McpServer, type ProgramEvent, type Resume, type ResumeToken, type Running } from "../index"
 import { recorder, SCENARIOS, type Scenario, type Traffic } from "../record"
@@ -219,7 +219,7 @@ const lane = async (scenario: Scenario, executable: string): Promise<number> => 
   for (const kept of traffic) recording.keep(kept)
   const expected = recording.expect(heard, [])
   if (expected.kind === "refused") throw new Error(expected.why)
-  const at = new Date(real.clock.now()).toISOString()
+  const at = nowAt(real.clock)
   const written = recording.recording(at)
   const kept = written.traffic.map((one) => one.message)
   const signedOut = kept.some((message) => message.includes("\"error\":\"authentication_failed\""))

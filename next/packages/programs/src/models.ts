@@ -1,5 +1,5 @@
 import { ModelId } from "../../protocol/src/index"
-import type { Command, Exit, Piped, World } from "../../world/src/index"
+import { thrownWords, type Command, type Exit, type Piped, type World } from "../../world/src/index"
 import { Effort, type ModelDetails, type ModelOffer, type ModelPrice, type ModelsAnswer } from "./index"
 import { lineBytes, lines } from "./lines"
 
@@ -136,7 +136,7 @@ const heard = async (piped: Piped, counted: ReadableStream<Uint8Array>, tooMuch:
     }
   } catch (error) {
     if (tooMuch()) return unavailable(`${exchange.who} said more than 1 MiB without listing its models`)
-    return unavailable(`${exchange.who}'s answer could not be read: ${error instanceof Error ? error.message : String(error)}`)
+    return unavailable(`${exchange.who}'s answer could not be read: ${thrownWords(error)}`)
   }
   return unavailable(`${exchange.who} ended before it listed its models (${exitWords(await piped.group.wait())})`)
 }

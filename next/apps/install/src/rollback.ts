@@ -1,10 +1,10 @@
 import { appName, BUILD_KEY, plistValue, type Conf } from "../../pack/src/app"
 import { BuildId, newerBuild } from "../../../packages/protocol/src/index"
-import { succeeded, type Files } from "../../../packages/world/src/index"
+import { outputWords, succeeded, thrownWords, type Files } from "../../../packages/world/src/index"
 import { stateDir } from "../../../packages/world/src/install"
 import { copyDocument, documentPath, KEPT, partPath, readIndex, type Index } from "../../daemon/src/state/disk"
 import { BEFORE_SLOT } from "../../daemon/src/state/index"
-import { launchctl, ran, ready, stopped, wordsOf, type Asked, type Context, type InstallWorld, type Tools } from "./index"
+import { launchctl, ran, ready, stopped, type Asked, type Context, type InstallWorld, type Tools } from "./index"
 
 export type RollbackTools = Tools & { readonly osascript: string; readonly open: string }
 
@@ -163,7 +163,7 @@ const rolledBack = async (files: Files, plan: Plan, say: Said): Promise<number> 
     }
     return DONE
   } catch (error) {
-    say("err", `${ROLLBACK} stopped part way: ${error instanceof Error ? error.message : String(error)}. Only the steps printed above were done; ${plan.conf.name} starts again as it stands.`)
+    say("err", `${ROLLBACK} stopped part way: ${thrownWords(error)}. Only the steps printed above were done; ${plan.conf.name} starts again as it stands.`)
     return REFUSED
   }
 }
@@ -215,7 +215,7 @@ const actOn = async (context: Context, asked: RollbackAsked, plan: Plan, say: Sa
   const status = await rolledBack(context.world.files, plan, say)
   const domain = `gui/${asked.machine.uid}`
   const booted = await launchctl(context, ["bootstrap", domain, context.agent.plist])
-  if (!succeeded(booted)) say("err", `launchd did not take ${context.agent.plist} back: ${wordsOf(booted)}. Start it with launchctl bootstrap ${domain} ${context.agent.plist}.`)
+  if (!succeeded(booted)) say("err", `launchd did not take ${context.agent.plist} back: ${outputWords(booted)}. Start it with launchctl bootstrap ${domain} ${context.agent.plist}.`)
   await ran(context, asked.tools.open, [plan.app])
   return status
 }

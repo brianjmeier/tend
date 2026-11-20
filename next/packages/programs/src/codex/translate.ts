@@ -1,4 +1,5 @@
 import type { At, Fact, FileEdit, Json } from "../../../protocol/src/index"
+import { stampOf } from "../../../world/src/index"
 import { contextFact } from "../facts"
 import { fieldsOf, parsed, type Fields } from "../fields"
 import { WindowName, itemRef, providerReason, resumeToken, type ItemKind, type ItemOutcome, type ItemRef, type ProgramEvent } from "../index"
@@ -50,7 +51,7 @@ const fullestOf = (params: Fields): Fullest | null => {
   const fullest = windows.reduce<(typeof windows)[number] | null>((most, window) => (most === null || window.used > most.used ? window : most), null)
   if (fullest === null) return null
   const seconds = countOf(fullest.window.resetsAt)
-  return { window: windowName(countOf(fullest.window.windowDurationMins), fullest.slot), used: fullest.used, resets: seconds === null ? null : new Date(seconds * 1000).toISOString() }
+  return { window: windowName(countOf(fullest.window.windowDurationMins), fullest.slot), used: fullest.used, resets: seconds === null ? null : stampOf(seconds * 1000) }
 }
 
 export const standingOf = (params: Fields): Standing | null => {

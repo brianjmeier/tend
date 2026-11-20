@@ -1,5 +1,5 @@
 import { isRecord, type ProgramName } from "../../protocol/src/index"
-import { FileError, type World } from "../../world/src/index"
+import { FileError, nameOf, type World } from "../../world/src/index"
 import { sharedTakes, type Credential, type CredentialName, type HomeKind, type LaunchRefusal, type Merged } from "./index"
 
 export type Home = {
@@ -10,8 +10,6 @@ export type Home = {
 }
 
 export type Prepared = { readonly kind: "home"; readonly home: Home } | { readonly kind: "none" } | LaunchRefusal
-
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
 const listed = async (world: Pick<World, "files">, path: string): Promise<readonly string[]> => {
   try {
