@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 21:55. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 22:04. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,704 pass
+- **Tests:** the last full run on what is committed: 4,775 pass
   outside the app; 1,322 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
@@ -182,8 +182,32 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Thirty-seven things landed today**, each checked by my own full
+- **Thirty-eight things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
+  - **The swap, the daemon's and the command's side** (the
+    Updates part of port slice 16; your answer of 19 November:
+    "we just build locally and then switch with the same
+    system as the old TS version"). Nothing was published,
+    served or installed for real; all of it ran on the fake
+    world or in scratch folders.
+    - The daemon takes a hold for an update only when nothing
+      is at work, refuses new words while it stands ("Tend
+      Gardens is waiting to install an update; send the next
+      message after it finishes."), and stops when a committed
+      hold closes. Only the app can commit.
+    - `tend-daemon --prepare` test-runs a new daemon against a
+      copy of your kept state and says whether it opens.
+    - A build is named by its version and a digest of its
+      source (`0.1.0+<digest>`), as the old one is.
+    - `bun run install:next` is one command for both cases:
+      with nothing installed it puts the app in place as
+      before; with the app there it publishes a signed build
+      to a small server on this Mac (port 5197) and pokes the
+      open window. It runs the tests first, bumps the version
+      in one commit, tags it and pushes the branch.
+    - It cannot publish yet: the window has no update key
+      until the window's side lands, and the command refuses
+      in words until then.
   - **A Tendy's terminal** (port slice 19, your answer of 19
     November: "a terminal on the same directory the agent
     runs."). Your login shell in the folder the Tendy's program
@@ -615,13 +639,10 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Three builders are at work, and one hand-back is in my
-  full run.**
-  - In my run: the swap's daemon and command side (the update
-    hold, the dry run, the build's name, the signed channel and
-    `install:next`). It handed back with 4,712 passing in its
-    own checkout.
-  - Building: the swap's window side.
+- **Three builders are at work.**
+  - Building: the swap's window side. When it lands I join the
+    two halves and prove one swap end to end in scratch
+    folders, then a slice for rolling back.
   - Building, on your "go" of 19 November: a base tool `garden`
     (start, end, rename and propose a deletion, one level
     down) and the Gardener worn in any garden.
@@ -629,8 +650,9 @@ built, and most of boot.
     important": stopping the daemon of a linked machine from
     that machine's settings. Today Home starts it again ten
     seconds after it stops, and no press stops it.
-- **The old swap is surveyed and one release builder is porting
-  it** (the Updates part of 16). What the old app does, which is
+- **The old swap is half carried** (the Updates part of 16): the
+  daemon's and the command's side landed, the window's side is
+  being built. What the old app does, which is
   what is being carried: `install:local` builds a signed copy of
   the app into a folder that a small server on this Mac serves;
   the open window finds it, downloads it, test-runs the new
@@ -639,10 +661,8 @@ built, and most of boot.
   press "Switch now"), the window replaces the app in place and
   restarts, and launchd starts the new daemon. The rebuild had
   none of that: its install stopped the daemon and asked you to
-  quit the window first. One builder has the daemon's and the
-  command's side; a second has the window's side (about 2,000
-  lines of Rust, and the Updates panel), started when the launch
-  environment landed.
+  quit the window first. The window's side is about 2,000
+  lines of Rust and the Updates panel.
 - **Every part of the port that did not wait for you is built
   and landed.** Signing in from Tend comes after the first
   install, as you ruled.
@@ -658,10 +678,12 @@ built, and most of boot.
   keystore from 5 November. Nothing in use read them. The folder
   is empty and is the rebuild's.
 - **Not proved anywhere real, and the first real start will meet
-  it:** no real Claude Code or Pi has run under the rebuild, and
-  no real machine has been reached over ssh. Read from their help
-  text only: the installed Claude Code and Pi both accept every
-  flag the rebuild passes.
+  it:** no real machine has been reached over ssh, no real
+  program has run on an account or in a real Tendy's work, no
+  real MCP server has been called, no build has been published
+  or swapped in, and nothing is installed. What has run for
+  real: one turn each of Claude Code and Pi through a packed
+  build in a scratch folder.
 - **`codex` and `opencode` come in before your QA, as ports**
   (your word of 19 November). The source is the old TypeScript
   that runs Codex and OpenCode today
@@ -5082,10 +5104,10 @@ wait for all of it. Two builders at a time.
   - [x] MCP servers (the MCP proxy), on this machine and on a
         linked one, held by every role as a base tool. Not
         ported: the keychain store
-  - [ ] updates: built locally and swapped in as the old app
-        is (answered 19 November; surveyed; the daemon's and
-        the command's side being built, the window's side
-        next, then rolling back)
+  - [~] updates: built locally and swapped in as the old app
+        is (answered 19 November; the daemon's and the
+        command's side landed; the window's side being built;
+        then the join, then rolling back)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
 - [x] 17. Keys and panes: the keys, back and forward, split

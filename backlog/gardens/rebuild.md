@@ -1768,6 +1768,20 @@ Each port slice starts from the old code and is recorded in
   app's credential alone. The page's `terminal/` is the old
   panel, controller and sanitizer. A tab's subject may be
   `{kind: "terminal", tendy}`.
+- **The swap, daemon and command side** (the brief is
+  `.cache/port-swap-daemon.md`; the old sources are named in
+  each test's describe). `next/packages/protocol/src/update.ts`
+  holds the wire: the hold routes and their lines,
+  `updates.commit`, the manifest, the poke. The hold's owner is
+  `next/apps/daemon/src/update/`; it reads its counts from the
+  roster (`atWork`), the far requests (`applied.running`) and
+  the links, and keeps no second bookkeeping. The dry run is
+  `next/apps/daemon/src/prepare/`. The source digest is
+  `next/apps/pack/src/digest.ts`. The channel (versions, the
+  release commit and tag, signing, the server, both install
+  cases) is its own app, `next/apps/channel/`, because `pack`
+  only builds a folder. One version pin, `VERSION_PIN` in
+  `next/packages/world/src/install.ts`.
   - Checked: 4,645 pass outside the app and 1,272 in the app, the
     checks pass.
 
