@@ -22,6 +22,7 @@ export type AppearanceEdge = AppearanceKept & {
 
 export type Appearances = {
   readonly chosen: () => Appearance
+  readonly face: () => Face
   readonly choose: (appearance: Appearance) => Promise<string | null>
   readonly watch: (changed: () => void) => () => void
 }
@@ -43,7 +44,8 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<Appearances>
   let chosen = (await edge.read()) ?? "system"
   const watchers = new Set<() => void>()
   const machine = (): Face => (edge.machineDark() ? "dark" : "light")
-  const paint = (): void => edge.paint(chosen === "system" ? machine() : chosen)
+  const face = (): Face => (chosen === "system" ? machine() : chosen)
+  const paint = (): void => edge.paint(face())
   const become = (appearance: Appearance): void => {
     chosen = appearance
     paint()
@@ -51,7 +53,9 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<Appearances>
   }
   paint()
   edge.onMachine(() => {
-    if (chosen === "system") paint()
+    if (chosen !== "system") return
+    paint()
+    watchers.forEach((changed) => changed())
   })
   edge.onShown(() => {
     void edge.read().then((read) => {
@@ -60,6 +64,7 @@ export const keptAppearance = async (edge: AppearanceEdge): Promise<Appearances>
   })
   return {
     chosen: () => chosen,
+    face,
     choose: async (appearance) => {
       const was = chosen
       become(appearance)

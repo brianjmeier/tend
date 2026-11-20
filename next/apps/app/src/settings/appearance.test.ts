@@ -65,6 +65,18 @@ describe("the appearance the daemon keeps for this machine (from packages/render
     expect([heard, edge.painted()]).toEqual([["dark"], ["light", "dark", "light"]])
   })
 
+  test("the face shown is the one painted, and those watching hear the machine turn while System is chosen, but not while a face is chosen", async () => {
+    const edge = holding("system")
+    const appearance = await keptAppearance(edge)
+    const heard: string[] = []
+    const stop = appearance.watch(() => heard.push(appearance.face()))
+    edge.machineTurns(true)
+    await appearance.choose("light")
+    edge.machineTurns(false)
+    stop()
+    expect([heard, appearance.face()]).toEqual([["dark", "light"], "light"])
+  })
+
   test("a choice the daemon refuses is painted back to what was chosen, and its words are given", async () => {
     const edge = fakeAppearanceEdge({ kind: "daemon", holds: "light", refuses: "appearance cannot take that value" }, false)
     const appearance = await keptAppearance(edge)

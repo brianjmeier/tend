@@ -196,6 +196,12 @@ describe("a kept board", () => {
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks"])
   })
 
+  test("a Tendy's terminal has no board, and a change to it is refused in words", async () => {
+    const on = await bench()
+    expect(await on.boards.lock({ kind: "terminal", tendy: FERN })).toEqual({ kind: "refused", reasons: ["A terminal has no board to change: a board is Home's or a Tendy's."] })
+    expect(boardParts(on.writer)).toEqual([])
+  })
+
   test("the settings, archive and health pages, an unknown Tendy and an ended one are refused in words, naming the Tendy", async () => {
     const on = await bench()
     const edit = { kind: "add", region: running } as const

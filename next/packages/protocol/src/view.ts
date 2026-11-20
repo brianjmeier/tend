@@ -14,7 +14,7 @@ const pressFields = { label: text, action: ActionId, input: json, glyph: nullabl
 
 export const press = struct<Press>(pressFields)
 
-export type Subject = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "settings" } | { readonly kind: "archive" } | { readonly kind: "health" }
+export type Subject = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "settings" } | { readonly kind: "archive" } | { readonly kind: "health" } | { readonly kind: "terminal"; readonly tendy: TendyId }
 
 export const subject = union<Subject>({
   home: {},
@@ -22,6 +22,7 @@ export const subject = union<Subject>({
   settings: {},
   archive: {},
   health: {},
+  terminal: { tendy: TendyId },
 })
 
 export const sourceBinding = struct<SourceBinding>({ name: text, params: dict(text, text) })

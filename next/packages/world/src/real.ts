@@ -7,10 +7,15 @@ import { basename, dirname, join } from "node:path"
 import type { Readable } from "node:stream"
 
 import {
+  endMarkerOf,
   FileError,
   gauge,
   keptErrors,
   mintGroupId,
+  outputBeforeMarker,
+  sleep,
+  TERMINAL_STOP_GRACE_MS,
+  type Timers,
   type Clock,
   type Command,
   type Copied,
@@ -213,6 +218,104 @@ const signalGroup = (pgid: number): boolean => {
   }
 }
 
+const TERMINAL_LEADER = [
+  "trap : INT QUIT TERM TSTP",
+  "ended=$1",
+  "shift",
+  "\"$@\"",
+  "status=$?",
+  "trap '' HUP INT QUIT TERM TSTP",
+  "printf '%s' \"$ended\"",
+  "while read -r _; do :; done",
+  "exit \"$status\"",
+].join("\n")
+
+const signalled = (pgid: number, signal: NodeJS.Signals): void => {
+  try {
+    process.kill(-pgid, signal)
+  } catch {
+    return
+  }
+}
+
+const GROUP_LOOKED_AT_MS = 50
+
+const groupGone = (pgid: number): boolean => {
+  try {
+    process.kill(-pgid, 0)
+    return false
+  } catch {
+    return true
+  }
+}
+
+const goneWithin = async (pgid: number, leader: Promise<unknown>, timers: Timers, ms: number): Promise<boolean> => {
+  const over = new AbortController()
+  const spent = sleep(timers, ms, over.signal).then(
+    () => true,
+    () => true,
+  )
+  let late = await Promise.race([spent, leader.then(() => false)])
+  while (!late && !groupGone(pgid)) late = await Promise.race([spent, sleep(timers, GROUP_LOOKED_AT_MS, over.signal).then(() => false, () => false)])
+  over.abort()
+  return !late
+}
+
+export const realTerminal =
+  (timers: Timers, mint: () => string): Processes["terminal"] =>
+  async (cmd, size, heard) => {
+    if (typeof Bun.Terminal !== "function") return { kind: "other", why: "a terminal needs Bun 1.3.5 or newer on the daemon" }
+    const marker = endMarkerOf(mint())
+    const scan = outputBeforeMarker(marker)
+    let ended = false
+    const finish = (): void => {
+      if (ended) return
+      ended = true
+      heard.end()
+    }
+    const child = Bun.spawn(["/bin/sh", "-c", TERMINAL_LEADER, "tend-terminal", marker, cmd.program, ...cmd.args], {
+      cwd: cmd.cwd,
+      env: childEnv(cmd),
+      terminal: {
+        rows: size.rows,
+        cols: size.cols,
+        data: (terminal, bytes) => {
+          if (ended) return
+          const scanned = scan(bytes)
+          if (scanned.data.length > 0) heard.data(scanned.data)
+          if (!scanned.ended) return
+          terminal.close()
+          finish()
+        },
+        exit: finish,
+      },
+    })
+    const terminal = child.terminal!
+    let stopping: Promise<void> | null = null
+    const ladder = async (): Promise<void> => {
+      ended = true
+      terminal.close()
+      signalled(child.pid, "SIGTERM")
+      if (!(await goneWithin(child.pid, child.exited, timers, TERMINAL_STOP_GRACE_MS))) signalled(child.pid, "SIGKILL")
+      await child.exited
+    }
+    return {
+      kind: "started",
+      terminal: {
+        write: (bytes) => !terminal.closed && terminal.write(bytes) === bytes.length,
+        resize: (next) => {
+          if (terminal.closed) return false
+          terminal.resize(next.cols, next.rows)
+          return true
+        },
+        stop: () => {
+          stopping ??= ladder()
+          return stopping
+        },
+      },
+    }
+  }
+
 const realProcesses = (boot: number): Processes => {
   const start = async (cmd: Command, piped: boolean): Promise<{ readonly kind: "started"; readonly child: ChildProcess; readonly group: Group } | SpawnFault> => {
     const stdio = piped ? (["pipe", "pipe", "pipe"] as const) : (["ignore", "ignore", "ignore"] as const)
@@ -247,6 +350,7 @@ const realProcesses = (boot: number): Processes => {
       child.stdin?.on("error", () => {})
       return { kind: "started", piped: { group, input: inputOf(child), output: streamOf(child.stdout), errors: errorsOf(child.stderr) } }
     },
+    terminal: realTerminal(realClock, () => crypto.randomUUID()),
     kill: (id: GroupId) => Math.abs(id.boot - boot) <= BOOT_JITTER_S && signalGroup(id.pgid),
   }
 }

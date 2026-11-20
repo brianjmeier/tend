@@ -23,6 +23,7 @@ import {
   split,
   splitWith,
   tabKey,
+  tabsOf,
   tabStepped,
   treeToggled,
   walked,
@@ -303,6 +304,14 @@ describe("kept across a reload", () => {
     expect(workspaceRead(workspaceText(panes))).toEqual(panes)
     const pages = opened(opened(opened(workspaceOf([HOME], HOME), SETTINGS), { kind: "archive" }), { kind: "health" })
     expect(workspaceRead(workspaceText(pages))).toEqual(pages)
+  })
+
+  test("a Tendy's terminal tab reads back as its own tab, beside that Tendy's board", () => {
+    const terminal: Subject = { kind: "terminal", tendy: TendyId.spelled("fern") }
+    const both = opened(opened(workspaceOf([HOME], HOME), FERN), terminal)
+    expect(tabsOf(both)).toEqual([HOME, FERN, terminal])
+    expect(workspaceRead(workspaceText(both))).toEqual(both)
+    expect(workspaceRead(workspaceText(both).replace('"kind":"terminal","tendy":"fern"', '"kind":"terminal","tendy":"no spaces"'))).toBeNull()
   })
 
   test("anything that is not a layout reads as nothing", () => {

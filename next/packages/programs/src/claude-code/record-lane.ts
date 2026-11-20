@@ -65,6 +65,7 @@ const tapped = (real: Processes, executable: string, keep: (traffic: Traffic) =>
   run: (cmd, signal) => real.run(cmd, signal),
   group: (cmd) => real.group(cmd),
   kill: (id) => real.kill(id),
+  terminal: (cmd, size, heard) => real.terminal(cmd, size, heard),
   pipe: async (cmd) => {
     const ours = cmd.program === executable
     const started = await real.pipe(ours ? { ...cmd, args: [...cmd.args, ...CLEAN_SETUP] } : cmd)

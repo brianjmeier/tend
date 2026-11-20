@@ -393,6 +393,11 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "daemon.report": machine("mac"),
   "mail.deliver": tendy("t-quiet-heron"),
   "waiting.drop": DAEMON,
+  "terminals.open": tendy("t-builder-1"),
+  "terminals.read": tendy("t-builder-1"),
+  "terminals.write": tendy("t-builder-1"),
+  "terminals.resize": tendy("t-builder-1"),
+  "terminals.close": tendy("t-builder-1"),
   "models.recents": DAEMON,
   "models.recent": DAEMON,
 }

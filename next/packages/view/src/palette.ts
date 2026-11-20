@@ -13,7 +13,7 @@ export type PaletteRun =
   | { readonly kind: "spawn"; readonly parent: TendyId }
   | { readonly kind: "restore"; readonly tendy: TendyId; readonly name: string }
 
-export type PaletteIcon = "home" | "leaf" | "plus" | "archive" | "health"
+export type PaletteIcon = "home" | "leaf" | "plus" | "archive" | "health" | "terminal"
 
 export type PaletteRow = {
   readonly id: string
@@ -70,6 +70,7 @@ const USE_HALF_LIFE = 14 * DAY
 const PICK_MEMORY = 21 * DAY
 const MOST_LIFT = 2.5
 const ACTIONS_ONLY = ">"
+const ASKS_FOR_TERMINAL = /\b(term|shell)/i
 
 const groupsOf = (query: string, { data, home, onScreen, archived }: PaletteWorld): Groups => {
   const isNamed = exactIdentity(query)
@@ -94,6 +95,16 @@ const groupsOf = (query: string, { data, home, onScreen, archived }: PaletteWorl
       identity: [tendy.name, tendy.id],
       run: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
     }))
+  const terminalRow = (tendy: TendyId, name: string, machine: string): Candidate => ({
+    id: `terminal-${tendy}`,
+    icon: "terminal",
+    label: `Terminal: ${name}`,
+    sub: `A shell on ${machine}`,
+    keywords: ["shell", tendy],
+    identity: [name, tendy],
+    run: { kind: "open", subject: { kind: "terminal", tendy } },
+  })
+  const terminals: readonly Candidate[] = !ASKS_FOR_TERMINAL.test(query) ? [] : [terminalRow(home.id, HOME_NAME, home.machine), ...data.tendies.filter((tendy) => tendy.id !== home.id).map((tendy) => terminalRow(tendy.id, tendy.name, tendy.machine))]
   const homeRow: Candidate = {
     id: "home",
     icon: "home",
@@ -120,7 +131,10 @@ const groupsOf = (query: string, { data, home, onScreen, archived }: PaletteWorl
   return {
     recent: tendies,
     actions: [{ label: "Actions", rows: actions, limit: actions.length }],
-    rest: [{ label: "Tendies", rows: tendies, limit: tendies.length }],
+    rest: [
+      { label: "Tendies", rows: tendies, limit: tendies.length },
+      { label: "Terminals", rows: keepNamed(terminals), limit: terminals.length },
+    ],
     archived: keepNamed(shelved),
   }
 }

@@ -23,6 +23,7 @@ import {
   FolderOpen,
   House,
   Inbox,
+  Keyboard,
   Leaf,
   List,
   ListX,
@@ -44,6 +45,7 @@ import {
   Square,
   SquareTerminal,
   SquareX,
+  Terminal,
   Trash2,
   Undo2,
   Wrench,
@@ -102,6 +104,8 @@ const ICONS = {
   close_right: ArrowRightToLine,
   close_all: SquareX,
   health: Activity,
+  terminal: Terminal,
+  keyboard: Keyboard,
 } as const
 
 export type IconName = keyof typeof ICONS

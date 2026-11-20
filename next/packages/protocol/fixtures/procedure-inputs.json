@@ -504,5 +504,30 @@
       "at": "09:00",
       "zone": "Europe/Berlin"
     }
+  },
+  "terminals.open": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1",
+    "rows": 24,
+    "cols": 80
+  },
+  "terminals.read": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1"
+  },
+  "terminals.write": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1",
+    "bytes": "bHMK"
+  },
+  "terminals.resize": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1",
+    "rows": 40,
+    "cols": 120
+  },
+  "terminals.close": {
+    "tendy": "t-builder-1",
+    "lease": "lease-1"
   }
 }

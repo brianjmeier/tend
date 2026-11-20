@@ -32,7 +32,7 @@ import { cx, Icon } from "../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../kit/menu"
 import { DownloadsDialog, downloadsOf, useDownloads } from "../files/downloads"
 import { Loader } from "../kit/loader"
-import { EmptyState, FOCUS_RING, pressClass, STATE_WORD, StateDot, type DotState } from "../kit/primitives"
+import { EmptyState, FOCUS_RING, IconButton, pressClass, STATE_WORD, StateDot, type DotState } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
@@ -72,7 +72,10 @@ export function RegionHeading({
 
 const Quiet = ({ words }: { readonly words: string }) => <p className="m-0 py-1 text-meta text-muted">{words}</p>
 
+const terminalOf = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "terminal", tendy } })
+
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
+  const act = useAct()
   const line = view.said
   return (
     <div className="flex h-[38px] min-w-0 items-center gap-3">
@@ -86,6 +89,7 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       <span className="min-w-0 flex-1 truncate text-ui text-ink" title={line}>
         {line}
       </span>
+      <IconButton name="terminal" label="Open terminal" size={14} box={28} className="flex-none" onClick={() => void act(terminalOf(view.tendy))} />
     </div>
   )
 }
@@ -230,7 +234,7 @@ const downloadsItem = (count: number, onSelect: () => void): readonly MenuItem[]
 
 const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[]): readonly MenuEntry[] =>
   menuGroups(
-    [{ kind: "item", label: "Rename", onSelect: () => void act({ kind: "rename", tendy: row.id }) }, ...downloads],
+    [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }, { kind: "item", label: "Rename", onSelect: () => void act({ kind: "rename", tendy: row.id }) }, ...downloads],
     [
       {
         kind: "choice",

@@ -53,7 +53,7 @@ const keptOf = (opening: Opening): Kept => {
   return read === null ? { workspace: opening.start, read: false } : { workspace: read, read: true }
 }
 
-export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, known: boolean): HeldTabs => {
+export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, home: TendyId | null, known: boolean): HeldTabs => {
   const [kept] = useState(() => keptOf(opening))
   const [workspace, setWorkspace] = useState<Workspace>(kept.workspace)
   const [seen, setSeen] = useState(NONE_SEEN)
@@ -63,20 +63,22 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
   useEffect(() => {
     if (!known || !prune.current) return
     prune.current = false
-    setWorkspace((held) => pruned(held, (tab) => tab.kind !== "tendy" || nameOf(tab.tendy) !== null))
+    setWorkspace((held) => pruned(held, (tab) => (tab.kind !== "tendy" && tab.kind !== "terminal") || nameOf(tab.tendy) !== null))
   }, [known, nameOf])
   useEffect(() => place.write(workspaceText(workspace)), [place, workspace])
   useEffect(() => {
     const fresh = tabsOf(workspace).flatMap((tab) => {
-      if (tab.kind !== "tendy") return []
+      if (tab.kind !== "tendy" && tab.kind !== "terminal") return []
       const name = nameOf(tab.tendy)
       return name === null || seen.get(tab.tendy) === name ? [] : [[tab.tendy, name] as const]
     })
     if (fresh.length > 0) setSeen((held) => new Map([...held, ...fresh]))
   }, [workspace, nameOf, seen])
+  const nameFor = (tendy: TendyId): string => nameOf(tendy) ?? seen.get(tendy) ?? given.get(tendy) ?? tendy
   const labelOf = (tab: Subject): string => {
-    if (tab.kind !== "tendy") return TAB_LABEL[tab.kind]
-    return nameOf(tab.tendy) ?? seen.get(tab.tendy) ?? given.get(tab.tendy) ?? tab.tendy
+    if (tab.kind === "tendy") return nameFor(tab.tendy)
+    if (tab.kind === "terminal") return `Terminal · ${tab.tendy === home ? HOME_NAME : nameFor(tab.tendy)}`
+    return TAB_LABEL[tab.kind]
   }
   const change = (edit: (workspace: Workspace) => Workspace): void => setWorkspace(edit)
   const open = (tab: Subject): void => change((held) => opened(held, tab))

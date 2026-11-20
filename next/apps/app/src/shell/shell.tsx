@@ -43,7 +43,7 @@ const SETTINGS: Subject = { kind: "settings" }
 
 const ARCHIVE: Subject = { kind: "archive" }
 
-const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive", health: "health" }
+const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive", health: "health", terminal: "terminal" }
 
 export const roomOf = (pane: PaneId): Room => {
   const box = document.querySelector(`[data-pane="${pane}"]`)?.getBoundingClientRect()
@@ -62,6 +62,7 @@ export type ShellProps = {
   readonly archive: ReactNode
   readonly ended: (tendy: TendyId, gone: ReactNode) => ReactNode
   readonly health: ReactNode
+  readonly terminal: (tendy: TendyId) => ReactNode
   readonly onWindow: (tab: Subject, from: PaneId) => void
   readonly onNotice: (words: string) => void
 }
@@ -76,7 +77,7 @@ type PaneProps = ShellProps & {
   readonly drag: PaneDrag
 }
 
-function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended, health, seats, onSeat }: PaneProps) {
+function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended, health, terminal, seats, onSeat }: PaneProps) {
   const shownTab = leaf.active
   const { tabs } = held
   const label = tabs.labelOf(shownTab)
@@ -99,6 +100,13 @@ function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended,
     return (
       <div role="tabpanel" aria-label="Health" className="flex min-h-0 flex-1 flex-col">
         {health}
+      </div>
+    )
+  }
+  if (shownTab.kind === "terminal") {
+    return (
+      <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
+        {terminal(shownTab.tendy)}
       </div>
     )
   }

@@ -23,6 +23,7 @@ import {
   type Processes,
   type Random,
   type Sockets,
+  type Terminal,
   type Wire,
 } from "./index"
 
@@ -277,6 +278,35 @@ export const processesContract = (adapter: string, make: () => Promise<Processes
       expect(await noisy.group.wait()).toEqual({ kind: "code", code: 0 })
       const said = text(noisy.errors())
       expect([said.length, said.startsWith("e"), said.endsWith("eelast words")]).toEqual([ERRORS_KEPT, true, true])
+    })
+
+    test("a terminal hands on what its command printed, then ends once", async () => {
+      const { processes, cwd, programs } = await make()
+      let printed = ""
+      let ends = 0
+      const ended = Promise.withResolvers<void>()
+      const started = await processes.terminal(command(programs.echo, ["hello"], cwd), { rows: 24, cols: 80 }, {
+        data: (bytes) => { printed += text(bytes) },
+        end: () => {
+          ends += 1
+          ended.resolve()
+        },
+      })
+      if (started.kind !== "started") throw new Error(`the terminal did not start: ${JSON.stringify(started)}`)
+      await ended.promise
+      await started.terminal.stop()
+      expect([printed, ends]).toEqual(["hello\r\n", 1])
+    })
+
+    test("a stopped terminal takes no more input and no more resizing, and stopping it again is answered", async () => {
+      const { processes, cwd, programs } = await make()
+      const started = await processes.terminal(command(programs.cat, [], cwd), { rows: 24, cols: 80 }, { data: () => {}, end: () => {} })
+      if (started.kind !== "started") throw new Error(`the terminal did not start: ${JSON.stringify(started)}`)
+      const terminal: Terminal = started.terminal
+      expect([terminal.write(new TextEncoder().encode("a")), terminal.resize({ rows: 30, cols: 100 })]).toEqual([true, true])
+      await terminal.stop()
+      await terminal.stop()
+      expect([terminal.write(new TextEncoder().encode("b")), terminal.resize({ rows: 31, cols: 101 })]).toEqual([false, false])
     })
   })
 }

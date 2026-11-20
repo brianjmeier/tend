@@ -1542,3 +1542,41 @@ describe("leaving", () => {
     await waitFor(() => expect(strip()?.textContent).toContain(UNDER))
   })
 })
+
+describe("a Tendy's terminal in its tab", () => {
+  const shellSaid = (said: readonly string[]): Script["terminals.read"] => {
+    const reads = [...said.map((text) => answered({ kind: "output", chunks: [btoa(text)] })), answered({ kind: "closed" })]
+    return () => reads.shift() ?? answered({ kind: "closed" })
+  }
+  const TERMINAL: Script = { ...NO_TRANSCRIPT, "terminals.open": () => answered({ machine: "local" }), "terminals.read": shellSaid(["moss$ "]), "tendies.end": () => answered({ kind: "done", done: { ended: MOSS } }) }
+
+  test("a row's Open terminal opens the Tendy's terminal in a tab named for it, on a fresh lease; a shell that exits shows closed with Retry; archiving the Tendy closes the tab", async () => {
+    const { client } = mounted({ script: TERMINAL })
+    await waitFor(() => gardenLine(MOSS))
+    await menuOf(gardenLine(MOSS), "Open terminal")
+
+    await waitFor(() => expect(selected()).toBe("Terminal · moss"))
+    await waitFor(() => expect(document.querySelector("[data-terminal-state]")?.getAttribute("data-terminal-state")).toBe("closed"))
+    const [opened] = callsTo(client, "terminals.open") as readonly { readonly tendy: string; readonly lease: string; readonly rows: number; readonly cols: number }[]
+    expect([opened!.tendy, /^id-\d+$/.test(opened!.lease)]).toEqual([MOSS, true])
+    expect(callsTo(client, "terminals.read").every((input) => JSON.stringify(input) === JSON.stringify({ tendy: MOSS, lease: opened!.lease }))).toBe(true)
+    expect(within(body().getByRole("tabpanel", { name: "Terminal · moss" })).getByRole("status").textContent).toContain("closed · ")
+    expect(within(body().getByRole("tabpanel", { name: "Terminal · moss" })).getByRole("button", { name: "Retry" })).toBeDefined()
+
+    await act(async () => {
+      fireEvent.click(body().getByRole("tab", { name: /^Home/ }))
+      await frame()
+    })
+    await menuOf(gardenLine(MOSS), "Archive")
+    await waitFor(() => expect(body().queryByRole("tab", { name: /Terminal · moss/ })).toBeNull())
+  })
+
+  test("the terminal tab of Home is named Home, and a terminal tab whose Tendy is gone is dropped from a kept layout", async () => {
+    const terminal = { kind: "terminal", tendy: JUNIPER } as const
+    const gone = { kind: "terminal", tendy: TendyId.spelled("t-gone") } as const
+    const kept = JSON.stringify({ panes: { kind: "leaf", id: 1, tabs: [{ kind: "home" }, terminal, gone], active: terminal, trail: { entries: [terminal], at: 0 } }, focus: 1, minted: 1, tree: "shown" })
+    mountedOn({ script: TERMINAL }, { ...HOME_OPENING, place: { read: () => kept, write: () => {} } }, { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Terminal · Home"))
+    await waitFor(() => expect(body().getAllByRole("tab").map((tab) => tab.textContent!.trim())).toEqual(["Home", "Terminal · Home"]))
+  })
+})

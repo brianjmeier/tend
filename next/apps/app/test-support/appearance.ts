@@ -43,4 +43,4 @@ export const fakeAppearanceEdge = (kept: KeptBy, machineDark: boolean): FakeAppe
 
 export const DAEMON_HOLDS_NOTHING: KeptBy = { kind: "daemon", holds: null, refuses: null }
 
-export const RESTING_APPEARANCE: Appearances = { chosen: () => "system", choose: async () => null, watch: () => () => {} }
+export const RESTING_APPEARANCE: Appearances = { chosen: () => "system", face: () => "light", choose: async () => null, watch: () => () => {} }

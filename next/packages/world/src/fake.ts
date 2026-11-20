@@ -12,6 +12,9 @@ import {
   type Files,
   type Gauges,
   type Group,
+  type Heard,
+  type Terminal,
+  type TerminalSize,
   type GroupId,
   type Http,
   type HttpAnswer,
@@ -171,6 +174,16 @@ export type PipedProgram = {
   readonly errors: Input
 }
 
+export type FakeTerminal = {
+  readonly command: Command
+  readonly sizes: readonly TerminalSize[]
+  readonly written: readonly Uint8Array[]
+  readonly stops: number
+  readonly ended: boolean
+  say(bytes: Uint8Array): void
+  exit(): void
+}
+
 export type FakeProcesses = Processes & {
   script(program: string, script: Script): void
   scriptArgs(program: string, args: readonly string[], script: Script): void
@@ -180,6 +193,49 @@ export type FakeProcesses = Processes & {
   end(id: GroupId, exit: Exit): void
   reboot(): void
   piped(): Promise<PipedProgram>
+  terminals(): readonly FakeTerminal[]
+}
+
+const asTerminalPrints = (bytes: Uint8Array): Uint8Array => new TextEncoder().encode(new TextDecoder().decode(bytes).replaceAll("\n", "\r\n"))
+
+const fakeTerminal = (cmd: Command, size: TerminalSize, heard: Heard): { readonly shown: FakeTerminal; readonly terminal: Terminal } => {
+  const sizes: TerminalSize[] = [size]
+  const written: Uint8Array[] = []
+  let stops = 0
+  let ended = false
+  const exit = (): void => {
+    if (ended) return
+    ended = true
+    heard.end()
+  }
+  const shown: FakeTerminal = {
+    command: cmd,
+    get sizes() { return [...sizes] },
+    get written() { return [...written] },
+    get stops() { return stops },
+    get ended() { return ended },
+    say: (bytes) => {
+      if (!ended) heard.data(bytes.slice())
+    },
+    exit,
+  }
+  const terminal: Terminal = {
+    write: (bytes) => {
+      if (ended) return false
+      written.push(bytes.slice())
+      return true
+    },
+    resize: (next) => {
+      if (ended) return false
+      sizes.push(next)
+      return true
+    },
+    stop: async () => {
+      stops += 1
+      ended = true
+    },
+  }
+  return { shown, terminal }
 }
 
 type Scripted = { readonly program: string; readonly args: readonly string[]; readonly script: Script }
@@ -215,6 +271,7 @@ export const fakeProcesses = (): FakeProcesses => {
   const groups = new Map<string, GroupState>()
   const waitingPiped: PipedProgram[] = []
   const takers: ((program: PipedProgram) => void)[] = []
+  const opened: FakeTerminal[] = []
   let nextGroup = 0
   let boot = 0
 
@@ -355,6 +412,19 @@ export const fakeProcesses = (): FakeProcesses => {
       }
       return { kind: "started", piped: { group: started.group, input: input.end, output: says.stream, errors: () => said.slice() } }
     },
+    terminal: async (cmd, size, heard) => {
+      const scripted = scriptFor(cmd)
+      ran.push(cmd)
+      if (scripted === null) return { kind: "not-found", program: cmd.program }
+      const made = fakeTerminal(cmd, size, heard)
+      opened.push(made.shown)
+      if (scripted.script.kind === "ends") {
+        made.shown.say(asTerminalPrints(scripted.script.output.stdout))
+        made.shown.exit()
+      }
+      return { kind: "started", terminal: made.terminal }
+    },
+    terminals: () => [...opened],
     kill: (id) => finish(id, killed),
   }
 }

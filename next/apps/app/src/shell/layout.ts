@@ -40,7 +40,10 @@ export const PANE_MIN_HEIGHT = 360
 
 export const HOME: Subject = { kind: "home" }
 
-export const tabKey = (tab: Subject): string => (tab.kind === "tendy" ? `tendy:${tab.tendy}` : tab.kind)
+export const tabKey = (tab: Subject): string => {
+  if (tab.kind === "tendy" || tab.kind === "terminal") return `${tab.kind}:${tab.tendy}`
+  return tab.kind
+}
 
 export const sameTab = (a: Subject, b: Subject): boolean => tabKey(a) === tabKey(b)
 
@@ -299,9 +302,9 @@ const subjectOf = (value: unknown): Subject | null => {
   if (typeof value !== "object" || value === null) return null
   const { kind, tendy } = value as { readonly kind: unknown; readonly tendy: unknown }
   if (kind === "home" || kind === "settings" || kind === "archive" || kind === "health") return { kind }
-  if (kind !== "tendy" || typeof tendy !== "string") return null
+  if ((kind !== "tendy" && kind !== "terminal") || typeof tendy !== "string") return null
   const parsed = TendyId.parse(tendy)
-  return parsed.kind === "id" ? { kind: "tendy", tendy: parsed.id } : null
+  return parsed.kind === "id" ? { kind, tendy: parsed.id } : null
 }
 
 const isPaneId = (value: unknown): value is PaneId => typeof value === "number" && Number.isInteger(value) && value > 0

@@ -22,12 +22,12 @@ const STARTER_HOME: World = { ...SAMPLE, home: homeBoard(SAMPLE_SCENE, starterBo
 
 const boardFor = (world: World, tab: Subject): Board | null => {
   if (tab.kind === "home") return world.home
-  if (tab.kind === "settings" || tab.kind === "archive" || tab.kind === "health" || world.names(tab.tendy) === null) return null
+  if (tab.kind === "settings" || tab.kind === "archive" || tab.kind === "health" || tab.kind === "terminal" || world.names(tab.tendy) === null) return null
   return gardenBoard(world.scene, tab.tendy, SAMPLE_GARDEN)
 }
 
 function Shell({ opening, world, acts, settings }: { readonly opening: Opening; readonly world: World; readonly acts: Act[]; readonly settings: ReactNode }) {
-  const held = useTabs(opening, world.names, true)
+  const held = useTabs(opening, world.names, HOME, true)
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
     if (act.kind === "close") return held.close(act.subject)
@@ -44,6 +44,7 @@ function Shell({ opening, world, acts, settings }: { readonly opening: Opening; 
       archive={<p>What ended</p>}
       ended={(_tendy, gone) => gone}
       health={<p>How each machine is</p>}
+      terminal={(tendy) => <p>The shell of {tendy}</p>}
       onWindow={() => {}}
       onNotice={() => {}}
     />
@@ -147,6 +148,20 @@ describe("the garden shell", () => {
     fireEvent.click(view.getByRole("button", { name: "Close Settings" }))
     expect(tabNames()).toEqual(["Home"])
     expect(view.queryByText("What can be set")).toBeNull()
+  })
+
+  test("a Tendy's terminal opens in a tab of its own named for the Tendy, with the terminal glyph, drawn by what the shell is given, and has no board", () => {
+    const terminal: OpenTab = { kind: "terminal", tendy: BILLING }
+    const { view } = shell([BILLING_TAB, terminal], terminal, SAMPLE)
+
+    expect(tabNames()).toEqual(["Home", "Billing rewrite", "Terminal · Billing rewrite"])
+    expect(selected()).toBe("Terminal · Billing rewrite")
+    expect(within(boardShown("Terminal · Billing rewrite")).getByText(`The shell of ${BILLING}`)).toBeDefined()
+    expect(document.querySelector("[data-region]")).toBeNull()
+    expect(document.querySelector('[role="tab"][aria-selected="true"] svg')?.classList.contains("lucide-terminal")).toBe(true)
+
+    fireEvent.click(view.getByRole("button", { name: "Close Terminal · Billing rewrite" }))
+    expect(tabNames()).toEqual(["Home", "Billing rewrite"])
   })
 
   test("the gear beside Jump opens Settings in its tab", () => {

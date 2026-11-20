@@ -133,10 +133,57 @@ export const keptErrors = (kept: Uint8Array, more: Uint8Array): Uint8Array => {
   return whole.length <= ERRORS_KEPT ? whole : whole.slice(whole.length - ERRORS_KEPT)
 }
 
+export type TerminalSize = { readonly rows: number; readonly cols: number }
+
+export type Heard = {
+  data(bytes: Uint8Array): void
+  end(): void
+}
+
+export type Terminal = {
+  write(bytes: Uint8Array): boolean
+  resize(size: TerminalSize): boolean
+  stop(): Promise<void>
+}
+
+export const TERMINAL_STOP_GRACE_MS = 5_000
+
+export const endMarkerOf = (nonce: string): string => `\x1b]tend-terminal-ended;${nonce}\x07`
+
+export type Scanned = { readonly data: Uint8Array; readonly ended: boolean }
+
+const startsAt = (bytes: Uint8Array, at: number, marker: Uint8Array): boolean => marker.every((byte, offset) => bytes[at + offset] === byte)
+
+const indexOfMarker = (bytes: Uint8Array, marker: Uint8Array): number => {
+  for (let at = 0; at + marker.length <= bytes.length; at += 1) if (startsAt(bytes, at, marker)) return at
+  return -1
+}
+
+const heldTail = (bytes: Uint8Array, marker: Uint8Array): number => {
+  for (let tail = Math.min(marker.length - 1, bytes.length); tail > 0; tail -= 1) if (startsAt(bytes, bytes.length - tail, marker.subarray(0, tail))) return tail
+  return 0
+}
+
+export const outputBeforeMarker = (text: string): ((chunk: Uint8Array) => Scanned) => {
+  const marker = new TextEncoder().encode(text)
+  let held = new Uint8Array()
+  return (chunk) => {
+    const bytes = new Uint8Array(held.length + chunk.length)
+    bytes.set(held)
+    bytes.set(chunk, held.length)
+    const at = indexOfMarker(bytes, marker)
+    if (at >= 0) return { data: bytes.slice(0, at), ended: true }
+    const keep = heldTail(bytes, marker)
+    held = bytes.slice(bytes.length - keep)
+    return { data: bytes.slice(0, bytes.length - keep), ended: false }
+  }
+}
+
 export type Processes = {
   run(cmd: Command, signal: AbortSignal | null): Promise<Output>
   group(cmd: Command): Promise<{ readonly kind: "started"; readonly group: Group } | SpawnFault>
   pipe(cmd: Command): Promise<{ readonly kind: "started"; readonly piped: Piped } | SpawnFault>
+  terminal(cmd: Command, size: TerminalSize, heard: Heard): Promise<{ readonly kind: "started"; readonly terminal: Terminal } | SpawnFault>
   kill(id: GroupId): boolean
 }
 

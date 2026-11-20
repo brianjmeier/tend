@@ -139,6 +139,15 @@ describe("a garden's board", () => {
     expect(region("running").textContent).toContain("disk 94%")
   })
 
+  test("the header over a board opens its Tendy's terminal with a pressed glyph", () => {
+    const { view, acts } = drawn(homeOn(SAMPLE_HOME))
+    const press = within(region("tendy")).getByRole("button", { name: "Open terminal" })
+    expect(press.querySelector("svg.lucide-terminal")).not.toBeNull()
+    fireEvent.click(press)
+    expect(acts).toEqual([{ kind: "open", subject: { kind: "terminal", tendy: HOME } }])
+    expect(view.queryByRole("tabpanel")).toBeNull()
+  })
+
   test("a full-height sidebar on Home is only an edit to Home's template: the others move right, the sidebar takes the first columns down to the board's foot", () => {
     drawn(homeOn({ ...HOME_WITH_SIDEBAR, regions: [...HOME_WITH_SIDEBAR.regions, SIDEBAR] }))
 
@@ -201,7 +210,7 @@ describe("a garden's board", () => {
       openMenu(within(gardenLine("billing")).getByRole("button", { name: "More" }))
       await frame()
     })
-    expect(within(view.getByRole("menu", { name: "More" })).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Rename", "Start over", "Archive"])
+    expect(within(view.getByRole("menu", { name: "More" })).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Open terminal", "Rename", "Start over", "Archive"])
   })
 
   test("a line in the gardens list offers what can be done to its Tendy, and using it does not open the garden", async () => {
@@ -219,8 +228,10 @@ describe("a garden's board", () => {
 
     await chosen("billing", "Archive")
     await chosen("dusk-otter", "Rename")
+    await chosen("billing", "Open terminal")
 
-    expect(acts).toEqual([{ kind: "archive", tendy: BILLING }, { kind: "rename", tendy: DUSK_OTTER }])
+    expect(acts).toEqual([{ kind: "archive", tendy: BILLING }, { kind: "rename", tendy: DUSK_OTTER }, { kind: "open", subject: { kind: "terminal", tendy: BILLING } }])
+    expect(view.queryByRole("menu")).toBeNull()
   })
 
   test("the gardens list is one line per garden, its face and name over its own words; inside a garden that stands open, one line per Tendy it started in that Tendy's words, coloured by its state, with no face and nothing deeper; a press opens that garden", () => {
@@ -546,7 +557,7 @@ describe("a garden's board", () => {
       })
     }
 
-    expect(within(await openedMenu()).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Rename", "Role", "Grows in", "Start over", "Archive"])
+    expect(within(await openedMenu()).getAllByRole("menuitem").map((item) => item.querySelector("span")?.textContent)).toEqual(["Open terminal", "Rename", "Role", "Grows in", "Start over", "Archive"])
     await act(async () => {
       fireEvent.click(view.getByRole("menuitem", { name: "Rename" }))
       await frame()
@@ -643,7 +654,7 @@ describe("a garden's board", () => {
     drawn(withView(HOME_BOARD, "tendy", { shape: "tendy", view: { tendy: HOME, name: long, palette: "home", role: null, facts: [], heard: null, said: "" } }))
 
     expect(within(region("tendy")).getByRole("heading", { name: long }).getAttribute("title")).toBe(long)
-    expect(within(region("tendy")).queryByRole("button")).toBeNull()
+    expect(within(region("tendy")).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open terminal"])
   })
 
   test("the board's Tendy floats over a corner with its bubble, taking no room from the board; a press opens who it is, Spawn a Tendy and its chat, and closes again", () => {

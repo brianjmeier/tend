@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { GARDENER, RoleId, starterBoard, TendyId, type ArchivedLine } from "../../protocol/src/index"
 import type { Tendy } from "./index"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, PALETTE_RUNS_KEPT, withRun, type PaletteHistory, type PaletteRunRecord } from "./palette-history"
-import { paletteView, type PaletteWorld } from "./palette"
+import { paletteView, type PaletteRun, type PaletteWorld } from "./palette"
 
 const NOW = Date.parse("2026-11-11T11:30:00.000Z")
 const MINUTE = 60_000
@@ -127,6 +127,19 @@ describe("the palette's rows", () => {
   test("Health is an action that opens the health page in a tab", () => {
     const [actions] = sectionsOf("> health")
     expect(actions!.rows.map((row) => [row.label, row.run])).toEqual([["Health", { kind: "open", subject: { kind: "health" } }]])
+  })
+
+  test("each Tendy's terminal, Home's too, is found by typing terminal or shell, as Terminal: and its name, and opens the terminal in a tab; a name alone lists none", () => {
+    const terminals = sectionsOf("terminal").find((section) => section.label === "Terminals")
+    const opens = (tendy: TendyId): PaletteRun => ({ kind: "open", subject: { kind: "terminal", tendy } })
+    expect(terminals!.rows.map((row) => [row.label, row.icon, row.run] as const).sort()).toEqual([
+      ["Terminal: Billing retries", "terminal", opens(TendyId.spelled("t-retries"))],
+      ["Terminal: Billing rewrite", "terminal", opens(TendyId.spelled("t-rewrite"))],
+      ["Terminal: Home", "terminal", opens(HOME)],
+      ["Terminal: Phone pairing", "terminal", opens(TendyId.spelled("t-pairing"))],
+    ])
+    expect(sectionsOf("shell phone").find((section) => section.label === "Terminals")!.rows.map((row) => row.label)).toEqual(["Terminal: Phone pairing"])
+    expect([drawn(""), drawn("phone")].flat().map(([label]) => label)).not.toContain("Terminals")
   })
 
   test("an archived Tendy is found by what was typed and offered to restore and open; nothing typed lists none", () => {

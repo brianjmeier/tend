@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import { ISOLATE_FLAG, type IsolateCommand } from "./isolate/index"
 import { existsSync } from "node:fs"
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -8732,5 +8732,202 @@ describe("a machine's accounts and its own settings are answered by that machine
     expect(done).toEqual({ kind: "done", done: { signedIn: "notes" } })
     expect([[...(kept.get("devbox")?.keys() ?? [])], [...(kept.get("home")?.keys() ?? [])]]).toEqual([["mcpProxy:devbox:notes"], []])
     expect(rows).toEqual([[{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: true }], []])
+  })
+})
+
+const shellEnv = (home: string, machine: string, shell: string | null) => {
+  const vars: Readonly<Record<string, string>> = { PATH: "/usr/bin:/bin", HOME: home, ENV: "/dev/null", TERM: "dumb", TEND_ONLY_ON: machine, ...(shell === null ? {} : { SHELL: shell }) }
+  return { vars: () => vars, var: (name: string) => vars[name] ?? null }
+}
+
+const shelledWorlds = async (shell: string | null): Promise<void> => {
+  const home = await scratch()
+  shaping.world = (world, machine) => ({ ...world, env: shellEnv(home, machine.kind === "linked" ? "devbox" : "local", shell) })
+}
+
+const unshaped = (): void => {
+  shaping.world = (world) => world
+}
+
+const shelledDaemon = async (shell: string | null): Promise<Daemon> => {
+  await shelledWorlds(shell)
+  try {
+    const under = await scratch()
+    return await daemonOf(await composedAs(UNTOLD, under, []), under)
+  } finally {
+    unshaped()
+  }
+}
+
+const typedBytes = (text: string): string => Buffer.from(text).toString("base64")
+
+const terminalOpen = (daemon: Daemon, tendy: TendyId, lease: string) => rpc(daemon, "terminals.open", daemon.app, { tendy, lease, rows: 24, cols: 80 })
+
+const typedInto = (daemon: Daemon, tendy: TendyId, lease: string, text: string) => rpc(daemon, "terminals.write", daemon.app, { tendy, lease, bytes: typedBytes(text) })
+
+const screenUntil = async (daemon: Daemon, tendy: TendyId, lease: string, holds: (text: string) => boolean): Promise<string> => {
+  let text = ""
+  while (!holds(text)) {
+    const read = await rpc(daemon, "terminals.read", daemon.app, { tendy, lease })
+    const body = read.body as { readonly kind: string; readonly chunks: readonly string[] }
+    if (read.status !== 200 || body.kind !== "output") throw new Error(`the terminal ended before it showed what was looked for: ${JSON.stringify(read.body)} after ${JSON.stringify(text)}`)
+    text += body.chunks.map((chunk) => Buffer.from(chunk, "base64").toString()).join("")
+  }
+  return text
+}
+
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const goneAfter = async (pid: number): Promise<boolean> => {
+  for (let tries = 0; tries < 400 && isAlive(pid); tries += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  return !isAlive(pid)
+}
+
+const SHOWN = /PID:(\d+) PWD:(\S+) ONLY:(\S+) TERM:(\S+) SUM:5/
+
+const shownBy = async (daemon: Daemon, tendy: TendyId, lease: string) => {
+  await typedInto(daemon, tendy, lease, "echo PID:$$ PWD:$(pwd -P) ONLY:$TEND_ONLY_ON TERM:$TERM SUM:$((2+3))\n")
+  const [, pid, pwd, only, term] = SHOWN.exec(await screenUntil(daemon, tendy, lease, (text) => SHOWN.test(text)))!
+  return { pid: Number(pid), pwd, only, term }
+}
+
+const UNAVAILABLE_BODY = { error: { kind: "invalid", why: "The terminal is unavailable." } }
+
+describe("a Tendy's terminal, through the daemon's socket", () => {
+  test("a terminal is the daemon's SHELL in the Tendy's folder on the daemon's environment with TERM set: it echoes what is typed, follows a resize, and is ended when its lease closes", async () => {
+    const daemon = await shelledDaemon("/bin/sh")
+    const tendy = await startBuilder(daemon)
+    const opened = await terminalOpen(daemon, tendy, "lease-1")
+    const shown = await shownBy(daemon, tendy, "lease-1")
+    const resized = await rpc(daemon, "terminals.resize", daemon.app, { tendy, lease: "lease-1", rows: 30, cols: 100 })
+    await typedInto(daemon, tendy, "lease-1", "stty size\n")
+    const sized = await screenUntil(daemon, tendy, "lease-1", (text) => text.includes("30 100"))
+    const closed = await rpc(daemon, "terminals.close", daemon.app, { tendy, lease: "lease-1" })
+    const gone = await goneAfter(shown.pid)
+    const after = await rpc(daemon, "terminals.read", daemon.app, { tendy, lease: "lease-1" })
+    await daemon.stop()
+    expect([opened.status, opened.body]).toEqual([200, { machine: "local" }])
+    expect([shown.pwd, shown.only, shown.term]).toEqual([await realpath(`${daemon.under}/work/${tendy}`), "local", "xterm-256color"])
+    expect([resized.body, sized.includes("30 100"), closed.body, gone]).toEqual([{ resized: "lease-1" }, true, { closed: "lease-1" }, true])
+    expect([after.status, after.body]).toEqual([400, UNAVAILABLE_BODY])
+  })
+
+  test("the daemon stopping leaves no shell of a terminal behind", async () => {
+    const daemon = await shelledDaemon("/bin/sh")
+    const tendy = await startBuilder(daemon)
+    await terminalOpen(daemon, tendy, "lease-1")
+    const { pid } = await shownBy(daemon, tendy, "lease-1")
+    await daemon.stop()
+    expect(await goneAfter(pid)).toBe(true)
+  })
+
+  test("a terminal is the person's alone: a Tendy's own credential is refused at every terminal procedure", async () => {
+    const daemon = await shelledDaemon("/bin/sh")
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    const asked = await Promise.all((["terminals.open", "terminals.read", "terminals.write", "terminals.resize", "terminals.close"] as const).map((name) => rpc(daemon, name, token, { tendy, lease: "lease-1", rows: 24, cols: 80, bytes: "" })))
+    await daemon.stop()
+    expect(asked.map((one) => [one.status, (one.body as { readonly error: { readonly why: string } }).error.why])).toEqual(
+      ["open", "read", "write", "resize", "close"].map((verb) => [401, `terminals.${verb} is the app's to call, with its own credential`]),
+    )
+  })
+
+  test("with no SHELL in the daemon's environment a terminal is refused in words, and nothing starts", async () => {
+    const daemon = await shelledDaemon(null)
+    const tendy = await startBuilder(daemon)
+    const opened = await terminalOpen(daemon, tendy, "lease-1")
+    await daemon.stop()
+    expect([opened.status, opened.body]).toEqual([400, { error: { kind: "invalid", why: "This daemon's environment names no SHELL, so it opens no terminal." } }])
+  })
+
+  test("a Tendy that ends takes its terminal with it, which reads as closed, and an ended Tendy's terminal is refused in words that say it has ended", async () => {
+    const daemon = await shelledDaemon("/bin/sh")
+    const tendy = await startBuilder(daemon)
+    const name = await nameOn(daemon, tendy)
+    await terminalOpen(daemon, tendy, "lease-1")
+    const { pid } = await shownBy(daemon, tendy, "lease-1")
+    await rpc(daemon, "tendies.end", daemon.app, { tendy, why: "done" })
+    const read = await until(async () => (await rpc(daemon, "terminals.read", daemon.app, { tendy, lease: "lease-1" })).body, (body) => (body as { readonly kind: string }).kind === "closed")
+    const gone = await goneAfter(pid)
+    const again = await terminalOpen(daemon, tendy, "lease-2")
+    await daemon.stop()
+    expect([read, gone]).toEqual([{ kind: "closed" }, true])
+    expect([again.status, again.body]).toEqual([400, { error: { kind: "invalid", why: `${name} has ended, so it has no terminal.` } }])
+  })
+
+  test("a shell that exits by itself reads as closed after what it printed", async () => {
+    const daemon = await shelledDaemon("/bin/sh")
+    const tendy = await startBuilder(daemon)
+    await terminalOpen(daemon, tendy, "lease-1")
+    await typedInto(daemon, tendy, "lease-1", "echo LAST-$((6*7)); exit\n")
+    let text = ""
+    let last: Json = null
+    while (last === null) {
+      const body = (await rpc(daemon, "terminals.read", daemon.app, { tendy, lease: "lease-1" })).body as { readonly kind: string; readonly chunks: readonly string[] }
+      if (body.kind === "output") text += body.chunks.map((chunk) => Buffer.from(chunk, "base64").toString()).join("")
+      else last = body as unknown as Json
+    }
+    await daemon.stop()
+    expect([text.includes("LAST-42"), last]).toEqual([true, { kind: "closed" }])
+  })
+
+  test("the person has at most eight terminals open on a daemon: a ninth is refused in the old words until one closes", async () => {
+    const daemon = await shelledDaemon("/bin/sh")
+    const tendy = await startBuilder(daemon)
+    const opened = await Promise.all(Array.from({ length: 8 }, (_, at) => terminalOpen(daemon, tendy, `lease-${at}`)))
+    const ninth = await terminalOpen(daemon, tendy, "lease-8")
+    await rpc(daemon, "terminals.close", daemon.app, { tendy, lease: "lease-0" })
+    const afterOne = await terminalOpen(daemon, tendy, "lease-8")
+    await daemon.stop()
+    expect(opened.map((one) => one.status)).toEqual(Array(8).fill(200))
+    expect([ninth.status, ninth.body, afterOne.status]).toEqual([400, UNAVAILABLE_BODY, 200])
+  })
+
+  test("a call over the link in Tend's hand or a Tendy's hand is refused at every terminal procedure", async () => {
+    const under = await scratch()
+    const credential = mintLinkCredential(realWorld())
+    await shelledWorlds("/bin/sh")
+    const daemon = await daemonOf(await composedAs(linkedAs(credential, () => {}), under, []), under).finally(unshaped)
+    const life = new AbortController()
+    const near = link(DEVBOX, socketPipe(installUnder(under).linkSocket), credential, realWorld(), () => {}, life.signal)
+    const tendy = TendyId.spelled("t-any")
+    const asked = await Promise.all(
+      (["terminals.open", "terminals.read", "terminals.write", "terminals.resize", "terminals.close"] as const).flatMap((name) =>
+        [{ kind: "tend" } as const, { kind: "tendy", tendy } as const].map((by) => near.request(`r-${name}-${by.kind}`, by, name, { tendy, lease: "lease-1", rows: 24, cols: 80, bytes: "" }, null)),
+      ),
+    )
+    life.abort()
+    await daemon.stop()
+    expect(asked.map((one) => (one.kind === "fault" ? one.fault.reason.includes("is the app's to call, with its own credential") : one))).toEqual(Array(10).fill(true))
+  })
+})
+
+describe("a far Tendy's terminal, through Home", () => {
+  test("a far Tendy's terminal runs on the far machine in its folder, on that daemon's environment, its bytes come back through Home, a link that drops fails it in words that name the machine, and the far daemon stopping leaves no shell", async () => {
+    await shelledWorlds("/bin/sh")
+    const pair = await linkedPair("yolo").finally(unshaped)
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    const opened = await terminalOpen(pair.home, far, "lease-1")
+    const shown = await shownBy(pair.home, far, "lease-1")
+    const reading = rpc(pair.home, "terminals.read", pair.home.app, { tendy: far, lease: "lease-1" })
+    await cutOff(pair)
+    const dropped = await reading
+    const after = await rpc(pair.home, "terminals.write", pair.home.app, { tendy: far, lease: "lease-1", bytes: typedBytes("echo again\n") })
+    const alive = isAlive(shown.pid)
+    await pair.stop()
+    const gone = await goneAfter(shown.pid)
+    expect([opened.status, opened.body]).toEqual([200, { machine: "devbox" }])
+    expect([shown.pwd, shown.only]).toEqual([await realpath(`${pair.far().under}/work/${far}`), "devbox"])
+    expect([dropped.status, (dropped.body as { readonly error: { readonly why: string } }).error.why.includes("devbox")]).toEqual([503, true])
+    expect([after.status, (after.body as { readonly error: { readonly why: string } }).error.why.includes("devbox")]).toEqual([503, true])
+    expect([alive, gone]).toEqual([true, true])
   })
 })

@@ -37,11 +37,14 @@ import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { FirstPage } from "./first-page"
 import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
-import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabsOf, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
+import { TerminalKeep, TerminalSeat, useTerminalHosts } from "./terminal/keep"
+import { TerminalPanel } from "./terminal/panel"
+import { terminalPort } from "./terminal/port"
 import { WordsContext, type Outside } from "./transcript/markdown"
 import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import type { Leaves } from "./transcript/tail-loader"
@@ -258,6 +261,7 @@ const ended = (called: Answer | Refused | Waits): boolean => {
 
 function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, drafting, data, home, tabs, holds, holding, lost, archiving }: ShellProps) {
   const { boxes, run: runInBox } = useBoxes()
+  const terminalHosts = useTerminalHosts()
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
   const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice })
@@ -336,6 +340,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const archive = (tendy: TendyId): Promise<void> => {
     const words = wordsOf("tendies.end", tendy)
     tabs.close({ kind: "tendy", tendy })
+    tabs.close({ kind: "terminal", tendy })
     const answer = client.call("tendies.end", { tendy, why: "Archived from its row's menu." })
     archiving(tendy, answer.then(ended))
     return answer.then((called) => setNotice(toldOf(called, words)))
@@ -344,7 +349,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const toggle = useRef(() => {})
   toggle.current = () => setJumping((was) => (was === null ? { query: "" } : null))
 
-  const live = (tab: Subject): boolean => tab.kind !== "tendy" || data.tendies.some((each) => each.id === tab.tendy)
+  const live = (tab: Subject): boolean => (tab.kind !== "tendy" && tab.kind !== "terminal") || data.tendies.some((each) => each.id === tab.tendy)
   const tendyHere = (target: EventTarget | null): TendyId | null => {
     const row = rowTendyOf(target)
     if (row !== null) return row
@@ -523,7 +528,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                 />
               )}
               health={<HealthPage client={client} machines={data.machines} nameOf={(machine) => machineWords(data, machine)} now={now} viewer={viewer} />}
+              terminal={(tendy) => <TerminalSeat hosts={terminalHosts} tendy={tendy} />}
             />
+            <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
           </DownloadsShelf.Provider>
         </CommentsContext.Provider>
       </WordsContext.Provider>
@@ -578,6 +585,17 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   )
 }
 
+const terminalsOpen = (tabs: readonly Subject[]): readonly TendyId[] => [...new Set(tabs.flatMap((tab) => (tab.kind === "terminal" ? [tab.tendy] : [])))]
+
+const GONE_MACHINE = "the machine it ran on"
+
+function TendyTerminal({ client, ids, data, tendy, appearance, still }: { readonly client: Client; readonly ids: Ids; readonly data: Data; readonly tendy: TendyId; readonly appearance: Appearances; readonly still: boolean }) {
+  const port = useMemo(() => terminalPort(client.call, tendy), [client, tendy])
+  const lease = useCallback(() => ids.mint(), [ids])
+  const found = data.tendies.find((each) => each.id === tendy)
+  return <TerminalPanel port={port} lease={lease} appearance={appearance} still={still} machine={found === undefined ? GONE_MACHINE : machineWords(data, found.machine)} />
+}
+
 function Archive({ client, data, now, open }: { readonly client: Client; readonly data: Data; readonly now: number; readonly open: (tendy: TendyId, name: string) => void }) {
   return <ArchivePage archive={useArchive(client, data, open)} data={data} now={now} onRead={open} />
 }
@@ -591,7 +609,7 @@ export function GardenApp(props: GardenAppProps) {
   const { shown: data, archiving } = useLeaving(listed)
   const tendies = listed === null ? NO_TENDIES : listed.tendies
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
-  const tabs = useTabs(props.opening, nameOf, data !== null)
+  const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null)
   const [holds, setHolds] = useState<Holds>(new Map())
   const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)

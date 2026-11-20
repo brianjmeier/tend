@@ -1111,5 +1111,23 @@
       "scheduled": "team",
       "program": "pi"
     }
+  },
+  "terminals.open": {
+    "machine": "mac"
+  },
+  "terminals.read": {
+    "kind": "output",
+    "chunks": [
+      "cmVhZHkNCg=="
+    ]
+  },
+  "terminals.write": {
+    "written": "lease-1"
+  },
+  "terminals.resize": {
+    "resized": "lease-1"
+  },
+  "terminals.close": {
+    "closed": "lease-1"
   }
 }

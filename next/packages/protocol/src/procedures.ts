@@ -23,6 +23,7 @@ import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, re
 import { DRAFT_BYTES, isLongMessage } from "./long-message"
 import { paletteHistory, paletteRun } from "./palette-history"
 import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead } from "./given"
+import { terminalLease, terminalOpened, terminalOpening, terminalRead, terminalResizing, terminalWriting } from "./terminals"
 
 export type NoInput = {}
 
@@ -389,6 +390,11 @@ export const PROCEDURES = {
   "daemon.report": procedure(reportAsked, daemonReport, itsMachine, unkept),
   "mail.deliver": procedure(mailing, answer, (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }), "kept"),
   "waiting.drop": procedure(waitingOf, answer, daemon, unkept),
+  "terminals.open": procedure(terminalOpening, terminalOpened, itsTendy, unkept),
+  "terminals.read": procedure(terminalLease, terminalRead, itsTendy, unkept),
+  "terminals.write": procedure(terminalWriting, doneCodec, itsTendy, unkept),
+  "terminals.resize": procedure(terminalResizing, doneCodec, itsTendy, unkept),
+  "terminals.close": procedure(terminalLease, doneCodec, itsTendy, unkept),
 } as const
 
 export type ProcedureName = keyof typeof PROCEDURES

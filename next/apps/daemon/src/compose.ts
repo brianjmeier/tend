@@ -64,6 +64,7 @@ import { downloads, localSource, whenEnded, remoteSource, type Asking, type Chan
 import { gives } from "./gives/index"
 import { worktreeActs } from "./worktrees/acts"
 import { sweepEvery, worktrees } from "./worktrees/index"
+import { terminals, type Launch, type Read as TerminalReading } from "./terminals/index"
 
 export type Composition = {
   readonly world: World
@@ -256,6 +257,16 @@ const untold = (why: string): AnswerOf<"tendies.told"> => ({ kind: "refused", re
 
 const toldIn = (asked: AnswerOf<"tendies.told"> | Waited): AnswerOf<"tendies.told"> =>
   asked.kind === "waits" ? { kind: "refused", refusal: refusalWith("invalid", `tendies.told is a read and is never kept, yet it was answered that it waits for the link to ${asked.machine}`) } : asked
+
+const TERMINAL_OWNER = "person"
+
+const NO_SHELL = "This daemon's environment names no SHELL, so it opens no terminal."
+
+const terminalRefusal = <A>(why: string): Answered<A> => ({ kind: "refused", error: "invalid", why })
+
+const terminalRead = (read: TerminalReading): Answered<AnswerOf<"terminals.read">> => (read.kind === "refused" ? terminalRefusal(read.why) : answered(read))
+
+const terminalDone = (did: { readonly kind: "done" } | { readonly kind: "refused"; readonly why: string }, field: string, lease: string): Answered<Done> => (did.kind === "done" ? answered(doneOf(field, lease)) : terminalRefusal(did.why))
 
 const ranIn = (asked: Answer | Waited): Answer => (asked.kind === "waits" ? refused("invalid", `tools.run is never kept, yet it was answered that it waits for the link to ${asked.machine}`) : asked)
 
@@ -706,6 +717,33 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ladders,
   })
 
+  const launchOf = async (tendy: TendyId): Promise<Launch> => {
+    const shell = world.env.var("SHELL")
+    if (shell === null || shell === "") return { kind: "refused", why: NO_SHELL }
+    const read = roster.hosting(tendy)
+    if (read.kind !== "hosting") return { kind: "refused", why: read.refusal.kind.kind === "gone" ? `${read.refusal.why}, so it has no terminal.` : read.refusal.why }
+    const folder = getTendy(roster.roster(), tendy)?.worktree ?? `${under}/work/${tendy}`
+    await world.files.createDirAll(folder)
+    const env = Object.entries({ ...world.env.vars(), TERM: "xterm-256color" })
+    return { kind: "launch", command: { program: shell, args: ["-l"], cwd: folder, env, stdin: new Uint8Array() } }
+  }
+  const shells = terminals({ scope: runtime.scope("programs"), launch: launchOf, start: world.processes.terminal, timers: world.clock, report })
+  const hostedHere = (tendy: TendyId): boolean => roster.hosting(tendy).kind === "hosting"
+  ownTask(runtime.scope("runs"), "ending the terminals of Tendies that ended", report, (signal) => onEachChange(() => shells.keepFor(hostedHere), signal))
+  const terminalVerbs: readonly Handler[] = [
+    reading("terminals.open", "app", async (input, _as, signal) => {
+      const opened = await shells.open(TERMINAL_OWNER, input, signal)
+      return opened.kind === "opened" ? answered({ machine }) : terminalRefusal(opened.why)
+    }),
+    reading("terminals.read", "app", async (input, _as, signal) => terminalRead(await shells.read(TERMINAL_OWNER, input.lease, signal))),
+    reading("terminals.write", "app", async (input) => terminalDone(shells.write(TERMINAL_OWNER, input.lease, input.bytes), "written", input.lease)),
+    reading("terminals.resize", "app", async (input) => terminalDone(shells.resize(TERMINAL_OWNER, input.lease, input.rows, input.cols), "resized", input.lease)),
+    reading("terminals.close", "app", async (input) => {
+      await shells.close(TERMINAL_OWNER, input.lease)
+      return answered(doneOf("closed", input.lease))
+    }),
+  ]
+
   const notHere = (tendy: TendyId) => ({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: `no Tendy ${tendy} is kept here` } }) as const
 
   const tendyVerbs: readonly Handler[] = [
@@ -890,6 +928,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       }),
       ...tendyVerbs,
       ...gardenSettings,
+      ...terminalVerbs,
       procedure("gate.judge", "tendy", async (input, as, signal): Promise<GateAnswer> => (as.kind === "tendy" ? judged(as.tendy, input, signal) : { kind: "refuse", reason: "the gate judges a Tendy's own call, by the credential its run was given" })),
       procedure("tools.published", "app", async () => looking.published()),
       procedure("tools.call", "tendy", async (input, as, signal) => (as.kind === "tendy" ? running.call(as.tendy, input.call, input.input, signal) : refused("denied", "a tool is called by a Tendy"))),

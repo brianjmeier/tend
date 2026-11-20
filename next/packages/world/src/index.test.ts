@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { branchRef, gauge, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, within, type Timers } from "./index"
+import { branchRef, endMarkerOf, gauge, outputBeforeMarker, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, within, type Timers } from "./index"
 
 const refusedAs = (parsed: unknown): string | null =>
   typeof parsed === "object" && parsed !== null && "kind" in parsed && parsed.kind === "refused" && "name" in parsed ? String(parsed.name) : null
@@ -78,5 +78,23 @@ describe("a gauge", () => {
   test("answers unknown when its reading throws or is no number, and never throws", () => {
     const throwing = gauge(() => { throw new Error("Failed to get memory usage") })
     expect([throwing(), gauge(() => Number.NaN)(), gauge(() => Number.POSITIVE_INFINITY)(), gauge(() => -1)()]).toEqual([null, null, null, null])
+  })
+})
+
+describe("a terminal's end marker", () => {
+  test("a terminal leader's end marker is cut from the output wherever chunks split it, and nothing after it is passed on", () => {
+    const marker = endMarkerOf("nonce-1")
+    const bytes = (text: string) => new TextEncoder().encode(text)
+    const text = (data: Uint8Array) => new TextDecoder().decode(data)
+    const whole = `last words\r\n${marker}typed after`
+    for (let split = 0; split <= whole.length; split += 1) {
+      const scan = outputBeforeMarker(marker)
+      const first = scan(bytes(whole.slice(0, split)))
+      const second = first.ended ? { data: new Uint8Array(0), ended: true } : scan(bytes(whole.slice(split)))
+      expect([text(first.data) + text(second.data), second.ended]).toEqual(["last words\r\n", true])
+    }
+    const scan = outputBeforeMarker(marker)
+    expect(text(scan(bytes(endMarkerOf("nonce-2"))).data)).toBe(endMarkerOf("nonce-2"))
+    expect([text(scan(bytes("\x1b]tend")).data), text(scan(bytes(" not a marker")).data)]).toEqual(["", "\x1b]tend not a marker"])
   })
 })
