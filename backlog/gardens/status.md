@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 22:50. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 22:52. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -216,8 +216,9 @@ built, and most of boot.
         command bumps. The builder had put it in the window's
         config as a fourth, which a bump would have left
         behind.
-    - Not built: a press to go back to the kept build. The
-      kept build is named on the page.
+    - Not built yet: going back to the kept build (being
+      built, as the old command). The kept build is named on
+      the page.
     - Pictures: `.cache/app-shots/swap/`.
   - **The swap ran for real, up to your press**, in a scratch
     folder under `/tmp` with a scratch home and a throwaway
@@ -707,8 +708,13 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two builders are at work**, and I am on the swap.
-  - Mine, next: the press that goes back to the kept build.
+- **Three builders are at work.**
+  - Building: going back to the build before the last, as a
+    port of the old `tend rollback`. The old Tend had no press
+    for it either: its page said "alpha.85 is kept: tend
+    rollback" and a command did the work, so this one is `bun
+    run rollback:next`. It also needs the state store to keep
+    what the earlier build left, as the old store did.
   - Building, on your "go" of 19 November: a base tool `garden`
     (start, end, rename and propose a deletion, one level
     down) and the Gardener worn in any garden.
@@ -5195,8 +5201,8 @@ wait for all of it. Two builders at a time.
         ported: the keychain store
   - [~] updates: built locally and swapped in as the old app
         is (answered 19 November; both sides landed, joined
-        and run for real up to the press; next the press that
-        goes back to the kept build)
+        and run for real up to the press; going back to the
+        kept build is being built)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
 - [x] 17. Keys and panes: the keys, back and forward, split
