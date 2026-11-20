@@ -1,11 +1,13 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 04:14. The whole move is
-one branch now, `brian/gardens`, in draft
-[#560](https://github.com/brianjmeier/tend/pull/560). The three
-earlier pull requests (#554, #555, #556) stay open as its history.
-Nothing is merged. "Tend Gardens" 0.1.1 is installed beside the
-daily app, which was not touched, and is ready for your QA.
+Updated 20 November 2026, 12:01. The whole move is
+on `main`: `brian/gardens`
+([#560](https://github.com/brianjmeier/tend/pull/560)) was merged on
+20 November, as you asked, and the station app and the Rust version
+left `main` with it. Both are whole on the branch
+`backup/main-before-gardens`. The three earlier pull requests (#554,
+#555, #556) are still open. "Tend Gardens" 0.1.1 is installed beside
+the daily app, which was not touched, and is ready for your QA.
 
 In order: where it stands, what is pending (what needs you first),
 the calls I made, what landed, what you decided, and the plan with
@@ -17,6 +19,56 @@ Steps 0, 1 and 2 are built except the parts listed under "Not built
 yet, from the plan". Step 3 is more than half built. Step 4 has begun: comments are
 built, and most of boot.
 
+- **The old code is off `main`** (20 November, your words: "delete
+  the old ts version and dioxius versions on the garden branch and
+  merge it"). 4,035 files: the station app (`apps/daemon`,
+  `apps/desktop`, `apps/mobile`, `apps/relay`, `apps/cli`,
+  `packages/`, `native/`), the Rust version (`dioxus/`), the
+  stations in `examples/`, the old acceptance tests, `poc/`, the
+  tooling that built, released and tested them, and the five GitHub
+  workflows, which ran only them.
+  - **Where it went:** the branch `backup/main-before-gardens` is
+    `main` as it was (alpha.268), pushed before anything was
+    removed.
+  - **Every commit on `main` is in:** `main`'s last commit is the
+    one this branch stands on. Three more commits exist only in
+    your Mac's main checkout, from 11 November. One is a backlog
+    ticket (agents' scratch files pile up in the devbox home
+    folder) and is brought across. The other two hold session
+    transcripts and local agent notes; I left them where they are
+    and pushed neither.
+  - **Moved, not removed:** the app's icons and the test preload,
+    into `next/`; the nine Claude Code recordings of the Rust port,
+    into `backlog/rust-rewrite/recordings`, as you ruled on 18
+    November.
+  - **Kept:** `next/`; the three checks in `tooling/`; the landing
+    page in `apps/site`, which Vercel deploys from `main`; `docs/`,
+    which describes the station app and is history now; the
+    backlog. `AGENTS.md` and `README.md` are rewritten for the tree
+    that is left.
+  - **Checked on the trimmed tree:** the types and the three checks
+    clean; one run of every test, 6,111 pass, none fail, 9 todo,
+    in 370 files; the window's Rust, 122 pass, built with the moved
+    icons. The count agrees with the runs before it: those counted
+    the 287 tests of the view and the client in both groups.
+  - **The gate you set on 18 November was not met.** You asked for
+    a goal reviewer to say when this is safe, "after proven
+    stable". Its one reading said the Rust port could go once three
+    things were done, and the old version not yet. I deleted on
+    your word of today. Of what it asked for, done: `next/` owns
+    its packages, test setup and checks; the recordings are moved;
+    the design page's fonts load from `next/`. Not done: goals 2
+    and 7 are proved only by files that are on the backup branch
+    now, and the second reading was never run.
+  - **What `main` no longer has, because the rebuild does not hold
+    it:** the phone app and its relay (the phone is put off by
+    your ruling), the `tend` command, and the stations, which
+    roles replace.
+  - **Not done:** `next/` is not moved to the root, which
+    `rebuild.md` puts after the deletion; it renames every path the
+    installed app's update server and the installer name, so it is
+    its own step. No workflow on GitHub runs the checks. The two
+    boundary checks still carry rules for folders that are gone.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
@@ -3239,6 +3291,21 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The old code leaves `main`, and the branch is merged (20
+  November). Removed: `apps/daemon`, `apps/desktop`, `apps/mobile`,
+  `apps/relay`, `apps/cli`, `packages/`, `native/`, `dioxus/`,
+  `examples/`, `tests/`, `poc/`, all of `tooling/` but the three
+  checks and the Bun version guard, the five workflows, and the
+  agent files for the Rust app. Moved into `next/`: the icons
+  (`next/native/shell/icons`) and the test preload
+  (`next/apps/app/test-support/test-dom.ts`). The root
+  `package.json` keeps 14 scripts and drops 15 packages nothing
+  left imports. `tooling/check-runtime-ownership.ts` walks the one
+  daemon and its allowances for the old one are gone.
+  - Checked: `bun run check-types`, `bun run check-deps`, `bun run
+    test` (6,111 pass, none fail, 9 todo, 370 files, one process),
+    `bun run test:next-shell` (122 pass). Not run: a real build and
+    install from the trimmed tree.
 - The first real install, and what it found (20 November).
   `installServer` takes the checkout that published and names
   its `main.ts` as the server's program; the folder served and
@@ -5454,9 +5521,9 @@ part built, `[ ]` is not started.
       Rust port once three things are done, the old version not
       yet; Step 6 is what it asks for. The last reading is the
       gate on the box below
-- [ ] Delete the old tree and the Rust port (`dioxus/`), and move `next/`
-      to the root (after the goal review says safe and the rebuild
-      is proven stable)
+- [x] Delete the old tree and the Rust port (`dioxus/`): done on 20
+      November on your word, before the goal review said safe
+- [ ] Move `next/` to the root
 
 ### Step 5: asked on 18 November
 
@@ -5692,14 +5759,15 @@ wait for all of it. Two builders at a time.
 
 The rebuild stands alone:
 
-- [ ] `next/` owns its list of packages, its test setup and its
-      checks (today the old tree's `package.json`, `bunfig.toml`
-      and `tooling/`), and the app's suite is seen to pass on them
+- [x] `next/` owns its list of packages, its test setup and its
+      checks: the root `package.json`, `bunfig.toml` and `tooling/`
+      hold only what it uses, and the whole suite passed on them
+      (20 November)
 - [ ] What `backlog/gardens/` points at in the old tree or the
       Rust port is moved or rewritten: the design page's font, the
       proofs of goals 2 and 7, the module references in
       `rebuild.md`, the sprite sheet named in `README.md`
-- [ ] The nine Claude Code recordings in the Rust port moved to
+- [x] The nine Claude Code recordings in the Rust port moved to
       `backlog/rust-rewrite/` before it goes
 
 No primitive bent:
