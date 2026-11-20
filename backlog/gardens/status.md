@@ -1,11 +1,11 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 03:50. The whole move is
+Updated 20 November 2026, 04:14. The whole move is
 one branch now, `brian/gardens`, in draft
 [#560](https://github.com/brianjmeier/tend/pull/560). The three
 earlier pull requests (#554, #555, #556) stay open as its history.
-Nothing is merged and nothing is installed over the daily app. The
-install of "Tend Gardens" beside it is running.
+Nothing is merged. "Tend Gardens" 0.1.1 is installed beside the
+daily app, which was not touched, and is ready for your QA.
 
 In order: where it stands, what is pending (what needs you first),
 the calls I made, what landed, what you decided, and the plan with
@@ -1021,25 +1021,53 @@ built, and most of boot.
   - Landed: the window's updater file in two.
   - Landed: the MCP proxy without a verb of its own in the
     SDK.
-- **No builder is at work. The install on this Mac is
-  running**, started at 03:43 on 20 November with `bun run
-  install:next` from the `brian/gardens` checkout. So far: the
-  version went to 0.1.1 in a release commit on that branch (not
-  pushed until the publish ends), the server for updates is up on
-  port 5197, and the installer's own test stage passed the types,
-  the checks and the page's tests. It is on the daemon's tests.
-  Not done yet: the build, the signing, the app in
-  `/Applications`, the daemon's first start. Nothing is installed
-  until those end, and none of it touches the installed Tend.
-  - **A fault the first real run found:** the command says
-    "in the background" and then holds the terminal until the
-    publish ends. The old installer lets go of its child; this
-    one does not. To fix once the publish is done, since a change
-    to the tree during an install makes it refuse the build.
-  - When it ends the installer pushes the release commit to
-    `brian/gardens` and the tag `gardens-v0.1.1`. A pushed tag
-    starts the Release workflow, which refuses a tag that is not
-    the old app's version, so no release is made.
+- **"Tend Gardens" 0.1.1 is installed on this Mac, beside the
+  daily app** (20 November, 04:11, `bun run install:next` from
+  the `brian/gardens` checkout). Open it from `/Applications`.
+  No builder is at work.
+  - **Checked:** the installer's own test stage passed all four
+    groups on the commit it built; the update is signed with
+    your key and verifies against the key the app carries; the
+    app is in `/Applications`; launchd runs its daemon, which
+    started in 39 ms and answers "ready" as build
+    `0.1.1+c9f062b6efb7`; the server for updates answers on port
+    5197 with that build's manifest. I opened the window once in
+    the background: it started and held its connection to the
+    daemon. Then I closed it. I did not see the window, so what
+    it draws is yours to judge.
+  - **The installed Tend was not touched:** its daemon is the
+    same process as before the install, and nothing was written
+    under `~/.config/tend`.
+  - **The first real run found three faults in the installer,
+    all fixed** in one commit under the release commit. The
+    first try published nothing.
+    - The build command's tests spelled `0.1.0`, so the
+      installer's own bump to 0.1.1 failed five of them and its
+      test stage refused the build. They read the version pin
+      now.
+    - The update server's launch agent named a program in the
+      main checkout, which has no `next/` until this branch
+      merges, so launchd restarted it 78 times. It runs the
+      program of the checkout that published now; a new test
+      failed on that first.
+    - The command said "in the background" and held the terminal
+      until the publish ended. It returns in three seconds now,
+      as the old installer does.
+  - **What follows from the second fix:** until `next/` is on
+    main, the update server runs from the worktree
+    `~/.t3/worktrees/tend/brian-gardens`, so that worktree has
+    to stay. Run `bun run install:next` there for the next
+    build.
+  - **What the installer pushed:** the release commit to
+    `brian/gardens`, and the tag `gardens-v0.1.1`. The tag
+    started the Release and Gate workflows; neither ran a job
+    (the billing stop) and no release was made. With billing
+    back the Release workflow would refuse the tag, since it is
+    not a version of the old app, and show as a failed run each
+    time. Say if the workflows should skip `gardens-v` tags.
+  - **Still not proved:** "Refresh to install" under a press
+    (it needs a second build and the window open), and
+    `bun run rollback:next`.
 - **The old swap is carried, both halves, and run for real up to
   the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
@@ -1068,9 +1096,9 @@ built, and most of boot.
 - **Not proved anywhere real, and the first real start will meet
   it:** no real machine has been reached over ssh, no real
   program has run on an account or in a real Tendy's work, no
-  real MCP server has been called, no build has been signed
-  with your key or swapped in under a press, and nothing is
-  installed. What has run for real: one turn each of Claude Code
+  real MCP server has been called, and no build has been
+  swapped in under a press. What has run for real: the install
+  on this Mac (20 November), one turn each of Claude Code
   and Pi through a packed build in a scratch folder, and the
   swap up to the press (see "The swap ran for real").
 - **`codex` and `opencode` come in before your QA, as ports**
@@ -3211,6 +3239,19 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The first real install, and what it found (20 November).
+  `installServer` takes the checkout that published and names
+  its `main.ts` as the server's program; the folder served and
+  the server's log stay in the main checkout. The build
+  command's tests build their expected name from `VERSION_PIN`.
+  `next/apps/install/src/main.ts` exits once it has said where
+  the log is.
+  - Checked: a new test of a publish from a checkout beside the
+    main one, red first; the tests of the channel, the build
+    command and the installer, and the types. Then the real
+    run: the installer's own stage ran the types, the checks,
+    the page's tests and the daemon's tests on the commit it
+    built, and wrote its receipt; the daemon answers "ready".
 - The one branch and its pull request (20 November).
   `brian/gardens` is the three stacked branches rebased onto
   main at alpha.268, 985 commits, in draft #560 to main. Two
@@ -5509,8 +5550,11 @@ What main gained that the rebuild lacks:
       512 lines to 168, under `next/` 440 to 96
 - [x] The one branch rebased onto today's main, and its pull
       request
-- [~] The install on this Mac: started, the installer's tests
-      running; not built, signed or placed yet
+- [x] The install on this Mac: 0.1.1 built, signed, placed and
+      its daemon answering; three installer faults fixed on the
+      way
+- [ ] "Refresh to install" under a press, and a rollback, on the
+      real install
 - [ ] "Never wait in the foreground", as a line of the Lead's
       skill (with the prompts, below)
 - [ ] Board comments never refuse you, keep resolved threads as
