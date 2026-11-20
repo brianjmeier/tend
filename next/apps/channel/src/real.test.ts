@@ -32,6 +32,21 @@ const channelAt = (repo: string): Channel => ({
   env: PAIRS,
 })
 
+const BLOCK = 512
+
+const entriesOf = (tar: Uint8Array): readonly string[] => {
+  const text = (from: number, length: number): string => new TextDecoder().decode(tar.subarray(from, from + length)).split("\0")[0]!
+  const names: string[] = []
+  let at = 0
+  while (at + BLOCK <= tar.length && tar[at] !== 0) {
+    const kind = text(at + 156, 1)
+    const prefix = text(at + 345, 155)
+    if (kind !== "x" && kind !== "g") names.push(prefix === "" ? text(at, 100) : `${prefix}/${text(at, 100)}`)
+    at += BLOCK + Math.ceil(Number.parseInt(text(at + 124, 12).trim(), 8) / BLOCK) * BLOCK
+  }
+  return names
+}
+
 let root = ""
 
 beforeAll(async () => {
@@ -125,7 +140,7 @@ describe("pushing the branch it is on (from tooling/release/local-channel.ts pus
 })
 
 describe("the artifact (from tooling/release/local-channel.ts releaseLocal)", () => {
-  test("a gzip tar of the one app, signed by the installed tauri signer with a key the test made, verifies against that key only", async () => {
+  test("a gzip tar of the one app and nothing beside it, also when macOS keeps attributes on the app, signed by the installed tauri signer with a key the test made, verifies against that key only", async () => {
     const repo = `${root}/artifact`
     const keys = `${root}/keys`
     await mkdir(keys)
@@ -138,13 +153,14 @@ describe("the artifact (from tooling/release/local-channel.ts releaseLocal)", ()
     await mkdir(`${app}/Contents/MacOS`, { recursive: true })
     await writeFile(`${app}/Contents/MacOS/tend-gardens`, "the window\n")
     await writeFile(`${app}/../manifest.json`, "{}\n")
+    for (const marked of [app, `${app}/Contents`]) Bun.spawnSync(["/usr/bin/xattr", "-w", "dev.tend.test", "kept by macOS", marked])
     const signing = [["TAURI_SIGNING_PRIVATE_KEY", await readFile(`${keys}/test.key`, "utf8")], ["TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "a test password"]] as const
     const artifact = await artifactOf({ world: realWorld(), channel: channelAt(repo) }, app, "0.1.1", signing)
     expect(artifact.tarball).toBe(`${repo}/.cache/next-publish/0.1.1/Tend-Gardens-0.1.1-macos-arm64.app.tar.gz`)
-    const listed = Bun.spawnSync(["/usr/bin/tar", "-tzf", artifact.tarball]).stdout.toString().trim().split("\n")
+    const bytes = await readFile(artifact.tarball)
+    const listed = entriesOf(Bun.gunzipSync(bytes))
     expect(new Set(listed.map((path) => path.split("/")[0]))).toEqual(new Set(["Tend Gardens.app"]))
     expect(listed).toContain("Tend Gardens.app/Contents/MacOS/tend-gardens")
-    const bytes = await readFile(artifact.tarball)
     expect(verifyMinisign(bytes, artifact.signature, minisignPublicKey(pubkey)!)).toBe(true)
     expect(verifyMinisign(bytes, artifact.signature, minisignPublicKey(testSigner().pubkey)!)).toBe(false)
     const other = testSigner()

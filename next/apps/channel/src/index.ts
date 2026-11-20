@@ -323,7 +323,7 @@ export const artifactOf = async (context: Context, app: string, version: string,
   await world.files.createDirAll(stage)
   const name = app.slice(app.lastIndexOf("/") + 1)
   const tarball = `${stage}/${updaterAsset(version)}`
-  const packed = await ran(context, channel.tools.tar, ["-czf", tarball, "-C", app.slice(0, app.lastIndexOf("/")), name], channel.env)
+  const packed = await ran(context, channel.tools.tar, ["-czf", tarball, "--no-mac-metadata", "-C", app.slice(0, app.lastIndexOf("/")), name], channel.env)
   if (!succeeded(packed)) throw new Refusal(`${name} could not be packed: ${wordsOf(packed)}; nothing was published`)
   const signed = await ran(context, channel.tools.tauri, ["signer", "sign", tarball], [...channel.env, ...signing])
   if (!succeeded(signed)) throw new Refusal(`${tarball} was not signed: ${wordsOf(signed)}; nothing was published`)

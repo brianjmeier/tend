@@ -94,7 +94,7 @@ const benched = async (): Promise<Bench> => {
       if (cmd.program === CHANNEL.tools.osascript) return ended(0, "", "")
       if (cmd.program === CHANNEL.tools.tar) {
         const tarball = cmd.args[1]!
-        await bench.files.writeAtomic(tarball, encoded(`a tar of ${cmd.args[3]}/${cmd.args[4]}`))
+        await bench.files.writeAtomic(tarball, encoded(`a tar of ${cmd.args.at(-2)}/${cmd.args.at(-1)}`))
         return ended(0, "", "")
       }
       if (cmd.program === CHANNEL.tools.tauri) {
