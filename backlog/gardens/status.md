@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 01:39. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 01:49. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -222,11 +222,14 @@ built, and most of boot.
     - This one was checked by the page's own tests, the
       checks, and the outside tests that use the page; it
       touches nothing else, so I did not repeat the full run.
-  - **The helper sweep, first part** (`faabf9853`): the
-    program adapters and the installer use the one timestamp,
-    token, error-in-words, path-name and process-words
-    helpers and the one health path. The packer keeps its own
-    version on purpose: it keeps only the last twelve lines.
+  - **The helper sweep, two parts of three** (`faabf9853`,
+    `2a57c5183`): the program adapters, the installer and the
+    page use the one timestamp, token, error-in-words,
+    path-name and process-words helpers and the one health
+    path. The packer keeps its own version on purpose: it
+    keeps only the last twelve lines. Checked by types, the
+    checks and those packages' own tests; the first part was
+    also in the last full run, the page's part was not.
   - **The MCP proxy provides its own tool** (`31790e920`, the
     third of your three). The daemon module that implements
     the proxy hands its `mcp_proxy` tool to the registry, which
@@ -946,9 +949,8 @@ built, and most of boot.
   The fixes are in four slices that keep behaviour exactly the
   same, each proved by the existing tests left unedited: the
   program adapters (landed), small helpers written many times
-  over (at work), the page and the view, and what `compose.ts`
-  knows that a module should own. The last two start as the
-  builders whose files they touch land.
+  over (landed), the page and the view (landed), and what
+  `compose.ts` knows that a module should own (at work).
 - **Three things you asked for late on 19 November, beyond a
   cleanup that keeps behaviour:**
   - Landed: the data stream sends what changed, not the whole
@@ -961,7 +963,8 @@ built, and most of boot.
   time.
 - **Still to come, in order:** the last Grisha slice (the
   composition root's test, once that builder has landed); the
-  rest of the sweep of the helper copies;
+  last part of the sweep of the helper copies (the composition
+  root and the Tendies module);
   the one branch on today's main and its pull request; the
   install on this Mac.
 - **The old swap is carried, both halves, and run for real up to
@@ -4605,6 +4608,14 @@ far, in your words where quoted:
     the code, never the rule. If you meant Tend as a Grisha
     host (its gate, its approval as an ask, its sheet on a
     board), that is another slice: say so.
+    - As of 20 November, 01:50, three of four slices are
+      landed: sleeps and real-clock reads in tests, casts in
+      tests outside the composition root's test, and effects
+      and timers in the page's components. The fourth, the
+      composition root's test (about 170 casts), waits for the
+      builder in that file. I have not re-counted the whole
+      branch with `grisha rules` since; the before and after
+      per slice are under what landed.
 
 Still open between us: what a required end state looks like.
 
@@ -5403,6 +5414,15 @@ What main gained that the rebuild lacks:
       pinned by main's tests. Not in the rebuild: the preview
       round runner, the fake-GCS sweep, the Safety-outage
       detector
+- [x] The cleanup that keeps behaviour, three slices of four:
+      the program adapters, the small helpers, the page and the
+      view
+- [~] The cleanup's fourth slice (what `compose.ts` knows that a
+      module should own): at work
+- [x] The data stream sends what changed; the window's updater in
+      two files; the MCP proxy provides its own tool
+- [~] Grisha's rules honoured in what the branch adds: three
+      slices of four landed
 - [ ] The one branch rebased onto today's main
 - [ ] "Never wait in the foreground", as a line of the Lead's
       skill (with the prompts, below)
