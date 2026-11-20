@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { cx, Icon } from "../kit/icons"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/intake"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { FOCUS_RING, pressClass } from "../kit/primitives"
 
 export type Renamed = { readonly kind: "renamed" } | { readonly kind: "refused"; readonly why: string }

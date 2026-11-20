@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react"
 
 import { Icon, type IconName } from "./icons"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./intake"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { pressClass } from "./primitives"
 
 export function Confirm({

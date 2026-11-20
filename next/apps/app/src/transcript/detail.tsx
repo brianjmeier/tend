@@ -1,16 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
-import type { WholePart, WholeSegment } from "../../../../packages/protocol/src/index"
+import type { WholePart } from "../../../../packages/protocol/src/index"
 import { Icon, type IconName } from "../kit/icons"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/intake"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { pressClass } from "../kit/primitives"
-import { useWholes } from "./wholes"
+import { useWholes, useWholeSegment, type SegmentRead } from "./wholes"
 
 export type Detailed = { readonly row: number; readonly part: WholePart; readonly bytes: number }
 
 const BACK_KEPT = 8_191
-
-type Read = { readonly kind: "reading" } | { readonly kind: "read"; readonly segment: WholeSegment } | { readonly kind: "refused"; readonly why: string }
 
 function Step({ icon, disabled, onPress, children }: { readonly icon: IconName; readonly disabled: boolean; readonly onPress: () => void; readonly children: ReactNode }) {
   return (
@@ -21,7 +19,7 @@ function Step({ icon, disabled, onPress, children }: { readonly icon: IconName; 
   )
 }
 
-const shownOf = (read: Read): ReactNode => {
+const shownOf = (read: SegmentRead): ReactNode => {
   if (read.kind === "reading") return <p role="status" className="m-0 text-meta text-muted">Loading content…</p>
   if (read.kind === "refused") return <p role="alert" className="m-0 text-meta text-red">{read.why}</p>
   return (
@@ -31,7 +29,7 @@ const shownOf = (read: Read): ReactNode => {
   )
 }
 
-const endOf = (read: Read, offset: number, bytes: number): number => {
+const endOf = (read: SegmentRead, offset: number, bytes: number): number => {
   if (read.kind !== "read") return offset
   return read.segment.next ?? bytes
 }
@@ -40,19 +38,9 @@ export function ConversationDetail({ detailed, onClose }: { readonly detailed: D
   const wholes = useWholes()
   const [offset, setOffset] = useState(0)
   const [previous, setPrevious] = useState<readonly number[]>([])
-  const [read, setRead] = useState<Read>({ kind: "reading" })
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, "button", ALWAYS_RETURNS_FOCUS)
-  useEffect(() => {
-    let active = true
-    setRead({ kind: "reading" })
-    void wholes.read(detailed.row, detailed.part, offset).then((answer) => {
-      if (active) setRead(answer)
-    })
-    return () => {
-      active = false
-    }
-  }, [wholes, detailed.row, detailed.part, offset])
+  const read = useWholeSegment(wholes, detailed.row, detailed.part, offset)
   const next = read.kind === "read" ? read.segment.next : null
   return (
     <div

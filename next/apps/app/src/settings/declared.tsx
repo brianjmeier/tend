@@ -1,20 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
-import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
-import type { Answer, From, Json, ListedSetting, ListItem, RoleId, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
+import type { From, Json, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import type { Choice } from "../../../../packages/view/src/index"
-import { procedureWords } from "../../../../packages/view/src/waiting"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { cx } from "../kit/icons"
-import type { Notice } from "../kit/refusal"
 import type { Recents } from "../kit/route-picker"
 import type { ViewerClock } from "../transcript/turn-time"
-import { noticeOf, outcomeOf, toldOf } from "../outcome"
 import { PressMenu } from "../kit/menu"
 import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
-import { groupsOf, isHere, pendingEdits, shown, shownItems, without, type Edit, type Edits, type Shown } from "./edits"
+import { groupsOf, isHere, shown, shownItems, type Shown } from "./edits"
 import { LadderRows, MODELS_LADDERS } from "./ladders"
 import { ListRows, parsed } from "./list-items"
 import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
@@ -23,11 +19,10 @@ import { MODELS_RELEASE, releaseWords } from "./release"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
+import type { DeclaredState, Listing } from "./use-declared"
 import { MARK, ROW, SECTION_BODY } from "./row"
 
 const SEGMENTED_MOST = 4
-
-type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly listed: readonly ListedSetting[] } | { readonly kind: "refused"; readonly why: string }
 
 export type SecretsOn = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string }
 
@@ -48,74 +43,6 @@ export type Place = {
   readonly recents: Recents
   readonly readPicks: ReadMachinePicks
   readonly mcpProxy: McpProxyPlace
-}
-
-export type ReadListing = () => Promise<readonly ListedSetting[] | Refused | Waits>
-
-export type WriteSetting = (id: SettingId, value: Json | null) => Promise<Answer | Refused | Waits>
-
-export type DeclaredState = {
-  readonly listing: Listing
-  readonly edits: Edits
-  readonly notes: ReadonlyMap<SettingId, Notice>
-  readonly write: (setting: Setting, edit: Edit) => void
-  readonly save: (setting: Setting, own: readonly Json[]) => Promise<Notice | null>
-  readonly giveSecret: (setting: Setting, value: string | null) => Promise<boolean>
-  readonly refuse: (setting: Setting, why: string) => void
-}
-
-export const useDeclared = (client: Client, writeSetting: WriteSetting, name: string, readListing: ReadListing): DeclaredState => {
-  const [listing, setListing] = useState<Listing>({ kind: "reading" })
-  const [edits, setEdits] = useState<Edits>(new Map())
-  const [notes, setNotes] = useState<ReadonlyMap<SettingId, Notice>>(new Map())
-  const note = (setting: Setting, notice: Notice): void => setNotes((held) => new Map(held).set(setting.id, notice))
-  const reads = useRef(0)
-  const read = useCallback(async (): Promise<void> => {
-    reads.current += 1
-    const mine = reads.current
-    const outcome = outcomeOf(await readListing())
-    if (mine !== reads.current) return
-    if (outcome.kind !== "answer") return setListing({ kind: "refused", why: outcome.why })
-    const listed = outcome.answer
-    setListing({ kind: "read", listed })
-    setEdits((held) => pendingEdits(held, listed))
-  }, [readListing])
-  useEffect(() => void read(), [read])
-  const sent = async (setting: Setting, edit: Edit): Promise<Notice | null> => {
-    setNotes((held) => without(held, setting.id))
-    setEdits((held) => new Map(held).set(setting.id, edit))
-    const answer = await writeSetting(setting.id, edit.kind === "default" ? null : edit.value)
-    const told = toldOf(answer, procedureWords("settings.write", name))
-    if (told !== null) setEdits((held) => (held.get(setting.id) === edit ? without(held, setting.id) : held))
-    await read()
-    return told
-  }
-  const write = async (setting: Setting, edit: Edit): Promise<void> => {
-    const told = await sent(setting, edit)
-    if (told !== null) note(setting, told)
-  }
-  const save = async (setting: Setting, own: readonly Json[]): Promise<Notice | null> => {
-    const told = await sent(setting, { kind: "value", value: [...own] })
-    if (told === null || told.tone === "error") return told
-    note(setting, told)
-    return null
-  }
-  const giveSecret = async (setting: Setting, value: string | null): Promise<boolean> => {
-    setNotes((held) => without(held, setting.id))
-    const why = noticeOf(await client.call("settings.secret", { id: setting.id, value }))
-    if (why !== null) note(setting, { words: why, tone: "error" })
-    await read()
-    return why === null
-  }
-  return {
-    listing,
-    edits,
-    notes,
-    write: (setting, edit) => void write(setting, edit),
-    save,
-    giveSecret,
-    refuse: (setting, why) => note(setting, { words: why, tone: "error" }),
-  }
 }
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)

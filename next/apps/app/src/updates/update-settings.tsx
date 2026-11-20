@@ -1,61 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { Clock } from "../../../../packages/world/src/index"
 import { StandingBanner } from "../kit/banner"
 import { Icon } from "../kit/icons"
 import { EmptyState, pressClass } from "../kit/primitives"
-import { buildStandingOf, buildsWords, keptLineOf, progressOf, updateLineOf, type Builds, type BuildStanding, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
+import { buildsWords, keptLineOf, progressOf, updateLineOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
+import { useBuildStanding } from "./use-build-standing"
+import { useUpdateSnapshot } from "./use-update-snapshot"
+
+export { BUILDS_EVERY_MS } from "./use-build-standing"
 
 export type DaemonStanding = "up" | "down"
-
-const failureWords = (error: unknown): string => {
-  if (error instanceof Error && error.message !== "") return error.message
-  if (typeof error === "string" && error !== "") return error
-  return "Tend Gardens could not complete the update request."
-}
-
-type Followed = { readonly snapshot: UpdateSnapshot | null; readonly failure: string | null; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void }
-
-const useUpdateSnapshot = (port: UpdatesPort): Followed => {
-  const [snapshot, setSnapshot] = useState<UpdateSnapshot | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
-  const latest = useRef<UpdateSnapshot | null>(null)
-  const alive = useRef(false)
-  const accept = (next: UpdateSnapshot): void => {
-    if (!alive.current || (latest.current !== null && next.revision <= latest.current.revision)) return
-    latest.current = next
-    setSnapshot(next)
-    setFailure(null)
-  }
-  const fail = (error: unknown): void => {
-    if (alive.current) setFailure(failureWords(error))
-  }
-  useEffect(() => {
-    alive.current = true
-    let active = true
-    let dispose: (() => void) | null = null
-    void port
-      .subscribe((next) => {
-        if (active) accept(next)
-      })
-      .then((release) => {
-        if (!active) return release()
-        dispose = release
-        return port.state().then((next) => {
-          if (active) accept(next)
-        })
-      })
-      .catch((error: unknown) => {
-        if (active) fail(error)
-      })
-    return () => {
-      active = false
-      alive.current = false
-      if (dispose !== null) dispose()
-    }
-  }, [port])
-  return { snapshot, failure, accept, fail }
-}
 
 const workOf = (port: UpdatesPort, press: UpdatePress): Promise<UpdateSnapshot> => {
   switch (press.act) {
@@ -136,36 +91,6 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
       )}
     </section>
   )
-}
-
-export const BUILDS_EVERY_MS = 2_000
-
-const useBuildStanding = (builds: () => Promise<Builds>, clock: Clock): BuildStanding => {
-  const [standing, setStanding] = useState<BuildStanding>({ kind: "settling" })
-  useEffect(() => {
-    const started = clock.monotonic()
-    let active = true
-    let waiting: unknown = null
-    const ask = (): void => {
-      void builds().then(
-        (answer) => {
-          if (!active) return
-          const next = buildStandingOf(answer, clock.monotonic() - started)
-          setStanding(next)
-          if (next.kind !== "same") waiting = clock.setTimeout(ask, BUILDS_EVERY_MS)
-        },
-        () => {
-          if (active) waiting = clock.setTimeout(ask, BUILDS_EVERY_MS)
-        },
-      )
-    }
-    ask()
-    return () => {
-      active = false
-      if (waiting !== null) clock.clearTimeout(waiting)
-    }
-  }, [builds, clock])
-  return standing
 }
 
 export function BuildsGate({ builds, clock, children }: { readonly builds: () => Promise<Builds>; readonly clock: Clock; readonly children: ReactNode }) {

@@ -2,7 +2,7 @@ import { Fragment, useId, useRef, type KeyboardEvent, type MouseEvent, type Reac
 
 import type { LabelPart } from "../../../../packages/view/src/search-match"
 import { cx, Icon, type IconName } from "./icons"
-import { useOverlayFocus } from "./intake"
+import { useOverlayFocus } from "./use-overlay-focus"
 import { Kbd } from "./primitives"
 
 export type PaletteRowProps = {

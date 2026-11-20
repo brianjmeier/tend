@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
+import { useId, useRef, useState, type KeyboardEvent } from "react"
 
 import { OWN_SIGN_IN, PROGRAMS_OWN_CHOICE, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type PickAccount, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { cx, Icon } from "./icons"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./intake"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { Press } from "./primitives"
+import { useRecentModels } from "./use-recent-models"
 
 export type RouteChoice = { readonly kind: "picked"; readonly picked: Picked } | { readonly kind: "ladder"; readonly ladder: LadderName } | { readonly kind: "garden" }
 
@@ -246,16 +247,7 @@ function Picker({ title, picks, chosen, ladders, opens, host, working, onChoose,
   const [draft, setDraft] = useState<Draft>(() => startDraft(picks, chosen, opens))
   const [cursor, setCursor] = useState<string | null>(() => startCursor(opens))
   const [query, setQuery] = useState("")
-  const [recent, setRecent] = useState<readonly RecentModel[]>([])
-  useEffect(() => {
-    let open = true
-    void host.recents.read().then((read) => {
-      if (open) setRecent(read)
-    })
-    return () => {
-      open = false
-    }
-  }, [])
+  const recent = useRecentModels(host.recents)
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, '[role="listbox"]', ALWAYS_RETURNS_FOCUS)
   const ids = useId()

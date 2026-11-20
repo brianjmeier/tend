@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type KeyboardEvent } from "react"
+import { useState, type KeyboardEvent } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { isRecord, SettingId, type Answer, type Json, type ListedSetting, type McpProxyServerRow, type McpProxySignInStarted } from "../../../../packages/protocol/src/index"
@@ -6,9 +6,10 @@ import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press, pressClass, StateDot } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
-import type { DeclaredState } from "./declared"
+import type { DeclaredState } from "./use-declared"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
+import { useMcpProxyRows } from "./use-mcp-proxy-rows"
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
@@ -33,8 +34,6 @@ export const mcpProxyCalls = (client: Client, machine: string): McpProxyCalls =>
   complete: (key, landing) => client.call("mcpProxy.signIn.complete", { machine, key, landing }),
   signOut: (server) => client.call("mcpProxy.signOut", { machine, server }),
 })
-
-type Rows = { readonly kind: "reading" } | { readonly kind: "read"; readonly rows: readonly McpProxyServerRow[] } | { readonly kind: "refused"; readonly why: string }
 
 type SignIn = { readonly server: string; readonly started: McpProxySignInStarted }
 
@@ -159,18 +158,13 @@ function ServerRow({ row, busy, onSignIn, onSignOut, onRemove }: { readonly row:
 }
 
 export function McpProxyRows({ listed, state, calls }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls }) {
-  const [rows, setRows] = useState<Rows>({ kind: "reading" })
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setting = listed.setting
   const own = ownServers(listed)
-  const read = useCallback(async (): Promise<void> => {
-    const outcome = outcomeOf(await calls.list())
-    setRows(outcome.kind === "answer" ? { kind: "read", rows: outcome.answer } : { kind: "refused", why: outcome.why })
-  }, [calls])
-  useEffect(() => void read(), [read, setting.value])
+  const { rows, read } = useMcpProxyRows(calls, setting.value)
   const failed = (why: string | null): boolean => {
     setNotice(why === null ? null : { words: why, tone: "error" })
     return why !== null

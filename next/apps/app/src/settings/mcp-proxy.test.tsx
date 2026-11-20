@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
+import { mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { LANDED_LABEL } from "./mcp-proxy"
@@ -21,12 +21,12 @@ const daemon = (first: readonly McpProxyServer[]) => {
   const signed = new Set<string>()
   const listedHere = (): ListedSetting[] => [
     {
-      setting: { id: SettingId.spelled("mcpProxy.servers"), path: [], label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, value: servers as unknown as Json },
+      setting: { id: SettingId.spelled("mcpProxy.servers"), path: [], label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, value: servers },
       chosen: servers.length > 0,
       from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
       above: { kind: "default" },
       default: [],
-      items: servers.map((value) => ({ value: value as unknown as Json, from: { kind: "machine" } })),
+      items: servers.map((value) => ({ value, from: { kind: "machine" } })),
     },
   ]
   const client = fakeClient({
@@ -39,7 +39,7 @@ const daemon = (first: readonly McpProxyServer[]) => {
       "settings.writeHere": (choice) => {
         const refusal = mcpProxyServersRefusal(choice.value ?? [], ["shelf"])
         if (refusal !== null) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `mcpProxy.servers cannot take that value: ${refusal}` } })
-        servers = (choice.value ?? []) as unknown as readonly McpProxyServer[]
+        servers = mcpProxyServersIn(choice.value ?? [])
         return answered({ kind: "done", done: { written: choice.id } })
       },
       "mcpProxy.list": () => answered(servers.map((one) => ({ ...one, pinned: [...one.pinned], signedIn: signed.has(one.name) }))),
@@ -131,7 +131,7 @@ describe("MCP servers in this machine's settings", () => {
       [NOTES, { name: "shelf", url: "https://boards.example/mcp", pinned: [] }],
       [NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }],
       [{ name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }],
-    ] as unknown as Json[])
+    ])
   })
 
   test("every press in the rows carries a glyph", async () => {

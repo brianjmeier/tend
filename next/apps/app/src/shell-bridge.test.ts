@@ -11,17 +11,20 @@ import { OWN_WINDOW_SIZE } from "./shell/own-window"
 
 type Asked = { readonly command: string; readonly args: Readonly<Record<string, unknown>> }
 
-type Scripted = Shell & { readonly asked: Asked[]; readonly hear: (message: Heard) => void }
+type Scripted = Shell & { readonly asked: Asked[]; readonly hear: (message: Heard) => void; readonly asking: (count: number) => Promise<void> }
 
 const scripted = (answer: (asked: Asked) => unknown): Scripted => {
   const asked: Asked[] = []
+  const waiting: { readonly count: number; readonly reached: () => void }[] = []
   let heard: (message: Heard) => void = () => {}
   return {
     asked,
     hear: (message) => heard(message),
+    asking: (count) => (asked.length >= count ? Promise.resolve() : new Promise((reached) => waiting.push({ count, reached }))),
     invoke: async (command, args) => {
       const one = { command, args }
       asked.push(one)
+      waiting.filter((wait) => asked.length >= wait.count).forEach((wait) => wait.reached())
       return answer(one)
     },
     lines: (listen) => {
@@ -54,8 +57,6 @@ const stopping = (): AbortController => {
 afterEach(() => {
   for (const stop of stops.splice(0)) stop.abort()
 })
-
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe("the page's entry decides once whether the shell's bridge is there", () => {
   test("a page with no shell keeps the browser's client, links, windows and its quiet notifier", () => {
@@ -93,7 +94,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
     const following = bindingsOf(shell, browser(), () => {}).client.data(stop.signal, (data) => seen.push(data))
     shell.hear({ kind: "line", text: JSON.stringify({ kind: "whole", sequence: 0, data: fixture() }) })
     stop.abort()
-    await settle()
+    await shell.asking(2)
     shell.hear({ kind: "ended", ended: { kind: "stopped" } })
     await following
     expect(seen).toEqual([fixture()])
@@ -113,12 +114,16 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
 
   test("inside the shell, a link opens through the shell and a refusal is said, never opened by the page", async () => {
     const said: string[] = []
+    const { promise: told, resolve: tell } = Promise.withResolvers<void>()
     const held = browser()
     const shell = scripted(({ args }) => (String(args.href).startsWith("https:") ? null : Promise.reject('"file:///x" was not opened: only http, https and mailto links open in your browser')))
-    const bound = bindingsOf(shell, held, (why) => said.push(why))
+    const bound = bindingsOf(shell, held, (why) => {
+      said.push(why)
+      tell()
+    })
     bound.outside.open("https://example.com/")
     bound.outside.open("file:///x")
-    await settle()
+    await told
     expect(shell.asked).toEqual([
       { command: "open_outside", args: { href: "https://example.com/" } },
       { command: "open_outside", args: { href: "file:///x" } },

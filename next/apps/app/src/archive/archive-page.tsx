@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useState, type KeyboardEvent } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import { archiveView, type ArchivedRowView } from "../../../../packages/view/src/archive"
@@ -19,20 +19,17 @@ export const FOREVER_ONE = "This deletes the archived Tendy's record and its con
 export const foreverAll = (count: number): string =>
   count === 1 ? FOREVER_ONE : `This deletes the ${count} archived Tendies' records and their conversations for good. Commits they archived stay in the repository. This cannot be undone.`
 
+const nearest = (element: HTMLElement | null): void => element?.scrollIntoView?.({ block: "nearest" })
+
 export function ArchivePage({ archive, data, now, onRead }: { readonly archive: HeldArchive; readonly data: Data; readonly now: number; readonly onRead: (tendy: TendyId, name: string) => void }) {
   const { surface } = archive
   const [query, setQuery] = useState("")
   const [selectedId, setSelectedId] = useState<TendyId | null>(null)
   const [confirm, setConfirm] = useState<Confirming | null>(null)
-  const list = useRef<HTMLDivElement>(null)
   const view = surface.phase === "ready" ? archiveView(surface.lines, data, now, query) : null
   const rows = view === null ? NO_ROWS : view.rows
   const busy = surface.phase === "ready" ? surface.busy : null
   const selected = rows.find((row) => row.id === selectedId) ?? rows[0]
-  useEffect(() => {
-    if (selected === undefined) return
-    list.current?.querySelector(`[data-archive-row="${CSS.escape(selected.id)}"]`)?.scrollIntoView?.({ block: "nearest" })
-  }, [selected?.id])
   const restore = (row: ArchivedRowView) => {
     if (row.restore.kind === "offered") archive.restore(row.id, row.name)
   }
@@ -107,12 +104,13 @@ export function ArchivePage({ archive, data, now, onRead }: { readonly archive: 
             ))}
         {view !== null && view.empty ? <EmptyState icon="archive">Nothing archived</EmptyState> : null}
         {rows.length === 0 ? null : (
-          <div ref={list} role="listbox" aria-label="Archived" tabIndex={0} className="outline-none" onKeyDown={(event) => onKey(event, false)}>
+          <div role="listbox" aria-label="Archived" tabIndex={0} className="outline-none" onKeyDown={(event) => onKey(event, false)}>
             {rows.map((row) => {
               const isSelected = row.id === selected?.id
               return (
                 <div
                   key={row.id}
+                  ref={isSelected ? nearest : undefined}
                   role="option"
                   aria-selected={isSelected}
                   data-archive-row={row.id}

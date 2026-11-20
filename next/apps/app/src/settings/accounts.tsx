@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from "react"
+import { useState } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { limitKindWords, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press } from "../kit/primitives"
 import { OWN_SIGN_IN_WORDS } from "../kit/route-picker"
-import { noticeOf, outcomeOf } from "../outcome"
+import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
+import { useAccounts } from "./use-accounts"
 
 export type AccountCalls = {
   readonly list: () => Promise<readonly ProgramAccounts[] | Refused | Waits>
@@ -39,8 +40,6 @@ export const spentWords = (spent: AccountSpent, clock: Clock): string => {
 }
 
 const resetWords = (reset: DailyReset | null): string => (reset === null ? "Set daily reset" : `Resets daily ${reset.at} ${reset.zone}`)
-
-type Listing = { readonly kind: "reading" } | { readonly kind: "read"; readonly programs: readonly ProgramAccounts[] } | { readonly kind: "refused"; readonly why: string }
 
 type Draft = { readonly at: string; readonly zone: string }
 
@@ -198,12 +197,7 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
 }
 
 export function AccountsSection({ calls, machine, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly now: number; readonly viewer: ViewerClock }) {
-  const [listing, setListing] = useState<Listing>({ kind: "reading" })
-  const read = useCallback(async (): Promise<void> => {
-    const outcome = outcomeOf(await calls.list())
-    setListing(outcome.kind === "answer" ? { kind: "read", programs: outcome.answer } : { kind: "refused", why: outcome.why })
-  }, [calls])
-  useEffect(() => void read(), [read])
+  const { listing, read } = useAccounts(calls)
   return (
     <section aria-label="Accounts" data-accounts={machine}>
       <h3 className="m-0 mt-2 flex h-7 items-center text-meta font-medium text-muted">Accounts</h3>

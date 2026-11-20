@@ -1,0 +1,37 @@
+import { useEffect, useRef } from "react"
+
+import { TendyId as TendyIdKind, type TendyId } from "../../../../packages/protocol/src/index"
+import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./keys"
+
+export const rowTendyOf = (target: EventTarget | null): TendyId | null => {
+  const row = target instanceof Element ? target.closest<HTMLElement>('[role="treeitem"][data-garden]') : null
+  if (row === null) return null
+  const parsed = TendyIdKind.parse(row.dataset.garden ?? "")
+  return parsed.kind === "id" ? parsed.id : null
+}
+
+export const useShellCommands = (command: (order: ShellCommand, target: EventTarget | null) => void): void => {
+  const commands = useRef(command)
+  commands.current = command
+  useEffect(() => {
+    const answer = (event: KeyboardEvent) => {
+      const order = shellCommandOf(event, { letters: ownsLetters(event.target), owner: ownerOf(event.target), row: rowTendyOf(event.target) !== null })
+      if (order === null) return
+      event.preventDefault()
+      event.stopPropagation()
+      commands.current(order, event.target)
+    }
+    const early = (event: KeyboardEvent) => {
+      if (shortcutOf(event)?.reach === "row") answer(event)
+    }
+    const late = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && shortcutOf(event)?.reach !== "row") answer(event)
+    }
+    window.addEventListener("keydown", early, true)
+    window.addEventListener("keydown", late)
+    return () => {
+      window.removeEventListener("keydown", early, true)
+      window.removeEventListener("keydown", late)
+    }
+  }, [])
+}

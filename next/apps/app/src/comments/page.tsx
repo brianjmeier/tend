@@ -46,8 +46,6 @@ function Composer({ composing, unsent, onKeep, onCommit, onClose }: {
   readonly onClose: () => void
 }) {
   const [words, setWords] = useState(composing.editing === null ? unsent : composing.editing.body)
-  const box = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => focusKept(box.current), [])
   const commit = (): void => {
     if (words.trim() !== "") onCommit(words)
   }
@@ -55,7 +53,7 @@ function Composer({ composing, unsent, onKeep, onCommit, onClose }: {
     <div data-composer={composing.spot} className="flex flex-col gap-2 rounded-card border border-line-strong bg-card px-3 py-2">
       <p className="m-0 text-meta text-muted">On {onWords(composing.on)}</p>
       <textarea
-        ref={box}
+        ref={focusKept}
         aria-label="Comment"
         rows={2}
         value={words}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { machineStartWords, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
@@ -6,10 +6,11 @@ import type { Data } from "../../../../packages/view/src/index"
 import { Confirm } from "../kit/confirm"
 import { Icon, type IconName } from "../kit/icons"
 import { Press, type PressKind } from "../kit/primitives"
-import { noticeOf, outcomeOf } from "../outcome"
+import { noticeOf } from "../outcome"
 import { stoppedWords } from "../reach/away"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { ROW } from "./row"
+import { useMachineLink } from "./use-machine-link"
 
 export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
 
@@ -77,19 +78,9 @@ type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly
 const ASKS_NOTHING: Asking = { kind: "none" }
 
 export function DaemonRow({ client, machine, name, entry, atWork, now, viewer }: { readonly client: Client; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
-  const [link, setLink] = useState<MachineLink | null>(null)
+  const { link, readLink } = useMachineLink(client, machine, JSON.stringify(entry))
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
-  const shown = JSON.stringify(entry)
-
-  const readLink = useCallback(async (): Promise<void> => {
-    const outcome = outcomeOf(await client.call("machines.links", {}))
-    if (outcome.kind === "answer") setLink(outcome.answer.find((one) => one.machine === machine) ?? null)
-  }, [client, machine])
-
-  useEffect(() => {
-    void readLink()
-  }, [readLink, shown])
 
   const pressed = async (verb: DaemonPress): Promise<void> => {
     setAsking(ASKS_NOTHING)

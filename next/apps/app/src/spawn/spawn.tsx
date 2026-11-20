@@ -1,26 +1,19 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 
 import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
-import { ALWAYS_RETURNS_FOCUS, Intake, IntakeChoice, IntakeField, IntakeLine, IntakeOneLine, IntakeText, useOverlayFocus } from "../kit/intake"
+import { Intake, IntakeChoice, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
 import { OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
+import { useRoutePicks, type ReadPicks } from "./use-route-picks"
 
 export type Spawned = { readonly kind: "started" } | { readonly kind: "refused"; readonly why: string }
 
-export type ReadPicks = (role: RoleId, machine: string) => Promise<Picks>
+export type { ReadPicks } from "./use-route-picks"
 
 const PICKER_TITLE = "What the new Tendy runs on"
-
-const READING: Picks = { kind: "reading" }
-
-const kept = (was: RouteChoice | null, picks: Picks): RouteChoice | null => {
-  if (picks.kind !== "read") return null
-  const on = picks.pickable.entries.filter((entry) => entry.on)
-  if (was !== null && was.kind === "picked" && on.some((entry) => entry.name === was.picked.program)) return was
-  return picks.pickable.ladders.length > 0 ? { kind: "garden" } : null
-}
 
 const choiceWords = (choice: RouteChoice | null, picks: Picks): string => {
   if (picks.kind === "reading") return "Reading…"
@@ -60,26 +53,12 @@ export function SpawnTendyDialog({
   const [brief, setBrief] = useState("")
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
-  const [picks, setPicks] = useState<Picks>(READING)
-  const [choice, setChoice] = useState<RouteChoice | null>(null)
   const [picking, setPicking] = useState(false)
   const root = useRef<HTMLDivElement | null>(null)
   const trap = useOverlayFocus(root, "textarea", ALWAYS_RETURNS_FOCUS)
   const purpose = brief.trim()
   const asking = role?.value ?? null
-  useEffect(() => {
-    if (asking === null) return
-    let current = true
-    setPicks(READING)
-    void readPicks(asking, on).then((read) => {
-      if (!current) return
-      setPicks(read)
-      setChoice((was) => kept(was, read))
-    })
-    return () => {
-      current = false
-    }
-  }, [asking, on, readPicks])
+  const { picks, choice, choose: setChoice } = useRoutePicks(readPicks, asking, on)
   const start = async () => {
     if (busy || role === null || purpose === "" || choice === null) return
     setBusy(true)

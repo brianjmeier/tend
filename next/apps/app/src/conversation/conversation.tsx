@@ -33,7 +33,8 @@ import { tendCommandsFor } from "../composer/commands"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type BoxCommand, type CarryOn, type Commands, type Forks, type Route } from "../composer/composer"
 import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
-import type { ComposerCommand } from "../composer/keys"
+import { useBoxCommands, type Boxes } from "./use-box-commands"
+import { useSent } from "./use-sent"
 import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
 import type { Place } from "../shell/tabs"
 import { placeholderOf } from "../composer/placeholder"
@@ -156,7 +157,7 @@ export const effortStep = (levels: readonly Effort[], at: Effort | null, delta: 
   return levels[(from + delta + levels.length) % levels.length] ?? null
 }
 
-export type Boxes = { readonly hold: (tendy: TendyId, run: (command: ComposerCommand) => void) => () => void }
+export type { Boxes } from "./use-box-commands"
 
 const forkLabel = (words: string): string => words.replace(/\s+/g, " ").trim()
 
@@ -175,7 +176,6 @@ const pinnedCredential = (hosting: Hosting, program: string): PickedCredential =
   const chosen = chosenOf(hosting)
   return chosen !== null && chosen.kind === "picked" && chosen.picked.program === program ? chosen.picked.credential : OWN_SIGN_IN
 }
-
 
 const saysWaiting = (waiting: readonly WaitingCall[], tendy: TendyId): readonly WaitingCall[] =>
   waiting.filter((call) => call.procedure === "tendies.say" && isWaiting(call) && isAboutTendy(call, tendy))
@@ -241,21 +241,6 @@ export type TalkProps = {
   readonly boxes: Boxes
   readonly onAct: Acts
   readonly files: FilePorts
-}
-
-const useSent = (client: Client, tendy: TendyId, said: number): readonly string[] => {
-  const [sent, setSent] = useState<readonly string[]>([])
-  useEffect(() => {
-    let mounted = true
-    void client.call("tendies.sent", { tendy }).then((called) => {
-      const outcome = outcomeOf(called)
-      if (mounted && outcome.kind === "answer") setSent(outcome.answer)
-    })
-    return () => {
-      mounted = false
-    }
-  }, [client, tendy, said])
-  return sent
 }
 
 export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files }: TalkProps) {
@@ -678,14 +663,12 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
   const offered = interruptedTurn && tendy.state.kind === "idle" && asks.length === 0 && boxAnswer === null && nothingOnTheWay
 
-  const ran = useRef((_: ComposerCommand) => {})
-  ran.current = (command) => {
+  useBoxCommands(boxes, tendy.id, (command) => {
     if (command.kind === "send") return send("now")
     if (command.kind === "follow-up" || command.kind === "queue") return send(working ? "after" : "now")
     if (command.kind === "abort") return stoppable ? stopper.press() : undefined
     onBox(command)
-  }
-  useEffect(() => boxes.hold(tendy.id, (command) => ran.current(command)), [boxes, tendy.id])
+  })
   const { isDraggingFiles, dropHandlers } = useFileDrop(attach)
   const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
   const here = data.machines.some((one) => one.kind === "here" && one.machine === tendy.machine)

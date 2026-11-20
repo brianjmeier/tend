@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
-import { startedBy, TendyId as TendyIdKind, type Answer, type Picked, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
+import { startedBy, type Answer, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
 import { homeKnownOf } from "../../../packages/view/src/set-up"
 import { boardOf, HOME_NAME, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
-import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../packages/view/src/palette-history"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import { ArchivePage } from "./archive/archive-page"
 import type { Alerts } from "./asks/alerts"
@@ -39,7 +38,12 @@ import { RenameTendyDialog, type Renamed } from "./rename/rename"
 import { daemonFactsOf } from "./settings/daemon-row"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { FirstPage } from "./first-page"
-import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
+import type { ShellCommand } from "./shell/keys"
+import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
+import { dataOf, useDaemon } from "./use-daemon"
+import { useNow } from "./use-now"
+import { usePaletteHistory } from "./palette/use-palette-history"
+import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabKey, tabsOf, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
@@ -56,63 +60,9 @@ import { ScrollContext, type Scroll } from "./transcript/scroll"
 import { BuildsGate, UpdateSlot } from "./updates/update-settings"
 import type { UpdatesPort } from "./updates/updates"
 
+export { NOW_EVERY_MS } from "./use-now"
+
 export const HOME_OPENING: Opening = openingOf([], { kind: "home" })
-
-export const NOW_EVERY_MS = 60_000
-
-type Daemon =
-  | { readonly kind: "connecting" }
-  | { readonly kind: "ready"; readonly data: Data }
-  | { readonly kind: "down"; readonly why: string }
-  | { readonly kind: "lost"; readonly data: Data; readonly since: number }
-
-const REDIAL_MS: readonly number[] = [1_000, 2_000, 3_000]
-
-const redialAfter = (missed: number): number => REDIAL_MS[Math.min(missed, REDIAL_MS.length - 1)]!
-
-const ENDED = "the daemon ended the data stream"
-
-const lostFrom = (was: Daemon, why: string, at: number): Daemon => {
-  if (was.kind === "ready") return { kind: "lost", data: was.data, since: at }
-  if (was.kind === "lost") return was
-  return { kind: "down", why }
-}
-
-const dataOf = (daemon: Daemon): Data | null => (daemon.kind === "ready" || daemon.kind === "lost" ? daemon.data : null)
-
-type Dialing = { readonly daemon: Daemon; readonly redial: () => void }
-
-const useDaemon = (client: Client, clock: Clock): Dialing => {
-  const [daemon, setDaemon] = useState<Daemon>({ kind: "connecting" })
-  const [dial, setDial] = useState(0)
-  const missed = useRef(0)
-  const redial = useCallback(() => setDial((count) => count + 1), [])
-  useEffect(() => {
-    const stop = new AbortController()
-    let waiting: unknown = null
-    const over = (why: string): void => {
-      if (stop.signal.aborted) return
-      const at = clock.now()
-      setDaemon((was) => lostFrom(was, why, at))
-      waiting = clock.setTimeout(redial, redialAfter(missed.current))
-      missed.current += 1
-    }
-    client
-      .data(stop.signal, (data) => {
-        missed.current = 0
-        setDaemon({ kind: "ready", data })
-      })
-      .then(
-        () => over(ENDED),
-        (error: unknown) => over(error instanceof Error ? error.message : String(error)),
-      )
-    return () => {
-      stop.abort()
-      if (waiting !== null) clock.clearTimeout(waiting)
-    }
-  }, [client, clock, dial, redial])
-  return { daemon, redial }
-}
 
 export type Lost = { readonly since: number; readonly redial: () => void }
 
@@ -126,12 +76,6 @@ function LostLine({ lost, now, viewer }: { readonly lost: Lost; readonly now: nu
       </button>
     </div>
   )
-}
-
-const useNow = (clock: Clock, every: Every): number => {
-  const [now, setNow] = useState(() => clock.now())
-  useEffect(() => every(NOW_EVERY_MS, () => setNow(clock.now())), [clock, every])
-  return now
 }
 
 const changeNoticeOf = (called: BoardChanged | Refused | Waits, what: string): Notice | null => {
@@ -167,61 +111,12 @@ const NO_PAGES: Data["pages"] = []
 
 const NO_WAITING: Data["waiting"] = []
 
-const NO_LINES: readonly ArchivedLine[] = []
-
-const rowTendyOf = (target: EventTarget | null): TendyId | null => {
-  const row = target instanceof Element ? target.closest<HTMLElement>('[role="treeitem"][data-garden]') : null
-  if (row === null) return null
-  const parsed = TendyIdKind.parse(row.dataset.garden ?? "")
-  return parsed.kind === "id" ? parsed.id : null
-}
-
 const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
   if (tab.kind === "home") return [home]
   return tab.kind === "tendy" ? [tab.tendy] : []
 }
 
 const BESIDE_NARROW = "This pane is too narrow to open beside."
-
-type Remembered = { readonly history: PaletteHistory; readonly record: (row: string, query: string) => void }
-
-const usePaletteHistory = (client: Client, open: boolean, refuse: (why: string) => void): Remembered => {
-  const [history, setHistory] = useState<PaletteHistory>(NO_PALETTE_HISTORY)
-  const said = useRef(refuse)
-  said.current = refuse
-  const read = useCallback(() => {
-    void client.call("palette.history", {}).then((called) => {
-      const outcome = outcomeOf(called)
-      if (outcome.kind === "answer") return setHistory(outcome.answer)
-      said.current(outcome.why)
-    })
-  }, [client])
-  useEffect(read, [read])
-  useEffect(() => {
-    if (open) read()
-  }, [open, read])
-  const record = (row: string, query: string): void => {
-    void client.call("palette.record", { row, query }).then((called) => {
-      const outcome = outcomeOf(called)
-      if (outcome.kind === "answer") return read()
-      said.current(outcome.why)
-    })
-  }
-  return { history, record }
-}
-
-const useArchivedWhileOpen = (client: Client, open: boolean): readonly ArchivedLine[] => {
-  const [lines, setLines] = useState(NO_LINES)
-  useEffect(() => {
-    setLines(NO_LINES)
-    if (!open) return
-    void client.call("tendies.archived", {}).then((called) => {
-      const outcome = outcomeOf(called)
-      if (outcome.kind === "answer") setLines(outcome.answer)
-    })
-  }, [client, open])
-  return lines
-}
 
 type Holding = (tendy: TendyId) => (change: (held: Held) => Held) => void
 
@@ -398,29 +293,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (order.kind === "rename") return setRenaming(tendy)
     if (tendy !== home.id) void onAct({ kind: "archive", tendy })
   }
-  const commands = useRef(command)
-  commands.current = command
-  useEffect(() => {
-    const answer = (event: KeyboardEvent) => {
-      const order = shellCommandOf(event, { letters: ownsLetters(event.target), owner: ownerOf(event.target), row: rowTendyOf(event.target) !== null })
-      if (order === null) return
-      event.preventDefault()
-      event.stopPropagation()
-      commands.current(order, event.target)
-    }
-    const early = (event: KeyboardEvent) => {
-      if (shortcutOf(event)?.reach === "row") answer(event)
-    }
-    const late = (event: KeyboardEvent) => {
-      if (!event.defaultPrevented && shortcutOf(event)?.reach !== "row") answer(event)
-    }
-    window.addEventListener("keydown", early, true)
-    window.addEventListener("keydown", late)
-    return () => {
-      window.removeEventListener("keydown", early, true)
-      window.removeEventListener("keydown", late)
-    }
-  }, [])
+  useShellCommands(command)
 
   const openFrom = (subject: Subject, opens: Opens): void => (opens === "beside" ? openBeside(subject) : tabs.open(subject))
 

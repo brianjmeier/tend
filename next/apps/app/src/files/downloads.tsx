@@ -1,15 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react"
+import { createContext, useContext, useRef } from "react"
 
-import type { Call, Called } from "../../../../packages/client/src/index"
 import type { Download, GiveReceipt, TendyId } from "../../../../packages/protocol/src/index"
-import type { Timers } from "../../../../packages/world/src/index"
 import { cx, Icon } from "../kit/icons"
-import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/intake"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
-import { outcomeOf } from "../outcome"
 
-export const DOWNLOADS_BUSY_POLL_MS = 500
+export { DOWNLOADS_BUSY_POLL_MS, useDownloadsFeed, type DownloadsFeed } from "./use-downloads-feed"
 
 export type Revealed = { readonly kind: "shown" } | { readonly kind: "told"; readonly notice: Notice }
 
@@ -27,91 +24,11 @@ export type DownloadsView = {
   readonly retry: (record: Download) => void
 }
 
-export type DownloadsFeed = {
-  readonly call: Call
-  readonly timers: Timers
-  readonly changed: unknown
-  readonly reveal: Reveal
-  readonly told: (notice: Notice) => void
-}
-
 export const DownloadsShelf = createContext<DownloadsView | null>(null)
 
 export const useDownloads = (): DownloadsView | null => useContext(DownloadsShelf)
 
 export const downloadsOf = (view: DownloadsView | null, tendy: TendyId): readonly Download[] => (view === null ? [] : view.records.filter((record) => record.tendy === tendy))
-
-const NONE: readonly Download[] = []
-
-const moving = (records: readonly Download[]): boolean => records.some((record) => record.kind === "downloading")
-
-export const useDownloadsFeed = ({ call, timers, changed, reveal, told }: DownloadsFeed): DownloadsView => {
-  const [records, setRecords] = useState<readonly Download[]>(NONE)
-  const read = useRef<() => void>(() => {})
-  const telling = useRef(told)
-  telling.current = told
-  useEffect(() => {
-    let live = true
-    let reading = false
-    let queued = false
-    let timer: unknown = null
-    const next = (): void => {
-      if (reading) {
-        queued = true
-        return
-      }
-      reading = true
-      timers.clearTimeout(timer)
-      timer = null
-      const settled = (listed: readonly Download[] | null): void => {
-        reading = false
-        if (!live) return
-        if (listed !== null) setRecords(listed)
-        if (queued) {
-          queued = false
-          next()
-          return
-        }
-        if (listed !== null && moving(listed)) timer = timers.setTimeout(next, DOWNLOADS_BUSY_POLL_MS)
-      }
-      call("downloads.list", {}).then(
-        (called) => {
-          const outcome = outcomeOf(called)
-          settled(outcome.kind === "answer" ? outcome.answer : null)
-        },
-        () => settled(null),
-      )
-    }
-    read.current = next
-    return () => {
-      live = false
-      read.current = () => {}
-      timers.clearTimeout(timer)
-    }
-  }, [call, timers])
-  useEffect(() => read.current(), [call, timers, changed])
-  const settle = (work: Promise<Called<"downloads.again">>): void => {
-    void work.then(
-      (called) => {
-        const outcome = outcomeOf(called)
-        if (outcome.kind === "refused") telling.current({ words: outcome.why, tone: "error" })
-        read.current()
-      },
-      (error: unknown) => telling.current({ words: error instanceof Error ? error.message : String(error), tone: "error" }),
-    )
-  }
-  return {
-    records,
-    open: (record) => {
-      if (record.kind !== "done") return
-      void reveal(record.path).then((revealed) => {
-        if (revealed.kind === "told") telling.current(revealed.notice)
-      })
-    },
-    again: (record) => settle(call("downloads.again", { id: record.id })),
-    retry: (record) => settle(call("downloads.retry", { id: record.id })),
-  }
-}
 
 export const sizeWords = (bytes: number): string => {
   if (bytes < 1024) return `${String(bytes)} bytes`

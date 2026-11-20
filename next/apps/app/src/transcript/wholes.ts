@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 
 import type { WholePart, WholeSegment } from "../../../../packages/protocol/src/index"
 
@@ -16,6 +16,23 @@ export const useWholes = (): Wholes => {
   const wholes = useContext(WholesContext)
   if (wholes === null) throw new Error("a transcript is drawn inside a WholesContext")
   return wholes
+}
+
+export type SegmentRead = { readonly kind: "reading" } | WholeRead
+
+export const useWholeSegment = (wholes: Wholes, row: number, part: WholePart, offset: number): SegmentRead => {
+  const [read, setRead] = useState<SegmentRead>({ kind: "reading" })
+  useEffect(() => {
+    let active = true
+    setRead({ kind: "reading" })
+    void wholes.read(row, part, offset).then((answer) => {
+      if (active) setRead(answer)
+    })
+    return () => {
+      active = false
+    }
+  }, [wholes, row, part, offset])
+  return read
 }
 
 export const wholeOf = async (wholes: Wholes, row: number, part: WholePart): Promise<Whole> => {
