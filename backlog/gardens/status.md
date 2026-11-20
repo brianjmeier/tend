@@ -1,8 +1,11 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 03:18. Branch `t3/gardens-next`, draft
-[#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
-and nothing is installed over the daily app.
+Updated 20 November 2026, 03:50. The whole move is
+one branch now, `brian/gardens`, in draft
+[#560](https://github.com/brianjmeier/tend/pull/560). The three
+earlier pull requests (#554, #555, #556) stay open as its history.
+Nothing is merged and nothing is installed over the daily app. The
+install of "Tend Gardens" beside it is running.
 
 In order: where it stands, what is pending (what needs you first),
 the calls I made, what landed, what you decided, and the plan with
@@ -22,12 +25,22 @@ built, and most of boot.
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
-  built: clean. The old tree's whole
-  suite was last run after the rebase: 22,390 pass, none fail.
-- **All three branches stand on today's main** (alpha.267), rebased
-  on 18 November as you asked. Nothing under `next/` changed in the
-  rebase. What main gained that the rebuild does not hold yet is
-  listed under Step 5.
+  built: clean. The whole suite,
+  old tree and rebuild together, ran on the one branch after its
+  rebase on 20 November: 24,557 pass, none fail, 232 skipped, 27
+  todo, with the types of all four projects and the checks clean.
+  The window's Rust was not run again there: no file under
+  `next/native/` changed since its last run.
+- **The whole move is one branch on today's main** (alpha.268):
+  `brian/gardens`, the three stacked branches rebased on 20
+  November, never a merge of main into them. Two conflicts, both
+  in the old palette's index against main's "each PR once" fix,
+  and both keep both sides. `next/` is byte for byte what was
+  tested before the rebase. The type check then found what git
+  could not: main's failed-review fix imported a function from a
+  file this branch had moved it out of. One import line fixes it.
+  What main gained that the rebuild does not hold yet is listed
+  under Step 5 and in the pull request.
 - **The rebuild is its own program, `dev.tend`** (first slice,
   built). Its guard refuses the installed Tend's four folders by
   name and accepts its own; the socket has one name; a daemon on
@@ -1008,9 +1021,25 @@ built, and most of boot.
   - Landed: the window's updater file in two.
   - Landed: the MCP proxy without a verb of its own in the
     SDK.
-- **No builder is at work.** Next, in order: the one branch
-  on today's main and its pull request; the install on this
-  Mac.
+- **No builder is at work. The install on this Mac is
+  running**, started at 03:43 on 20 November with `bun run
+  install:next` from the `brian/gardens` checkout. So far: the
+  version went to 0.1.1 in a release commit on that branch (not
+  pushed until the publish ends), the server for updates is up on
+  port 5197, and the installer's own test stage passed the types,
+  the checks and the page's tests. It is on the daemon's tests.
+  Not done yet: the build, the signing, the app in
+  `/Applications`, the daemon's first start. Nothing is installed
+  until those end, and none of it touches the installed Tend.
+  - **A fault the first real run found:** the command says
+    "in the background" and then holds the terminal until the
+    publish ends. The old installer lets go of its child; this
+    one does not. To fix once the publish is done, since a change
+    to the tree during an install makes it refuse the build.
+  - When it ends the installer pushes the release commit to
+    `brian/gardens` and the tag `gardens-v0.1.1`. A pushed tag
+    starts the Release workflow, which refuses a tag that is not
+    the old app's version, so no release is made.
 - **The old swap is carried, both halves, and run for real up to
   the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
@@ -3182,6 +3211,18 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- The one branch and its pull request (20 November).
+  `brian/gardens` is the three stacked branches rebased onto
+  main at alpha.268, 985 commits, in draft #560 to main. Two
+  conflicts in `packages/renderer/src/shell/palette-index.ts`,
+  both keeping main's "each PR once" and the stack's own lines.
+  One commit on top: `examples/stations/brian/lib/pr-station/
+  io.ts` imports `savedDecisionsIn` from `reviewer-decisions`,
+  where this branch keeps it.
+  - Checked: the types of all four projects, the boundaries and
+    the station rules clean; the whole suite 24,557 pass, none
+    fail, 232 skipped, 27 todo, in 1,501 files. Rust not run
+    again. `next/` is identical to `t3/gardens-next`.
 - The four pieces the first workflow missed (19 November).
   `TendyResult` and `ResultMark` gain `id` (a `ResultId`, minted
   `r-<world id>`); the answer to leaving a result names it.
@@ -5466,7 +5507,10 @@ What main gained that the rebuild lacks:
       two files; the MCP proxy provides its own tool
 - [x] Grisha's rules honoured in most of what the branch adds:
       512 lines to 168, under `next/` 440 to 96
-- [ ] The one branch rebased onto today's main
+- [x] The one branch rebased onto today's main, and its pull
+      request
+- [~] The install on this Mac: started, the installer's tests
+      running; not built, signed or placed yet
 - [ ] "Never wait in the foreground", as a line of the Lead's
       skill (with the prompts, below)
 - [ ] Board comments never refuse you, keep resolved threads as
