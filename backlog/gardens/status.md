@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 21:05. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 21:20. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -157,9 +157,33 @@ built, and most of boot.
     variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
     `TMPDIR`, `LANG`, `TERM`) and on its own sign-in, with no key
     tag. The old Tend gives Pi a key tag (`LITELLM_KEY_TAG`) when
-    an account names one. My lean: your key command needs that
-    tag, or another variable your terminal has. This is the one
-    thing waiting on you, under "Decisions waiting on you".
+    an account names one. My lean was that your key command
+    needs that tag, or another variable your terminal has.
+  - **Pi's turn ran, and both my guesses were wrong.** Pi
+    answered "ready" in 3 s through the daemon, on
+    `openai-codex/gpt-6-luna` and your ChatGPT sign-in, at a
+    cost Pi reports as $0.00, with the daemon started on what
+    launchd would give it. Nothing was left running.
+    - The real cause of the three failures: the key script
+      Pi's settings name for LiteLLM
+      (`~/.config/pi/secrets/resolve-litellm-key.sh`) is not on
+      this Mac. I checked only that the file exists; I have
+      not looked inside that folder. Your terminal sets
+      `PI_MODEL_PROFILE` to `personal`, so Pi in your terminal
+      never asks for that key; the daemon does not have that
+      variable, in the old Tend either, so a rung that names
+      no model gets Pi's work profile and its LiteLLM model.
+    - So it was never `PATH` and never the list of variables.
+      The whole environment is still what the old daemon does
+      and what you asked for; it was not what broke Pi.
+    - What this means for your Mac: a Pi rung has to name a
+      model Pi can reach here (one on your ChatGPT sign-in or
+      on OpenCode Go), or the key script has to be put on the
+      Mac. A rung on a LiteLLM model fails here as it did.
+    - Two tries failed on the way and spent nothing:
+      `openai-codex/gpt-5.5`, which Pi lists and the service
+      refuses for a ChatGPT account, and the first try, which
+      named no model.
 - **Thirty-five things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
@@ -713,6 +737,11 @@ built on any of them):
 
 Also yours to say: whether every role keeps the whole MCP proxy,
 `mcp_proxy.call` included (see "What the MCP proxy leaves").
+
+And for your Mac's setup, before the install: which model Pi's
+rungs name here. Pi's LiteLLM key script is not on this Mac, so
+a rung on a LiteLLM model fails; one on your ChatGPT sign-in
+works (see "The first real programs ran under the rebuild").
 
 ### Waiting on you to unblock
 
@@ -4856,12 +4885,10 @@ Its own program, `dev.tend`, beside the installed Tend:
 - [x] The daemon takes `PATH` from the person's login shell, as
       the old one does (`apps/daemon/src/bootstrap/shell-launch-path.ts`)
 - [x] A turn Pi ends with an error says so under the reply
-- [ ] One real turn on Pi (tried twice on 19 November, the
-      second time with the login shell's `PATH`: Pi's key command
-      fails when the daemon starts Pi; nothing was spent. The
-      cause is found in the old code: the old daemon hands a
-      program its whole environment and the rebuild handed Pi a
-      named list. Being fixed; the turn is run when it lands)
+- [x] One real turn on Pi: "ready" in 3 s on
+      `openai-codex/gpt-6-luna`, 19 November. The earlier
+      failures were Pi's LiteLLM key script, which is not on
+      this Mac, not the daemon's environment
 - [x] The app is named "Tend Gardens"
 - [ ] The first real start on your Mac with real Claude Code and
       Pi, then the devbox. Asked before each. Waits for the whole
