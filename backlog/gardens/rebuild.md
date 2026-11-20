@@ -1955,6 +1955,12 @@ fixes keep behaviour and leave the existing tests unedited.
   `folderOf` and `realLoopback`; `protocol` owns `HEALTH_PATH`;
   `pack` exports `filesUnder`. Copies remain in the composition
   root, the page and the program adapters, for a later sweep.
+- `033cf1004`: `history` keeps its sorted rows and navigation
+  until the held map is replaced; `fillBoard` builds its lookups
+  once and the page fills a board once per render; `view` gains
+  `machines.ts` and `set-up.ts`; `AddableRows` in the settings;
+  `grownInto` and `REST` live in `protocol`; `paletteOf` takes a
+  slot, with 0 the home palette.
 
 ### A message said as a turn closes (20 November)
 

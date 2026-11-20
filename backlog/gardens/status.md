@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 00:43. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 00:58. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,942 pass
+- **Tests:** the last full run on what is committed: 4,941 pass
   outside the app; 1,375 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
@@ -183,9 +183,25 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Forty-eight things landed since the morning of 19 November**,
+- **Forty-nine things landed since the morning of 19 November**,
   each checked by my own full run after the builder's. The last
   run is under "Tests" above.
+  - **The page and the view, cleaned** (`033cf1004`), the
+    cleanup's third slice. Nothing a person sees changed.
+    - Less work per render: the transcript is sorted once per
+      change, not twice per streamed chunk; a board is filled
+      once per render, not up to three times; a row no longer
+      rescans every Tendy.
+    - The first-run flow and the machine words left the view's
+      `fill.ts` for files of their own (451 lines to 280).
+    - One list component for rows that can be added, one
+      `grownInto`, one `REST` role id; about a dozen names
+      nothing read are deleted, with the two tests of one of
+      them (`placementRefusal`).
+    - The view no longer branches on the Gardener's id: its
+      colour comes from its slot.
+    - Not done: the Rust half of one finding (the window's
+      `open_with_system`), outside the builder's folders.
   - **A message said just as Pi's turn closes is no longer
     lost** (`ef1baf480`). The cause was real: the Pi adapter
     counted a turn as over when the daemon read "turn ended",
@@ -875,9 +891,18 @@ built, and most of boot.
     its tool to the registry; the SDK loses `tend.mcpProxy`,
     and the tool under `next/tools/` that only forwarded to it
     goes. What a Tendy sees stays the same to the character.
-- **Five builders are at work.**
-  - The MCP proxy, above.
-  - The cleanup's third slice: the page and the view.
+- **Three builders are at work, and two more are built with my
+  own run on them going.**
+  - Built, my run going: the MCP proxy, above. Six listings in
+    the composition root's test gained the proxy's three
+    calls: every daemon now holds the tool, where the test's
+    code folder never had it.
+  - Built, my run going: Grisha's rules, second of four, no
+    cast in a test. In its folders 68 lines became 9: five
+    need a production signature widened, four are test names
+    with the words "as any role" that the rule's pattern
+    takes for a cast. No cast was hiding a fault in
+    production.
   - The cleanup's fourth slice: what `compose.ts` knows that a
     module should own, one piece at a time.
   - Grisha's rules, first of four: tests wait for the thing
@@ -885,15 +910,13 @@ built, and most of boot.
     anything happened; the daemon's data stream already says
     when something changed, so one shared helper looks again
     when a line arrives.
-  - Grisha's rules, second of four: no cast in a test. Most
-    casts call an answer read off the daemon's socket its
-    type without checking it; one typed call decodes it with
-    the procedure's own decoder. An answer that does not
-    decode is reported, not loosened.
-- **Still to come, in order:** the other two Grisha slices
-  (the composition root's test, once the two builders in that
-  file have landed; the page's effects and timers, once the
-  page's cleanup has landed); the sweep of the helper copies;
+  - Grisha's rules, third of four: the page's components
+    without effects or timers of their own. State that
+    mirrors a prop is computed while rendering; a
+    subscription becomes a hook named for what it gives.
+- **Still to come, in order:** the last Grisha slice (the
+  composition root's test, once the two builders in that file
+  have landed); the sweep of the helper copies;
   the one branch on today's main and its pull request; the
   install on this Mac.
 - **The old swap is carried, both halves, and run for real up to
