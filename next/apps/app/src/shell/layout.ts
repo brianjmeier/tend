@@ -198,8 +198,6 @@ export const walked = (workspace: Workspace, delta: -1 | 1, live: (tab: Subject)
   )
 }
 
-export const canWalk = (workspace: Workspace, delta: -1 | 1, live: (tab: Subject) => boolean): Subject | null => stepped(focusedLeaf(workspace).trail, delta, live)?.entry ?? null
-
 const directionOf = (edge: Edge): Direction => (edge === "left" || edge === "right" ? "row" : "column")
 
 export const roomFor = (edge: Edge, room: Room): boolean => {

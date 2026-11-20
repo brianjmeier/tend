@@ -3,8 +3,6 @@ import type { IconName } from "../kit/icons"
 export const UPDATE_STATE_EVENT = "tend://update-state"
 
 export const UPDATE_PHASES = ["unavailable", "idle", "checking", "downloading", "staging", "ready", "staged", "waiting", "installing", "failed", "incomplete"] as const
-export type UpdatePhase = (typeof UPDATE_PHASES)[number]
-
 export type StagedBuild = { readonly buildId: string; readonly untested: boolean }
 
 export type UpdateWaiting = { readonly conversations: number; readonly remote: number; readonly deploy: string | null }

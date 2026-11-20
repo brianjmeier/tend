@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import type { TendyId } from "../../../../packages/protocol/src/index"
-import { useTimers } from "../kit/tip"
+import { useTimers } from "../kit/timers"
 import { following, NO_HISTORY, type Live, type LiveView, type Timers } from "./live"
 
 export const KEPT_WARM_MS = 5 * 60_000

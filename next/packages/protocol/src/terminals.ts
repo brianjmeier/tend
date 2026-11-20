@@ -22,9 +22,6 @@ export const terminalOpening = struct<TerminalOpening>({ tendy: TendyId, lease: 
 export type TerminalWriting = TerminalLease & { readonly bytes: string }
 export const terminalWriting = struct<TerminalWriting>({ tendy: TendyId, lease: text, bytes: text })
 
-export type TerminalResizing = TerminalOpening
-export const terminalResizing = terminalOpening
-
 export type TerminalOpened = { readonly machine: string }
 export const terminalOpened = struct<TerminalOpened>({ machine: text })
 

@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import { useTimers } from "./tip"
+import { useTimers } from "./timers"
 
 const SECOND_MS = 1_000
 

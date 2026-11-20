@@ -105,7 +105,7 @@ export type Palette = "role-1" | "role-2" | "role-3" | "role-4" | "role-5" | "ro
 
 const ROLE_PALETTES: readonly Palette[] = ["role-1", "role-2", "role-3", "role-4", "role-5", "role-6"]
 
-export const paletteOf = (role: RoleInfo): Palette => ROLE_PALETTES[(role.slot + ROLE_PALETTES.length - 1) % ROLE_PALETTES.length]!
+export const paletteOf = (role: RoleInfo): Palette => (role.slot === 0 ? "home" : ROLE_PALETTES[(role.slot - 1) % ROLE_PALETTES.length]!)
 
 export type Choice<Value extends string> = { readonly value: Value; readonly label: string }
 
@@ -122,10 +122,6 @@ export type TendyHeaderView = {
   readonly heard: string | null
   readonly said: string
 }
-
-export type Lettered = { readonly key: string; readonly label: string }
-
-export type LetteredOption = Lettered & { readonly act: Act }
 
 export type AskWho = { readonly id: string; readonly name: string; readonly role: string; readonly palette: Palette; readonly garden: string }
 

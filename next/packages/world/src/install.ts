@@ -13,8 +13,6 @@ export type Version = {
 
 export const VERSION_PIN = "0.1.0"
 
-export const versionText = (version: Version): string => `${version.major}.${version.minor}.${version.patch}`
-
 const pinned = (text: string): Version => {
   const [major, minor, patch] = text.split(".").map(Number)
   return { major: major!, minor: minor!, patch: patch! }

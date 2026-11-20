@@ -116,7 +116,7 @@ function Adding({ onAdd, onCancel }: { readonly onAdd: (server: Json) => Promise
         <input type="text" aria-label="Server address" placeholder="https://…" value={url} className={cx(FIELD, "w-[260px] font-mono text-fact")} onChange={(event) => setUrl(event.currentTarget.value)} onKeyDown={onEnter(go, onCancel)} />
       </div>
       <input type="text" aria-label="Pinned tools" placeholder="Pinned tools" value={pinned} className={cx(FIELD, "w-[408px] max-w-full font-mono text-fact")} onChange={(event) => setPinned(event.currentTarget.value)} onKeyDown={onEnter(go, onCancel)} />
-      <Note notice={notice ?? undefined} />
+      <Note notice={notice} />
       <div className="flex items-center gap-2">
         <Press kind="primary" icon="check" onClick={go}>
           Add server
@@ -229,7 +229,7 @@ export function McpProxyRows({ listed, state, calls }: { readonly listed: Listed
           </li>
         ))}
       </ul>
-      <Note notice={notice ?? state.notes.get(setting.id)} />
+      <Note notice={notice ?? state.notes.get(setting.id) ?? null} />
       {adding ? <Adding onAdd={add} onCancel={() => setAdding(false)} /> : null}
     </div>
   )

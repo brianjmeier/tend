@@ -1,8 +1,8 @@
 import { Icon } from "../kit/icons"
 import type { Notice } from "../kit/refusal"
 
-export function Note({ notice }: { readonly notice: Notice | undefined }) {
-  if (notice === undefined) return null
+export function Note({ notice }: { readonly notice: Notice | null }) {
+  if (notice === null) return null
   if (notice.tone === "error")
     return (
       <p role="alert" className="m-0 pb-1 text-meta text-red">

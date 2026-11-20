@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, TendyId as TendyIdKind, type Answer, type Picked, type Answered, type ArchivedLine, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
-import { fillBoard, HOME_NAME, homeSettingsWords, machineChoices, machineWords, homeKnownOf, secretWords } from "../../../packages/view/src/fill"
-import { boardOf, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
+import { fillBoard } from "../../../packages/view/src/fill"
+import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
+import { homeKnownOf } from "../../../packages/view/src/set-up"
+import { boardOf, HOME_NAME, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
 import { NO_PALETTE_HISTORY, type PaletteHistory } from "../../../packages/view/src/palette-history"
@@ -29,7 +31,7 @@ import { Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
-import { TimersContext } from "./kit/tip"
+import { TimersContext } from "./kit/timers"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
@@ -38,7 +40,7 @@ import { daemonFactsOf } from "./settings/daemon-row"
 import { SettingsPage, type FirstSection } from "./settings/settings-page"
 import { FirstPage } from "./first-page"
 import { ownerOf, ownsLetters, shellCommandOf, shortcutOf, type ShellCommand } from "./shell/keys"
-import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabsOf, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabKey, tabsOf, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
@@ -277,9 +279,15 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const [aim, setAim] = useState<Aim | null>(null)
   const archived = useArchivedWhileOpen(client, jumping !== null)
   const remembered = usePaletteHistory(client, jumping !== null, setRefusal)
+  const filled = new Map<string, Board | null>()
   const boardFor = (subject: Subject): Board | null => {
+    const key = tabKey(subject)
+    const known = filled.get(key)
+    if (known !== undefined) return known
     const garden = boardOf(data, subject)
-    return garden === null ? null : fillBoard(subject, garden, data, now)
+    const board = garden === null ? null : fillBoard(subject, garden, data, now)
+    filled.set(key, board)
+    return board
   }
   const board = boardFor(tabs.tabs.active)
   const onScreen = board === null ? home.id : board.of

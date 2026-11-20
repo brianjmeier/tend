@@ -1,10 +1,8 @@
-import { LadderName, RoleId, type At, type ModelId, type ProgramName } from "../../../../packages/protocol/src/index"
+import { LadderName, REST, type At, type ModelId, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "./ledger"
 
-export { LadderName }
-
-export const REST: RoleId = RoleId.spelled("rest")
+export { LadderName, REST }
 
 export type CredentialKind = Credential["kind"]
 

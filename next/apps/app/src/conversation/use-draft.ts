@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { isLongMessage, type TendyId } from "../../../../packages/protocol/src/index"
-import { useTimers } from "../kit/tip"
+import { useTimers } from "../kit/timers"
 import { outcomeOf } from "../outcome"
 import { draftKeeper } from "./draft"
 import { PASSING } from "./outgoing"

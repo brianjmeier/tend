@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import type { Client } from "../../../../packages/client/src/index"
 import type { Returned, TendyId } from "../../../../packages/protocol/src/index"
 import type { Stop } from "../composer/composer"
-import { useTimers } from "../kit/tip"
+import { useTimers } from "../kit/timers"
 import { outcomeOf } from "../outcome"
 
 export const STOP_GRACE_MS = 5_000

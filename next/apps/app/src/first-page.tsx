@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import type { Client } from "../../../packages/client/src/index"
 import { SettingId, type Json, type ListedSetting, type MachineLink } from "../../../packages/protocol/src/index"
-import { linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type HostsRead, type LinkStage, type PlaceRow, type ProgramLine, type ProgramsRead, type SetUp } from "../../../packages/view/src/fill"
+import { linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type HostsRead, type LinkStage, type PlaceRow, type ProgramLine, type ProgramsRead, type SetUp } from "../../../packages/view/src/set-up"
 import type { Data } from "../../../packages/view/src/index"
 import type { Every } from "./conversation/transcript"
 import { LastHeard } from "./kit/heard"

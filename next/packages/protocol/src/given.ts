@@ -17,8 +17,6 @@ const giveId = refined(text, (id) => (isGiveId(id) ? null : "a given file's id i
 
 export type GiveReceipt = { readonly id: string; readonly name: string; readonly bytes: number }
 
-export const giveReceipt = struct<GiveReceipt>({ id: giveId, name: text, bytes: whole })
-
 export type Given = {
   readonly id: string
   readonly name: string

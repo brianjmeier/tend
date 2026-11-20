@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
 import type { Board, BoardRegion, Choice, FaceState, FloatingTendy, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
-import { TimersContext } from "../src/kit/tip"
+import { TimersContext } from "../src/kit/timers"
 
 export const drawnWith = (ui: ReactNode) => {
   const clock = manualClock(FAKE_START)

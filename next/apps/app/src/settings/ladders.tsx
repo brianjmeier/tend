@@ -1,21 +1,19 @@
 import { useState } from "react"
 
-import { decodeWith, Effort, isRecord, ModelId, nullable, OWN_SIGN_IN, pickedCredential, ProgramName, RoleId, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickedCredential, type PickEntry } from "../../../../packages/protocol/src/index"
+import { decodeWith, Effort, isRecord, ModelId, nullable, OWN_SIGN_IN, pickedCredential, ProgramName, REST, SettingId, type Json, type ListedSetting, type ListItem, type Picked, type PickedCredential, type PickEntry } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
 import { FOCUS_RING, IconButton, Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { accountWords, OPENS_ON_ROUTE, pickedWords, RoutePicker, type Picks, type RouteChoice } from "../kit/route-picker"
 import type { DeclaredState, Place } from "./declared"
-import { isHere, shownItems } from "./edits"
+import { AddableRows } from "./list-items"
 import { allPicks, textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { FIELD } from "./programs"
-import { MARK, ROW } from "./row"
+import { MARK } from "./row"
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
-
-const EVERY_OTHER = RoleId.spelled("rest")
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
@@ -208,7 +206,7 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
     setPendingRefusal(null)
     void changed({ onRefusal: written })
   }
-  const roleChoices = [...place.roles, { value: EVERY_OTHER, label: "Every other role" }]
+  const roleChoices = [...place.roles, { value: REST, label: "Every other role" }]
   const pickerTitle = picking === null || picking.kind === "refusal" ? `Refusal fallback of ${name}` : picking.at === null ? `New rung of ${name}` : `Rung ${picking.at + 1} of ${name}`
   const pickingRoute = picking === null ? null : picking.kind === "refusal" ? onRefusal : picking.at === null ? null : (rungs[picking.at] ?? null)
   const chosenPick = pickingRoute === null ? null : pickedOf(pickingRoute)
@@ -309,7 +307,7 @@ function LadderRow({ item, at, own, place, picks, held, words, save }: { readonl
         ))}
         {refusalShown === null ? null : <RuleRow rule={BACK} ladder={name} value={pendingRefusal === null ? fieldOf(onRefusal, "back") : undefined} onChoose={at === null ? null : backChosen} />}
       </div>
-      <Note notice={notice ?? undefined} />
+      <Note notice={notice} />
     </li>
   )
 }
@@ -339,7 +337,7 @@ function NewLadder({ starts, onSave, onCancel }: { readonly starts: Json; readon
           <RuleRow key={rule.field} rule={rule} ladder="the new ladder" value={rules[rule.field]} onChoose={(value) => setRules((was) => ({ ...was, [rule.field]: value }))} />
         ))}
       </div>
-      <Note notice={notice ?? undefined} />
+      <Note notice={notice} />
       <div className="flex items-center gap-2">
         <button type="button" className={pressClass("primary")} disabled={!complete} onClick={() => void save()}>
           <Icon name="check" size={14} />
@@ -354,35 +352,15 @@ function NewLadder({ starts, onSave, onCancel }: { readonly starts: Json; readon
 }
 
 export function LadderRows({ listed, state, place, picks, words }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks; readonly words: (item: ListItem) => string }) {
-  const { setting } = listed
-  const [adding, setAdding] = useState(false)
-  const items = shownItems(listed, state.edits.get(setting.id), place.here)
-  const own = items.filter((item) => isHere(item.from, place.here)).map((item) => item.value)
-  const starts = setting.control.kind === "list" ? setting.control.starts : {}
-  const save: Save = (next) => state.save(setting, next)
   const offered = allPicks(picks)
-  const added = async (ladder: Json): Promise<Notice | null> => {
-    const told = await save([...own, ladder])
-    if (told === null) setAdding(false)
-    return told
-  }
   return (
-    <div data-setting={setting.id}>
-      <div className={ROW}>
-        <span className="min-w-[180px] flex-1 truncate">{setting.label}</span>
-        {adding ? null : (
-          <Press kind="quiet" icon="plus" onClick={() => setAdding(true)}>
-            Add a ladder
-          </Press>
-        )}
-      </div>
-      <ul aria-label={setting.label} className="m-0 list-none p-0">
-        {items.map((item, index) => (
-          <LadderRow key={`${index}-${textOf(item.value, "name")}`} item={item} at={isHere(item.from, place.here) ? index : null} own={own} place={place} picks={offered} held={picks} words={words(item)} save={save} />
-        ))}
-      </ul>
-      {adding ? <NewLadder starts={starts} onSave={added} onCancel={() => setAdding(false)} /> : null}
-      <Note notice={state.notes.get(setting.id)} />
-    </div>
+    <AddableRows
+      listed={listed}
+      state={state}
+      place={place}
+      addLabel="Add a ladder"
+      row={({ item, at, own, save }) => <LadderRow item={item} at={at} own={own} place={place} picks={offered} held={picks} words={words(item)} save={save} />}
+      adding={({ starts, onSave, onCancel }) => <NewLadder starts={starts} onSave={onSave} onCancel={onCancel} />}
+    />
   )
 }

@@ -37,7 +37,25 @@ export const history = (bound: number): History => {
   let clock = 0
   let segments = 0
 
-  const ordered = (): readonly Held[] => [...held.values()].sort((one, other) => one.row.n - other.row.n)
+  let sorted: { readonly of: ReadonlyMap<number, Held>; readonly rows: readonly Row[]; readonly navigation: Navigation } | null = null
+
+  const navigationOf = (rows: readonly Held[]): Navigation => {
+    const cuts = rows.flatMap((one) => (one.row.row.kind === "wentBack" ? [{ from: one.row.row.before, to: one.row.n }] : []))
+    const cut = (from: number, to: number): boolean => cuts.some((span) => span.from <= from && to <= span.to)
+    const first = rows[0]
+    const gaps = rows.flatMap((one, at) => {
+      const after = rows[at + 1]
+      return after !== undefined && after.row.n > one.row.n + 1 && !cut(one.row.n + 1, after.row.n) ? [one.row.n] : []
+    })
+    return { earlier: first === undefined || first.row.n === 0 || cut(0, first.row.n) ? null : { kind: "before", row: first.row.n }, gaps }
+  }
+
+  const ordered = (): { readonly rows: readonly Row[]; readonly navigation: Navigation } => {
+    if (sorted !== null && sorted.of === held) return sorted
+    const rows = [...held.values()].sort((one, other) => one.row.n - other.row.n)
+    sorted = { of: held, rows: rows.map((one) => one.row), navigation: navigationOf(rows) }
+    return sorted
+  }
 
   const touch = (segment: number): void => {
     clock += 1
@@ -76,7 +94,7 @@ export const history = (bound: number): History => {
       touch(segment)
       return { kind: "held" }
     },
-    rows: () => ordered().map((one) => one.row),
+    rows: () => ordered().rows,
     pin: (seen) => {
       pinned = new Set(seen)
       for (const segment of new Set(seen.flatMap((n) => {
@@ -84,17 +102,7 @@ export const history = (bound: number): History => {
         return one === undefined ? [] : [one.segment]
       }))) touch(segment)
     },
-    navigation: () => {
-      const rows = ordered()
-      const cuts = rows.flatMap((one) => (one.row.row.kind === "wentBack" ? [{ from: one.row.row.before, to: one.row.n }] : []))
-      const cut = (from: number, to: number): boolean => cuts.some((span) => span.from <= from && to <= span.to)
-      const first = rows[0]
-      const gaps = rows.flatMap((one, at) => {
-        const after = rows[at + 1]
-        return after !== undefined && after.row.n > one.row.n + 1 && !cut(one.row.n + 1, after.row.n) ? [one.row.n] : []
-      })
-      return { earlier: first === undefined || first.row.n === 0 || cut(0, first.row.n) ? null : { kind: "before", row: first.row.n }, gaps }
-    },
+    navigation: () => ordered().navigation,
     bytes: () => totalOf(held),
     clear: () => {
       held = new Map()

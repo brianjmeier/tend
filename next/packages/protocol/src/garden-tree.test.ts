@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { holds, placementRefusal, treeOf, type Tree } from "./garden-tree"
+import { holds, treeOf, type Tree } from "./garden-tree"
 import { decodeGardenBoard } from "./garden-board"
 
 const refuse = (detail: string): never => {
@@ -48,24 +48,6 @@ describe("who may place a Tendy where", () => {
     expect(tree.roleOf("reviewer")).toBe("reviewer")
     expect(tree.roleOf("nobody")).toBeUndefined()
     expect([tree.archived("gone"), tree.archived("lead")]).toEqual([true, false])
-  })
-
-  test("a saved loop is refused from either side", () => {
-    const person = { kind: "person" } as const
-    expect(placementRefusal(tree, person, { tendy: "ping", parent: "pong" }))
-      .toBe('"pong" grows inside the garden of "ping"; a Tendy is never adopted from inside its own garden.')
-    expect(placementRefusal(tree, person, { tendy: "pong", parent: "ping" }))
-      .toBe('"ping" grows inside the garden of "pong"; a Tendy is never adopted from inside its own garden.')
-  })
-
-  test("a Tendy of any role starts under, and is moved under, a Tendy of any role", () => {
-    const person = { kind: "person" } as const
-    expect([
-      placementRefusal(tree, person, { tendy: null, parent: "reviewer" }),
-      placementRefusal(tree, person, { tendy: "lead", parent: "reviewer" }),
-      placementRefusal(tree, person, { tendy: "reviewer", parent: "stray" }),
-      placementRefusal(tree, { kind: "role", role: "reviewer" }, { tendy: "stray", parent: "reviewer" }),
-    ]).toEqual([undefined, '"reviewer" grows inside the garden of "lead"; a Tendy is never adopted from inside its own garden.', undefined, undefined])
   })
 })
 

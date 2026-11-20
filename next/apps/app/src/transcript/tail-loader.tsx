@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
 import { Loader } from "../kit/loader"
-import { useTimers } from "../kit/tip"
+import { useTimers } from "../kit/timers"
 
 export const LEAF_PHRASES: readonly string[] = [
   "Meditating",

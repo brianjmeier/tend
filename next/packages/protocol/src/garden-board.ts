@@ -12,8 +12,6 @@ export type GardenBoard = { readonly template: Template; readonly proposals: rea
 
 export const lockedBoard = (template: Template): GardenBoard => ({ template, proposals: [] })
 
-export const cloneGardenBoard = (board: GardenBoard): GardenBoard => structuredClone(board)
-
 export type Changed = { readonly kind: "board"; readonly board: GardenBoard } | Refused
 
 type Pending = { readonly template: Template; readonly stale: readonly string[] }

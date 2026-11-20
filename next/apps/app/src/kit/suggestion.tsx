@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { cx, type IconName } from "./icons"
 import { IconButton, Press } from "./primitives"
 import { TimeLeft } from "./time-left"
-import { useTimers } from "./tip"
+import { useTimers } from "./timers"
 
 export const SUGGESTION_MS = 8_000
 

@@ -1,6 +1,6 @@
 import type { ArchivedLine, RoleId, Subject, TendyId } from "../../protocol/src/index"
-import { HOME_NAME, tendiesWords } from "./fill"
-import type { Data, Tendy } from "./index"
+import { tendiesWords } from "./fill"
+import { HOME_NAME, type Data, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"
 import { compareMatches, exactIdentity, labelParts, searchScorer, type LabelPart, type SearchMatch } from "./search-match"
 

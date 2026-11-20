@@ -1,5 +1,5 @@
 import type { ArchivedLine, Hand, TendyId } from "../../protocol/src/index"
-import { ageOf } from "./fill"
+import { ageOf } from "./age"
 import type { Data } from "./index"
 import { compareMatches, exactIdentity, searchScorer } from "./search-match"
 

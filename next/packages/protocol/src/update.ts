@@ -3,8 +3,6 @@ import { BuildId } from "./health"
 
 export const HOLD_PATHS = { whenIdle: "/v1/update/hold-when-idle", forced: "/v1/update/force-hold", now: "/v1/update/hold" } as const
 
-export type HoldPath = (typeof HOLD_PATHS)[keyof typeof HOLD_PATHS]
-
 export const HOLD_TYPE = "application/x-tend-update-hold"
 
 export const HOLD_PRIVATE = "update-hold-private"

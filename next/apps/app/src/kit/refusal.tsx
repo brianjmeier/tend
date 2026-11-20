@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { Icon } from "./icons"
 import { TimeLeft } from "./time-left"
-import { useTimers } from "./tip"
+import { useTimers } from "./timers"
 
 export const TOAST_MS = 4_000
 

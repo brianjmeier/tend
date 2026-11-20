@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 import type { Client } from "../../../../packages/client/src/index"
 import type { MachineEntry } from "../../../../packages/protocol/src/index"
 import { StandingBanner, type BannerPress } from "../kit/banner"
-import { useTimers } from "../kit/tip"
+import { useTimers } from "../kit/timers"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { reconnect } from "./out-of-reach"
 

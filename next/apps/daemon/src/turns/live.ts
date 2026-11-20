@@ -1,4 +1,4 @@
-import { LIVE_PREVIEW_BYTES, type Grown, type QueuedSay, type LiveChange, type LiveLine, type OpenItem, type Since, type TendyId, type TranscriptPage } from "../../../../packages/protocol/src/index"
+import { grownInto, LIVE_PREVIEW_BYTES, type QueuedSay, type LiveChange, type LiveLine, type OpenItem, type Since, type TendyId, type TranscriptPage } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 
 export const LIVE_KEPT = 512
@@ -37,15 +37,6 @@ const encoder = new TextEncoder()
 
 const fits = (change: LiveChange): LiveChange =>
   change.kind === "grew" && encoder.encode(JSON.stringify(change)).length > LIVE_PREVIEW_BYTES ? { kind: "interrupted" } : change
-
-const grownInto = (open: OpenItem, grown: Grown): OpenItem => {
-  if (open.kind !== "tool" && grown.kind === "words") return { ...open, words: open.words + grown.text }
-  if (open.kind !== "tool") return open
-  if (grown.kind === "input") return { ...open, input: { kind: "said", input: grown.input } }
-  if (grown.kind === "output") return { ...open, output: open.output + grown.text }
-  if (grown.kind === "replaced") return { ...open, output: grown.text }
-  return open
-}
 
 const applied = (line: Line, change: LiveChange): void => {
   const open = line.open

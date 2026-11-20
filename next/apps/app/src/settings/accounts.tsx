@@ -117,7 +117,7 @@ function AddRow({ program, kind, onAdd }: { readonly program: ProgramName; reado
         </Press>
         <IconButton name="x" label={`Cancel the new ${program} ${kind}`} size={13} box={24} className="" onClick={close} />
       </div>
-      <Note notice={why === null ? undefined : { words: why, tone: "error" }} />
+      <Note notice={why === null ? null : { words: why, tone: "error" }} />
     </div>
   )
 }
@@ -191,7 +191,7 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
         />
       )}
       <div className="pl-[22px]">
-        <Note notice={why === null ? undefined : { words: why, tone: "error" }} />
+        <Note notice={why === null ? null : { words: why, tone: "error" }} />
       </div>
     </section>
   )

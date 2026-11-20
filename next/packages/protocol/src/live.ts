@@ -24,6 +24,15 @@ export type Grown =
 
 export const grown = union<Grown>({ words: { text }, input: { input: json }, output: { text }, replaced: { text } })
 
+export const grownInto = (open: OpenItem, grown: Grown): OpenItem => {
+  if (open.kind !== "tool" && grown.kind === "words") return { ...open, words: open.words + grown.text }
+  if (open.kind !== "tool") return open
+  if (grown.kind === "input") return { ...open, input: { kind: "said", input: grown.input } }
+  if (grown.kind === "output") return { ...open, output: open.output + grown.text }
+  if (grown.kind === "replaced") return { ...open, output: grown.text }
+  return open
+}
+
 export type SayWaits = "queued" | "steering"
 
 export type QueuedSay = { readonly id: SayId; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly files: readonly FileFacts[]; readonly waits: SayWaits }

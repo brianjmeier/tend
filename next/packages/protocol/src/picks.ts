@@ -65,6 +65,8 @@ export const keptModels = struct<KeptModels>({
 export type PickEntry = { readonly name: ProgramName; readonly kind: string; readonly on: boolean; readonly models: KeptModels | null; readonly accounts: readonly PickAccount[] }
 export const pickEntry = struct<PickEntry>({ name: ProgramName, kind: text, on: flag, models: nullable(keptModels), accounts: list(pickAccount) })
 
+export const REST: RoleId = RoleId.spelled("rest")
+
 export type Pickable = { readonly entries: readonly PickEntry[]; readonly ladders: readonly LadderName[] }
 export const pickable = struct<Pickable>({ entries: list(pickEntry), ladders: list(LadderName) })
 

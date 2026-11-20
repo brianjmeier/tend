@@ -1,5 +1,5 @@
 import { isRefused, isWaits, type Client } from "../../../../packages/client/src/index"
-import type { Cursor, Grown, LiveChange, LiveLine, OpenItem, QueuedSay, Row, Since, TendyId } from "../../../../packages/protocol/src/index"
+import { grownInto, type Cursor, type LiveChange, type LiveLine, type OpenItem, type QueuedSay, type Row, type Since, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Clock } from "../../../../packages/world/src/index"
 import { history, HISTORY_BYTES, type Merged } from "./history"
 import type { Transcript } from "./transcript"
@@ -40,15 +40,6 @@ export type Timers = Pick<Clock, "setTimeout" | "clearTimeout">
 const encoder = new TextEncoder()
 
 const sizeOf = (open: OpenItem): number => encoder.encode(JSON.stringify(open)).length
-
-const grownInto = (open: OpenItem, grown: Grown): OpenItem => {
-  if (open.kind !== "tool" && grown.kind === "words") return { ...open, words: open.words + grown.text }
-  if (open.kind !== "tool") return open
-  if (grown.kind === "input") return { ...open, input: { kind: "said", input: grown.input } }
-  if (grown.kind === "output") return { ...open, output: open.output + grown.text }
-  if (grown.kind === "replaced") return { ...open, output: grown.text }
-  return open
-}
 
 const redialAfter = (failures: number): number => REDIAL_MS[Math.min(failures - 1, REDIAL_MS.length - 1)]!
 

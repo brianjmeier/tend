@@ -1,9 +1,12 @@
-import { useState } from "react"
+import { Fragment, useState, type ReactNode } from "react"
 
-import { isRecord, type From, type Json, type ListItem } from "../../../../packages/protocol/src/index"
+import { isRecord, type From, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
+import type { DeclaredState, Place } from "./declared"
+import { isHere, shownItems } from "./edits"
+import { textOf } from "./machine-picks"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
 
@@ -50,7 +53,7 @@ function JsonEntry({ label, start, onSave, onCancel }: { readonly label: string;
         className={cx("resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 font-mono text-meta text-ink outline-none", FOCUS_RING)}
         onChange={(event) => setDraft(event.currentTarget.value)}
       />
-      <Note notice={notice ?? undefined} />
+      <Note notice={notice} />
       <div className="flex items-center gap-2">
         <Press kind="primary" icon="check" onClick={() => void save()}>
           Save
@@ -124,5 +127,44 @@ export function ListRows({ label, titledBy, starts, items, isOwn, words, write, 
       </ul>
       {opened.kind === "adding" ? <JsonEntry label={`New item for ${label}`} start={JSON.stringify(starts, null, 2)} onSave={(value) => saved([...own, value])} onCancel={close} /> : null}
     </>
+  )
+}
+
+export type SaveOwn = (own: readonly Json[]) => Promise<Notice | null>
+
+export type AddableRow = { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly save: SaveOwn }
+
+export type Adding = { readonly starts: Json; readonly onSave: (entry: Json) => Promise<Notice | null>; readonly onCancel: () => void }
+
+export function AddableRows({ listed, state, place, addLabel, row, adding }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly addLabel: string; readonly row: (shown: AddableRow) => ReactNode; readonly adding: (entry: Adding) => ReactNode }) {
+  const { setting } = listed
+  const [open, setOpen] = useState(false)
+  const items = shownItems(listed, state.edits.get(setting.id), place.here)
+  const own = items.filter((item) => isHere(item.from, place.here)).map((item) => item.value)
+  const starts = setting.control.kind === "list" ? setting.control.starts : {}
+  const save: SaveOwn = (next) => state.save(setting, next)
+  const added = async (entry: Json): Promise<Notice | null> => {
+    const told = await save([...own, entry])
+    if (told === null) setOpen(false)
+    return told
+  }
+  return (
+    <div data-setting={setting.id}>
+      <div className={ROW}>
+        <span className="min-w-[180px] flex-1 truncate">{setting.label}</span>
+        {open ? null : (
+          <Press kind="quiet" icon="plus" onClick={() => setOpen(true)}>
+            {addLabel}
+          </Press>
+        )}
+      </div>
+      <ul aria-label={setting.label} className="m-0 list-none p-0">
+        {items.map((item, index) => (
+          <Fragment key={`${index}-${textOf(item.value, "name")}`}>{row({ item, at: isHere(item.from, place.here) ? index : null, own, save })}</Fragment>
+        ))}
+      </ul>
+      {open ? adding({ starts, onSave: added, onCancel: () => setOpen(false) }) : null}
+      <Note notice={state.notes.get(setting.id) ?? null} />
+    </div>
   )
 }

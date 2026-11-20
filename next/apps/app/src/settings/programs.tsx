@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import { isRecord, SettingId, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
 import { KINDS } from "../../../../packages/programs/src/entries"
-import { ageOf } from "../../../../packages/view/src/fill"
+import { ageOf } from "../../../../packages/view/src/age"
 import { cx } from "../kit/icons"
 import { FOCUS_RING, IconButton, Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
@@ -10,10 +10,10 @@ import { failedLast, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
 import type { DeclaredState, Place } from "./declared"
-import { isHere, shownItems } from "./edits"
+import { AddableRows } from "./list-items"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
-import { MARK, ROW } from "./row"
+import { MARK } from "./row"
 
 export const PROGRAMS = SettingId.spelled("programs")
 
@@ -58,7 +58,7 @@ function ProgramRow({ item, at, own, place, picks, now, words, save }: { readonl
       <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
         {state.words}
       </p>
-      <Note notice={notice ?? undefined} />
+      <Note notice={notice} />
     </li>
   )
 }
@@ -92,7 +92,7 @@ function NewProgram({ starts, place, onSave, onCancel }: { readonly starts: Json
         <span className="w-[72px]">Path</span>
         <input type="text" aria-label="Path" className={cx(FIELD, "flex-1 font-mono text-meta")} value={draft.path} placeholder="/usr/local/bin/…" onChange={(event) => edit({ path: event.currentTarget.value })} />
       </label>
-      <Note notice={notice ?? undefined} />
+      <Note notice={notice} />
       <div className="flex items-center gap-2">
         <Press kind="primary" icon="check" onClick={() => void save()}>
           Save
@@ -106,34 +106,14 @@ function NewProgram({ starts, place, onSave, onCancel }: { readonly starts: Json
 }
 
 export function ProgramRows({ listed, state, place, picks, now, words }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly picks: MachinePicks; readonly now: number; readonly words: (item: ListItem) => string }) {
-  const { setting } = listed
-  const [adding, setAdding] = useState(false)
-  const items = shownItems(listed, state.edits.get(setting.id), place.here)
-  const own = items.filter((item) => isHere(item.from, place.here)).map((item) => item.value)
-  const starts = setting.control.kind === "list" ? setting.control.starts : {}
-  const save: Save = (next) => state.save(setting, next)
-  const added = async (entry: Json): Promise<Notice | null> => {
-    const told = await save([...own, entry])
-    if (told === null) setAdding(false)
-    return told
-  }
   return (
-    <div data-setting={setting.id}>
-      <div className={ROW}>
-        <span className="min-w-[180px] flex-1 truncate">{setting.label}</span>
-        {adding ? null : (
-          <Press kind="quiet" icon="plus" onClick={() => setAdding(true)}>
-            Add a program
-          </Press>
-        )}
-      </div>
-      <ul aria-label={setting.label} className="m-0 list-none p-0">
-        {items.map((item, index) => (
-          <ProgramRow key={`${index}-${textOf(item.value, "name")}`} item={item} at={isHere(item.from, place.here) ? index : null} own={own} place={place} picks={picks} now={now} words={words(item)} save={save} />
-        ))}
-      </ul>
-      {adding ? <NewProgram starts={starts} place={place} onSave={added} onCancel={() => setAdding(false)} /> : null}
-      <Note notice={state.notes.get(setting.id)} />
-    </div>
+    <AddableRows
+      listed={listed}
+      state={state}
+      place={place}
+      addLabel="Add a program"
+      row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} place={place} picks={picks} now={now} words={words(item)} save={save} />}
+      adding={({ starts, onSave, onCancel }) => <NewProgram starts={starts} place={place} onSave={onSave} onCancel={onCancel} />}
+    />
   )
 }

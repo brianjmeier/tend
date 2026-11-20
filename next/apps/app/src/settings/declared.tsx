@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import type { Answer, From, Json, ListedSetting, ListItem, RoleId, Setting, SettingId, TendyId } from "../../../../packages/protocol/src/index"
-import type { SecretWords } from "../../../../packages/view/src/fill"
+import type { SecretWords } from "../../../../packages/view/src/machines"
 import type { Choice } from "../../../../packages/view/src/index"
 import { procedureWords } from "../../../../packages/view/src/waiting"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
@@ -217,7 +217,7 @@ function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; r
       </div>
       {place.secretsOn.kind === "away" ? <p className="m-0 pb-1 text-meta text-muted">{enteredOnWords(place.secretsOn.machine)}</p> : null}
       {entering ? <SecretEntry label={setting.label} onSave={(words) => give(words)} onCancel={() => setEntering(false)} /> : null}
-      <Note notice={state.notes.get(setting.id)} />
+      <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )
 }
@@ -254,7 +254,7 @@ function SettingRow({ listed, state, place, words }: { readonly listed: ListedSe
         ) : null}
         <Field setting={setting} now={now} state={state} words={words} />
       </div>
-      <Note notice={state.notes.get(setting.id)} />
+      <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )
 }
@@ -273,7 +273,7 @@ function ListRow({ listed, titledBy, starts, state, place }: { readonly listed: 
         write={(own) => state.write(setting, { kind: "value", value: [...own] })}
         save={(own) => state.save(setting, own)}
       />
-      <Note notice={state.notes.get(setting.id)} />
+      <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )
 }
