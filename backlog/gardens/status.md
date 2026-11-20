@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 23:28. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 23:52. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,819 pass
+- **Tests:** the last full run on what is committed: 4,821 pass
   outside the app; 1,358 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
@@ -183,8 +183,22 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Forty things landed today**, each checked by my own full
+- **Forty-two things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
+  - **The program adapters, one of each thing** (the first
+    slice of the cleanup). The four adapters shared nothing
+    and repeated much: listing models (three copies), the
+    queue of events (four), the JSON-RPC client (two), the
+    ordered writer of lines (five), the decoder of an entry
+    (four). Each is now written once. 548 lines out, 158 in.
+    No existing test was edited; what a program is sent stays
+    the same to the byte.
+    - Left as it was: Pi's own request matching, which is not
+      JSON-RPC.
+  - **The window's updater in two files** (the first of your
+    three): the phase machine apart from the custody of its
+    tasks, and one function where two handed a thing to
+    `open`. The 122 Rust tests pass unedited.
   - **Stop and start a linked machine's daemon from its
     settings** (`d89d4cf8c`), the feature you called "really
     important".
@@ -749,37 +763,65 @@ built, and most of boot.
   edge that hides the real world holds everywhere but one place.
   The fixes are in four slices that keep behaviour exactly the
   same, each proved by the existing tests left unedited: the
-  program adapters (at work), small helpers written many times
-  over, the page and the view, and what `compose.ts` knows that
-  a module should own. The last three start as the builders
-  whose files they touch land.
+  program adapters (landed), small helpers written many times
+  over (at work), the page and the view, and what `compose.ts`
+  knows that a module should own. The last two start as the
+  builders whose files they touch land.
 - **Three things you asked for late on 19 November, beyond a
   cleanup that keeps behaviour:**
-  - At work: the data stream sends what changed, not the whole
-    document. A line names the items that changed, by part and
-    position, compared as the text that would be sent, so a
-    line cannot be stale and the serve layer learns nothing
-    about what a part means. The page's interface stays.
-  - At work: the window's updater file split in two, the phase
-    machine apart from the custody of its tasks.
-  - Designing: the MCP proxy without a verb of its own in the
-    SDK.
-- **At work: main's ten commits since the rebuild branched off**
-  (18 and 19 November: Cmd K, Fixers' attach, Safety's
-  read-only git commands, reviews and self-reviews that rest,
-  preview rounds, Pantry's storage), carried into `next/`
-  wherever the rebuild has the thing they fix. The rebase onto
-  today's main comes with the one branch.
-- **Two more builders are at work.**
-  - Building: going back to the build before the last, as a
-    port of the old `tend rollback`. The old Tend had no press
-    for it either: its page said "alpha.85 is kept: tend
-    rollback" and a command did the work, so this one is `bun
-    run rollback:next`. It also needs the state store to keep
-    what the earlier build left, as the old store did.
-  - Building, on your "go" of 19 November: a base tool `garden`
-    (start, end, rename and propose a deletion, one level
-    down) and the Gardener worn in any garden.
+  - Built, my own run on it is going: the data stream sends
+    what changed, not the whole document. A line names the
+    items that changed, by part and position, compared as the
+    text that would be sent, so a line cannot be stale and the
+    serve layer learns nothing about what a part means. The
+    page's interface stays. For a made-up roster of twenty
+    Tendies the first line is 20,045 bytes and the line after
+    one Tendy's activity is 878; before, every line was the
+    whole 20,046. Windows in step share one encoding. The
+    daemon still builds the whole document once per change.
+  - Landed: the window's updater file in two.
+  - Designed, starts when the garden tool lands (same files):
+    the MCP proxy without a verb of its own in the SDK. The
+    daemon module that implements the proxy provides its tool
+    to the registry; the SDK loses `tend.mcpProxy`, and the
+    tool under `next/tools/` that only forwarded to it goes.
+    What a Tendy sees stays the same to the character.
+- **Built, waiting for my run: main's ten commits since the
+  rebuild branched off**, carried into `next/` wherever the
+  rebuild has the thing they fix.
+  - Carried: Cmd K matches a number exactly; `pr.attach`
+    uploads images and mp4 demos through `gh attach`, only
+    from inside the Tendy's checkout.
+  - Already true here, now pinned by main's own tests: the
+    three read-only git commands, a failed review resting, a
+    self-review resting.
+  - No such thing in the rebuild: the preview round runner,
+    the fake-GCS storage sweep, "each PR once" in Cmd K (its
+    palette has no PR rows), the Safety-outage detector, and
+    a review coming back on a press or a Safety decision.
+  - The rebase onto today's main comes with the one branch.
+- **Built, waiting for my run: going back to the build before
+  the last**, the old `tend rollback` as `bun run
+  rollback:next [--yes]`. The state document names the build
+  that wrote it; a newer build keeps the older build's
+  document once and says so at start; the command prints its
+  plan and, with `--yes`, trades the apps and the documents
+  back, deleting nothing. A linked machine needs nothing:
+  Home already replaces any other build on it when it
+  connects. Not run on your real install.
+- **Three builders are at work.**
+  - On your "go" of 19 November: a base tool `garden` (start,
+    end, rename and propose a deletion, one level down) and
+    the Gardener worn in any garden.
+  - The cleanup's second slice: small helpers written many
+    times over (timestamps, hex tokens, "an error in words").
+  - A fix: a message said just as a turn closes may be lost.
+    One tracer step failed once in a full run and 1 in 18
+    under load. The likely cause is real: the Pi adapter
+    counts a turn as ended when the daemon reads the event,
+    not when Pi says so. The builder reproduces it for
+    certain first, fixes the cause, and checks the other
+    three adapters.
 - **The old swap is carried, both halves, and run for real up to
   the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
@@ -1398,6 +1440,23 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **The data stream names what changed by position, not by a
+  key (19 November).** A line says "item 7 of the Tendies is
+  now this". No list has to say what identifies its items, so
+  none can be wrong about it; an insert at the front re-sends
+  what moved, which is correct and only larger. What changed
+  is found by comparing the text that would be sent, so no
+  module has to say what it touched and a line cannot be
+  stale. The cost I left: the daemon still builds the whole
+  document once per change.
+- **The MCP proxy provides its own tool (19 November, designed,
+  not built).** The cost: a tool of your own could no longer
+  call a signed-in MCP server through the SDK. Nothing does
+  today.
+- **The state writer has two doors (19 November).** The daemon
+  opens the state as its build; `--prepare` and readers open
+  it as no build, which keeps nothing. The builder left both
+  rather than hand a build to fifty callers.
 - **A program gets everything the daemon has (19 November).**
   This is the old daemon's behaviour, which you asked for. Two
   things follow that the rebuild's named lists had prevented,
@@ -4392,6 +4451,18 @@ far, in your words where quoted:
     all three tonight". And: "we also need to rebase to the
     latest version of main and incorporate the new features /
     fixes in this version".
+14. **Grisha, after** (19 November, late): "let's also, after,
+    add Grisha to Tend, and aim to honor most rules". My
+    reading, told to you: the repository adopts Grisha's rules
+    check, and what the gardens branch adds honours most of
+    its rules before the pull request opens. `grisha rules`
+    counts about 510 added lines that break one: 267 casts in
+    tests, 98 sleeps in tests, 55 effects in components, 47
+    comments (all in the old tree), 17 real-clock reads in
+    tests, 12 timers in components, 12 silenced checks. I fix
+    the code, never the rule. If you meant Tend as a Grisha
+    host (its gate, its approval as an ask, its sheet on a
+    board), that is another slice: say so.
 
 Still open between us: what a required end state looks like.
 
@@ -5286,7 +5357,7 @@ wait for all of it. Two builders at a time.
   - [~] updates: built locally and swapped in as the old app
         is (answered 19 November; both sides landed, joined
         and run for real up to the press; going back to the
-        kept build is being built)
+        kept build is built and waits for my run)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
 - [x] 17. Keys and panes: the keys, back and forward, split
