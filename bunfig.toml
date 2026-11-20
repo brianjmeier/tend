@@ -1,3 +1,2 @@
 [test]
-preload = ["./tooling/bun-version-guard.ts", "./packages/renderer/test-support/test-dom.ts"]
-pathIgnorePatterns = ["native/tend-shell/binaries/**"]
+preload = ["./tooling/bun-version-guard.ts", "./next/apps/app/test-support/test-dom.ts"]

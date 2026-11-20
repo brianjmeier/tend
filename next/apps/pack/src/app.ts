@@ -14,7 +14,7 @@ export const SHIPS = "ships"
 
 const CARGO_OUT = ".cache/cargo"
 
-const ICON = "native/tend-shell/icons/icon.icns"
+const ICON = "next/native/shell/icons/icon.icns"
 
 const MAC = "macos-arm64"
 

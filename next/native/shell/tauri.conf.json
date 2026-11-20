@@ -14,8 +14,8 @@
   "bundle": {
     "active": false,
     "icon": [
-      "../../../native/tend-shell/icons/icon.png",
-      "../../../native/tend-shell/icons/icon.icns"
+      "icons/icon.png",
+      "icons/icon.icns"
     ]
   },
   "plugins": {

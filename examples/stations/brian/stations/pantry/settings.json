@@ -1,5 +1,0 @@
-{
-  "machine": "dev-example",
-  "setupRoot": "../..",
-  "carryRequestsTo": "workers"
-}

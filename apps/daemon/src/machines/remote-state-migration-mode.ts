@@ -1,6 +1,0 @@
-
-export const REMOTE_STATE_MIGRATION_MODE_FLAG =
-  "--tend-remote-state-migration-v1"
-export const REMOTE_STATE_MIGRATION_LEGACY_EXIT = 20
-export const REMOTE_STATE_MIGRATION_PERSISTENT_EXIT = 21
-export const REMOTE_STATE_MIGRATION_CONFLICT_EXIT = 22

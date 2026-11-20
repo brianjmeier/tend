@@ -1,2 +1,0 @@
-#!/bin/sh
-exec "${TEND_FAKE_PI_RUNTIME:-bun}" "$(dirname "$0")/fake-pi.ts" "$@"

@@ -6,43 +6,11 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "jsx": "react-jsx",
     "types": [
       "bun"
-    ],
-    "paths": {
-      "tend": [
-        "./packages/tend/src/index.ts"
-      ],
-      "tend/terminals": [
-        "./packages/tend/src/terminals.ts"
-      ],
-      "tend/agents": [
-        "./packages/tend/src/agents.ts"
-      ],
-      "tend/settings": [
-        "./packages/tend/src/settings-values.ts"
-      ],
-      "tend/kit": [
-        "./packages/kit/src/index.ts"
-      ],
-      "tend/gardens": [
-        "./packages/gardens/src/index.ts"
-      ],
-      "tend/testing": [
-        "./packages/tend/src/testing.ts"
-      ]
-    }
+    ]
   },
   "include": [
-    "apps/daemon/**/*.ts",
-    "apps/cli/**/*.ts",
-    "apps/relay/**/*.ts",
-    "packages/protocol/**/*.ts",
-    "packages/boards/**/*.ts",
-    "packages/tend/**/*.ts",
-    "tooling/**/*.ts",
-    "docs/redesign/design/**/*.ts",
-    "tests/**/*.ts"
+    "tooling/**/*.ts"
   ]
 }

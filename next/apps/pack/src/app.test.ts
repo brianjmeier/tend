@@ -47,7 +47,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
   const write = (path: string, bytes: Uint8Array) => bench.files.writeAtomic(path, bytes)
   await write(`${REPO}/next/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: CONF.name, identifier: CONF.identifier })))
   await write(`${REPO}/.cache/next-app/index.html`, encoded("<!doctype html>"))
-  await write(`${REPO}/native/tend-shell/icons/icon.icns`, encoded("an icon"))
+  await write(`${REPO}/next/native/shell/icons/icon.icns`, encoded("an icon"))
   await bench.files.writeProgram(`${AT}/macos-arm64/tend-daemon`, MAC_DAEMON)
   await write(`${AT}/linux-x64.tar.gz`, LINUX_ARCHIVE)
   await write(`${AT}/code/roles/builder/index.ts`, ROLE)

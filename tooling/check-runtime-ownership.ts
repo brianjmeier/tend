@@ -6,7 +6,6 @@ const root = resolve(import.meta.dir, "..")
 export type DaemonTree = { readonly source: string; readonly owner: string; readonly bootstrap: string }
 
 export const DAEMON_TREES: readonly DaemonTree[] = [
-  { source: "apps/daemon/src/", owner: "apps/daemon/src/runtime/", bootstrap: "apps/daemon/src/bootstrap/daemon-sidecar.ts" },
   { source: "next/apps/daemon/src/", owner: "next/apps/daemon/src/scope/", bootstrap: "next/apps/daemon/src/main.ts" },
 ]
 
@@ -45,34 +44,13 @@ const EFFECT_MODULES = new Set(["Effect", "Runtime", "ManagedRuntime", "Layer"])
 
 export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
   {
-    file: "apps/daemon/src/bootstrap/daemon-sidecar.ts",
-    allow: ["createDaemonRuntime"],
-    reason: "Bootstrap creates and disposes the one daemon runtime (EFF-02; ADR 2026-09-05-daemon-effect-runtime).",
-  },
-  {
-    file: "apps/daemon/src/bootstrap/phone-probe-entry.ts",
-    allow: ["createDaemonRuntime"],
-    reason: "A separately packaged, bounded phone-only transient process owns one runtime and drains its sealed link, gateway and private control socket without starting daemon hosting or sessions.",
-  },
-  {
-    file: "apps/daemon/src/machines/remote-user-service-upgrade.ts",
-    allow: ["createDaemonRuntime"],
-    reason: "Standalone maintenance entry point: the owner inventory keeps the user-service upgrade on its own bounded lifetime, separate from the running daemon.",
-  },
-  {
     file: "next/apps/daemon/src/main.ts",
     allow: ["createDaemonRuntime"],
     reason: "The rebuilt daemon's entry point creates and disposes its one runtime (backlog/gardens/rebuild.md, the tracer's scope module).",
   },
 ]
 
-export const pendingOwners: readonly RuntimeOwnershipAllowance[] = [
-  {
-    file: "apps/daemon/src/machines/machine-ssh.ts",
-    allow: ["Effect.runtime", "Runtime.runSync", "Runtime.runPromise"],
-    reason: "Pending SSH/provisioner owner (EFF-04): captures the daemon fiber's runtime to derive executors for pool callbacks; work is forked into owned scopes. A later pass hands the pool a DaemonScope instead.",
-  },
-]
+export const pendingOwners: readonly RuntimeOwnershipAllowance[] = []
 
 export type ErrorModelPattern = "silent drain" | "unowned void" | "Effect.promise" | "Effect.async"
 
@@ -83,116 +61,7 @@ export type ErrorModelAllowance = {
   readonly reason: string
 }
 
-export const errorModelAllowances: readonly ErrorModelAllowance[] = [
-  {
-    file: "apps/daemon/src/machines/machine-ssh.ts", pattern: "silent drain", count: 1,
-    reason: "Pending SSH/provisioner owner (EFF-04): the closeAdmission `void stop()` runs the memoized stop whose failure is latched in `shutdownFailure` and rethrown to every `stop()` caller through the pre-observed `stopping` promise.",
-  },
-  {
-    file: "apps/daemon/src/stations/station-hosting.ts", pattern: "unowned void", count: 1,
-    reason: "Pending hosting owner (EFF-03/04): `settled` maps both arms of the poll pass before the fiber is resumed, so the void-ed then cannot reject; the adapter moves to foreignPromise with the hosting pass.",
-  },
-  {
-    file: "apps/daemon/src/stations/managed-work.ts", pattern: "unowned void", count: 1,
-    reason: "Managed-work teardown diagnostic: `diagnose` is authored-facing and must never replace or delay the primary outcome, so its rejection is deliberately dropped after the primary error is preserved (docs/daemon-runtime-ownership.md, primary-error precedence).",
-  },
-  {
-    file: "apps/daemon/src/machines/machine-ssh.ts", pattern: "unowned void", count: 2,
-    reason: "Pending SSH/provisioner owner (EFF-04): `retirement` is returned to its caller, who owns it, and the latched arm keeps a failed retirement from clearing custody; `exitObserved` maps its failure to an outcome before the void-ed then.",
-  },
-  {
-    file: "apps/daemon/src/machines/provision-lock-lease.ts", pattern: "unowned void", count: 1,
-    reason: "Caller-owned lease bracket (checklist: done): `drained` is `completed.then(() => undefined)` over a promise that maps both arms, so the finally hook cannot reject; the caller awaits `completed`.",
-  },
-  {
-    file: "apps/daemon/src/phone/phone-gateway.ts", pattern: "unowned void", count: 2,
-    reason: "Pending phone/wire owner (EFF-05): `cancelInput` and `finish` record their failure in `cleanupFailure`, which the request's settlement rethrows, and pre-observe their own promise; the void calls only start them.",
-  },
-  {
-    file: "apps/daemon/src/sessions/terminal-runtime.ts", pattern: "unowned void", count: 2,
-    reason: "Pending terminal owner (EFF-04): the operation result's rejection is delivered to the spawn's caller through `terminalSpawnResult`, and `attemptOrphanCleanup` reports each attempt itself and never rejects.",
-  },
-  {
-    file: "apps/daemon/src/transport/daemon-channel-client.ts", pattern: "unowned void", count: 3,
-    reason: "Pending wait/attachment owner (EFF-04): each `cancel` memoizes and pre-observes the reader cancellation it returns, and the reader's own failure is the request's failure; the void calls only start it.",
-  },
-  {
-    file: "apps/daemon/src/transport/daemon-server.ts", pattern: "unowned void", count: 2,
-    reason: "Pending wait/attachment owner (EFF-04): `cancelBody` records its failure in `lifetime.cleanupFailure`, which the RPC handler rethrows after the reply, and resolves false instead of rejecting.",
-  },
-  {
-    file: "apps/daemon/src/stations/station-discovery-worker-client.ts", pattern: "Effect.promise", count: 2,
-    reason: "Pending discovery owner (checklist row): the worker's reader adapters move to foreignPromise with the discovery pass.",
-  },
-  {
-    file: "apps/daemon/src/stations/station-hosting.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending hosting owner (checklist row): the source poll's settlement adapter moves to foreignPromise with the hosting pass.",
-  },
-  {
-    file: "apps/daemon/src/stations/station-hosting.ts", pattern: "Effect.async", count: 2,
-    reason: "Pending hosting owner (checklist row): the poll observer and the raw timer wait move to foreignPromise/foreignCallback with the hosting pass.",
-  },
-  {
-    file: "apps/daemon/src/stations/managed-work.ts", pattern: "Effect.promise", count: 1,
-    reason: "Managed-work teardown driver (checklist: done): the interruptible wait on an authored cleanup promise is raced against the injected-timer bound and cannot be cancelled further; nothing to join.",
-  },
-  {
-    file: "apps/daemon/src/machines/machine-provisioner.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending SSH/provisioner owner (EFF-04): the deployment drain adapter moves to foreignPromise with the provisioner pass.",
-  },
-  {
-    file: "apps/daemon/src/machines/machine-ssh.ts", pattern: "Effect.promise", count: 4,
-    reason: "Pending SSH/provisioner owner (EFF-04): pool command/answer adapters move to foreignPromise once the pool takes a DaemonScope.",
-  },
-  {
-    file: "apps/daemon/src/machines/machine-ssh.ts", pattern: "Effect.async", count: 2,
-    reason: "Pending SSH/provisioner owner (EFF-04): master exit and run adapters move to foreignCallback once the pool takes a DaemonScope.",
-  },
-  {
-    file: "apps/daemon/src/machines/remote-stations.ts", pattern: "Effect.promise", count: 2,
-    reason: "Pending remote owner (EFF-04 remote pass): the coordinator's serialized request adapters move to foreignPromise.",
-  },
-  {
-    file: "apps/daemon/src/machines/remote-machine-supervisor.ts", pattern: "Effect.promise", count: 2,
-    reason: "Pending supervisor owner (checklist row): connection and stream request adapters move to foreignPromise.",
-  },
-  {
-    file: "apps/daemon/src/machines/remote-machine-supervisor.ts", pattern: "Effect.async", count: 1,
-    reason: "Pending supervisor owner (checklist row): the connection adapter moves to foreignCallback.",
-  },
-  {
-    file: "apps/daemon/src/phone/device-sessions.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending phone/wire owner (EFF-05): the device lease adapter moves to foreignPromise with the phone pass.",
-  },
-  {
-    file: "apps/daemon/src/phone/phone-gateway.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending phone/wire owner (EFF-05): the request answer adapter moves to foreignPromise with the phone pass; the transition worker is runtime/serial-worker.ts.",
-  },
-  {
-    file: "apps/daemon/src/phone/sealed-door.ts", pattern: "Effect.promise", count: 2,
-    reason: "Pending phone/wire owner (EFF-05): the seal's receive and send loops move to foreignPromise with the phone pass.",
-  },
-  {
-    file: "apps/daemon/src/sessions/session-host.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending session owner (checklist row): the hook run adapter moves to foreignPromise with the session pass.",
-  },
-  {
-    file: "apps/daemon/src/sessions/session-host.ts", pattern: "Effect.async", count: 2,
-    reason: "Pending session owner (checklist row): the hook deadline and run adapters move to foreignCallback with the session pass.",
-  },
-  {
-    file: "apps/daemon/src/transport/answer-frames.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending wait/attachment owner (EFF-04): the answer's serving adapter moves to foreignPromise with the signal as the cancel.",
-  },
-  {
-    file: "apps/daemon/src/transport/daemon-server.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending wait/attachment owner (EFF-04): the accepted RPC handler adapter moves to foreignPromise with the signal as the cancel.",
-  },
-  {
-    file: "apps/daemon/src/transport/object-encoding.ts", pattern: "Effect.promise", count: 1,
-    reason: "Object encoding job (transport, EFF-04 wait/attachment pass): the gzip job adapter moves to foreignPromise with its AbortController as the cancel.",
-  },
-]
+export const errorModelAllowances: readonly ErrorModelAllowance[] = []
 
 export type SourceText = { readonly path: string; readonly text: string }
 

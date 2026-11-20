@@ -1,9 +1,0 @@
-[application]
-name = "Tend"
-
-[bundle]
-identifier = "dev.tend"
-publisher = "Tend"
-
-[permissions]
-camera = { description = "Tend reads the pairing code your computer shows." }

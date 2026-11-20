@@ -1,2 +1,0 @@
-#!/bin/sh
-exec "${TEND_FAKE_OPENCODE_RUNTIME:-bun}" "$(dirname "$0")/fake-opencode.ts" "$@"

@@ -1,5 +1,0 @@
-[
-  { "read": { "machine": "mac", "live": 3, "archived": 40, "worktrees": 2, "sizes": { "measured": { "heldBytes": 41000000000, "diskBytes": 512000000000 } } } },
-  { "read": { "machine": "devbox", "live": 0, "archived": 0, "worktrees": 0, "sizes": { "unmeasured": { "why": "du ended with exit code 1" } } } },
-  { "unread": { "machine": "gpu", "why": "gpu has been away since 09:12" } }
-]

@@ -1,9 +1,0 @@
-**
-!apps/
-!apps/relay/
-!apps/relay/*.ts
-!apps/relay/package.json
-!packages/
-!packages/protocol/
-!packages/protocol/src/
-!packages/protocol/src/*.ts

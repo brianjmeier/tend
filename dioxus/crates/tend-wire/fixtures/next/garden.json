@@ -1,4 +1,0 @@
-[
-  { "id": "home", "name": "Home", "goal": "Everything Tend runs", "endCondition": null, "endMet": null, "scarves": ["safety-gate", "pantry"], "slot": 0 },
-  { "id": "payments", "name": "Payments", "goal": "Ship refunds", "endCondition": "refunds are live", "endMet": { "why": "refunds shipped at 06:10", "by": "tend", "at": "2026-11-02T06:10:00Z" }, "scarves": ["builder", "reviewer"], "slot": 7, "within": "home" }
-]

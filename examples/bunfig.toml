@@ -1,2 +1,0 @@
-[test]
-preload = ["../tooling/bun-version-guard.ts", "../packages/renderer/test-support/test-dom.ts"]
