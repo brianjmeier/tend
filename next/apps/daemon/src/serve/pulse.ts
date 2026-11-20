@@ -38,3 +38,14 @@ export const pulse = (): Pulse => {
       }),
   }
 }
+
+export const eachChange = async (pulse: Pick<Pulse, "sequence" | "after">, work: () => Promise<void>, signal: AbortSignal): Promise<void> => {
+  let seen = pulse.sequence()
+  await work()
+  while (!signal.aborted) {
+    const next = await pulse.after(seen, signal)
+    if (next === null) return
+    seen = next
+    await work()
+  }
+}

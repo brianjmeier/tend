@@ -34,6 +34,7 @@ export type Transcript = {
   standing(): Promise<readonly Row[]>
   at(n: number): Promise<Found>
   rows(): Promise<readonly TurnRow[]>
+  last(count: number): Promise<readonly TurnRow[]>
 }
 
 type Span = { readonly from: number; readonly to: number }
@@ -188,7 +189,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     }
     for (const row of made) decoded.set(row.n, row)
     lines.push(...added.map((line) => line.slice(0, -1)))
-    standingNs = null
+    standingNs?.push(...made.map((row) => row.n))
     made.forEach(cutBy)
     const bytes = new TextEncoder().encode(added.join(""))
     const write = written.then(() => files.appendPrivate(path, bytes))
@@ -253,11 +254,16 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
 
   const rows = async (): Promise<readonly TurnRow[]> => (await standing()).map((one) => one.row)
 
+  const last = async (count: number): Promise<readonly TurnRow[]> => {
+    await load()
+    return numbersStanding().slice(-count).map((n) => rowAt(n).row)
+  }
+
   const at = async (n: number): Promise<Found> => {
     await load()
     if (!Number.isSafeInteger(n) || n < 0 || n >= lines.length) return { kind: "none" }
     return stands(n) ? { kind: "standing", row: rowAt(n) } : { kind: "cut" }
   }
 
-  return { append, keep, whole, dropWholes, page, personLines, standing, at, rows }
+  return { append, keep, whole, dropWholes, page, personLines, standing, at, rows, last }
 }

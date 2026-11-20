@@ -343,9 +343,10 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   const keep = async (): Promise<void> => {
     showQueue()
     const now = { stopped, words: [...queue], notice }
-    if (!loaded || heldText(now) === kept) return
+    const text = heldText(now)
+    if (!loaded || text === kept) return
     await writeHeld(files, heldAt, now)
-    kept = heldText(now)
+    kept = text
   }
 
   const job = <T>(work: () => Promise<T>): Promise<T> =>
@@ -777,7 +778,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
 
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
     if (queue.some(isSay(id))) return QUEUED
-    return saidAlready(await owner.transcript.rows(), id) ? STARTED : null
+    return saidAlready(await owner.transcript.last(SAYS_KEPT), id) ? STARTED : null
   }
 
   const listening = async (): Promise<void> => {

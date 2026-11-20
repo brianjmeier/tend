@@ -63,7 +63,7 @@ import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Cut, Revived } from "../boot/revive"
-import { boardKey, shownBoard, starterOf, type Place as BoardPlace } from "../boards/index"
+import { boardKey, shownBoardOr, starterOf, type Place as BoardPlace } from "../boards/index"
 import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
@@ -1296,40 +1296,38 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return warned === null ? null : { kind: "warning", window: warned.window, utilization: warned.utilization }
   }
 
-  const stop = async (tendy: TendyId, by: Hand): Promise<Stopping> => {
+  const withRun = async <A>(tendy: TendyId, noRun: (entry: Live) => A, work: (entry: Live, conversation: Conversation) => Promise<A>): Promise<A | Refused> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     const conversation = conversations.of(entry.id)
-    if (conversation === null) return { kind: "stopped", stopping: false, withdrawn: [] }
-    return { kind: "stopped", ...(await conversation.stop(by)) }
+    return conversation === null ? noRun(entry) : work(entry, conversation)
   }
 
-  const withdraw = async (saying: SayOf): Promise<TakenBack> => {
-    const entry = live(saying.tendy)
-    if (!isLive(entry)) return entry
-    const conversation = conversations.of(entry.id)
-    if (conversation === null) return refusedWith("gone", `${entry.name} has no run, so nothing of yours waits queued for it`)
-    return conversation.withdraw(saying.id)
-  }
+  const stop = (tendy: TendyId, by: Hand): Promise<Stopping> => withRun<Stopping>(tendy, () => ({ kind: "stopped", stopping: false, withdrawn: [] }), async (_entry, conversation) => ({ kind: "stopped", ...(await conversation.stop(by)) }))
 
-  const steer = async (saying: SayOf): Promise<Answer> => {
-    const entry = live(saying.tendy)
-    if (!isLive(entry)) return entry
-    const conversation = conversations.of(entry.id)
-    if (conversation === null) return refused("gone", `${entry.name} has no run, so nothing is live to steer into`)
-    const delivered = await conversation.steer(saying.id)
-    return delivered.kind === "refused" ? { kind: "refused", refusal: delivered.refusal } : done("steered", entry.id)
-  }
+  const withdraw = (saying: SayOf): Promise<TakenBack> => withRun<TakenBack>(saying.tendy, (entry) => refusedWith("gone", `${entry.name} has no run, so nothing of yours waits queued for it`), (_entry, conversation) => conversation.withdraw(saying.id))
+
+  const steer = (saying: SayOf): Promise<Answer> =>
+    withRun<Answer>(
+      saying.tendy,
+      (entry) => refused("gone", `${entry.name} has no run, so nothing is live to steer into`),
+      async (entry, conversation) => {
+        const delivered = await conversation.steer(saying.id)
+        return delivered.kind === "refused" ? { kind: "refused", refusal: delivered.refusal } : done("steered", entry.id)
+      },
+    )
 
   const compact = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     if (by.kind !== "person") return refused("denied", "Only the person compacts a Tendy's conversation.")
-    const entry = live(tendy)
-    if (!isLive(entry)) return entry
-    const conversation = conversations.of(entry.id)
-    if (conversation === null) return refused("gone", `${entry.name} has no run, so there is no conversation to compact`)
-    if (waiting(entry.id) !== null) return refused("invalid", UNSETTLED_COMPACT)
-    const refusal = await conversation.compact()
-    return refusal === null ? done("compacting", entry.id) : { kind: "refused", refusal }
+    return withRun<Answer>(
+      tendy,
+      (entry) => refused("gone", `${entry.name} has no run, so there is no conversation to compact`),
+      async (entry, conversation) => {
+        if (waiting(entry.id) !== null) return refused("invalid", UNSETTLED_COMPACT)
+        const refusal = await conversation.compact()
+        return refusal === null ? done("compacting", entry.id) : { kind: "refused", refusal }
+      },
+    )
   }
 
   const resume = async (tendy: TendyId, by: Hand): Promise<Answer> => {
@@ -1439,7 +1437,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const tendyOf = (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, board: shownBoard(writer.doc(), entry.id, starterOf(registry().role(entry.role))) }
+    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, board: shownBoardOr(writer.doc(), entry.id, () => starterOf(registry().role(entry.role))) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

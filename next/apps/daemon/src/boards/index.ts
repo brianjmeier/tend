@@ -64,10 +64,12 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
   return read.kind === "decoded" ? { kind: "kept", board: read.value } : { kind: "unread" }
 }
 
-export const shownBoard = (doc: Doc, tendy: TendyId, starter: GardenBoard): GardenBoard => {
+export const shownBoardOr = (doc: Doc, tendy: TendyId, starter: () => GardenBoard): GardenBoard => {
   const held = heldAt(doc, tendy)
-  return held.kind === "kept" ? held.board : starter
+  return held.kind === "kept" ? held.board : starter()
 }
+
+export const shownBoard = (doc: Doc, tendy: TendyId, starter: GardenBoard): GardenBoard => shownBoardOr(doc, tendy, () => starter)
 
 export const starterOf = (role: Role | null): GardenBoard => starterBoard(role?.template ?? "blank")
 

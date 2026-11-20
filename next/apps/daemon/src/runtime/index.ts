@@ -137,6 +137,8 @@ const AUTOMATIONS_OFF = "not until the person turns automations on in this garde
 
 const ONLY_A_TENDY_LISTENS = "only a Tendy adds a listener, for itself: a tool and a role declare their own in listens"
 
+const asTendy = <A>(caller: Caller, otherwise: NoInfer<Awaited<A>>, work: (tendy: TendyId) => A): A | Awaited<A> => (caller.kind === "tendy" ? work(caller.who.tendy) : otherwise)
+
 const noWorktree = (caller: Caller): Answer => refused("invalid", `a ${caller.kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`)
 
 const keptOf = (part: Json | null): Kept | null => {
@@ -354,25 +356,25 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden
       return archived().filter((one) => one.parent === own)
     },
-    takeRole: async (tend, role) => (tend.caller.kind === "tendy" ? takeRole(tend.caller.who.tendy, role, tend.madeBy) : refused("denied", ROLE_TAKEN_BY_ITS_TENDY)),
-    leaveResult: async (tend, outcome, words) => (tend.caller.kind === "tendy" ? leaveResult(tend.caller.who.tendy, outcome, words) : refused("denied", RESULT_LEFT_BY_ITS_TENDY)),
+    takeRole: async (tend, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (tendy) => takeRole(tendy, role, tend.madeBy)),
+    leaveResult: async (tend, outcome, words) => asTendy(tend.caller, refused("denied", RESULT_LEFT_BY_ITS_TENDY), (tendy) => leaveResult(tendy, outcome, words)),
     resultOf: (_tend, tendy) => resultOf(tendy),
-    proposeName: async (tend, name) => (tend.caller.kind === "tendy" ? proposeName(tend.caller.who.tendy, name) : refused("denied", NAME_PROPOSED_BY_ITS_TENDY)),
+    proposeName: async (tend, name) => asTendy(tend.caller, refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (tendy) => proposeName(tendy, name)),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => unheard(tend.caller, to) ?? mail(tend.caller.who, to, body),
-    draw: async (tend, region, view) => (tend.caller.kind === "tendy" ? draw(tend.caller.who.tendy, region, view) : NOT_ITS_TENDY),
-    page: async (tend, region, id, body) => (tend.caller.kind === "tendy" ? page(tend.caller.who.tendy, region, id, body) : NOT_ITS_TENDY),
-    propose: async (tend, edit) => (tend.caller.kind === "tendy" ? propose(tend.caller.who.tendy, edit) : refused("denied", PROPOSED_BY_ITS_TENDY)),
+    draw: async (tend, region, view) => asTendy(tend.caller, NOT_ITS_TENDY, (tendy) => draw(tendy, region, view)),
+    page: async (tend, region, id, body) => asTendy(tend.caller, NOT_ITS_TENDY, (tendy) => page(tendy, region, id, body)),
+    propose: async (tend, edit) => asTendy(tend.caller, refused("denied", PROPOSED_BY_ITS_TENDY), (tendy) => propose(tendy, edit)),
     reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),
     resolve: (tend, thread, resolved) => comments.resolve(tend.caller.who, thread, resolved),
-    threads: (tend) => (tend.caller.kind === "tendy" ? comments.threads(tend.caller.who.tendy) : []),
+    threads: (tend) => asTendy(tend.caller, [], (tendy) => comments.threads(tendy)),
     listen: (tend, source) => listen(tend.caller, source),
     unlisten: (tend, id) => unlisten(tend.caller, id),
-    listeners: (tend) => (tend.caller.kind === "tendy" ? writtenBy(writer.doc(), tend.caller.who.tendy) : []),
-    push: async (tend, push) => (tend.caller.who.kind === "tendy" ? worktree.push(tend.caller.who.tendy, push, tend.signal) : noWorktree(tend.caller)),
-    squash: async (tend, base, message) => (tend.caller.who.kind === "tendy" ? worktree.squash(tend.caller.who.tendy, base, message, tend.signal) : noWorktree(tend.caller)),
+    listeners: (tend) => asTendy(tend.caller, [], (tendy) => writtenBy(writer.doc(), tendy)),
+    push: async (tend, push) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.push(tendy, push, tend.signal)),
+    squash: async (tend, base, message) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.squash(tendy, base, message, tend.signal)),
     give: async (tend, path, label) => (tend.caller.kind === "tendy" && tend.madeBy.kind === "caller" ? give(tend.caller.who.tendy, path, label) : refused("denied", GIVEN_BY_A_TENDY)),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),

@@ -1,0 +1,91 @@
+import { markOf, type Automations, type GardenAutomations, type TendyId, type TendyLine } from "../../../../packages/protocol/src/index"
+import { getTendy, type Roster, type RosterEntry } from "../../../../packages/tend/src/ports"
+import type { Data, Tendy } from "../../../../packages/view/src/index"
+import type { MachineId } from "../../../../packages/world/src/index"
+import type { Report } from "../scope/task"
+import { eachChange, type Pulse } from "../serve/pulse"
+import type { Tendies } from "../tendies/index"
+import { joined } from "./joined"
+import type { FarTendy, Listings } from "./listings"
+import type { Host } from "./route"
+
+export type Near = Pick<Data, "asks" | "drawn" | "pages" | "threads" | "published" | "waiting" | "machines"> & {
+  readonly automationsOf: (garden: TendyId) => Automations
+}
+
+export type ShownOptions = {
+  readonly machine: MachineId
+  readonly tendies: Pick<Tendies, "root" | "roster" | "lines" | "data" | "known">
+  readonly far: Listings
+  readonly elsewhere: () => readonly RosterEntry[]
+  readonly report: Report
+}
+
+export type Shown = {
+  roster(): Roster
+  lines(): readonly TendyLine[]
+  data(near: Near): Data
+  host(tendy: TendyId): Host
+  runsOn(tendy: TendyId): readonly MachineId[]
+  followStrays(pulse: Pick<Pulse, "sequence" | "after">, signal: AbortSignal): Promise<void>
+}
+
+const believedEntry = (one: FarTendy): RosterEntry => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine as MachineId, worktree: null, state: one.state, helping: one.helping, turns: one.turns, result: one.result })
+
+const believedLine = (one: FarTendy): TendyLine => ({ id: one.id, name: one.name, role: one.role, parent: one.parent, machine: one.machine, helping: one.helping, state: one.state, turns: one.turns, result: markOf(one.result), proposedName: one.proposedName })
+
+const believedTendy = ({ result: _result, turns: _turns, ...tendy }: FarTendy): Tendy => tendy
+
+export const farEntriesOf =
+  (far: Pick<Listings, "tendies">): (() => readonly RosterEntry[]) =>
+  () =>
+    far.tendies().map(believedEntry)
+
+export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions): Shown => {
+  const joinedOf = <T extends { readonly id: TendyId; readonly parent: TendyId | null }>(own: readonly T[], others: readonly T[]): readonly T[] => joined(tendies.root(), own, others)
+  const roster = (): Roster => ({ entries: joinedOf(tendies.roster().entries, elsewhere()) })
+  const told = new Set<TendyId>()
+  const rosterWords = `${machine}'s roster`
+  const tellStrays = async (): Promise<void> => {
+    const held = roster()
+    const strays = far.tendies().filter((one) => getTendy(held, one.id) === null)
+    ;[...told].filter((id) => !strays.some((one) => one.id === id)).forEach((id) => told.delete(id))
+    strays
+      .filter((one) => !told.has(one.id))
+      .forEach((one) => {
+        told.add(one.id)
+        report(`${one.name} is listed on ${one.machine}, but it is not on ${rosterWords}, so ${machine} does not show it`, new Error(`nothing it stands under is on ${rosterWords}`))
+      })
+  }
+  return {
+    roster,
+    lines: () => joinedOf(tendies.lines(), far.tendies().map(believedLine)),
+    data: (near) => {
+      const own = tendies.data()
+      const held = roster()
+      const ids = new Set(held.entries.map((entry) => entry.id))
+      const shownFar = <T>(kept: readonly T[], tendyOf: (one: T) => TendyId): readonly T[] => kept.filter((one) => ids.has(tendyOf(one)))
+      return {
+        ...own,
+        tendies: joinedOf(own.tendies, far.tendies().map(believedTendy)),
+        asks: [...near.asks, ...shownFar(far.asks(), (one) => one.from)],
+        drawn: [...near.drawn, ...shownFar(far.drawn(), (one) => one.by)],
+        pages: [...near.pages, ...shownFar(far.pages(), (one) => one.tendy)],
+        threads: [...near.threads, ...shownFar(far.threads(), (one) => one.tendy)],
+        published: near.published,
+        waiting: near.waiting,
+        machines: near.machines,
+        automations: held.entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: near.automationsOf(entry.id) })),
+        deletions: [...own.deletions, ...far.archived().filter((line) => line.deletion !== null)],
+      }
+    },
+    host: (tendy) => {
+      const entry = getTendy(roster(), tendy)
+      if (entry !== null) return entry.machine === machine ? { kind: "here" } : { kind: "away", machine: entry.machine }
+      const ended = far.ended(tendy)
+      return ended === null ? { kind: "here" } : { kind: "ended", ...ended }
+    },
+    runsOn: (tendy) => [...(tendies.known(tendy) ? [machine] : []), ...far.tendies().filter((one) => one.id === tendy).map((one) => one.machine as MachineId)],
+    followStrays: (pulse, signal) => eachChange(pulse, tellStrays, signal).catch((error: unknown) => report(`telling of Tendies another machine lists that are not on ${rosterWords}`, error)),
+  }
+}
