@@ -67,16 +67,24 @@ Recorded so nobody builds the first version.
 - **A garden's root does not give a role to a Tendy below it.** The ruling of
   16 November: a listener or a Tendy changes that Tendy's own role, "never
   another Tendy's". The code holds it (`apps/daemon/src/tendies/index.ts:327`).
-- **A flow is not owned by the garden's root Tendy.** A listener belongs to
-  one Tendy and is an edge. So each row of a flow runs as the Tendy it is
-  about: "when I, a Builder, leave `built`, start a Reviewer beside me". That
-  is what the Builder's code does today; the table only moves where it is
-  written.
+- **A flow sits on the garden's root, as the root's own listeners.** I first
+  put it there, then wrote that it could not be there because a listener
+  belongs to one Tendy. Brian, 20 November: "the garden's root should be able
+  to set listeners and then you've fixed it. If that tool spawns more
+  tendies, those are children of the garden's root, hence, normal tendies
+  inside that garden." The code agrees: a Tendy started from a listener
+  belongs to the Tendy the listener runs as
+  (`apps/daemon/src/runtime/index.ts:348`), and the root reads the results of
+  the Tendies in its garden. One row cannot run there: a change of role,
+  which only the Tendy itself makes. That row is carried by the role it
+  changes.
 - **The reader of findings needs no map of who holds which pull request, and
   none is stored.** The first sketch kept the holder on each waiting row. The
-  simpler form: the reader writes its verdict on the pull request, and the
-  holder's own listener, which already reads that pull request every two
-  minutes, tells its own Tendy. Nobody addresses anybody.
+  simpler form: the reader writes its verdict on the pull request. The
+  Fixer's listener is code in the daemon that already reads that pull request
+  every two minutes at no cost in tokens; it mails the Fixer's agent only
+  when the verdict says there is something to change or answer. A verdict of
+  `nothing` wakes no one. Nobody addresses anybody.
 
 ## The four examples
 
@@ -101,25 +109,41 @@ The pull-request watcher skill
 (`brian-setup/pi/agent/skills/pr-watcher/SKILL.md` in the setup repository)
 gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
 
+## Ruled on 20 November
+
+1. **Where your folder is.** A setting of this machine that names a folder,
+   empty until you set it; the installer never writes it; a linked machine
+   receives the folder with the rest of the code. Brian: "agreed".
+2. **Your code runs as you.** A tool in your folder runs inside the daemon
+   with everything a shipped tool has, and the app shows the folder's tools
+   by name. Brian: "agreed, but if that tool spawn agents those agents are
+   children of the agent calling the tool and DO get reached by Safety". The
+   code holds both halves: the parent is the calling Tendy or its garden
+   (`apps/daemon/src/runtime/index.ts:348`), and Safety is asked about every
+   Tendy whatever its role or whoever started it
+   (`packages/tend/src/ports.ts:142`). A supervisor of your own can add a
+   refusal and can never lift Safety's, since any refusal wins.
+3. **No new name is needed.** What is kept is a tool that a garden's root
+   carries. I had asked for a word for it; there is nothing to name.
+
 ## Yours to rule
 
-1. **Where your folder is, and how the daemon is told.** My lean: a setting
-   of this machine that names a folder, empty until you set it; the installer
-   never writes it; a linked machine receives the folder with the rest of the
-   code.
-2. **Your code runs as you.** A tool in your folder runs inside the daemon
-   with everything a shipped tool has. A supervisor in it is asked about
-   every call of every Tendy on the machine, since supervisors cover all
-   roles (`packages/tend/src/ports.ts:142`). My lean: accept it, as your own
-   code on your own machine, and show the folder's tools by name in the app.
-3. **A different flow is your own role, not a changed Builder.** "Also carry"
-   adds to a role; it cannot take the Builder's own hand-offs away. So the
-   project garden uses roles in your folder. Lifting the hand-offs out of the
-   stock Builder, so one Builder serves many flows, is left until copying it
-   hurts. This is the old ruling "Customize = copy".
-4. **A name.** Tool and role are already the words for the parts. The thing
-   kept is "the arrangement that repeats" in your ruling; "template" is taken
-   by boards.
+**Does the stock Builder keep its own hand-off to review?** Today the
+Builder's file starts a Reviewer when the Builder leaves `ready for review`.
+With a flow on the garden's root, that makes two things routing the same
+Builder: its own listener and the root's table.
+
+- **Take it out of the Builder.** The stock review loop becomes a flow the
+  Gardener carries, and the Builder is a plain stage any flow can use. Every
+  garden behaves as today, and a project garden swaps the flow by carrying a
+  different one. It changes two stock roles and their tests.
+- **Leave it in.** A different flow then needs a copy of the Builder in your
+  folder with the hand-off removed.
+
+My lean, changed by ruling on the root above: take it out. It is what makes
+"should not be the only way a garden is allowed to work" true for the stock
+roles and not only for copies. The Builder keeps one listener, its own
+change into the Fixer on approval.
 
 ## Order
 

@@ -10,7 +10,7 @@ Spec: [Your own tools](../spec.md)
 
 **What**: Roles and one tool in the example folder. A planner leaves `plan-approved` with its tickets; one Builder per ticket is started, once each; a Builder that leaves `built` gets a Reviewer beside it; `changes-wanted` goes back to that Builder; on `approved` the Builder takes the Fixer's role.
 
-**How**: Written with the table of OWN-04, in roles of the example folder's own (ruling 3 in the spec). One test in a fake garden and one scenario on the real daemon over a fake world.
+**How**: Written with the table of OWN-04, as one tool the garden's root carries. Whether it uses the stock Builder or a copy waits on the open ruling in the spec. One test in a fake garden and one scenario on the real daemon over a fake world.
 
 **Ref**: `tests/acceptance`, `roles/builder/index.ts:106`. Needs OWN-01, OWN-03 and OWN-04.
 
