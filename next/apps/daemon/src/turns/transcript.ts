@@ -1,5 +1,5 @@
 import { at, decodeWith, SEGMENT_BYTES, struct, transcriptRow, type At, type Cursor, type Cut, type PersonLine, type Row, type TranscriptPage, type TranscriptRow, type WholePart, type WholeSegment } from "../../../../packages/protocol/src/index"
-import { FileError, type Clock, type Files } from "../../../../packages/world/src/index"
+import { FileError, folderOf, nameOf, nowAt, type Clock, type Files } from "../../../../packages/world/src/index"
 
 export type { Cursor, PersonLine, Row, TranscriptPage } from "../../../../packages/protocol/src/index"
 
@@ -15,7 +15,6 @@ const stored = struct<Stored>({ at, row: transcriptRow })
 
 export const rowLine = (at: At, row: TurnRow): string => `${JSON.stringify({ at, row })}\n`
 
-export const stampOf = (clock: Clock): At => new Date(clock.now()).toISOString()
 
 export type Whole = { readonly part: WholePart; readonly text: string }
 
@@ -88,7 +87,7 @@ const segmentOf = (bytes: Uint8Array, from: number): WholeSegment => {
 const linesOf = (bytes: Uint8Array): string[] => new TextDecoder().decode(bytes).split("\n").filter((line) => line !== "")
 
 export const transcript = (files: Files, clock: Clock, path: string, wholesBytes: number): Transcript => {
-  const wholes = `${path.slice(0, path.lastIndexOf("/"))}/whole`
+  const wholes = `${folderOf(path)}/whole`
   const wholeAt = (n: number, part: WholePart): string => `${wholes}/${n}.${part}`
   const lines: string[] = []
   const decoded = new Map<number, Row>()
@@ -121,7 +120,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     const read = decodeWith(stored, parsed(lines[n] ?? ""))
     const made: Row = read.kind === "decoded"
       ? { n, ...read.value }
-      : { n, at: stampOf(clock), row: { kind: "note", words: "This row could not be read.", detail: read.why } }
+      : { n, at: nowAt(clock), row: { kind: "note", words: "This row could not be read.", detail: read.why } }
     decoded.set(n, made)
     return made
   }
@@ -140,7 +139,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
   }
 
   const heldOf = (name: string): readonly Held[] => {
-    const [row, part] = name.slice(name.lastIndexOf("/") + 1).split(".")
+    const [row, part] = nameOf(name).split(".")
     const n = Number(row)
     const known = PARTS.find((one) => one === part) ?? null
     if (known === null || !Number.isSafeInteger(n) || n < 0 || n >= lines.length) return []
@@ -172,7 +171,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     await load()
     if (kept.length === 0) return []
     const rows = kept.map((one) => one.row)
-    const stamp = stampOf(clock)
+    const stamp = nowAt(clock)
     const added = rows.map((row) => rowLine(stamp, row))
     const first = lines.length
     const made = rows.map((row, offset): Row => ({ n: first + offset, at: stamp, row }))

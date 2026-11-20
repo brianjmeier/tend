@@ -1,7 +1,7 @@
 import { BuildId, closest, decodeWith, type Answer, type Hand, type Json, type MachineEntry, type MachineLink, type MachinePress, type MachineStart, type MachineVerb } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { MachineId, World } from "../../../../packages/world/src/index"
+import { nowAt, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
 import type { Link, LinkCredential, LinkState, Served } from "../link/index"
 import type { Report } from "../scope/task"
@@ -150,7 +150,7 @@ export const linking = (options: LinkingOptions): Linking => {
       mark: async (stop) => {
         if (stop) parked.park()
         else parked.unpark()
-        await heard.markStopped(machine, stop ? new Date(world.clock.now()).toISOString() : null)
+        await heard.markStopped(machine, stop ? nowAt(world.clock) : null)
         if (!stop) added.redial()
         touched()
       },

@@ -15,6 +15,7 @@ import {
   type SourceCatalogue,
   type Template,
 } from "../../../../packages/protocol/src/index"
+import { thrownWords } from "../../../../packages/world/src/index"
 import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/index"
 import { SHIPPED } from "./shipped"
 
@@ -96,7 +97,7 @@ export const templates = ({ writer, catalogue }: TemplatesOptions): Templates =>
         return new Map([[key, placed.kept === null ? null : encoded(placed.kept)]])
       })
     } catch (error) {
-      return refused({ kind: "unreachable" }, `the templates could not be written: ${error instanceof Error ? error.message : String(error)}`)
+      return refused({ kind: "unreachable" }, `the templates could not be written: ${thrownWords(error)}`)
     }
     return answer
   }

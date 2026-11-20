@@ -1,6 +1,7 @@
 import { mkdir, readdir, realpath, rm } from "node:fs/promises"
 import { join, relative } from "node:path"
 
+import { thrownWords } from "../../../../packages/world/src/index"
 import type { Build } from "./index"
 
 export type Sdk = Readonly<Record<string, Readonly<Record<string, unknown>>>>
@@ -57,7 +58,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       try {
         modules.set(entry, await import(output.path))
       } catch (error) {
-        return { kind: "refused", why: `${entry}: ${error instanceof Error ? error.message : String(error)}` }
+        return { kind: "refused", why: `${entry}: ${thrownWords(error)}` }
       }
     }
     await sweep(into, new Set(built.outputs.map((output) => output.path)))

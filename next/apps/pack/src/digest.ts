@@ -1,4 +1,4 @@
-import { succeeded, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+import { outputWords, succeeded, type Files, type Processes } from "../../../packages/world/src/index"
 
 export type DigestWorld = { readonly files: Files; readonly processes: Processes }
 
@@ -16,11 +16,6 @@ const BUILD_OUTPUTS = [".cache", "dist", "binaries", ".scratch"] as const
 
 const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).trim()
 
-const wordsOf = (output: Output): string => {
-  if (output.exit.kind === "not-started") return output.exit.why
-  return textOf(output.stderr) || textOf(output.stdout) || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
-}
-
 export const isDigest = (text: string): boolean => new RegExp(`^[0-9a-f]{${DIGEST_LENGTH}}$`).test(text)
 
 export const reportedDigest = (output: string): string | null =>
@@ -36,7 +31,7 @@ export const sourceDigest = async (world: DigestWorld, env: Pairs, repo: string,
   if ((await world.files.kind(marker)).kind !== "missing") return { kind: "refused", why: `${marker} is left from a smoke build that was killed; delete it, then build again` }
   const run = async (program: string, args: readonly string[], extra: readonly (readonly [string, string])[]): Promise<string | { readonly why: string }> => {
     const output = await world.processes.run({ program, args, cwd: repo, env: [...env, ...extra], stdin: new Uint8Array() }, null)
-    return succeeded(output) ? textOf(output.stdout) : { why: `${[program, ...args].join(" ")} failed in ${repo}: ${wordsOf(output)}` }
+    return succeeded(output) ? textOf(output.stdout) : { why: `${[program, ...args].join(" ")} failed in ${repo}: ${outputWords(output)}` }
   }
   const common = await run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], [])
   if (typeof common !== "string") return { kind: "refused", why: common.why }

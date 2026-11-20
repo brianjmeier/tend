@@ -1,10 +1,10 @@
-import { defineTool, refused, type Json } from "tend"
+import { defineTool, refused, thrownWords, type Json } from "tend"
 
 const parsedArguments = (text: string): { readonly kind: "read"; readonly value: Json } | { readonly kind: "unread"; readonly why: string } => {
   try {
     return { kind: "read", value: JSON.parse(text) as Json }
   } catch (error) {
-    return { kind: "unread", why: error instanceof Error ? error.message : String(error) }
+    return { kind: "unread", why: thrownWords(error) }
   }
 }
 

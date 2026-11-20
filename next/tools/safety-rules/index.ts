@@ -1,4 +1,4 @@
-import { defineTool, doneAll, json, list, type Answer, type CheckId, type GatedCall, type Json, type Ruling, type Settle, type Tend } from "tend"
+import { defineTool, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type Ruling, type Settle, type Tend } from "tend"
 
 import { decisionsRefusal, inForce, readDecisions, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
@@ -20,7 +20,7 @@ const readText = async (tend: Tend, path: string): Promise<Bytes> => {
     return { kind: "text", text: new TextDecoder().decode(await tend.world.files.read(path)) }
   } catch (error) {
     if (isMissing(error)) return { kind: "missing" }
-    return { kind: "failed", why: `${path} cannot be read: ${error instanceof Error ? error.message : String(error)}` }
+    return { kind: "failed", why: `${path} cannot be read: ${thrownWords(error)}` }
   }
 }
 
@@ -71,8 +71,6 @@ const chosenDecisions = (tend: Tend): Read | string => {
   return read.kind === "value" ? readDecisions(read.value) : read.refusal.why
 }
 
-const nowAt = (tend: Tend): string => new Date(tend.world.clock.now()).toISOString()
-
 const answerOf = (verdict: Answered): Answer => {
   if (verdict.kind === "review") return doneAll({ answer: "review", reason: verdict.reason })
   return doneAll({ answer: verdict.ruling.kind, reason: verdict.ruling.reason })
@@ -96,7 +94,7 @@ export default defineTool({
       input: { command: "string", cwd: "string" },
       onlyReads: true,
       call: async (tend, input) => {
-        const call: GatedCall = { check: "classify" as CheckId, caller: tend.caller, gated: { kind: "command", line: input.command, cwd: input.cwd }, at: nowAt(tend), madeBy: tend.madeBy }
+        const call: GatedCall = { check: "classify" as CheckId, caller: tend.caller, gated: { kind: "command", line: input.command, cwd: input.cwd }, at: nowAt(tend.world.clock), madeBy: tend.madeBy }
         return answerOf(await safetyRules.rule(tend, call))
       },
     },
@@ -107,7 +105,7 @@ export default defineTool({
       call: async (tend) => {
         const read = chosenDecisions(tend)
         if (typeof read === "string") return doneAll({ decisions: [], skipped: [read] })
-        const at = nowAt(tend)
+        const at = nowAt(tend.world.clock)
         return doneAll({ decisions: read.decisions.filter((decision) => inForce(decision, at)), skipped: read.skipped })
       },
     },

@@ -8,6 +8,10 @@ export type Clock = Timers & {
   monotonic(): number
 }
 
+export const stampOf = (ms: number): string => new Date(ms).toISOString()
+
+export const nowAt = (clock: Pick<Clock, "now">): string => stampOf(clock.now())
+
 export const sleep = (timers: Timers, delayMs: number, signal: AbortSignal | null): Promise<void> =>
   new Promise<void>((resolve, reject) => {
     if (signal !== null && signal.aborted) {
@@ -45,6 +49,8 @@ export const within = async <T>(timers: Timers, limitMs: number, work: Promise<T
   }
 }
 
+export const thrownWords = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
 export type Ids = {
   mint(): string
 }
@@ -53,10 +59,24 @@ export type Random = {
   fill(bytes: Uint8Array): void
 }
 
+export const hexOf = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
+
+export const tokenOf = (random: Random, bytes: number): string => {
+  const drawn = new Uint8Array(bytes)
+  random.fill(drawn)
+  return hexOf(drawn)
+}
+
 export type Env = {
   vars(): Readonly<Record<string, string>>
   var(name: string): string | null
 }
+
+export const handedOn = (env: Pick<Env, "var">, names: readonly string[]): readonly (readonly [string, string])[] =>
+  names.flatMap((name) => {
+    const value = env.var(name)
+    return value === null ? [] : [[name, value] as const]
+  })
 
 export type Command = {
   readonly program: string
@@ -88,6 +108,13 @@ export type Output = {
 }
 
 export const succeeded = (output: Output): boolean => output.exit.kind === "code" && output.exit.code === 0
+
+const saidIn = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).trim()
+
+export const outputWords = (output: Output): string => {
+  if (output.exit.kind === "not-started") return output.exit.why
+  return saidIn(output.stderr) || saidIn(output.stdout) || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
+}
 
 export type SpawnFault =
   | { readonly kind: "not-found"; readonly program: string }
@@ -274,6 +301,10 @@ export type Arrived = {
   readonly body: Uint8Array
   readonly signal: AbortSignal
 }
+
+export const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
+
+export const folderOf = (path: string): string => path.slice(0, path.lastIndexOf("/"))
 
 export const pathOf = (url: string): string => {
   const parsed = new URL(url)

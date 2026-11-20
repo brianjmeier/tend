@@ -45,6 +45,8 @@ export const newerVersion = (candidate: string, than: string): boolean => {
 
 export const newerBuild = (candidate: BuildId, than: BuildId): boolean => newerVersion(versionOfBuild(candidate), versionOfBuild(than))
 
+export const HEALTH_PATH = "/v1/health"
+
 export type Health = { readonly status: "ready"; readonly instance: string; readonly build: BuildId; readonly startedAt: At }
 
 export const health = struct<Health>({ status: words(["ready"]), instance: text, build: BuildId, startedAt: at })

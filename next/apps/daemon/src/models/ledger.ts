@@ -1,5 +1,6 @@
 import type { At, ProgramName } from "../../../../packages/protocol/src/index"
 import { WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
+import { stampOf } from "../../../../packages/world/src/index"
 
 export const SHORT_HOLD_MS = 5 * 60_000
 export const RESET_GRACE_MS = 10 * 60_000
@@ -47,7 +48,7 @@ export type Mark = { readonly account: Account; readonly window: WindowName; rea
 
 export type Ledger = { readonly at: At; readonly marks: readonly Mark[] }
 
-export const stampOf = (ms: number): At => new Date(ms).toISOString()
+export { stampOf }
 
 const msOf = (at: At): number => Date.parse(at)
 

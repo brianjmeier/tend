@@ -1,3 +1,5 @@
+import { stampOf } from "tend"
+
 import type { NamedGate } from "./record"
 import type { Names } from "./rules"
 
@@ -47,4 +49,4 @@ export const gateRefusal = (number: number, gates: readonly NamedGate[]): string
 export const liftedMail = (gate: NamedGate, number: number): string => `The ${gate.name} gate on #${number} lifted: its ${gate.check} check passed. Tend no longer keeps #${number} a draft for it.`
 
 export const gatesView = (gates: readonly NamedGate[], names: Names) =>
-  gates.map((gate) => ({ name: gate.name, until: `its ${gate.check} check passes at the head`, setBy: names(gate.by), at: new Date(gate.at).toISOString(), releases: `its ${gate.check} check passing at the head, or the person's pr.liftGate` }))
+  gates.map((gate) => ({ name: gate.name, until: `its ${gate.check} check passes at the head`, setBy: names(gate.by), at: stampOf(gate.at), releases: `its ${gate.check} check passing at the head, or the person's pr.liftGate` }))

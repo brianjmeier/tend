@@ -35,6 +35,7 @@ import {
   type Wire,
   type World,
   keptErrors,
+  nameOf,
 } from "./index"
 
 export const FAKE_START = 1_767_603_600_000
@@ -545,7 +546,7 @@ export const memFiles = (): MemFiles => {
         if (entries.has(at)) throw new FileError("other", path, "is a file")
         throw missing(path)
       }
-      const names = [...entries.keys()].filter((key) => key !== "/" && parentOf(key) === at).map((key) => key.slice(key.lastIndexOf("/") + 1))
+      const names = [...entries.keys()].filter((key) => key !== "/" && parentOf(key) === at).map((key) => nameOf(key))
       return names.sort().map((name) => `${path}/${name}`)
     },
     rename: async (from, to) => {

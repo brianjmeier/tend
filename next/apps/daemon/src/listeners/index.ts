@@ -4,7 +4,7 @@ import { sourceName, toolOf, type CallName, type ToolId } from "../../../../pack
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import type { ListenerSource } from "../../../../packages/tend/src/work"
-import { within, type World } from "../../../../packages/world/src/index"
+import { nowAt, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
@@ -263,7 +263,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const keep = (name: string, value: Json): void => {
     const text = JSON.stringify(value)
     const changed = values.get(name)?.text !== text
-    values.set(name, { line: { name, value, at: new Date(clock.now()).toISOString() }, text })
+    values.set(name, { line: { name, value, at: nowAt(clock) }, text })
     if (changed) touched()
   }
 

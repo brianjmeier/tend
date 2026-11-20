@@ -1,5 +1,5 @@
 import { decodeWith, download as downloadCodec, GIVE_MOST_BYTES, PIECE_BYTES, type Download, type Given, type GivenListing, type Json } from "../../../../packages/protocol/src/index"
-import { command, sleep, succeeded, type World } from "../../../../packages/world/src/index"
+import { command, nowAt, sleep, succeeded, thrownWords, type World } from "../../../../packages/world/src/index"
 import { FREE_FLOOR_BYTES } from "../attached/index"
 import type { Entry } from "../diagnostics/index"
 import type { PartKey, Writer } from "../state/index"
@@ -58,7 +58,6 @@ export type DownloadsOptions = {
   readonly rewatch: (signal: AbortSignal) => Promise<unknown>
 }
 
-const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export const safeName = (word: string): string | null => {
   const safe = word.replace(/[/\\\0:]/g, "_").trim()
@@ -214,7 +213,7 @@ export const downloads = (options: DownloadsOptions): Downloads => {
       } catch (error) {
         if (signal.aborted || !records.has(record.id)) return
         if (attempt >= RETRY_DELAYS_MS.length) {
-          set(failed(record, wordsOf(error)))
+          set(failed(record, thrownWords(error)))
           settled = true
         } else {
           set(downloading(record, 0))
@@ -246,7 +245,7 @@ export const downloads = (options: DownloadsOptions): Downloads => {
       await persist(record, true)
     }
     for (const file of listing.files.filter((one) => !known.has(one.id))) {
-      const record = set({ kind: "downloading", id: ids.mint(), give: file.id, machine, tendy: file.tendy, named: file.named, name: file.name, label: file.label, bytes: file.bytes, doneBytes: 0, at: new Date(clock.now()).toISOString() })
+      const record = set({ kind: "downloading", id: ids.mint(), give: file.id, machine, tendy: file.tendy, named: file.named, name: file.name, label: file.label, bytes: file.bytes, doneBytes: 0, at: nowAt(clock) })
       await persist(record, false)
       begin(record)
     }
@@ -266,7 +265,7 @@ export const downloads = (options: DownloadsOptions): Downloads => {
         await reconcile(machine, listing)
       } catch (error) {
         if (signal.aborted) return
-        const now = wordsOf(error).replace(/\.$/, "")
+        const now = thrownWords(error).replace(/\.$/, "")
         if (now !== reason) log({ kind: "downloads", reason: "unreachable", subject: machine, words: `Tend cannot read the files ${machine} gives: ${now}; it retries with backoff.` })
         reason = now
         failures += 1
@@ -333,7 +332,7 @@ export const downloads = (options: DownloadsOptions): Downloads => {
       const record = records.get(id)
       if (record === undefined) return gone
       if (record.kind === "downloading") return { kind: "refused", why: `${record.name} is still downloading.` }
-      const next = set({ ...downloading(record, 0), id: ids.mint(), at: new Date(clock.now()).toISOString() })
+      const next = set({ ...downloading(record, 0), id: ids.mint(), at: nowAt(clock) })
       await persist(next, false)
       begin(next)
       return { kind: "download", download: next }

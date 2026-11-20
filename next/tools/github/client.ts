@@ -1,4 +1,4 @@
-import { decodedOr, decodeWith, json, list, nullable, struct, text, whole, type Decoder, type Json, type Tend, type World } from "tend"
+import { decodedOr, decodeWith, json, list, nullable, stampOf as stamp, struct, text, thrownWords, whole, type Decoder, type Json, type Tend, type World } from "tend"
 
 import { absentOr, shape } from "./facts"
 
@@ -91,8 +91,6 @@ const budget = struct<Budget>({ until: nullable(whole), refusals: whole, remaini
 const budgetOf = (kept: Json | null): Budget => decodedOr(budget, kept, FRESH)
 
 const restingUntil = (kept: Budget, now: number): number | null => (kept.until !== null && kept.until > now ? kept.until : null)
-
-const stamp = (at: number): string => new Date(at).toISOString()
 
 const refusedFor = (kept: Budget, reset: number | null, now: number): Budget => {
   const refusals = kept.refusals + 1
@@ -216,7 +214,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     try {
       return { kind: "read", value: JSON.parse(decoder.decode(sent.value)) as Json }
     } catch (error) {
-      return faulted({ kind: "decode", why: error instanceof Error ? error.message : String(error) })
+      return faulted({ kind: "decode", why: thrownWords(error) })
     }
   }
 

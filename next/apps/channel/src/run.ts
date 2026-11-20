@@ -1,4 +1,4 @@
-import type { World } from "../../../packages/world/src/index"
+import { handedOn, type World } from "../../../packages/world/src/index"
 import type { Channel } from "./index"
 
 export type ChannelAsked = { readonly repo: string; readonly platform: string; readonly arch: string; readonly uid: number; readonly bun: string; readonly bunVersion: string }
@@ -8,10 +8,7 @@ const HANDED_ON = ["PATH", "HOME", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME", "TAURI
 export const channelOf = (world: Pick<World, "env">, asked: ChannelAsked): Channel | string => {
   const home = world.env.var("HOME")
   if (home === null || !home.startsWith("/")) return "HOME is not an absolute path, so there is no home folder to install Tend Gardens for."
-  const env = HANDED_ON.flatMap((name) => {
-    const value = world.env.var(name)
-    return value === null ? [] : [[name, value] as const]
-  })
+  const env = handedOn(world.env, HANDED_ON)
   return {
     repo: asked.repo,
     applications: "/Applications",

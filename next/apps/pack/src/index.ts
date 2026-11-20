@@ -1,6 +1,6 @@
 import { BuildId, BUILD_GRAMMAR, buildOf } from "../../../packages/protocol/src/index"
 import { VERSION_PIN } from "../../../packages/world/src/install"
-import { succeeded, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+import { handedOn, outputWords, succeeded, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
 import { sourceDigest } from "./digest"
 
 export type PackWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
@@ -48,25 +48,12 @@ const TEST = /\.test\.ts$/
 
 const DIRTY = "-dirty"
 
-const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).trim()
-
-const wordsOf = (output: Output): string => {
-  if (output.exit.kind === "not-started") return output.exit.why
-  return textOf(output.stderr) || textOf(output.stdout) || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
-}
-
-const envOf = (env: Env): readonly (readonly [string, string])[] =>
-  HANDED_ON.flatMap((name) => {
-    const value = env.var(name)
-    return value === null ? [] : [[name, value] as const]
-  })
-
-const filesUnder = async (files: Files, folder: string): Promise<readonly string[]> => {
+export const filesUnder = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> => {
   const found: string[] = []
   for (const path of await files.list(folder)) {
     const kind = (await files.kind(path)).kind
-    if (kind === "folder") found.push(...(await filesUnder(files, path)))
-    if (kind === "file" && !TEST.test(path)) found.push(path)
+    if (kind === "folder") found.push(...(await filesUnder(files, path, keep)))
+    if (kind === "file" && keep(path)) found.push(path)
   }
   return found
 }
@@ -119,7 +106,7 @@ const gitIn = (processes: Processes, env: readonly (readonly [string, string])[]
 
 export const changedOf = async (processes: Processes, env: readonly (readonly [string, string])[], repo: string): Promise<Read<readonly string[]>> => {
   const status = await gitIn(processes, env, repo)(["status", "--porcelain", "--untracked-files=all", "--", "next"])
-  if (!succeeded(status)) return { kind: "refused", why: `git status failed in ${repo}: ${wordsOf(status)}` }
+  if (!succeeded(status)) return { kind: "refused", why: `git status failed in ${repo}: ${outputWords(status)}` }
   const changed = new TextDecoder()
     .decode(status.stdout)
     .split("\n")
@@ -137,7 +124,7 @@ export const buildNamed = (version: string, digest: string, dirty: boolean): { r
 }
 
 export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> => {
-  const env = envOf(world.env)
+  const env = handedOn(world.env, HANDED_ON)
   const changed = await changedOf(world.processes, env, asked.repo)
   if (changed.kind === "refused") return changed
   if (changed.value.length > 0 && !asked.dirty) return { kind: "refused", why: `next/ has changes not committed (${changed.value.join(", ")}): commit them, or build with --dirty` }
@@ -160,7 +147,7 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   const copies: Copy[] = []
   for (const folder of CODE_FOLDERS) {
     const from = `${asked.repo}/next/${folder}`
-    for (const path of await filesUnder(world.files, from)) copies.push({ from: path, to: `${at}/code/${folder}${path.slice(from.length)}` })
+    for (const path of await filesUnder(world.files, from, (path) => !TEST.test(path))) copies.push({ from: path, to: `${at}/code/${folder}${path.slice(from.length)}` })
   }
   return { kind: "planned", plan: { build, at, compiles, copies } }
 }
@@ -182,7 +169,7 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
     if (succeeded(output)) {
       written.push(`${at}/${folder}/${PROGRAM}`)
       compiled.push(folder)
-    } else failed.push({ folder, why: wordsOf(output) })
+    } else failed.push({ folder, why: outputWords(output) })
   }
   for (const copy of copies) {
     await world.files.writeAtomic(copy.to, await world.files.read(copy.from))
@@ -191,9 +178,9 @@ export const built = async (world: PackWorld, plan: Plan): Promise<Packed> => {
   const code = copies.map((copy) => copy.to.slice(at.length + 1))
   const archives: Archive[] = []
   for (const system of compiled) {
-    const output = await world.processes.run({ ...archiveCommand(at, system, code), env: envOf(world.env) }, null)
+    const output = await world.processes.run({ ...archiveCommand(at, system, code), env: handedOn(world.env, HANDED_ON) }, null)
     if (succeeded(output)) archives.push({ system, ...(await shippedOf(world.files, at, `${at}/${archiveName(system)}`)) })
-    else failed.push({ folder: system, why: `its archive was not made: ${wordsOf(output)}` })
+    else failed.push({ folder: system, why: `its archive was not made: ${outputWords(output)}` })
   }
   const shipped = await Promise.all(written.map((path) => shippedOf(world.files, at, path)))
   const manifest: Manifest = { build, files: shipped.sort((a, b) => a.path.localeCompare(b.path)), archives: archives.sort((a, b) => a.system.localeCompare(b.system)) }

@@ -1,6 +1,6 @@
 import { daemonPlace, VERSION_PIN } from "../../../packages/world/src/install"
-import { succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
-import { archiveName, MANIFEST, PROGRAM, type Archive, type Manifest, type PackWorld, type Shipped } from "./index"
+import { handedOn, succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
+import { archiveName, filesUnder, MANIFEST, PROGRAM, type Archive, type Manifest, type PackWorld, type Shipped } from "./index"
 
 export const BUILT_PAGE = ".cache/next-app"
 
@@ -102,22 +102,6 @@ export const plistValue = (plist: string, key: string): string | null => {
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
-const filesUnder = async (files: Files, folder: string): Promise<readonly string[]> => {
-  const found: string[] = []
-  for (const path of await files.list(folder)) {
-    const kind = (await files.kind(path)).kind
-    if (kind === "folder") found.push(...(await filesUnder(files, path)))
-    if (kind === "file") found.push(path)
-  }
-  return found
-}
-
-const envOf = (world: PackWorld): readonly (readonly [string, string])[] =>
-  HANDED_ON.flatMap((name) => {
-    const value = world.env.var(name)
-    return value === null ? [] : [[name, value] as const]
-  })
-
 export const windowBuild = (repo: string, cargo: string, env: readonly (readonly [string, string])[]): Command => ({
   program: cargo,
   args: ["build", "--release", "--locked", "--manifest-path", `${repo}/${SHELL}/Cargo.toml`, "--target-dir", `${repo}/${CARGO_OUT}`],
@@ -145,7 +129,7 @@ export const packApp = async (world: PackWorld, built: Built, asked: AppAsked): 
   const missing = [MAC, LINUX].filter((system) => built.failed.some((failed) => failed.folder === system))
   const linux = manifest.archives.find((archive) => archive.system === LINUX)
   if (missing.length > 0 || linux === undefined) return refused(`${name} holds the Mac's ${PROGRAM} and the Linux archive, and ${missing.length > 0 ? missing.join(" and ") : LINUX} was not built.`)
-  const env = envOf(world)
+  const env = handedOn(world.env, HANDED_ON)
   const window = await processes.run(windowBuild(asked.repo, asked.cargo, env), null)
   if (!succeeded(window)) return refused(`The window of ${conf.name} did not build: ${wordsOf(window)}`)
   const app = `${at}/${name}`
@@ -166,7 +150,7 @@ export const packApp = async (world: PackWorld, built: Built, asked: AppAsked): 
   const verified = await processes.run(signing(asked.codesign, app, VERIFY, env), null)
   if (!succeeded(verified)) return refused(`${name} was signed, and codesign --verify --deep --strict refused it: ${wordsOf(verified)}`)
   const held: Shipped[] = []
-  for (const path of await filesUnder(files, app)) {
+  for (const path of await filesUnder(files, app, () => true)) {
     const bytes = await files.read(path)
     held.push({ path: path.slice(at.length + 1), bytes: bytes.length, sha256: sha256Of(bytes) })
   }

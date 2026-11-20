@@ -1,4 +1,4 @@
-import { decodeWith, flag, type Json, type Tend } from "tend"
+import { decodeWith, flag, stampOf as stamp, type Json, type Tend } from "tend"
 
 import { client, type Client, type Read } from "../github/client"
 import { keptFacts, shape, tends, type PrFacts } from "../github/facts"
@@ -64,8 +64,6 @@ export const namesOf =
     if (!hand.startsWith(TENDY)) return "Tend"
     return entryOf(tend, hand)?.name ?? `a Tendy that has ended (${hand.slice(TENDY.length)})`
   }
-
-const stamp = (at: number): string => new Date(at).toISOString()
 
 const short = (head: string): string => head.slice(0, 7)
 

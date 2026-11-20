@@ -3,7 +3,7 @@ import { programOf, type Adapters } from "../../../../packages/programs/src/adap
 import { chosenEntry, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import { gated, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
-import type { MachineId, World } from "../../../../packages/world/src/index"
+import { nowAt, tokenOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
 import { ownTask, type Report } from "../scope/task"
 import type { HandOffWhy } from "../turns/index"
@@ -77,8 +77,6 @@ export const TOKEN_VARIABLE = "TEND_TENDY_TOKEN"
 
 const CREDENTIAL_BYTES = 32
 
-const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-
 const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] : [`Your brief: ${brief}`])
 
 export const runs = (options: RunsOptions): Runs => {
@@ -89,16 +87,11 @@ export const runs = (options: RunsOptions): Runs => {
   const enders = new Map<RunId, (why: RunEnd) => void>()
   const over = new Map<RunId, Promise<void>>()
 
-  const at = (): string => new Date(world.clock.now()).toISOString()
   const update = (id: RunId, change: (run: RunRecord) => RunRecord): void => {
     const index = records.findIndex((run) => run.id === id)
     if (index >= 0) records[index] = change(records[index]!)
   }
-  const credential = (): string => {
-    const bytes = new Uint8Array(CREDENTIAL_BYTES)
-    world.random.fill(bytes)
-    return hex(bytes)
-  }
+  const credential = (): string => tokenOf(world.random, CREDENTIAL_BYTES)
 
   const helpers = (token: string, program: Program): { readonly mcp: McpServer; readonly hook: Hook | null } => {
     const env = { [TOKEN_VARIABLE]: token }
@@ -137,7 +130,7 @@ export const runs = (options: RunsOptions): Runs => {
   const ended = (run: RunId, token: string, why: RunEnd): void => {
     credentials.delete(token)
     enders.delete(run)
-    update(run, (record) => (record.ended === null ? { ...record, ended: { at: at(), why } } : record))
+    update(run, (record) => (record.ended === null ? { ...record, ended: { at: nowAt(world.clock), why } } : record))
   }
 
   const held = async (tendy: TendyId, work: () => Promise<Launched>): Promise<Launched> => {
@@ -181,7 +174,7 @@ export const runs = (options: RunsOptions): Runs => {
       const plan: LaunchPlan = { ...was.plan, folder: await folderOf(id), route: to, ...helpers(token, program), resume: resumeOf(going) }
       const launched = await opening(id, tendy, program, plan, token, was.home, sameRoute(to, was.home) ? null : was.plan.route, whyOf(going))
       if (launched.kind === "launched") {
-        update(was.id, (record) => ({ ...record, ended: { at: at(), why: { kind: "replaced", by: id } } }))
+        update(was.id, (record) => ({ ...record, ended: { at: nowAt(world.clock), why: { kind: "replaced", by: id } } }))
         enders.get(was.id)?.({ kind: "replaced", by: id })
       }
       return launched
@@ -223,7 +216,7 @@ export const runs = (options: RunsOptions): Runs => {
         outcome.resolve({ kind: "not-started", why: launched.why })
         return
       }
-      records.push({ id, tendy, plan, startedAt: at(), token: null, ended: null, home, leftFrom })
+      records.push({ id, tendy, plan, startedAt: nowAt(world.clock), token: null, ended: null, home, leftFrom })
       let exit: RunEnd = { kind: "exited", code: null }
       let turned = false
       const finished = Promise.withResolvers<void>()

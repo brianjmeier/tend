@@ -24,7 +24,7 @@ import {
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import type { DrawnPage } from "../../../../packages/view/src/index"
-import type { World } from "../../../../packages/world/src/index"
+import { nowAt, type World } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -93,8 +93,6 @@ const heldPages = (pages: readonly DrawnPage[], tendy: TendyId): readonly HeldPa
 export const comments = ({ world, writer, place, pages, mail, touched, report }: CommentsOptions): Comments => {
   const reported = new Set<TendyId>()
 
-  const at = (): string => new Date(world.clock.now()).toISOString()
-
   const unread = (tendy: TendyId, name: string): string => {
     const words = unreadWords(name)
     if (!reported.has(tendy)) {
@@ -151,7 +149,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
       if (part.sends.some((one) => one.key === key)) return part
       const wrong = letterRefusal(letter, shown, name, part.threads.length)
       if (wrong !== null) return refused("invalid", wrong)
-      const now = at()
+      const now = nowAt(world.clock)
       const minted = letter.comments.map((one): Thread => ({ id: ThreadId.spelled(`th-${world.ids.mint()}`), tendy: to, page: one.page, on: one.on, body: one.body, at: now, replies: [], resolved: null, mark: one.mark }))
       const next: Part = { threads: [...part.threads, ...minted], sends: [...part.sends, { key, threads: minted.map((one) => one.id) }] }
       return sizeRefusal(name, next) ?? next
@@ -208,7 +206,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
       const last = thread.replies.at(-1)
       if (by.kind === "person" && last !== undefined && last.from.kind === "person" && last.body === body) return thread
       const wrong = replyRefusal(thread, body)
-      return wrong === null ? { ...thread, replies: [...thread.replies, { from: by, body, at: at() }] } : refused("invalid", wrong)
+      return wrong === null ? { ...thread, replies: [...thread.replies, { from: by, body, at: nowAt(world.clock) }] } : refused("invalid", wrong)
     })
     if (!isThread(made)) return made
     if (by.kind !== "person") return done("replied", id)
@@ -224,7 +222,7 @@ export const comments = ({ world, writer, place, pages, mail, touched, report }:
     if (seen.kind === "refused") return seen.answer
     const answer = done(resolved ? "resolved" : "reopened", id)
     if ((seen.thread.resolved !== null) === resolved) return answer
-    const made = await changed(seen, (thread) => ({ ...thread, resolved: resolved ? { by, at: at() } : null }))
+    const made = await changed(seen, (thread) => ({ ...thread, resolved: resolved ? { by, at: nowAt(world.clock) } : null }))
     return isThread(made) ? answer : made
   }
 

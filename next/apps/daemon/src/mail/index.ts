@@ -19,7 +19,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
-import type { MachineId, World } from "../../../../packages/world/src/index"
+import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
 import type { Conversations, Delivered, LetterRow } from "../turns/index"
@@ -66,8 +66,6 @@ const TEND: Hand = { kind: "tend" }
 const encoder = new TextEncoder()
 
 const decoder = new TextDecoder()
-
-const hex = (key: string): string => [...encoder.encode(key)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
 const folderOf = (hand: Hand): string => {
   if (hand.kind === "tendy") return hand.tendy
@@ -184,7 +182,7 @@ export const mail = (options: MailOptions): Mail => {
   const found = (async (): Promise<void> => {
     if ((await files.kind(under)).kind === "missing") return
     for (const folder of await files.list(under)) {
-      const tendy = folder.slice(folder.lastIndexOf("/") + 1) as TendyId
+      const tendy = nameOf(folder) as TendyId
       if ((await files.kind(parkedAt(tendy))).kind === "file") parked.add(tendy)
     }
   })()
@@ -214,7 +212,7 @@ export const mail = (options: MailOptions): Mail => {
     })
 
   const keyed = async (from: Hand, to: string, body: string, key: string, deliver: () => Promise<Answer>): Promise<Answer> => {
-    const path = `${under}/${folderOf(from)}/sent/${hex(key)}.json`
+    const path = `${under}/${folderOf(from)}/sent/${hexOf(encoder.encode(key))}.json`
     return inTurn(path, async () => {
       const before = await readJson(path, receiptCodec)
       if (before !== null) {

@@ -1,7 +1,7 @@
 import { decodedOr, keptModels, type At, type Json, type KeptModels, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import type { ModelsAnswer } from "../../../../packages/programs/src/index"
-import type { Clock, MachineId } from "../../../../packages/world/src/index"
+import { nowAt, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { hashOf } from "../state/disk"
@@ -37,7 +37,6 @@ const keyOf = (entry: ProgramEntry): string =>
 
 const partOf = (key: string): PartKey => partKey([SCOPE, key])
 
-const stampOf = (ms: number): At => new Date(ms).toISOString()
 
 const keptAfter = (before: KeptModels | null, answer: ModelsAnswer, stamp: At): KeptModels => {
   if (answer.kind === "listed") return { listed: { models: answer.models, at: stamp }, failed: null }
@@ -66,7 +65,7 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
   const read = (key: string): KeptModels | null => decodedOr(keptModels, writer.doc().part(partOf(key)), null)
 
   const kept = async (key: string, answer: ModelsAnswer): Promise<void> => {
-    const stamp = stampOf(clock.now())
+    const stamp = nowAt(clock)
     await writer.commit((doc) => new Map([[partOf(key), jsonOf(keptAfter(decodedOr(keptModels, doc.part(partOf(key)), null), answer, stamp))]]))
   }
 

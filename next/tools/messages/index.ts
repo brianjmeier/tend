@@ -1,4 +1,4 @@
-import { ambiguousTendy, closest, defineTool, findTendy, refused, seenBy, type Answer, type Ask, type AskId, type Tend, type TendyId } from "tend"
+import { ambiguousTendy, closest, defineTool, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Tend, type TendyId } from "tend"
 
 const ANSWER_WITHIN_MS = 3_600_000
 
@@ -37,8 +37,8 @@ const ask = async (tend: Tend, context: string, questions: readonly { readonly q
     context,
     questions: questions.map((one) => ({ question: one.question, options: one.options.map(optionOf), several: false, ownWords: "none" })),
     wait: waiting,
-    raisedAt: new Date(raisedAt).toISOString(),
-    answerBy: new Date(raisedAt + ANSWER_WITHIN_MS).toISOString(),
+    raisedAt: stampOf(raisedAt),
+    answerBy: stampOf(raisedAt + ANSWER_WITHIN_MS),
     field: { kind: "choice" },
   })
 }

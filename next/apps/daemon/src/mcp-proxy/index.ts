@@ -17,7 +17,7 @@ import type { ToolJsonSchema } from "../../../../packages/tend/src/action-schema
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { McpProxyAsk } from "../../../../packages/tend/src/tend"
 import type { Listed } from "../registry/index"
-import type { Http, Method } from "../../../../packages/world/src/index"
+import { thrownWords, type Http, type Method } from "../../../../packages/world/src/index"
 import type { SecretStore } from "../settings/index"
 
 export const MCP_PROXY_SEARCH_AT_MOST = 50
@@ -93,7 +93,6 @@ const refuse = (why: string): never => {
   throw new Refused(why)
 }
 
-const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 const caught = async <T>(work: () => Promise<T>): Promise<Proxying<T>> => {
   try {
@@ -213,7 +212,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const signedOut = (server: string): never => refuse(`The MCP server "${server}" is signed out on ${machine}: sign in under ${press}.`)
 
-  const silent = (server: string, url: string, error: unknown): never => refuse(`The MCP server "${server}" at ${url} did not answer (${wordsOf(error)}); check it under ${press}.`)
+  const silent = (server: string, url: string, error: unknown): never => refuse(`The MCP server "${server}" at ${url} did not answer (${thrownWords(error)}); check it under ${press}.`)
 
   const closed = async (client: Client): Promise<void> => {
     try {
@@ -241,7 +240,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         return await use(client)
       } catch (error) {
         if (error instanceof Refused) throw error
-        return (await unauthorized(error)) ? signedOut(server) : refuse(`The MCP server "${server}" refused the call: ${wordsOf(error)}`)
+        return (await unauthorized(error)) ? signedOut(server) : refuse(`The MCP server "${server}" refused the call: ${thrownWords(error)}`)
       }
     } finally {
       await closed(client)
@@ -282,7 +281,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       await auth(providerFor(flow.server, flow.url, flow, generationOf(flow.server)), { serverUrl: flow.url, authorizationCode: code, ...(iss === null ? {} : { iss }), fetchFn: options.fetch })
     } catch (error) {
       if (error instanceof Refused) throw error
-      return refuse(`The MCP server "${flow.server}" refused the sign-in (${wordsOf(error)}): press Sign in again.`)
+      return refuse(`The MCP server "${flow.server}" refused the sign-in (${thrownWords(error)}): press Sign in again.`)
     } finally {
       flows.delete(key)
     }

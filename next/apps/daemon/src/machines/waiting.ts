@@ -1,6 +1,6 @@
 import { about, at, closest, decodeWith, hand, json, KEPT_NAMES, list, nullable, refusal as refusalCodec, struct, text, words, type Address, type Answer, type At, type Decoder, type Hand, type Json, type KeptName, type Refusal, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { done, refusal, refused, type Refusing } from "../../../../packages/tend/src/answers"
-import { sleep, type Clock, type MachineId } from "../../../../packages/world/src/index"
+import { nowAt, sleep, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
 import type { Report } from "../scope/task"
 import type { Read, ReadError } from "../serve/index"
@@ -73,7 +73,6 @@ export const aboutWords = (address: Address): string => {
 
 const refusedWords = (call: Waiting, why: Refusal): string => `${call.procedure} about ${aboutWords(call.about)}, waiting since ${call.at} for the link to ${call.machine}, was refused when it was asked again: ${why.why}`
 
-const stamp = (ms: number): At => new Date(ms).toISOString()
 
 type Asking = { readonly again: AskAgain; readonly signal: AbortSignal }
 
@@ -184,7 +183,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
     keep: async (call) => {
       const waiting = calls.filter((one) => one.machine === call.machine).length
       if (waiting >= WAITING_AT_MOST) return { kind: "full", waiting }
-      const kept: Waiting = { ...call, at: stamp(clock.now()), refused: null }
+      const kept: Waiting = { ...call, at: nowAt(clock), refused: null }
       calls = [...calls, kept]
       try {
         await written()

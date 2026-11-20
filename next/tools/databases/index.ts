@@ -1,4 +1,4 @@
-import { defineTool, done, getTendy, refusal, refused, text, whole, words, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
+import { defineTool, done, getTendy, refusal, refused, text, thrownWords as wordsOf, whole, words, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
@@ -60,8 +60,6 @@ const settingOf = <T>(tend: Tend, id: string, as: Decoder<T>): T => {
 }
 
 const driverOf = (tend: Tend): Driver => ({ world: tend.world, cli: settingOf(tend, CLI, text).trim(), signal: tend.signal })
-
-const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 const NO_ENV: EnvWrite = { kind: "none" }
 

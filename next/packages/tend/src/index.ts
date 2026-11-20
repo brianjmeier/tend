@@ -74,7 +74,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { closest, COMPONENTS, onWords, decodeWith, decodedOr, dict, flag, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
+export { closest, COMPONENTS, onWords, decodeWith, decodedOr, dict, flag, isRecord, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
@@ -108,5 +108,5 @@ export type {
   Waits,
   WorkState,
 } from "../../protocol/src/index"
-export { branchRef, parseBranch, parseCommitId, parseRefName, sleep, succeeded } from "../../world/src/index"
+export { branchRef, folderOf, handedOn, nameOf, nowAt, parseBranch, parseCommitId, parseRefName, sleep, stampOf, succeeded, thrownWords } from "../../world/src/index"
 export type { Branch, CommitId, NameRefusal, Output, Push, RefName, World } from "../../world/src/index"

@@ -1,7 +1,7 @@
 import { hand, type Hand } from "../../../../packages/protocol/src/answer"
 import { decodeWith, json, struct, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
 import type { Channel, FarEnd, FarEnds, LinkFault, Outgoing, Pipe } from "../../../../packages/pipe/src/index"
-import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
+import { sleep, stampOf, thrownWords, tokenOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 
 export type LinkState =
@@ -103,7 +103,6 @@ const encoded = (message: ToFar | FromFar): Uint8Array => encoder.encode(`${JSON
 
 const answerLine = (id: string, answer: Answer): Uint8Array => encoded(answer.kind === "answered" ? { kind: "answer", id, value: answer.value } : { kind: "failed", id, why: answer.why })
 
-const whyThrown = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 const HANDS = "a call states the person's hand, a Tendy's or Tend's"
 
@@ -161,7 +160,6 @@ const parsed = <T>(decoder: Decoder<T>, line: string): T | null => {
   }
 }
 
-const stamp = (ms: number): At => new Date(ms).toISOString()
 
 const redialAfter = (tries: number): number => REDIAL_MS[Math.min(tries, REDIAL_MS.length - 1)] ?? 30_000
 
@@ -195,8 +193,6 @@ const causeOf = (fault: LinkFault): string => {
   return "no connection could be opened"
 }
 
-const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-
 const CREDENTIAL_LINE = /^[0-9a-f]{64}$/
 
 const credentialOf = (line: string): LinkCredential => {
@@ -212,9 +208,7 @@ const credentialOf = (line: string): LinkCredential => {
 }
 
 export const mintLinkCredential = (world: Pick<World, "random">): LinkCredential => {
-  const secret = new Uint8Array(32)
-  world.random.fill(secret)
-  return credentialOf(hex(secret))
+  return credentialOf(tokenOf(world.random, 32))
 }
 
 export const handedLinkCredential = (line: string): LinkCredential | null => (CREDENTIAL_LINE.test(line) ? credentialOf(line) : null)
@@ -245,7 +239,7 @@ const answers = (): Answers => {
       calls.set(id, { kind: "running", stop })
       run(stop.signal).then(
         (answer) => finish(id, stop, answer, reply),
-        (error: unknown) => finish(id, stop, { kind: "failed", why: whyThrown(error) }, reply),
+        (error: unknown) => finish(id, stop, { kind: "failed", why: thrownWords(error) }, reply),
       )
     },
     done: (id) => {
@@ -283,7 +277,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
   const awayWatchers = new Set<(away: Away) => void>()
   const pending = new Map<string, Pending>()
   const unsentCancels: string[] = []
-  let current: LinkState = { kind: "dialing", since: stamp(clock.now()) }
+  let current: LinkState = { kind: "dialing", since: stampOf(clock.now()) }
   let wire: Wire | null = null
   let dialing = false
   let heardAt = clock.now()
@@ -325,7 +319,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     awayTimer = clock.setTimeout(() => {
       awayTimer = null
       awayReported = true
-      for (const heard of [...awayWatchers]) heard({ machine, since: stamp(since), why: lastWhy })
+      for (const heard of [...awayWatchers]) heard({ machine, since: stampOf(since), why: lastWhy })
     }, since + AWAY_AFTER_MS - clock.now())
   }
 
@@ -383,14 +377,14 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     armAway()
     if (signedOut) {
       retryAt = null
-      become({ kind: "signed-out", since: stamp(lostSince), why, cause })
+      become({ kind: "signed-out", since: stampOf(lostSince), why, cause })
       faultAll(why, null)
       return
     }
     const next = now + redialAfter(tries)
     tries += 1
     retryAt = next
-    become({ kind: "down", since: stamp(lostSince), why, cause, retryAt: stamp(next) })
+    become({ kind: "down", since: stampOf(lostSince), why, cause, retryAt: stampOf(next) })
     faultAll(why, next - now)
     arm(next, redialNow)
   }
@@ -414,7 +408,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     retryAt = null
     awayReported = false
     disarmAway()
-    become({ kind: "connected", since: stamp(clock.now()) })
+    become({ kind: "connected", since: stampOf(clock.now()) })
     for (const id of unsentCancels.splice(0)) sendOn(on, encoded({ kind: "cancel", id }))
     for (const call of pending.values()) sendOn(on, call.line)
   }
@@ -525,7 +519,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     if (life.aborted || wire !== null || dialing) return
     dialing = true
     disarm()
-    if (current.kind !== "dialing") become({ kind: "dialing", since: stamp(clock.now()) })
+    if (current.kind !== "dialing") become({ kind: "dialing", since: stampOf(clock.now()) })
     const opened = await pipe.open(machine, "control", life).catch(() => null)
     dialing = false
     if (opened === null || life.aborted) {
@@ -723,9 +717,9 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
 
   const state = (): LinkState => {
     const now = clock.now()
-    if (control !== null) return { kind: "connected", since: stamp(reachedAt ?? now) }
-    if (reachedAt === null && now < lostAt + PING_WAIT_MS) return { kind: "dialing", since: stamp(lostAt) }
-    return { kind: "down", since: stamp(lostAt), why: `the machine you sit at has not reached this machine since ${stamp(lostAt)}`, cause: "it has not reached this machine again", retryAt: stamp(nextTryAfter(lostAt, now)) }
+    if (control !== null) return { kind: "connected", since: stampOf(reachedAt ?? now) }
+    if (reachedAt === null && now < lostAt + PING_WAIT_MS) return { kind: "dialing", since: stampOf(lostAt) }
+    return { kind: "down", since: stampOf(lostAt), why: `the machine you sit at has not reached this machine since ${stampOf(lostAt)}`, cause: "it has not reached this machine again", retryAt: stampOf(nextTryAfter(lostAt, now)) }
   }
 
   const told = (): void => {
@@ -766,7 +760,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
   const upFault = (procedure: string, reason: string, waitMs: number | null): Extract<Forwarded, { readonly kind: "fault" }> => ({ kind: "fault", fault: { machine: from, procedure, reason, waitMs } })
 
   const unreachable = (procedure: string): Extract<Forwarded, { readonly kind: "fault" }> =>
-    upFault(procedure, `the machine you sit at is unreachable: it has not reached this machine since ${stamp(lostAt)}`, nextTryAfter(lostAt, clock.now()) - clock.now())
+    upFault(procedure, `the machine you sit at is unreachable: it has not reached this machine since ${stampOf(lostAt)}`, nextTryAfter(lostAt, clock.now()) - clock.now())
 
   const faultUpward = (answer: (procedure: string) => Extract<Forwarded, { readonly kind: "fault" }>): void => {
     const waiting = [...upward]
@@ -805,7 +799,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     awayTimer = clock.setTimeout(() => {
       awayTimer = null
       told()
-      for (const heard of [...awayWatchers]) heard({ machine: from, since: stamp(lostAt), why: `the machine you sit at has not reached this machine since ${stamp(lostAt)}` })
+      for (const heard of [...awayWatchers]) heard({ machine: from, since: stampOf(lostAt), why: `the machine you sit at has not reached this machine since ${stampOf(lostAt)}` })
     }, lostAt + AWAY_AFTER_MS - clock.now())
   }
 
@@ -894,7 +888,7 @@ const answering = (ends: FarEnds, from: MachineId, credential: LinkCredential, s
     calls.set(message.id, { kind: "running", waiting: new Set([near]), stop })
     heardIn(served, message, stop.signal, from).then(
       (answered) => finish(message.id, stop, answered),
-      (error: unknown) => finish(message.id, stop, { kind: "failed", why: whyThrown(error) }),
+      (error: unknown) => finish(message.id, stop, { kind: "failed", why: thrownWords(error) }),
     )
   }
 

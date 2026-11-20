@@ -1,6 +1,6 @@
 import { DIALING_MACHINE, type SshHosts } from "../../../../packages/protocol/src/index"
 import { hostRefusal } from "../../../../packages/pipe/src/ssh"
-import { FileError, parseMachineId, type Env, type Files } from "../../../../packages/world/src/index"
+import { FileError, folderOf, nameOf, parseMachineId, type Env, type Files } from "../../../../packages/world/src/index"
 
 export const SSH_CONFIG_BYTES = 256 * 1024
 export const SSH_INCLUDE_DEPTH = 8
@@ -62,9 +62,8 @@ const matcherOf = (pattern: string): RegExp => new RegExp(`^${pattern.replace(/[
 
 const namedBy = async (reading: Reading, named: string): Promise<readonly string[]> => {
   const path = pathOf(reading.home, named)
-  const cut = path.lastIndexOf("/")
-  const folder = path.slice(0, cut)
-  const last = path.slice(cut + 1)
+  const folder = folderOf(path)
+  const last = nameOf(path)
   if (PATTERN.test(folder)) {
     note(reading, PATTERN_FOLDER)
     return []
@@ -72,7 +71,7 @@ const namedBy = async (reading: Reading, named: string): Promise<readonly string
   if (!PATTERN.test(last)) return [path]
   const listed = await reading.files.list(folder).catch((): readonly string[] => [])
   const matches = matcherOf(last)
-  return listed.filter((listedPath) => matches.test(listedPath.slice(listedPath.lastIndexOf("/") + 1))).sort()
+  return listed.filter((listedPath) => matches.test(nameOf(listedPath))).sort()
 }
 
 const textOf = async (reading: Reading, path: string, main: boolean): Promise<string | null> => {

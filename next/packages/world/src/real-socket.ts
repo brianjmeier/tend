@@ -142,6 +142,11 @@ const responseOf = (served: Served): Response => {
   return new Response(streamOf(served.lines), { status: served.status, headers })
 }
 
+export const realLoopback = (hostname: string, port: number, serve: Serve): { readonly port: number; close(): Promise<void> } => {
+  const server = Bun.serve({ hostname, port, fetch: async (request) => responseOf(await serve(await arrivedOf(request))) })
+  return { port: server.port ?? port, close: () => server.stop(true) }
+}
+
 const sameFile = (found: Identity | null, ours: Identity): boolean => found !== null && found.dev === ours.dev && found.ino === ours.ino
 
 type UnixListen = Bun.Serve.UnixServeOptions<undefined> & { readonly idleTimeout: 0; fetch(request: Request): Promise<Response> }

@@ -1,6 +1,6 @@
 import { TendyId } from "../../../../packages/protocol/src/index"
 import type { Remote, Repo, RepoFault, Worktree } from "../../../../packages/repo/src/index"
-import { parseRefName, sleep, type Branch, type CommitId, type RefName, type Timers } from "../../../../packages/world/src/index"
+import { parseRefName, sleep, thrownWords, type Branch, type CommitId, type RefName, type Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 
 export type CheckoutSpec = { readonly remote: Remote; readonly branch: Branch }
@@ -123,7 +123,7 @@ export const worktrees = (repo: Repo, root: string): Worktrees | { readonly kind
   }
 
   const giveUp = (worktree: Worktree, signal: AbortSignal | null): Promise<GivenUp> =>
-    givingUp(worktree, signal).catch((error: unknown) => kept(worktree, error instanceof Error ? error.message : String(error)))
+    givingUp(worktree, signal).catch((error: unknown) => kept(worktree, thrownWords(error)))
 
   const sweep = async (live: () => readonly TendyId[], signal: AbortSignal | null): Promise<{ readonly kind: "swept"; readonly swept: readonly Swept[] } | RepoFault> => {
     const all = await held()
@@ -141,7 +141,7 @@ export const worktrees = (repo: Repo, root: string): Worktrees | { readonly kind
 
 export const sweepEvery = async (kept: Pick<Worktrees, "sweep">, live: () => readonly TendyId[], clock: Timers, report: Report, signal: AbortSignal): Promise<void> => {
   while (!signal.aborted) {
-    const answer = await kept.sweep(live, signal).catch((error: unknown) => ({ kind: "refused", why: error instanceof Error ? error.message : String(error) }) as const)
+    const answer = await kept.sweep(live, signal).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
     if (answer.kind !== "swept") report("sweeping worktrees", new Error(faultWords(answer)))
     const swept = answer.kind === "swept" ? answer.swept : []
     for (const one of swept) {

@@ -30,7 +30,7 @@ import {
   type Telling,
 } from "../../../../packages/tend/src/ports"
 import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type McpProxyAsk, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
-import { sleep, type MachineId, type World } from "../../../../packages/world/src/index"
+import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { gate, type Check, type GateTurns, type Safety } from "../gate/index"
@@ -152,7 +152,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
   const starting = new Map<string, Promise<Answer>>()
-  const at = (): At => new Date(world.clock.now()).toISOString()
 
   const toolStore = (tool: ToolId): Store => storeOver(writer, ["tools", tool])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
@@ -226,7 +225,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const action = code.action(call)
     if (action === null) return refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool action is called ${call}`)
     if (caller.kind === "person") return runTool(opening(caller, madeBy, toolStore(toolOf(call)), [], toolOf(call)), call, action, input, signal)
-    const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: at(), madeBy }
+    const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: action.onlyReads }, at: nowAt(world.clock), madeBy }
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
       throw error
@@ -245,7 +244,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       report(`${name} failed in the runtime`, error)
       return refused("unreachable", `${name} failed: ${wordsOf(error)}`)
     })
-    live.set(check, { line: { check, caller, call: name, since: at() }, stop, settled })
+    live.set(check, { line: { check, caller, call: name, since: nowAt(world.clock) }, stop, settled })
     try {
       return await settled
     } finally {
@@ -390,7 +389,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const caller = tendyCaller(entry)
     const check = CheckId.spelled(`check-${world.ids.mint()}`)
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
-    const call: GatedCall = { check, caller, gated, at: at(), madeBy: { kind: "caller" } }
+    const call: GatedCall = { check, caller, gated, at: nowAt(world.clock), madeBy: { kind: "caller" } }
     const judgment = await judged.judge(call, signal).catch((error: unknown) => {
       if (signal.aborted) return null
       throw error

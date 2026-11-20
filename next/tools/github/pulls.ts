@@ -1,4 +1,4 @@
-import { decodeWith, flag, json, list, text, whole, type Decoder, type Json, type Tend } from "tend"
+import { decodeWith, flag, json, list, stampOf as stamp, text, whole, type Decoder, type Json, type Tend } from "tend"
 
 import { client, faultWords, type Client, type Fault, type Read } from "./client"
 import {
@@ -34,8 +34,6 @@ export type Item = { readonly item: "read"; readonly facts: PrFacts; readonly re
 export type Pass = { readonly items: readonly Item[]; readonly spent: number }
 
 export const caughtUp = (item: Item, actedAt: string): boolean => item.item === "read" && Date.parse(item.readAt) > Date.parse(actedAt)
-
-const stamp = (at: number): string => new Date(at).toISOString()
 
 const faulted = <T>(fault: Fault): Read<T> => ({ kind: "fault", fault })
 

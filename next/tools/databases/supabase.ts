@@ -1,4 +1,4 @@
-import { sleep, succeeded, type Json, type Output, type World } from "tend"
+import { folderOf as parentOf, handedOn, isRecord, nameOf as nameIn, sleep, succeeded, thrownWords, type Json, type Output, type World } from "tend"
 
 type Command = Parameters<World["processes"]["run"]>[0]
 
@@ -106,7 +106,7 @@ const tomlOf = (text: string): { readonly [key: string]: unknown } | string => {
   try {
     return Bun.TOML.parse(text) as { readonly [key: string]: unknown }
   } catch (error) {
-    return `supabase/config.toml does not read as TOML: ${error instanceof Error ? error.message : String(error)}`
+    return `supabase/config.toml does not read as TOML: ${thrownWords(error)}`
   }
 }
 
@@ -181,8 +181,6 @@ export const databaseLinesOf = (logs: string): string => clip(linesOf(logs).filt
 
 export const isPortTaken = (said: string): boolean => PORT_TAKEN.some((words) => said.includes(words))
 
-const isRecord = (value: unknown): value is { readonly [key: string]: unknown } => typeof value === "object" && value !== null && !Array.isArray(value)
-
 const named = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null)
 
 export const connectOf = (status: unknown, needs: Needs): Connect | string => {
@@ -221,13 +219,7 @@ const saidBy = (output: Output): string => {
   return output.exit.kind === "not-started" ? `${output.exit.why} ${words}`.trim() : words
 }
 
-const passedOf = (world: World, names: readonly string[]): readonly (readonly [string, string])[] =>
-  names.flatMap((name) => {
-    const value = world.env.var(name)
-    return value === null ? [] : [[name, value] as const]
-  })
-
-const envOf = (world: World): readonly (readonly [string, string])[] => passedOf(world, PASSED)
+const envOf = (world: World): readonly (readonly [string, string])[] => handedOn(world.env, PASSED)
 
 const commandOf = (driver: Driver, program: string, args: readonly string[]): Command => ({ program, args, cwd: "/", env: envOf(driver.world), stdin: new Uint8Array() })
 
@@ -262,8 +254,6 @@ const containersOf = async (driver: Driver, project: string): Promise<readonly s
 const configOf = (workdir: string): string => `${workdir}/supabase/config.toml`
 
 const exists = async (world: World, path: string): Promise<boolean> => (await world.files.kind(path)).kind !== "missing"
-
-const nameIn = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
 const filesUnder = async (world: World, root: string, at: string): Promise<readonly string[]> => {
   const listed = await world.files.list(at === "" ? root : `${root}/${at}`)
@@ -314,8 +304,6 @@ export const inspect = async (world: World, worktree: string): Promise<Inspected
   if (unmoved !== null) return { kind: "refused", why: unmoved }
   return { kind: "inspected", digest: await digestOf(world, source, config, files) }
 }
-
-const parentOf = (path: string): string => path.slice(0, path.lastIndexOf("/"))
 
 const copied = async (world: World, from: string, to: string): Promise<void> => {
   await world.files.createDirAll(parentOf(to))
@@ -417,7 +405,7 @@ export const bringUp = async (driver: Driver, workdir: string, project: string, 
     const after = await status(driver, workdir, needs)
     return typeof after === "string" ? { kind: "failed", why: `the database started, but ${after}` } : { kind: "up", connect: after }
   } catch (error) {
-    return { kind: "failed", why: error instanceof Error ? error.message : String(error) }
+    return { kind: "failed", why: thrownWords(error) }
   }
 }
 
@@ -451,7 +439,7 @@ export const activity = async (driver: Driver, project: string, connect: Connect
     const output = await ran(driver, "docker", ["exec", `supabase_db_${project}`, "psql", probe.url, "-tA", "-c", probe.sql], ANSWER_LIMIT_MS)
     return succeeded(output) ? activityOf(textOf(output.stdout)) : `the counters could not be read: ${causeOf(saidBy(output))}`
   } catch (error) {
-    return `the counters could not be read: ${error instanceof Error ? error.message : String(error)}`
+    return `the counters could not be read: ${thrownWords(error)}`
   }
 }
 
@@ -463,13 +451,13 @@ const exitOf = (output: Output): string => {
 
 export const seed = async (driver: Driver, worktree: string, words: readonly string[], env: readonly (readonly [string, string])[]): Promise<Seeded> => {
   const said = `the seed (${words.join(" ")})`
-  const command: Command = { program: words[0]!, args: words.slice(1), cwd: worktree, env: [...passedOf(driver.world, TO_A_SEED), ...env], stdin: new Uint8Array() }
+  const command: Command = { program: words[0]!, args: words.slice(1), cwd: worktree, env: [...handedOn(driver.world.env, TO_A_SEED), ...env], stdin: new Uint8Array() }
   try {
     const output = await ranCommand(driver, command, SEED_LIMIT_MS, `${said} did not finish within ${SEED_LIMIT_MS / MINUTE} min, so it was stopped`)
     if (succeeded(output)) return { kind: "seeded" }
     const lines = clipEnd(linesOf(saidBy(output)).join("\n"), SAID_AT_MOST)
     return { kind: "failed", why: lines === "" ? `${said} failed with ${exitOf(output)}` : `${said} failed with ${exitOf(output)}: ${lines}` }
   } catch (error) {
-    return { kind: "failed", why: error instanceof Error ? error.message : String(error) }
+    return { kind: "failed", why: thrownWords(error) }
   }
 }

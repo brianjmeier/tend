@@ -1,6 +1,6 @@
 import { decodeWith, given as givenCodec, GIVE_LABEL_MOST, GIVE_MOST_BYTES, GIVEN_WAIT_MOST_MS, isGiveId, nullable, PIECE_BYTES, struct, text, whole, at as atCodec, type Answer, type At, type Given, type GivenListing, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { doneAll, refused } from "../../../../packages/tend/src/answers"
-import { FileError, type World } from "../../../../packages/world/src/index"
+import { FileError, nameOf, nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { FREE_FLOOR_BYTES } from "../attached/index"
 import { partKey } from "../runtime/stores"
 import type { Writer } from "../state/index"
@@ -37,9 +37,6 @@ const gigabytes = (bytes: number): string => `${(bytes / GIVE_MOST_BYTES).toFixe
 
 const missing = (error: unknown): boolean => error instanceof FileError && error.kind === "missing"
 
-const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
 const labelRefusal = (label: string | null): string | null => (label !== null && (label.length > GIVE_LABEL_MOST || /[\0\r\n]/.test(label)) ? LABEL_WORDS : null)
 
@@ -108,7 +105,7 @@ export const gives = (options: GivesOptions): Gives => {
     if (copied.kind === "missing") return refused("invalid", `No file at ${path}: check the path, then give it again.`)
     if (copied.kind === "unreadable") return refused("invalid", `Tend cannot read ${path}: make it readable (chmod u+r), then give it again.`)
     if (copied.kind === "over") return refused("invalid", `${path} grew past 1 GB while Tend copied it: split it or compress it, then give the parts.`)
-    const one: Given = { id, name: nameOf(path), bytes: copied.bytes, tendy, named, label, at: new Date(clock.now()).toISOString() }
+    const one: Given = { id, name: nameOf(path), bytes: copied.bytes, tendy, named, label, at: nowAt(clock) }
     try {
       await files.writePrivate(sideOf(tendy, id), new TextEncoder().encode(JSON.stringify({ name: one.name, bytes: one.bytes, named, label, at: one.at })))
       kept.set(id, one)
@@ -117,7 +114,7 @@ export const gives = (options: GivesOptions): Gives => {
       kept.delete(id)
       await files.remove(copy)
       await files.remove(sideOf(tendy, id))
-      return refused("unreachable", `Tend could not keep a copy of ${path}: ${wordsOf(error)}`)
+      return refused("unreachable", `Tend could not keep a copy of ${path}: ${thrownWords(error)}`)
     }
     return doneAll({ id, name: one.name, bytes: one.bytes })
   }

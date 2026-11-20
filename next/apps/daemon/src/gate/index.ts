@@ -3,7 +3,7 @@ import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Allowed, Checked, Checker, Gated, GatedCall, TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
-import type { World } from "../../../../packages/world/src/index"
+import { nowAt, type World } from "../../../../packages/world/src/index"
 
 export const CHECK_WAIT_MS = 45_000
 export const LATE_PASS_MS = 180_000
@@ -149,7 +149,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     return made
   }
 
-  const put = (call: GatedCall, decided: Decided): void => journal.put({ check: call.check, call, decided, at: new Date(clock.now()).toISOString() })
+  const put = (call: GatedCall, decided: Decided): void => journal.put({ check: call.check, call, decided, at: nowAt(clock) })
 
   const redecide = (ids: readonly CheckId[], decided: Decided): void =>
     ids.forEach((id) => {

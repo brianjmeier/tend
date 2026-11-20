@@ -1,3 +1,5 @@
+import { stampOf as stamp } from "tend"
+
 import type { PrFacts } from "../github/facts"
 import { approvedByPerson } from "./hands"
 import type { Proof, Rule, Rules, SetRule } from "./record"
@@ -67,8 +69,6 @@ export const releaseOf = (rule: Rule): string => {
 const listed = (all: readonly string[]): string => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`)
 
 const union = (kept: readonly string[], more: readonly string[]): readonly string[] => [...new Set([...kept, ...more])]
-
-const stamp = (at: number): string => new Date(at).toISOString()
 
 export const inert = (words: string): string => words.replaceAll("@", "@\u200b").replaceAll("://", ":\u200b//")
 

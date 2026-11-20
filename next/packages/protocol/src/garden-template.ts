@@ -1,3 +1,5 @@
+import { isRecord } from "./decode"
+
 export const GRID_COLUMNS = 12
 const GRID_ROWS = 100
 export const PROPOSALS_PER_BOARD = 24
@@ -53,7 +55,6 @@ export const REGION_KEYS = ["id", "title", "area", "component", "source"]
 export const AREA_KEYS = ["column", "row", "columns", "rows"]
 export const SOURCE_KEYS = ["name", "params"]
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const isComponent = (name: string): name is ComponentName => Object.hasOwn(COMPONENTS, name)
 const names = (record: object): string => Object.keys(record).sort().join(", ")
 const isWhole = (value: unknown, least: number, most: number): value is number =>

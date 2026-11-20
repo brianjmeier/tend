@@ -23,7 +23,7 @@ import {
   type View,
 } from "../../protocol/src/index"
 import { inReach, tendiesNamed, type TendyRef } from "./ports"
-import { within, type Branch, type Push, type World } from "../../world/src/index"
+import { thrownWords as wordsOf, within, type Branch, type Push, type World } from "../../world/src/index"
 import { InputShapeRefused, validateActionInput } from "./action-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, toolOf, type ToolId } from "./ids"
@@ -318,7 +318,7 @@ export const openTend = (opening: Opening): Opened => {
   return { tend, end: () => ending.abort(new Error("the run ended")) }
 }
 
-export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export { wordsOf }
 
 export const runAction = async (opening: Opening, call: CallName, action: Action, input: Json): Promise<Answer> => {
   const decoded = ((): { readonly kind: "decoded"; readonly input: Json } | { readonly kind: "refused"; readonly answer: Answer } => {

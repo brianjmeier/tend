@@ -1,15 +1,14 @@
 import type { Json } from "../../../../packages/protocol/src/index"
 import type { Store, Written } from "../../../../packages/tend/src/tend"
+import { hexOf } from "../../../../packages/world/src/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
 
 const SEGMENT = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
 const ENCODED = "x.0"
 
-const hex = (text: string): string => [...new TextEncoder().encode(text)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-
 const unhex = (text: string): string => new TextDecoder().decode(Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16)))
 
-const segment = (text: string): string => (SEGMENT.test(text) && !text.includes("..") && !text.startsWith("x.") ? text : `${ENCODED}${hex(text)}`)
+const segment = (text: string): string => (SEGMENT.test(text) && !text.includes("..") && !text.startsWith("x.") ? text : `${ENCODED}${hexOf(new TextEncoder().encode(text))}`)
 
 export const unsegment = (text: string): string => (text.startsWith(ENCODED) ? unhex(text.slice(ENCODED.length)) : text)
 

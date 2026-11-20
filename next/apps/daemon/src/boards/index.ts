@@ -23,7 +23,7 @@ import {
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/declare"
 import { sourceName } from "../../../../packages/tend/src/ids"
-import type { World } from "../../../../packages/world/src/index"
+import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { toolsPicked, type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -80,7 +80,6 @@ type Target = { readonly kind: "target"; readonly tendy: TendyId; readonly name:
 
 const NO_BOARD = "a board is Home's or a Tendy's."
 
-const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export const boards = ({ writer, world, root, place, catalogue, touched }: BoardsOptions): Boards => {
   const targetOf = (board: Subject): Target => {
@@ -119,7 +118,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched }: Board
         return outcome.wrote ? new Map([[key, changed.board as unknown as Json]]) : new Map()
       })
     } catch (error) {
-      return [`${target.name}'s board could not be written: ${whyOf(error)}`]
+      return [`${target.name}'s board could not be written: ${thrownWords(error)}`]
     }
     if (outcome.wrote) touched()
     return outcome.reasons
@@ -129,7 +128,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched }: Board
 
   return {
     propose: async (board, edit, by) => {
-      const made = { id: `proposal-${world.ids.mint()}`, by, at: new Date(world.clock.now()).toISOString() }
+      const made = { id: `proposal-${world.ids.mint()}`, by, at: nowAt(world.clock) }
       const reasons = await changing(board, (held) => withProposal(held, edit, made, catalogue()))
       return reasons === null ? { kind: "proposed", proposal: made.id } : { kind: "refused", reasons }
     },

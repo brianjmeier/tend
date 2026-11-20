@@ -1,7 +1,7 @@
 import { closest, DIALING_MACHINE, type Answer, type BuildId, type Json, type MachineEntry, type MachineLink, type MachinePress } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { MachineId, World } from "../../../../packages/world/src/index"
+import { nowAt, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Entry } from "../diagnostics/index"
 import { mintLinkCredential, type Link, type LinkCredential, type Served } from "../link/index"
 import type { Report } from "../scope/task"
@@ -95,7 +95,7 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">, heard: Hea
   const name = (value: Json): void => {
     const read = readLinked(value)
     if (read.kind === "refused") return
-    const since = new Date(clock.now()).toISOString()
+    const since = nowAt(clock)
     for (const machine of [...named.keys()]) if (!read.linked.has(machine as MachineId)) named.delete(machine)
     for (const [machine, host] of read.linked) named.set(machine, { host, since: named.get(machine)?.since ?? since })
   }

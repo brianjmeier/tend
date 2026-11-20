@@ -1,4 +1,4 @@
-import { within, type Timers } from "../../../../packages/world/src/index"
+import { thrownWords, within, type Timers } from "../../../../packages/world/src/index"
 import type { Report } from "./task"
 
 export const STOP_GRACE_MS = 5_000
@@ -17,7 +17,6 @@ type Drained = { readonly kind: "drained" } | { readonly kind: "failed"; readonl
 
 const failuresOf = (error: unknown): readonly unknown[] => (error instanceof AggregateError ? error.errors : [error])
 
-const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 const listed = (names: readonly string[]): string => {
   if (names.length === 0) return "work no owner names"
@@ -34,7 +33,7 @@ export const daemonStop = (options: StopOptions): ((ending: Ending) => Promise<v
         (error: unknown): Drained => ({ kind: "failed", error }),
       )
       const drained = await within(options.timers, STOP_GRACE_MS, draining, (): Drained => ({ kind: "late", unsettled: options.unsettled() }))
-      if (drained.kind === "failed") options.report("the daemon did not stop cleanly", new Error(failuresOf(drained.error).map(wordsOf).join("; ")))
+      if (drained.kind === "failed") options.report("the daemon did not stop cleanly", new Error(failuresOf(drained.error).map(thrownWords).join("; ")))
       if (drained.kind === "late") options.report(`the daemon did not stop within ${STOP_GRACE_MS / 1_000} s`, new Error(`${listed(drained.unsettled)} had not stopped`))
       options.exit(drained.kind === "drained" && ending === "asked" ? 0 : 1)
     })()

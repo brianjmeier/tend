@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { decodeWith, type Json, type World } from "tend"
+import { decodeWith, handedOn, thrownWords, type Json, type World } from "tend"
 
 import { realWorld } from "../../packages/world/src/real"
 import { linesFor, recipeDecoder, withBlock, withoutBlock, type Recipe } from "./checkout"
@@ -42,10 +42,7 @@ const logged = (world: World): World => ({
 const PASSED = ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"]
 
 const answered = async (world: World, project: string, sql: string): Promise<string> => {
-  const env = PASSED.flatMap((name) => {
-    const value = world.env.var(name)
-    return value === null ? [] : [[name, value] as const]
-  })
+  const env = handedOn(world.env, PASSED)
   const output = await world.processes.run({ program: "docker", args: ["exec", `supabase_db_${project}`, "psql", "postgresql://postgres:postgres@127.0.0.1:5432/postgres", "-tA", "-c", sql], cwd: "/", env, stdin: new Uint8Array() }, null)
   return new TextDecoder().decode(output.stdout).trim()
 }
@@ -128,8 +125,8 @@ const check = async (given: string, recipePath: string | null): Promise<number> 
     console.log(`  the row reads ${JSON.stringify(found)}`)
     return pointed && typeof counted !== "string" && applied === String(wanted) && found === "kept" ? 0 : 1
   } finally {
-    await blockOut(world, worktree, recipe).catch((error: unknown) => console.log(`  could not take the block out: ${error instanceof Error ? error.message : String(error)}`))
-    await step("removing it", () => remove(driver, workdir, project)).catch((error: unknown) => console.log(`  could not remove it: ${error instanceof Error ? error.message : String(error)}`))
+    await blockOut(world, worktree, recipe).catch((error: unknown) => console.log(`  could not take the block out: ${thrownWords(error)}`))
+    await step("removing it", () => remove(driver, workdir, project)).catch((error: unknown) => console.log(`  could not remove it: ${thrownWords(error)}`))
   }
 }
 

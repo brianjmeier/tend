@@ -4,7 +4,7 @@ import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
 import { FIXED_DIGEST, scriptedDigest } from "./digest-fixture"
-import { mtreeOf, pack, planOf, type Asked, type PackWorld } from "./index"
+import { filesUnder, mtreeOf, pack, planOf, type Asked, type PackWorld } from "./index"
 
 const REPO = "/checkout"
 const OUT = "/checkout/.cache/next-build"
@@ -181,5 +181,15 @@ describe("what the build command writes", () => {
     await bench.files.writeAtomic(`${OUT}/${NAME}/code/tools/gone.ts`, encoded("export default 3\n"))
     await pack(compiling(bench, null), ASKED)
     expect(await bench.files.kind(`${OUT}/${NAME}/code/tools/gone.ts`)).toEqual({ kind: "missing" })
+  })
+})
+
+describe("the files under a folder", () => {
+  test("every file at any depth that the filter keeps, and no folder", async () => {
+    const bench = fakeWorld(FAKE_START)
+    for (const path of ["/w/a.ts", "/w/a.test.ts", "/w/deep/b.ts", "/w/deep/deeper/c.test.ts"]) await bench.files.writeAtomic(path, encoded("x\n"))
+    const kept = await filesUnder(bench.files, "/w", (path) => !path.endsWith(".test.ts"))
+    const all = await filesUnder(bench.files, "/w", () => true)
+    expect([[...kept].sort(), [...all].sort()]).toEqual([["/w/a.ts", "/w/deep/b.ts"], ["/w/a.test.ts", "/w/a.ts", "/w/deep/b.ts", "/w/deep/deeper/c.test.ts"]])
   })
 })

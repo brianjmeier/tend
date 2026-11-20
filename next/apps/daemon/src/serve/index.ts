@@ -1,4 +1,4 @@
-import { decodeWith, liveAsk, PROCEDURES, type AnswerOf, type Hand, type Health, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, HEALTH_PATH, liveAsk, PROCEDURES, type AnswerOf, type Hand, type Health, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -185,7 +185,7 @@ export const serve = (options: ServeOptions): Serve => {
 
   return async (arrived) => {
     const { method, path } = arrived
-    if (method === "GET" && path === "/v1/health") return whole(200, health)
+    if (method === "GET" && path === HEALTH_PATH) return whole(200, health)
     if (isHoldPath(path)) return options.holds(arrived, callerOf(arrived)?.kind === "app")
     if (method === "POST" && path.startsWith(RPC)) return rpc(arrived, path.slice(RPC.length))
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived)

@@ -30,7 +30,7 @@ import { answerRefusal, pickedOne } from "../../../../packages/programs/src/aski
 import { askedId, type AskAnswer, type Asked, type AskedQuestion, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { getTendy, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
-import type { World } from "../../../../packages/world/src/index"
+import { nowAt, stampOf, thrownWords, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/index"
 
@@ -215,13 +215,11 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   try {
     partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
   } catch (error) {
-    return { kind: "refused", why: error instanceof Error ? error.message : String(error) }
+    return { kind: "refused", why: thrownWords(error) }
   }
   const sending = new Set<Promise<void>>()
   const deadlines = new Map<AskId, unknown>()
   let chain: Promise<unknown> = Promise.resolve()
-
-  const at = (): At => new Date(world.clock.now()).toISOString()
 
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
     const next = chain.then(work)
@@ -280,7 +278,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return next
   }
 
-  const settledBy = (part: Part, why: string): Promise<Part> => settle(part, { kind: "settled", at: at(), why, order: nextOrder() })
+  const settledBy = (part: Part, why: string): Promise<Part> => settle(part, { kind: "settled", at: nowAt(world.clock), why, order: nextOrder() })
 
   const asProgram = (part: Part, answer: AskAnswer): Promise<AskTaken> => program(part.ask.from, askedId(part.programId ?? part.ask.id), answer)
 
@@ -288,7 +286,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const taken = await asProgram(part, { kind: "dismissed" })
     if (taken.kind === "refused") return refused("invalid", taken.why)
     if (taken.kind === "not-waiting") await settledBy(part, taken.why)
-    else if (why === null) await settle(part, { kind: "dismissed", at: at(), order: nextOrder() })
+    else if (why === null) await settle(part, { kind: "dismissed", at: nowAt(world.clock), order: nextOrder() })
     else await settledBy(part, why)
     return done("dismissed", part.ask.id)
   }
@@ -318,8 +316,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         context: asked.title,
         questions: asked.questions.map(tendyQuestion),
         wait: { kind: "blocks" },
-        raisedAt: new Date(now).toISOString(),
-        answerBy: new Date(now + (asked.deadlineMs ?? PROGRAM_ANSWER_WITHIN_MS)).toISOString(),
+        raisedAt: stampOf(now),
+        answerBy: stampOf(now + (asked.deadlineMs ?? PROGRAM_ANSWER_WITHIN_MS)),
         field: { kind: "choice" },
       }
       await keep([{ n, asker: lookup.get(tendy)?.name ?? tendy, ask, programId: asked.id, state: { kind: "open" } }])
@@ -351,7 +349,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (asker === null) return refused("gone", `${by.tendy} is not on the roster, so nothing would hear the answer`)
       const id = AskId.spelled(`ask-${world.ids.mint()}`)
       const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
-      await keep([{ n, asker: asker.name, ask: { ...ask, id, from: by.tendy, askedBy: "tendy", raisedAt: at() }, programId: null, state: { kind: "open" } }])
+      await keep([{ n, asker: asker.name, ask: { ...ask, id, from: by.tendy, askedBy: "tendy", raisedAt: nowAt(world.clock) }, programId: null, state: { kind: "open" } }])
       return queued("the person to answer", { kind: "asks", asks: [id] })
     })
 
@@ -364,7 +362,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const wrong = tendyRefusal(seen.ask, answering.replies)
       if (wrong !== null) return { kind: "refused", refusal: refusal("invalid", wrong) }
       const values = answering.replies.map((reply) => pickedOne(reply) ?? "")
-      const now = at()
+      const now = nowAt(world.clock)
       const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, values), handed: false }
       send(await settle(seen, { kind: "answered", at: now, values, order: nextOrder(), letter }))
       return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: answering.replies, undoUntil: now } }
@@ -379,7 +377,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       await settledBy(part, taken.why)
       return { kind: "refused", refusal: refusal("gone", taken.why) }
     }
-    const now = at()
+    const now = nowAt(world.clock)
     const kept = keptOf(part.ask, replies)
     await settle(part, { kind: "handed", at: now, replies: kept, order: nextOrder() })
     return { kind: "answered", answered: { ask: part.ask.id, by: "person", at: now, replies: kept, undoUntil: now } }
@@ -396,7 +394,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     })
 
   const withdrawNow = async (part: Part, why: string): Promise<Answer> => {
-    await settle(part, { kind: "withdrawn", at: at(), why, order: nextOrder() })
+    await settle(part, { kind: "withdrawn", at: nowAt(world.clock), why, order: nextOrder() })
     return done("withdrawn", part.ask.id)
   }
 
@@ -428,7 +426,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (why.trim() === "") return refused("invalid", `closing ${seen.asker}'s ask needs a why: say what made it stale or where it was answered`)
       const closer = lookup.get(by.tendy)?.name ?? by.tendy
       const letter: Letter = { from: by, key: `ask-closed-${id}`, body: closeBody(seen.ask, closer, why, elsewhere), handed: false }
-      send(await settle(seen, { kind: "closed", at: at(), why, closer, order: nextOrder(), letter }))
+      send(await settle(seen, { kind: "closed", at: nowAt(world.clock), why, closer, order: nextOrder(), letter }))
       return done("closed", id)
     })
 
@@ -453,7 +451,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     void serial(async () => {
       const still = gone.filter((part) => parts.get(part.ask.id)?.state.kind === "open")
       if (still.length === 0) return
-      const now = at()
+      const now = nowAt(world.clock)
       const first = nextOrder()
       await keep(still.map((part, index) => ({ ...part, state: { kind: "ended", at: now, order: first + index } })))
     }).catch((error: unknown) => report("the asks of a Tendy that ended were not closed", error))
@@ -463,7 +461,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const stale = openParts().filter((part) => part.ask.askedBy === "program")
   if (stale.length > 0) {
-    const now = at()
+    const now = nowAt(world.clock)
     const first = nextOrder()
     await keep(stale.map((part, index) => ({ ...part, state: { kind: "settled", at: now, why: STARTED_AGAIN, order: first + index } })))
   }

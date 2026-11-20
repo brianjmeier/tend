@@ -1,4 +1,4 @@
-import { decodedOr, decodeWith, nullable, refusal, sleep, text, TOOL_DEADLINE_MS, whole, type Decoder, type Got, type Json, type Refusing, type Tend } from "tend"
+import { decodedOr, decodeWith, nullable, refusal, sleep, stampOf as stamp, text, TOOL_DEADLINE_MS, whole, type Decoder, type Got, type Json, type Refusing, type Tend } from "tend"
 
 export const LINEAR = "https://api.linear.app/graphql"
 
@@ -39,7 +39,7 @@ const errorOf = (raw: unknown): GraphqlError => {
 const headerOf = (headers: readonly (readonly [string, string])[], name: string): string | null =>
   headers.find(([key]) => key.toLowerCase() === name)?.[1] ?? null
 
-export const stamp = (ms: number): string => new Date(ms).toISOString()
+export { stamp }
 
 const allowedAgainAt = (headers: readonly (readonly [string, string])[], now: number): number => {
   const resets = RESET_HEADERS.map((name) => Number(headerOf(headers, name))).filter((at) => Number.isFinite(at) && at > now)

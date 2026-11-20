@@ -1,5 +1,5 @@
 import { BuildId, manifestOf, notesOf, POKE_PATH, POKE_SOCKET, pokeHeard, versionOfBuild, type PokeHeard, type UpdateManifest } from "../../../packages/protocol/src/index"
-import { sleep, succeeded, type Clock, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
+import { folderOf, nameOf, nowAt, outputWords, sleep, succeeded, thrownWords, type Clock, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
 import { appName, confOf, SHELL, type Conf } from "../../pack/src/app"
 import { sourceDigest } from "../../pack/src/digest"
 import { daemonPlace } from "../../../packages/world/src/install"
@@ -70,11 +70,6 @@ const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 const textOf = (bytes: Uint8Array): string => decoder.decode(bytes).trim()
 
-const wordsOf = (output: Output): string => {
-  if (output.exit.kind === "not-started") return output.exit.why
-  return textOf(output.stderr) || textOf(output.stdout) || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
-}
-
 const lines = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line !== "")
 
 export const updaterAsset = (version: string): string => `Tend-Gardens-${version}-macos-arm64.app.tar.gz`
@@ -99,11 +94,10 @@ class Refusal extends Error {}
 
 const gitText = async (context: Context, args: readonly string[]): Promise<string> => {
   const output = await git(context, args)
-  if (!succeeded(output)) throw new Refusal(`git ${args.join(" ")} failed in ${context.channel.repo}: ${wordsOf(output)}`)
+  if (!succeeded(output)) throw new Refusal(`git ${args.join(" ")} failed in ${context.channel.repo}: ${outputWords(output)}`)
   return textOf(output.stdout)
 }
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export const testMode = (args: readonly string[]): TestMode | string => {
   const unknown = args.filter((arg) => arg !== "--full" && arg !== "--untested")
@@ -114,7 +108,7 @@ export const testMode = (args: readonly string[]): TestMode | string => {
 
 export const mainCheckout = async (context: Context): Promise<string> => {
   const common = await gitText(context, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
-  return common.slice(0, common.lastIndexOf("/"))
+  return folderOf(common)
 }
 
 type Tracked = { readonly branch: string; readonly upstream: string; readonly remoteBranch: string }
@@ -269,7 +263,7 @@ export const installServer = async (place: ServerPlace, bun: string, main: strin
   await place.world.files.createDirAll(folder)
   await place.world.files.writeAtomic(path, encoded(document))
   const booted = await launchctl(place, ["bootstrap", `gui/${place.uid}`, path])
-  if (!succeeded(booted)) throw new Refusal(`launchd did not start ${LOCAL_UPDATES_LABEL}: ${wordsOf(booted)}`)
+  if (!succeeded(booted)) throw new Refusal(`launchd did not start ${LOCAL_UPDATES_LABEL}: ${outputWords(booted)}`)
   return `Serving ${folder} at ${url}`
 }
 
@@ -285,9 +279,9 @@ const testsRan = async (context: Context, digest: string, mode: TestMode, say: S
   for (const group of groups) {
     say(`Testing ${group.name}: bun ${group.args.join(" ")}`)
     const output = await ran(context, channel.bun, group.args, channel.env)
-    if (!succeeded(output)) throw new Refusal(`the tests of ${group.name} failed: ${wordsOf(output).split("\n").slice(-12).join("\n")}; nothing was published`)
+    if (!succeeded(output)) throw new Refusal(`the tests of ${group.name} failed: ${outputWords(output).split("\n").slice(-12).join("\n")}; nothing was published`)
   }
-  const receipt: Receipt = { digest, commit: await gitText(context, ["rev-parse", "HEAD"]), at: new Date(world.clock.now()).toISOString(), untested: mode === "untested", groups: groups.map((group) => group.name) }
+  const receipt: Receipt = { digest, commit: await gitText(context, ["rev-parse", "HEAD"]), at: nowAt(world.clock), untested: mode === "untested", groups: groups.map((group) => group.name) }
   await world.files.writeAtomic(receiptPath(channel.repo, digest), encoded(`${JSON.stringify(receipt, null, 2)}\n`))
 }
 
@@ -321,12 +315,12 @@ export const artifactOf = async (context: Context, app: string, version: string,
   const stage = `${channel.repo}/${STAGE}/${version}`
   await world.files.remove(stage)
   await world.files.createDirAll(stage)
-  const name = app.slice(app.lastIndexOf("/") + 1)
+  const name = nameOf(app)
   const tarball = `${stage}/${updaterAsset(version)}`
-  const packed = await ran(context, channel.tools.tar, ["-czf", tarball, "--no-mac-metadata", "-C", app.slice(0, app.lastIndexOf("/")), name], channel.env)
-  if (!succeeded(packed)) throw new Refusal(`${name} could not be packed: ${wordsOf(packed)}; nothing was published`)
+  const packed = await ran(context, channel.tools.tar, ["-czf", tarball, "--no-mac-metadata", "-C", folderOf(app), name], channel.env)
+  if (!succeeded(packed)) throw new Refusal(`${name} could not be packed: ${outputWords(packed)}; nothing was published`)
   const signed = await ran(context, channel.tools.tauri, ["signer", "sign", tarball], [...channel.env, ...signing])
-  if (!succeeded(signed)) throw new Refusal(`${tarball} was not signed: ${wordsOf(signed)}; nothing was published`)
+  if (!succeeded(signed)) throw new Refusal(`${tarball} was not signed: ${outputWords(signed)}; nothing was published`)
   const tarballs = (await world.files.list(stage)).filter((path) => path.endsWith(".app.tar.gz"))
   if (tarballs.length !== 1) throw new Refusal(`Expected one .app.tar.gz in ${stage}; found ${tarballs.length}`)
   const signature = (await readText(world.files, `${tarball}.sig`))?.trim()
@@ -338,7 +332,7 @@ export const artifactOf = async (context: Context, app: string, version: string,
 }
 
 export const placed = async (files: Files, folder: string, artifact: Artifact, manifest: UpdateManifest): Promise<void> => {
-  const asset = artifact.tarball.slice(artifact.tarball.lastIndexOf("/") + 1)
+  const asset = nameOf(artifact.tarball)
   await files.createDirAll(folder)
   await files.writeAtomic(`${folder}/${asset}`, await files.read(artifact.tarball))
   await files.writeAtomic(`${folder}/${asset}.sig`, encoded(`${artifact.signature}\n`))
@@ -362,12 +356,12 @@ export const pushBranch = async (context: Context, branch: Tracked): Promise<Pus
   for (let attempt = 1; ; attempt += 1) {
     const pushed = await git(context, ["push", "--quiet", "origin", `HEAD:refs/heads/${branch.remoteBranch}`])
     if (succeeded(pushed)) return { kind: "pushed", built, missed: rebased ? lines(await gitText(context, ["log", "--format=%s", `${built}..HEAD~1`])) : [] }
-    if (attempt === PUSH_ATTEMPTS || !REFUSED_AS_BEHIND.test(wordsOf(pushed))) throw new Refusal(wordsOf(pushed))
+    if (attempt === PUSH_ATTEMPTS || !REFUSED_AS_BEHIND.test(outputWords(pushed))) throw new Refusal(outputWords(pushed))
     await gitText(context, ["fetch", "--quiet", "origin"])
     const rebasing = await git(context, ["rebase", "--quiet", branch.upstream])
     if (!succeeded(rebasing)) {
       const conflicts = lines(await gitText(context, ["diff", "--name-only", "--diff-filter=U"]))
-      if (conflicts.length === 0) throw new Refusal(wordsOf(rebasing))
+      if (conflicts.length === 0) throw new Refusal(outputWords(rebasing))
       await gitText(context, ["rebase", "--abort"])
       return { kind: "conflicts", conflicts }
     }
@@ -409,7 +403,7 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
     const manifest: UpdateManifest = {
       version,
       notes: notesOf(built.build, mode === "untested" ? "untested" : "tested"),
-      pub_date: new Date(world.clock.now()).toISOString(),
+      pub_date: nowAt(world.clock),
       commit: await gitText(context, ["rev-parse", "HEAD"]),
       platforms: { "darwin-aarch64": { url: `${LOCAL_UPDATES_ORIGIN}/${updaterAsset(version)}`, signature: artifact.signature } },
     }
@@ -426,12 +420,12 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
     const tag = releaseTag(version)
     await gitText(context, ["tag", tag])
     await gitText(context, ["push", "--quiet", "origin", `refs/tags/${tag}`])
-    const pushed = await pushBranch(context, branch).catch((error: unknown) => messageOf(error))
+    const pushed = await pushBranch(context, branch).catch((error: unknown) => thrownWords(error))
     if (typeof pushed === "string") return { installed: true, line: `Published ${built.build}. ${after} Pushing ${subject} to ${branch.upstream} failed, so push it by hand; the build is tag ${tag}: ${pushed}` }
     if (pushed.kind === "conflicts") return { installed: true, line: `Published ${built.build}. ${after} ${subject} conflicts with ${branch.upstream} in ${pushed.conflicts.join(", ")}, so it stays local, as it was; the build is tag ${tag}.` }
     return { installed: true, line: `Published ${built.build} and pushed ${subject} to ${branch.upstream}. ${after}${missedSentence(pushed.built, pushed.missed)}` }
   } catch (error) {
-    return { installed: false, line: `${version} was not published: ${messageOf(error)}. The commit ${subject} stays local; bun run install:next tries it again.` }
+    return { installed: false, line: `${version} was not published: ${thrownWords(error)}. The commit ${subject} stays local; bun run install:next tries it again.` }
   }
 }
 

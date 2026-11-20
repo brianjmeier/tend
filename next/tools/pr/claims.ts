@@ -1,4 +1,4 @@
-import type { Tend } from "tend"
+import { stampOf as stamp, type Tend } from "tend"
 
 import type { PrRef } from "./reads"
 import { changeAt, keyOf, RECORD_PREFIX, type Claim } from "./record"
@@ -7,8 +7,6 @@ import { invalid, named, wrote, type Wrote } from "./send"
 export const MOST_MINUTES = 24 * 60
 
 const MINUTE_MS = 60_000
-
-const stamp = (at: number): string => new Date(at).toISOString()
 
 const claimer = (tend: Tend): string | null => (tend.caller.kind === "tendy" ? tend.caller.who.tendy : null)
 

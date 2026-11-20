@@ -3,6 +3,7 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolOf, type ToolId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
+import { thrownWords } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import type { Change, Doc, PartKey, Writer } from "../state/index"
@@ -112,7 +113,6 @@ const choicesIn = (value: Json | null): Choices => (isRecord(value) ? (value as 
 
 const givenIn = (value: Json | null): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [])
 
-const whyOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 const itemsOf = (value: Json, from: From): readonly ListItem[] => (Array.isArray(value) ? value.map((item: Json) => ({ value: item, from })) : [])
 
@@ -128,7 +128,7 @@ const heldIn = async (secrets: SecretStore, ids: readonly string[]): Promise<Hel
       const words = await secrets.read(id)
       if (words !== null) held.set(id, words)
     } catch (error) {
-      return { kind: "refused", why: `the secret ${id} could not be read: ${whyOf(error)}` }
+      return { kind: "refused", why: `the secret ${id} could not be read: ${thrownWords(error)}` }
     }
   }
   return { kind: "held", held }
@@ -241,7 +241,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       options.touched()
       return null
     } catch (error) {
-      return refused("unreachable", `${failing}: ${whyOf(error)}`)
+      return refused("unreachable", `${failing}: ${thrownWords(error)}`)
     }
   }
 
@@ -253,7 +253,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       if (value !== null) held.set(id, value)
       return null
     } catch (error) {
-      return refused("unreachable", `the secret ${id} was not ${value === null ? "cleared" : "kept"}: ${whyOf(error)}`)
+      return refused("unreachable", `the secret ${id} was not ${value === null ? "cleared" : "kept"}: ${thrownWords(error)}`)
     }
   }
 

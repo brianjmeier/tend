@@ -1,3 +1,5 @@
+import { isRecord } from "../../protocol/src/decode"
+
 type ScalarType = "string" | "number" | "boolean"
 
 export type SchemaNode =
@@ -63,8 +65,6 @@ type InferNode<Node> = Node extends ScalarType ? ScalarOf<Node>
   : Node extends { readonly type: ScalarType; readonly enum: readonly (infer Member)[] } ? Member
   : Node extends { readonly type: infer Type extends ScalarType } ? ScalarOf<Type>
   : never
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> => isRecord(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value))
 

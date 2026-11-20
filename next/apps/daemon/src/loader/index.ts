@@ -1,5 +1,5 @@
 import type { At } from "../../../../packages/protocol/src/index"
-import { sleep, type World } from "../../../../packages/world/src/index"
+import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packages/world/src/index"
 import { entries, loadRegistry, type Registry } from "../registry/index"
 
 export type CodeState =
@@ -28,8 +28,6 @@ type Fingerprint = ReadonlyMap<string, { readonly stamp: string; readonly hash: 
 type Attempt = { readonly kind: "loaded"; readonly registry: Registry } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "cancelled" }
 
 const SKIPPED = /^(\.|node_modules$)/
-
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
 const fingerprintOf = async (files: World["files"], folder: string, before: Fingerprint): Promise<Fingerprint> => {
   const found = new Map<string, { readonly stamp: string; readonly hash: bigint | number }>()
@@ -60,30 +58,29 @@ const attempt = async (world: Pick<World, "files" | "clock">, build: Build, code
     if (built.kind === "refused") return built
     return await loadRegistry(world.files, async (path) => built.modules.get(path) ?? null, code)
   } catch (error) {
-    return { kind: "refused", why: error instanceof Error ? error.message : String(error) }
+    return { kind: "refused", why: thrownWords(error) }
   }
 }
 
 export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, code: string, signal: AbortSignal): Promise<Loaded> => {
-  const at = (): At => new Date(world.clock.now()).toISOString()
   let seen = await fingerprintOf(world.files, code, new Map())
   const first = await attempt(world, build, code, signal)
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }
   if (first.kind === "refused") return first
   let current = first.registry
-  let state: CodeState = { kind: "current", since: at() }
+  let state: CodeState = { kind: "current", since: nowAt(world.clock) }
   const hearing = new Set<(registry: Registry) => void>()
 
   const rebuild = async (): Promise<void> => {
-    state = { kind: "building", since: at() }
+    state = { kind: "building", since: nowAt(world.clock) }
     const next = await attempt(world, build, code, signal)
     if (next.kind === "cancelled") return
     if (next.kind === "refused") {
-      state = { kind: "refused", why: next.why, since: at() }
+      state = { kind: "refused", why: next.why, since: nowAt(world.clock) }
       return
     }
     current = next.registry
-    state = { kind: "current", since: at() }
+    state = { kind: "current", since: nowAt(world.clock) }
     for (const heard of [...hearing]) heard(current)
   }
 
@@ -101,7 +98,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     }
   }
   void beats().catch((error: unknown) => {
-    state = { kind: "refused", why: `the loader stopped: ${error instanceof Error ? error.message : String(error)}`, since: at() }
+    state = { kind: "refused", why: `the loader stopped: ${thrownWords(error)}`, since: nowAt(world.clock) }
   })
 
   return {

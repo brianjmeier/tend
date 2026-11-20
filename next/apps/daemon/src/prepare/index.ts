@@ -1,5 +1,5 @@
 import type { BuildId } from "../../../../packages/protocol/src/index"
-import type { World } from "../../../../packages/world/src/index"
+import { thrownWords, type World } from "../../../../packages/world/src/index"
 import { lockPath } from "../state/disk"
 import { stateDir, installUnder } from "../../../../packages/world/src/install"
 import { openWriter, writtenByNewer } from "../state/index"
@@ -72,7 +72,7 @@ export const runPrepare = async (world: Place, args: readonly string[], build: B
     say("out", `${prepared.said}\n`)
     return 0
   } catch (error) {
-    say("err", `${error instanceof Error ? error.message : String(error)}\n`)
+    say("err", `${thrownWords(error)}\n`)
     return 1
   }
 }

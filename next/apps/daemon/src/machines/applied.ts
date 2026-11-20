@@ -1,5 +1,5 @@
 import { decodeWith, json, text, union, type Json } from "../../../../packages/protocol/src/index"
-import type { Files, MachineId } from "../../../../packages/world/src/index"
+import { nameOf, type Files, type MachineId } from "../../../../packages/world/src/index"
 import type { Answer } from "../link/index"
 import type { Report } from "../scope/task"
 
@@ -29,8 +29,6 @@ const SEQ_FILE = /^(\d+)\.json$/
 const encoder = new TextEncoder()
 
 const decoder = new TextDecoder()
-
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
 export const appliedOn = (options: AppliedOptions): Applied => {
   const { files, under, report, machine } = options

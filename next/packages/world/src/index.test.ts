@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { branchRef, endMarkerOf, gauge, outputBeforeMarker, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, within, type Timers } from "./index"
+import { branchRef, endMarkerOf, folderOf, gauge, handedOn, hexOf, nameOf, nowAt, outputBeforeMarker, outputWords, parseBranch, parseCommitId, parseGroupId, parseMachineId, parseRefName, sleep, stampOf, thrownWords, tokenOf, within, type Output, type Timers } from "./index"
 
 const refusedAs = (parsed: unknown): string | null =>
   typeof parsed === "object" && parsed !== null && "kind" in parsed && parsed.kind === "refused" && "name" in parsed ? String(parsed.name) : null
@@ -96,5 +96,58 @@ describe("a terminal's end marker", () => {
     const scan = outputBeforeMarker(marker)
     expect(text(scan(bytes(endMarkerOf("nonce-2"))).data)).toBe(endMarkerOf("nonce-2"))
     expect([text(scan(bytes("\x1b]tend")).data), text(scan(bytes(" not a marker")).data)]).toEqual(["", "\x1b]tend not a marker"])
+  })
+})
+
+describe("a moment in words", () => {
+  test("a moment in milliseconds reads as its ISO text in UTC, and now reads as the clock's now", () => {
+    expect([stampOf(0), stampOf(1_700_000_000_123), nowAt({ now: () => 1_700_000_000_123 })]).toEqual(["1970-01-01T00:00:00.000Z", "2023-11-14T22:13:20.123Z", "2023-11-14T22:13:20.123Z"])
+  })
+})
+
+describe("bytes in hex", () => {
+  test("each byte is two lowercase hex digits, in order", () => {
+    expect([hexOf(new Uint8Array([0, 9, 171, 255])), hexOf(new Uint8Array())]).toEqual(["0009abff", ""])
+  })
+
+  test("a token is that many bytes drawn from the random source, in hex", () => {
+    const asked: number[] = []
+    const random = { fill: (bytes: Uint8Array) => { asked.push(bytes.length); bytes.forEach((_, at) => { bytes[at] = at + 250 }) } }
+    expect([tokenOf(random, 4), asked]).toEqual(["fafbfcfd", [4]])
+  })
+})
+
+describe("what a finished process said", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text)
+  const output = (exit: Output["exit"], stdout: string, stderr: string): Output => ({ exit, stdout: bytes(stdout), stderr: bytes(stderr) })
+
+  test("its trimmed errors first, then its trimmed output, then how it ended; a program that never started says why", () => {
+    expect([
+      outputWords(output({ kind: "code", code: 1 }, "out\n", "  broke\n")),
+      outputWords(output({ kind: "code", code: 1 }, " out \n", " \n")),
+      outputWords(output({ kind: "code", code: 3 }, "", "")),
+      outputWords(output({ kind: "signal", signal: 9 }, "", "")),
+      outputWords(output({ kind: "not-started", why: "no such program" }, "out", "err")),
+    ]).toEqual(["broke", "out", "it ended with code 3", "it ended with signal 9", "no such program"])
+  })
+})
+
+describe("variables handed on to a child", () => {
+  test("each named variable that is set, in the order named, and none that is not", () => {
+    const set: Record<string, string> = { HOME: "/home/a", PATH: "/bin" }
+    expect(handedOn({ var: (name) => set[name] ?? null }, ["PATH", "TMPDIR", "HOME"])).toEqual([["PATH", "/bin"], ["HOME", "/home/a"]])
+  })
+})
+
+describe("a thrown value in words", () => {
+  test("an error says its message, and anything else says itself", () => {
+    expect([thrownWords(new Error("it broke")), thrownWords("plain words"), thrownWords(42), thrownWords(null)]).toEqual(["it broke", "plain words", "42", "null"])
+  })
+})
+
+describe("a path's parts", () => {
+  test("its name is what follows the last slash, and its folder is what comes before it", () => {
+    expect([nameOf("/home/a/notes.md"), nameOf("/home/a/"), nameOf("notes.md")]).toEqual(["notes.md", "", "notes.md"])
+    expect([folderOf("/home/a/notes.md"), folderOf("/notes.md"), folderOf("/home/a/")]).toEqual(["/home/a", "", "/home/a"])
   })
 })
