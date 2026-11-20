@@ -8938,9 +8938,9 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
 
   type Holding = { readonly status: number; line(): Promise<string>; close(): void }
 
-  const holdOn = async (daemon: Pick<Daemon, "socket">, path: string): Promise<Holding> => {
+  const holdOn = async (daemon: Pick<Daemon, "socket" | "app">, path: string): Promise<Holding> => {
     const caller = new AbortController()
-    const response = await fetch(`http://tend${path}`, { unix: daemon.socket, signal: caller.signal })
+    const response = await fetch(`http://tend${path}`, { unix: daemon.socket, signal: caller.signal, headers: { authorization: `Bearer ${daemon.app}` } })
     const reader = response.body!.getReader()
     let buffered = ""
     const line = async (): Promise<string> => {
@@ -9045,15 +9045,16 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
     expect([kindOfBody(lastWrite.body), swapped, health.status, kept, words]).toEqual(["done", "stopping", 200, "dark", "done"])
   })
 
-  test("the hold routes answer only GET with no credential and no query, on the daemon's own socket", async () => {
+  test("the hold routes answer only GET with the app's credential and no query: no credential and a Tendy's are refused", async () => {
     const daemon = await swappingAt(await scratch(), await scratch())
     const asked = [
-      await send(daemon, "GET", "/v1/update/hold-when-idle?wait=0", null, null),
-      await send(daemon, "GET", "/v1/update/force-hold", daemon.app, null),
-      await send(daemon, "POST", "/v1/update/hold", null, {}),
+      await send(daemon, "GET", "/v1/update/hold-when-idle?wait=0", daemon.app, null),
+      await send(daemon, "GET", "/v1/update/force-hold", null, null),
+      await send(daemon, "GET", "/v1/update/hold", "0".repeat(64), null),
+      await send(daemon, "POST", "/v1/update/hold", daemon.app, {}),
     ]
     await daemon.stop()
-    expect(asked).toEqual([0, 1, 2].map(() => ({ status: 403, body: { error: { kind: "update-hold-private", why: "The update hold belongs to the daemon's own socket." } } })))
+    expect(asked).toEqual([0, 1, 2, 3].map(() => ({ status: 403, body: { error: { kind: "update-hold-private", why: "The update hold is the app's, with its own credential." } } })))
   })
 
   test("on two daemons over the fake pipe, a hold waits while Tend is being put on the far machine and names it, then is ready", async () => {

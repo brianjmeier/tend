@@ -159,17 +159,17 @@ const reader = (served: Served) => {
 const refusalOf = (served: Served): readonly [number, unknown] => [served.status, served.kind === "whole" ? JSON.parse(new TextDecoder().decode(served.body)) : null]
 
 describe("the hold over the daemon's socket (from apps/daemon/src/transport/daemon-server.ts)", () => {
-  test("the update hold is private to the daemon's own socket: GET, no credential, no query", async () => {
+  test("the update hold is the app's: GET, the app's credential, no query", async () => {
     const { clock, owner } = made()
     const door = holdDoor(owner, clock, new AbortController().signal)
     const signal = new AbortController().signal
     const refusals: (readonly [number, unknown])[] = []
     for (const path of Object.values(HOLD_PATHS)) {
-      refusals.push(refusalOf(await door(arrivedAt(path, signal, [["authorization", "Bearer agent"]], "GET"))))
-      refusals.push(refusalOf(await door(arrivedAt(`${path}?wait=0`, signal, [], "GET"))))
-      refusals.push(refusalOf(await door(arrivedAt(path, signal, [], "POST"))))
+      refusals.push(refusalOf(await door(arrivedAt(path, signal, [], "GET"), false)))
+      refusals.push(refusalOf(await door(arrivedAt(`${path}?wait=0`, signal, [], "GET"), true)))
+      refusals.push(refusalOf(await door(arrivedAt(path, signal, [], "POST"), true)))
     }
-    expect(new Set(refusals.map((one) => JSON.stringify(one)))).toEqual(new Set([JSON.stringify([403, { error: { kind: "update-hold-private", why: "The update hold belongs to the daemon's own socket." } }])]))
+    expect(new Set(refusals.map((one) => JSON.stringify(one)))).toEqual(new Set([JSON.stringify([403, { error: { kind: "update-hold-private", why: "The update hold is the app's, with its own credential." } }])]))
     expect(owner.fence()).toBeNull()
   })
 
@@ -179,7 +179,7 @@ describe("the hold over the daemon's socket (from apps/daemon/src/transport/daem
     work.linked = 2
     work.placing = "devbox"
     const caller = new AbortController()
-    const line = reader(await holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.whenIdle, caller.signal, [], "GET")))
+    const line = reader(await holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.whenIdle, caller.signal, [], "GET"), true))
     expect(await line()).toBe("waiting 1 2 devbox")
     work.linked = 0
     work.placing = null
@@ -203,7 +203,7 @@ describe("the hold over the daemon's socket (from apps/daemon/src/transport/daem
     const { work, clock, owner } = made()
     work.placing = "devbox"
     const caller = new AbortController()
-    const line = reader(await holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.forced, caller.signal, [], "GET")))
+    const line = reader(await holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.forced, caller.signal, [], "GET"), true))
     expect(owner.fence()).toBe(FENCED)
     expect(await line()).toBe("waiting for devbox's deploy")
     work.placing = null
@@ -216,7 +216,7 @@ describe("the hold over the daemon's socket (from apps/daemon/src/transport/daem
   test("a released forced hold leaves the daemon standing and never stops it", async () => {
     const { clock, owner } = made()
     const caller = new AbortController()
-    const line = reader(await holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.forced, caller.signal, [], "GET")))
+    const line = reader(await holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.forced, caller.signal, [], "GET"), true))
     expect(await line()).toBe("ready lease-1")
     const end = line()
     caller.abort()
@@ -228,7 +228,7 @@ describe("the hold over the daemon's socket (from apps/daemon/src/transport/daem
   test("a committed hold whose stream ends stops the daemon, and keeps the fence", async () => {
     const { clock, owner } = made()
     const caller = new AbortController()
-    const line = reader(await holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.now, caller.signal, [], "GET")))
+    const line = reader(await holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.now, caller.signal, [], "GET"), true))
     expect(await line()).toBe("ready lease-1")
     owner.commit("lease-1")
     const end = line()
@@ -241,7 +241,7 @@ describe("the hold over the daemon's socket (from apps/daemon/src/transport/daem
   test("a timed hold that cannot settle is refused as postponed, in words", async () => {
     const { work, clock, owner } = made()
     work.tendies = 1
-    const asked = holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.now, new AbortController().signal, [], "GET"))
+    const asked = holdDoor(owner, clock, new AbortController().signal)(arrivedAt(HOLD_PATHS.now, new AbortController().signal, [], "GET"), true)
     await settle(clock, HOLD_WAIT_MS)
     expect(refusalOf(await asked)).toEqual([409, { error: { kind: "update-postponed", why: NOT_SETTLED } }])
   })

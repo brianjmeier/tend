@@ -1,7 +1,7 @@
 import { HOLD_PATHS, HOLD_POSTPONED, HOLD_PRIVATE, HOLD_TYPE, updateLineText, type Answer, type UpdateLine } from "../../../../packages/protocol/src/index"
 import { done, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Conversation, Conversations } from "../turns/index"
-import { sleep, type Arrived, type Clock, type Ids, type Serve, type Served } from "../../../../packages/world/src/index"
+import { sleep, type Arrived, type Clock, type Ids, type Served } from "../../../../packages/world/src/index"
 
 export type AtWork = {
   tendies(): number
@@ -45,7 +45,7 @@ export const ENDED_BEFORE_FENCED = "The update request ended before the Tendies 
 
 export const NOT_SETTLED = "A Tendy at work has not settled; the update was postponed."
 
-export const HOLD_IS_PRIVATE = "The update hold belongs to the daemon's own socket."
+export const HOLD_IS_PRIVATE = "The update hold is the app's, with its own credential."
 
 export const HOLD_ENDED = "The update request ended."
 
@@ -133,7 +133,7 @@ const holdPaths: readonly string[] = Object.values(HOLD_PATHS)
 
 export const isHoldPath = (path: string): boolean => holdPaths.includes(path.split("?")[0]!)
 
-export const holdDoor = (updates: Updates, clock: Clock, closing: AbortSignal): Serve => {
+export const holdDoor = (updates: Updates, clock: Clock, closing: AbortSignal): ((arrived: Arrived, fromApp: boolean) => Promise<Served>) => {
   const sayEvery = (): ((line: UpdateLine) => Uint8Array | null) => {
     let said: number | null = null
     return (line) => {
@@ -188,10 +188,9 @@ export const holdDoor = (updates: Updates, clock: Clock, closing: AbortSignal): 
     }
   }
 
-  return async (arrived: Arrived): Promise<Served> => {
+  return async (arrived, fromApp) => {
     const path = arrived.path
-    const asked = arrived.headers.some(([name]) => name.toLowerCase() === "authorization")
-    if (arrived.method !== "GET" || asked || path.includes("?")) return refusedWith(403, HOLD_PRIVATE, HOLD_IS_PRIVATE)
+    if (arrived.method !== "GET" || !fromApp || path.includes("?")) return refusedWith(403, HOLD_PRIVATE, HOLD_IS_PRIVATE)
     const signal = AbortSignal.any([arrived.signal, closing])
     const stream = (wait: Wait, held: Lease | null): Served => ({ kind: "lines", status: 200, headers: HOLD_HEADERS, lines: lines(wait, held, signal) })
     if (path === HOLD_PATHS.whenIdle) return stream(untilIdle, null)

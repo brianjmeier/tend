@@ -47,7 +47,7 @@ const made = () => {
   ]
   const door = serve({
     held: (_name, work) => work(),
-    holds: async () => ({ kind: "whole", status: 418, headers: [], body: new Uint8Array() }),
+    holds: async (_arrived, fromApp) => ({ kind: "whole", status: fromApp ? 200 : 403, headers: [], body: new Uint8Array() }),
     health: { status: "ready", instance: "instance-1", build: BuildId.spelled("next-7"), startedAt: "2026-11-16T09:00:00.000Z" },
     app: APP,
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),
@@ -96,6 +96,15 @@ const read = (served: Served): { readonly status: number; readonly body: Json } 
 }
 
 const mcp = (message: Json) => JSON.stringify({ jsonrpc: "2.0", ...(message as object) })
+
+describe("the update hold's route", () => {
+  test("the hold door is told whether the app asked: its credential is the app's, a Tendy's and none are not", async () => {
+    const { door } = made()
+    const asked = [APP, TENDY_TOKEN, null, "not-a-credential"]
+    const statuses = await Promise.all(asked.map(async (credential) => read(await door(arrived("GET", "/v1/update/hold-when-idle", credential, ""))).status))
+    expect(statuses).toEqual([200, 403, 403, 403])
+  })
+})
 
 describe("the table's doors", () => {
   const AT_HOME = TendyId.spelled("t-at-home")

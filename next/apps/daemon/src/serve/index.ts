@@ -70,7 +70,7 @@ export type ServeOptions = {
   readonly pulse: Pulse
   readonly closing: AbortSignal
   readonly held: Diagnostics["held"]
-  readonly holds: Serve
+  readonly holds: (arrived: Arrived, fromApp: boolean) => Promise<Served>
 }
 
 export type ErrorKind = "invalid" | "unauthorized" | "unknown" | "unwired" | "gone" | "machine"
@@ -189,7 +189,7 @@ export const serve = (options: ServeOptions): Serve => {
   return async (arrived) => {
     const { method, path } = arrived
     if (method === "GET" && path === "/v1/health") return whole(200, health)
-    if (isHoldPath(path)) return options.holds(arrived)
+    if (isHoldPath(path)) return options.holds(arrived, callerOf(arrived)?.kind === "app")
     if (method === "POST" && path.startsWith(RPC)) return rpc(arrived, path.slice(RPC.length))
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived)
     if (method === "POST" && path === "/v1/mcp") return mcp(arrived)
