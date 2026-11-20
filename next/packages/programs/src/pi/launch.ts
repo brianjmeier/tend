@@ -9,6 +9,8 @@ export const HOME: HomeKind = {
   variable: "PI_CODING_AGENT_DIR",
   under: ".pi/agent",
   shared: { kind: "all-except", names: ["auth.json", "sessions"] },
+  threads: [],
+  merged: null,
   signIn: null,
   signedIn: { file: "auth.json", elsewhere: null },
 }

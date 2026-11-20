@@ -6,7 +6,9 @@ import { onDaemon, type Daemon, type Vars } from "../environment"
 export const HOME: HomeKind = {
   variable: "CODEX_HOME",
   under: ".codex",
-  shared: { kind: "only", names: ["config.toml", "skills", "sessions", "archived_sessions"] },
+  shared: { kind: "only", names: ["config.toml", "skills"] },
+  threads: ["sessions", "archived_sessions"],
+  merged: null,
   signIn: null,
   signedIn: { file: "auth.json", elsewhere: null },
 }

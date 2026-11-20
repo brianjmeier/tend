@@ -13,6 +13,8 @@ export const HOME: HomeKind = {
       "stats-cache.json", "mcp-needs-auth-cache.json", "daemon*",
     ],
   },
+  threads: ["projects", "session-env"],
+  merged: { file: ".claude.json", key: "mcpServers" },
   signIn: null,
   signedIn: { file: ".credentials.json", elsewhere: { file: ".claude.json", key: "oauthAccount" } },
 }

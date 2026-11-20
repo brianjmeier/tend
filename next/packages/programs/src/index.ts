@@ -309,10 +309,14 @@ export const saysSignedOut = (signIn: SignIn, printed: string): boolean => squee
 
 export type SignedInFile = { readonly file: string; readonly elsewhere: { readonly file: string; readonly key: string } | null }
 
+export type Merged = { readonly file: string; readonly key: string }
+
 export type HomeKind = {
   readonly variable: string
   readonly under: string
   readonly shared: Shared
+  readonly threads: readonly string[]
+  readonly merged: Merged | null
   readonly signIn: SignIn | null
   readonly signedIn: SignedInFile
 }

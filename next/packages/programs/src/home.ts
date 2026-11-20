@@ -1,6 +1,6 @@
-import type { ProgramName } from "../../protocol/src/index"
+import { isRecord, type ProgramName } from "../../protocol/src/index"
 import { FileError, type World } from "../../world/src/index"
-import { sharedTakes, type Credential, type CredentialName, type HomeKind, type LaunchRefusal } from "./index"
+import { sharedTakes, type Credential, type CredentialName, type HomeKind, type LaunchRefusal, type Merged } from "./index"
 
 export type Home = {
   readonly variable: string
@@ -22,9 +22,65 @@ const listed = async (world: Pick<World, "files">, path: string): Promise<readon
   }
 }
 
+type Files = World["files"]
+
+const linked = async (files: Files, target: string, at: string, now: number): Promise<void> => {
+  const found = await files.kind(at)
+  if (found.kind === "symlink" && found.to === target) return
+  if (found.kind === "symlink") await files.remove(at)
+  else if (found.kind !== "missing") await files.rename(at, `${at}.set-aside-${now}`)
+  await files.symlink(target, at)
+}
+
+const movedIn = async (files: Files, from: string, to: string): Promise<void> => {
+  await files.createDirAll(to)
+  for (const entry of await files.list(from)) {
+    const target = `${to}/${nameOf(entry)}`
+    const found = await files.kind(entry)
+    if (found.kind === "folder") await movedIn(files, entry, target)
+    else if (found.kind === "file" && (await files.kind(target)).kind === "missing") await files.writePrivate(target, await files.read(entry))
+  }
+}
+
+const keptOnce = async (files: Files, home: string, primary: string, name: string, now: number): Promise<void> => {
+  const target = `${primary}/${name}`
+  const own = `${home}/${name}`
+  await files.createDirAll(target)
+  if ((await files.kind(own)).kind === "folder") await movedIn(files, own, target)
+  await linked(files, target, own, now)
+}
+
+type Held = { readonly kind: "held"; readonly value: Record<string, unknown> | null } | { readonly kind: "unread"; readonly why: string }
+
+const objectAt = async (files: Files, path: string): Promise<Held> => {
+  if ((await files.kind(path)).kind === "missing") return { kind: "held", value: null }
+  const unread: Held = { kind: "unread", why: `${path} does not hold a JSON object` }
+  try {
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(await files.read(path)))
+    return isRecord(parsed) ? { kind: "held", value: parsed } : unread
+  } catch (error) {
+    if (error instanceof SyntaxError) return unread
+    throw error
+  }
+}
+
+const mergedIn = async (files: Files, merged: Merged, from: string, home: string): Promise<string | null> => {
+  const primary = await objectAt(files, `${from}/${merged.file}`)
+  if (primary.kind === "unread") return primary.why
+  const values = primary.value?.[merged.key]
+  if (!isRecord(values)) return null
+  const path = `${home}/${merged.file}`
+  const own = await objectAt(files, path)
+  if (own.kind === "unread") return own.why
+  const ownValues = own.value?.[merged.key]
+  const next = { ...own.value, [merged.key]: { ...(isRecord(ownValues) ? ownValues : {}), ...values } }
+  if (JSON.stringify(next) !== JSON.stringify(own.value)) await files.writePrivate(path, new TextEncoder().encode(JSON.stringify(next, null, 2)))
+  return null
+}
+
 export const accountHome = (homes: string, program: ProgramName, name: CredentialName): string => `${homes}/${program}/${name}`
 
-export const prepareHome = async (kind: HomeKind, program: ProgramName, credential: Credential, homes: string, world: Pick<World, "files" | "env">): Promise<Prepared> => {
+export const prepareHome = async (kind: HomeKind, program: ProgramName, credential: Credential, homes: string, world: Pick<World, "files" | "env" | "clock">): Promise<Prepared> => {
   if (credential.kind !== "home") return { kind: "none" }
   const path = accountHome(homes, program, credential.name)
   const declared = world.env.var(kind.variable)
@@ -36,9 +92,12 @@ export const prepareHome = async (kind: HomeKind, program: ProgramName, credenti
   }
   try {
     await world.files.createDirAll(path)
+    for (const name of kind.threads) await keptOnce(world.files, path, primary, name, world.clock.now())
     const held = new Set((await world.files.list(path)).map(nameOf))
     const shared = (await listed(world, primary)).filter((entry) => sharedTakes(kind.shared, nameOf(entry)) && !held.has(nameOf(entry)))
     for (const entry of shared) await world.files.symlink(entry, `${path}/${nameOf(entry)}`)
+    const unread = kind.merged === null ? null : await mergedIn(world.files, kind.merged, named ?? personal ?? primary, path)
+    if (unread !== null) return { kind: "invalid", why: unread }
   } catch (error) {
     if (error instanceof FileError) return { kind: "missing", why: `the account home ${path} could not be made: ${error.message}` }
     throw error

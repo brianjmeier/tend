@@ -9,7 +9,7 @@ import { parseReset, sameAccount, type Account, type Mark } from "./ledger"
 import type { Added, Models } from "./index"
 
 export type AccountsOptions = {
-  readonly world: Pick<World, "files" | "env">
+  readonly world: Pick<World, "files" | "env" | "clock">
   readonly homes: string
   readonly programs: () => readonly ProgramEntry[]
   readonly adapters: Adapters
