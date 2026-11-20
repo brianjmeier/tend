@@ -4,7 +4,7 @@ import { TendyId } from "../../protocol/src/index"
 import { fixture } from "../../view/src/fake"
 import { bridgeClient, endedWords, type Bridge, type Ended, type Route } from "./bridge"
 import { clientContract } from "./contract"
-import type { Frame, Scene } from "./fake"
+import { wireLines, type Frame, type Scene } from "./fake"
 import { isRefused, WAITS_STATUS } from "./index"
 
 const bodyOf = (frame: Frame): { readonly status: number; readonly body: string } => {
@@ -34,7 +34,7 @@ const scripted = (scene: Scene): Scripted => {
     stream: async (route, signal, seen) => {
       routes.push(route)
       if (!scene.reachable) return { kind: "unreachable" }
-      const lines = route.kind === "data" ? scene.stream.map((data, sequence) => JSON.stringify({ sequence, data })) : scene.live.map((line) => JSON.stringify(line))
+      const lines = route.kind === "data" ? wireLines(scene.stream) : scene.live.map((line) => JSON.stringify(line))
       lines.forEach(seen)
       return held(signal)
     },
@@ -66,9 +66,9 @@ describe("the client over the shell's bridge", () => {
     const bridge: Bridge = {
       call: async () => ({ kind: "unreachable" }),
       stream: async (_route, signal, seen) => {
-        seen(JSON.stringify({ sequence: 0, data: fixture() }))
+        seen(wireLines([fixture()])[0]!)
         seen(JSON.stringify({ sequence: 1, data: { roles: "none" } }))
-        seen(JSON.stringify({ sequence: 2, data: fixture() }))
+        seen(wireLines([fixture()])[0]!)
         stopped = signal.aborted
         return { kind: "stopped" }
       },

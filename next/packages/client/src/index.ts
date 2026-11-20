@@ -24,6 +24,11 @@ import {
   whole,
   workState,
   liveLine,
+  dataLine,
+  appliedTo,
+  type Lists,
+  type Parts,
+  type Fields,
   type AnswerOf,
   type LiveAsk,
   type LiveLine,
@@ -105,22 +110,22 @@ export const drawn = struct<Drawn>({ by: TendyId, region: RegionId, view })
 
 export const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 
-export const data = struct<Data>({
-  roles: list(roleInfo),
-  tendies: list(tendy),
-  asks: list(ask),
-  drawn: list(drawn),
-  pages: list(drawnPage),
-  threads: list(thread),
-  published: list(published),
-  waiting: list(waitingCall),
-  machines: list(machineEntry),
-  automations: list(gardenAutomations),
-})
+export const PARTS: Parts<Data> = {
+  roles: roleInfo,
+  tendies: tendy,
+  asks: ask,
+  drawn,
+  pages: drawnPage,
+  threads: thread,
+  published,
+  waiting: waitingCall,
+  machines: machineEntry,
+  automations: gardenAutomations,
+}
 
-export type StreamLine = { readonly sequence: number; readonly data: Data }
+const listed = <D extends Lists>(parts: Parts<D>): Fields<D> => Object.fromEntries(Object.entries(parts).map(([part, item]) => [part, list(item as Decoder<unknown>)])) as unknown as Fields<D>
 
-export const streamLine = struct<StreamLine>({ sequence: whole, data })
+export const data = struct<Data>(listed(PARTS))
 
 export const WAITS_STATUS = 202
 
@@ -142,12 +147,18 @@ export const answerOf = <N extends ProcedureName>(name: N, status: number, body:
 
 export type Line = { readonly kind: "data"; readonly data: Data } | { readonly kind: "broken"; readonly why: string }
 
-export const lineOf = (line: string): Line => {
-  const parsed = parsedJson(line)
-  if (parsed.kind === "broken") return parsed
-  const decoded = decodeWith(streamLine, parsed.value)
-  if (decoded.kind === "refused") return { kind: "broken", why: `a line of the data stream does not decode: ${decoded.why}` }
-  return { kind: "data", data: decoded.value.data }
+export const dataReader = (): ((line: string) => Line) => {
+  let held: Data | null = null
+  return (line) => {
+    const parsed = parsedJson(line)
+    if (parsed.kind === "broken") return parsed
+    const decoded = decodeWith(dataLine, parsed.value)
+    if (decoded.kind === "refused") return { kind: "broken", why: `a line of the data stream does not decode: ${decoded.why}` }
+    const applied = appliedTo(held, decoded.value, PARTS)
+    if (applied.kind === "refused") return { kind: "broken", why: `a line of the data stream does not apply: ${applied.why}` }
+    held = applied.document
+    return { kind: "data", data: applied.document }
+  }
 }
 
 export type Followed = { readonly kind: "line"; readonly line: LiveLine } | { readonly kind: "broken"; readonly why: string }

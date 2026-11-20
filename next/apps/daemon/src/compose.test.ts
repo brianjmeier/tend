@@ -19,6 +19,7 @@ import { fakeRepo } from "../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo } from "../../../packages/repo/src/index"
 import { gitRepo } from "../../../packages/repo/src/real"
 import type { Data } from "../../../packages/view/src/index"
+import { dataReader, type Line } from "../../../packages/client/src/index"
 import { dataContract } from "../../../packages/view/src/contract"
 import { FAKE_START, manualClock, type ManualClock } from "../../../packages/world/src/fake"
 import { parseBranch, type Branch, type Command, type MachineId, type Output, type World } from "../../../packages/world/src/index"
@@ -193,6 +194,12 @@ const firstData = async (daemon: Daemon): Promise<{ readonly sequence: number; r
   while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
   await reader.cancel()
   return JSON.parse(text.slice(0, text.indexOf("\n")))
+}
+
+const framed = (read: (line: string) => Line, line: string): { readonly sequence: number; readonly data: Data } => {
+  const got = read(line)
+  if (got.kind === "broken") throw new Error(got.why)
+  return { sequence: (JSON.parse(line) as { readonly sequence: number }).sequence, data: got.data }
 }
 
 const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
@@ -5226,12 +5233,13 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
   const stream = async (daemon: Daemon) => {
     const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
     const reader = response.body!.getReader()
+    const read = dataReader()
     let text = ""
     const next = async (): Promise<{ readonly sequence: number; readonly data: Data }> => {
       while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
       const line = text.slice(0, text.indexOf("\n"))
       text = text.slice(text.indexOf("\n") + 1)
-      return JSON.parse(line)
+      return framed(read, line)
     }
     return { next, close: () => reader.cancel() }
   }
@@ -5382,11 +5390,12 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
     const reader = response.body!.getReader()
     const frames = { text: "" }
+    const read = dataReader()
     const next = async (): Promise<Data> => {
       while (!frames.text.includes("\n")) frames.text += new TextDecoder().decode((await reader.read()).value)
       const line = frames.text.slice(0, frames.text.indexOf("\n"))
       frames.text = frames.text.slice(frames.text.indexOf("\n") + 1)
-      return (JSON.parse(line) as { readonly data: Data }).data
+      return framed(read, line).data
     }
     const first = await next()
     daemon.clock.advance(HOUR_MS)
@@ -5447,12 +5456,13 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
   const frames = async (daemon: Daemon) => {
     const response = await fetch("http://tend/v1/data/stream", { unix: daemon.socket, headers: { authorization: `Bearer ${daemon.app}` } })
     const reader = response.body!.getReader()
+    const read = dataReader()
     let text = ""
     const next = async (): Promise<{ readonly sequence: number; readonly data: Data; readonly line: string }> => {
       while (!text.includes("\n")) text += new TextDecoder().decode((await reader.read()).value)
       const line = text.slice(0, text.indexOf("\n"))
       text = text.slice(text.indexOf("\n") + 1)
-      return { ...JSON.parse(line), line }
+      return { ...framed(read, line), line }
     }
     return { next, close: () => reader.cancel() }
   }

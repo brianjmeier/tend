@@ -1,5 +1,5 @@
 import { decodeWith, type ProcedureName } from "../../protocol/src/index"
-import { answerOf, errorFrame, followedOf, lineOf, parsedJson, refusal, type Client } from "./index"
+import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
 import { UNREACHABLE } from "./real"
 
 export type Route = { readonly kind: "data" } | { readonly kind: "live"; readonly ask: string }
@@ -74,13 +74,15 @@ export const bridgeClient = (bridge: Bridge): Client => {
       if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)
       return answerOf(name, called.status, parsed.value)
     },
-    data: (signal, seen) =>
-      followed("the data stream", { kind: "data" }, signal, (text) => {
-        const line = lineOf(text)
+    data: (signal, seen) => {
+      const read = dataReader()
+      return followed("the data stream", { kind: "data" }, signal, (text) => {
+        const line = read(text)
         if (line.kind === "broken") return line
         seen(line.data)
         return { kind: "read" }
-      }),
+      })
+    },
     live: (ask, signal, seen) =>
       followed("the line of changes", { kind: "live", ask: JSON.stringify(ask) }, signal, (text) => {
         const line = followedOf(text)

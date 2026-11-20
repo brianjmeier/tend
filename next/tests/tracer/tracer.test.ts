@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
-import { answerOf, isRefused, lineOf, type Refused } from "../../packages/client/src/index"
+import { answerOf, dataReader, isRefused, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
 import type { Tendy } from "../../packages/view/src/index"
@@ -19,6 +19,7 @@ type Seen = {
   readonly said: AnswerOf<"tendies.say"> | Refused
   readonly rows: readonly TranscriptRow[]
   readonly line: string
+  readonly streamed: readonly Streamed[]
   readonly runs: readonly string[]
   readonly tokenInArgs: boolean
   readonly peek: Sent
@@ -29,6 +30,10 @@ type Seen = {
   readonly exit: number
   readonly socketLeft: boolean
 }
+
+type Streamed = { readonly kind: string; readonly bytes: number; readonly whole: number; readonly items: readonly string[] }
+
+type WireLine = { readonly kind: string; readonly parts: readonly { readonly part: string; readonly items: readonly { readonly at: number }[] }[] | undefined }
 
 const alive = (pid: number): boolean => {
   try {
@@ -74,11 +79,16 @@ const traced = async (root: string): Promise<Seen> => {
     const stream = await fetch(`${ORIGIN}/v1/data/stream`, { unix: socket, headers: { authorization: `Bearer ${app}` }, signal: stopStream.signal })
     const changes = lines(stream.body!)
     let tendies: readonly Tendy[] = []
+    const read = dataReader()
+    const streamed: Streamed[] = []
     const change = async (): Promise<void> => {
       const next = await changes.next()
       if (next.done) throw new Error("the data stream ended")
-      const line = lineOf(next.value)
+      const line = read(next.value)
       if (line.kind === "broken") throw new Error(`the data stream sent a line the app cannot read: ${line.why}`)
+      const wire = JSON.parse(next.value) as WireLine
+      const items = (wire.parts ?? []).flatMap((part) => part.items.map((item) => `${part.part}[${item.at}]`))
+      streamed.push({ kind: wire.kind, bytes: Buffer.byteLength(next.value), whole: Buffer.byteLength(JSON.stringify({ kind: "whole", sequence: 0, data: line.data })), items })
       tendies = line.data.tendies
     }
     const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
@@ -141,6 +151,7 @@ const traced = async (root: string): Promise<Seen> => {
       said,
       rows,
       line,
+      streamed,
       runs,
       tokenInArgs: token === "" || args.includes(token),
       peek,
@@ -191,6 +202,14 @@ describe("the tracer: a daemon, a program and its helper as real processes", () 
 
   test("the roster line carries the agent's last words", () => {
     expect(seen.line).toBe("I put jam on the shelf.")
+  })
+
+  test("the data stream sends the whole document first, then only what changed: the agent's last words come as the one Tendy that changed", () => {
+    const [first, ...later] = seen.streamed
+    expect([first?.kind, later.length > 0 && later.every((one) => one.kind === "changed")]).toEqual(["whole", true])
+    const last = later.at(-1)!
+    expect(last.items).toEqual(["tendies[1]"])
+    expect(last.bytes).toBeLessThan(last.whole)
   })
 
   test("the program's tool call went through the helper as that Tendy: its credential, never an argument, peeks the jam and is denied a call its role does not pick", () => {

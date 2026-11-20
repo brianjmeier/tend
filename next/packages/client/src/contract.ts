@@ -4,7 +4,7 @@ import { done, PageId, RoleId, TendyId, type InputOf, type LiveLine, SayId } fro
 import type { Data } from "../../view/src/index"
 import { fixture } from "../../view/src/fake"
 import { answered, failed, waiting, type Scene } from "./fake"
-import { isRefused, isWaits, lineOf, type Client } from "./index"
+import { dataReader, isRefused, isWaits, type Client } from "./index"
 
 export type Made = { readonly client: Client; readonly close: () => Promise<void> }
 
@@ -28,6 +28,18 @@ const using = async <T>(make: MakeClient, scene: Scene, use: (client: Client) =>
 const streamed = (): readonly Data[] => {
   const whole = fixture()
   return [whole, { ...whole, tendies: whole.tendies.slice(0, 2) }, { ...whole, tendies: whole.tendies.slice(0, 1) }]
+}
+
+const edited = (): readonly Data[] => {
+  const first = fixture()
+  const [moss, ...rest] = first.tendies
+  const changed = { ...first, tendies: [{ ...moss!, line: "reading the plan" }, ...rest] }
+  const appended = { ...changed, tendies: [...changed.tendies, { ...moss!, id: TendyId.spelled("t-fern"), name: "fern" }] }
+  const fromEnd = { ...appended, tendies: appended.tendies.slice(0, -1) }
+  const fromFront = { ...fromEnd, tendies: fromEnd.tendies.slice(1) }
+  const emptied = { ...fromFront, asks: [] }
+  const twoParts = { ...emptied, tendies: emptied.tendies.slice(1), roles: emptied.roles.slice(1) }
+  return [first, changed, appended, fromEnd, fromFront, emptied, emptied, twoParts]
 }
 
 export const clientContract = (name: string, make: MakeClient): void => {
@@ -61,9 +73,9 @@ export const clientContract = (name: string, make: MakeClient): void => {
 
     test("a data line names a page by its format and revision, and one that carries no revision does not decode", () => {
       const named = { tendy: "t-moss", page: "notes", format: "markdown", revision: 2 }
-      const line = (pages: readonly unknown[]): string => JSON.stringify({ sequence: 0, data: { ...fixture(), pages } })
-      expect(lineOf(line([named]))).toMatchObject({ kind: "data", data: { pages: [named] } })
-      expect(lineOf(line([{ tendy: "t-moss", page: "notes", format: "markdown" }])).kind).toBe("broken")
+      const line = (pages: readonly unknown[]): string => JSON.stringify({ kind: "whole", sequence: 0, data: { ...fixture(), pages } })
+      expect(dataReader()(line([named]))).toMatchObject({ kind: "data", data: { pages: [named] } })
+      expect(dataReader()(line([{ tendy: "t-moss", page: "notes", format: "markdown" }])).kind).toBe("broken")
     })
 
     test("an error frame comes back as a refusal value with its kind and why", async () => {
@@ -167,6 +179,34 @@ export const clientContract = (name: string, make: MakeClient): void => {
         await followed
       })
       expect(seen).toEqual([...lines])
+    })
+
+    test("the data stream hands on the same whole value after each kind of change", async () => {
+      const lines = edited()
+      const seen: Data[] = []
+      await using(make, sceneOf({ stream: lines }), async (client) => {
+        const stop = new AbortController()
+        await client.data(stop.signal, (data) => {
+          seen.push(data)
+          if (seen.length === lines.length) stop.abort()
+        })
+      })
+      expect(seen).toEqual([...lines])
+    })
+
+    test("after a change, a Tendy that did not change is the object it was, and a list that did not change is the array it was", async () => {
+      const first = fixture()
+      const lines = [first, { ...first, tendies: first.tendies.map((one, at) => (at === 0 ? { ...one, line: "reading the plan" } : one)) }]
+      const seen: Data[] = []
+      await using(make, sceneOf({ stream: lines }), async (client) => {
+        const stop = new AbortController()
+        await client.data(stop.signal, (data) => {
+          seen.push(data)
+          if (seen.length === lines.length) stop.abort()
+        })
+      })
+      const [before, after] = seen
+      expect([after!.tendies[0] === before!.tendies[0], after!.tendies[1] === before!.tendies[1], after!.roles === before!.roles, after!.tendies[0]!.line]).toEqual([false, true, true, "reading the plan"])
     })
 
     test("a Tendy's line of changes hands on where things stand and each change after, in order, and ends when its signal does", async () => {

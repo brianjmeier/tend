@@ -3,6 +3,7 @@ import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { isHoldPath } from "../update/index"
+import { dataLines } from "./data-lines"
 import { mcpMessage, type McpDoor } from "./mcp"
 import type { Pulse } from "./pulse"
 
@@ -79,7 +80,9 @@ const STATUS: Readonly<Record<ErrorKind, number>> = { invalid: 400, unauthorized
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "application/json"]]
 
-const encoded = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
+const encoder = new TextEncoder()
+
+const encoded = (value: unknown): Uint8Array => encoder.encode(JSON.stringify(value))
 
 const whole = (status: number, value: unknown): Served => ({ kind: "whole", status, headers: JSON_TYPE, body: encoded(value) })
 
@@ -145,13 +148,7 @@ export const serve = (options: ServeOptions): Serve => {
     return answered(await options.held(name, () => handler.run(input.value, caller, arrived.signal)))
   }
 
-  const lines = async function* (signal: AbortSignal): AsyncGenerator<Uint8Array> {
-    let seen: number | null = pulse.sequence()
-    while (seen !== null) {
-      yield new TextEncoder().encode(`${JSON.stringify({ sequence: seen, data: options.data() })}\n`)
-      seen = await pulse.after(seen, signal)
-    }
-  }
+  const lines = dataLines(pulse, options.data)
 
   const stream = (arrived: Arrived): Served => {
     const caller = callerOf(arrived)
@@ -161,7 +158,7 @@ export const serve = (options: ServeOptions): Serve => {
   }
 
   const encodedLines = async function* (lines: AsyncIterable<LiveLine>): AsyncGenerator<Uint8Array> {
-    for await (const line of lines) yield new TextEncoder().encode(`${JSON.stringify(line)}\n`)
+    for await (const line of lines) yield encoder.encode(`${JSON.stringify(line)}\n`)
   }
 
   const live = (arrived: Arrived): Served => {

@@ -1,6 +1,6 @@
-import type { InputOf, LiveAsk, LiveLine, ProcedureName } from "../../protocol/src/index"
+import { lineBetween, textsOf, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type Texts } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
-import { answerOf, refusal, WAITS_STATUS, type Client, type WireError } from "./index"
+import { answerOf, dataReader, refusal, WAITS_STATUS, type Client, type WireError } from "./index"
 
 export type Frame = { readonly kind: "answer"; readonly body: unknown } | { readonly kind: "error"; readonly status: number; readonly error: WireError } | { readonly kind: "waits"; readonly id: string; readonly machine: string }
 
@@ -56,6 +56,23 @@ const watched = <T>(watchers: Set<Watcher<T>>, signal: AbortSignal, seen: (value
     already.forEach((value) => seen(value))
   })
 
+export const wireLines = (stream: readonly Data[]): readonly string[] =>
+  stream.map((data, sequence) => lineBetween(sequence === 0 ? null : textsOf(stream[sequence - 1]!), textsOf(data), sequence))
+
+const overTheWire = (seen: (data: Data) => void): ((data: Data) => void) => {
+  const read = dataReader()
+  let sent: Texts | null = null
+  let sequence = 0
+  return (data) => {
+    const now = textsOf(data)
+    const line = read(lineBetween(sent, now, sequence))
+    sent = now
+    sequence += 1
+    if (line.kind === "broken") throw new Error(line.why)
+    seen(line.data)
+  }
+}
+
 export const fakeClient = (scene: Scene): FakeClient => {
   const calls: Called[] = []
   const watchers = new Set<Watcher<Data>>()
@@ -86,7 +103,7 @@ export const fakeClient = (scene: Scene): FakeClient => {
     data: (signal, seen) => {
       dials += 1
       if (!reachable) return Promise.reject(new Error(UNREACHABLE))
-      return watched(watchers, signal, seen, lines)
+      return watched(watchers, signal, overTheWire(seen), lines)
     },
     follows,
     live: (ask, signal, seen) => {

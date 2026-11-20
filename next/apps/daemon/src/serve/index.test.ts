@@ -239,7 +239,7 @@ describe("the door", () => {
     expect([(stranger.body as { result: { isError: boolean } }).result.isError, calls]).toEqual([true, [`${BUILDER} shelf.put {"item":"jam"}`]])
   })
 
-  test("streams the whole data once at the start and again on every change, and ends when the door closes", async () => {
+  test("streams the whole data once at the start, then what changed on every touch, and ends when the door closes", async () => {
     const { door, changes, closing } = made()
     const served = await door(arrived("GET", "/v1/data/stream", APP, ""))
     if (served.kind !== "lines") throw new Error("a stream was expected")
@@ -250,7 +250,7 @@ describe("the door", () => {
     closing.abort()
     const last = await reading.next()
     const lineOf = (chunk: IteratorResult<Uint8Array>) => JSON.parse(new TextDecoder().decode(chunk.value as Uint8Array))
-    expect([lineOf(first), lineOf(second).sequence, last.done]).toEqual([{ sequence: 0, data: DATA }, 1, true])
+    expect([lineOf(first), lineOf(second), last.done]).toEqual([{ kind: "whole", sequence: 0, data: DATA }, { kind: "changed", sequence: 1, parts: [] }, true])
   })
 
   test("a Tendy's line of changes is streamed to the app one line each, from where it left off, until the app leaves", async () => {

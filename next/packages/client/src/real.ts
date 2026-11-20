@@ -1,5 +1,5 @@
 import { decodeWith, type ProcedureName } from "../../protocol/src/index"
-import { answerOf, errorFrame, followedOf, lineOf, parsedJson, refusal, type Client } from "./index"
+import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
 
 export const UNREACHABLE = "nothing answers at the daemon's address"
 
@@ -53,12 +53,14 @@ export const realClient = (origin: string): Client => ({
     if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)
     return answerOf(name, response.status, parsed.value)
   },
-  data: (signal, seen) =>
-    streamed("the data stream", sent(`${origin}/v1/data/stream`, { signal }), signal, (text) => {
-      const line = lineOf(text)
+  data: (signal, seen) => {
+    const read = dataReader()
+    return streamed("the data stream", sent(`${origin}/v1/data/stream`, { signal }), signal, (text) => {
+      const line = read(text)
       if (line.kind === "broken") throw new Error(line.why)
       seen(line.data)
-    }),
+    })
+  },
   live: (ask, signal, seen) =>
     streamed("the line of changes", sent(`${origin}/v1/live`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask), signal }), signal, (text) => {
       const followed = followedOf(text)

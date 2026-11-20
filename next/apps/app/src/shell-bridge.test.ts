@@ -91,7 +91,7 @@ describe("the page's entry decides once whether the shell's bridge is there", ()
     const stop = stopping()
     const seen: unknown[] = []
     const following = bindingsOf(shell, browser(), () => {}).client.data(stop.signal, (data) => seen.push(data))
-    shell.hear({ kind: "line", text: JSON.stringify({ sequence: 0, data: fixture() }) })
+    shell.hear({ kind: "line", text: JSON.stringify({ kind: "whole", sequence: 0, data: fixture() }) })
     stop.abort()
     await settle()
     shell.hear({ kind: "ended", ended: { kind: "stopped" } })

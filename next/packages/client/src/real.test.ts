@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { TendyId } from "../../protocol/src/index"
 import { fixture } from "../../view/src/fake"
 import { clientContract } from "./contract"
-import type { Frame, Scene } from "./fake"
+import { wireLines, type Frame, type Scene } from "./fake"
 import { WAITS_STATUS } from "./index"
 import { realClient } from "./real"
 
@@ -52,7 +52,7 @@ const daemonOf = (scene: Scene, lines: readonly string[], asks: unknown[]): Daem
   return { origin: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
 }
 
-const lined = (scene: Scene): readonly string[] => scene.stream.map((data, sequence) => `${JSON.stringify({ sequence, data })}\n`)
+const lined = (scene: Scene): readonly string[] => wireLines(scene.stream).map((line) => `${line}\n`)
 
 clientContract("the real client over HTTP", async (scene) => {
   const daemon = daemonOf(scene, lined(scene), [])
@@ -64,7 +64,7 @@ describe("the real client's data stream", () => {
   const scene: Scene = { reachable: true, script: {}, stream: [], live: [] }
 
   test("a line that does not decode ends the stream with why, and nothing of it is handed on", async () => {
-    const good = `${JSON.stringify({ sequence: 0, data: fixture() })}\n`
+    const good = `${wireLines([fixture()])[0]}\n`
     const daemon = daemonOf(scene, [good, `${JSON.stringify({ sequence: 1, data: { roles: "none" } })}\n`], [])
     const seen: unknown[] = []
     try {

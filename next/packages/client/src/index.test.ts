@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { TendyId } from "../../protocol/src/index"
-import { answerOf, isRefused, isWaits, lineOf, refusal, waits } from "./index"
+import { answerOf, dataReader, isRefused, isWaits, refusal, waits } from "./index"
 
 describe("what a call's status and body come back as", () => {
   test("a 202 with a waits frame is a marked wait with its id and machine, and no other value is one", () => {
@@ -19,7 +19,8 @@ describe("what a call's status and body come back as", () => {
 })
 
 describe("a line of the data stream", () => {
-  const frame = (data: unknown): string => JSON.stringify({ sequence: 3, data })
+  const frame = (data: unknown): string => JSON.stringify({ kind: "whole", sequence: 3, data })
+  const lineOf = (line: string) => dataReader()(line)
   const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [] }
   const machines = [
     { kind: "here", machine: "devbox" },
