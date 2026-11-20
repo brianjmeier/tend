@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 21:38. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 21:55. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,654 pass
-  outside the app; 1,272 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,704 pass
+  outside the app; 1,322 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
   built: clean. The old tree's whole
@@ -182,8 +182,23 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Thirty-six things landed today**, each checked by my own full
+- **Thirty-seven things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
+  - **A Tendy's terminal** (port slice 19, your answer of 19
+    November: "a terminal on the same directory the agent
+    runs."). Your login shell in the folder the Tendy's program
+    runs in, on the Tendy's machine, in a tab named "Terminal ·
+    <name>". It opens from a row's menu ("Open terminal"), from
+    a button over a board, and from the palette ("Terminal:
+    <name>"). Only you can use it: a Tendy's call is refused. A
+    far Tendy's terminal goes through Home over the link.
+    Switching tabs loses nothing; closing the tab, archiving
+    the Tendy or stopping the daemon ends the shell; a reload
+    opens a new shell. Ported from the old terminal's daemon
+    side, panel, controller and sanitizer, with their tests by
+    name. Proved on a real shell in scratch folders and across
+    the fake link; no real far machine. Pictures are in
+    `.cache/app-shots/terminal/`.
   - **The first connection to a machine puts Tend there and
     starts it.**
   - **Live replies** (port slice 2, with the opening half of 3):
@@ -600,10 +615,20 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Three builders are at work.** One on a Tendy's terminal
-  (slice 19): your login shell in the folder the Tendy's program
-  runs in, on its machine, ported from the old terminal's daemon
-  side and panel. Two on the swap, below.
+- **Three builders are at work, and one hand-back is in my
+  full run.**
+  - In my run: the swap's daemon and command side (the update
+    hold, the dry run, the build's name, the signed channel and
+    `install:next`). It handed back with 4,712 passing in its
+    own checkout.
+  - Building: the swap's window side.
+  - Building, on your "go" of 19 November: a base tool `garden`
+    (start, end, rename and propose a deletion, one level
+    down) and the Gardener worn in any garden.
+  - Building, asked by you on 19 November as "really
+    important": stopping the daemon of a linked machine from
+    that machine's settings. Today Home starts it again ten
+    seconds after it stops, and no press stops it.
 - **The old swap is surveyed and one release builder is porting
   it** (the Updates part of 16). What the old app does, which is
   what is being carried: `install:local` builds a signed copy of
@@ -735,17 +760,20 @@ built, and most of boot.
 
 ### Decisions waiting on you
 
-Three, all from the talk about your feedback list (nothing is
-built on any of them):
+One, from the talk about your feedback list (nothing is built
+on it):
 
 1. **What a required end state looks like**, now that leaving a
-   result is no longer voluntary.
-2. **What the work item is**, now that a ticket or a pull request
-   is not a garden: duplicate launches, one item per thread and
-   the links between items all key on it.
-3. **Whether a Tendy other than Home's may wear an overseeing
-   role.** Today the Gardener is Home's alone, so a stable garden
-   such as "Reviewers" is headed by a role that does work.
+   result is no longer voluntary. Part of it: a Tendy is not
+   told when one of its Tendies finishes, so a Gardener only
+   tidies when it is spoken to or mailed.
+
+For the swap, when its two halves are joined: the update hold
+is taken by a plain request with no credential, as in the old
+Tend, so any program on the machine can ask Tend to hold new
+work for an update (it cannot make the daemon stop: that needs
+the app's credential). My lean is to ask for the app's
+credential on the hold too, one line on each side.
 
 Also yours to say: whether every role keeps the whole MCP proxy,
 `mcp_proxy.call` included (see "What the MCP proxy leaves").
@@ -4143,11 +4171,28 @@ far, in your words where quoted:
    had cited one; you said "this rule is not true". Work may wait
    on you.
 
-Still open between us: what a required end state looks like, what
-the work item is now that it is not a garden, and whether a Tendy
-other than Home's may wear an overseeing role (today the Gardener
-is Home's alone, so a stable garden is headed by a role that does
-work).
+8. **The Gardener is worn in any garden.** On dropping the rule
+   that Home's Tendy alone wears it and rewording its opening: "I
+   agree with this and the Gardener being able to do less than a
+   builder is a good thing, exactly so they are more forced to
+   honoring this overseeing position." Being built.
+9. **Every Tendy tends its own garden, one level down.**
+   "Creating, deleting, renaming its gardens/tendies is something
+   all tendies should be able to do (one level down)". You said
+   "go" on: strictly the parent; a base tool, so the Reviewer too
+   ("this is ok"); the Safety reviewer refused by its own rule.
+   Being built.
+10. **Deleting.** An agent's end archives. For deleting for good:
+    "We should probably have a tool that suggests a full deletion
+    and I have to confirm on the ui." Being built as a proposal
+    in "Needs you" with Delete and Keep.
+11. **Tend does not record which ticket or pull request a Tendy
+    is on.** "The unit is a Tendy, and a Tendy has a Garden. That
+    didn't change." And on recording it in code: "No, I think
+    this is correct, enough and more flexible". My "work item"
+    question is closed.
+
+Still open between us: what a required end state looks like.
 
 ### 19 November: the MCP proxy is a base tool
 
@@ -5049,9 +5094,8 @@ wait for all of it. Two builders at a time.
       tab's menu
 - [x] 18. Notifications. Not ported: opening a conversation at
       a given message, the dock badge
-- [ ] 19. Terminals: your login shell in the folder the Tendy's
-      program runs in, on its machine, in a tab (answered 19
-      November; being built)
+- [x] 19. Terminals: your login shell in the folder the Tendy's
+      program runs in, on its machine, in a tab
 - [x] 20. Archive and palette: clear all, the machine on a row,
       read an ended conversation, recents kept
 - [x] 21. Health page (a new page, the old app had none)

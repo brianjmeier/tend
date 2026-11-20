@@ -1758,6 +1758,16 @@ Each port slice starts from the old code and is recorded in
   and links it; Claude Code names `projects` and `session-env`
   and merges `mcpServers` of `.claude.json`, Codex names
   `sessions` and `archived_sessions`, Pi names none.
+- **A Tendy's terminal** (ruled 19 November: "a terminal on the
+  same directory the agent runs."). The world's processes gain
+  `terminal(cmd, size, heard)`, a PTY. The daemon's
+  `terminals/` holds the leases, ported from the old
+  `terminal-attachments.ts`; five procedures
+  (`terminals.open`, `read`, `write`, `resize`, `close`) are
+  addressed to the Tendy, so a far one is relayed, and take the
+  app's credential alone. The page's `terminal/` is the old
+  panel, controller and sanitizer. A tab's subject may be
+  `{kind: "terminal", tendy}`.
   - Checked: 4,645 pass outside the app and 1,272 in the app, the
     checks pass.
 
