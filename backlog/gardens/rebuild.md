@@ -1836,6 +1836,33 @@ that run changed:
   worktree root refuses it) and its socket path must stay under
   104 bytes, so a scratch run belongs under `/tmp`.
 
+### Stop and start a linked machine's daemon (19 November)
+
+Landed as `d89d4cf8c`.
+
+- The helper gains `tend-daemon helper stop --state <folder>
+  (--ask | --kill <pid>)` (`next/apps/helper/src/stop.ts`). It
+  reads who holds the folder's lock, signals that pid (SIGTERM,
+  or SIGKILL to its process group), waits `TAKE_OVER_MS`, and
+  prints `stopped`, `nothing-running` or `still-held <pid>`
+  (exit 3).
+- Home runs it through the pipe's `run`
+  (`next/apps/daemon/src/machines/stop.ts`), so a stop does not
+  need the far daemon to answer. The state folder is read from
+  the `--under` of the command that starts the far daemon.
+- The mark is a state part, `machines/stopped`, a list of
+  `{machine, at}`. Three things read it: linking (a link begins
+  stopped), the start loop (`keepStarted` waits while parked),
+  and the machine's entry (`reach: {kind: "stopped", at}`,
+  `redials: false`). While it stands, lane openings are refused
+  at once in words.
+- The wire: `MachineStart` gains `stopping` and `stillHeld`,
+  `MachineReach` gains `stopped`, `MachineVerb` gains `stop`,
+  `start` and `forceStop`.
+- `takeOver` is generic over what an open returns, so the
+  helper's stop and a daemon's own start share the wait.
+- The kit's `Confirm` takes its button's `icon`.
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.

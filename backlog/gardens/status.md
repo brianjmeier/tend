@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 22:57. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 23:28. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,777 pass
-  outside the app; 1,348 in the app, the view and the client; 122
+- **Tests:** the last full run on what is committed: 4,819 pass
+  outside the app; 1,358 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
@@ -183,8 +183,41 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Thirty-nine things landed today**, each checked by my own full
+- **Forty things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
+  - **Stop and start a linked machine's daemon from its
+    settings** (`d89d4cf8c`), the feature you called "really
+    important".
+    - A Daemon row on the machine's settings page: what it
+      runs and since when, then Stop, Start and Restart. Stop
+      asks first and names the Tendies at work and which of
+      them continue by themselves when it starts again.
+    - Stop works whether or not the far daemon answers: Home
+      runs a small helper on the machine, which asks whoever
+      holds the daemon's folder to stop and waits 30 seconds.
+    - A daemon that will not stop: the press is refused in
+      words and only then the row offers Force stop, which
+      kills that process and what it started. It never runs
+      by itself.
+    - Stopped stays stopped: the mark survives Home
+      restarting, and Home neither starts the daemon nor
+      dials the machine while it stands. No banner, no
+      notification, no "Reconnecting": the page says "Stopped
+      by you at 22:40", and a conversation with a Tendy there
+      says "devbox is stopped. Start it in devbox's
+      settings."
+    - From the second machine the row shows the state and
+      offers no press.
+    - Calls of the builder's that I kept and you may overrule:
+      Start on a machine that was not stopped is refused and
+      points to Restart; Force stop's confirm button reads
+      "Kill pid 48211"; a stopped machine's page still says
+      "Its settings appear when it answers." under the row.
+    - Not built: a Stop for Home's own daemon.
+    - Proved on two real daemons joined by the fake pipe, and
+      on real processes for the helper. Not on a real linked
+      machine.
+    - Pictures: `.cache/app-shots/remote-stop/`.
   - **The swap, the window's side** (the rest of the Updates
     part of port slice 16). The old updater carried into the
     window, with its tests. Nothing was published, served or
@@ -708,13 +741,36 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Six reviewers are reading `next/` and changing nothing**, for
-  the simplify and restructure passes you asked for: code written
+- **Six reviewers read `next/` for the simplify and restructure
+  passes you asked for**, and changed nothing: code written
   twice, needless complexity, wasted work, fixes at the wrong
-  depth, and two who map the modules without seeing each other's
-  notes. Their reports go to `.cache/simplify/`. Fixes go in
-  after the builders below have landed, each behind a full run.
-- **Three builders are at work.**
+  depth, and two who mapped the modules without seeing each
+  other's notes. Their reports are in `.cache/simplify/`. The
+  edge that hides the real world holds everywhere but one place.
+  The fixes are in four slices that keep behaviour exactly the
+  same, each proved by the existing tests left unedited: the
+  program adapters (at work), small helpers written many times
+  over, the page and the view, and what `compose.ts` knows that
+  a module should own. The last three start as the builders
+  whose files they touch land.
+- **Three things you asked for late on 19 November, beyond a
+  cleanup that keeps behaviour:**
+  - At work: the data stream sends what changed, not the whole
+    document. A line names the items that changed, by part and
+    position, compared as the text that would be sent, so a
+    line cannot be stale and the serve layer learns nothing
+    about what a part means. The page's interface stays.
+  - At work: the window's updater file split in two, the phase
+    machine apart from the custody of its tasks.
+  - Designing: the MCP proxy without a verb of its own in the
+    SDK.
+- **At work: main's ten commits since the rebuild branched off**
+  (18 and 19 November: Cmd K, Fixers' attach, Safety's
+  read-only git commands, reviews and self-reviews that rest,
+  preview rounds, Pantry's storage), carried into `next/`
+  wherever the rebuild has the thing they fix. The rebase onto
+  today's main comes with the one branch.
+- **Two more builders are at work.**
   - Building: going back to the build before the last, as a
     port of the old `tend rollback`. The old Tend had no press
     for it either: its page said "alpha.85 is kept: tend
@@ -724,10 +780,6 @@ built, and most of boot.
   - Building, on your "go" of 19 November: a base tool `garden`
     (start, end, rename and propose a deletion, one level
     down) and the Gardener worn in any garden.
-  - Building, asked by you on 19 November as "really
-    important": stopping the daemon of a linked machine from
-    that machine's settings. Today Home starts it again ten
-    seconds after it stops, and no press stops it.
 - **The old swap is carried, both halves, and run for real up to
   the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
@@ -4332,6 +4384,14 @@ far, in your words where quoted:
     - the install on this Mac, beside the installed Tend. Your
       word covers the Mac. The devbox is not in it: I still ask
       before the first ssh.
+13. **Three more for tonight, and main** (19 November, late).
+    I had set three findings aside for the pull request: the
+    data stream sending the whole document on every change,
+    whether the MCP proxy keeps its own verb in the SDK, and
+    the window's updater file. Your word: "no, I meant let's do
+    all three tonight". And: "we also need to rebase to the
+    latest version of main and incorporate the new features /
+    fixes in this version".
 
 Still open between us: what a required end state looks like.
 
