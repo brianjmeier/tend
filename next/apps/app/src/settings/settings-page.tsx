@@ -15,13 +15,15 @@ import { AppearanceSection } from "./appearance-section"
 import { DeclaredSettings, SECRETS_HERE, useDeclared, type Place, type SecretsOn, type WriteSetting } from "./declared"
 import type { Garden } from "./gardens"
 import { KeyboardSection } from "./keyboard-section"
+import { UpdateSettings } from "../updates/update-settings"
+import type { UpdatesPort } from "../updates/updates"
 import type { ReadMachinePicks } from "./machine-picks"
 import { mcpProxyCalls, type McpProxyPlace } from "./mcp-proxy"
 import { ROW } from "./row"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
-type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "machine" } | { readonly kind: "linked"; readonly machine: Choice<string> } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
+type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "updates"; readonly port: UpdatesPort } | { readonly kind: "machine" } | { readonly kind: "linked"; readonly machine: Choice<string> } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
 
 const SETTINGS_MEASURE_PX = 560
 
@@ -33,6 +35,7 @@ const keyOf = (section: Section): string => {
 const nameOf = (section: Section): string => {
   if (section.kind === "appearance") return "Appearance"
   if (section.kind === "keyboard") return "Keyboard"
+  if (section.kind === "updates") return "Updates"
   if (section.kind === "machine") return THIS_MACHINE
   if (section.kind === "home") return HOME_NAME
   if (section.kind === "linked") return section.machine.label
@@ -116,6 +119,7 @@ export function SettingsPage({
   now,
   onHealth,
   viewer,
+  updates,
 }: {
   readonly first: FirstSection
   readonly client: Client
@@ -130,13 +134,15 @@ export function SettingsPage({
   readonly now: number
   readonly onHealth: () => void
   readonly viewer: ViewerClock
+  readonly updates: UpdatesPort | null
 }) {
   const [chosen, setChosen] = useState<string>(first)
   const readHome = useCallback(() => client.call("settings.list", {}), [client])
   const writeHome = useMemo(() => writtenAt(client, home), [client, home])
   const homeSettings = useDeclared(client, writeHome, HOME_NAME, readHome)
   const linked = machines.filter((machine) => machine.value !== here).map((machine): Section => ({ kind: "linked", machine }))
-  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, { kind: "machine" }, ...linked, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
+  const updating: readonly Section[] = updates === null ? [] : [{ kind: "updates", port: updates }]
+  const sections: readonly Section[] = [{ kind: "appearance" }, { kind: "keyboard" }, ...updating, { kind: "machine" }, ...linked, { kind: "home" }, ...gardens.map((garden): Section => ({ kind: "garden", garden }))]
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const recents = useMemo(() => recentsOf(client.call), [client])
@@ -185,6 +191,7 @@ export function SettingsPage({
           <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
             {section.kind === "appearance" ? <AppearanceSection appearance={appearance} /> : null}
             {section.kind === "keyboard" ? <KeyboardSection /> : null}
+            {section.kind === "updates" ? <UpdateSettings port={section.port} /> : null}
             {section.kind === "machine" ? (
               <>
                 <p className="m-0 px-[10px] pb-2">

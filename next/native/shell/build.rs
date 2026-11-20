@@ -9,6 +9,12 @@ fn main() {
         "notify",
         "own_window",
         "reveal_download",
+        "native_builds",
+        "native_update_state",
+        "native_update_check",
+        "native_update_install",
+        "native_update_cancel",
+        "native_update_switch_now",
     ])))
     .expect("the window's build configuration is valid");
 }

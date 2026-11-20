@@ -27,8 +27,16 @@ http-body-util = "0.1"
 bytes = "1"
 sha2 = "0.10"
 tauri-plugin-notification = "2"
+tauri-plugin-updater = "2.11.0"
+semver = "1"
+flate2 = "1"
+tar = "0.4"
+libc = "0.2"
 
 [dev-dependencies]
+base64 = "0.22"
+minisign = "0.7"
+tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 
 [features]

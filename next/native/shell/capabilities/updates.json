@@ -1,0 +1,20 @@
+{
+  "identifier": "updates",
+  "description": "Only the main window follows, installs and switches to a newer build of Tend Gardens, and compares its own build with the daemon's.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-native-builds",
+    "allow-native-update-state",
+    "allow-native-update-check",
+    "allow-native-update-install",
+    "allow-native-update-cancel",
+    "allow-native-update-switch-now"
+  ],
+  "platforms": [
+    "macOS"
+  ]
+}

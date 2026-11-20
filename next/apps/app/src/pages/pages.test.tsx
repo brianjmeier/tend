@@ -337,6 +337,7 @@ describe("the words held, across the app", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
+        updates={null}
       />,
     )
 

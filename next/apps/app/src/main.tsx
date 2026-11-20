@@ -5,7 +5,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
 import { realClient } from "../../../packages/client/src/real"
-import { shellIn } from "../../desktop/src/shell"
+import { shellCommandsIn, shellIn } from "../../desktop/src/shell"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import type { FilePorts } from "./composer/attachments"
@@ -18,6 +18,7 @@ import { boardOfQuery, boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } f
 import { revealInBrowser } from "./files/downloads"
 import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
+import { updatesPortOf } from "./updates/updates"
 import type { Scroll } from "./transcript/scroll"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
@@ -80,6 +81,10 @@ const focus: WindowFocus = {
 }
 
 const alerts: Alerts = boardOfQuery(window.location.search) === null ? { kind: "main", notifier, focus } : { kind: "none" }
+
+const commands = shellCommandsIn(window)
+
+const updates = commands === null || boardOfQuery(window.location.search) !== null ? null : updatesPortOf(commands)
 
 const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
 
@@ -145,7 +150,7 @@ void keptAppearance({
 }).then((appearance) =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} alerts={alerts} />
+      <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} alerts={alerts} updates={updates} />
     </StrictMode>,
   ),
 )

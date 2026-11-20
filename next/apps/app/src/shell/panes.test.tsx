@@ -67,6 +67,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
+      updates={null}
     />,
   )
   return { view, client, outside }

@@ -17,5 +17,14 @@
       "../../../native/tend-shell/icons/icon.png",
       "../../../native/tend-shell/icons/icon.icns"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI0OTdGMUVEMDQ4OTA1RgpSV1Jma0VqUUhuOUpDOTJSNjV6WHpkUzM5dVRwaXFucldlc2VuWEVxSmx2S096U3FYZ1I0ZWo5bAo=",
+      "endpoints": [
+        "http://127.0.0.1:5197/latest.json"
+      ],
+      "dangerousInsecureTransportProtocol": true
+    }
   }
 }

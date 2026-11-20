@@ -102,6 +102,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
+      updates={null}
     />,
   )
   return { view, client, clock, ticks }
@@ -156,6 +157,7 @@ describe("the Settings tab", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
+        updates={null}
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -236,6 +238,7 @@ describe("the Archive tab", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
+        updates={null}
       />,
     )
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement
@@ -1300,6 +1303,7 @@ describe("a question from a Tendy you are not looking at", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={alerts(world)}
+        updates={null}
       />,
     )
     const show = (data: Data) => act(async () => client.show(data))
@@ -1414,6 +1418,7 @@ describe("an ended Tendy's conversation", () => {
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
+        updates={null}
       />,
     )
     await waitFor(() => expect(document.querySelector('[data-archive-row="t-yarrow"]')).not.toBeNull())

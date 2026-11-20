@@ -50,6 +50,8 @@ import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 import { ScrollContext, type Scroll } from "./transcript/scroll"
+import { BuildsGate, UpdateSlot } from "./updates/update-settings"
+import type { UpdatesPort } from "./updates/updates"
 
 export const HOME_OPENING: Opening = openingOf([], { kind: "home" })
 
@@ -151,6 +153,7 @@ export type GardenAppProps = {
   readonly files: FilePorts
   readonly reveal: Reveal
   readonly alerts: Alerts
+  readonly updates: UpdatesPort | null
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -259,7 +262,7 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, drafting, data, home, tabs, holds, holding, lost, archiving }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, drafting, data, home, tabs, holds, holding, lost, archiving }: ShellProps) {
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
   const now = useNow(clock, every)
@@ -500,6 +503,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
+      {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
       {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={redial} onRefuse={setRefusal} /> : null}
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
@@ -512,7 +516,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
               onWindow={openWindow}
               onNotice={setRefusal}
               surfaces={{ conversation }}
-              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} />}
+              settings={<SettingsPage key={settingsAt.times} first={settingsAt.first} client={client} here={data.machines.find((one) => one.kind === "here")?.machine ?? null} home={home.id} gardens={gardensOf(data)} appearance={appearance} heard={homeSettingsWords(data, now)} secrets={secretWords(data)} machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))} roles={roles} now={now} viewer={viewer} onHealth={() => tabs.open({ kind: "health" })} updates={updates} />}
               archive={<Archive client={client} data={data} now={now} open={tabs.openNamed} />}
               ended={(tendy, gone) => (
                 <EndedOr
@@ -622,6 +626,11 @@ export function GardenApp(props: GardenAppProps) {
     if (daemon.kind === "down")
       return (
         <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
+          {props.updates === null ? null : (
+            <div className="absolute inset-x-0 top-0">
+              <UpdateSlot port={props.updates} daemon="down" />
+            </div>
+          )}
           <h1 className="m-0 text-pane-title font-semibold">The daemon is not reachable</h1>
           <p role="alert" className="m-0 text-ui text-muted">
             {daemon.why}
@@ -656,7 +665,15 @@ export function GardenApp(props: GardenAppProps) {
   return (
     <TimersContext.Provider value={props.clock}>
       <ScrollContext.Provider value={props.scroll}>
-        <PagesContext.Provider value={pages}>{page()}</PagesContext.Provider>
+        <PagesContext.Provider value={pages}>
+          {props.updates === null ? (
+            page()
+          ) : (
+            <BuildsGate builds={props.updates.builds} clock={props.clock}>
+              {page()}
+            </BuildsGate>
+          )}
+        </PagesContext.Provider>
       </ScrollContext.Provider>
     </TimersContext.Provider>
   )

@@ -1,7 +1,14 @@
+pub mod builds;
 pub mod door;
 pub mod download;
+pub mod http_head;
 pub mod machine_file;
 pub mod notify;
 pub mod outside;
 pub mod place;
+pub mod update_checks;
+pub mod update_hold;
+pub mod update_stager;
+pub mod updater;
+pub mod updates;
 pub mod window;

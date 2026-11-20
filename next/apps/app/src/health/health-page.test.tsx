@@ -75,6 +75,7 @@ const mountedOn = (data: Data, script: Script, opening: Opening) => {
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
+      updates={null}
     />,
   )
   const tick = (ms: number) => act(async () => [...ticks].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()))

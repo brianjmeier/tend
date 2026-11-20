@@ -19,6 +19,7 @@ use crate::{
     notify::{Note, Notices, Permission, Poster},
     outside,
     place::{self, PLACE_FILE, Told},
+    updates,
 };
 
 const MAIN: &str = "main";
@@ -33,6 +34,7 @@ const SIDE: std::ops::RangeInclusive<f64> = 320.0..=4096.0;
 
 struct Shell {
     door: Door,
+    data: PathBuf,
     store: Option<[u8; 16]>,
     streams: Mutex<HashMap<(String, u32), oneshot::Sender<()>>>,
     downloads: Result<PathBuf, String>,
@@ -202,7 +204,7 @@ fn shell() -> Result<Shell, String> {
     let downloads = home.clone().filter(|home| home.is_absolute()).map(|home| home.join(download::DOWNLOADS)).ok_or_else(|| "Tend shows a download in its folder under your home folder, and HOME is not an absolute path".to_owned());
     let told = place::told(&args, home)?;
     let place = place::read_place(&place_file()?)?;
-    Ok(Shell { door: place::door_of(&place, &told), store: store_of(&told), streams: Mutex::default(), downloads, notices: Notices::default() })
+    Ok(Shell { door: place::door_of(&place, &told), data: place::data_of(&place, &told), store: store_of(&told), streams: Mutex::default(), downloads, notices: Notices::default() })
 }
 
 pub fn run() -> ExitCode {
@@ -216,8 +218,24 @@ pub fn run() -> ExitCode {
     let opening = Arc::clone(&shell);
     let ran = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(shell)
-        .invoke_handler(tauri::generate_handler![daemon_call, daemon_stream, daemon_stream_stop, open_outside, open_machine_file, own_window, reveal_download, notify])
+        .invoke_handler(tauri::generate_handler![
+            daemon_call,
+            daemon_stream,
+            daemon_stream_stop,
+            open_outside,
+            open_machine_file,
+            own_window,
+            reveal_download,
+            notify,
+            updates::native_builds,
+            updates::native_update_state,
+            updates::native_update_check,
+            updates::native_update_install,
+            updates::native_update_cancel,
+            updates::native_update_switch_now
+        ])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
                 webview.state::<Arc<Shell>>().stop_all(webview.label());
@@ -229,6 +247,7 @@ pub fn run() -> ExitCode {
             }
         })
         .setup(move |app| {
+            updates::install_updates(app.handle(), opening.door.clone(), &opening.data);
             let main = windowed(app.handle(), &opening, MAIN, PAGE, TITLE, MAIN_SIZE)?;
             main.set_min_size(Some(LogicalSize::new(SMALLEST.0, SMALLEST.1)))?;
             Ok(())

@@ -1,0 +1,272 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+
+import { manualClock } from "../../../../packages/world/src/fake"
+import { BUILDS_EVERY_MS, BuildsGate, UpdateSettings, UpdateSlot } from "./update-settings"
+import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates"
+
+afterEach(cleanup)
+
+const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.0.1-alpha.85", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
+const staged: UpdateSnapshot = { ...idle, revision: 2, phase: "staged", version: "0.0.1-alpha.86", token: "staged-86", staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false } }
+const waiting: UpdateSnapshot = { ...staged, revision: 3, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: "devbox" } }
+
+const fixture = (initial: UpdateSnapshot) => {
+  let current = initial
+  const listeners = new Set<(snapshot: UpdateSnapshot) => void>()
+  const calls: string[] = []
+  const port = {
+    state: async () => current,
+    subscribe: async (callback: (snapshot: UpdateSnapshot) => void) => {
+      listeners.add(callback)
+      return () => {
+        calls.push("dispose")
+        listeners.delete(callback)
+      }
+    },
+    install: async (token: string) => {
+      calls.push(`install:${token}`)
+      return (current = waiting)
+    },
+    switchNow: async () => {
+      calls.push("switchNow")
+      return (current = { ...waiting, revision: 4, waiting: { conversations: 0, remote: 0, deploy: "devbox" } })
+    },
+    retry: async () => {
+      calls.push("retry")
+      return (current = { ...idle, revision: 9, phase: "checking" })
+    },
+    builds: async (): Promise<Builds> => ({ kind: "same", build: "0.0.1-alpha.85+aaaaaaaaaaaa" }),
+  } satisfies UpdatesPort as { -readonly [K in keyof UpdatesPort]: UpdatesPort[K] }
+  return {
+    port,
+    calls,
+    emit: (next: UpdateSnapshot) => {
+      current = next
+      act(() => {
+        for (const listener of listeners) listener(next)
+      })
+    },
+  }
+}
+
+const pressOf = (view: ReturnType<typeof render>, name: string): HTMLButtonElement => {
+  const press = view.getByRole("button", { name }) as HTMLButtonElement
+  expect(press.querySelector("svg")).not.toBeNull()
+  return press
+}
+
+test("each state reads as its words beside one press that carries a glyph", async () => {
+  const world = fixture(staged)
+  const view = render(<UpdateSettings port={world.port} />)
+  await view.findByText("alpha.86 ready")
+  expect(view.getByText("0.0.1-alpha.86+cccccccccccc")).toBeTruthy()
+  pressOf(view, "Refresh to install")
+  world.emit({ ...staged, revision: 5, staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: true } })
+  await view.findByText("alpha.86 ready, untested")
+  pressOf(view, "Refresh to install")
+  world.emit({ ...waiting, revision: 6 })
+  await view.findByText("alpha.86 waits: 1 Tendy at work, a build being placed on devbox")
+  pressOf(view, "Switch now")
+  world.emit({ ...idle, revision: 7, phase: "installing", version: "0.0.1-alpha.86", token: null })
+  await view.findByText("Switching to alpha.86")
+  expect(view.queryByRole("button")).toBeNull()
+  world.emit({ ...idle, revision: 8, phase: "ready", version: "0.0.1-alpha.86", token: "t", message: "Could not prepare alpha.86: The state document is from a newer build." })
+  await view.findByText("Could not prepare alpha.86: The state document is from a newer build.")
+  pressOf(view, "Retry")
+  world.emit({ ...idle, revision: 10 })
+  await view.findByText("alpha.85 is running")
+  expect(view.getByText("0.0.1-alpha.85")).toBeTruthy()
+  expect(view.queryByRole("button")).toBeNull()
+})
+
+test("pressing Refresh to install calls the port's install once with the staged build's token", async () => {
+  const world = fixture(staged)
+  const install = Promise.withResolvers<UpdateSnapshot>()
+  world.port.install = (token) => {
+    world.calls.push(`install:${token}`)
+    return install.promise
+  }
+  const view = render(<UpdateSettings port={world.port} />)
+  await view.findByText("alpha.86 ready")
+  const press = pressOf(view, "Refresh to install")
+  fireEvent.click(press)
+  fireEvent.click(press)
+  await act(async () => install.resolve(waiting))
+  await view.findByText("alpha.86 waits: 1 Tendy at work, a build being placed on devbox")
+  expect(world.calls).toEqual(["install:staged-86"])
+  fireEvent.click(pressOf(view, "Switch now"))
+  await view.findByText("alpha.86 waits: a build being placed on devbox")
+  expect(world.calls).toEqual(["install:staged-86", "switchNow"])
+})
+
+test("Retry asks the shell to prepare again, and a refused press says why", async () => {
+  const world = fixture({ ...idle, phase: "failed", token: null, message: "Could not prepare alpha.86: The prepared download changed on disk." })
+  const view = render(<UpdateSettings port={world.port} />)
+  fireEvent.click(await view.findByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(world.calls).toEqual(["retry"]))
+  world.emit({ ...staged, revision: 12 })
+  world.port.install = async () => {
+    throw new Error("This prepared update is no longer ready.")
+  }
+  fireEvent.click(await view.findByRole("button", { name: "Refresh to install" }))
+  expect((await view.findByRole("alert")).textContent).toBe("This prepared update is no longer ready.")
+})
+
+test("the panel names the kept previous build, with no press to go back to it", async () => {
+  const world = fixture({ ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" })
+  const view = render(<UpdateSettings port={world.port} />)
+  await view.findByText("alpha.85 is kept")
+  expect(view.getByText("alpha.86 is running")).toBeTruthy()
+  expect(view.queryByRole("button")).toBeNull()
+})
+
+test("the board's slot shows the row's words and stays empty while nothing waits", async () => {
+  const world = fixture(staged)
+  const view = render(
+    <>
+      <UpdateSlot port={world.port} daemon="up" />
+      <UpdateSettings port={world.port} />
+    </>,
+  )
+  await waitFor(() => expect(view.getAllByText("alpha.86 ready")).toHaveLength(2))
+  expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 ready")
+  world.emit(waiting)
+  await waitFor(() => expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 waits: 1 Tendy at work"))
+  world.emit({ ...idle, revision: 11 })
+  await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
+})
+
+test("a build on its way shows its progress in the settings row and nothing on the board's slot", async () => {
+  const world = fixture({ ...idle, revision: 2, phase: "downloading", version: "0.0.1-alpha.86", token: "update-1", downloaded: 2_202_009, total: 5_557_452 })
+  const view = render(
+    <>
+      <UpdateSlot port={world.port} daemon="up" />
+      <UpdateSettings port={world.port} />
+    </>,
+  )
+  await view.findByText("Downloading alpha.86: 2.1 of 5.3 MB")
+  expect(view.getByText("alpha.85 is running")).toBeTruthy()
+  expect(view.queryByRole("status", { name: "Update" })).toBeNull()
+  world.emit({ ...idle, revision: 3, phase: "staging", version: "0.0.1-alpha.86", token: "update-1" })
+  await view.findByText("Preparing alpha.86")
+  world.emit({ ...idle, revision: 4 })
+  await waitFor(() => expect(view.queryByText("Preparing alpha.86")).toBeNull())
+})
+
+test("a daemon that is down on a fresh build names the kept build in the slot, and an up one does not", async () => {
+  const world = fixture({ ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" })
+  const view = render(<UpdateSlot port={world.port} daemon="down" />)
+  expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept")
+  view.rerender(<UpdateSlot port={world.port} daemon="up" />)
+  await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
+})
+
+test("a press the shell refuses from the board's slot says why there", async () => {
+  const world = fixture(staged)
+  world.port.install = async () => {
+    throw new Error("This prepared update is no longer ready.")
+  }
+  const view = render(<UpdateSlot port={world.port} daemon="up" />)
+  fireEvent.click(await view.findByRole("button", { name: "Refresh to install" }))
+  expect((await view.findByRole("alert")).textContent).toBe("This prepared update is no longer ready.")
+})
+
+test("a slot whose shell never answered says why on the board", async () => {
+  const world = fixture(idle)
+  const view = render(
+    <UpdateSlot
+      port={{
+        ...world.port,
+        state: async () => {
+          throw new Error("The update owner is unavailable.")
+        },
+      }}
+      daemon="up"
+    />,
+  )
+  expect((await view.findByRole("alert")).textContent).toBe("The update owner is unavailable.")
+})
+
+test("a late subscription is released after unmount", async () => {
+  const world = fixture(idle)
+  const subscribed = Promise.withResolvers<() => void>()
+  let disposed = false
+  const late = render(<UpdateSettings port={{ ...world.port, subscribe: () => subscribed.promise }} />)
+  late.unmount()
+  subscribed.resolve(() => {
+    disposed = true
+  })
+  await waitFor(() => expect(disposed).toBe(true))
+})
+
+const answering = (answers: Builds[]) => {
+  const asked: number[] = []
+  const builds = async (): Promise<Builds> => {
+    asked.push(asked.length)
+    return answers[Math.min(asked.length - 1, answers.length - 1)]!
+  }
+  return { builds, asked }
+}
+
+test("a window and a daemon of two builds show the banner and no garden, after the old grace, until the two agree", async () => {
+  const clock = manualClock(0)
+  const differ: Builds = { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }
+  const daemon = answering([differ, differ, differ, { kind: "same", build: "0.1.2+bbbbbbbbbbbb" }])
+  const view = render(
+    <BuildsGate builds={daemon.builds} clock={clock}>
+      <p>the garden</p>
+    </BuildsGate>,
+  )
+  await waitFor(() => expect(daemon.asked.length).toBe(1))
+  expect(view.getByText("the garden")).toBeTruthy()
+  expect(view.queryByRole("alert")).toBeNull()
+  await act(async () => clock.advance(BUILDS_EVERY_MS))
+  await act(async () => clock.advance(BUILDS_EVERY_MS))
+  await waitFor(() => expect(daemon.asked.length).toBe(3))
+  expect((await view.findByRole("alert")).textContent).toBe("This app runs Tend Gardens 0.1.1+aaaaaaaaaaaa; the Tend Gardens it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+  expect(view.queryByText("the garden")).toBeNull()
+  await act(async () => clock.advance(BUILDS_EVERY_MS))
+  await view.findByText("the garden")
+  expect(view.queryByRole("alert")).toBeNull()
+  await act(async () => clock.advance(BUILDS_EVERY_MS * 5))
+  expect(daemon.asked.length).toBe(4)
+})
+
+test("a window and a daemon of the same build show the garden and ask once", async () => {
+  const clock = manualClock(0)
+  const daemon = answering([{ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }])
+  const view = render(
+    <BuildsGate builds={daemon.builds} clock={clock}>
+      <p>the garden</p>
+    </BuildsGate>,
+  )
+  await waitFor(() => expect(daemon.asked.length).toBe(1))
+  await act(async () => clock.advance(BUILDS_EVERY_MS * 5))
+  expect(view.getByText("the garden")).toBeTruthy()
+  expect(daemon.asked.length).toBe(1)
+})
+
+test("a build check the shell refuses keeps the garden and asks again", async () => {
+  const clock = manualClock(0)
+  let asked = 0
+  const view = render(
+    <BuildsGate
+      builds={async () => {
+        asked += 1
+        throw new Error("The builds could not be compared.")
+      }}
+      clock={clock}
+    >
+      <p>the garden</p>
+    </BuildsGate>,
+  )
+  await waitFor(() => expect(asked).toBe(1))
+  for (const step of [2, 3, 4]) {
+    await act(async () => clock.advance(BUILDS_EVERY_MS))
+    await waitFor(() => expect(asked).toBe(step))
+  }
+  expect(view.getByText("the garden")).toBeTruthy()
+})

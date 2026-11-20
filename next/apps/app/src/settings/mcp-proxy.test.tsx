@@ -62,7 +62,7 @@ const daemon = (first: readonly McpProxyServer[]) => {
 const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
 
 const opened = async (client: ReturnType<typeof daemon>["client"]) => {
-  const view = await act(async () => render(<SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} />))
+  const view = await act(async () => render(<SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />))
   return view
 }
 

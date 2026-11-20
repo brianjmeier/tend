@@ -48,6 +48,7 @@ const mountedWith = (live: readonly LiveLine[], data: Data) => {
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
+      updates={null}
     />,
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }

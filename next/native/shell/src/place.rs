@@ -50,10 +50,14 @@ pub fn told(args: &[String], home: Option<PathBuf>) -> Result<Told, String> {
     }
 }
 
-pub fn door_of(place: &Place, told: &Told) -> Door {
-    let folder = match told {
+pub fn data_of(place: &Place, told: &Told) -> PathBuf {
+    match told {
         Told::Installed { home } => home.join(&place.data),
         Told::Under { folder } => folder.clone(),
-    };
+    }
+}
+
+pub fn door_of(place: &Place, told: &Told) -> Door {
+    let folder = data_of(place, told);
     Door { socket: folder.join(&place.socket), credential: folder.join(&place.credential) }
 }
