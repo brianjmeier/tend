@@ -1,0 +1,17 @@
+ID: OWN-12
+Status: needs-triage
+Type: task
+Created: 2026-11-20
+Spec: [Your own tools](../spec.md)
+
+# Example: step back after too many review rounds
+
+**Why**: The case of 20 November: four rounds on one pull request, each a new finding of the same kind, until the person said "stop patching and start designing better".
+
+**What**: A tool in the example folder. Its listener, as the Fixer, counts the heads that drew a blocking review; at the number its setting names it starts an advisor beside the Fixer, once. Its supervisor refuses that Tendy's pushes with words while the advisor has left no result. Its action takes the advisor's proposal and asks the person: here, later, or wider.
+
+**How**: Rounds are counted from `reviews[].head`, which the facts hold; a count of re-requests would need a new fact. The advisor is a role with reads only. Tests in a fake garden: nothing at two rounds, one advisor at three, a push refused then allowed, one ask.
+
+**Ref**: `tools/github/facts.ts:69`, `tools/safety-rules/index.ts:133`. Needs OWN-01 and OWN-02.
+
+## Comments

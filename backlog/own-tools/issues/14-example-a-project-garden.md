@@ -1,0 +1,17 @@
+ID: OWN-14
+Status: needs-triage
+Type: task
+Created: 2026-11-20
+Spec: [Your own tools](../spec.md)
+
+# Example: a project garden, from plan to babysit, as one table
+
+**Why**: The flow Brian's projects go through: plan, one agent per ticket, self-review, babysit. Built by agents it comes out a little different each time.
+
+**What**: Roles and one tool in the example folder. A planner leaves `plan-approved` with its tickets; one Builder per ticket is started, once each; a Builder that leaves `built` gets a Reviewer beside it; `changes-wanted` goes back to that Builder; on `approved` the Builder takes the Fixer's role.
+
+**How**: Written with the table of OWN-04, in roles of the example folder's own (ruling 3 in the spec). One test in a fake garden and one scenario on the real daemon over a fake world.
+
+**Ref**: `tests/acceptance`, `roles/builder/index.ts:106`. Needs OWN-01, OWN-03 and OWN-04.
+
+## Comments

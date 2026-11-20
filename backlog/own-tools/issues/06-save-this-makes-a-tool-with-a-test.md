@@ -1,0 +1,17 @@
+ID: OWN-06
+Status: needs-triage
+Type: task
+Created: 2026-11-20
+Spec: [Your own tools](../spec.md)
+
+# "Save this" turns a session into a tool with a test
+
+**Why**: On 20 November an agent was told "let's turn this situation into a skill" and wrote six steps of prose. The trigger in it still depends on an agent noticing.
+
+**What**: A skill for the Builder: from a session, write a tool in the person's folder and a test that replays the situation in a fake garden. It says what stays a skill (the part that needs reading) and what becomes a listener, a supervisor or an action.
+
+**How**: A skill on the Builder role, with the four examples as its worked cases. `tend/testing` has to be importable from the person's folder.
+
+**Ref**: `packages/tend/src/testing/index.ts`, `roles/builder/index.ts`. Needs OWN-01 and the examples.
+
+## Comments
