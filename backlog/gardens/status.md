@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 22:37. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 22:50. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -18,7 +18,7 @@ built, and most of boot.
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
 - **Tests:** the last full run on what is committed: 4,777 pass
-  outside the app; 1,348 in the app, the view and the client; 120
+  outside the app; 1,348 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
@@ -219,6 +219,38 @@ built, and most of boot.
     - Not built: a press to go back to the kept build. The
       kept build is named on the page.
     - Pictures: `.cache/app-shots/swap/`.
+  - **The swap ran for real, up to your press**, in a scratch
+    folder under `/tmp` with a scratch home and a throwaway
+    signing key (your key, your home and the installed Tend
+    were not touched; everything is stopped and removed).
+    - Two builds packed from a throwaway copy of the code,
+      0.1.0 and 0.1.1, the second bumped by the command's own
+      pins. The window with the updater compiles and packs.
+    - 0.1.0's daemon and window ran, the window in the
+      background. 0.1.1 was signed and served on port 5197.
+      Poked, the window found it, checked the signature,
+      downloaded it, unpacked it beside the app and kept 0.1.0
+      as the previous build.
+    - The staged daemon's dry run said: "…/state opens under
+      build 0.1.1+7ab5d773f6a5 as it is."
+    - The packed 0.1.0 daemon gave the hold, stopped by itself
+      once the hold was committed and let go, and the packed
+      0.1.1 daemon opened the same state.
+    - **A fault it found and I fixed:** the archive the command
+      makes for the window held a hidden macOS metadata file
+      beside the app, and the window refused it ("The download
+      holds no single application."). Every real publish would
+      have failed. The command now leaves those files out, and
+      its test reads the archive the way the window does.
+    - **A test that stays:** the window's own hold-and-commit
+      code against a real daemon started from source. It reads
+      the build, takes the hold, and the daemon stops once the
+      window commits and lets go; a credential that is not the
+      app's is refused in the daemon's words.
+    - **Not run:** the press "Refresh to install" (I cannot
+      press in a real window), so also not the app being
+      replaced in place and the window restarting; signing with
+      your key; launchd starting the new daemon.
   - **The swap, the daemon's and the command's side** (the
     Updates part of port slice 16; your answer of 19 November:
     "we just build locally and then switch with the same
@@ -676,8 +708,7 @@ built, and most of boot.
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
 - **Two builders are at work**, and I am on the swap.
-  - Mine, now: one swap end to end in scratch folders, with a
-    throwaway signing key, then a slice for rolling back.
+  - Mine, next: the press that goes back to the kept build.
   - Building, on your "go" of 19 November: a base tool `garden`
     (start, end, rename and propose a deletion, one level
     down) and the Gardener worn in any garden.
@@ -685,8 +716,8 @@ built, and most of boot.
     important": stopping the daemon of a linked machine from
     that machine's settings. Today Home starts it again ten
     seconds after it stops, and no press stops it.
-- **The old swap is carried, both halves, and not yet run end
-  to end** (the Updates part of 16). What the old app does, which
+- **The old swap is carried, both halves, and run for real up to
+  the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
   the app into a folder that a small server on this Mac serves;
   the open window finds it, downloads it, test-runs the new
@@ -713,10 +744,11 @@ built, and most of boot.
 - **Not proved anywhere real, and the first real start will meet
   it:** no real machine has been reached over ssh, no real
   program has run on an account or in a real Tendy's work, no
-  real MCP server has been called, no build has been published
-  or swapped in, and nothing is installed. What has run for
-  real: one turn each of Claude Code and Pi through a packed
-  build in a scratch folder.
+  real MCP server has been called, no build has been signed
+  with your key or swapped in under a press, and nothing is
+  installed. What has run for real: one turn each of Claude Code
+  and Pi through a packed build in a scratch folder, and the
+  swap up to the press (see "The swap ran for real").
 - **`codex` and `opencode` come in before your QA, as ports**
   (your word of 19 November). The source is the old TypeScript
   that runs Codex and OpenCode today
@@ -5162,9 +5194,9 @@ wait for all of it. Two builders at a time.
         linked one, held by every role as a base tool. Not
         ported: the keychain store
   - [~] updates: built locally and swapped in as the old app
-        is (answered 19 November; both sides landed and
-        joined; next one swap end to end in scratch folders,
-        then rolling back)
+        is (answered 19 November; both sides landed, joined
+        and run for real up to the press; next the press that
+        goes back to the kept build)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
 - [x] 17. Keys and panes: the keys, back and forward, split

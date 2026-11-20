@@ -1815,6 +1815,27 @@ Calls made while joining:
   does), and pushing update state to the daemon.
 - Not built: the press that goes back to the kept build.
 
+Run for real on 19 November in a scratch folder (two packed
+builds, a throwaway key, a scratch home): the window found,
+verified, downloaded, unpacked and dry-ran the newer build. What
+that run changed:
+
+- `artifactOf` passes `--no-mac-metadata` to tar (`f31b63f6c`).
+  bsdtar writes an AppleDouble `._Tend Gardens.app` beside the app
+  whenever macOS keeps an attribute on it (`com.apple.provenance`
+  is on everything a build makes), `tar -t` hides it, and the
+  window's Rust tar reads it as a second entry and refuses the
+  download. The real test now marks the app with an attribute and
+  reads raw tar headers.
+- `next/native/shell/tests/swap.rs` (`cc4e65e91`) starts a daemon
+  from source and puts the window's `hold_when_idle`, `commit` and
+  `running_build_id` against it. The daemon stops when the
+  committed hold's connection closes, not at the commit: the
+  window installs between the two.
+- A daemon's data folder cannot sit under a dot-folder (the
+  worktree root refuses it) and its socket path must stay under
+  104 bytes, so a scratch run belongs under `/tmp`.
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.
