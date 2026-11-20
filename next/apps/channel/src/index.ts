@@ -253,9 +253,9 @@ const bootout = async (place: ServerPlace): Promise<void> => {
   throw new Refusal(`launchd still holds ${service(place)} five seconds after bootout`)
 }
 
-export const installServer = async (place: ServerPlace, bun: string, main: string): Promise<string> => {
+export const installServer = async (place: ServerPlace, bun: string, repo: string, main: string): Promise<string> => {
   const folder = `${main}/${UPDATES}`
-  const document = serverDocument([bun, `${main}/${CHANNEL_MAIN}`, "serve", "--directory", folder], `${main}/${SERVER_LOG}`)
+  const document = serverDocument([bun, `${repo}/${CHANNEL_MAIN}`, "serve", "--directory", folder], `${main}/${SERVER_LOG}`)
   const path = serverAgent(place)
   const url = `${LOCAL_UPDATES_ORIGIN}/${MANIFEST_NAME}`
   if ((await readText(place.world.files, path)) === document && (await loaded(place))) return `Already serving ${folder} at ${url}`
@@ -383,7 +383,7 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
     const branch = await tracked(context)
     const main = await mainCheckout(context)
     const server: ServerPlace = { world, launchctl: channel.tools.launchctl, uid: channel.machine.uid, home: channel.machine.home, env: channel.env }
-    say(await installServer(server, channel.bun, main))
+    say(await installServer(server, channel.bun, channel.repo, main))
     const conf = await confOf(world.files, channel.repo)
     if (typeof conf === "string") throw new Refusal(conf)
     const signing = await signingOf(world.files, channel.machine.home, channel.env)

@@ -36,4 +36,5 @@ if (args.length === 1 && args[0] === "remove") {
     process.exit(1)
   }
   say(`Installing ${started.version} in the background; follow ${started.log}`)
+  process.exit(0)
 }

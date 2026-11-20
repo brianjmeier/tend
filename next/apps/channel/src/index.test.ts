@@ -185,6 +185,16 @@ describe("bun run install:next (from tooling/release/local-channel.ts)", () => {
     expect(commands(held.ran).filter((one) => one.startsWith("osascript"))).toEqual([`osascript -e display notification "${held.said.at(-1)}" with title "Tend Gardens install"`])
   })
 
+  test("from a checkout beside the main one: what is published and the server's log stay in the main checkout, and the server runs the program of the checkout that published", async () => {
+    const held = await benched()
+    const main = "/main"
+    held.bench.processes.scriptArgs("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { kind: "ends", output: ended(0, `${main}/.git\n`, "") })
+    await held.bench.files.writeAtomic(`${REPO}/next/packages/world/src/install.ts`, encoded('export const VERSION_PIN = "0.1.1"\n'))
+    expect(await driven(held.bench.clock, publish(held.world, CHANNEL, "0.1.1", "full", built(held.bench, "0.1.1"), (line) => held.said.push(line)))).toBe(true)
+    expect(text(await held.bench.files.read(SERVER_AGENT))).toBe(serverDocument([BUN, `${REPO}/${CHANNEL_MAIN}`, "serve", "--directory", `${main}/.cache/next-updates`], `${main}/.cache/next-local-updates.log`))
+    expect(manifestOf(await held.bench.files.read(`${main}/.cache/next-updates/latest.json`))!.version).toBe("0.1.1")
+  })
+
   test("with Tend Gardens in Applications: builds, publishes and pokes the window, and never touches the daemon's agent", async () => {
     const held = await benched()
     await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist(CONF, "0.1.0+aaaaaaaaaaaa")))

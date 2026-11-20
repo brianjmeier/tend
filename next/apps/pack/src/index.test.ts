@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../packages/world/src/fake"
 import type { Command, Output, Processes } from "../../../packages/world/src/index"
+import { VERSION_PIN } from "../../../packages/world/src/install"
 import { FIXED_DIGEST, scriptedDigest } from "./digest-fixture"
 import { filesUnder, mtreeOf, pack, planOf, type Asked, type PackWorld } from "./index"
 
@@ -11,7 +12,7 @@ const OUT = "/checkout/.cache/next-build"
 const BUN = "/opt/bun/bin/bun"
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["TMPDIR", "/tmp/someone"]] as const
 const ASKED: Asked = { repo: REPO, out: OUT, bun: BUN, dirty: false }
-const NAME = `0.1.0+${FIXED_DIGEST}`
+const NAME = `${VERSION_PIN}+${FIXED_DIGEST}`
 
 const said = (text: string, code = 0): Output => ({ exit: { kind: "code", code }, stdout: new TextEncoder().encode(text), stderr: new TextEncoder().encode(code === 0 ? "" : text) })
 
