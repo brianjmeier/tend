@@ -1956,6 +1956,17 @@ fixes keep behaviour and leave the existing tests unedited.
   `pack` exports `filesUnder`. Copies remain in the composition
   root, the page and the program adapters, for a later sweep.
 
+### A message said as a turn closes (20 November)
+
+`ef1baf480`. The Pi adapter sends every delivery as `prompt`; a
+`steer` or `followUp` delivery carries `streamingBehavior`, and Pi
+decides whether it starts a turn, joins the running one or is
+refused as busy. The adapter's `busy` changes only in its line
+reader: on a prompt's answer, `turn-started`, `turn-ended` and
+exit. `eventQueue.events()` takes no `taken` callback. Claude
+Code's `busy` clears when the turn's end is heard. Pi's stand-in
+and the tracers' busy Pi answer as Pi 1.0.0 does.
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.

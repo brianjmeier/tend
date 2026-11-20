@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 00:27. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 00:43. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,940 pass
+- **Tests:** the last full run on what is committed: 4,942 pass
   outside the app; 1,375 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
@@ -183,9 +183,31 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Forty-seven things landed since the morning of 19 November**,
+- **Forty-eight things landed since the morning of 19 November**,
   each checked by my own full run after the builder's. The last
   run is under "Tests" above.
+  - **A message said just as Pi's turn closes is no longer
+    lost** (`ef1baf480`). The cause was real: the Pi adapter
+    counted a turn as over when the daemon read "turn ended",
+    not when Pi said it. In between, words went to Pi as a
+    steer or a follow-up to a turn that was over; Pi answers
+    "queued" and does nothing with them.
+    - The fix is the old adapter's way
+      (`packages/tend/src/pi-transport.ts`): every delivery is
+      a prompt that names how it joins a running turn, and Pi
+      decides. Claude Code's adapter had the same flag with a
+      milder effect and is fixed; Codex and OpenCode had no
+      such window.
+    - Proof: a new adapter test, with no sleep, fails on the
+      old code 3 of 3. The builder could not make the tracer
+      itself fail under load, before or after (66 runs each
+      way), so the proof is that test.
+    - My own run failed once, in another test: a real login
+      shell took more than five seconds to start on the loaded
+      machine. It passed 9 of 9 alone. It now has the twenty
+      seconds its neighbours on real processes have
+      (`7336986ad`); the full run was not repeated after that
+      one line.
   - **One of each small helper at the world's edge**
     (`6c631f8ce`), the cleanup's second slice. A timestamp, a
     hex token, "an error in words", what a process said, a
@@ -853,18 +875,11 @@ built, and most of boot.
     its tool to the registry; the SDK loses `tend.mcpProxy`,
     and the tool under `next/tools/` that only forwarded to it
     goes. What a Tendy sees stays the same to the character.
-- **Six builders are at work.**
+- **Five builders are at work.**
   - The MCP proxy, above.
   - The cleanup's third slice: the page and the view.
   - The cleanup's fourth slice: what `compose.ts` knows that a
     module should own, one piece at a time.
-  - A fix: a message said just as a turn closes may be lost.
-    One tracer step failed once in a full run and 1 in 18
-    under load. The likely cause is real: the Pi adapter
-    counts a turn as ended when the daemon reads the event,
-    not when Pi says so. The builder reproduces it for
-    certain first, fixes the cause, and checks the other
-    three adapters.
   - Grisha's rules, first of four: tests wait for the thing
     itself. About a hundred tests look every 25 ms whether
     anything happened; the daemon's data stream already says
