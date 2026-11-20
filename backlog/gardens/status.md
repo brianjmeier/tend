@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 22:55. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 22:57. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -708,6 +708,12 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
+- **Six reviewers are reading `next/` and changing nothing**, for
+  the simplify and restructure passes you asked for: code written
+  twice, needless complexity, wasted work, fixes at the wrong
+  depth, and two who map the modules without seeing each other's
+  notes. Their reports go to `.cache/simplify/`. Fixes go in
+  after the builders below have landed, each behind a full run.
 - **Three builders are at work.**
   - Building: going back to the build before the last, as a
     port of the old `tend rollback`. The old Tend had no press
@@ -878,10 +884,12 @@ works (see "The first real programs ran under the rebuild").
 - **The talk about your feedback list.** The list arrived on 19
   November (21 entries) and you asked to take it slowly: your
   ideas and mine first, then a design under which these problems
-  cannot happen, not patches. No install and no QA pass until
-  that is settled and built. What is settled so far is first
-  under "What you decided". When it is done I ask again for the
-  install, and again before the first connection to the devbox.
+  cannot happen, not patches. What is settled so far is first
+  under "What you decided". Late on 19 November you gave the
+  word to install on this Mac for your QA once the builders have
+  landed and the cleanup is done, so the install no longer waits
+  for this talk. I still ask before the first connection to the
+  devbox.
 - **Two places where the rebuild repeats a problem on your
   list**, found while reading it and not fixed, because the fix
   belongs to the design we are talking about: leaving a result
