@@ -1950,6 +1950,11 @@ fixes keep behaviour and leave the existing tests unedited.
 - `8fa643ee8`: the window's phase machine is
   `next/native/shell/src/update_state.rs`; `open_detached` is the
   one hand-off to `/usr/bin/open` for a link and a folder.
+- `6c631f8ce`: `world` owns `stampOf`, `nowAt`, `thrownWords`,
+  `hexOf`, `tokenOf`, `handedOn`, `outputWords`, `nameOf`,
+  `folderOf` and `realLoopback`; `protocol` owns `HEALTH_PATH`;
+  `pack` exports `filesUnder`. Copies remain in the composition
+  root, the page and the program adapters, for a later sweep.
 
 ## Open
 

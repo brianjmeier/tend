@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 00:15. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 00:27. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,932 pass
+- **Tests:** the last full run on what is committed: 4,940 pass
   outside the app; 1,375 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
@@ -183,9 +183,19 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Forty-six things landed since the morning of 19 November**,
+- **Forty-seven things landed since the morning of 19 November**,
   each checked by my own full run after the builder's. The last
   run is under "Tests" above.
+  - **One of each small helper at the world's edge**
+    (`6c631f8ce`), the cleanup's second slice. A timestamp, a
+    hex token, "an error in words", what a process said, a
+    path's name and folder, the variables handed on to a
+    child, and the loopback server each had several copies;
+    each now has one, in `world`, with its own test. No
+    existing test edited.
+    - Not done: the copies in folders other builders held
+      (the composition root, the page, the program adapters).
+      A sweep takes them once those builders have landed.
   - **Every Tendy tends its own garden, one level down**
     (`d3132e07f`), on your "go" of 19 November.
     - A base tool `garden`, held by every role: start, start
@@ -843,12 +853,8 @@ built, and most of boot.
     its tool to the registry; the SDK loses `tend.mcpProxy`,
     and the tool under `next/tools/` that only forwarded to it
     goes. What a Tendy sees stays the same to the character.
-- **Five builders are at work.**
+- **Six builders are at work.**
   - The MCP proxy, above.
-  - The cleanup's second slice, built, my own run on it is
-    going: small helpers written many times over (a timestamp,
-    a hex token, "an error in words", what a process said).
-    Nine of ten findings; no existing test edited.
   - The cleanup's third slice: the page and the view.
   - The cleanup's fourth slice: what `compose.ts` knows that a
     module should own, one piece at a time.
@@ -859,9 +865,22 @@ built, and most of boot.
     not when Pi says so. The builder reproduces it for
     certain first, fixes the cause, and checks the other
     three adapters.
-- **Still to come, in order:** Grisha's rules honoured in what
-  the branch adds; the one branch on today's main and its pull
-  request; the install on this Mac.
+  - Grisha's rules, first of four: tests wait for the thing
+    itself. About a hundred tests look every 25 ms whether
+    anything happened; the daemon's data stream already says
+    when something changed, so one shared helper looks again
+    when a line arrives.
+  - Grisha's rules, second of four: no cast in a test. Most
+    casts call an answer read off the daemon's socket its
+    type without checking it; one typed call decodes it with
+    the procedure's own decoder. An answer that does not
+    decode is reported, not loosened.
+- **Still to come, in order:** the other two Grisha slices
+  (the composition root's test, once the two builders in that
+  file have landed; the page's effects and timers, once the
+  page's cleanup has landed); the sweep of the helper copies;
+  the one branch on today's main and its pull request; the
+  install on this Mac.
 - **The old swap is carried, both halves, and run for real up to
   the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
