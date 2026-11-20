@@ -2,6 +2,7 @@ import { BuildId, manifestOf, notesOf, POKE_PATH, POKE_SOCKET, pokeHeard, versio
 import { sleep, succeeded, type Clock, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
 import { appName, confOf, SHELL, type Conf } from "../../pack/src/app"
 import { sourceDigest } from "../../pack/src/digest"
+import { daemonPlace } from "../../../packages/world/src/install"
 import { place, type Machine, type Say } from "../../install/src/index"
 import { minisignPublicKey, verifyMinisign } from "./minisign"
 import { PINS, pinnedIn, releaseSubject, releaseTag, releaseVersion, repinned } from "./pins"
@@ -344,8 +345,8 @@ export const placed = async (files: Files, folder: string, artifact: Artifact, m
   await files.writeAtomic(`${folder}/${MANIFEST_NAME}`, encoded(`${JSON.stringify(manifest, null, 2)}\n`))
 }
 
-const poke = async (world: ChannelWorld, home: string, conf: Conf): Promise<PokeHeard> => {
-  const socket = `${home}/Library/Application Support/${conf.identifier}/${POKE_SOCKET}`
+const poke = async (world: ChannelWorld, home: string): Promise<PokeHeard> => {
+  const socket = `${home}/${daemonPlace("macos").data}/${POKE_SOCKET}`
   const answer = await world.http.send({ method: "POST", url: `http://tend.local${POKE_PATH}`, socket, headers: [], body: new Uint8Array() }, null).then(
     (heard) => heard,
     () => null,
@@ -417,7 +418,7 @@ const finish = async (world: ChannelWorld, channel: Channel, version: string, mo
     const dest = `${channel.applications}/${appName(conf)}`
     const there = (await world.files.kind(dest)).kind !== "missing"
     const after = there
-      ? CHECK_SENTENCES[await poke(world, channel.machine.home, conf)]
+      ? CHECK_SENTENCES[await poke(world, channel.machine.home)]
       : await place(world, { repo: channel.repo, applications: channel.applications, machine: channel.machine, tools: channel.tools, env: channel.env }, say, { app: built.app, build: built.build }).then((done) => {
           if (done.kind === "failed") throw new Refusal(`${built.build} was published, and putting it in ${channel.applications} failed: ${done.why}`)
           return `${conf.name} ${built.build} is in ${channel.applications}, and its daemon answers.`

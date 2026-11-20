@@ -19,7 +19,7 @@ const CONF = { name: "Tend Gardens", identifier: "dev.tend.gardens" }
 const DEST = `${APPS}/Tend Gardens.app`
 const UPDATES = `${REPO}/.cache/next-updates`
 const HEAD = "b0117c0ffee1b0117c0ffee1b0117c0ffee1b011"
-const POKE = `${HOME}/Library/Application Support/dev.tend.gardens/update-check.sock`
+const POKE = `${HOME}/Library/Application Support/dev.tend/update-check.sock`
 const SERVER_AGENT = `${HOME}/Library/LaunchAgents/${LOCAL_UPDATES_LABEL}.plist`
 const PLACED = installForHome(HOME, "macos")
 const SOCKET = PLACED.kind === "placed" ? PLACED.install.socket : ""
