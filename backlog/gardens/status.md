@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 22:04. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 22:37. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,9 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,775 pass
-  outside the app; 1,322 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,777 pass
+  outside the app; 1,348 in the app, the view and the client; 120
+  Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
   built: clean. The old tree's whole
@@ -182,8 +183,42 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Thirty-eight things landed today**, each checked by my own full
+- **Thirty-nine things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
+  - **The swap, the window's side** (the rest of the Updates
+    part of port slice 16). The old updater carried into the
+    window, with its tests. Nothing was published, served or
+    swapped for real yet.
+    - The window looks for a build on this Mac's own server
+      (`127.0.0.1:5197`) every ten minutes, on wake, and when
+      `bun run install:next` pokes it. It downloads a newer
+      signed build, test-runs the new daemon against your kept
+      state, and keeps a copy of the running app as the
+      previous build.
+    - It then asks the daemon for the hold, says what it waits
+      for ("alpha.86 waits: 1 Tendy at work") with a **Switch
+      now** press, replaces the app in place, tells the daemon
+      to stop, and restarts.
+    - A window and a daemon of two builds show one line saying
+      which runs what and no garden, until they agree.
+    - "Updates" in Settings, after Keyboard, and a strip above
+      the board only when something waits on you.
+    - Three things I changed while joining it to the daemon's
+      side:
+      - **The hold needs the app's credential.** The old Tend
+        took it with none; here any Tendy's program could have
+        asked Tend to hold new work. This is my call on the
+        question I put to you; undoing it is one line.
+      - **The poke goes where the window listens**: the
+        command pokes in the daemon's data folder; it was
+        aimed at a folder the window never opens.
+      - **The version stays in three files**, the ones the
+        command bumps. The builder had put it in the window's
+        config as a fourth, which a bump would have left
+        behind.
+    - Not built: a press to go back to the kept build. The
+      kept build is named on the page.
+    - Pictures: `.cache/app-shots/swap/`.
   - **The swap, the daemon's and the command's side** (the
     Updates part of port slice 16; your answer of 19 November:
     "we just build locally and then switch with the same
@@ -205,9 +240,10 @@ built, and most of boot.
       to a small server on this Mac (port 5197) and pokes the
       open window. It runs the tests first, bumps the version
       in one commit, tags it and pushes the branch.
-    - It cannot publish yet: the window has no update key
-      until the window's side lands, and the command refuses
-      in words until then.
+    - The window's update key is in place now that the
+      window's side landed: the same public key the old app
+      checks, so a real publish signs with your key, which no
+      test and no builder reads.
   - **A Tendy's terminal** (port slice 19, your answer of 19
     November: "a terminal on the same directory the agent
     runs."). Your login shell in the folder the Tendy's program
@@ -639,10 +675,9 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Three builders are at work.**
-  - Building: the swap's window side. When it lands I join the
-    two halves and prove one swap end to end in scratch
-    folders, then a slice for rolling back.
+- **Two builders are at work**, and I am on the swap.
+  - Mine, now: one swap end to end in scratch folders, with a
+    throwaway signing key, then a slice for rolling back.
   - Building, on your "go" of 19 November: a base tool `garden`
     (start, end, rename and propose a deletion, one level
     down) and the Gardener worn in any garden.
@@ -650,10 +685,9 @@ built, and most of boot.
     important": stopping the daemon of a linked machine from
     that machine's settings. Today Home starts it again ten
     seconds after it stops, and no press stops it.
-- **The old swap is half carried** (the Updates part of 16): the
-  daemon's and the command's side landed, the window's side is
-  being built. What the old app does, which is
-  what is being carried: `install:local` builds a signed copy of
+- **The old swap is carried, both halves, and not yet run end
+  to end** (the Updates part of 16). What the old app does, which
+  is what was carried: `install:local` builds a signed copy of
   the app into a folder that a small server on this Mac serves;
   the open window finds it, downloads it, test-runs the new
   daemon against your kept state, and asks the running daemon
@@ -661,8 +695,7 @@ built, and most of boot.
   press "Switch now"), the window replaces the app in place and
   restarts, and launchd starts the new daemon. The rebuild had
   none of that: its install stopped the daemon and asked you to
-  quit the window first. The window's side is about 2,000
-  lines of Rust and the Updates panel.
+  quit the window first.
 - **Every part of the port that did not wait for you is built
   and landed.** Signing in from Tend comes after the first
   install, as you ruled.
@@ -790,12 +823,9 @@ on it):
    told when one of its Tendies finishes, so a Gardener only
    tidies when it is spoken to or mailed.
 
-For the swap, when its two halves are joined: the update hold
-is taken by a plain request with no credential, as in the old
-Tend, so any program on the machine can ask Tend to hold new
-work for an update (it cannot make the daemon stop: that needs
-the app's credential). My lean is to ask for the app's
-credential on the hold too, one line on each side.
+For the swap: I made the update hold need the app's credential
+when I joined its halves. The old Tend took the hold with none.
+Say if you want the old behaviour back.
 
 Also yours to say: whether every role keeps the whole MCP proxy,
 `mcp_proxy.call` included (see "What the MCP proxy leaves").
@@ -5132,9 +5162,9 @@ wait for all of it. Two builders at a time.
         linked one, held by every role as a base tool. Not
         ported: the keychain store
   - [~] updates: built locally and swapped in as the old app
-        is (answered 19 November; the daemon's and the
-        command's side landed; the window's side being built;
-        then the join, then rolling back)
+        is (answered 19 November; both sides landed and
+        joined; next one swap end to end in scratch folders,
+        then rolling back)
   - [ ] sign-in, trying a spent account, a sign-out as an ask
         (after the first install, as you ruled)
 - [x] 17. Keys and panes: the keys, back and forward, split

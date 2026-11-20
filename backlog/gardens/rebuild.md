@@ -1785,6 +1785,36 @@ Each port slice starts from the old code and is recorded in
   - Checked: 4,645 pass outside the app and 1,272 in the app, the
     checks pass.
 
+### The local build and swap, the window's side (19 November)
+
+`0c5704f80`, with two join fixes before it (`0ae3ffff2`,
+`a56428a57`). The old updater carried from
+`native/tend-shell/src/desktop/` into `next/native/shell/src/`:
+`updater.rs` (the states), `update_stager.rs` (download, unpack,
+the kept previous build, the dry run), `update_hold.rs` (the hold
+and the commit), `update_checks.rs` (the ten-minute check, wake,
+the poke socket, owner-only), `updates.rs` (the plugin's side) and
+`builds.rs` (window and daemon of one build). The page's side is
+`next/apps/app/src/updates/`.
+
+Calls made while joining:
+
+- The hold is the app's: `serve` tells the hold door whether the
+  app's credential came with the request, and the door refuses
+  anyone else. The old daemon took a request with no credential as
+  the person; the rebuild has an app credential, so a Tendy's
+  program must not be able to take the hold.
+- The poke socket is in the daemon's data folder
+  (`daemonPlace("macos").data`), where the window listens.
+- The window's version is the Cargo pin. `tauri.conf.json` holds
+  no version, so the three pins the command bumps stay the whole
+  list.
+- Left out, as the builder reported: the cutover floor, the
+  `native_update_download` command (the window downloads by
+  itself), the shell starting or restarting the daemon (launchd
+  does), and pushing update state to the daemon.
+- Not built: the press that goes back to the kept build.
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.
