@@ -19,7 +19,7 @@ const pr = defineTool({
   secrets: [],
   actions: {
     view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
-    requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, call: async (tend) => done("checked", tend.checked() as unknown as Json) },
+    requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, call: async (tend) => done("checked", tend.checked()) },
   },
   listens: [],
   publishes: {},
@@ -38,14 +38,11 @@ const planted = (): Planted => {
   return { g, tend, id: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId) }
 }
 
-const homed = (tend: Tend): void => {
-  const env = tend.world.env as unknown as { set(name: string, value: string): void }
-  env.set("HOME", "/Users/person")
-}
+const homed = (g: Garden): void => g.world.env.set("HOME", "/Users/person")
 
 const ruled = async (g: Garden, tend: Tend, rules: Json): Promise<void> => {
   g.choose("safety-rules.rules", rules)
-  homed(tend)
+  homed(g)
 }
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : `not refused: ${answer.kind}`)
@@ -98,7 +95,7 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
 
   test("with no rules chosen, a tool call matches no rule and goes to the reviewer; rules that are not rules refuse it naming the setting", async () => {
     const { g, tend } = planted()
-    homed(tend)
+    homed(g)
     const check = await held(g, () => tend.call(VIEW, {}))
     expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
     expect(g.record().mails.at(-1)?.body).toContain("No allow, deny or check rule matched.")
@@ -109,7 +106,7 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
 
   test("with no rules chosen, the Tendy reads its peers, its own result and a peer's with no reviewer, while a read out of its reach still goes to one", async () => {
     const { g, tend, id } = planted()
-    homed(tend)
+    homed(g)
     const beside = g.wear("builder")
     const besideId = beside.caller.who.kind === "tendy" ? beside.caller.who.tendy : ("" as TendyId)
     const reads = [await tend.call("garden.peers", {}), await tend.call("tendy.result", { of: id }), await tend.call("tendy.result", { of: besideId })]

@@ -201,7 +201,7 @@ describe("facts kept as github.pulls answers them", () => {
   })
 
   test("a field missing, or one these facts do not have, is refused", () => {
-    const facts = handFacts({}) as unknown as { readonly [field: string]: Json }
+    const facts = handFacts({})
     const { draft: _dropped, ...missing } = facts
     expect(decodeWith(keptFacts, missing).kind).toBe("refused")
     expect(decodeWith(keptFacts, { ...facts, approved: true }).kind).toBe("refused")

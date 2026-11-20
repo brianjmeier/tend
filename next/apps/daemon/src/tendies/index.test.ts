@@ -245,7 +245,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   })
   const following = new AbortController()
   const followed = opened.kind === "opened" ? opened.tendies.follow(following.signal) : Promise.resolve()
-  const rows = async (tendy: TendyId) => (await kept.pages(tendy).page(null)).rows.map((row) => row.row as unknown as Json)
+  const rows = async (tendy: TendyId) => (await kept.pages(tendy).page(null)).rows.map((row) => row.row)
   const stop = async () => {
     following.abort()
     await followed
@@ -3751,7 +3751,7 @@ describe("a garden that runs through the other machine", () => {
 
 describe("a result a Tendy leaves is kept with it", () => {
   const atNow = (fake: FakeWorld): string => new Date(fake.clock.now()).toISOString()
-  const markOf = (b: Bench, tendy: TendyId): Json => [b.roster.roster().entries.find((one) => one.id === tendy)?.result ?? null, b.roster.lines().find((one) => one.id === tendy)?.result ?? null] as unknown as Json
+  const markOf = (b: Bench, tendy: TendyId): Json => [b.roster.roster().entries.find((one) => one.id === tendy)?.result ?? null, b.roster.lines().find((one) => one.id === tendy)?.result ?? null]
   const result = (id: Json, outcome: string, words: string, at: string): Answer => ({ kind: "done", done: { result: { id, outcome, words, at } } as never })
   const idOf = (answer: Answer): Json => (answer.kind === "done" ? (answer.done["left"] as { readonly id: Json }).id : null)
 
@@ -3966,7 +3966,7 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
 describe("a deletion a Tendy proposes for one of its own, which the person confirms", () => {
   const MINUTE = 60_000
   const asTendy = (tendy: TendyId): Hand => ({ kind: "tendy", tendy })
-  const deletionOf = (b: Bench, tendy: TendyId): Json => (b.roster.archived().find((one) => one.id === tendy)?.deletion ?? null) as unknown as Json
+  const deletionOf = (b: Bench, tendy: TendyId): Json => b.roster.archived().find((one) => one.id === tendy)?.deletion ?? null
 
   test("the Tendy one level up proposes it with a why, which deletes nothing; the archive line carries who, why and when; a second proposal replaces the first; the same after a restart", async () => {
     const fake = fakeWorld(FAKE_START)
@@ -4083,7 +4083,7 @@ describe("a deletion a Tendy proposes for one of its own, which the person confi
     await b.roster.end(removed, PERSON, "done with it")
     await b.roster.end(archivedOne, PERSON, "done with it")
     await b.roster.end(keptOne, PERSON, "done with it")
-    const leaves = (tendy: TendyId): Json => (b.roster.archived().find((one) => one.id === tendy)?.leaves ?? null) as unknown as Json
+    const leaves = (tendy: TendyId): Json => b.roster.archived().find((one) => one.id === tendy)?.leaves ?? null
     expect([leaves(removed), leaves(archivedOne), leaves(keptOne)]).toEqual([
       { kind: "nothing" },
       { kind: "commits", ref: `refs/tend/archive/${archivedOne}/${archivedOne}` },

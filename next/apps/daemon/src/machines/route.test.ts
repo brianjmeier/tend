@@ -373,7 +373,7 @@ describe("on a daemon that is not Home", () => {
     void serveLink(pipe.serve(home), devbox, credential, {
       call: async (_id, by, name, input) => {
         atHome.push({ name, by, input })
-        return { kind: "answered", value: { kind: "read", answer: name === "boards.lock" ? { kind: "changed" } : done("at Home", name) } as unknown as Json }
+        return { kind: "answered", value: { kind: "read", answer: name === "boards.lock" ? { kind: "changed" } : done("at Home", name) } }
       },
       frames: async function* () {},
       listedAt: () => LISTS_NOTHING,
@@ -821,8 +821,8 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
     const heard: Heard[] = []
     const served = farServed({}, verbsHeard(devbox, heard), async function* () {}, () => [], freshApplied(), { machine: devbox, at: () => LISTS_NOTHING, caughtUp: async () => true })
     const answers = await Promise.all([
-      served.call("c-3", { kind: "person" }, "tendies.settings", { tendy: FAR } as unknown as Json, new AbortController().signal, home, LISTS_NOTHING),
-      served.call("c-4", { kind: "person" }, "settings.write", { tendy: FAR, id: "gate.safety", path: [], value: "yolo" } as unknown as Json, new AbortController().signal, home, LISTS_NOTHING),
+      served.call("c-3", { kind: "person" }, "tendies.settings", { tendy: FAR }, new AbortController().signal, home, LISTS_NOTHING),
+      served.call("c-4", { kind: "person" }, "settings.write", { tendy: FAR, id: "gate.safety", path: [], value: "yolo" }, new AbortController().signal, home, LISTS_NOTHING),
     ])
     expect([answers.map((answer) => answer.kind === "failed" && answer.why.startsWith("this machine serves no ")), heard]).toEqual([[true, true], []])
   })

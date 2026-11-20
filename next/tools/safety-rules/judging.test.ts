@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import type { GatedCall, Roster, RosterEntry, Ruling } from "tend"
+import { ToolId, type GatedCall, type Roster, type RosterEntry, type Ruling } from "tend"
+
+import { RoleId, TendyId } from "../../packages/protocol/src/index"
+import type { MachineId } from "../../packages/world/src/index"
 
 import { callerIn, command, programCall, toolCall } from "./calls"
 import { NATIVE_ASK_GOES, nativeAskRuling, PERSON_CHOOSES, READS_IN_REACH, readLine, readsJudged, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
@@ -12,8 +15,18 @@ const WRITTEN = { kind: "written", listener: "keep" } as GatedCall["madeBy"]
 
 const asReviewer = (call: GatedCall): GatedCall => ({ ...call, caller: callerIn("t-home", "safety-reviewer", "t-9") })
 
-const entry = (id: string, name: string, parent: string | null, helping: string | null): RosterEntry =>
-  ({ id, name, role: "builder", parent, machine: "home", worktree: null, state: { kind: "idle" }, helping, result: null }) as unknown as RosterEntry
+const entry = (id: string, name: string, parent: string | null, helping: string | null): RosterEntry => ({
+  id: TendyId.spelled(id),
+  name,
+  role: RoleId.spelled("builder"),
+  parent: parent === null ? null : TendyId.spelled(parent),
+  machine: "home" as MachineId,
+  worktree: null,
+  state: { kind: "idle" },
+  helping: helping === null ? null : ToolId.spelled(helping),
+  turns: 0,
+  result: null,
+})
 
 const ROSTER: Roster = {
   entries: [

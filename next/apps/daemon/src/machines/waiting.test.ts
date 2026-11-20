@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { decodeWith, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { decoded } from "../../../../packages/protocol/test-support/decoded"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, seededRandom, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -54,7 +55,7 @@ const bodyOf = (input: Json): string => {
   return String(body ?? words)
 }
 
-const MAILED = { kind: "answered", value: { kind: "read", answer: done("mailed", FAR) } as unknown as Json } as const
+const MAILED = { kind: "answered", value: { kind: "read", answer: done("mailed", FAR) } } as const
 
 const servedBy = (heard: Heard[], plan: How[], held: (() => void)[]): Served => ({
   call: async (id, by, name, input, signal) => {
@@ -223,7 +224,7 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
     expect(await b.mail(FAR, "first")).toEqual(waitsUnder(b.keptIds()[0]!))
     expect(b.keptIds()).toEqual(["id-1"])
     expect([b.heard, b.here, b.kept()]).toEqual([[], [], [`mail.deliver devbox first ${AT}`]])
-    const kept = b.writer.doc().part(WAITING) as unknown as readonly { readonly hand: Hand }[]
+    const kept = decoded(waitingCalls, b.writer.doc().part(WAITING))
     expect(kept.map((one) => one.hand)).toEqual([{ kind: "tendy", tendy: FERN }])
   })
 
@@ -494,7 +495,7 @@ describe("the list", () => {
 describe("a list of an older shape", () => {
   test("does not read: it is reported, and the daemon starts with an empty list that it writes over", async () => {
     const b = await bench("down")
-    await b.writer.commit(() => new Map([[WAITING, [{ id: "id-0", procedure: "mail.deliver", input: { to: FAR, body: "old", key: null }, hand: { kind: "tendy", tendy: FERN }, machine: devbox, at: AT }] as unknown as Json]]))
+    await b.writer.commit(() => new Map([[WAITING, [{ id: "id-0", procedure: "mail.deliver", input: { to: FAR, body: "old", key: null }, hand: { kind: "tendy", tendy: FERN }, machine: devbox, at: AT }]]]))
     await b.restart()
     const said = [...reported]
     reported.length = 0

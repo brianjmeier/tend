@@ -77,7 +77,7 @@ describe("the isolate runs a listener's source apart from the daemon", () => {
   test("a source answers a value from what it was handed, and its caller is a plain copy of the Tendy's", async () => {
     const on = bench()
     const answered = await run("async (tend, a, b) => ({ sum: a + b, who: tend.caller.who, frozen: Object.isFrozen(tend.caller) })", [2, 3], on)
-    expect(answered).toEqual({ kind: "answered", value: { sum: 5, who: on.tend.caller.who as unknown as Json, frozen: true } })
+    expect(answered).toEqual({ kind: "answered", value: { sum: 5, who: on.tend.caller.who, frozen: true } })
   })
 
   test("it calls across the bridge as its Tendy and reads each answer: the store, a call its role picks, one it does not, and mail", async () => {
@@ -93,7 +93,7 @@ describe("the isolate runs a listener's source apart from the daemon", () => {
       await tend.store.remove("ci")
       return { read, keys, said, shouted: shouted.refusal.kind.kind, mailed: mailed.kind, left: await tend.store.keys() }
     }`
-    expect(await run(source, [], on)).toEqual({ kind: "answered", value: { read: { green: true }, keys: ["ci"], said: done("echoed", "hello") as unknown as Json, shouted: "denied", mailed: "done", left: [] } })
+    expect(await run(source, [], on)).toEqual({ kind: "answered", value: { read: { green: true }, keys: ["ci"], said: done("echoed", "hello"), shouted: "denied", mailed: "done", left: [] } })
     expect(on.g.record().mails.map((one) => [one.to, one.body])).toEqual([[me, "CI is green"]])
   })
 

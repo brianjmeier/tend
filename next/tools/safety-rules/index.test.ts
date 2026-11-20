@@ -14,17 +14,14 @@ const planted = () => {
   return { g }
 }
 
-const homed = (tend: Tend, home: string): void => {
-  const env = tend.world.env as unknown as { set(name: string, value: string): void }
-  env.set("HOME", home)
-}
+const homed = (g: Garden, home: string): void => g.world.env.set("HOME", home)
 
 const write = (tend: Tend, path: string, value: Json | string): Promise<void> =>
   tend.world.files.writeAtomic(path, new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value)))
 
 const ready = (g: Garden, tend: Tend, rules: Json): void => {
   g.choose("safety-rules.rules", rules)
-  homed(tend, HOME)
+  homed(g, HOME)
 }
 
 const READ_ONLY_GIT = { says: "Read-only git is fine for everyone this month.", grants: { kind: "readOnlyGit" }, role: null, until: "2026-02-01T00:00:00.000Z" }
@@ -110,7 +107,7 @@ test("with nothing chosen the empty rules allow and deny nothing, so a command g
   const tend = g.wear("builder")
   const classified = async () => tend.call("safety-rules.classify", { command: "ls", cwd: "/repo" })
   expect(fieldOf(await classified(), "reason")).toBe("Safety needs HOME to expand ~/ in its rules.")
-  homed(tend, HOME)
+  homed(g, HOME)
   expect(await classified()).toEqual(doneAll({ answer: "review", reason: "No allow, deny or check rule matched." }))
   g.choose("safety-rules.rules", { bash: { allow: "ls" } })
   expect(await classified()).toEqual(doneAll({ answer: "refuse", reason: "safety-rules.rules is not rules (bash.allow must be a list of patterns), so Safety judges nothing: choose it again in settings" }))

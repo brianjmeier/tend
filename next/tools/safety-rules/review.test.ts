@@ -212,7 +212,7 @@ describe("the words of a check", () => {
 
   test("a Tendy whose words cannot be read says so in place of them", async () => {
     const { g, planner, id } = bench()
-    const words = g.words as unknown as { told: (tendy: TendyId) => Promise<unknown> }
+    const words = g.words
     const reading = words.told
     words.told = async (tendy) => (tendy === id ? { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "the transcript is not there" } } : reading(tendy))
     const { body } = await checking(g, planner, "cup")

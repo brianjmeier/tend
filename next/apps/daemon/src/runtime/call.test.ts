@@ -108,7 +108,7 @@ const planted = (c: Control): { readonly tools: readonly Tool[]; readonly roles:
           return tend.call(input.call, input.call === "shelf.put" ? { item: "jam" } : {})
         },
       },
-      checked: { says: "What allowed it.", input: {}, onlyReads: true, call: async (tend) => done("checked", tend.checked() as unknown as Json) },
+      checked: { says: "What allowed it.", input: {}, onlyReads: true, call: async (tend) => done("checked", tend.checked()) },
       hang: {
         says: "Never answers.",
         input: {},
@@ -1136,7 +1136,7 @@ describe("a tool's ended that did not finish is run again until it returns", () 
   test(`at most ${UNFINISHED_AT_MOST} are kept: past that the oldest is dropped with a report that names it`, async () => {
     const before = await bench(asIs)
     const old = Array.from({ length: UNFINISHED_AT_MOST }, (_, n) => ({ tool: "shelf", tendy: `t-old-${n}`, garden: HOME }))
-    await before.writer.commit(() => new Map([[UNFINISHED, old as unknown as Json]]))
+    await before.writer.commit(() => new Map([[UNFINISHED, old]]))
     const b = await before.restart((tools) => tools)
     failing(b, "the link to local is down")
     b.roster.remove(BUILDER)
@@ -1163,7 +1163,7 @@ describe("a tool's ended that did not finish is run again until it returns", () 
 
   test("a part that does not read is reported and the daemon starts with none kept", async () => {
     const before = await bench(asIs)
-    await before.writer.commit(() => new Map([[UNFINISHED, [{ tool: "shelf", tendy: BUILDER }] as unknown as Json]]))
+    await before.writer.commit(() => new Map([[UNFINISHED, [{ tool: "shelf", tendy: BUILDER }]]]))
     const b = await before.restart((tools) => tools)
     const ran = finishing(b)
     const { stop } = following(b)

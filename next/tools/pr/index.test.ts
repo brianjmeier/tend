@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, type Answer, type Json } from "tend"
+import { defineRole, flag, list, struct, text, words, type Answer, type Json } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
 import { answer, detail, detailOf, head, kindOf, listPage, ok, pull, status, TEND, why, type Answered } from "../github/fixtures"
+import { decoded } from "../../packages/protocol/test-support/decoded"
 import pr from "./index"
 import { LOG_LINES, PAGE_BYTES } from "./reads"
 
@@ -221,7 +222,7 @@ describe("pr.logs", () => {
   test("a pull request that does not exist is refused gone", () => gone("pr.logs", ONE, (g) => answer(g.world.http, missingPull)))
 })
 
-type Gated = { readonly lands: boolean; readonly head: string; readonly gates: readonly { readonly gate: string; readonly holds: boolean; readonly why: string }[] }
+const gates = list(struct<{ readonly gate: string; readonly holds: boolean; readonly why: string }>({ gate: text, holds: flag, why: text }))
 
 const unapproved = (version: number): Answered => detailOf({ ...pull(1, version), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND })
 
@@ -233,24 +234,24 @@ describe("pr.gates", () => {
     await call(g, "github.pulls", { owner: "o", repo: "r" })
     answer(g.world.http, unapproved(2))
 
-    const judged = doneOf(await call(g, "pr.gates", ONE)) as unknown as Gated
+    const judged = doneOf(await call(g, "pr.gates", ONE))
 
     expect(judged.head).toBe(head(1, 2))
     expect(judged.lands).toBe(false)
-    expect(judged.gates.filter((one) => !one.holds).map((one) => [one.gate, one.why])).toEqual([["approved", "no one but its author and Tend has approved it"]])
+    expect(decoded(gates, judged.gates).filter((one) => !one.holds).map((one) => [one.gate, one.why])).toEqual([["approved", "no one but its author and Tend has approved it"]])
   })
 
   test("an approved, green pull request lands", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
-    expect((doneOf(await call(g, "pr.gates", ONE)) as unknown as Gated).lands).toBe(true)
+    expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true)
   })
 
   test("reads its rulings from the tool's settings: a person who waives the approval lands an unapproved pull request", async () => {
     const g = planted("t0ken")
     g.choose("pr.landNeedsApproval", false)
     answer(g.world.http, unapproved(1))
-    expect((doneOf(await call(g, "pr.gates", ONE)) as unknown as Gated).lands).toBe(true)
+    expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true)
   })
 
   test("a GitHub fault is refused unreachable", () => faulted("pr.gates", ONE, (g) => answer(g.world.http, broken)))
@@ -273,23 +274,29 @@ describe("pr.gates", () => {
   })
 })
 
-type Owing = { readonly owed: { readonly kind: string; readonly debts: readonly { readonly owes: string; readonly to: string; readonly why: string }[] } }
+type Debt = { readonly owes: string; readonly to: string; readonly id: string; readonly why: string }
+
+const debts = list(struct<Debt>({ owes: text, to: text, id: text, why: text }))
+
+const owing = struct<{ readonly kind: "owed"; readonly debts: readonly Debt[]; readonly followUps: readonly Debt[] }>({ kind: words(["owed"]), debts, followUps: debts })
+
+const owingNothing = struct<{ readonly kind: "nothing"; readonly why: string; readonly followUps: readonly Debt[] }>({ kind: words(["nothing"]), why: text, followUps: debts })
 
 describe("pr.owes", () => {
   test("answers what the pull request owes now, each debt naming what, to whom and why", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), mergeable: "CONFLICTING" }, { login: TEND }))
 
-    const { owed } = doneOf(await call(g, "pr.owes", ONE)) as unknown as Owing
+    const owed = decoded(owing, doneOf(await call(g, "pr.owes", ONE)).owed)
 
     expect(owed.kind).toBe("owed")
-    expect(owed.debts).toEqual([{ owes: "rebase", to: "main", id: `conflict:${head(0, 1)}`, why: "it conflicts with main" }] as unknown as Owing["owed"]["debts"])
+    expect(owed.debts).toEqual([{ owes: "rebase", to: "main", id: `conflict:${head(0, 1)}`, why: "it conflicts with main" }])
   })
 
   test("a clean, approved pull request owes nothing, and its open thread is a follow-up", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
-    const { owed } = doneOf(await call(g, "pr.owes", ONE)) as unknown as { readonly owed: { readonly kind: string; readonly followUps: readonly { readonly id: string }[] } }
+    const owed = decoded(owingNothing, doneOf(await call(g, "pr.owes", ONE)).owed)
     expect([owed.kind, owed.followUps.map((debt) => debt.id)]).toEqual(["nothing", ["thread:T1"]])
   })
 

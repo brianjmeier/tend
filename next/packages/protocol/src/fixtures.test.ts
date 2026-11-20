@@ -83,7 +83,7 @@ describe("the procedures the Tendy model adds", () => {
     const inputs = (await fixture("procedure-inputs")) as Record<string, unknown>
     const answers = (await fixture("procedure-answers")) as Record<string, unknown>
     names.forEach((name) => {
-      const procedure = PROCEDURES[name] as unknown as { readonly input: Decoder<unknown>; readonly answer: Decoder<unknown> }
+      const procedure: { readonly input: Decoder<unknown>; readonly answer: Decoder<unknown> } = PROCEDURES[name]
       expect([name, sentAgain(procedure.input, inputs[name])]).toEqual([name, inputs[name]])
       expect([name, sentAgain(procedure.answer, answers[name])]).toEqual([name, answers[name]])
     })
@@ -93,7 +93,7 @@ describe("the procedures the Tendy model adds", () => {
     const inputs = (await fixture("procedure-inputs")) as Record<string, unknown>
     const kept = names.filter((name) => {
       const input = inputs[name]
-      const procedure = PROCEDURES[name] as unknown as { readonly input: Decoder<unknown> }
+      const procedure: { readonly input: Decoder<unknown> } = PROCEDURES[name]
       return isRecord(input) && decodeWith(procedure.input, { ...input, stranger: 1 }).kind === "decoded"
     })
     expect(kept).toEqual([])

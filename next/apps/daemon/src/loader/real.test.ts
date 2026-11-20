@@ -82,7 +82,7 @@ describe("the real build", () => {
     const shelf = await built(realBuild(join(root, "builds"), { tend: held }), entry)
     const outputs = (await readdir(join(root, "builds"), { recursive: true, withFileTypes: true })).filter((one) => one.isFile())
     const texts = await Promise.all(outputs.map((one) => readFile(join(one.parentPath, one.name), "utf8")))
-    expect([shelf.marker === held.defineTool, (shelf.default as unknown as { readonly heldBy: string }).heldBy]).toEqual([true, "the running program"])
+    expect([shelf.marker === held.defineTool, shelf.default]).toMatchObject([true, { heldBy: "the running program" }])
     expect(texts.filter((text) => text.includes("packages/tend") || text.includes(import.meta.dir.split("/next/")[0]!))).toEqual([])
   })
 

@@ -276,7 +276,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
 
   const deliver = (k: Kept, id: string, body: string, from: MachineId) => k.served().call(id, TEND, "mail.deliver", letter(body), new AbortController().signal, from, LISTED)
 
-  const mailed = (words: string): Answer => ({ kind: "answered", value: { kind: "read", answer: done("mailed", words) } as unknown as Json })
+  const mailed = (words: string): Answer => ({ kind: "answered", value: { kind: "read", answer: done("mailed", words) } })
 
   test("an id seen again is answered what it was answered the first time, and nothing runs", async () => {
     const k = kept()
@@ -287,7 +287,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
   test("a refusal is an answer and is remembered like one", async () => {
     const k = kept()
     const answers = [await deliver(k, "c-1", "refuse me", home), await deliver(k, "c-1", "refuse me", home)]
-    const gone: Answer = { kind: "answered", value: { kind: "read", answer: GONE } as unknown as Json }
+    const gone: Answer = { kind: "answered", value: { kind: "read", answer: GONE } }
     expect([answers, k.delivered]).toEqual([[gone, gone], ["refuse me"]])
   })
 
@@ -426,6 +426,6 @@ describe("a call from a peer is judged after this daemon has read what the peer 
     g.let(true)
     const third = await sentAgain
     expect(refusedFirst.kind).toBe("failed")
-    expect([answeredSecond, third, delivered]).toEqual([{ kind: "answered", value: { kind: "read", answer: done("mailed", "once") } as unknown as Json }, { kind: "answered", value: { kind: "read", answer: done("mailed", "once") } as unknown as Json }, ["once"]])
+    expect([answeredSecond, third, delivered]).toEqual([{ kind: "answered", value: { kind: "read", answer: done("mailed", "once") } }, { kind: "answered", value: { kind: "read", answer: done("mailed", "once") } }, ["once"]])
   })
 })

@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { lockedBoard, PageId, RegionId, starterBoard, TendyId, type GardenBoard, type Json, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
+import { lockedBoard, PageId, RegionId, starterBoard, TendyId, type Answer, type GardenBoard, type Json, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, type Place } from "../boards/index"
 import { openWriter, type Writer } from "../state/index"
-import { drawsKey, draws, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws } from "./index"
+import { drawsKey, draws, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
 
 const DIR = "/home/someone/tend/state"
 const FERN = TendyId.spelled("t-fern")
@@ -80,13 +80,13 @@ const openedOn = async (fake: FakeWorld, places: Map<TendyId, Place>, live: Tend
 
 const opened = (): Promise<Bench> => openedOn(fakeWorld(FAKE_START), PLACES(), [FERN, MOSS, HOME])
 
-const keepBoard = (bench: Bench, tendy: TendyId, board: GardenBoard): Promise<unknown> => bench.writer.commit(() => new Map([[boardKey(tendy), board as unknown as Json]]))
+const keepBoard = (bench: Bench, tendy: TendyId, board: GardenBoard): Promise<unknown> => bench.writer.commit(() => new Map([[boardKey(tendy), board]]))
 
 const partOf = (bench: Bench, tendy: TendyId): Json | null => bench.writer.doc().part(drawsKey(tendy))
 
 const bytesOf = (part: Json | null): number => new TextEncoder().encode(JSON.stringify(part)).length
 
-const why = (answer: { readonly kind: string }): string => (answer.kind === "refused" ? (answer as unknown as { readonly refusal: { readonly why: string } }).refusal.why : answer.kind)
+const why = (answer: Answer | PageHeld): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 
 describe("what a Tendy puts on its board is kept", () => {
   test("a page fills a region: its body is kept under the Tendy and the page, and the region's draw is the view of that page", async () => {
