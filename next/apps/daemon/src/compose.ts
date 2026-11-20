@@ -53,7 +53,7 @@ import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyAnswer, mcpProxyListed, mcpProxyNamesFor, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { holderLine, holderWords, type Holder } from "./state/holder"
-import { openWriter } from "./state/index"
+import { keptWords, openBuildWriter } from "./state/index"
 import { templates } from "./templates/index"
 import { homeRunsWords, openTendies } from "./tendies/index"
 import { releaseMinutes, RELEASE_CHOICES, releasing, NEVER_RELEASED } from "./tendies/release"
@@ -357,11 +357,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if ("kind" in trees) return { kind: "refused", why: trees.why }
   const state = `${under}/state`
   await steps.next("the state document")
-  const opened = await openHere(here, () => openWriter(world, state, holderLine(holder)), world.clock)
+  const opened = await openHere(here, () => openBuildWriter(world, state, holderLine(holder), buildId), world.clock)
   if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
   const writer = opened.writer
+  if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
   let asking: Asks | null = null

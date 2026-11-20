@@ -36,7 +36,7 @@ import { ANYTHING, LadderName, NO_PROGRAM_CHOSEN, REST, stampOf } from "./models
 import { realBuild } from "./loader/real"
 import { TOKEN_VARIABLE } from "./runs/index"
 import { partKey } from "./runtime/stores"
-import { openWriter } from "./state/index"
+import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, type PartKey } from "./state/index"
 import { diagnostics } from "./diagnostics/index"
 import { createDaemonRuntime, type DaemonRuntime } from "./scope/daemon-runtime"
 import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
@@ -7416,6 +7416,30 @@ describe("the daemon's start, measured, through its socket", () => {
     expect(watched.stamps().map((stamp) => stamp.name)).toEqual([...START_PHASES])
     expect(seen.filter(([line]) => line.startsWith("started in ")).map(([line, listening]) => [START_LINE.test(line), listening])).toEqual([[true, true]])
     expect([refusing.kind, refusedOne.diagnostics.stamps().map((stamp) => stamp.name), refusedOne.lines]).toEqual(["refused", ["the folder"], []])
+  })
+
+  test("a newer build's start keeps the state document an older build wrote and says so in a start line, once", async () => {
+    const world = helperStandIn(realWorld())
+    const under = await scratch()
+    const older = BuildId.spelled("0.1.0+aaaaaaa")
+    const newer = BuildId.spelled("0.1.1+bbbbbbb")
+    const startOnce = async (build: BuildId): Promise<readonly string[]> => {
+      const lines: string[] = []
+      const watched = diagnostics({ clock: world.clock, gauges: world.gauges, write: (line) => { lines.push(line) } })
+      const runtime = createDaemonRuntime()
+      running(await compose({ world, runtime, adapters: fakeAdapters(() => fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: build, diagnostics: watched }))
+      await runtime.dispose()
+      return lines
+    }
+    await startOnce(older)
+    const writing = await openBuildWriter(world, `${under}/state`, "the older build", older)
+    if (writing.kind !== "opened") throw new Error("the older build's state did not open")
+    await writing.writer.commit(() => new Map([[parsePartKey("notes/kept") as PartKey, "by the older build"]]))
+    await writing.writer.close()
+    const said = keptWords({ build: older, slot: beforeSlotOf(`${under}/state`, older) })
+    expect((await startOnce(newer)).filter((line) => line === said)).toEqual([said])
+    expect((await startOnce(newer)).filter((line) => line.startsWith("Kept the state document"))).toEqual([])
+    expect(JSON.parse(await readFile(`${beforeSlotOf(`${under}/state`, older)}/state.json`, "utf8")).build).toBe(older)
   })
 
   test("a start refused while the roster opens is stamped as far as the Tendies", async () => {

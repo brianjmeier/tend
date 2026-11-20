@@ -4,7 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { realWorld } from "../../../../packages/world/src/real"
-import { generations, openWriter, parsePartKey, restore, type PartKey } from "./index"
+import { BuildId } from "../../../../packages/protocol/src/index"
+import { beforeSlotOf, generations, openBuildWriter, openWriter, parsePartKey, restore, type PartKey } from "./index"
 
 const folders: string[] = []
 
@@ -82,5 +83,31 @@ describe("the state writer on real files", () => {
       const folder = (await stat(path)).isDirectory()
       expect({ path, mode }).toEqual({ path, mode: folder ? 0o700 : 0o600 })
     }
+  })
+
+  test("a newer build keeps an older build's document once as a private before-slot that opens on its own; an older build keeps nothing", async () => {
+    const dir = await temporary()
+    const world = realWorld()
+    const older = BuildId.spelled("0.1.0+aaaaaaa")
+    const newer = BuildId.spelled("0.1.1+bbbbbbb")
+    const asBuild = async (build: BuildId, values: readonly number[]) => {
+      const answer = await openBuildWriter(world, dir, `build ${build}`, build)
+      if (answer.kind !== "opened") throw new Error("the state folder did not open")
+      for (const value of values) await answer.writer.commit(() => new Map([[key("notes/a"), value]]))
+      await answer.writer.close()
+      return answer.kept
+    }
+    expect(await asBuild(older, [1])).toBeNull()
+    expect(await asBuild(newer, [2, 3, 4, 5])).toEqual({ build: older, slot: beforeSlotOf(dir, older) })
+    expect(await asBuild(newer, [])).toBeNull()
+    expect(await asBuild(older, [])).toBeNull()
+    expect((await readdir(dir)).filter((name) => name.startsWith("before-"))).toEqual([`before-${older}`])
+    for (const [path, mode] of Object.entries(await modes(beforeSlotOf(dir, older)))) {
+      expect({ path, mode }).toEqual({ path, mode: (await stat(path)).isDirectory() ? 0o700 : 0o600 })
+    }
+    const slot = await openWriter(world, beforeSlotOf(dir, older), "the reader")
+    if (slot.kind !== "opened") throw new Error("the slot did not open")
+    expect(slot.writer.doc().part(key("notes/a"))).toBe(1)
+    await slot.writer.close()
   })
 })

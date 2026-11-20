@@ -45,6 +45,7 @@
     "check-deps": "bun run tooling/check-boundaries.ts && bun run check-runtime && bun run check-next",
     "dev:next-app": "vite --config next/apps/app/vite.config.ts",
     "install:next": "bun run next/apps/install/src/main.ts",
+    "rollback:next": "bun run next/apps/install/src/rollback-main.ts",
     "test:next-shell": "bun run build:next-app && cargo test --manifest-path next/native/shell/Cargo.toml",
     "check:next-shell": "bun run build:next-app && cargo clippy --manifest-path next/native/shell/Cargo.toml --all-targets -- -D warnings",
     "check-next": "bun run tooling/check-next.ts && bun run tooling/check-boundaries.ts next",

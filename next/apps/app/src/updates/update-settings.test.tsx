@@ -118,7 +118,7 @@ test("Retry asks the shell to prepare again, and a refused press says why", asyn
 test("the panel names the kept previous build, with no press to go back to it", async () => {
   const world = fixture({ ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" })
   const view = render(<UpdateSettings port={world.port} />)
-  await view.findByText("alpha.85 is kept")
+  await view.findByText("alpha.85 is kept: bun run rollback:next")
   expect(view.getByText("alpha.86 is running")).toBeTruthy()
   expect(view.queryByRole("button")).toBeNull()
 })
@@ -159,7 +159,7 @@ test("a build on its way shows its progress in the settings row and nothing on t
 test("a daemon that is down on a fresh build names the kept build in the slot, and an up one does not", async () => {
   const world = fixture({ ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" })
   const view = render(<UpdateSlot port={world.port} daemon="down" />)
-  expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept")
+  expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept: bun run rollback:next")
   view.rerender(<UpdateSlot port={world.port} daemon="up" />)
   await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
 })

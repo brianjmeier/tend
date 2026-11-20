@@ -46,7 +46,7 @@ const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 const failed = (why: string): Done => ({ kind: "failed", why })
 
-const wordsOf = (output: Output): string => {
+export const wordsOf = (output: Output): string => {
   if (output.exit.kind === "not-started") return output.exit.why
   return decoder.decode(output.stderr).trim() || decoder.decode(output.stdout).trim() || `it ended with ${output.exit.kind === "code" ? `code ${output.exit.code}` : `signal ${output.exit.signal}`}`
 }
@@ -104,14 +104,14 @@ export const jobOf = (printed: Output): Job => {
 
 const pidWords = (pid: number | null): string => (pid === null ? "" : ` as pid ${pid}`)
 
-type Context = { readonly world: InstallWorld; readonly asked: Asked; readonly say: Say; readonly agent: LaunchAgent; readonly service: string }
+export type Context = { readonly world: InstallWorld; readonly asked: Asked; readonly say: Say; readonly agent: LaunchAgent; readonly service: string }
 
-const ran = (context: Context, program: string, args: readonly string[]): Promise<Output> =>
+export const ran = (context: Context, program: string, args: readonly string[]): Promise<Output> =>
   context.world.processes.run({ program, args, cwd: "/", env: context.asked.env, stdin: new Uint8Array() }, null)
 
-const launchctl = (context: Context, args: readonly string[]): Promise<Output> => ran(context, context.asked.tools.launchctl, args)
+export const launchctl = (context: Context, args: readonly string[]): Promise<Output> => ran(context, context.asked.tools.launchctl, args)
 
-const stopped = async (context: Context): Promise<string | null> => {
+export const stopped = async (context: Context, untouched: string): Promise<string | null> => {
   const { agent, service, world } = context
   if (!succeeded(await launchctl(context, ["print", service]))) return null
   context.say(`Stopping the daemon's launch agent ${agent.label}.`)
@@ -121,14 +121,14 @@ const stopped = async (context: Context): Promise<string | null> => {
   while (true) {
     const job = jobOf(await launchctl(context, ["print", service]))
     if (job.kind === "gone") return null
-    if (job.kind === "held") return `launchd did not let ${agent.label} go: it is still ${job.state}${pidWords(job.pid)}, so nothing was replaced.`
+    if (job.kind === "held") return `launchd did not let ${agent.label} go: it is still ${job.state}${pidWords(job.pid)}, so ${untouched}.`
     const now = world.clock.monotonic()
     if (killedAt === null && now - started >= KILL_AFTER_MS) {
       context.say(`${agent.label} is still stopping after ${KILL_AFTER_MS / 1000} seconds, so it is killed.`)
       await launchctl(context, ["kill", "SIGKILL", service])
       killedAt = now
     }
-    if (killedAt !== null && now - killedAt >= GIVE_UP_AFTER_MS) return `${agent.label} did not stop within ${(KILL_AFTER_MS + GIVE_UP_AFTER_MS) / 1000} seconds of being asked: launchd still holds it${pidWords(job.pid)}, so nothing was replaced.`
+    if (killedAt !== null && now - killedAt >= GIVE_UP_AFTER_MS) return `${agent.label} did not stop within ${(KILL_AFTER_MS + GIVE_UP_AFTER_MS) / 1000} seconds of being asked: launchd still holds it${pidWords(job.pid)}, so ${untouched}.`
     await sleep(world.clock, RETIRE_POLL_MS, null)
   }
 }
@@ -187,9 +187,9 @@ const notOpen = async (context: Context): Promise<string | null> => {
   return `pgrep could not tell whether Tend Gardens is open: ${wordsOf(found)}`
 }
 
-type Ready = { readonly kind: "ready"; readonly context: Context; readonly conf: Conf; readonly install: Install; readonly dest: string } | { readonly kind: "refused"; readonly why: string }
+export type Ready = { readonly kind: "ready"; readonly context: Context; readonly conf: Conf; readonly install: Install; readonly dest: string } | { readonly kind: "refused"; readonly why: string }
 
-const ready = async (world: InstallWorld, asked: Asked, say: Say): Promise<Ready> => {
+export const ready = async (world: InstallWorld, asked: Asked, say: Say): Promise<Ready> => {
   const off = onThisMac(asked.machine)
   if (off !== null) return { kind: "refused", why: off }
   const conf = await confOf(world.files, asked.repo)
@@ -213,7 +213,7 @@ export const place = async (world: InstallWorld, asked: Asked, say: Say, packed:
   if (open !== null) return failed(open)
   if (await foreign(files, dest, conf)) return failed(`${dest} is not ${conf.name} (${conf.identifier}), so it was left as it is and nothing was installed.`)
   say(`Installing ${conf.name} ${packed.build} from ${packed.app}.`)
-  const stuck = await stopped(context)
+  const stuck = await stopped(context, "nothing was replaced")
   if (stuck !== null) return failed(stuck)
   say(`Putting ${appName(conf)} in ${asked.applications}.`)
   const landing = `${asked.applications}/.${appName(conf)}.installing`
@@ -247,7 +247,7 @@ export const remove = async (world: InstallWorld, asked: Asked, say: Say): Promi
   const { agent } = context
   const open = await notOpen(context)
   if (open !== null) return failed(open)
-  const stuck = await stopped(context)
+  const stuck = await stopped(context, "nothing was replaced")
   if (stuck !== null) return failed(stuck)
   if ((await files.kind(agent.plist)).kind !== "missing") {
     say(`Removing the launch agent ${agent.plist}.`)

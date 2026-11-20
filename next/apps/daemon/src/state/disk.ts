@@ -1,4 +1,4 @@
-import type { Json } from "../../../../packages/protocol/src/index"
+import { BuildId, type Json } from "../../../../packages/protocol/src/index"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 import { isPartKey, parsePartKey, type PartKey } from "./key"
 
@@ -7,6 +7,7 @@ export const KEPT = 3
 export type Index = {
   readonly version: number
   readonly revision: number
+  readonly build: BuildId | null
   readonly parts: ReadonlyMap<PartKey, string>
 }
 
@@ -16,7 +17,7 @@ export const documentPath = (dir: string, generation: number): string => (genera
 
 export const lockPath = (dir: string): string => `${dir}/writer.lock`
 
-const partPath = (dir: string, hash: string): string => `${dir}/parts/${hash}.json`
+export const partPath = (dir: string, hash: string): string => `${dir}/parts/${hash}.json`
 
 const HASH = /^[0-9a-f]{64}$/
 
@@ -37,18 +38,27 @@ const isCount = (value: unknown, least: number): value is number => typeof value
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
 export const encodeIndex = (index: Index): Uint8Array =>
-  encodeJson({ version: index.version, revision: index.revision, parts: Object.fromEntries([...index.parts].sort(([a], [b]) => (a < b ? -1 : 1))) })
+  encodeJson({ version: index.version, revision: index.revision, build: index.build, parts: Object.fromEntries([...index.parts].sort(([a], [b]) => (a < b ? -1 : 1))) })
+
+const buildOf = (found: unknown): BuildId | null | "broken" => {
+  if (found === undefined || found === null) return null
+  if (typeof found !== "string") return "broken"
+  const parsed = BuildId.parse(found)
+  return parsed.kind === "id" ? parsed.id : "broken"
+}
 
 const decodeIndex = (bytes: Uint8Array): Index | null => {
   const found = decodeJson(bytes)
   if (!isRecord(found) || !isCount(found.version, 1) || !isCount(found.revision, 0) || !isRecord(found.parts)) return null
+  const build = buildOf(found.build)
+  if (build === "broken") return null
   const parts = new Map<PartKey, string>()
   for (const [text, hash] of Object.entries(found.parts)) {
     const key = parsePartKey(text)
     if (!isPartKey(key) || typeof hash !== "string" || !HASH.test(hash)) return null
     parts.set(key, hash)
   }
-  return { version: found.version, revision: found.revision, parts }
+  return { version: found.version, revision: found.revision, build, parts }
 }
 
 const readOrNull = async (files: Files, path: string): Promise<Uint8Array | null> => {
@@ -103,13 +113,16 @@ const named = (slots: Slots): ReadonlySet<string> => new Set(slots.flatMap((slot
 
 export type Unreadable = { readonly generation: number; readonly bytes: Uint8Array; readonly index: Index | null }
 
-export const setAside = async (files: Files, dir: string, aside: string, unreadable: Unreadable): Promise<void> => {
-  const name = documentPath("", unreadable.generation).slice(1)
-  await files.writePrivate(`${aside}/${name}`, unreadable.bytes)
-  for (const hash of new Set(unreadable.index?.parts.values() ?? [])) {
-    const bytes = await readOrNull(files, partPath(dir, hash))
-    if (bytes !== null) await files.writePrivate(partPath(aside, hash), bytes)
+export const copyDocument = async (files: Files, dir: string, to: string, generation: number, bytes: Uint8Array, index: Index | null): Promise<void> => {
+  await files.writePrivate(documentPath(to, generation), bytes)
+  for (const hash of new Set(index?.parts.values() ?? [])) {
+    const part = await readOrNull(files, partPath(dir, hash))
+    if (part !== null) await files.writePrivate(partPath(to, hash), part)
   }
+}
+
+export const setAside = async (files: Files, dir: string, aside: string, unreadable: Unreadable): Promise<void> => {
+  await copyDocument(files, dir, aside, unreadable.generation, unreadable.bytes, unreadable.index)
   await files.remove(documentPath(dir, unreadable.generation))
 }
 

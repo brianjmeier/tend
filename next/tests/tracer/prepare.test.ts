@@ -48,7 +48,7 @@ describe("the compiled tend-daemon --prepare (from apps/daemon/src/bootstrap/dae
 
   test("against kept state a newer daemon wrote, it exits 1 with the sentence, and the folder is unchanged", async () => {
     const under = `${root}/newer`
-    await Bun.write(`${under}/state/state.json`, encodeIndex({ version: 2, revision: 4, parts: new Map() }))
+    await Bun.write(`${under}/state/state.json`, encodeIndex({ version: 2, revision: 4, build: null, parts: new Map() }))
     const before = await bytesUnder(under)
     expect(prepared(under)).toEqual({ code: 1, out: "", err: `${under}/state was written by a newer daemon (state version 2)` })
     expect(await bytesUnder(under)).toEqual(before)

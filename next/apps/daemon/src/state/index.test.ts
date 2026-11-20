@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import type { Json } from "../../../../packages/protocol/src/index"
+import { BuildId, type Json } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files } from "../../../../packages/world/src/index"
-import { generations, openWriter, parsePartKey, restore, type Change, type Doc, type PartKey, type Writer } from "./index"
+import { beforeSlotOf, generations, openBuildWriter, openWriter, parsePartKey, restore, type Change, type Doc, type PartKey, type Writer } from "./index"
 import { encodeIndex } from "./disk"
 
 const DIR = "/home/someone/tend/state"
@@ -368,7 +368,7 @@ describe("kept generations", () => {
 describe("the schema version", () => {
   test("a state file written by a newer build is refused with its version and left untouched", async () => {
     const { place, fake } = bench()
-    await fake.files.writePrivate(`${DIR}/state.json`, encodeIndex({ version: 2, revision: 1, parts: new Map() }))
+    await fake.files.writePrivate(`${DIR}/state.json`, encodeIndex({ version: 2, revision: 1, build: null, parts: new Map() }))
     const before = await tree(fake.files, DIR)
 
     expect(await openWriter(place, DIR, "an older daemon")).toEqual({ kind: "newer", version: 2 })
@@ -402,5 +402,114 @@ describe("privacy", () => {
 
     const methods = new Set(recorder.handed.map((handed) => handed.method))
     expect([...methods].sort()).toEqual(["remove", "rename", "writePrivate"])
+  })
+})
+
+describe("the build that wrote the document", () => {
+  const A = BuildId.spelled("0.1.0+aaaaaaa")
+  const B = BuildId.spelled("0.1.1+bbbbbbb")
+  const C = BuildId.spelled("0.1.2+ccccccc")
+
+  const asBuild = async (place: Bench["place"], build: BuildId) => {
+    const answer = await openBuildWriter(place, DIR, `build ${build}`, build)
+    if (answer.kind !== "opened") throw new Error(`the state folder did not open: ${JSON.stringify(answer)}`)
+    return answer
+  }
+
+  const writtenBy = async (place: Bench["place"], build: BuildId, values: readonly number[]): Promise<void> => {
+    const { writer } = await asBuild(place, build)
+    for (const value of values) await writer.commit(() => put([["notes/a", value], [`notes/by-${value}`, value]]))
+    await writer.close()
+  }
+
+  const indexOf = async (files: Files, path: string): Promise<Record<string, unknown>> => JSON.parse(new TextDecoder().decode(await files.read(path)))
+
+  const beforeFolders = async (files: Files): Promise<readonly string[]> => (await files.list(DIR)).filter((path) => path.slice(DIR.length + 1).startsWith("before-"))
+
+  test("every write names the build that wrote it, and a writer that named no build writes none", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, A, [1])
+    expect((await indexOf(fake.files, `${DIR}/state.json`)).build).toBe(A)
+    const { writer } = await opened(place, "a writer with no build")
+    await writer.commit(() => put([["notes/a", 2]]))
+    await writer.close()
+    expect((await indexOf(fake.files, `${DIR}/state.json`)).build).toBeNull()
+  })
+
+  test("a document written before builds were named opens, reads as written by no build, and keeps nothing", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, A, [1])
+    const named = await indexOf(fake.files, `${DIR}/state.json`)
+    const { build: _dropped, ...unnamed } = named
+    await fake.files.writePrivate(`${DIR}/state.json`, new TextEncoder().encode(JSON.stringify(unnamed)))
+
+    const answer = await asBuild(place, B)
+    expect(answer.kept).toBeNull()
+    expect(partsOf(answer.writer.doc())).toEqual({ "notes/a": 1, "notes/by-1": 1 })
+    await answer.writer.close()
+    expect(await beforeFolders(fake.files)).toEqual([])
+  })
+
+  test("a newer build opening an older build's document keeps it with its parts as the before-slot, once", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, A, [1, 2])
+    const written = await tree(fake.files, `${DIR}/state.json`)
+
+    const first = await asBuild(place, B)
+    expect(first.kept).toEqual({ build: A, slot: beforeSlotOf(DIR, A) })
+    await first.writer.close()
+    const slot = await tree(fake.files, beforeSlotOf(DIR, A))
+    expect(slot[`${beforeSlotOf(DIR, A)}/state.json`]).toBe(written[`${DIR}/state.json`]!)
+    expect(Object.keys(slot).filter((path) => path.includes("/parts/")).length).toBe(2)
+
+    const again = await asBuild(place, B)
+    expect(again.kept).toBeNull()
+    for (const value of [3, 4, 5, 6, 7]) await again.writer.commit(() => put([["notes/a", value]]))
+    await again.writer.close()
+    expect((await asBuild(place, B)).kept).toBeNull()
+    expect(await tree(fake.files, beforeSlotOf(DIR, A))).toEqual(slot)
+
+    const back = await openWriter(place, beforeSlotOf(DIR, A), "the reader of the slot")
+    if (back.kind !== "opened") throw new Error("the slot did not open")
+    expect(partsOf(back.writer.doc())).toEqual({ "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 })
+    await back.writer.close()
+  })
+
+  test("an older build opening a newer build's document of the same format keeps nothing and opens it", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, B, [1])
+    const answer = await asBuild(place, A)
+    expect(answer.kept).toBeNull()
+    expect(partsOf(answer.writer.doc())).toEqual({ "notes/a": 1, "notes/by-1": 1 })
+    await answer.writer.close()
+    expect(await beforeFolders(fake.files)).toEqual([])
+  })
+
+  test("the same build opening its own document keeps nothing", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, A, [1])
+    expect((await asBuild(place, A)).kept).toBeNull()
+    expect(await beforeFolders(fake.files)).toEqual([])
+  })
+
+  test("keeping a later build's document lets go of the slot an earlier one kept, so one slot stands", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, A, [1])
+    await writtenBy(place, B, [2])
+    expect(await beforeFolders(fake.files)).toEqual([beforeSlotOf(DIR, A)])
+    const answer = await asBuild(place, C)
+    expect(answer.kept).toEqual({ build: B, slot: beforeSlotOf(DIR, B) })
+    await answer.writer.close()
+    expect(await beforeFolders(fake.files)).toEqual([beforeSlotOf(DIR, B)])
+  })
+
+  test("a writer that named no build keeps nothing from any build's document", async () => {
+    const { place, fake } = bench()
+    await writtenBy(place, A, [1])
+    const answer = await openWriter(place, DIR, "a writer with no build")
+    if (answer.kind !== "opened") throw new Error("did not open")
+    expect(answer.kept).toBeNull()
+    await answer.writer.close()
+    expect(await beforeFolders(fake.files)).toEqual([])
   })
 })

@@ -36,7 +36,7 @@ describe("the update line", () => {
 
   test("a fresh build names the build it kept, and none is named when none is kept", () => {
     const fresh: UpdateSnapshot = { ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" }
-    expect(keptLineOf(fresh)).toEqual(news("alpha.85 is kept", null))
+    expect(keptLineOf(fresh)).toEqual(news("alpha.85 is kept: bun run rollback:next", null))
     expect(updateLineOf(fresh)).toEqual({ kind: "running", words: "alpha.86 is running" })
     expect(keptLineOf({ ...idle, currentVersion: "0.0.1-alpha.86" })).toBeNull()
   })

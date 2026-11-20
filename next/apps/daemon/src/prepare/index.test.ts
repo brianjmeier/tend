@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { encodeIndex } from "../state/disk"
-import { openWriter, parsePartKey, type PartKey } from "../state/index"
+import { openBuildWriter, openWriter, parsePartKey, type PartKey } from "../state/index"
 import { prepare, prepareArgs, runPrepare } from "./index"
 
 const UNDER = "/home/someone/tend"
@@ -47,9 +47,21 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     expect((await fake.files.kind(SCRATCH)).kind === "folder" ? await fake.files.list(SCRATCH) : []).toEqual([])
   })
 
+  test("state an older build wrote opens on the copy, and no before-slot is kept in the real folder or anywhere", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const older = await openBuildWriter(fake.world, STATE, "the older build", BuildId.spelled("0.1.3+aaaaaaa"))
+    if (older.kind !== "opened") throw new Error(JSON.stringify(older))
+    await older.writer.commit(() => new Map([[key("tendies/t0"), { said: 0 }]]))
+    await older.writer.close()
+    const before = await bytesUnder(fake, UNDER)
+    expect(await prepared(fake)).toEqual({ kind: "opens", said: `${STATE} opens under build ${BUILD} as it is.` })
+    expect(await bytesUnder(fake, UNDER)).toEqual(before)
+    expect([...(await bytesUnder(fake, SCRATCH)).keys()]).toEqual([])
+  })
+
   test("state a newer build wrote is refused: exit 1 with the refusal's sentence", async () => {
     const fake = fakeWorld(FAKE_START)
-    await fake.files.writePrivate(`${STATE}/state.json`, encodeIndex({ version: 2, revision: 1, parts: new Map() }))
+    await fake.files.writePrivate(`${STATE}/state.json`, encodeIndex({ version: 2, revision: 1, build: null, parts: new Map() }))
     const before = await bytesUnder(fake, UNDER)
     expect(await prepared(fake)).toEqual({ kind: "refused", why: `${STATE} was written by a newer daemon (state version 2)` })
     expect(await bytesUnder(fake, UNDER)).toEqual(before)
@@ -102,7 +114,7 @@ describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.
     }
     await written(fake, 1)
     const opens = await runPrepare(fake.world, ["--under", UNDER], BUILD, SCRATCH, say)
-    await fake.files.writePrivate(`${STATE}/state.json`, encodeIndex({ version: 3, revision: 9, parts: new Map() }))
+    await fake.files.writePrivate(`${STATE}/state.json`, encodeIndex({ version: 3, revision: 9, build: null, parts: new Map() }))
     const refused = await runPrepare(fake.world, ["--under", UNDER], BUILD, SCRATCH, say)
     const asked = await runPrepare(fake.world, ["--under"], BUILD, SCRATCH, say)
     expect([opens, refused, asked]).toEqual([0, 1, 2])

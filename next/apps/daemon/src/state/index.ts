@@ -1,8 +1,9 @@
-import type { Json } from "../../../../packages/protocol/src/index"
+import { newerBuild, type BuildId, type Json } from "../../../../packages/protocol/src/index"
 import type { Files, Lock, World } from "../../../../packages/world/src/index"
 import {
   KEPT,
   asideFolder,
+  copyDocument,
   encodeJson,
   hashOf,
   land,
@@ -36,8 +37,10 @@ export type Writer = {
   close(): Promise<void>
 }
 
+export type Kept = { readonly build: BuildId; readonly slot: string }
+
 export type Opened =
-  | { readonly kind: "opened"; readonly writer: Writer; readonly setAside: string | null }
+  | { readonly kind: "opened"; readonly writer: Writer; readonly setAside: string | null; readonly kept: Kept | null }
   | { readonly kind: "held"; readonly holder: string }
   | { readonly kind: "newer"; readonly version: number }
 
@@ -59,6 +62,14 @@ type Held = {
 
 const UNNAMED = "a writer that has not named itself yet"
 
+type Writing = { readonly kind: "unnamed" } | { readonly kind: "build"; readonly build: BuildId }
+
+export const BEFORE_SLOT = "before-"
+
+export const beforeSlotOf = (dir: string, build: BuildId): string => `${dir}/${BEFORE_SLOT}${build}`
+
+const writtenAs = (writing: Writing): BuildId | null => (writing.kind === "build" ? writing.build : null)
+
 const VERSION = 1
 
 const docOf = (revision: number, values: ReadonlyMap<PartKey, Json>): Doc => {
@@ -74,7 +85,7 @@ const take = async (files: Files, dir: string, holder: string): Promise<{ readon
 
 const settled = (): void => undefined
 
-const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: Held): Writer => {
+const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: Held, build: BuildId | null): Writer => {
   let held = first
   let tail: Promise<void> = Promise.resolve()
   let letGo = false
@@ -82,7 +93,7 @@ const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: He
 
   const write = async (values: ReadonlyMap<PartKey, Json>, hashes: ReadonlyMap<PartKey, string>, fresh: ReadonlyMap<string, Uint8Array>): Promise<Doc> => {
     const revision = held.doc.revision + 1
-    await land(files, dir, slots, { version: VERSION, revision, parts: hashes }, fresh)
+    await land(files, dir, slots, { version: VERSION, revision, build, parts: hashes }, fresh)
     held = { doc: docOf(revision, values), values, hashes }
     for (const heard of [...watchers]) heard(held.doc)
     return held.doc
@@ -132,7 +143,7 @@ const writerOn = (files: Files, dir: string, lock: Lock, slots: Slots, first: He
   }
 }
 
-type Booted = { readonly generation: number; readonly index: Index; readonly values: ReadonlyMap<PartKey, Json> }
+type Booted = { readonly generation: number; readonly bytes: Uint8Array; readonly index: Index; readonly values: ReadonlyMap<PartKey, Json> }
 
 type Found =
   | { readonly kind: "found"; readonly booted: Booted | null; readonly unreadable: readonly Unreadable[]; readonly slots: Slots }
@@ -153,14 +164,29 @@ const find = async (files: Files, dir: string): Promise<Found> => {
         unreadable.push({ generation, bytes: read.bytes, index: read.index })
         slots[generation] = null
       } else {
-        booted = { generation, index: read.index, values }
+        booted = { generation, bytes: read.bytes, index: read.index, values }
       }
     }
   }
   return { kind: "found", booted, unreadable, slots }
 }
 
-const opening = async (world: Place, dir: string, lock: Lock): Promise<Opened> => {
+const keptBefore = async (files: Files, dir: string, writing: Writing, booted: Booted | null): Promise<Kept | null> => {
+  const before = booted?.index.build ?? null
+  if (writing.kind !== "build" || booted === null || before === null || !newerBuild(writing.build, before)) return null
+  const slot = beforeSlotOf(dir, before)
+  if ((await files.kind(slot)).kind !== "missing") return null
+  const landing = `${dir}/keeping-${BEFORE_SLOT}${before}`
+  await files.remove(landing)
+  await copyDocument(files, dir, landing, 0, booted.bytes, booted.index)
+  await files.rename(landing, slot)
+  for (const other of await files.list(dir)) {
+    if (other !== slot && other.slice(dir.length + 1).startsWith(BEFORE_SLOT)) await files.remove(other)
+  }
+  return { build: before, slot }
+}
+
+const opening = async (world: Place, dir: string, lock: Lock, writing: Writing): Promise<Opened> => {
   const found = await find(world.files, dir)
   if (found.kind === "newer") return found
   let aside: string | null = null
@@ -170,22 +196,23 @@ const opening = async (world: Place, dir: string, lock: Lock): Promise<Opened> =
     aside = folder
   }
   const booted = found.booted
+  const kept = await keptBefore(world.files, dir, writing, booted)
   const values = booted?.values ?? new Map<PartKey, Json>()
   const writer = writerOn(world.files, dir, lock, found.slots, {
     doc: docOf(booted?.index.revision ?? 0, values),
     values,
     hashes: booted?.index.parts ?? new Map(),
-  })
-  return { kind: "opened", writer, setAside: aside }
+  }, writtenAs(writing))
+  return { kind: "opened", writer, setAside: aside, kept }
 }
 
 export const writtenByNewer = (state: string, version: number): string => `${state} was written by a newer daemon (state version ${version})`
 
-export const openWriter = async (world: Place, dir: string, holder: string): Promise<Opened> => {
+const openAs = async (world: Place, dir: string, holder: string, writing: Writing): Promise<Opened> => {
   const taken = await take(world.files, dir, holder)
   if (taken.kind === "held") return taken
   try {
-    const opened = await opening(world, dir, taken.lock)
+    const opened = await opening(world, dir, taken.lock, writing)
     if (opened.kind !== "opened") await taken.lock.release()
     return opened
   } catch (error) {
@@ -193,6 +220,12 @@ export const openWriter = async (world: Place, dir: string, holder: string): Pro
     throw error
   }
 }
+
+export const openWriter = (world: Place, dir: string, holder: string): Promise<Opened> => openAs(world, dir, holder, { kind: "unnamed" })
+
+export const openBuildWriter = (world: Place, dir: string, holder: string, build: BuildId): Promise<Opened> => openAs(world, dir, holder, { kind: "build", build })
+
+export const keptWords = (kept: Kept): string => `Kept the state document written by build ${kept.build} as ${kept.slot}; bun run rollback:next returns to it.`
 
 export const generations = async (files: Files, dir: string): Promise<readonly Generation[]> => {
   const found: Generation[] = []
@@ -208,7 +241,7 @@ const restoring = async (files: Files, dir: string, generation: Generation): Pro
   const kept = slots[generation.number] ?? null
   if (generation.number < 1 || kept === null || kept.revision !== generation.revision || !(await partsOnDisk(files, dir, kept))) return { kind: "missing" }
   const revision = Math.max(...slots.map((slot) => slot?.revision ?? 0)) + 1
-  await land(files, dir, slots, { version: kept.version, revision, parts: kept.parts }, new Map())
+  await land(files, dir, slots, { version: kept.version, revision, build: kept.build, parts: kept.parts }, new Map())
   return { kind: "restored" }
 }
 
