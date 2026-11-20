@@ -1747,9 +1747,17 @@ Each port slice starts from the old code and is recorded in
   variable of the daemon's environment, then the account's, then
   Tend's own, and all four adapters use it for everything they
   start. A program's entry has no `passes`; one that carries it
-  does not read. Not carried from the old daemon: on the
-  machine's own sign-in, Claude Code resumed under the folder
-  the conversation was recorded in.
+  does not read.
+- **Conversations are kept once** (the old `threads` of
+  `packages/tend/src/program-accounts.ts`, and `reconcileHome`
+  of `apps/daemon/src/conversations/agent-accounts.ts`). A home
+  kind names `threads`, the folders of its conversations, and
+  `merged`, a key of the primary's own file that an account's
+  file takes. Preparing an account's home makes each thread
+  folder in the primary home, moves in what the account held,
+  and links it; Claude Code names `projects` and `session-env`
+  and merges `mcpServers` of `.claude.json`, Codex names
+  `sessions` and `archived_sessions`, Pi names none.
   - Checked: 4,645 pass outside the app and 1,272 in the app, the
     checks pass.
 

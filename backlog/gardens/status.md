@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 21:20. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 21:38. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,10 +17,8 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,646 pass
-  outside the app (one test for the Gardener's guidance was added
-  after it and ran with the role tests); 1,272 in the app, the
-  view and the client; no
+- **Tests:** the last full run on what is committed: 4,654 pass
+  outside the app; 1,272 in the app, the view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
   built: clean. The old tree's whole
@@ -184,7 +182,7 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Thirty-five things landed today**, each checked by my own full
+- **Thirty-six things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -351,6 +349,20 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **A conversation resumes on whichever account runs it.**
+    The old daemon keeps a program's conversations once, in
+    your own home for that program, and every account's home
+    links to them. The rebuild only linked those folders when
+    they happened to exist already, so on a machine where the
+    program had never run, an account kept its conversations
+    to itself and a move to another account lost them. Now
+    the folders are made in your own home, anything an
+    account held of its own is moved in (never over a
+    conversation already there, and its old folder is set
+    aside, not deleted), and a link that leads elsewhere is
+    put right. Claude Code on an account also gets the MCP
+    servers of your own `.claude.json`, as before. Proved on
+    the stand-in files; no real program ran on an account.
   - **A program is launched on the daemon's whole environment**
     (your answer of 19 November on Pi's key: "exactly the same as
     the old TS version"). Every program now gets every variable
@@ -811,17 +823,23 @@ weigh when it comes up.
     folder). Fixed since, in the test: it reads the folder
     after the daemons have stopped.
 - **What the launch environment leaves.**
-  - Not carried from the old daemon: when Claude Code runs on
-    the machine's own sign-in and a conversation is resumed,
-    the old daemon pointed Claude Code at the folder the
-    conversation was recorded under
-    (`packages/tend/src/programs/claude-code.ts`, lines
-    124-128). The rebuild resumes by the conversation's token
-    alone. A conversation that moves from an account with a
-    home of its own back to the machine's own sign-in may
-    therefore not be found. Not proved either way with a real
-    program. By the port rule this is a gap to close, not a
-    question for you; it is not closed yet.
+  - The launch builder reported that the old daemon, on the
+    machine's own sign-in, pointed a resumed Claude Code at
+    the folder its conversation was recorded under. Reading
+    the old code showed what makes a resume work across
+    accounts is something else: conversations are kept once.
+    That is ported (see "A conversation resumes on whichever
+    account runs it"), and with it the recorded folder is
+    always your own home, so that line has nothing left to
+    do and is not carried.
+  - What an account's home already holds of its own, other
+    than conversations, is kept as it is. The old daemon set
+    such a file aside and linked yours in its place.
+  - Two starts on one new account at the same instant can
+    both try to make the same link, and one is then refused
+    once. The old daemon queued them. An account's home is
+    prepared when the account is added, so this needs a new
+    file to appear in your own home between two such starts.
   - The old Pi wrapper script (`TEND_PI_PARENT_PATH`) is not
     carried: the rebuild starts Pi directly and has no wrapper
     on `PATH` to step over.
