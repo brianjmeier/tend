@@ -1961,6 +1961,19 @@ fixes keep behaviour and leave the existing tests unedited.
   `machines.ts` and `set-up.ts`; `AddableRows` in the settings;
   `grownInto` and `REST` live in `protocol`; `paletteOf` takes a
   slot, with 0 the home palette.
+- `73a2fc8fb`: out of `compose.ts`: `boot/folder.ts`
+  (`refusedUnder`, `madeHere`), `diagnostics/start-phases.ts`
+  (`START_PHASES`, `stepsOf`, `reportOf`),
+  `terminals/login-shell.ts`, `terminals/verbs.ts`,
+  `machines/shown.ts` (`shown(...)`: the roster, lines and data
+  this daemon shows, with the far ones joined once),
+  `settings/tend.ts` (Tend's own setting ids and the checked
+  garden write), `serve/answers.ts`, and `eachChange` in
+  `serve/pulse.ts`. `runtime` gains `asTendy`, `tendies` gains
+  `withRun`, `boards` gains `shownBoardOr`, and `Transcript` gains
+  `last(count)`.
+- `faabf9853`, `2a57c5183`, `b25163f3e`: the sweep; every copy of
+  the edge helpers outside `pack` and `client` is gone.
 
 ### A message said as a turn closes (20 November)
 

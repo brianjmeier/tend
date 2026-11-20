@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 01:49. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 02:14. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -183,9 +183,21 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Fifty-four things landed since the morning of 19 November**,
+- **Fifty-five things landed since the morning of 19 November**,
   each checked by my own full run after the builder's. The last
   run is under "Tests" above.
+  - **Modules own what the composition root knew**
+    (`73a2fc8fb`), the cleanup's fourth and last slice.
+    `compose.ts` went from 1,114 lines to 886 with no test
+    edited. Out of it and into modules of their own: the
+    folder claim, the start phases, the terminal's login
+    shell, the roster this daemon shows, Tend's own settings,
+    the answer translations and the terminal verbs. The joined
+    roster is built once per data line, not five times.
+    - Partly done, six findings of eleven. What stays in the
+      root, each with its reason in the builder's hand-back:
+      the MCP proxy's setting lines, the downloads verbs, and
+      helpers that would have one caller.
   - **Tests wait for the thing, and read no real clock**
     (`52d51d71b`, `43520a729`), Grisha's rules, first of four.
     In its folders 83 sleeps became 19 and 12 reads of the
@@ -222,14 +234,15 @@ built, and most of boot.
     - This one was checked by the page's own tests, the
       checks, and the outside tests that use the page; it
       touches nothing else, so I did not repeat the full run.
-  - **The helper sweep, two parts of three** (`faabf9853`,
-    `2a57c5183`): the program adapters, the installer and the
-    page use the one timestamp, token, error-in-words,
-    path-name and process-words helpers and the one health
-    path. The packer keeps its own version on purpose: it
-    keeps only the last twelve lines. Checked by types, the
-    checks and those packages' own tests; the first part was
-    also in the last full run, the page's part was not.
+  - **The helper sweep, done** (`faabf9853`, `2a57c5183`,
+    `b25163f3e`): the program adapters, the installer, the
+    page and the daemon use the one timestamp, token,
+    error-in-words, path-name and process-words helpers, the
+    one `isRecord` and the one health path. The packer keeps
+    its own version on purpose: it keeps only the last twelve
+    lines. The client's one copy stays: the client may not
+    import the world package. All three parts are in the last
+    full run.
   - **The MCP proxy provides its own tool** (`31790e920`, the
     third of your three). The daemon module that implements
     the proxy hands its `mcp_proxy` tool to the registry, which
@@ -950,7 +963,7 @@ built, and most of boot.
   same, each proved by the existing tests left unedited: the
   program adapters (landed), small helpers written many times
   over (landed), the page and the view (landed), and what
-  `compose.ts` knows that a module should own (at work).
+  `compose.ts` knows that a module should own (landed).
 - **Three things you asked for late on 19 November, beyond a
   cleanup that keeps behaviour:**
   - Landed: the data stream sends what changed, not the whole
@@ -958,15 +971,11 @@ built, and most of boot.
   - Landed: the window's updater file in two.
   - Landed: the MCP proxy without a verb of its own in the
     SDK.
-- **One builder is at work:** the cleanup's fourth slice, what
-  `compose.ts` knows that a module should own, one piece at a
-  time.
-- **Still to come, in order:** the last Grisha slice (the
-  composition root's test, once that builder has landed); the
-  last part of the sweep of the helper copies (the composition
-  root and the Tendies module);
-  the one branch on today's main and its pull request; the
-  install on this Mac.
+- **One builder is at work:** Grisha's rules, last of four,
+  the composition root's test (173 casts, a few sleeps, five
+  reads of the real clock).
+- **Still to come, in order:** the one branch on today's main
+  and its pull request; the install on this Mac.
 - **The old swap is carried, both halves, and run for real up to
   the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
@@ -5417,8 +5426,9 @@ What main gained that the rebuild lacks:
 - [x] The cleanup that keeps behaviour, three slices of four:
       the program adapters, the small helpers, the page and the
       view
-- [~] The cleanup's fourth slice (what `compose.ts` knows that a
-      module should own): at work
+- [x] The cleanup's fourth slice (what `compose.ts` knows that a
+      module should own), six findings of eleven, and the sweep
+      of the helper copies
 - [x] The data stream sends what changed; the window's updater in
       two files; the MCP proxy provides its own tool
 - [~] Grisha's rules honoured in what the branch adds: three
