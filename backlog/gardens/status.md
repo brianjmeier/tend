@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 20:57. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 21:05. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,8 +17,10 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,645 pass
-  outside the app; 1,272 in the app, the view and the client; no
+- **Tests:** the last full run on what is committed: 4,646 pass
+  outside the app (one test for the Gardener's guidance was added
+  after it and ran with the role tests); 1,272 in the app, the
+  view and the client; no
   failure; the checks clean. The window's own Rust (42 tests)
   and its linter ran again on the whole port, with the page
   built: clean. The old tree's whole
@@ -158,7 +160,7 @@ built, and most of boot.
     an account names one. My lean: your key command needs that
     tag, or another variable your terminal has. This is the one
     thing waiting on you, under "Decisions waiting on you".
-- **Thirty-four things landed today**, each checked by my own full
+- **Thirty-five things landed today**, each checked by my own full
   run after the builder's. The last run is under "Tests" above.
   - **The first connection to a machine puts Tend there and
     starts it.**
@@ -325,6 +327,17 @@ built, and most of boot.
     before running it. Proved on the stand-ins and two daemons
     over a fake pipe; no real machine has given a file. Pictures
     are in `.cache/app-shots/given-files/`.
+  - **A program is launched on the daemon's whole environment**
+    (your answer of 19 November on Pi's key: "exactly the same as
+    the old TS version"). Every program now gets every variable
+    the daemon has, then what its account sets, then Tend's own,
+    for the launch, the model list and the version read. The
+    lists of variables "passed on" that the rebuild had invented
+    are gone, from the code and from the Programs settings. On
+    its own sign-in Pi keeps the key tag the daemon's
+    environment holds. Proved on stand-ins and on one tracer
+    with the real daemon; no real program ran in it. Pictures
+    are in `.cache/app-shots/launch-env/`.
   - **The MCP proxy is a base tool** (your comment of 19
     November). The tool that was called `proxied` is `mcp_proxy`
     now, and every role holds it without naming it: a Tendy of
@@ -551,14 +564,10 @@ built, and most of boot.
     - OpenCode's compaction hands its words over as the row's
       summary, as the old app made them the compaction's note;
       the builder's version dropped them.
-- **Two port builders are at work, on your answers of 19
-  November.** One on a Tendy's terminal (slice 19): your login
-  shell in the folder the Tendy's program runs in, on its
-  machine, ported from the old terminal's daemon side and panel.
-  One on how a program is launched: on the daemon's whole
-  environment, as the old daemon does. The rebuild had handed
-  Pi only a named list of variables, which is why Pi's key
-  command failed twice.
+- **Three builders are at work.** One on a Tendy's terminal
+  (slice 19): your login shell in the folder the Tendy's program
+  runs in, on its machine, ported from the old terminal's daemon
+  side and panel. Two on the swap, below.
 - **The old swap is surveyed and one release builder is porting
   it** (the Updates part of 16). What the old app does, which is
   what is being carried: `install:local` builds a signed copy of
@@ -569,10 +578,10 @@ built, and most of boot.
   press "Switch now"), the window replaces the app in place and
   restarts, and launchd starts the new daemon. The rebuild had
   none of that: its install stopped the daemon and asked you to
-  quit the window first. The builder at work has the daemon's
-  and the command's side. The window's side (about 2,000 lines
-  of Rust, and the Updates panel) starts when one of the two
-  port builders hands back.
+  quit the window first. One builder has the daemon's and the
+  command's side; a second has the window's side (about 2,000
+  lines of Rust, and the Updates panel), started when the launch
+  environment landed.
 - **Every part of the port that did not wait for you is built
   and landed.** Signing in from Tend comes after the first
   install, as you ruled.
@@ -772,6 +781,24 @@ weigh when it comes up.
     Home runs": a write landed after its test removed the
     folder). Fixed since, in the test: it reads the folder
     after the daemons have stopped.
+- **What the launch environment leaves.**
+  - Not carried from the old daemon: when Claude Code runs on
+    the machine's own sign-in and a conversation is resumed,
+    the old daemon pointed Claude Code at the folder the
+    conversation was recorded under
+    (`packages/tend/src/programs/claude-code.ts`, lines
+    124-128). The rebuild resumes by the conversation's token
+    alone. A conversation that moves from an account with a
+    home of its own back to the machine's own sign-in may
+    therefore not be found. Not proved either way with a real
+    program. By the port rule this is a gap to close, not a
+    question for you; it is not closed yet.
+  - The old Pi wrapper script (`TEND_PI_PARENT_PATH`) is not
+    carried: the rebuild starts Pi directly and has no wrapper
+    on `PATH` to step over.
+  - The plan and the older entries below still say "passes
+    on" where they describe how things stood on the day they
+    were written.
 - **What accounts leave.**
   - A spent mark kept before this slice has no reason, and a
     daemon that finds one refuses to read its marks at all
@@ -1146,6 +1173,21 @@ After that:
 
 ## Calls I made that you may want to overrule
 
+- **A program gets everything the daemon has (19 November).**
+  This is the old daemon's behaviour, which you asked for. Two
+  things follow that the rebuild's named lists had prevented,
+  and both are true of the old Tend today.
+  - Any variable in the daemon's environment reaches every
+    program a Tendy runs, and so every command that program
+    runs. Started by launchd, the daemon has little: your
+    login shell's `PATH`, `HOME`, `USER`, `SHELL`, a temporary
+    folder and the ssh agent's socket.
+  - If `ANTHROPIC_API_KEY` is ever in the daemon's environment,
+    Claude Code uses it in place of your subscription. launchd
+    does not set it, so it is not there on your Mac today.
+  - When Claude Code only lists its models, Tend's own two
+    variables (the socket and the session's token) are left
+    out, since no Tendy is running yet.
 - **The swap, as it is being built (19 November).** It is the old
   system, carried. These are the only places it differs, each
   because Tend Gardens sits beside the old Tend or lives on a

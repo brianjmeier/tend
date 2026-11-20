@@ -1741,6 +1741,15 @@ Each port slice starts from the old code and is recorded in
   its setting (`mcpProxy.servers`) and `Tend.mcpProxy` follow.
   This replaces "a pick with a target" above: `Role.tools` holds
   `CallName`s again and the `@` form is gone.
+- **The launch environment** (ruled 19 November: "exactly the
+  same as the old TS version"). One function,
+  `next/packages/programs/src/environment.ts`, layers every
+  variable of the daemon's environment, then the account's, then
+  Tend's own, and all four adapters use it for everything they
+  start. A program's entry has no `passes`; one that carries it
+  does not read. Not carried from the old daemon: on the
+  machine's own sign-in, Claude Code resumed under the folder
+  the conversation was recorded in.
   - Checked: 4,645 pass outside the app and 1,272 in the app, the
     checks pass.
 
