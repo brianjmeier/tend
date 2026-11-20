@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 02:14. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 03:18. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -183,9 +183,46 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Fifty-five things landed since the morning of 19 November**,
+- **Fifty-six things landed since the morning of 19 November**,
   each checked by my own full run after the builder's. The last
   run is under "Tests" above.
+  - **Grisha's rules, honoured in most of what the branch
+    adds.** `grisha rules` counted 512 added lines that broke
+    a rule; it counts 168 now. Under `next/` it was 440 and is
+    96. No rule was edited.
+
+    | Rule | Before | Now |
+    |---|---|---|
+    | Casts in tests | 267 | 40 |
+    | Sleeps in tests | 98 | 29 |
+    | Effects in components | 55 | 24 |
+    | Comments | 47 | 47 |
+    | Real clock in tests | 17 | 6 |
+    | Timers in components | 12 | 6 |
+    | Silenced checks | 12 | 12 |
+    | SQL in tests, a skipped test, an optional clock | 4 | 4 |
+
+    - The last slice (`b69db421b`): the composition root's
+      test went from 174 casts to 3. Each answer from the
+      daemon is decoded with its procedure's own decoder
+      through one typed call; every answer decoded, so no
+      cast was hiding a fault. Same 342 tests and 884
+      assertions before and after. It touches that one test
+      file, so I ran its two halves and the types, not the
+      whole suite again.
+    - What is left, and why: the 47 comments and about 25
+      other lines are in the old tree, which goes when `next/`
+      moves to the root; the 12 silenced checks are type
+      tests where `@ts-expect-error` is the assertion; the
+      sleeps left prove that nothing happens, or wait on
+      something the daemon does not announce; the effects
+      left need a redesign at the source of an event. Each is
+      listed in its builder's hand-back.
+    - The rule's pattern is wrong in seven places: test names
+      with the words "as any role" or "as any action" count
+      as casts, and a file path ending in `.sql` followed by a
+      backtick counts as SQL. That is for the rule, not for
+      the tests.
   - **Modules own what the composition root knew**
     (`73a2fc8fb`), the cleanup's fourth and last slice.
     `compose.ts` went from 1,114 lines to 886 with no test
@@ -971,11 +1008,9 @@ built, and most of boot.
   - Landed: the window's updater file in two.
   - Landed: the MCP proxy without a verb of its own in the
     SDK.
-- **One builder is at work:** Grisha's rules, last of four,
-  the composition root's test (173 casts, a few sleeps, five
-  reads of the real clock).
-- **Still to come, in order:** the one branch on today's main
-  and its pull request; the install on this Mac.
+- **No builder is at work.** Next, in order: the one branch
+  on today's main and its pull request; the install on this
+  Mac.
 - **The old swap is carried, both halves, and run for real up to
   the press** (the Updates part of 16). What the old app does, which
   is what was carried: `install:local` builds a signed copy of
@@ -4617,14 +4652,12 @@ far, in your words where quoted:
     the code, never the rule. If you meant Tend as a Grisha
     host (its gate, its approval as an ask, its sheet on a
     board), that is another slice: say so.
-    - As of 20 November, 01:50, three of four slices are
-      landed: sleeps and real-clock reads in tests, casts in
-      tests outside the composition root's test, and effects
-      and timers in the page's components. The fourth, the
-      composition root's test (about 170 casts), waits for the
-      builder in that file. I have not re-counted the whole
-      branch with `grisha rules` since; the before and after
-      per slice are under what landed.
+    - Done on 20 November in four slices: 512 added lines
+      that broke a rule are 168, and under `next/` 440 are 96.
+      The table and what is left are under what landed. No
+      committed `.grisha/rules.json` yet: I found no rule of
+      Tend's own that earns one. Candidates are in the pull
+      request for you to pick.
 
 Still open between us: what a required end state looks like.
 
@@ -5431,8 +5464,8 @@ What main gained that the rebuild lacks:
       of the helper copies
 - [x] The data stream sends what changed; the window's updater in
       two files; the MCP proxy provides its own tool
-- [~] Grisha's rules honoured in what the branch adds: three
-      slices of four landed
+- [x] Grisha's rules honoured in most of what the branch adds:
+      512 lines to 168, under `next/` 440 to 96
 - [ ] The one branch rebased onto today's main
 - [ ] "Never wait in the foreground", as a line of the Lead's
       skill (with the prompts, below)
