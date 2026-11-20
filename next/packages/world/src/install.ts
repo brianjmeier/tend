@@ -11,9 +11,16 @@ export type Version = {
   readonly patch: number
 }
 
-export const FIRST_VERSION: Version = { major: 0, minor: 1, patch: 0 }
+export const VERSION_PIN = "0.1.0"
 
 export const versionText = (version: Version): string => `${version.major}.${version.minor}.${version.patch}`
+
+const pinned = (text: string): Version => {
+  const [major, minor, patch] = text.split(".").map(Number)
+  return { major: major!, minor: minor!, patch: patch! }
+}
+
+export const PINNED: Version = pinned(VERSION_PIN)
 
 export type Install = {
   readonly bundleId: string
@@ -54,7 +61,7 @@ const named = (home: string, bundle: string, gateway: number, system: System): P
     socket: `${dataDir}/${SOCKET}`,
     linkSocket: `${dataDir}/${LINK_SOCKET}`,
     ports: { gateway, onNetwork: true },
-    version: FIRST_VERSION,
+    version: PINNED,
   }
   const long = [install.socket, install.linkSocket].find(tooLong)
   if (long === undefined) return { kind: "placed", install }
@@ -77,7 +84,7 @@ export const installUnder = (dir: string): Install => ({
   socket: `${dir}/${SOCKET}`,
   linkSocket: `${dir}/${LINK_SOCKET}`,
   ports: { gateway: 0, onNetwork: false },
-  version: FIRST_VERSION,
+  version: PINNED,
 })
 
 export const installedTendFolders = (home: string): readonly string[] => [

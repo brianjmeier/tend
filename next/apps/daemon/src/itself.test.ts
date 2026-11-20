@@ -36,7 +36,7 @@ describe("how this program runs itself again", () => {
       itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "next 7" }),
     ]).toEqual([
       "/x/tend-daemon was compiled without a build name: build it with bun run build:next",
-      "/x/tend-daemon was compiled as next 7, which is not a build's name: 1 to 64 letters, digits, '.', '-' or '_'",
+      "/x/tend-daemon was compiled as next 7, which is not a build's name: 1 to 64 letters, digits, '.', '-', '_' or '+'",
     ])
   })
 })
@@ -55,6 +55,13 @@ describe("the modes of the one program", () => {
       { kind: "daemon", args: [] },
     ])
   })
+
+  test("--prepare takes the words after it as the folder it dry-runs, and is never the daemon", () => {
+    expect([modeOf(["--prepare", "--under", "/u"]), modeOf(["--under", "/u", "--prepare"])]).toEqual([
+      { kind: "prepare", args: ["--under", "/u"] },
+      { kind: "daemon", args: ["--under", "/u", "--prepare"] },
+    ])
+  })
 })
 
 describe("the build's name", () => {
@@ -69,7 +76,7 @@ describe("the build's name", () => {
     expect([buildOf(SOURCE, "next-7"), buildOf(SOURCE, null), buildOf(SOURCE, "next 7")]).toEqual([
       { kind: "named", build: BuildId.spelled("next-7") },
       { kind: "refused", why: "a run from source is told its build: --build <name>" },
-      { kind: "refused", why: "--build next 7 is not a build's name: 1 to 64 letters, digits, '.', '-' or '_'" },
+      { kind: "refused", why: "--build next 7 is not a build's name: 1 to 64 letters, digits, '.', '-', '_' or '+'" },
     ])
   })
 

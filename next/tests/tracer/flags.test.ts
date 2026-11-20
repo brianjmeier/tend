@@ -34,7 +34,7 @@ describe("the daemon is told which build it is, never guesses", () => {
   test("a build that is not a build's name, or a misspelled flag, is refused in words", async () => {
     const [spaced, misspelled] = await Promise.all([started(["--build", "next 7"]), started(["--built", "next-7"])])
     expect([spaced[0], misspelled[0]]).toEqual([2, 2])
-    expect(spaced[1].trim()).toBe(`--build next 7 is not a build's name: 1 to 64 letters, digits, '.', '-' or '_'`)
+    expect(spaced[1].trim()).toBe(`--build next 7 is not a build's name: 1 to 64 letters, digits, '.', '-', '_' or '+'`)
     expect(misspelled[1]).toContain(`unknown flag --built; ${USAGE}`)
   })
 

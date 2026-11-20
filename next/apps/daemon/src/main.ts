@@ -203,7 +203,15 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
   if (composed.kind === "refused") {
     report("the daemon did not start", new Error(composed.why))
     await stop("failed")
-  } else if (machine.kind === "linked") {
+    return
+  }
+  void composed.swapped
+    .then(() => {
+      console.log("[tend] the installed update's hold closed, so this daemon stops for the new build")
+      stopFor("asked")
+    })
+    .catch((failure: unknown) => report("the update's stop failed", failure))
+  if (machine.kind === "linked") {
     process.stdout.write(`${LISTENING}\n`)
   } else {
     console.log(`[tend] listening on ${composed.socket}`)

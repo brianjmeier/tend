@@ -7,6 +7,7 @@ export const REMEMBERED = 256
 
 export type Applied = {
   once(from: MachineId, id: string, run: () => Promise<Answer>): Promise<Answer>
+  running(): number
 }
 
 export type AppliedOptions = { readonly files: Files; readonly under: string; readonly report: Report; readonly machine: MachineId }
@@ -142,5 +143,5 @@ export const appliedOn = (options: AppliedOptions): Applied => {
     return ran(from, id, run)
   }
 
-  return { once }
+  return { once, running: () => runs.size }
 }

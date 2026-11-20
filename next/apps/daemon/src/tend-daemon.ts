@@ -1,4 +1,4 @@
-import { itselfOf, modeOf, versionOf } from "./itself"
+import { buildOf, itselfOf, modeOf, versionOf } from "./itself"
 
 declare const TEND_BUILT_AS: string | undefined
 
@@ -27,6 +27,16 @@ if (mode.kind === "isolate") {
   }
   process.stdout.write(`${named.build}\n`)
   process.exit(0)
+} else if (mode.kind === "prepare") {
+  const named = buildOf(itself, null)
+  if (named.kind === "refused") {
+    process.stderr.write(`${named.why}\n`)
+    process.exit(2)
+  }
+  const { tmpdir } = await import("node:os")
+  const { realWorld } = await import("../../../packages/world/src/real")
+  const { runPrepare } = await import("./prepare/index")
+  process.exit(await runPrepare(realWorld(), mode.args, named.build, tmpdir(), (to, text) => (to === "out" ? process.stdout : process.stderr).write(text)))
 } else {
   const { runDaemon } = await import("./main")
   await runDaemon(mode.args, itself)

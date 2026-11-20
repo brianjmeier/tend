@@ -607,6 +607,21 @@ export const socketsContract = (adapter: string, make: () => Promise<SocketsSubj
       expect([answer.status, answer.headers.find(([name]) => name === "x-said")?.[1], text(answer.body), seen]).toEqual([201, "back", "got hi", ["POST /v1/echo 1 hi"]])
     })
 
+    test("a request's query reaches the server as part of its path", async () => {
+      const { sockets, http, folder } = await make()
+      const socket = `${folder}/query.sock`
+      const seen: string[] = []
+      const listening = await sockets.listen(socket, async (arrived) => {
+        seen.push(arrived.path)
+        return { kind: "whole", status: 200, headers: [], body: bytes("") }
+      })
+      if (listening.kind !== "listening") throw new Error(`the socket was not listened on: ${listening.why}`)
+      await http.send(onSocket(socket, "GET", "/v1/update/hold?wait=0", ""), null)
+      await http.send(onSocket(socket, "GET", "/v1/health", ""), null)
+      await listening.listener.close()
+      expect(seen).toEqual(["/v1/update/hold?wait=0", "/v1/health"])
+    })
+
     test("an answer served as lines reaches the sender whole once its lines end", async () => {
       const { sockets, http, folder } = await make()
       const socket = `${folder}/lines.sock`

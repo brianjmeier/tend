@@ -2,7 +2,7 @@ import { createConnection, createServer, type Socket } from "node:net"
 import { chmod, lstat, mkdir, unlink } from "node:fs/promises"
 import { dirname } from "node:path"
 
-import type { Accepting, Arrived, Dialed, Listening, Serve, Served, Sockets, Wire } from "./index"
+import { pathOf, type Accepting, type Arrived, type Dialed, type Listening, type Serve, type Served, type Sockets, type Wire } from "./index"
 
 type Identity = { readonly dev: number; readonly ino: number }
 
@@ -116,7 +116,7 @@ const wireOf = (connection: Socket): Wire => {
 
 const arrivedOf = async (request: Request): Promise<Arrived> => ({
   method: request.method,
-  path: new URL(request.url).pathname,
+  path: pathOf(request.url),
   headers: [...request.headers.entries()],
   body: new Uint8Array(await request.arrayBuffer()),
   signal: request.signal,

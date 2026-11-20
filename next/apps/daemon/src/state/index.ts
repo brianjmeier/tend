@@ -179,6 +179,8 @@ const opening = async (world: Place, dir: string, lock: Lock): Promise<Opened> =
   return { kind: "opened", writer, setAside: aside }
 }
 
+export const writtenByNewer = (state: string, version: number): string => `${state} was written by a newer daemon (state version ${version})`
+
 export const openWriter = async (world: Place, dir: string, holder: string): Promise<Opened> => {
   const taken = await take(world.files, dir, holder)
   if (taken.kind === "held") return taken

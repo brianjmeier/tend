@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 import { infoPlist } from "../../pack/src/app"
 import { installForHome, launchAgentOf } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
-import { agentDocument, daemonArguments, install, remove, type Asked } from "./index"
+import { agentDocument, daemonArguments, place, remove, type Asked } from "./index"
 
 const REPO = resolve(import.meta.dir, "../../../..")
 const PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
@@ -82,7 +82,7 @@ describe("bun run install:next on real files under a scratch home, with launchct
     const dest = `${scratch.asked.applications}/Tend Gardens.app`
     await mkdir(`${dest}/Contents`, { recursive: true })
     await writeFile(`${dest}/Contents/Info.plist`, infoPlist({ name: "Tend Gardens", identifier: "com.example.other" }, "x"))
-    const done = await install(realWorld(), scratch.asked, (line) => said.push(line))
+    const done = await place(realWorld(), scratch.asked, (line) => said.push(line), { app: `${scratch.asked.repo}/.cache/next-build/${scratch.build}/Tend Gardens.app`, build: scratch.build })
     expect(done).toEqual({ kind: "failed", why: `${dest} is not Tend Gardens (dev.tend.gardens), so it was left as it is and nothing was installed.` })
     expect(await readFile(`${dest}/Contents/Info.plist`, "utf8")).toContain("com.example.other")
     await rm(dest, { recursive: true })
@@ -91,7 +91,7 @@ describe("bun run install:next on real files under a scratch home, with launchct
   test("installs the app, writes the agent, starts it and hears the daemon; remove takes the agent and the app and keeps the data", async () => {
     const agent = launchAgentOf(scratch.home)
     const dest = `${scratch.asked.applications}/Tend Gardens.app`
-    const done = await install(realWorld(), scratch.asked, (line) => said.push(line))
+    const done = await place(realWorld(), scratch.asked, (line) => said.push(line), { app: `${scratch.asked.repo}/.cache/next-build/${scratch.build}/Tend Gardens.app`, build: scratch.build })
     expect(done).toEqual({ kind: "done" })
     expect(await readFile(`${dest}/Contents/Resources/code/roles/builder.ts`, "utf8")).toBe("export default 1\n")
     expect((await stat(`${dest}/Contents/MacOS/tend-daemon`)).mode & 0o111).not.toBe(0)

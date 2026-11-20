@@ -1,4 +1,4 @@
-import { daemonPlace, FIRST_VERSION, versionText } from "../../../packages/world/src/install"
+import { daemonPlace, VERSION_PIN } from "../../../packages/world/src/install"
 import { succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
 import { archiveName, MANIFEST, PROGRAM, type Archive, type Manifest, type PackWorld, type Shipped } from "./index"
 
@@ -66,7 +66,7 @@ const escaped = (text: string): string => text.replaceAll("&", "&amp;").replaceA
 export const BUILD_KEY = "TendBuild"
 
 export const infoPlist = (conf: Conf, build: string): string => {
-  const version = versionText(FIRST_VERSION)
+  const version = VERSION_PIN
   const keys: readonly (readonly [string, string])[] = [
     ["CFBundleDevelopmentRegion", "en"],
     ["CFBundleDisplayName", conf.name],

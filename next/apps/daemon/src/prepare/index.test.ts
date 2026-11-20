@@ -1,0 +1,115 @@
+import { describe, expect, test } from "bun:test"
+
+import { BuildId } from "../../../../packages/protocol/src/index"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
+import { encodeIndex } from "../state/disk"
+import { openWriter, parsePartKey, type PartKey } from "../state/index"
+import { prepare, prepareArgs, runPrepare } from "./index"
+
+const UNDER = "/home/someone/tend"
+const STATE = `${UNDER}/state`
+const SCRATCH = "/tmp/someone"
+const BUILD = BuildId.spelled("0.1.4+0123456789ab")
+
+const key = (text: string): PartKey => {
+  const parsed = parsePartKey(text)
+  if (typeof parsed !== "string") throw new Error(`${text} is not a part key`)
+  return parsed
+}
+
+const written = async (fake: FakeWorld, revisions: number): Promise<void> => {
+  const opened = await openWriter(fake.world, STATE, "the daemon before")
+  if (opened.kind !== "opened") throw new Error(JSON.stringify(opened))
+  for (let revision = 0; revision < revisions; revision += 1) await opened.writer.commit(() => new Map([[key(`tendies/t${revision}`), { said: revision }]]))
+  await opened.writer.close()
+}
+
+const bytesUnder = async (fake: FakeWorld, dir: string): Promise<ReadonlyMap<string, string>> => {
+  const found = new Map<string, string>()
+  const walk = async (at: string): Promise<void> => {
+    const kind = await fake.files.kind(at)
+    if (kind.kind === "folder") for (const one of await fake.files.list(at)) await walk(one)
+    if (kind.kind === "file") found.set(at, new TextDecoder().decode(await fake.files.read(at)))
+  }
+  await walk(dir)
+  return found
+}
+
+const prepared = (fake: FakeWorld) => prepare(fake.world, { state: STATE, scratch: SCRATCH, build: BUILD })
+
+describe("the dry run of a start (from apps/daemon/src/bootstrap/daemon-prepare.ts)", () => {
+  test("kept state opens on a copy: exit 0, and the real folder is untouched", async () => {
+    const fake = fakeWorld(FAKE_START)
+    await written(fake, 5)
+    const before = await bytesUnder(fake, UNDER)
+    expect(await prepared(fake)).toEqual({ kind: "opens", said: `${STATE} opens under build ${BUILD} as it is.` })
+    expect(await bytesUnder(fake, UNDER)).toEqual(before)
+    expect((await fake.files.kind(SCRATCH)).kind === "folder" ? await fake.files.list(SCRATCH) : []).toEqual([])
+  })
+
+  test("state a newer build wrote is refused: exit 1 with the refusal's sentence", async () => {
+    const fake = fakeWorld(FAKE_START)
+    await fake.files.writePrivate(`${STATE}/state.json`, encodeIndex({ version: 2, revision: 1, parts: new Map() }))
+    const before = await bytesUnder(fake, UNDER)
+    expect(await prepared(fake)).toEqual({ kind: "refused", why: `${STATE} was written by a newer daemon (state version 2)` })
+    expect(await bytesUnder(fake, UNDER)).toEqual(before)
+  })
+
+  test("state that does not read is refused in one sentence, and nothing is set aside in the real folder", async () => {
+    const fake = fakeWorld(FAKE_START)
+    await written(fake, 2)
+    await fake.files.writePrivate(`${STATE}/state.json`, new TextEncoder().encode("{\"version\":"))
+    const before = await bytesUnder(fake, UNDER)
+    expect(await prepared(fake)).toEqual({ kind: "refused", why: `${STATE} does not read: a start would set its unreadable writes aside` })
+    expect(await bytesUnder(fake, UNDER)).toEqual(before)
+  })
+
+  test("a state directory with no document has nothing to open", async () => {
+    const fake = fakeWorld(FAKE_START)
+    expect(await prepared(fake)).toEqual({ kind: "opens", said: `No kept state in ${STATE}; nothing to open.` })
+    expect((await fake.files.kind(STATE)).kind).toBe("missing")
+  })
+
+  test("with the document gone, prepare dry-runs the kept generation the daemon would boot from", async () => {
+    const fake = fakeWorld(FAKE_START)
+    await written(fake, 3)
+    await fake.files.remove(`${STATE}/state.json`)
+    const before = await bytesUnder(fake, UNDER)
+    expect(await prepared(fake)).toEqual({ kind: "opens", said: `${STATE} opens under build ${BUILD} as it is.` })
+    expect(await bytesUnder(fake, UNDER)).toEqual(before)
+  })
+
+  test("a dry run beside a running daemon reads past its lock and leaves it held", async () => {
+    const fake = fakeWorld(FAKE_START)
+    await written(fake, 1)
+    const running = await openWriter(fake.world, STATE, "the daemon that runs")
+    expect(running.kind).toBe("opened")
+    expect((await prepared(fake)).kind).toBe("opens")
+    expect((await openWriter(fake.world, STATE, "another")).kind).toBe("held")
+  })
+
+  test("a relative data folder is refused before anything is read", () => {
+    expect(prepareArgs(["--under", "tend"])).toBe("tend-daemon --prepare needs an absolute --under <data folder>, not --under tend")
+    expect(prepareArgs([])).toBe("tend-daemon --prepare needs an absolute --under <data folder>, not nothing")
+    expect(prepareArgs(["--under", UNDER])).toEqual({ under: UNDER })
+  })
+
+  test("the run says the sentence and exits 0 when the state opens, 1 when it is refused and 2 when it is asked wrong", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const said: string[] = []
+    const say = (to: "out" | "err", text: string): void => {
+      said.push(`${to}: ${text}`)
+    }
+    await written(fake, 1)
+    const opens = await runPrepare(fake.world, ["--under", UNDER], BUILD, SCRATCH, say)
+    await fake.files.writePrivate(`${STATE}/state.json`, encodeIndex({ version: 3, revision: 9, parts: new Map() }))
+    const refused = await runPrepare(fake.world, ["--under", UNDER], BUILD, SCRATCH, say)
+    const asked = await runPrepare(fake.world, ["--under"], BUILD, SCRATCH, say)
+    expect([opens, refused, asked]).toEqual([0, 1, 2])
+    expect(said).toEqual([
+      `out: ${STATE} opens under build ${BUILD} as it is.\n`,
+      `err: ${STATE} was written by a newer daemon (state version 3)\n`,
+      "err: tend-daemon --prepare needs an absolute --under <data folder>, not --under\n",
+    ])
+  })
+})

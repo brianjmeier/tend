@@ -1,5 +1,5 @@
-import { appName, confOf, plistValue, BUILD_KEY, SHIPS, type Conf } from "../../pack/src/app"
-import { buildNamed, changedOf, headOf, PROGRAM } from "../../pack/src/index"
+import { appName, confOf, plistValue, SHIPS, type Conf } from "../../pack/src/app"
+import { PROGRAM } from "../../pack/src/index"
 import { SHIPS_FLAG } from "../../daemon/src/machines/placer"
 import { installForHome, launchAgentOf, type Install, type LaunchAgent } from "../../../packages/world/src/install"
 import { sleep, succeeded, type Clock, type Files, type Http, type Output, type Processes } from "../../../packages/world/src/index"
@@ -201,32 +201,14 @@ const ready = async (world: InstallWorld, asked: Asked, say: Say): Promise<Ready
   return { kind: "ready", context, conf, install: placed.install, dest: `${asked.applications}/${appName(conf)}` }
 }
 
-const packedApp = async (world: InstallWorld, asked: Asked, conf: Conf): Promise<{ readonly kind: "found"; readonly app: string; readonly build: string } | { readonly kind: "refused"; readonly why: string }> => {
-  const changed = await changedOf(world.processes, asked.env, asked.repo)
-  if (changed.kind === "refused") return changed
-  const head = await headOf(world.processes, asked.env, asked.repo)
-  if (head.kind === "refused") return head
-  const named = buildNamed(head.value, changed.value.length > 0)
-  if (named.kind === "refused") return named
-  const app = `${asked.repo}/.cache/next-build/${named.build}/${appName(conf)}`
-  const plist = await world.files.read(`${app}/Contents/Info.plist`).then(
-    (bytes) => decoder.decode(bytes),
-    () => null,
-  )
-  if (plist === null) return { kind: "refused", why: `There is no packed build of this checkout at ${app}: run bun run build:next${changed.value.length > 0 ? " --dirty" : ""} first.` }
-  const build = plistValue(plist, BUILD_KEY)
-  if (build === null || plistValue(plist, "CFBundleIdentifier") !== conf.identifier) return { kind: "refused", why: `${app} is not a ${conf.name} the build command made: build it again with bun run build:next.` }
-  return { kind: "found", app, build }
-}
+export type Packed = { readonly app: string; readonly build: string }
 
-export const install = async (world: InstallWorld, asked: Asked, say: Say): Promise<Done> => {
+export const place = async (world: InstallWorld, asked: Asked, say: Say, packed: Packed): Promise<Done> => {
   const got = await ready(world, asked, say)
   if (got.kind === "refused") return failed(got.why)
   const { context, conf, install: placed, dest } = got
   const { files } = world
   const { agent } = context
-  const packed = await packedApp(world, asked, conf)
-  if (packed.kind === "refused") return failed(packed.why)
   const open = await notOpen(context)
   if (open !== null) return failed(open)
   if (await foreign(files, dest, conf)) return failed(`${dest} is not ${conf.name} (${conf.identifier}), so it was left as it is and nothing was installed.`)

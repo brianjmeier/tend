@@ -1,5 +1,7 @@
-import { BuildId, BUILD_GRAMMAR } from "../../../packages/protocol/src/index"
+import { BuildId, BUILD_GRAMMAR, buildOf } from "../../../packages/protocol/src/index"
+import { VERSION_PIN } from "../../../packages/world/src/install"
 import { succeeded, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
+import { sourceDigest } from "./digest"
 
 export type PackWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
 
@@ -126,14 +128,10 @@ export const changedOf = async (processes: Processes, env: readonly (readonly [s
   return { kind: "read", value: changed }
 }
 
-export const headOf = async (processes: Processes, env: readonly (readonly [string, string])[], repo: string): Promise<Read<string>> => {
-  const head = await gitIn(processes, env, repo)(["rev-parse", "--short", "HEAD"])
-  if (!succeeded(head)) return { kind: "refused", why: `git rev-parse --short HEAD failed in ${repo}: ${wordsOf(head)}` }
-  return { kind: "read", value: textOf(head.stdout) }
-}
+export const DIGEST_SCRATCH = ".source-index"
 
-export const buildNamed = (head: string, dirty: boolean): { readonly kind: "named"; readonly build: BuildId } | { readonly kind: "refused"; readonly why: string } => {
-  const named = BuildId.parse(`${head}${dirty ? DIRTY : ""}`)
+export const buildNamed = (version: string, digest: string, dirty: boolean): { readonly kind: "named"; readonly build: BuildId } | { readonly kind: "refused"; readonly why: string } => {
+  const named = BuildId.parse(`${buildOf(version, digest)}${dirty ? DIRTY : ""}`)
   if (named.kind === "refused") return { kind: "refused", why: `${named.refusal.text} is not a build's name: ${BUILD_GRAMMAR}` }
   return { kind: "named", build: named.id }
 }
@@ -143,9 +141,9 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   const changed = await changedOf(world.processes, env, asked.repo)
   if (changed.kind === "refused") return changed
   if (changed.value.length > 0 && !asked.dirty) return { kind: "refused", why: `next/ has changes not committed (${changed.value.join(", ")}): commit them, or build with --dirty` }
-  const head = await headOf(world.processes, env, asked.repo)
-  if (head.kind === "refused") return head
-  const named = buildNamed(head.value, asked.dirty)
+  const digested = await sourceDigest(world, env, asked.repo, asked.bun, `${asked.out}/${DIGEST_SCRATCH}`)
+  if (digested.kind === "refused") return digested
+  const named = buildNamed(VERSION_PIN, digested.digest, asked.dirty)
   if (named.kind === "refused") return named
   const build = named.build
   const at = `${asked.out}/${build}`

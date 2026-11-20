@@ -47,6 +47,7 @@ const made = () => {
   ]
   const door = serve({
     held: (_name, work) => work(),
+    holds: async () => ({ kind: "whole", status: 418, headers: [], body: new Uint8Array() }),
     health: { status: "ready", instance: "instance-1", build: BuildId.spelled("next-7"), startedAt: "2026-11-16T09:00:00.000Z" },
     app: APP,
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),

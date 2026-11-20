@@ -1,5 +1,6 @@
 import {
   FileError,
+  pathOf as servedPathOf,
   KILLED,
   gauge,
   groupIdText,
@@ -762,7 +763,7 @@ export const fakeSockets = (): FakeSockets => {
       if (signal !== null && signal.aborted) throw signal.reason
       const serve = request.socket === null ? undefined : listening.get(request.socket)
       if (serve === undefined) return { kind: "unreachable", why: `nothing listens on ${request.socket}` }
-      const path = new URL(request.url).pathname
+      const path = servedPathOf(request.url)
       const asked = new AbortController()
       signal?.addEventListener("abort", () => asked.abort(signal.reason), { once: true })
       const served = await serve({ method: request.method, path, headers: request.headers, body: request.body.slice(), signal: asked.signal })

@@ -24,6 +24,7 @@ import { DRAFT_BYTES, isLongMessage } from "./long-message"
 import { paletteHistory, paletteRun } from "./palette-history"
 import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead } from "./given"
 import { terminalLease, terminalOpened, terminalOpening, terminalRead, terminalResizing, terminalWriting } from "./terminals"
+import { committing } from "./update"
 
 export type NoInput = {}
 
@@ -288,6 +289,7 @@ export const PROCEDURES = {
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
   "palette.history": procedure(noInput, paletteHistory, daemon, unkept),
   "palette.record": procedure(paletteRun, doneCodec, daemon, unkept),
+  "updates.commit": procedure(committing, answer, daemon, unkept),
   "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
   "machines.press": procedure(machinePress, answer, daemon, unkept),
   "machines.hosts": procedure(noInput, sshHosts, daemon, unkept),

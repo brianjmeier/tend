@@ -83,6 +83,12 @@
   "palette.record": {
     "recorded": "tendy-t-pairing"
   },
+  "updates.commit": {
+    "kind": "done",
+    "done": {
+      "committed": "00000000-0000-4000-8000-00000000000a"
+    }
+  },
   "machines.links": [
     {
       "machine": "devbox",

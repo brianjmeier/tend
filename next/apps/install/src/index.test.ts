@@ -4,7 +4,7 @@ import { infoPlist } from "../../pack/src/app"
 import { FAKE_START, fakeWorld, type FakeWorld, type ManualClock } from "../../../packages/world/src/fake"
 import { installedTendFolders, installForHome, launchAgentOf } from "../../../packages/world/src/install"
 import type { Command, Files, Output, Processes } from "../../../packages/world/src/index"
-import { agentDocument, daemonArguments, GIVE_UP_AFTER_MS, HEALTH_WITHIN_MS, install, KILL_AFTER_MS, QUIT_FIRST, remove, type Asked, type Done, type InstallWorld } from "./index"
+import { agentDocument, daemonArguments, GIVE_UP_AFTER_MS, HEALTH_WITHIN_MS, place, KILL_AFTER_MS, QUIT_FIRST, remove, type Asked, type Done, type InstallWorld } from "./index"
 
 const HOME = "/Users/someone"
 const REPO = "/checkout"
@@ -70,8 +70,6 @@ const benched = async (launchd: Partial<Launchd> = {}): Promise<Bench> => {
   await write(`${PACKED}/Contents/Info.plist`, infoPlist(CONF, "abc1234"))
   await bench.files.writeProgram(`${PACKED}/Contents/MacOS/tend-daemon`, encoded("the daemon"))
   await write(`${PACKED}/Contents/Resources/code/roles/builder.ts`, "export default 1\n")
-  bench.processes.scriptArgs("git", ["status"], { kind: "ends", output: ended(0, "") })
-  bench.processes.scriptArgs("git", ["rev-parse", "--short", "HEAD"], { kind: "ends", output: ended(0, "abc1234\n") })
   await bench.sockets.listen(SOCKET, async (arrived) =>
     arrived.method === "GET" && arrived.path === "/v1/health"
       ? { kind: "whole", status: 200, headers: [], body: encoded(JSON.stringify({ status: "ok", instance: "i-1", build: "abc1234", startedAt: 0 })) }
@@ -138,7 +136,7 @@ const driven = async (clock: ManualClock, work: Promise<Done>, stepMs: number): 
   return done ?? { kind: "failed", why: "the test's clock ran out" }
 }
 
-const installed = (held: Bench, asked: Asked = ASKED, stepMs = 50): Promise<Done> => driven(held.bench.clock, install(held.world, asked, (line) => held.said.push(line)), stepMs)
+const installed = (held: Bench, asked: Asked = ASKED, stepMs = 50): Promise<Done> => driven(held.bench.clock, place(held.world, asked, (line) => held.said.push(line), { app: PACKED, build: "abc1234" }), stepMs)
 
 const removed = (held: Bench, asked: Asked = ASKED): Promise<Done> => driven(held.bench.clock, remove(held.world, asked, (line) => held.said.push(line)), 50)
 
@@ -179,8 +177,6 @@ describe("bun run install:next", () => {
     const held = await benched()
     expect(await installed(held)).toEqual({ kind: "done" })
     expect(commands(held)).toEqual([
-      "git status --porcelain --untracked-files=all -- next",
-      "git rev-parse --short HEAD",
       "pgrep -x tend-gardens",
       `launchctl print ${SERVICE}`,
       `ditto ${PACKED} ${APPS}/.Tend Gardens.app.installing`,
@@ -216,8 +212,8 @@ describe("bun run install:next", () => {
     const held = await benched({ loaded: true, drains: 3 })
     const before = held.bench.clock.monotonic()
     expect(await installed(held)).toEqual({ kind: "done" })
-    expect(commands(held).slice(3, 9)).toEqual([`launchctl print ${SERVICE}`, `launchctl bootout ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`])
-    expect(commands(held)[9]).toStartWith("ditto ")
+    expect(commands(held).slice(1, 7)).toEqual([`launchctl print ${SERVICE}`, `launchctl bootout ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`, `launchctl print ${SERVICE}`])
+    expect(commands(held)[7]).toStartWith("ditto ")
     expect(held.bench.clock.monotonic() - before).toBeGreaterThanOrEqual(150)
     expect(held.said[1]).toBe("Stopping the daemon's launch agent dev.tend.daemon.")
     expect(commands(held).filter((one) => one.startsWith("launchctl kill"))).toEqual([])
@@ -247,7 +243,7 @@ describe("bun run install:next", () => {
     const lines = Array.from({ length: 30 }, (_, at) => `line ${at + 1}`)
     await bench.files.writeAtomic(AGENT.log, encoded(`${lines.join("\n")}\n`))
     const http = { send: async () => ({ kind: "response" as const, status: 200, headers: [], body: encoded(JSON.stringify({ build: "fffffff" })) }) }
-    const answer = await driven(bench.clock, install({ ...held.world, http }, ASKED, (line) => held.said.push(line)), 50)
+    const answer = await driven(bench.clock, place({ ...held.world, http }, ASKED, (line) => held.said.push(line), { app: PACKED, build: "abc1234" }), 50)
     expect(answer).toEqual({ kind: "failed", why: `The daemon at ${SOCKET} answers as build fffffff, not abc1234.\nThe end of its log, ${AGENT.log}:\n${lines.slice(10).join("\n")}` })
   })
 
@@ -255,7 +251,7 @@ describe("bun run install:next", () => {
     const held = await benched()
     const http = { send: async () => ({ kind: "unreachable" as const, why: "no socket" }) }
     const before = held.bench.clock.monotonic()
-    const answer = await driven(held.bench.clock, install({ ...held.world, http }, ASKED, (line) => held.said.push(line)), 250)
+    const answer = await driven(held.bench.clock, place({ ...held.world, http }, ASKED, (line) => held.said.push(line), { app: PACKED, build: "abc1234" }), 250)
     expect(answer).toEqual({ kind: "failed", why: `The daemon did not answer at ${SOCKET} within 30 seconds.\nIts log, ${AGENT.log}, is empty.` })
     expect(held.bench.clock.monotonic() - before).toBeGreaterThanOrEqual(HEALTH_WITHIN_MS)
   })
@@ -268,16 +264,6 @@ describe("what bun run install:next refuses", () => {
     expect(await installed(held, intel)).toEqual({ kind: "failed", why: "Tend Gardens installs on a Mac with Apple silicon, and this machine is darwin on x64." })
     expect(await installed(held, { ...ASKED, machine: { ...ASKED.machine, platform: "linux", arch: "x64" } })).toEqual({ kind: "failed", why: "Tend Gardens installs on a Mac with Apple silicon, and this machine is linux on x64." })
     expect(held.ran).toEqual([])
-  })
-
-  test("a checkout with no packed build, naming where it looked and the command that makes it", async () => {
-    const held = await benched()
-    await held.bench.files.remove(`${REPO}/.cache/next-build`)
-    expect(await installed(held)).toEqual({ kind: "failed", why: `There is no packed build of this checkout at ${PACKED}: run bun run build:next first.` })
-    const dirty = await benched()
-    dirty.bench.processes.scriptArgs("git", ["status"], { kind: "ends", output: ended(0, " M next/apps/install/src/index.ts\n") })
-    expect(await installed(dirty)).toEqual({ kind: "failed", why: `There is no packed build of this checkout at ${REPO}/.cache/next-build/abc1234-dirty/Tend Gardens.app: run bun run build:next --dirty first.` })
-    expect(commands(held).filter((one) => !one.startsWith("git"))).toEqual([])
   })
 
   test("Tend Gardens open, before anything is stopped", async () => {

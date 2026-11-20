@@ -139,6 +139,7 @@ export type Tendies = {
   cut(): readonly Cut[]
   revive(tendy: TendyId): Promise<Revived>
   release(tendy: TendyId): Promise<void>
+  atWork(): number
 }
 
 export type Hosted = { readonly kind: "hosting"; readonly hosting: TendyHosting } | Refused
@@ -156,6 +157,8 @@ type Turn = { readonly kind: "resting" } | { readonly kind: "running"; readonly 
 const RESTING: Turn = { kind: "resting" }
 
 export const CONTINUE_WORDS = "Continue the interrupted work."
+
+const AT_WORK: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou"]
 
 export const BACK_PERSON = "Only the person takes a Tendy's conversation back to an earlier message."
 
@@ -1304,6 +1307,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await following
   }
 
+  const atWork = (): number =>
+    alive().filter((entry) => {
+      if (entry.machine !== machine) return false
+      return launching.has(entry.id) || relaunching.has(entry.id) || AT_WORK.includes(state(entry.id).kind)
+    }).length
+
   const cut = (): readonly Cut[] => alive().filter(cutHere).map((entry) => ({ tendy: entry.id, name: entry.name, since: entry.turn.since }))
 
   const revive = async (tendy: TendyId): Promise<Revived> => {
@@ -1417,5 +1426,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     cut,
     revive,
     release,
+    atWork,
   }
 }

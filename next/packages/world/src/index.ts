@@ -275,6 +275,11 @@ export type Arrived = {
   readonly signal: AbortSignal
 }
 
+export const pathOf = (url: string): string => {
+  const parsed = new URL(url)
+  return `${parsed.pathname}${parsed.search}`
+}
+
 export type Served =
   | { readonly kind: "whole"; readonly status: number; readonly headers: readonly (readonly [string, string])[]; readonly body: Uint8Array }
   | { readonly kind: "lines"; readonly status: number; readonly headers: readonly (readonly [string, string])[]; readonly lines: AsyncIterable<Uint8Array> }

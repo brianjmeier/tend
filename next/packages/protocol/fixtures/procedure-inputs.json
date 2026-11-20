@@ -23,6 +23,9 @@
     "row": "tendy-t-pairing",
     "query": "pair"
   },
+  "updates.commit": {
+    "lease": "00000000-0000-4000-8000-00000000000a"
+  },
   "machines.links": {},
   "machines.press": {
     "machine": "devbox",

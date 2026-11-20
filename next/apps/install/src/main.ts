@@ -1,38 +1,39 @@
 import { resolve } from "node:path"
 
 import { realWorld } from "../../../packages/world/src/real"
-import { install, remove, type Asked } from "./index"
-
-const USAGE = "usage: bun run install:next [remove]"
-
-const args = process.argv.slice(2)
-if (args.length > 1 || (args.length === 1 && args[0] !== "remove")) {
-  process.stderr.write(`${USAGE}\n`)
-  process.exit(2)
-}
+import { startInstall, testMode, uninstallServer } from "../../channel/src/index"
+import { channelOf } from "../../channel/src/run"
+import { remove } from "./index"
 
 const world = realWorld()
-const home = world.env.var("HOME")
-if (home === null || !home.startsWith("/")) {
-  process.stderr.write("HOME is not an absolute path, so there is no home folder to install Tend Gardens for.\n")
+const args = process.argv.slice(2)
+const channel = channelOf(world, { repo: resolve(import.meta.dir, "../../../.."), platform: process.platform, arch: process.arch, uid: process.getuid?.() ?? -1, bun: process.execPath, bunVersion: Bun.version })
+if (typeof channel === "string") {
+  process.stderr.write(`${channel}\n`)
   process.exit(2)
 }
 
-const env = (["PATH", "HOME", "TMPDIR"] as const).flatMap((name) => {
-  const value = world.env.var(name)
-  return value === null ? [] : [[name, value] as const]
-})
-
-const asked: Asked = {
-  repo: resolve(import.meta.dir, "../../../.."),
-  applications: "/Applications",
-  machine: { platform: process.platform, arch: process.arch, uid: process.getuid?.() ?? -1, home },
-  tools: { launchctl: "/bin/launchctl", pgrep: "/usr/bin/pgrep", ditto: "/usr/bin/ditto" },
-  env,
+const say = (line: string): void => {
+  process.stdout.write(`${line}\n`)
 }
 
-const done = await (args[0] === "remove" ? remove : install)(world, asked, (line) => process.stdout.write(`${line}\n`))
-if (done.kind === "failed") {
-  process.stderr.write(`${done.why}\n`)
-  process.exit(1)
+if (args.length === 1 && args[0] === "remove") {
+  const done = await remove(world, channel, say)
+  say(await uninstallServer({ world, launchctl: channel.tools.launchctl, uid: channel.machine.uid, home: channel.machine.home, env: channel.env }))
+  if (done.kind === "failed") {
+    process.stderr.write(`${done.why}\n`)
+    process.exit(1)
+  }
+} else {
+  const mode = testMode(args)
+  if (mode !== "changed" && mode !== "full" && mode !== "untested") {
+    process.stderr.write(`${mode}\n`)
+    process.exit(2)
+  }
+  const started = await startInstall(world, channel, mode)
+  if (started.kind === "refused") {
+    process.stderr.write(`${started.why}\n`)
+    process.exit(1)
+  }
+  say(`Installing ${started.version} in the background; follow ${started.log}`)
 }

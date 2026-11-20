@@ -2,6 +2,7 @@ import { decodeWith, liveAsk, PROCEDURES, type AnswerOf, type Hand, type Health,
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
+import { isHoldPath } from "../update/index"
 import { mcpMessage, type McpDoor } from "./mcp"
 import type { Pulse } from "./pulse"
 
@@ -69,6 +70,7 @@ export type ServeOptions = {
   readonly pulse: Pulse
   readonly closing: AbortSignal
   readonly held: Diagnostics["held"]
+  readonly holds: Serve
 }
 
 export type ErrorKind = "invalid" | "unauthorized" | "unknown" | "unwired" | "gone" | "machine"
@@ -187,6 +189,7 @@ export const serve = (options: ServeOptions): Serve => {
   return async (arrived) => {
     const { method, path } = arrived
     if (method === "GET" && path === "/v1/health") return whole(200, health)
+    if (isHoldPath(path)) return options.holds(arrived)
     if (method === "POST" && path.startsWith(RPC)) return rpc(arrived, path.slice(RPC.length))
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived)
     if (method === "POST" && path === "/v1/mcp") return mcp(arrived)

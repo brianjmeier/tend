@@ -618,7 +618,8 @@ describe("where the daemon may run", () => {
     const written = await Promise.all(folders.map((folder) => readdir(folder)))
     const own = placedFor(home, process.platform === "darwin" ? "macos" : "other").dataDir
     const started = await composedFor(own)
-    expect([refusedOnes.map((one) => one.kind), written, started]).toEqual([["refused", "refused", "refused", "refused", "refused"], [[], [], [], []], { kind: "running", socket: `${own}/daemon.sock`, credential: `${own}/credentials/app` }])
+    const { swapped: _swapped, ...startedAs } = running(started)
+    expect([refusedOnes.map((one) => one.kind), written, startedAs]).toEqual([["refused", "refused", "refused", "refused", "refused"], [[], [], [], []], { kind: "running", socket: `${own}/daemon.sock`, credential: `${own}/credentials/app` }])
   })
 
   const composedUnder = async (under: string): Promise<{ readonly composed: Composed; stop(): Promise<void> }> => {
@@ -8929,5 +8930,159 @@ describe("a far Tendy's terminal, through Home", () => {
     expect([dropped.status, (dropped.body as { readonly error: { readonly why: string } }).error.why.includes("devbox")]).toEqual([503, true])
     expect([after.status, (after.body as { readonly error: { readonly why: string } }).error.why.includes("devbox")]).toEqual([503, true])
     expect([alive, gone]).toEqual([true, true])
+  })
+})
+
+describe("the update hold on the real daemon (from apps/daemon/src/transport/daemon-server.ts and conversations/conversation-host.ts)", () => {
+  const FENCED = "Tend Gardens is waiting to install an update; send the next message after it finishes."
+
+  type Holding = { readonly status: number; line(): Promise<string>; close(): void }
+
+  const holdOn = async (daemon: Pick<Daemon, "socket">, path: string): Promise<Holding> => {
+    const caller = new AbortController()
+    const response = await fetch(`http://tend${path}`, { unix: daemon.socket, signal: caller.signal })
+    const reader = response.body!.getReader()
+    let buffered = ""
+    const line = async (): Promise<string> => {
+      while (!buffered.includes("\n")) {
+        const read = await reader.read().catch(() => ({ done: true as const, value: undefined }))
+        if (read.done === true) return "(ended)"
+        buffered += new TextDecoder().decode(read.value)
+      }
+      const at = buffered.indexOf("\n")
+      const one = buffered.slice(0, at)
+      buffered = buffered.slice(at + 1)
+      return one
+    }
+    return { status: response.status, line, close: () => caller.abort() }
+  }
+
+  type Swapping = Daemon & { readonly swapped: Promise<void> }
+
+  const swappingAt = async (under: string, home: string): Promise<Swapping> => {
+    const world = helperStandIn(realWorld())
+    const runtime = createDaemonRuntime()
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+    const composed = running(await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home, models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const app = new TextDecoder().decode(await world.files.read(composed.credential))
+    return automationsOn(await yolo({ under, socket: composed.socket, app, program, swapped: composed.swapped, stop: () => runtime.dispose() }))
+  }
+
+  const stateOf = async (daemon: Daemon, tendy: TendyId): Promise<string> => ((await rpc(daemon, "tendies.state", daemon.app, { tendy })).body as { kind: string }).kind
+
+  const working = async (daemon: Daemon): Promise<TendyId> => {
+    const tendy = await startBuilder(daemon)
+    daemon.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }, { kind: "say", text: "shelf built" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] })
+    await until(() => stateOf(daemon, tendy), (state) => state === "working")
+    return tendy
+  }
+
+  const sayTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<string> => {
+    const body = (await rpc(daemon, "tendies.say", daemon.app, { tendy, words, id: sayOf(words), goes: "after", files: [] })).body
+    return kindOfBody(body) === "done" ? "done" : `${kindOfBody(body)}: ${whyOfBody(body)}`
+  }
+
+  test("a hold asked while a Tendy works says waiting, then ready when the turn ends; words and starts sent while the lease stands are refused in the sentence; the hold let go lets words through again", async () => {
+    const daemon = await swappingAt(await scratch(), await scratch())
+    const tendy = await working(daemon)
+    const hold = await holdOn(daemon, "/v1/update/hold-when-idle")
+    const first = await hold.line()
+    const readying = hold.line()
+    await until(async () => {
+      daemon.program.carryOn()
+      return stateOf(daemon, tendy)
+    }, (state) => state === "idle")
+    const ready = await readying
+    const fenced = [await sayTo(daemon, tendy, "one more shelf"), whyOfBody((await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null })).body)]
+    hold.close()
+    const after = await until(() => sayTo(daemon, tendy, "after the hold"), (said) => said === "done")
+    const swapped = await Promise.race([daemon.swapped.then(() => "stopping"), Bun.sleep(50).then(() => "standing")])
+    await daemon.stop()
+    expect([hold.status, first, /^ready \S+$/.test(ready), fenced, after, swapped]).toEqual([200, "waiting 1 0 none", true, [`refused invalid: ${FENCED}`, FENCED], "done", "standing"])
+  })
+
+  test("a forced hold committed and closed stops the daemon, and the next start revives the turn it cut; only the app commits", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const first = await swappingAt(under, home)
+    const tendy = await working(first)
+    const hold = await holdOn(first, "/v1/update/force-hold")
+    const ready = await hold.line()
+    const lease = ready.slice("ready ".length)
+    const byTendy = await rpc(first, "updates.commit", tendyToken(first, first.program.launches().length - 1), { lease })
+    const unknown = await rpc(first, "updates.commit", first.app, { lease: "not-the-lease" })
+    const committed = await rpc(first, "updates.commit", first.app, { lease })
+    const stateWhileHeld = await stateOf(first, tendy)
+    hold.close()
+    const swapped = await Promise.race([first.swapped.then(() => "stopping"), Bun.sleep(5_000).then(() => "standing")])
+    await first.stop()
+    const second = await swappingAt(under, home)
+    second.program.play([{ kind: "say", text: "carrying on" }])
+    const rows = await until(() => rowsOf(second, tendy), (seen) => seen.some((row) => row.kind === "agent" && row.words === "carrying on"))
+    await second.stop()
+    expect([hold.status, byTendy.status, kindOfBody(unknown.body), whyOfBody(unknown.body), committed.body, stateWhileHeld, swapped]).toEqual([200, 401, "refused gone", "The update hold is no longer active.", { kind: "done", done: { committed: lease } }, "working", "stopping"])
+    expect(rows.filter((row) => row.kind === "mail" && row.words === "Continue the interrupted work.")).toHaveLength(1)
+  })
+
+  test("two starts in a row: the old daemon's committed hold stops it, the new one serves on the same folder, and the old one's last write is kept", async () => {
+    const under = await scratch()
+    const home = await scratch()
+    const appearance = (body: unknown): unknown => (body as readonly { readonly setting: { readonly id: string; readonly value: unknown } }[]).find((one) => one.setting.id === "appearance")?.setting.value
+    const old = await swappingAt(under, home)
+    const hold = await holdOn(old, "/v1/update/hold-when-idle")
+    const lease = (await hold.line()).slice("ready ".length)
+    const lastWrite = await rpc(old, "settings.writeHere", old.app, { id: "appearance", path: [], value: "dark" })
+    await rpc(old, "updates.commit", old.app, { lease })
+    hold.close()
+    const swapped = await Promise.race([old.swapped.then(() => "stopping"), Bun.sleep(5_000).then(() => "standing")])
+    await old.stop()
+    const fresh = await swappingAt(under, home)
+    const health = await send(fresh, "GET", "/v1/health", null, null)
+    const kept = appearance((await rpc(fresh, "settings.listHere", fresh.app, {})).body)
+    const words = await sayTo(fresh, await homeOf(fresh), "after the swap")
+    await fresh.stop()
+    expect([kindOfBody(lastWrite.body), swapped, health.status, kept, words]).toEqual(["done", "stopping", 200, "dark", "done"])
+  })
+
+  test("the hold routes answer only GET with no credential and no query, on the daemon's own socket", async () => {
+    const daemon = await swappingAt(await scratch(), await scratch())
+    const asked = [
+      await send(daemon, "GET", "/v1/update/hold-when-idle?wait=0", null, null),
+      await send(daemon, "GET", "/v1/update/force-hold", daemon.app, null),
+      await send(daemon, "POST", "/v1/update/hold", null, {}),
+    ]
+    await daemon.stop()
+    expect(asked).toEqual([0, 1, 2].map(() => ({ status: 403, body: { error: { kind: "update-hold-private", why: "The update hold belongs to the daemon's own socket." } } })))
+  })
+
+  test("on two daemons over the fake pipe, a hold waits while Tend is being put on the far machine and names it, then is ready", async () => {
+    const homeUnder = await scratch()
+    const farUnder = await scratch()
+    const reports: string[] = []
+    const gate = Promise.withResolvers<void>()
+    let far: Daemon | null = null
+    const pipe: Pipe = {
+      hand: async () => ({ kind: "unreachable" }),
+      open: (machine, lane, signal) => socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal),
+      run: async (_machine, script) => {
+        await gate.promise
+        const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
+        if (handed !== null && far === null) far = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, linkedAs(handed, () => {}), farUnder, reports), farUnder)
+        return { kind: "ran", output: DONE_OUTPUT }
+      },
+    }
+    const home = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }, homeUnder, reports), homeUnder)
+    await until(() => linesOf(home), (lines) => lines.every((one) => one.state.kind === "idle"))
+    await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
+    const starting = await until(async () => (await rpc(home, "machines.links", home.app, {})).body as unknown as readonly { readonly start: { readonly kind: string } }[], (seen) => seen[0]?.start.kind === "starting")
+    const hold = await holdOn(home, "/v1/update/hold-when-idle")
+    const waiting = await hold.line()
+    gate.resolve()
+    const ready = await hold.line()
+    hold.close()
+    await home.stop()
+    await (far as Daemon | null)?.stop()
+    expect([starting[0]?.start.kind, waiting, /^ready \S+$/.test(ready)]).toEqual(["starting", "waiting 0 0 devbox", true])
   })
 })

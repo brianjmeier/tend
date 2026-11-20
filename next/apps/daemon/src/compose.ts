@@ -59,6 +59,7 @@ import { homeRunsWords, openTendies } from "./tendies/index"
 import { releaseMinutes, RELEASE_CHOICES, releasing, NEVER_RELEASED } from "./tendies/release"
 import { routing, type Routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
+import { fenced, holdDoor, updates } from "./update/index"
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
 import { gives } from "./gives/index"
@@ -92,7 +93,7 @@ export type ModelSettings = Pick<ModelsOptions, "fenceOf" | "credentials">
 export const NO_MODEL_SETTINGS: ModelSettings = { fenceOf: () => ANYTHING, credentials: () => [] }
 
 export type Composed =
-  | { readonly kind: "running"; readonly socket: string; readonly credential: string }
+  | { readonly kind: "running"; readonly socket: string; readonly credential: string; readonly swapped: Promise<void> }
   | { readonly kind: "refused"; readonly why: string }
 
 const CREDENTIAL_BYTES = 32
@@ -452,6 +453,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, report)
+  const updating = updates({ tendies: () => roster.atWork(), linked: () => applied.running(), placing: () => machines.links().find((one) => one.start.kind === "asking" || one.start.kind === "placing" || one.start.kind === "starting")?.machine ?? null }, world.clock, world.ids)
+  const fencedTalks = fenced(talks, updating.fence)
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({
     world,
@@ -477,7 +480,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     models: choices,
     runs: ran,
     conversations: {
-      ...talks,
+      ...fencedTalks,
       forget: async (tendy) => {
         await talks.forget(tendy)
         await given.forgotten(tendy)
@@ -559,7 +562,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     world,
     lookup,
     roles: { roles: () => registry().roles().map((info) => info.id) },
-    conversations: talks,
+    conversations: fencedTalks,
     wake: roster.wake,
     asked: async (by, letter) => outcomeIn(await asked("mail.deliver", letter, by)),
     under: `${under}/mail`,
@@ -845,6 +848,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   strayed = onEachChange(straysTold, unrouting.signal).catch((error: unknown) => report(`telling of Tendies another machine lists that are not on ${rosterWords}`, error))
 
+  const fencedStart = async (start: () => Promise<Answer>): Promise<Answer> => {
+    const why = updating.fence()
+    return why === null ? start() : refused("invalid", why)
+  }
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
       reading("roles.words", "app", async (input) => {
@@ -863,6 +870,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         const read = paletteRuns.read()
         return read.kind === "read" ? answered(read.history) : { kind: "refused", error: "invalid", why: read.why }
       }),
+      procedure("updates.commit", "app", async (input) => updating.commit(input.lease)),
       reading("palette.record", "app", async (input) => {
         const recorded = await paletteRuns.record(input)
         return recorded.kind === "recorded" ? answered(doneOf("recorded", input.row)) : { kind: "refused", error: "invalid", why: recorded.why }
@@ -906,8 +914,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.send", "app", async (input) => doneRead(await commenting.deliver(PERSON, input.letter, input.key))),
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
-      procedure("tendies.start", "app", (input, as) => roster.start(input, handOf(as), null)),
-      procedure("tendies.startHome", "app", (input, as) => roster.startHome(input.machine, handOf(as))),
+      procedure("tendies.start", "app", (input, as) => fencedStart(() => roster.start(input, handOf(as), null))),
+      procedure("tendies.startHome", "app", (input, as) => fencedStart(() => roster.startHome(input.machine, handOf(as)))),
       reading("tendies.picks", "app", async (input) => {
         if (input.kind === "tendy") {
           const read = roster.hosting(input.tendy)
@@ -1040,7 +1048,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         }
   const listedOn = (tendy: TendyId): readonly MachineId[] => farListings.tendies().filter((one) => one.id === tendy).map((one) => one.machine as MachineId)
   const runsOn = (tendy: TendyId): readonly MachineId[] => [...(roster.known(tendy) ? [machine] : []), ...listedOn(tendy)]
-  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn, appliedOn({ files: world.files, under: `${under}/applied`, report, machine }), { machine, at: listedAt, caughtUp: farListings.caughtUp }), () => started)
+  const applied = appliedOn({ files: world.files, under: `${under}/applied`, report, machine })
+  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), runsOn, applied, { machine, at: listedAt, caughtUp: farListings.caughtUp }), () => started)
 
   const farLife = new AbortController()
   runtime.scope("serve").own(() => farLife.abort())
@@ -1077,6 +1086,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     pulse: changes,
     closing: closing.signal,
     held: diagnostics.held,
+    holds: holdDoor(updating, world.clock, closing.signal),
   })
   const listening = await world.sockets.listen(socket, door)
   if (listening.kind === "refused") return { kind: "refused", why: listening.why }
@@ -1094,5 +1104,5 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   started = true
   catalogued.start()
   changes.touch()
-  return { kind: "running", socket, credential }
+  return { kind: "running", socket, credential, swapped: updating.committed() }
 }
