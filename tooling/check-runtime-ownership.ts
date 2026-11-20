@@ -400,7 +400,7 @@ const describeSite = (pattern: ErrorModelPattern): string => {
   switch (pattern) {
     case "silent drain": return "a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter"
     case "unowned void": return "a bare void call has no owner for its rejection (rule B); report it or hand it to a scope"
-    default: return `${pattern} is a hand-written foreign boundary (rule C); use runtime/foreign-work.ts or ratchet an allowance`
+    default: return `${pattern} is a hand-written foreign boundary (rule C); own it through scope/task.ts or ratchet an allowance`
   }
 }
 

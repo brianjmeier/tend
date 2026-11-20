@@ -209,8 +209,8 @@ describe("error model rules (CS-02)", () => {
         "export const b = Fx.async<void>(() => {})",
       ].join("\n"))
       expect(checkErrorModel([fixture], [])).toEqual([
-        "apps/daemon/src/machines/site.ts:3: Effect.promise is a hand-written foreign boundary (rule C); use runtime/foreign-work.ts or ratchet an allowance",
-        "apps/daemon/src/machines/site.ts:4: Effect.async is a hand-written foreign boundary (rule C); use runtime/foreign-work.ts or ratchet an allowance",
+        "apps/daemon/src/machines/site.ts:3: Effect.promise is a hand-written foreign boundary (rule C); own it through scope/task.ts or ratchet an allowance",
+        "apps/daemon/src/machines/site.ts:4: Effect.async is a hand-written foreign boundary (rule C); own it through scope/task.ts or ratchet an allowance",
       ])
     })
 
