@@ -24,7 +24,6 @@ const WRITES: readonly Write[] = [
   { name: "pr.review", input: { ...ONE, verdict: "approve" }, reads: false, method: "POST", url: `${PULL}/reviews` },
   { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL },
   { name: "pr.dismiss", input: { ...ONE, review: "R1", message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL },
-  { name: "pr.attach", input: { ...ONE, files: ["shots/after.png"], to: "comment" }, reads: true, method: "POST", url: GRAPHQL_URL },
   { name: "pr.progress", input: { ...ONE, line: "reading the diff" }, reads: true, method: "POST", url: COMMENTS },
 ]
 
@@ -92,11 +91,10 @@ describe("every write", () => {
     expect(writesSent(g)).toHaveLength(1)
   })
 
-  test("only pr.attach of these calls only reads: it writes nothing to GitHub", () => {
+  test("every one of these calls writes to GitHub, pr.attach's upload included", () => {
     const actions = pr.actions as { readonly [name: string]: { readonly onlyReads: boolean } }
-    const writing = ["edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "progress", "claim", "release"]
+    const writing = ["edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "progress", "claim", "release", "attach"]
     expect(writing.map((name) => actions[name]?.onlyReads)).toEqual(writing.map(() => false))
-    expect(actions.attach?.onlyReads).toBe(true)
   })
 })
 
@@ -244,19 +242,111 @@ describe("pr.requestReview", () => {
   })
 })
 
+const CHECKOUT = "/work/checkout"
+
+const uploaded = (urls: readonly (readonly [string, string])[]) => ({
+  kind: "ends",
+  output: { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(JSON.stringify({ repo: "o/r", target: "#1", namespace: "issue", number: 1, ref: "refs/uploads/issues/1", sha: "abc123", files: urls.map(([name, url]) => ({ name, url })), markdown: "| table |" })), stderr: new Uint8Array() },
+}) as const
+
+const ghFails = (words: string) => ({ kind: "ends", output: { exit: { kind: "code", code: 1 }, stdout: new Uint8Array(), stderr: new TextEncoder().encode(words) } }) as const
+
+const inCheckout = async (g: Garden, files: readonly string[]) => {
+  const fixer = g.wear("fixer")
+  const tendy = fixer.caller.kind === "tendy" ? fixer.caller.who.tendy : null
+  const entry = g.roster.roster().entries.find((one) => one.id === tendy)!
+  g.roster.put({ ...entry, worktree: CHECKOUT })
+  await g.world.files.createDirAll(CHECKOUT)
+  for (const file of files) await g.world.files.writeAtomic(`${CHECKOUT}/${file}`, new Uint8Array([1]))
+  answer(g.world.http, detail(1, 1))
+  return fixer
+}
+
+const ghRan = (g: Garden) => g.world.processes.ran().filter((cmd) => cmd.program === "gh")
+
 describe("pr.attach", () => {
-  test("answers the markdown linking images committed to the head branch, and writes nothing", async () => {
+  test("attach uploads a demo mp4 through gh attach and answers its link, posting no comment and pushing nothing", async () => {
     const g = planted("t0ken")
-    answer(g.world.http, detail(1, 1))
-    const done = doneOf(await asFixer(g, "pr.attach", { ...ONE, files: ["shots/after.png"], to: "comment", caption: "After" }))
-    expect([done.attached, done.markdown]).toEqual([false, ["![After](https://github.com/o/r/blob/robin/pr-1/shots/after.png?raw=true)"]])
+    const url = "https://github.com/o/r/blob/abc123/demo.mp4?raw=true"
+    g.world.processes.script("gh", uploaded([["demo.mp4", url]]))
+    const fixer = await inCheckout(g, ["videos/demo.mp4"])
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", caption: "MFA reset demo" }))
+    expect(ghRan(g).map((cmd) => [cmd.args, cmd.cwd])).toEqual([[["attach", "--repo", "o/r", "--json", "--title", "MFA reset demo", "1", `${CHECKOUT}/videos/demo.mp4`], CHECKOUT]])
+    expect(ghRan(g)[0]!.env).toContainEqual(["GH_TOKEN", "t0ken"])
+    expect([done.files, done.markdown]).toEqual([[{ file: "videos/demo.mp4", url }], `[MFA reset demo](${url})`])
+    expect(String(done.how)).toContain("pr.edit")
     expect(writesSent(g)).toEqual([])
+    expect(g.world.processes.ran().filter((cmd) => cmd.program !== "gh")).toEqual([])
+  })
+
+  test("attach to a comment answers markdown for a pr.reply without a thread, images inline and videos as links", async () => {
+    const g = planted("t0ken")
+    const png = "https://github.com/o/r/blob/abc123/after.png?raw=true"
+    const mov = "https://github.com/o/r/blob/abc123/clip.mov?raw=true"
+    g.world.processes.script("gh", uploaded([["after.png", png], ["clip.mov", mov]]))
+    const fixer = await inCheckout(g, ["shots/after.png", "clip.mov"])
+    const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png", "clip.mov"], to: "comment" }))
+    expect(ghRan(g).map((cmd) => cmd.args)).toEqual([["attach", "--repo", "o/r", "--json", "1", `${CHECKOUT}/shots/after.png`, `${CHECKOUT}/clip.mov`]])
+    expect(done.markdown).toBe(`![shots/after.png](${png})\n[clip.mov](${mov})`)
+    expect(String(done.how)).toContain("pr.reply without a thread")
+    expect(writesSent(g)).toEqual([])
+  })
+
+  test("attach refuses with gh attach's own words when it fails, and never says to commit instead", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", ghFails('unknown command "attach" for "gh"'))
+    const fixer = await inCheckout(g, ["demo.mp4"])
+    const said = why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))
+    expect(said).toContain('unknown command "attach" for "gh"')
+    expect(said).not.toContain("commit")
+  })
+
+  test("attach refuses a file that leads out of the workspace through a link, and uploads nothing", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", uploaded([["demo.mp4", "u"]]))
+    const fixer = await inCheckout(g, [])
+    await g.world.files.createDirAll("/home/me/.ssh")
+    await g.world.files.writeAtomic("/home/me/.ssh/id_ed25519", new Uint8Array([1]))
+    await g.world.files.symlink("/home/me/.ssh/id_ed25519", `${CHECKOUT}/demo.mp4`)
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))).toContain("leads outside it")
+    expect(ghRan(g)).toEqual([])
+  })
+
+  test("attach refuses a file name with a line break, so a path cannot slip into the resolved list", async () => {
+    const g = planted("t0ken")
+    g.world.processes.script("gh", uploaded([["a.mp4", "u"]]))
+    const fixer = await inCheckout(g, ["a.mp4"])
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["a.mp4\n/home/me/.ssh/id.png"], to: "body" }))).toContain("line breaks")
+    expect(ghRan(g)).toEqual([])
+  })
+
+  test("attach refuses a file that is neither an image nor a video, before uploading", async () => {
+    const g = planted("t0ken")
+    const fixer = await inCheckout(g, ["notes.txt"])
+    expect(why(await call(fixer, "pr.attach", { ...ONE, files: ["notes.txt"], to: "body" }))).toContain("notes.txt")
+    expect(ghRan(g)).toEqual([])
+    expect(allSent(g)).toEqual([])
+  })
+
+  test("attach refuses a caller who stands in no checkout", async () => {
+    const g = planted("t0ken")
+    expect(why(await asFixer(g, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" }))).toContain("no checkout")
+    expect(ghRan(g)).toEqual([])
+    expect(allSent(g)).toEqual([])
   })
 
   test("a path outside the checkout is refused before anything is read", async () => {
     const g = planted("t0ken")
     expect(why(await asFixer(g, "pr.attach", { ...ONE, files: ["../secrets.png"], to: "body" }))).toBe("pr.attach takes paths inside your checkout, relative to it; ../secrets.png is not one")
     expect(allSent(g)).toEqual([])
+  })
+
+  test("a missing token is refused invalid, naming the secret, and nothing is uploaded", async () => {
+    const g = planted(null)
+    const fixer = await inCheckout(g, ["demo.mp4"])
+    const answered = await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "github.token is not given yet: set the GitHub token in settings"])
+    expect(ghRan(g)).toEqual([])
   })
 })
 

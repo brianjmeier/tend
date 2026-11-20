@@ -149,9 +149,9 @@ export default defineTool({
       call: async (tend, input) => answered(await dismiss(tend, refOf(input), input.review, input.message)),
     },
     attach: {
-      says: "How to put images on a pull request: GitHub has no upload outside its web page, so it answers the markdown that links your committed images once you push them, and attaches nothing itself.",
+      says: "Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm) from your checkout for a pull request through gh attach and answer their links; it posts no comment and writes no branch. files are paths relative to your checkout, to says where you will put the links (comment or body), caption is the link text and the upload's title (default the path). Answers files (each file's url) and markdown: images show inline, a video shows as a link, not a player. With to body, put markdown in the description with pr.edit; with comment, post it as a pr.reply without a thread. A path outside your checkout is refused, and so is a failed upload, in gh attach's own words.",
       input: { ...PR, files: { type: "array", items: "string" }, to: { type: "string", enum: ["comment", "body"] }, caption: { type: "string", optional: true } },
-      onlyReads: true,
+      onlyReads: false,
       call: async (tend, input) => answered(await attach(tend, refOf(input), input.files, input.to, input.caption ?? null)),
     },
     progress: {

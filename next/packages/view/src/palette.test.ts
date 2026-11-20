@@ -267,3 +267,11 @@ describe("what was run before", () => {
     })
   })
 })
+
+test("a PR number typed lists the Tendies that name it and never a number one digit off (R-714)", () => {
+  const numbered: PaletteWorld = {
+    ...world(),
+    data: { ...world().data, tendies: [home, worker("t-overview", "THE-7411 overview table · PR #4455"), worker("t-holds", "#3455 settle holds"), worker("t-blueprint", "#4459 blueprint covers holds")] },
+  }
+  expect(drawn("4455", numbered)).toEqual([["Tendies", ["THE-7411 overview table · PR #4455"]]])
+})

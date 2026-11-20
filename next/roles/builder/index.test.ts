@@ -232,6 +232,36 @@ describe("the Builder's listener review, the edge from its own result to its Rev
     expect(reviewers().map((start) => start.brief)).toEqual([reviewBrief(name), reviewBrief(name)])
   })
 
+  test("a review that reports failed at a head rests until the work changes: the Reviewer is not briefed again while the same result stands, and a newer ready for review sends it again (R-724)", async () => {
+    const { g, tend, me, name, reviewers, reviewerTend, look, mailsTo } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
+    await look(1)
+    await reviewerTend().leaveResult("failed", "Safety refused the read-only tracing, so the review could not finish.")
+    for (const turn of [1, 2, 3, 4]) {
+      g.endTurn(reviewers()[0]!.tendy)
+      await look(turn)
+    }
+    expect([reviewers().length, mailsTo(reviewers()[0]!.tendy), mailsTo(me)]).toEqual([1, [], [cameBackLetter("failed", "Safety refused the read-only tracing, so the review could not finish.")]])
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at def456: the tracing reads through pr.diff.")
+    await look(1)
+    expect([reviewers().length, mailsTo(reviewers()[0]!.tendy)]).toEqual([1, [changedLetter(name)]])
+  })
+
+  test("a review that reports failed while the Safety checker is down is not briefed again while the work stays, and a newer ready for review briefs it again (R-729)", async () => {
+    const { g, tend, name, reviewers, reviewerTend, look, mailsTo } = loop()
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at d8fdaf7.")
+    await look(1)
+    for (const attempt of [1, 2, 3]) {
+      await reviewerTend().leaveResult("failed", `Script failed (attempt ${attempt})\nError: PERMISSION_CHECKER_UNAVAILABLE`)
+      g.endTurn(reviewers()[0]!.tendy)
+      await look(2)
+    }
+    expect([reviewers().length, mailsTo(reviewers()[0]!.tendy)]).toEqual([1, []])
+    await tend.leaveResult(READY_FOR_REVIEW, "Ready at e91c0a2.")
+    await look(1)
+    expect(mailsTo(reviewers()[0]!.tendy)).toEqual([changedLetter(name)])
+  })
+
   test("after three rounds the fourth is not sent: the Builder is told once, and the Reviewer hears nothing more", async () => {
     const { tend, me, name, reviewers, reviewerTend, look, mailsTo } = loop()
     for (const round of [1, 2, 3, 4]) {

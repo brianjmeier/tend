@@ -34,6 +34,14 @@ describe("a query word's match class", () => {
     expect(rankOrder("silvr", ["silver-mole", "silvr box"])).toEqual(["silvr box", "silver-mole"])
   })
 
+  test("a number matches exactly, as the whole number or its prefix, never one digit off (R-714)", () => {
+    const titles = ["#4459 docs(arch): blueprint", "#3455 a session", "#4455 feat(db): overview", "v14455 build", "#44550 later"]
+    expect(rankOrder("4455", titles)).toEqual(["#4455 feat(db): overview", "#44550 later"])
+    expect(rankOrder("#4455", titles)).toEqual(["#4455 feat(db): overview", "#44550 later"])
+    expect(rankOrder("445", titles)).toEqual(["#4459 docs(arch): blueprint", "#4455 feat(db): overview", "#44550 later"])
+    expect(searchScorer("4455")("PRs by @fern-lark", "Filter by author · 4456 PRs", ["fern-lark", "author"])).toBeNull()
+  })
+
   test("a short word gets no typo fallback", () => {
     expect(searchScorer("slv")("silver-mole", "", [])).toBeNull()
   })

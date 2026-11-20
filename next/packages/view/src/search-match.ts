@@ -61,12 +61,15 @@ type WordHit = { readonly kind: number; readonly range: MatchRange }
 
 const startKind = (field: Indexed, end: number): number => (field.starts.has(end) || !isWordChar(field.text[end]) ? WHOLE_WORD : WORD_START)
 
+const isNumber = (word: string): boolean => /^\p{N}+$/u.test(word)
+
 const wordHit = (field: Indexed, word: string): WordHit | null => {
   let best: WordHit | null = null
+  const midWordFits = word.length >= LONG_WORD && !isNumber(word)
   for (let at = field.text.indexOf(word); at !== -1; at = field.text.indexOf(word, at + 1)) {
     const end = at + word.length
     const kind = field.starts.has(at) ? startKind(field, end) : MID_WORD
-    const counts = kind !== MID_WORD || word.length >= LONG_WORD
+    const counts = kind !== MID_WORD || midWordFits
     if (counts && (best === null || kind < best.kind)) best = { kind, range: [at, end] }
   }
   return best
@@ -79,7 +82,7 @@ const wordEnd = (field: Indexed, start: number): number => {
 }
 
 const typoHit = (field: Indexed, word: string): WordHit | null => {
-  if (word.length < LONG_WORD) return null
+  if (word.length < LONG_WORD || isNumber(word)) return null
   const at = [...field.starts].find((start) => withinOneEdit(word, field.text.slice(start, wordEnd(field, start))))
   return at === undefined ? null : { kind: ONE_TYPO, range: [at, wordEnd(field, at)] }
 }

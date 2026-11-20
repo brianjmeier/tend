@@ -29,6 +29,12 @@ test("R-623: read-only git is the git the shell finds by name: a program called 
   }
 })
 
+test("R-716: git's own inspection commands read as no push, patch-id and merge-tree included: the chain goes to a reviewer, never refused in code", () => {
+  const chain = "git fetch -q origin main:refs/remotes/origin/main && git rev-parse origin/main && git merge-tree --write-tree HEAD origin/main && git diff origin/main...HEAD | git patch-id --stable && git show-branch HEAD origin/main"
+  expect(rule(chain, NO_RULES, [READ_ONLY_GIT]).kind).toBe("review")
+  for (const line of ["git patch-id --stable", "git merge-tree --write-tree HEAD origin/main", "git show-branch HEAD origin/main"]) expect(rule(line, NO_RULES, []).kind).toBe("review")
+})
+
 test("a saved refusal judges a command with its quoting gone too", () => {
   const refusal = decision("never deploy", { kind: "refuse", on: "command", pattern: "deploy prod*" }, null)
   for (const line of ["deploy prod now", 'deploy pr"od" now', "de'ploy' prod", "deploy pro\\d"]) {
