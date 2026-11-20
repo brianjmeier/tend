@@ -9,7 +9,7 @@ import { onDaemon } from "../environment"
 import { ownCall } from "./hook"
 import { admitted, APP_SERVER, CONFIG_CWD, HOME, hookEnv, instructions, launchArgs, launchEnv, prepared, skillsFolder, threadAsk, toolsAt, turnFacts } from "./launch"
 import { CLIENT, codexModels } from "./models"
-import type { Answered, Rpc } from "./rpc"
+import type { Answered, Rpc } from "../rpc"
 import { conversation } from "./running"
 import { fieldsOf, type Fields } from "../fields"
 import { translate } from "./translate"
@@ -40,24 +40,24 @@ export const versionOf = (initialized: Fields): string | null => {
 }
 
 const opened = async (rpc: Rpc, plan: LaunchPlan, server: string): Promise<Opened> => {
-  const hello = got("Codex", "start", await rpc.request("initialize", { clientInfo: CLIENT, capabilities: {} }))
+  const hello = got("Codex", "start", await rpc.request("initialize", { clientInfo: CLIENT, capabilities: {} }).answered)
   if (hello.kind === "refused") return missing(`Codex would not start: ${hello.why}`)
   if (hello.kind !== "got") return hello
   const version = versionOf(hello.result)
   const who = version === null ? "Codex" : `Codex ${version}`
-  if (!(await rpc.notify("initialized"))) return missing(`${who} ended before it would start`)
+  if (!(await rpc.notify("initialized", null))) return missing(`${who} ended before it would start`)
   if (plan.skills.length > 0) {
-    const took = got(who, "take Tend's skills", await rpc.request("skills/extraRoots/set", { extraRoots: [skillsFolder(plan)] }))
+    const took = got(who, "take Tend's skills", await rpc.request("skills/extraRoots/set", { extraRoots: [skillsFolder(plan)] }).answered)
     if (took.kind === "refused") return missing(`${who} would not take Tend's skills: ${took.why}`)
     if (took.kind !== "got") return took
   }
-  const config = got(who, "read its configuration", await rpc.request("config/read", { cwd: CONFIG_CWD }))
+  const config = got(who, "read its configuration", await rpc.request("config/read", { cwd: CONFIG_CWD }).answered)
   if (config.kind === "refused") return missing(`${who} could not read its configuration, so Tend did not start a thread that would replace your developer instructions: ${config.why}`)
   if (config.kind !== "got") return config
   const configured = fieldsOf(config.result.config).developer_instructions
   const ask = threadAsk(plan, instructions(plan, server, typeof configured === "string" ? configured : null))
   const resuming = plan.resume?.kind === "continue" ? plan.resume.token : null
-  const thread = got(who, resuming === null ? "open a conversation" : `resume its thread ${resuming}`, await rpc.request(ask.method, ask.params))
+  const thread = got(who, resuming === null ? "open a conversation" : `resume its thread ${resuming}`, await rpc.request(ask.method, ask.params).answered)
   if (thread.kind === "refused") return missing(resuming === null ? `${who} would not open a conversation: ${thread.why}` : `${who} could not resume its thread ${resuming}: ${thread.why}`)
   if (thread.kind !== "got") return thread
   const id = fieldsOf(thread.result.thread).id

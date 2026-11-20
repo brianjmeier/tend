@@ -1,4 +1,5 @@
 import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type Refusal, type TendyId, type Skill, type WidgetPlacement } from "../../protocol/src/index"
+import type { KINDS } from "./entries"
 
 export type CredentialName = Id<"CredentialName">
 export type Effort = Id<"Effort">
@@ -333,7 +334,7 @@ export type HookDoor = {
   readonly blocked: (why: string) => HookSaid
 }
 
-export type AdapterKind = "claude-code" | "pi" | "codex" | "opencode"
+export type AdapterKind = (typeof KINDS)[number]
 
 export type ModelPrice = { readonly input: number; readonly output: number }
 

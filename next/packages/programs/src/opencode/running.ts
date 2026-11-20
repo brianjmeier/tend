@@ -4,8 +4,9 @@ import { answerRefusal, book, notWaiting } from "../asking"
 import { askedId, nothingToPick, type AskTaken, type TakenBack, type Delivered, type Delivery, type Hook, type Interrupt, type ItemRef, type Launched, type ProgramEvent, type ResumeToken, type Running } from "../index"
 import { FOUR_IMAGES, NO_WORDS, splitInline } from "../attachments"
 import { lines } from "../lines"
+import { eventQueue } from "../queue"
 import { allowed, question, type Question } from "./hook"
-import { rpcOver, type Rpc } from "./rpc"
+import { rpcOver, type Rpc } from "../rpc"
 import { fieldsOf, isFields, parsed, type Fields } from "../fields"
 import { following } from "./translate"
 
@@ -63,15 +64,13 @@ export type Conversation = {
 
 export const conversation = (piped: Piped, launched: Launched, asking: Asking, signal: AbortSignal): Conversation => {
   const { world } = asking
-  const rpc = rpcOver(piped.input)
-  const queued: ProgramEvent[] = [{ kind: "launched", launched }]
-  const wakes: (() => void)[] = []
+  const rpc = rpcOver(piped.input, { jsonrpc: "2.0" })
+  const queue = eventQueue([{ kind: "launched", launched }])
   const pending = new Map<unknown, AbortController>()
   const asks = book<Unshown>()
   const over = new AbortController()
   const follow = following()
   let listening = false
-  let ended = false
   let gone = false
   let prompting: number | null = null
   let compaction: number | null = null
@@ -79,14 +78,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   const summarising = new Set<ItemRef>()
   let early: readonly ProgramEvent[] = []
 
-  const wake = (): void => {
-    for (const woken of wakes.splice(0)) woken()
-  }
-
-  const push = (events: readonly ProgramEvent[]): void => {
-    queued.push(...events)
-    wake()
-  }
+  const push = (events: readonly ProgramEvent[]): void => queue.push(...events)
 
   const judged = async (asked: Question, timer: AbortController): Promise<boolean> => {
     const handle = world.clock.setTimeout(() => timer.abort(), ASK_PATIENCE_MS)
@@ -196,8 +188,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     const back = asks.backAll("exited")
     const exit = await piped.group.wait()
     push([...back, { kind: "exited", code: exit.kind === "code" ? exit.code : null }])
-    ended = true
-    wake()
+    queue.end()
   }
 
   const end = (): void => {
@@ -235,13 +226,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       if (prompting === asked.id) prompting = null
       return { kind: "gone" }
     },
-    events: async function* () {
-      while (!ended || queued.length > 0) {
-        const event = queued.shift()
-        if (event === undefined) await new Promise<void>((resolve) => { wakes.push(resolve) })
-        else yield event
-      }
-    },
+    events: () => queue.events(() => undefined),
     compact: async (): Promise<Delivered> => {
       if (gone) return { kind: "gone" }
       if (prompting !== null) return { kind: "busy" }

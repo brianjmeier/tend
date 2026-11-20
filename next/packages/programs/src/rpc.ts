@@ -1,6 +1,6 @@
-import type { Input } from "../../../world/src/index"
-import { lineBytes } from "../lines"
-import { fieldsOf, type Fields } from "../fields"
+import type { Input } from "../../world/src/index"
+import { lineWriter } from "./lines"
+import { fieldsOf, type Fields } from "./fields"
 
 export type Answered =
   | { readonly kind: "result"; readonly result: Fields }
@@ -13,23 +13,19 @@ const NOT_SERVED = -32601
 
 export type Rpc = {
   request(method: string, params: Fields): Asked
-  notify(method: string, params: Fields): Promise<boolean>
+  notify(method: string, params: Fields | null): Promise<boolean>
   reply(id: unknown, result: Fields): Promise<boolean>
   refuse(id: unknown, why: string): Promise<boolean>
   heard(frame: Fields): void
   end(): void
 }
 
-export const rpcOver = (input: Input): Rpc => {
+export const rpcOver = (input: Input, header: Fields): Rpc => {
   const waiting = new Map<number, (answered: Answered) => void>()
-  let written: Promise<boolean> = Promise.resolve(true)
+  const writeLine = lineWriter(input)
   let count = 0
 
-  const write = (frame: Fields): Promise<boolean> => {
-    const bytes = lineBytes(JSON.stringify({ jsonrpc: "2.0", ...frame }))
-    written = written.then(() => input.write(bytes).then(() => true, () => false))
-    return written
-  }
+  const write = (frame: Fields): Promise<boolean> => writeLine(JSON.stringify({ ...header, ...frame }))
 
   const settle = (id: number, answered: Answered): void => {
     waiting.get(id)?.(answered)
@@ -47,7 +43,7 @@ export const rpcOver = (input: Input): Rpc => {
       })
       return { id, sent, answered }
     },
-    notify: (method, params) => write({ method, params }),
+    notify: (method, params) => write(params === null ? { method } : { method, params }),
     reply: (id, result) => write({ id, result }),
     refuse: (id, why) => write({ id, error: { code: NOT_SERVED, message: why } }),
     heard: (frame) => {

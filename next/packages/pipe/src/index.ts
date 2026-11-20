@@ -44,3 +44,16 @@ export const handMs = (bytes: number): number => HAND_FLOOR_MS + Math.ceil((byte
 
 export const handRefusal = (path: string): string | null =>
   path.startsWith("/") && !path.endsWith("/") ? null : `a file is handed to an absolute path that names a file, and ${JSON.stringify(path)} is not one`
+
+export const prefixed = (rest: Uint8Array, reader: ReadableStreamDefaultReader<Uint8Array>, cancel: () => Promise<void>): ReadableStream<Uint8Array> =>
+  new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      if (rest.length > 0) controller.enqueue(rest)
+    },
+    pull: async (controller) => {
+      const read = await reader.read()
+      if (read.done) controller.close()
+      else controller.enqueue(read.value)
+    },
+    cancel,
+  })

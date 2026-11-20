@@ -3,15 +3,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 
 import { lines } from "../lines"
-
-type Fields = { readonly [key: string]: unknown }
+import { ASKS, COMMAND, fieldsOf, LINGER_MS, mcpServer, paused, refuserFor, SHELF, type Fields, type Server } from "../stand-in-kit"
 
 const APP_SERVER = "app-server"
 const GATED = { approval_policy: "untrusted", sandbox_mode: "read-only" }
 const SERVER = /^mcp_servers\.(tend_[0-9a-f]{16})\.(command|args|env_vars)$/
-const LINGER_MS = 400
-const PAUSE_MS = 30
-const MCP_ENV = ["HOME", "LOGNAME", "PATH", "SHELL", "USER", "LANG", "LC_ALL", "TERM", "TMPDIR", "TZ"]
 const KEPT = `${tmpdir()}/tend-codex-stand-in`
 const MODELS = [
   { id: "stand-in-large", model: "stand-in-large", displayName: "Stand-in Large", hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }], defaultReasoningEffort: "medium" },
@@ -19,24 +15,12 @@ const MODELS = [
   { id: "stand-in-hidden", model: "stand-in-hidden", displayName: "Stand-in Hidden", hidden: true, supportedReasoningEfforts: [], defaultReasoningEffort: null },
   { id: "stand-in-deep", model: "stand-in-deep", displayName: "Stand-in Deep", hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "high" }, { reasoningEffort: "xhigh" }], defaultReasoningEffort: "xhigh" },
 ]
-const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
-const SHELF = /\bput (.+) on the shelf\b/i
-const ASKS = /\bask the person\b/i
 
-const refuse = (why: string): never => {
-  process.stderr.write(`stand-in codex: ${why}\n`)
-  process.exit(2)
-}
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
-
-const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
+const refuse = refuserFor("codex")
 
 const say = (frame: Fields): void => {
   process.stdout.write(`${JSON.stringify(frame)}\n`)
 }
-
-const paused = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
 
 type Reach = { readonly server: string; readonly command: string; readonly args: readonly string[]; readonly envVars: readonly string[] }
 
@@ -64,39 +48,9 @@ const configOf = (args: readonly string[]): Reach | null => {
   return { server: server!, command: command as string, args: (reachArgs as unknown[]).map(String), envVars: (envVars as unknown[]).map(String) }
 }
 
-type Server = { readonly name: string; readonly call: (method: string, params: Fields) => Promise<Fields>; readonly tools: readonly string[] }
 
-const connect = async (reach: Reach): Promise<Server | null> => {
-  const named = reach.envVars.map((name) => [name, process.env[name] ?? refuse(`${name} is named for the MCP server but not in Codex's environment`)])
-  const env = Object.fromEntries([...MCP_ENV.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]!]])), ...named])
-  let child: ReturnType<typeof Bun.spawn<"pipe", "pipe", "ignore">>
-  try {
-    child = Bun.spawn([reach.command, ...reach.args], { stdin: "pipe", stdout: "pipe", stderr: "ignore", env })
-  } catch {
-    return null
-  }
-  const waiting = new Map<number, (answer: Fields) => void>()
-  let ids = 0
-  void (async () => {
-    for await (const line of lines(child.stdout)) {
-      const answer = fieldsOf(JSON.parse(line))
-      if (typeof answer.id === "number") waiting.get(answer.id)?.(answer)
-    }
-    for (const settle of waiting.values()) settle({ error: { message: "Tend's MCP server ended" } })
-  })().catch(() => null)
-  const call = (method: string, params: Fields): Promise<Fields> => {
-    ids += 1
-    const id = ids
-    const answered = new Promise<Fields>((resolve) => { waiting.set(id, resolve) })
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
-    return answered
-  }
-  const started = await call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stand-in-codex", version: "0" } })
-  if (started.error !== undefined) return null
-  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`)
-  const offered = fieldsOf((await call("tools/list", {})).result).tools
-  return { name: reach.server, call, tools: (Array.isArray(offered) ? offered : []).map((tool) => String(fieldsOf(tool).name)) }
-}
+const connect = (reach: Reach): Promise<Server | null> =>
+  mcpServer(reach.server, reach.command, reach.args, reach.envVars.map((name): [string, string] => [name, process.env[name] ?? refuse(`${name} is named for the MCP server but not in Codex's environment`)]), "stand-in-codex")
 
 const keptPath = (thread: string): string => `${KEPT}/${thread}`
 

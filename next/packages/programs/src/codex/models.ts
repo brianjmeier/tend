@@ -1,9 +1,9 @@
-import type { Command, Exit, World } from "../../../world/src/index"
+import type { Command, World } from "../../../world/src/index"
 import type { ModelOffer, ModelsAnswer } from "../index"
 import { lines } from "../lines"
-import { imagesOf, listedOf, MODELS_AT_MOST, MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, offerOf, unavailable, unreadable, UNSAID } from "../models"
+import { exitWords, imagesOf, listedOf, listModels, MODELS_AT_MOST, offerOf, unavailable, unreadable, UNSAID } from "../models"
 import { CONFIG_CWD } from "./launch"
-import { rpcOver, type Answered, type Rpc } from "./rpc"
+import { rpcOver, type Answered, type Rpc } from "../rpc"
 import { fieldsOf, parsed, type Fields } from "../fields"
 
 export const PAGES_AT_MOST = 19
@@ -11,12 +11,6 @@ export const PAGES_AT_MOST = 19
 export const CLIENT = { name: "tend", title: "Tend", version: "0" }
 
 const WHO = "Codex"
-
-const exitWords = (exit: Exit): string => {
-  if (exit.kind === "code") return `exit status ${exit.code}`
-  if (exit.kind === "signal") return `signal ${exit.signal}`
-  return exit.why
-}
 
 type Step = { readonly kind: "answer"; readonly answer: ModelsAnswer } | { readonly kind: "result"; readonly result: Fields } | { readonly kind: "gone" }
 
@@ -48,10 +42,10 @@ const offered = (row: Fields, chosen: Chosen, offers: readonly ModelOffer[]): Mo
 }
 
 const listing = async (rpc: Rpc, ended: () => Promise<ModelsAnswer>): Promise<ModelsAnswer> => {
-  const hello = stepOf("initialize", await rpc.request("initialize", { clientInfo: CLIENT, capabilities: {} }))
+  const hello = stepOf("initialize", await rpc.request("initialize", { clientInfo: CLIENT, capabilities: {} }).answered)
   if (hello.kind !== "result") return hello.kind === "gone" ? ended() : hello.answer
-  await rpc.notify("initialized")
-  const config = stepOf("config/read", await rpc.request("config/read", { cwd: CONFIG_CWD }))
+  await rpc.notify("initialized", null)
+  const config = stepOf("config/read", await rpc.request("config/read", { cwd: CONFIG_CWD }).answered)
   if (config.kind !== "result") return config.kind === "gone" ? ended() : config.answer
   const chosen = chosenOf(config.result)
   const offers: ModelOffer[] = []
@@ -59,7 +53,7 @@ const listing = async (rpc: Rpc, ended: () => Promise<ModelsAnswer>): Promise<Mo
   let cursor: string | null = null
   for (let page = 1; page <= PAGES_AT_MOST; page += 1) {
     const params = cursor === null ? { limit: MODELS_AT_MOST, includeHidden: false } : { limit: MODELS_AT_MOST, includeHidden: false, cursor }
-    const listed = stepOf("model/list", await rpc.request("model/list", params))
+    const listed = stepOf("model/list", await rpc.request("model/list", params).answered)
     if (listed.kind !== "result") return listed.kind === "gone" ? ended() : listed.answer
     const data = listed.result.data
     if (!Array.isArray(data)) return unreadable(WHO, `page ${page} carries no list of models`)
@@ -78,58 +72,26 @@ const listing = async (rpc: Rpc, ended: () => Promise<ModelsAnswer>): Promise<Mo
   return unavailable(`${WHO}'s list of models ran past ${PAGES_AT_MOST} pages`)
 }
 
-export const codexModels = async (world: World, command: Command, signal: AbortSignal): Promise<ModelsAnswer> => {
-  const cancelledWords = `the ask for ${WHO}'s models was cancelled`
-  if (signal.aborted) return unavailable(cancelledWords)
-  const started = await world.processes.pipe(command)
-  if (started.kind === "not-found") return unavailable(`${WHO} is not at ${started.program}`)
-  if (started.kind === "denied") return unavailable(`${WHO} at ${started.program} may not be run`)
-  if (started.kind === "other") return unavailable(`${WHO} did not start: ${started.why}`)
-  const { piped } = started
-  const rpc = rpcOver(piped.input)
-  let read = 0
-  let asked = false
-  const counted = piped.output.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform: (chunk, controller) => {
-        read += chunk.length
-        if (read > MODELS_BYTES_AT_MOST) controller.error(new Error(`more than ${MODELS_BYTES_AT_MOST} bytes`))
-        else controller.enqueue(chunk)
-      },
-    }),
-  )
-  const reading = (async () => {
-    for await (const line of lines(counted)) {
-      const frame = parsed(line)
-      if (frame !== null && typeof frame.method === "string" && Object.hasOwn(frame, "id")) {
-        asked = true
-        rpc.end()
-      } else if (frame !== null) {
-        rpc.heard(frame)
+export const codexModels = (world: World, command: Command, signal: AbortSignal): Promise<ModelsAnswer> =>
+  listModels(world, WHO, command, signal, (piped, counted, tooMuch) => {
+    const rpc = rpcOver(piped.input, {})
+    let asked = false
+    const reading = (async () => {
+      for await (const line of lines(counted)) {
+        const frame = parsed(line)
+        if (frame !== null && typeof frame.method === "string" && Object.hasOwn(frame, "id")) {
+          asked = true
+          rpc.end()
+        } else if (frame !== null) {
+          rpc.heard(frame)
+        }
       }
+    })().catch(() => null).finally(() => rpc.end())
+    const ended = async (): Promise<ModelsAnswer> => {
+      if (tooMuch()) return unavailable(`${WHO} said more than 1 MiB without listing its models`)
+      if (asked) return unavailable(`${WHO} asked Tend a question while listing its models`)
+      await reading
+      return unavailable(`${WHO} ended before it listed its models (${exitWords(await piped.group.wait())})`)
     }
-  })().catch(() => null).finally(() => rpc.end())
-  const ended = async (): Promise<ModelsAnswer> => {
-    if (read > MODELS_BYTES_AT_MOST) return unavailable(`${WHO} said more than 1 MiB without listing its models`)
-    if (asked) return unavailable(`${WHO} asked Tend a question while listing its models`)
-    await reading
-    return unavailable(`${WHO} ended before it listed its models (${exitWords(await piped.group.wait())})`)
-  }
-  const over = new AbortController()
-  const late = new Promise<ModelsAnswer>((resolve) => {
-    const handle = world.clock.setTimeout(() => resolve(unavailable(`${WHO} did not list its models within ${MODELS_WITHIN_MS / 1000} s`)), MODELS_WITHIN_MS)
-    over.signal.addEventListener("abort", () => world.clock.clearTimeout(handle), { once: true })
+    return listing(rpc, ended)
   })
-  const cancelled = new Promise<ModelsAnswer>((resolve) => {
-    const cancel = (): void => resolve(unavailable(cancelledWords))
-    if (signal.aborted) cancel()
-    signal.addEventListener("abort", cancel, { once: true, signal: over.signal })
-  })
-  try {
-    return await Promise.race([listing(rpc, ended), late, cancelled])
-  } finally {
-    over.abort()
-    await piped.input.close().catch(() => null)
-    await piped.group.kill()
-  }
-}

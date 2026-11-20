@@ -5,10 +5,11 @@ import { askedId, type AskTaken, type TakenBack, type Delivered, type Delivery, 
 import { elicitationOf, questionsAsked, spelled, type Spelling } from "./asks"
 import { attachedFileLine, CODEX_LIMITS, isImage, tooManyFiles, withAttachmentManifest, wordsWithImages } from "../attachments"
 import { lines } from "../lines"
+import { eventQueue } from "../queue"
 
 type Given = { readonly kind: "given"; readonly fields: Fields } | { readonly kind: "refused"; readonly why: string }
 import { accepted, PATCH, question, SHELL, type Question } from "./hook"
-import { rpcOver, type Rpc } from "./rpc"
+import { rpcOver, type Rpc } from "../rpc"
 import { fieldsOf, parsed, type Fields } from "../fields"
 import { following } from "./translate"
 
@@ -67,26 +68,17 @@ export type Conversation = {
 
 export const conversation = (piped: Piped, launched: Launched, asking: Asking, signal: AbortSignal): Conversation => {
   const { world } = asking
-  const rpc = rpcOver(piped.input)
-  const queued: ProgramEvent[] = [{ kind: "launched", launched }]
-  const wakes: (() => void)[] = []
+  const rpc = rpcOver(piped.input, {})
+  const queue = eventQueue([{ kind: "launched", launched }])
   const changes = new Map<string, readonly Fields[]>()
   const asks = book<Spelling>()
   const over = new AbortController()
   const follow = following()
-  let ended = false
   let gone = false
   let busy = false
   let turn: string | null = null
 
-  const wake = (): void => {
-    for (const woken of wakes.splice(0)) woken()
-  }
-
-  const push = (event: ProgramEvent): void => {
-    queued.push(event)
-    wake()
-  }
+  const push = (event: ProgramEvent): void => queue.push(event)
 
   const judged = async (asked: Question): Promise<boolean> => {
     const timer = new AbortController()
@@ -172,8 +164,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     over.abort()
     const exit = await piped.group.wait()
     push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
-    ended = true
-    wake()
+    queue.end()
   }
 
   const end = (): void => {
@@ -204,14 +195,14 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       if (delivery.mode === "steer") {
         const steering = turn
         if (!busy || steering === null) return { kind: "refused", why: NO_TURN_TO_STEER }
-        const steered = await rpc.request("turn/steer", { threadId: thread, ...given, expectedTurnId: steering })
+        const steered = await rpc.request("turn/steer", { threadId: thread, ...given, expectedTurnId: steering }).answered
         if (steered.kind === "result") return { kind: "taken" }
         if (steered.kind === "gone") return { kind: "gone" }
         return turn === steering ? { kind: "refused", why: steered.why } : { kind: "refused", why: NO_TURN_TO_STEER }
       }
       if (busy) return { kind: "busy" }
       busy = true
-      const started = await rpc.request("turn/start", { threadId: thread, ...given, ...facts })
+      const started = await rpc.request("turn/start", { threadId: thread, ...given, ...facts }).answered
       if (started.kind === "result") {
         const id = fieldsOf(started.result.turn).id
         if (busy && turn === null && typeof id === "string") turn = id
@@ -220,18 +211,12 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       busy = false
       return started.kind === "gone" ? { kind: "gone" } : { kind: "refused", why: started.why }
     },
-    events: async function* () {
-      while (!ended || queued.length > 0) {
-        const event = queued.shift()
-        if (event === undefined) await new Promise<void>((resolve) => { wakes.push(resolve) })
-        else yield event
-      }
-    },
+    events: () => queue.events(() => undefined),
     stop: async (): Promise<Interrupt> => {
       const stopping = turn
       if (gone || stopping === null) return { kind: "nothing-running" }
       takenBack("stopped")
-      const stopped = await rpc.request("turn/interrupt", { threadId: thread, turnId: stopping })
+      const stopped = await rpc.request("turn/interrupt", { threadId: thread, turnId: stopping }).answered
       if (stopped.kind === "result") return { kind: "accepted" }
       if (stopped.kind === "gone") return { kind: "nothing-running" }
       return { kind: "refused", why: `Codex would not interrupt its turn: ${stopped.why}` }
@@ -240,7 +225,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       if (gone) return { kind: "gone" }
       if (busy) return { kind: "busy" }
       busy = true
-      const asked = await rpc.request("thread/compact/start", { threadId: thread })
+      const asked = await rpc.request("thread/compact/start", { threadId: thread }).answered
       if (asked.kind === "result") return { kind: "taken" }
       busy = false
       return asked.kind === "gone" ? { kind: "gone" } : { kind: "refused", why: asked.why }

@@ -17,14 +17,14 @@ import * as piHook from "./pi/hook"
 
 export type Made = { readonly world: World; readonly homes: string }
 
-export type Adapter<K extends AdapterKind> = {
-  make(made: Made, entry: Extract<ProgramEntry, { readonly kind: K }>): Program
+export type Adapter = {
+  make(made: Made, entry: ProgramEntry): Program
   readonly door: HookDoor
   readonly command: string
   readonly takes: Takes
 }
 
-export type Adapters = { readonly [K in AdapterKind]: Adapter<K> }
+export type Adapters = Readonly<Record<AdapterKind, Adapter>>
 
 export const ADAPTERS: Adapters = {
   "claude-code": {
@@ -54,7 +54,7 @@ export const ADAPTERS: Adapters = {
 }
 
 export const programOf = (adapters: Adapters, made: Made, entry: ProgramEntry): Program =>
-  (adapters[entry.kind] as Adapter<ProgramEntry["kind"]>).make(made, entry)
+  adapters[entry.kind].make(made, entry)
 
 export const doorOf = (adapters: Adapters, kind: string): HookDoor | null => {
   const known = KINDS.find((one) => one === kind) ?? null

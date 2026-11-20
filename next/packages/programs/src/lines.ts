@@ -1,3 +1,5 @@
+import type { Input } from "../../world/src/index"
+
 export async function* lines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder()
   const reader = stream.getReader()
@@ -22,3 +24,12 @@ export async function* lines(stream: ReadableStream<Uint8Array>): AsyncGenerator
 }
 
 export const lineBytes = (line: string): Uint8Array => new TextEncoder().encode(`${line}\n`)
+
+export const lineWriter = (input: Input): ((line: string) => Promise<boolean>) => {
+  let written: Promise<boolean> = Promise.resolve(true)
+  return (line) => {
+    const bytes = lineBytes(line)
+    written = written.then(() => input.write(bytes).then(() => true, () => false))
+    return written
+  }
+}

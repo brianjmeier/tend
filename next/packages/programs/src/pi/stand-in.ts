@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
 import { lines } from "../lines"
-
-type Fields = { readonly [key: string]: unknown }
+import { ASKS, COMMAND, isFields, refuserFor, type Fields } from "../stand-in-kit"
 
 const VALUED = new Set(["--mode", "--append-system-prompt", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
 const REQUIRED = ["--mode", "--append-system-prompt", "--extension", "--session-id"]
@@ -12,8 +11,6 @@ const MODELS = [
   { provider: "stand-in", id: "thinker", name: "Stand-in Thinker", reasoning: true, thinkingLevelMap: { low: "low", high: "high" } },
   { provider: "stand-in", id: "deep", name: "Stand-in Deep", reasoning: true, thinkingLevelMap: { xhigh: "xhigh", max: null } },
 ]
-const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
-const ASKS = /\bask the person\b/i
 const WIDGET = /\bprint a widget\b/i
 const COMMANDS = [
   { name: "reload", description: "Reload extensions, skills and prompts", source: "extension" },
@@ -23,12 +20,7 @@ const COMMANDS = [
 const PLAN_WIDGET = { widgetKey: "plan", widgetPlacement: "aboveEditor", widgetLines: ["\x1b[1mPlan (2 steps)\x1b[0m", "✓ done read what was asked", "○ next do it"] }
 const FREEFORM = "\u270f\ufe0f Type custom response..."
 
-const refuse = (why: string): never => {
-  process.stderr.write(`stand-in pi: ${why}\n`)
-  process.exit(2)
-}
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
+const refuse = refuserFor("pi")
 
 const listing = (args: readonly string[]): boolean => {
   if (!args.includes(LISTING)) return false

@@ -1,5 +1,5 @@
 import { sleep, type Command, type MachineId, type Piped, type SpawnFault, type Timers, type World } from "../../world/src/index"
-import { handMs, handRefusal, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe } from "./index"
+import { handMs, handRefusal, prefixed, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe } from "./index"
 
 export type SshConfig = {
   readonly ssh: string
@@ -128,19 +128,9 @@ const channelOver = (piped: Piped, reader: ReadableStreamDefaultReader<Uint8Arra
       await piped.input.close()
     },
   }
-  const incoming = new ReadableStream<Uint8Array>({
-    start: (controller) => {
-      if (rest.length > 0) controller.enqueue(rest)
-    },
-    pull: async (controller) => {
-      const read = await reader.read()
-      if (read.done) controller.close()
-      else controller.enqueue(read.value)
-    },
-    cancel: async () => {
-      await piped.group.kill()
-      await reader.cancel()
-    },
+  const incoming = prefixed(rest, reader, async () => {
+    await piped.group.kill()
+    await reader.cancel()
   })
   return { incoming, outgoing }
 }

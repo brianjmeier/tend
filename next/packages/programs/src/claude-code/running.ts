@@ -3,42 +3,29 @@ import { answeredWith, book } from "../asking"
 import type { Delivered, Interrupt, Launched, ProgramEvent, Running, TakenBack } from "../index"
 import { controlOf, spelled, type Spelling } from "./asks"
 import { compactFrame, interruptFrame, promptFrame } from "./frames"
-import { lineBytes, lines } from "../lines"
+import { lines, lineWriter } from "../lines"
+import { eventQueue } from "../queue"
 import { commandsAnswer, commandsAsked, following, isInit, stopAnswer } from "./translate"
 
 const STOP_PREFIX = "tend-stop-"
 
 export const runningOver = (piped: Piped, launched: Launched, signal: AbortSignal): Running => {
-  const queued: ProgramEvent[] = [{ kind: "launched", launched }]
-  const wakes: (() => void)[] = []
+  const queue = eventQueue([{ kind: "launched", launched }])
   const stops = new Map<string, (interrupt: Interrupt) => void>()
   const asks = book<Spelling>()
-  let written: Promise<boolean> = Promise.resolve(true)
-  let ended = false
   let gone = false
   let busy = false
   let known = false
   let requests = 0
 
-  const wake = (): void => {
-    for (const woken of wakes.splice(0)) woken()
-  }
-
-  const push = (event: ProgramEvent): void => {
-    queued.push(event)
-    wake()
-  }
+  const push = (event: ProgramEvent): void => queue.push(event)
 
   const settle = (request: string, interrupt: Interrupt): void => {
     stops.get(request)?.(interrupt)
     stops.delete(request)
   }
 
-  const send = (line: string): Promise<boolean> => {
-    const bytes = lineBytes(line)
-    written = written.then(() => piped.input.write(bytes).then(() => true, () => false))
-    return written
-  }
+  const send = lineWriter(piped.input)
 
   const follow = following()
 
@@ -77,8 +64,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     takenBack("exited")
     const exit = await piped.group.wait()
     push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
-    ended = true
-    wake()
+    queue.end()
   }
 
   const end = (): void => {
@@ -103,17 +89,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       busy = false
       return { kind: "gone" }
     },
-    events: async function* () {
-      while (!ended || queued.length > 0) {
-        const event = queued.shift()
-        if (event === undefined) {
-          await new Promise<void>((resolve) => { wakes.push(resolve) })
-        } else {
-          busy = busy && event.kind !== "turn-ended" && event.kind !== "exited"
-          yield event
-        }
-      }
-    },
+    events: () => queue.events((event) => { busy = busy && event.kind !== "turn-ended" && event.kind !== "exited" }),
     stop: (): Promise<Interrupt> => {
       if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
       takenBack("stopped")

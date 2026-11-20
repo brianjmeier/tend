@@ -9,15 +9,7 @@ type Listed = {
   readonly on: boolean
 }
 
-export type ClaudeCodeEntry = { readonly kind: "claude-code" } & Listed
-
-export type PiEntry = { readonly kind: "pi" } & Listed
-
-export type CodexEntry = { readonly kind: "codex" } & Listed
-
-export type OpencodeEntry = { readonly kind: "opencode" } & Listed
-
-export type ProgramEntry = ClaudeCodeEntry | PiEntry | CodexEntry | OpencodeEntry
+export type ProgramEntry = { readonly kind: AdapterKind } & Listed
 
 const machine: Decoder<MachineId> = {
   decode: (value, where, refuse) => {
@@ -26,16 +18,9 @@ const machine: Decoder<MachineId> = {
   },
 }
 
-const listed = { name: ProgramName, machine, executable: text, on: flag }
+const LISTED: Decoder<Listed> = struct({ name: ProgramName, machine, executable: text, on: flag })
 
-const DECODERS: { readonly [K in AdapterKind]: Decoder<Omit<Extract<ProgramEntry, { readonly kind: K }>, "kind">> } = {
-  "claude-code": struct({ ...listed }),
-  pi: struct({ ...listed }),
-  codex: struct({ ...listed }),
-  opencode: struct({ ...listed }),
-}
-
-export const KINDS = Object.keys(DECODERS) as readonly AdapterKind[]
+export const KINDS = ["claude-code", "pi", "codex", "opencode"] as const
 
 const KINDS_SAID = `${KINDS.slice(0, -1).join(", ")} and ${KINDS.at(-1)}`
 
@@ -49,9 +34,9 @@ const entryOf = (value: Json, at: number): ProgramEntry | string => {
   if (!isRecord(value)) return `program ${at} is not a program: ${SHAPE}`
   const { kind, ...rest } = value as { readonly [key: string]: Json }
   if (!isKind(kind)) return `program ${at} is of the kind ${JSON.stringify(kind ?? null)}, and Tend has an adapter for ${KINDS_SAID} only`
-  const read = decodeWith(DECODERS[kind] as Decoder<Omit<ProgramEntry, "kind">>, rest)
+  const read = decodeWith(LISTED, rest)
   if (read.kind === "refused") return `program ${at} does not read: ${read.why}`
-  const entry = { kind, ...read.value } as ProgramEntry
+  const entry: ProgramEntry = { kind, ...read.value }
   if (!entry.executable.startsWith("/")) return `the program ${entry.name}'s executable ${entry.executable} is not an absolute path`
   return entry
 }

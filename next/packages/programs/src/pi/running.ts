@@ -2,7 +2,8 @@ import type { Piped } from "../../../world/src/index"
 import { answerRefusal, book, notWaiting } from "../asking"
 import type { AskedId, AskTaken, TakenBack, Delivered, Delivery, Interrupt, ProgramEvent, Running } from "../index"
 import { attachedFileLine, FOUR_IMAGES, splitInline, withAttachmentManifest, wordsWithImages } from "../attachments"
-import { lineBytes, lines } from "../lines"
+import { lines, lineWriter } from "../lines"
+import { eventQueue } from "../queue"
 import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from "./asks"
 import { commandsOf } from "../commands"
 import { fieldsOf } from "../fields"
@@ -42,14 +43,12 @@ const kindOf = (delivery: Delivery, busy: boolean): string => {
 }
 
 export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], handed: readonly string[], signal: AbortSignal): Running => {
-  const queued: ProgramEvent[] = [...opening]
-  const wakes: (() => void)[] = []
+  const queue = eventQueue(opening)
   const waiting = new Map<string, (answer: Answer | null) => void>()
   const asks = book<Spelling>()
   let tools: { readonly call: string; readonly name: string }[] = []
   let followUp: { readonly id: AskedId; readonly words: string; readonly done: (taken: AskTaken) => void } | null = null
-  let written: Promise<boolean> = Promise.resolve(true)
-  let ended = false
+  const writeLine = lineWriter(piped.input)
   let gone = false
   let busy = false
   let compacting = false
@@ -58,14 +57,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
   let statsAsked = 0
   let listings = 0
 
-  const wake = (): void => {
-    for (const woken of wakes.splice(0)) woken()
-  }
-
-  const push = (event: ProgramEvent): void => {
-    queued.push(event)
-    wake()
-  }
+  const push = (event: ProgramEvent): void => queue.push(event)
 
   const settle = (id: string, answer: Answer | null): void => {
     waiting.get(id)?.(answer)
@@ -79,9 +71,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
 
   const sendAs = (id: string, command: Command): Sent => {
     const answered = new Promise<Answer | null>((resolve) => { waiting.set(id, resolve) })
-    const bytes = lineBytes(JSON.stringify({ ...command, id }))
-    written = written.then(() => piped.input.write(bytes).then(() => true, () => false))
-    const wrote = written.then((ok) => {
+    const wrote = writeLine(JSON.stringify({ ...command, id })).then((ok) => {
       if (!ok) settle(id, null)
       return ok
     })
@@ -91,12 +81,6 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
   const askStats = (): void => {
     statsAsked += 1
     void sendAs(`${STATS_PREFIX}${statsAsked}`, { type: STATS_COMMAND })
-  }
-
-  const writeLine = (line: string): Promise<boolean> => {
-    const bytes = lineBytes(line)
-    written = written.then(() => piped.input.write(bytes).then(() => true, () => false))
-    return written
   }
 
   const endFollowUp = (): void => {
@@ -173,8 +157,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
     takenBack("exited")
     const exit = await piped.group.wait()
     push({ kind: "exited", code: exit.kind === "code" ? exit.code : null })
-    ended = true
-    wake()
+    queue.end()
   }
 
   const end = (): void => {
@@ -207,17 +190,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
       if (BUSY.some((said) => answer.error.startsWith(said))) return { kind: "busy" }
       return { kind: "refused", why: answer.error }
     },
-    events: async function* () {
-      while (!ended || queued.length > 0) {
-        const event = queued.shift()
-        if (event === undefined) {
-          await new Promise<void>((resolve) => { wakes.push(resolve) })
-        } else {
-          busy = busy && event.kind !== "turn-ended" && event.kind !== "exited"
-          yield event
-        }
-      }
-    },
+    events: () => queue.events((event) => { busy = busy && event.kind !== "turn-ended" && event.kind !== "exited" }),
     stop: async (): Promise<Interrupt> => {
       if (gone || !busy) return { kind: "nothing-running" }
       takenBack("stopped")

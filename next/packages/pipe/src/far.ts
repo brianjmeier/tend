@@ -1,5 +1,5 @@
 import { sleep, type Timers, type Wire, type World } from "../../world/src/index"
-import { LANES, type FarEnd, type FarEnds, type Lane, type Outgoing } from "./index"
+import { LANES, prefixed, type FarEnd, type FarEnds, type Lane, type Outgoing } from "./index"
 
 export const NAME_WAIT_MS = 5_000
 
@@ -28,17 +28,7 @@ const farEndOver = (lane: Lane, wire: Wire, reader: ReadableStreamDefaultReader<
       await wire.end()
     },
   }
-  const incoming = new ReadableStream<Uint8Array>({
-    start: (controller) => {
-      if (rest.length > 0) controller.enqueue(rest)
-    },
-    pull: async (controller) => {
-      const read = await reader.read()
-      if (read.done) controller.close()
-      else controller.enqueue(read.value)
-    },
-    cancel: () => reader.cancel(),
-  })
+  const incoming = prefixed(rest, reader, () => reader.cancel())
   return { lane, channel: { incoming, outgoing } }
 }
 

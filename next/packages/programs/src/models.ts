@@ -30,7 +30,7 @@ export const frameOf = (line: string): unknown => {
   }
 }
 
-const exitWords = (exit: Exit): string => {
+export const exitWords = (exit: Exit): string => {
   if (exit.kind === "code") return `exit status ${exit.code}`
   if (exit.kind === "signal") return `signal ${exit.signal}`
   return exit.why
@@ -88,7 +88,16 @@ export const listedOf = (who: string, offers: readonly ModelOffer[]): ModelsAnsw
   return { kind: "listed", models: offers }
 }
 
-const heard = async (piped: Piped, exchange: Exchange): Promise<ModelsAnswer> => {
+export type Listen = (piped: Piped, counted: ReadableStream<Uint8Array>, tooMuch: () => boolean) => Promise<ModelsAnswer>
+
+export const listModels = async (world: World, who: string, command: Command, signal: AbortSignal, listen: Listen): Promise<ModelsAnswer> => {
+  const cancelledWords = `the ask for ${who}'s models was cancelled`
+  if (signal.aborted) return unavailable(cancelledWords)
+  const started = await world.processes.pipe(command)
+  if (started.kind === "not-found") return unavailable(`${who} is not at ${started.program}`)
+  if (started.kind === "denied") return unavailable(`${who} at ${started.program} may not be run`)
+  if (started.kind === "other") return unavailable(`${who} did not start: ${started.why}`)
+  const { piped } = started
   let read = 0
   const counted = piped.output.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -99,28 +108,6 @@ const heard = async (piped: Piped, exchange: Exchange): Promise<ModelsAnswer> =>
       },
     }),
   )
-  for (const line of exchange.asked) await piped.input.write(lineBytes(line)).catch(() => null)
-  try {
-    for await (const line of lines(counted)) {
-      const answer = exchange.hear(line)
-      if (answer !== null) return answer
-    }
-  } catch (error) {
-    if (read > MODELS_BYTES_AT_MOST) return unavailable(`${exchange.who} said more than 1 MiB without listing its models`)
-    return unavailable(`${exchange.who}'s answer could not be read: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  return unavailable(`${exchange.who} ended before it listed its models (${exitWords(await piped.group.wait())})`)
-}
-
-export const exchanged = async (world: World, exchange: Exchange, signal: AbortSignal): Promise<ModelsAnswer> => {
-  const { who } = exchange
-  const cancelledWords = `the ask for ${who}'s models was cancelled`
-  if (signal.aborted) return unavailable(cancelledWords)
-  const started = await world.processes.pipe(exchange.command)
-  if (started.kind === "not-found") return unavailable(`${who} is not at ${started.program}`)
-  if (started.kind === "denied") return unavailable(`${who} at ${started.program} may not be run`)
-  if (started.kind === "other") return unavailable(`${who} did not start: ${started.why}`)
-  const { piped } = started
   const over = new AbortController()
   const late = new Promise<ModelsAnswer>((resolve) => {
     const handle = world.clock.setTimeout(() => resolve(unavailable(`${who} did not list its models within ${MODELS_WITHIN_MS / 1000} s`)), MODELS_WITHIN_MS)
@@ -132,10 +119,27 @@ export const exchanged = async (world: World, exchange: Exchange, signal: AbortS
     signal.addEventListener("abort", cancel, { once: true, signal: over.signal })
   })
   try {
-    return await Promise.race([heard(piped, exchange), late, cancelled])
+    return await Promise.race([listen(piped, counted, () => read > MODELS_BYTES_AT_MOST), late, cancelled])
   } finally {
     over.abort()
     await piped.input.close().catch(() => null)
     await piped.group.kill()
   }
 }
+
+const heard = async (piped: Piped, counted: ReadableStream<Uint8Array>, tooMuch: () => boolean, exchange: Exchange): Promise<ModelsAnswer> => {
+  for (const line of exchange.asked) await piped.input.write(lineBytes(line)).catch(() => null)
+  try {
+    for await (const line of lines(counted)) {
+      const answer = exchange.hear(line)
+      if (answer !== null) return answer
+    }
+  } catch (error) {
+    if (tooMuch()) return unavailable(`${exchange.who} said more than 1 MiB without listing its models`)
+    return unavailable(`${exchange.who}'s answer could not be read: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  return unavailable(`${exchange.who} ended before it listed its models (${exitWords(await piped.group.wait())})`)
+}
+
+export const exchanged = (world: World, exchange: Exchange, signal: AbortSignal): Promise<ModelsAnswer> =>
+  listModels(world, exchange.who, exchange.command, signal, (piped, counted, tooMuch) => heard(piped, counted, tooMuch, exchange))

@@ -3,40 +3,24 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 
 import { lines } from "../lines"
-
-type Fields = { readonly [key: string]: unknown }
+import { ASKS, COMMAND, fieldsOf, LINGER_MS, mcpServer, paused, refuserFor, SHELF, type Fields, type Server } from "../stand-in-kit"
 
 const COMMANDS = [
   { name: "init", description: "guided AGENTS.md setup" },
   { name: "review", description: "review changes [commit|branch|pr], defaults to uncommitted" },
 ]
 const GATED = { edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" }
-const LINGER_MS = 400
-const PAUSE_MS = 30
-const MCP_ENV = ["HOME", "LOGNAME", "PATH", "SHELL", "USER", "LANG", "LC_ALL", "TERM", "TMPDIR", "TZ"]
 const KEPT = `${tmpdir()}/tend-opencode-stand-in`
 const MODELS = ["stand-in/large", "stand-in/small", "other/echo"]
-const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
-const SHELF = /\bput (.+) on the shelf\b/i
-const ASKS = /\bask the person\b/i
 const OPTIONS = [{ optionId: "once", kind: "allow_once", name: "Allow once" }, { optionId: "always", kind: "allow_always", name: "Always allow" }, { optionId: "reject", kind: "reject_once", name: "Reject" }]
 const REJECTED = "The user rejected permission to use this specific tool call."
 const ABORTED = "Tool execution aborted"
 
-const refuse = (why: string): never => {
-  process.stderr.write(`stand-in opencode: ${why}\n`)
-  process.exit(2)
-}
-
-const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
-
-const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
+const refuse = refuserFor("opencode")
 
 const say = (frame: Fields): void => {
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`)
 }
-
-const paused = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
 
 const configOf = (): Fields => {
   const raw = process.env.OPENCODE_CONFIG_CONTENT ?? refuse("OPENCODE_CONFIG_CONTENT is not set")
@@ -52,40 +36,15 @@ const configOf = (): Fields => {
   return config
 }
 
-type Server = { readonly name: string; readonly call: (method: string, params: Fields) => Promise<Fields>; readonly tools: readonly string[] }
 
-const connect = async (reach: Fields): Promise<Server | null> => {
-  const named = (Array.isArray(reach.env) ? reach.env : []).map((one) => [String(fieldsOf(one).name), String(fieldsOf(one).value)])
-  const env = Object.fromEntries([...MCP_ENV.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]!]])), ...named])
-  const args = Array.isArray(reach.args) ? reach.args.map(String) : []
-  let child: ReturnType<typeof Bun.spawn<"pipe", "pipe", "ignore">>
-  try {
-    child = Bun.spawn([String(reach.command), ...args], { stdin: "pipe", stdout: "pipe", stderr: "ignore", env })
-  } catch {
-    return null
-  }
-  const waiting = new Map<number, (answer: Fields) => void>()
-  let ids = 0
-  void (async () => {
-    for await (const line of lines(child.stdout)) {
-      const answer = fieldsOf(JSON.parse(line))
-      if (typeof answer.id === "number") waiting.get(answer.id)?.(answer)
-    }
-    for (const settle of waiting.values()) settle({ error: { message: "Tend's MCP server ended" } })
-  })().catch(() => null)
-  const call = (method: string, params: Fields): Promise<Fields> => {
-    ids += 1
-    const id = ids
-    const answered = new Promise<Fields>((resolve) => { waiting.set(id, resolve) })
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`)
-    return answered
-  }
-  const started = await call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stand-in-opencode", version: "0" } })
-  if (started.error !== undefined) return null
-  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`)
-  const offered = fieldsOf((await call("tools/list", {})).result).tools
-  return { name: String(reach.name), call, tools: (Array.isArray(offered) ? offered : []).map((tool) => String(fieldsOf(tool).name)) }
-}
+const connect = (reach: Fields): Promise<Server | null> =>
+  mcpServer(
+    String(reach.name),
+    String(reach.command),
+    Array.isArray(reach.args) ? reach.args.map(String) : [],
+    (Array.isArray(reach.env) ? reach.env : []).map((one): [string, string] => [String(fieldsOf(one).name), String(fieldsOf(one).value)]),
+    "stand-in-opencode",
+  )
 
 const keptPath = (named: string): string => `${KEPT}/${named}`
 
