@@ -1,3 +1,5 @@
+use std::ffi::OsStr;
+
 const LINK_BOUND: usize = 8 * 1024;
 
 pub fn openable(href: &str) -> bool {
@@ -18,10 +20,11 @@ pub fn open_outside(href: &str) -> Result<(), String> {
     if !openable(href) {
         return Err(link_refusal(href));
     }
-    let mut opener = std::process::Command::new("/usr/bin/open")
-        .arg(href)
-        .spawn()
-        .map_err(|error| format!("{href} could not be handed to your browser: {error}"))?;
+    open_detached(href.as_ref(), |error| format!("{href} could not be handed to your browser: {error}"))
+}
+
+pub fn open_detached(argument: &OsStr, failed: impl FnOnce(std::io::Error) -> String) -> Result<(), String> {
+    let mut opener = std::process::Command::new("/usr/bin/open").arg(argument).spawn().map_err(failed)?;
     std::thread::spawn(move || {
         #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit says nothing the page can act on")]
         let _ = opener.wait();

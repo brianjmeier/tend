@@ -1,3 +1,4 @@
+use crate::outside::open_detached;
 use std::path::{Path, PathBuf};
 
 pub const DOWNLOADS: &str = "Downloads/Tend";
@@ -22,13 +23,5 @@ pub fn reveal_download(root: &Path, path: &str, opener: impl FnOnce(&Path) -> Re
 }
 
 pub fn open_folder(folder: &Path) -> Result<(), String> {
-    let mut opener = std::process::Command::new("/usr/bin/open")
-        .arg(folder)
-        .spawn()
-        .map_err(|error| format!("Tend could not open {}: {error}", folder.display()))?;
-    std::thread::spawn(move || {
-        #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit says nothing the page can act on")]
-        let _ = opener.wait();
-    });
-    Ok(())
+    open_detached(folder.as_os_str(), |error| format!("Tend could not open {}: {error}", folder.display()))
 }

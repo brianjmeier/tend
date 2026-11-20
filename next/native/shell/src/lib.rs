@@ -9,6 +9,7 @@ pub mod place;
 pub mod update_checks;
 pub mod update_hold;
 pub mod update_stager;
+mod update_state;
 pub mod updater;
 pub mod updates;
 pub mod window;
