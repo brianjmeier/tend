@@ -1993,6 +1993,27 @@ tools a role is listed. Gone: `next/tools/mcp_proxy/`,
 `decoded(decoder, value)`: the decoded value, or the test fails
 with why it does not decode.
 
+### Tests that wait for the thing (20 November)
+
+`52d51d71b`, `43520a729`. `next/tests/tracer/daemon.ts` gains
+`waiting(socket, app, cut)`, which holds one data stream and
+offers `until(what, look, holds)` (look now, and again after each
+line; throw with the words and the last seen value when `cut`
+fires or the stream ends), and `hearing(cut)` for lines handed to
+a callback.
+
+### The page's hooks (20 November)
+
+`f21bce666`. Each read or subscription of the page is a `use-….ts`
+file beside its component: `use-daemon`, `use-now`, `use-set-up`,
+`use-accounts`, `use-machine-link`, `use-mcp-proxy-rows`,
+`use-route-picks`, `use-recent-models`, `use-archived-line`,
+`use-shell-commands`, `use-box-commands`, `use-declared`,
+`use-downloads-feed`, `use-health`, `use-machine-away`,
+`use-update-snapshot`, `use-build-standing`, `use-overlay-focus`
+and the rest. The names the tests import are re-exported from the
+old files.
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.

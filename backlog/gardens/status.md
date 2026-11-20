@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 01:10. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 01:39. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,947 pass
+- **Tests:** the last full run on what is committed: 4,954 pass
   outside the app; 1,375 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
@@ -183,9 +183,50 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Fifty-one things landed since the morning of 19 November**,
+- **Fifty-four things landed since the morning of 19 November**,
   each checked by my own full run after the builder's. The last
   run is under "Tests" above.
+  - **Tests wait for the thing, and read no real clock**
+    (`52d51d71b`, `43520a729`), Grisha's rules, first of four.
+    In its folders 83 sleeps became 19 and 12 reads of the
+    real clock became 4. One helper holds the daemon's data
+    stream and looks again when a line arrives; about forty
+    tracers use it in place of their own 25 ms poll.
+    `next/tests` runs in about 166 s where it took 213.
+    - The sleeps were hiding two races, both in tests, both
+      fixed. The picks tracer said its next words when the
+      hand-off note showed, before the move had finished. The
+      MCP proxy tracer read every file under a live daemon's
+      folder while the state writer rotated its document.
+    - Left, each with its reason in the builder's hand-back:
+      waits on things the daemon does not announce (a
+      grandchild process ending, a role reloaded from disk,
+      model catalogs kept on disk), and tests that prove
+      nothing happens for a while.
+    - For you: words said between the hand-off note and the
+      end of a move land in the transcript before the move's
+      row. I left the daemon as it is.
+  - **The page's components read values and hold fewer
+    effects** (`f21bce666`), Grisha's rules, third of four.
+    Effects in components went from 50 to 19 and timers from
+    12 to 6. Twenty-eight reads and subscriptions are hooks
+    named for what they give, in files of their own; two
+    focus and scroll effects are ref callbacks. Nothing a
+    person sees changed and no page test was edited for it.
+    - Left: 19 effects whose fix is a redesign (notifications
+      that compare the data stream with what came before; the
+      comment page's "aim" carried as state; the
+      conversation's writes back into its parent's store; the
+      terminal's mount; toast and tip lifetimes, where the
+      wait is the time itself).
+    - This one was checked by the page's own tests, the
+      checks, and the outside tests that use the page; it
+      touches nothing else, so I did not repeat the full run.
+  - **The helper sweep, first part** (`faabf9853`): the
+    program adapters and the installer use the one timestamp,
+    token, error-in-words, path-name and process-words
+    helpers and the one health path. The packer keeps its own
+    version on purpose: it keeps only the last twelve lines.
   - **The MCP proxy provides its own tool** (`31790e920`, the
     third of your three). The daemon module that implements
     the proxy hands its `mcp_proxy` tool to the registry, which
@@ -915,21 +956,12 @@ built, and most of boot.
   - Landed: the window's updater file in two.
   - Landed: the MCP proxy without a verb of its own in the
     SDK.
-- **Three builders are at work.**
-  - The cleanup's fourth slice: what `compose.ts` knows that a
-    module should own, one piece at a time.
-  - Grisha's rules, first of four: tests wait for the thing
-    itself. About a hundred tests look every 25 ms whether
-    anything happened; the daemon's data stream already says
-    when something changed, so one shared helper looks again
-    when a line arrives.
-  - Grisha's rules, third of four: the page's components
-    without effects or timers of their own. State that
-    mirrors a prop is computed while rendering; a
-    subscription becomes a hook named for what it gives.
+- **One builder is at work:** the cleanup's fourth slice, what
+  `compose.ts` knows that a module should own, one piece at a
+  time.
 - **Still to come, in order:** the last Grisha slice (the
-  composition root's test, once the two builders in that file
-  have landed); the sweep of the helper copies;
+  composition root's test, once that builder has landed); the
+  rest of the sweep of the helper copies;
   the one branch on today's main and its pull request; the
   install on this Mac.
 - **The old swap is carried, both halves, and run for real up to
