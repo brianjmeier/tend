@@ -5,11 +5,10 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyLine } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
-const READS = 400
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "*-seen"]
 
 const GIT_ENV = {
@@ -44,23 +43,14 @@ const seededRemote = async (root: string): Promise<string> => {
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
 
-const appeared = async (path: string): Promise<boolean> => {
-  for (let reads = 0; reads < READS && !(await exists(path)); reads += 1) await Bun.sleep(25)
-  return exists(path)
-}
+const appeared = (running: Running, path: string): Promise<boolean> => running.waits.until(path, () => exists(path), (there) => there)
 
-const said = async (path: string): Promise<string> => {
-  const read = (): Promise<string> => readFile(path, "utf8").then((text) => text.trim(), () => "")
-  for (let reads = 0; reads < READS && (await read()) === ""; reads += 1) await Bun.sleep(25)
-  return read()
-}
+const said = (running: Running, path: string): Promise<string> =>
+  running.waits.until(`words in ${path}`, () => readFile(path, "utf8").then((text) => text.trim(), () => ""), (text) => text !== "")
 
-const gone = async (path: string): Promise<boolean> => {
-  for (let reads = 0; reads < READS && (await exists(path)); reads += 1) await Bun.sleep(25)
-  return !(await exists(path))
-}
+const gone = async (running: Running, path: string): Promise<boolean> => !(await running.waits.until(`${path} removed`, () => exists(path), (there) => !there))
 
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; readonly asTendy: (token: string, input: unknown) => Promise<Sent> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; readonly asTendy: (token: string, input: unknown) => Promise<Sent>; readonly waits: Waiting }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = installUnder(under).socket
@@ -73,7 +63,7 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   const send = sender(socket)
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
-  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input), asTendy: (token, input) => send("POST", "/v1/rpc/tools.call", token, input) }
+  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input), asTendy: (token, input) => send("POST", "/v1/rpc/tools.call", token, input), waits: await waiting(socket, app, AbortSignal.timeout(50_000)) }
 }
 
 const stopped = async (running: Running): Promise<number> => {
@@ -115,9 +105,9 @@ const ran = async (root: string): Promise<Seen> => {
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const worktree = `${under}/worktrees/${builder}`
-    await appeared(`${worktree}/token`)
+    await appeared(first, `${worktree}/token`)
     await first.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > head-seen`", id: "say-119", goes: "now", files: [] })
-    const head = await said(`${worktree}/head-seen`)
+    const head = await said(first, `${worktree}/head-seen`)
     const line = ((await first.rpc("tendies.list", {})).body as readonly TendyLine[]).find((tendy) => tendy.id === builder) ?? null
     await writeFile(`${worktree}/shelf.txt`, "jam\n")
     await git(["add", "shelf.txt"], worktree)
@@ -130,10 +120,10 @@ const ran = async (root: string): Promise<Seen> => {
     const second = await daemonOn(under, program)
     started.push(second)
     await second.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > again-seen`", id: "say-132", goes: "now", files: [] })
-    const again = await said(`${worktree}/again-seen`)
+    const again = await said(second, `${worktree}/again-seen`)
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
     const ended = await second.rpc("tendies.end", { tendy: builder, why: "done" })
-    const removed = await gone(worktree)
+    const removed = await gone(second, worktree)
     const workFolder = await exists(`${under}/work/${builder}`)
     await stopped(second)
     return { chosen, builder, worktree, line, head, pushed, committed, onRemote, firstExit, again, conversations, ended, removed, workFolder }

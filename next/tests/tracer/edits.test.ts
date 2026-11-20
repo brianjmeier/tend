@@ -5,11 +5,9 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting, type Waiting } from "./daemon"
 
-const READS = 400
-
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<unknown> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<unknown>; readonly waits: Waiting }
 
 type Seen = { readonly said: Answer; readonly tool: TranscriptRow | undefined; readonly file: string; readonly path: string }
 
@@ -21,16 +19,7 @@ const daemonOn = async (under: string, home: string, program: string): Promise<R
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
   const send = sender(socket)
-  return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
-}
-
-const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean, what: string): Promise<T> => {
-  for (let read = 0; read < READS; read += 1) {
-    const seen = await look()
-    if (holds(seen)) return seen
-    await Bun.sleep(25)
-  }
-  throw new Error(`${what} never came`)
+  return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body, waits: await waiting(socket, app, AbortSignal.timeout(80_000)) }
 }
 
 const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
@@ -52,7 +41,7 @@ const ran = async (root: string): Promise<Seen> => {
     const tendy = startedBy((await running.rpc("tendies.start", { role: RoleId.spelled("builder"), parent: gardener.id, name: null, brief: "", machine: "local", route: null })) as Answer)
     if (tendy === null) throw new Error("tendies.start did not start a Builder")
     const said = (await running.rpc("tendies.say", { tendy, words: `edit ${path} replacing "bread" with "honey"`, id: "say-edit", goes: "now", files: [] })) as Answer
-    const rows = await until(() => rowsOf(running, tendy), (seen) => seen.some((row) => row.kind === "agent"), "the Builder's answer")
+    const rows = await running.waits.until("the Builder's answer", () => rowsOf(running, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     return { said, tool: rows.find((row) => row.kind === "tool"), file: await readFile(path, "utf8"), path }
   } finally {
     running.daemon.kill("SIGTERM")

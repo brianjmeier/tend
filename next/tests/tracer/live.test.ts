@@ -7,14 +7,13 @@ import { realClient } from "../../packages/client/src/real"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type LiveLine, type TendyId, type TendyLine, SayId } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, ORIGIN, programmed, sender, STAND_IN } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, ORIGIN, hearing, programmed, sender, STAND_IN } from "./daemon"
 
 let says = 0
 
 const nextSay = (): SayId => SayId.spelled(`say-${(says += 1)}`)
 
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
-const WAITS = 400
 
 const launcher = (standIn: string): string => `#!/bin/sh
 exec "${process.execPath}" "${standIn}" "$@"
@@ -100,14 +99,12 @@ const ran = async (): Promise<Seen> => {
     }
     const client = realClient(`http://127.0.0.1:${proxy.port}`)
     const followed = async (tendy: TendyId, words: string): Promise<readonly LiveLine[]> => {
-      const got: LiveLine[] = []
-      const ended = client.live({ tendy, since: null }, following.signal, (line) => got.push(line))
-      for (let wait = 0; wait < WAITS && got.length === 0; wait += 1) await Bun.sleep(25)
+      const heard = hearing<LiveLine>(AbortSignal.timeout(50_000))
+      const ended = client.live({ tendy, since: null }, following.signal, heard.hear)
+      await heard.until(`${tendy}'s first line`, (got) => got.length > 0)
       const said = await client.call("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
       if ("error" in (said as object)) throw new Error(`tendies.say was refused: ${JSON.stringify(said)}`)
-      const answered = (): boolean => got.some((line) => line.kind === "change" && line.change.kind === "row" && line.change.row.row.kind === "agent")
-      for (let wait = 0; wait < WAITS && !answered(); wait += 1) await Bun.sleep(25)
-      if (!answered()) throw new Error(`${tendy} was not answered on its line: ${JSON.stringify(got)}`)
+      const got = await heard.until(`${tendy}'s answer on its line`, (lines) => lines.some((line) => line.kind === "change" && line.change.kind === "row" && line.change.row.row.kind === "agent"))
       void ended.catch(() => {})
       return got
     }

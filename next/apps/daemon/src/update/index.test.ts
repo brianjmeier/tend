@@ -76,7 +76,7 @@ describe("the update hold's owner (from apps/daemon/src/bootstrap/update-holds.t
     expect(owner.commit(lease.lease)).toEqual({ kind: "done", done: { committed: "lease-1" } } as never)
     expect(lease.close()).toBe(true)
     expect(owner.fence()).toBe(FENCED)
-    expect(await Promise.race([owner.committed().then(() => "stopping"), Bun.sleep(0).then(() => "standing")])).toBe("stopping")
+    expect(await Promise.race([owner.committed().then(() => "stopping"), Promise.resolve().then(() => "standing")])).toBe("stopping")
   })
 
   test("a forced update fences new words during a turn at once", async () => {
@@ -235,7 +235,7 @@ describe("the hold over the daemon's socket (from apps/daemon/src/transport/daem
     caller.abort()
     expect(await end).toBe("(ended)")
     expect(owner.fence()).toBe(FENCED)
-    expect(await Promise.race([owner.committed().then(() => "stopping"), Bun.sleep(0).then(() => "standing")])).toBe("stopping")
+    expect(await Promise.race([owner.committed().then(() => "stopping"), Promise.resolve().then(() => "standing")])).toBe("stopping")
   })
 
   test("a timed hold that cannot settle is refused as postponed, in words", async () => {

@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type Ask, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 let says = 0
@@ -13,7 +13,6 @@ let says = 0
 const nextSay = (): string => `program-ask-say-${(says += 1)}`
 
 const NEXT = resolve(import.meta.dir, "../..")
-const READS = 400
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations"]
 
 const GIT_ENV = {
@@ -46,12 +45,9 @@ const seededRemote = async (root: string): Promise<string> => {
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
 
-const appeared = async (path: string): Promise<boolean> => {
-  for (let reads = 0; reads < READS && !(await exists(path)); reads += 1) await Bun.sleep(25)
-  return exists(path)
-}
+const appeared = (running: Running, path: string): Promise<boolean> => running.waits.until(path, () => exists(path), (there) => there)
 
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; readonly waits: Waiting }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = installUnder(under).socket
@@ -64,7 +60,7 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   const send = sender(socket)
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
-  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input) }
+  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input), waits: await waiting(socket, app, AbortSignal.timeout(50_000)) }
 }
 
 const stopped = async (running: Running): Promise<number> => {
@@ -76,22 +72,14 @@ const agentWords = async (running: Running, tendy: string): Promise<readonly str
   ((await running.rpc("tendies.transcript", { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row).flatMap((row: TranscriptRow) => (row.kind === "agent" ? [row.words] : []))
 
 const nextWords = async (running: Running, tendy: string, before: number): Promise<string> => {
-  let said = await agentWords(running, tendy)
-  for (let reads = 0; reads < READS && said.length <= before; reads += 1) {
-    await Bun.sleep(25)
-    said = await agentWords(running, tendy)
-  }
+  const said = await running.waits.until(`${tendy}'s next words`, () => agentWords(running, tendy), (seen) => seen.length > before)
   return said.at(-1) ?? ""
 }
 
 const programAsks = async (running: Running): Promise<readonly Ask[]> => ((await running.rpc("asks.list", {})).body as readonly Ask[]).filter((ask) => ask.askedBy === "program")
 
 const askedOf = async (running: Running): Promise<Ask | null> => {
-  let open = await programAsks(running)
-  for (let reads = 0; reads < READS && open.length === 0; reads += 1) {
-    await Bun.sleep(25)
-    open = await programAsks(running)
-  }
+  const open = await running.waits.until("the program's ask", () => programAsks(running), (seen) => seen.length > 0)
   return open[0] ?? null
 }
 
@@ -134,7 +122,7 @@ const ran = async (root: string): Promise<Seen> => {
     await one.rpc("settings.write", { tendy: home.id, id: "builder.repository", path: [], value: remote })
     const builder = startedBy((await one.rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
-    await appeared(`${under}/worktrees/${builder}/token`)
+    await appeared(one, `${under}/worktrees/${builder}/token`)
     await nextWords(one, builder, 0)
 
     const first = await asking(one, builder, "ask the person whether to go on")

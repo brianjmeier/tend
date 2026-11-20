@@ -5,15 +5,14 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/lines"
 import { PIECE_BYTES, RoleId, SayId, startedBy, type Answer, type KeptFile, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting, type Waiting } from "./daemon"
 
-const READS = 400
 
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 
 const NOTES = Uint8Array.from({ length: PIECE_BYTES + PIECE_BYTES / 2 }, (_, n) => 97 + (n % 26))
 
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<unknown> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<unknown>; readonly waits: Waiting }
 
 type Seen = {
   readonly pieces: readonly number[]
@@ -42,7 +41,7 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
   const send = sender(socket)
-  return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
+  return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body, waits: await waiting(socket, app, AbortSignal.timeout(80_000)) }
 }
 
 const stopped = async (running: Running): Promise<void> => {
@@ -66,14 +65,7 @@ const uploaded = async (running: Running, tendy: string, name: string, mimeType:
 
 const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
 
-const answered = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => {
-  for (let read = 0; read < READS; read += 1) {
-    const rows = await rowsOf(running, tendy)
-    if (rows.some((row) => row.kind === "agent")) return rows
-    await Bun.sleep(25)
-  }
-  throw new Error(`${tendy} never answered`)
-}
+const answered = (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => running.waits.until(`${tendy}'s answer`, () => rowsOf(running, tendy), (rows) => rows.some((row) => row.kind === "agent"))
 
 const ran = async (root: string): Promise<Seen> => {
   const under = `${root}/u`

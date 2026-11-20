@@ -5,9 +5,8 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 
-const READS = 400
 const BARE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 const personShell = (personBin: string): string => `#!/bin/sh
@@ -57,6 +56,7 @@ const ran = async (): Promise<Seen> => {
     const app = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app, standingIn(`${root}/program`, ["local"]))
     const send = sender(socket)
+    const waits = await waiting(socket, app, AbortSignal.timeout(50_000))
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
@@ -64,17 +64,15 @@ const ran = async (): Promise<Seen> => {
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
     await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-1", goes: "now", files: [] })
-    for (let read = 0; read < READS; read += 1) {
-      const rows = ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
-      if (rows.some((row) => row.kind === "agent")) {
-        daemon.kill("SIGTERM")
-        const exit = await daemon.exited
-        await logging
-        return { rows, logged, exit }
-      }
-      await Bun.sleep(25)
-    }
-    throw new Error(`${builder} was not answered: ${logged.join("\n")}`)
+    const rows = await waits.until(
+      `${builder}'s answer`,
+      async () => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row),
+      (seen) => seen.some((row) => row.kind === "agent"),
+    )
+    daemon.kill("SIGTERM")
+    const exit = await daemon.exited
+    await logging
+    return { rows, logged, exit }
   } finally {
     daemon.kill("SIGTERM")
     await daemon.exited

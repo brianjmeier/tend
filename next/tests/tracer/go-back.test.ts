@@ -6,9 +6,7 @@ import { answerOf, isRefused, type Refused } from "../../packages/client/src/ind
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, SayId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type Row, type TendyId, type TendyLine } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
-
-const READS = 400
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 
 const HEADLINE = "Returned to an earlier message. Workspace files are unchanged."
 
@@ -41,14 +39,7 @@ const ran = async (root: string): Promise<Seen> => {
       const sent = await send("POST", `/v1/rpc/${name}`, app, input)
       return answerOf(name, sent.status, sent.body) as AnswerOf<N> | Refused
     }
-    const until = async <T>(what: string, look: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
-      for (let reads = 0; reads < READS; reads += 1) {
-        const value = await look()
-        if (done(value)) return value
-        await Bun.sleep(25)
-      }
-      throw new Error(`${what}: ${JSON.stringify(await look())}`)
-    }
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const listed = await call("tendies.list", {})
     const home = (isRefused(listed) ? [] : (listed as readonly TendyLine[])).find((tendy) => tendy.parent === null)?.id ?? null
     if (home === null) throw new Error("tendies.list shows no Tendy in Home")
@@ -64,16 +55,16 @@ const ran = async (root: string): Promise<Seen> => {
     const launch = async (): Promise<Launch> => ({ pid: await read(`${folder}/pid`), args: (await read(`${folder}/args`)).split("\n") })
 
     await call("tendies.say", { tendy: builder, words: "first light", id: SayId.spelled("say-81"), goes: "now", files: [] })
-    await until("the first words were not answered", rows, answeredAt("first light"))
+    await until("the answer to the first words", rows, answeredAt("first light"))
     await call("tendies.say", { tendy: builder, words: "second wind", id: SayId.spelled("say-82"), goes: "now", files: [] })
-    const twice = await until("the second words were not answered", rows, answeredAt("second wind"))
+    const twice = await until("the answer to the second words", rows, answeredAt("second wind"))
     const point = twice.find((one) => one.row.kind === "person" && one.row.words === "second wind")
     if (point === undefined) throw new Error(`no row holds the second words: ${JSON.stringify(twice)}`)
     const before = await launch()
     const back = await call("tendies.goBack", { tendy: builder, row: point.n })
-    const after = await until("the Builder was not launched again", launch, (seen) => seen.pid !== "" && seen.pid !== before.pid)
+    const after = await until("the Builder launched again", launch, (seen) => seen.pid !== "" && seen.pid !== before.pid)
     await call("tendies.say", { tendy: builder, words: "fresh start", id: SayId.spelled("say-83"), goes: "now", files: [] })
-    const answered = await until("the words after going back were not answered", rows, answeredAt("fresh start"))
+    const answered = await until("the answer to the words after going back", rows, answeredAt("fresh start"))
     daemon.kill("SIGTERM")
     await daemon.exited
     return { builder, before, back, after, rows: answered }

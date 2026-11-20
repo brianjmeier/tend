@@ -1,15 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { SayId, startedBy, type Answer, type TakenBack, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { COMPACTING as COMPACTING_VERB, SayId, startedBy, type Answer, type TakenBack, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, programmed, sender } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, programmed, sender, waiting } from "./daemon"
 
 const BUSY_PI = resolve(import.meta.dir, "busy-pi.ts")
-const READS = 400
 const COMPACTING = "Wait for the program to finish compacting before steering."
 
 type Seen = {
@@ -28,14 +27,6 @@ const launcher = (gate: string): string => `#!/bin/sh
 BUSY_PI_GATE="${gate}" exec "${process.execPath}" "${BUSY_PI}" "$@"
 `
 
-const appeared = async (path: string): Promise<void> => {
-  for (let read = 0; read < READS; read += 1) {
-    if (await stat(path).then(() => true, () => false)) return
-    await Bun.sleep(25)
-  }
-  throw new Error(`${path} never appeared`)
-}
-
 const ran = async (): Promise<Seen> => {
   const under = `${root}/u`
   const gate = `${root}/gate`
@@ -53,6 +44,7 @@ const ran = async (): Promise<Seen> => {
       ladders: [{ name: "builders", programs: ["pi"], serves: ["builder"] }],
     })
     const send = sender(socket)
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
@@ -60,7 +52,11 @@ const ran = async (): Promise<Seen> => {
     const tendy = startedBy(started)
     if (tendy === null) throw new Error(`tendies.start did not start a builder: ${JSON.stringify(started)}`)
     await rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now", files: [] })
-    await appeared(`${gate}/compacting`)
+    const compacting = async (): Promise<boolean> => {
+      const state = (await rpc("tendies.state", { tendy })) as WorkState
+      return state.kind === "working" && state.verb === COMPACTING_VERB
+    }
+    await until("the program compacting", compacting, (seen) => seen)
     const queued = [
       (await rpc("tendies.say", { tendy, words: "take me back", id: "say-back", goes: "now", files: [] })) as Answer,
       (await rpc("tendies.say", { tendy, words: "steer me in", id: "say-steer", goes: "now", files: [] })) as Answer,
@@ -69,20 +65,17 @@ const ran = async (): Promise<Seen> => {
     const taken = (await rpc("tendies.withdraw", { tendy, id: "say-back" })) as TakenBack
     const twice = (await rpc("tendies.withdraw", { tendy, id: "say-back" })) as TakenBack
     await writeFile(`${gate}/open`, "")
-    await appeared(`${gate}/compacted`)
-    const steer = async (read: number): Promise<Answer> => {
-      const answer = (await rpc("tendies.steer", { tendy, id: "say-steer" })) as Answer
-      if (answer.kind !== "refused" || answer.refusal.why !== COMPACTING || read >= READS) return answer
-      await Bun.sleep(25)
-      return steer(read + 1)
-    }
-    const steered = await steer(0)
-    for (let read = 0; read < READS; read += 1) {
-      const rows = ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
-      if (rows.some((row) => row.kind === "agent")) return { queued, early, taken, twice, steered, rows }
-      await Bun.sleep(25)
-    }
-    throw new Error(`${tendy} never answered the steered message`)
+    const steered = await until(
+      "the steer taken once compacting ended",
+      async () => (await rpc("tendies.steer", { tendy, id: "say-steer" })) as Answer,
+      (answer) => answer.kind !== "refused" || answer.refusal.why !== COMPACTING,
+    )
+    const rows = await until(
+      `${tendy}'s answer to the steered message`,
+      async () => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row),
+      (seen) => seen.some((row) => row.kind === "agent"),
+    )
+    return { queued, early, taken, twice, steered, rows }
   } finally {
     daemon.kill("SIGTERM")
     await daemon.exited

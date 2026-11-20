@@ -6,10 +6,9 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, programmed, sender } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, programmed, sender, waiting } from "./daemon"
 
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
-const READS = 400
 const NAMED_BY_NO_CODE = "TRACER_NAMED_BY_NO_CODE"
 const VALUE = "the daemon's own, named by no code"
 
@@ -31,18 +30,18 @@ const ran = async (): Promise<readonly TranscriptRow[]> => {
       ladders: [{ name: "builders", programs: ["pi"], serves: ["builder"] }],
     })
     const send = sender(socket)
+    const waits = await waiting(socket, app, AbortSignal.timeout(50_000))
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
     const builder = startedBy((await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null })) as Answer)
     if (builder === null) throw new Error("tendies.start did not start a builder")
     await rpc("tendies.say", { tendy: builder, words: `run \`printf '%s' "$${NAMED_BY_NO_CODE}"\``, id: "say-1", goes: "now", files: [] })
-    for (let read = 0; read < READS; read += 1) {
-      const seen = ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
-      if (seen.some((row) => row.kind === "agent")) return seen
-      await Bun.sleep(25)
-    }
-    throw new Error(`${builder} was not answered`)
+    return await waits.until(
+      `${builder}'s answer`,
+      async () => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row),
+      (seen) => seen.some((row) => row.kind === "agent"),
+    )
   } finally {
     daemon.kill("SIGTERM")
     await daemon.exited

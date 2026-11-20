@@ -5,10 +5,9 @@ import { tmpdir } from "node:os"
 import { answerOf, isRefused, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
-const READS = 400
 
 type Launch = { readonly pid: string; readonly args: readonly string[] }
 
@@ -42,14 +41,7 @@ const ran = async (root: string): Promise<Seen> => {
       const sent = await send("POST", `/v1/rpc/${name}`, app, input)
       return answerOf(name, sent.status, sent.body) as AnswerOf<N> | Refused
     }
-    const until = async <T>(look: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
-      let value = await look()
-      for (let reads = 0; reads < READS && !done(value); reads += 1) {
-        await Bun.sleep(25)
-        value = await look()
-      }
-      return value
-    }
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const list = async (): Promise<readonly TendyLine[]> => {
       const listed = await call("tendies.list", {})
       return isRefused(listed) ? [] : listed
@@ -69,13 +61,13 @@ const ran = async (root: string): Promise<Seen> => {
     const renamed = await call("tendies.rename", { tendy: builder, name: "shelf keeper" })
     const names = (await list()).map((tendy) => tendy.name)
     await call("tendies.say", { tendy: builder, words: "hello", id: SayId.spelled("say-71"), goes: "now", files: [] })
-    await until(rows, (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: hello"))
+    await until("the answer to hello", rows, (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: hello"))
     const firstLaunch = await launch()
     const over = await call("tendies.startOver", { tendy: builder })
     const noted = await rows()
     await call("tendies.say", { tendy: builder, words: "hello again", id: SayId.spelled("say-76"), goes: "now", files: [] })
-    const answered = await until(rows, (seen) => seen.length > noted.length && seen.at(-1)?.kind === "agent")
-    const second = await until(launch, (seen) => seen.pid !== "" && seen.pid !== firstLaunch.pid)
+    const answered = await until("the answer to hello again", rows, (seen) => seen.length > noted.length && seen.at(-1)?.kind === "agent")
+    const second = await until("the Builder launched again", launch, (seen) => seen.pid !== "" && seen.pid !== firstLaunch.pid)
     daemon.kill("SIGTERM")
     await daemon.exited
     return { builder, renamed, names, first: firstLaunch, over, noted, second, answered }

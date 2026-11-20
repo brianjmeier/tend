@@ -1,15 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
-import { startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
+import { COMPACTING, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, programmed, sender } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, programmed, sender, waiting, type Waiting } from "./daemon"
 
 const BUSY_PI = resolve(import.meta.dir, "busy-pi.ts")
-const READS = 400
 const DRAFT = "and then the honey, once the jam is in"
 
 type Seen = {
@@ -33,15 +32,7 @@ const launcher = (gate: string): string => `#!/bin/sh
 BUSY_PI_GATE="${gate}" exec "${process.execPath}" "${BUSY_PI}" "$@"
 `
 
-const appeared = async (path: string): Promise<void> => {
-  for (let read = 0; read < READS; read += 1) {
-    if (await stat(path).then(() => true, () => false)) return
-    await Bun.sleep(25)
-  }
-  throw new Error(`${path} never appeared`)
-}
-
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<unknown> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<unknown>; readonly waits: Waiting }
 
 const daemonOn = async (under: string): Promise<Running> => {
   const socket = installUnder(under).socket
@@ -50,7 +41,7 @@ const daemonOn = async (under: string): Promise<Running> => {
   if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
   const app = await readFile(`${under}/credentials/app`, "utf8")
   const send = sender(socket)
-  return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
+  return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body, waits: await waiting(socket, app, AbortSignal.timeout(50_000)) }
 }
 
 const stopped = async (running: Running): Promise<void> => {
@@ -58,13 +49,21 @@ const stopped = async (running: Running): Promise<void> => {
   await running.daemon.exited
 }
 
-const steeredNow = async (running: Running, tendy: string, tries: number): Promise<Answer> => {
-  const id = `say-now-${tries}`
-  const answer = (await running.rpc("tendies.say", { tendy, words: "and the jam now", id, goes: "now", files: [] })) as Answer
-  if (answer.kind !== "queued" || tries >= READS) return answer
-  await running.rpc("tendies.withdraw", { tendy, id })
-  await Bun.sleep(25)
-  return steeredNow(running, tendy, tries + 1)
+const steeredNow = (running: Running, tendy: string): Promise<Answer> => {
+  let tries = 0
+  const tried = async (): Promise<Answer> => {
+    const id = `say-now-${tries}`
+    tries += 1
+    const answer = (await running.rpc("tendies.say", { tendy, words: "and the jam now", id, goes: "now", files: [] })) as Answer
+    if (answer.kind === "queued") await running.rpc("tendies.withdraw", { tendy, id })
+    return answer
+  }
+  return running.waits.until("words said now taken into the live run", tried, (answer) => answer.kind !== "queued")
+}
+
+const compacting = (running: Running, tendy: string) => async (): Promise<boolean> => {
+  const state = (await running.rpc("tendies.state", { tendy })) as WorkState
+  return state.kind === "working" && state.verb === COMPACTING
 }
 
 const ran = async (): Promise<Seen> => {
@@ -93,17 +92,17 @@ const ran = async (): Promise<Seen> => {
     const running = second
     const after = await running.rpc("tendies.draft", { tendy })
     await running.rpc("tendies.say", { tendy, words: "begin", id: "say-begin", goes: "now", files: [] })
-    await appeared(`${gate}/compacting`)
+    await running.waits.until("the program compacting", compacting(running, tendy), (seen) => seen)
     const later = (await running.rpc("tendies.say", { tendy, words: "then the honey", id: "say-later", goes: "after", files: [] })) as Answer
     await writeFile(`${gate}/open`, "")
-    await appeared(`${gate}/compacted`)
-    const now = await steeredNow(running, tendy, 0)
-    for (let read = 0; read < READS; read += 1) {
-      const rows = ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
-      if (rows.some((row) => row.kind === "person" && row.words === "then the honey")) return { kept, before, after, later, now, rows }
-      await Bun.sleep(25)
-    }
-    throw new Error(`${tendy} never began the turn said after`)
+    await running.waits.until("the compaction over", compacting(running, tendy), (seen) => !seen)
+    const now = await steeredNow(running, tendy)
+    const rows = await running.waits.until(
+      `${tendy}'s turn said after`,
+      async () => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row),
+      (seen) => seen.some((row) => row.kind === "person" && row.words === "then the honey"),
+    )
+    return { kept, before, after, later, now, rows }
   } finally {
     if (second === null) await stopped(first)
     else await stopped(second)

@@ -6,14 +6,13 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN, waiting } from "./daemon"
 
 let says = 0
 
 const nextSay = (): string => `say-${(says += 1)}`
 
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
-const READS = 400
 
 const launcher = (kind: string, standIn: string, root: string): string => `#!/bin/sh
 printf '%s %s\\n' "${kind}" "$PWD" >> "${root}/launched"
@@ -54,6 +53,7 @@ const ran = async (): Promise<Seen> => {
       ],
     })
     const send = sender(socket)
+    const waits = await waiting(socket, app, AbortSignal.timeout(50_000))
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
@@ -67,12 +67,11 @@ const ran = async (): Promise<Seen> => {
     const reviewer = await start("reviewer")
     const answered = async (tendy: string): Promise<readonly TranscriptRow[]> => {
       await rpc("tendies.say", { tendy, words: "hello", id: nextSay(), goes: "now", files: [] })
-      for (let read = 0; read < READS; read += 1) {
-        const rows = ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
-        if (rows.some((row) => row.kind === "agent")) return rows
-        await Bun.sleep(25)
-      }
-      throw new Error(`${tendy} was not answered`)
+      return await waits.until(
+        `${tendy}'s answer`,
+        async () => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row),
+        (rows) => rows.some((row) => row.kind === "agent"),
+      )
     }
     const [builderRows, reviewerRows] = await Promise.all([answered(builder), answered(reviewer)])
     const launched = [...new Set((await readFile(`${root}/launched`, "utf8")).trim().split("\n"))].filter((line) => !line.endsWith(" /")).sort()

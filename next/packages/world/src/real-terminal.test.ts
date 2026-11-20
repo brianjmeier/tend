@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import { FAKE_START, manualClock } from "./fake"
 import { command, TERMINAL_STOP_GRACE_MS, type Command, type Heard, type Terminal } from "./index"
-import { realTerminal } from "./real"
+import { realTerminal, realWorld } from "./real"
 
 const folders: string[] = []
 
@@ -27,7 +27,7 @@ const NONCES = (): (() => string) => {
   }
 }
 
-const wallTimers = { setTimeout: (callback: () => void, delayMs: number): unknown => setTimeout(callback, delayMs), clearTimeout: (handle: unknown): void => clearTimeout(handle as Parameters<typeof clearTimeout>[0]) }
+const wallTimers = realWorld().clock
 
 const alive = (pid: number): boolean => {
   try {
@@ -226,9 +226,8 @@ test("a login shell in a terminal is ended at once by a stop, and none of its pr
 
 test("when the daemon dies, its terminal's command gets the terminal's hangup and dies with it", async () => {
   const daemon = Bun.spawn([process.execPath, "-e", `
-    import { realTerminal } from ${JSON.stringify(join(import.meta.dir, "real"))};
-    const timers = { setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: (handle) => clearTimeout(handle) };
-    await realTerminal(timers, () => "nonce")(
+    import { realTerminal, realWorld } from ${JSON.stringify(join(import.meta.dir, "real"))};
+    await realTerminal(realWorld().clock, () => "nonce")(
       { program: "/bin/sh", args: ["-c", "echo READY:$$; exec sleep 60"], cwd: "/", env: [["PATH", "/usr/bin:/bin"]], stdin: new Uint8Array() },
       { rows: 24, cols: 80 },
       { data: (bytes) => process.stdout.write(bytes), end: () => {} },

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyLine } from "../../packages/protocol/src/index"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 type Seen = {
@@ -32,13 +32,14 @@ const reloaded = async (root: string): Promise<Seen> => {
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app, standingIn(program, ["local"]))
+    const { until } = await waiting(socket, app, AbortSignal.timeout(25_000))
     const roster = async (): Promise<readonly TendyLine[]> => (await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]
     const home = (await roster()).find((tendy) => tendy.parent === null)!
     const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null })).body as Answer
     const started = startedBy(answer)
     if (started === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
     const tokenFile = `${under}/work/${started}/token`
-    for (let reads = 0; reads < READS && !(await stat(tokenFile).then(() => true, () => false)); reads += 1) await Bun.sleep(25)
+    await until(tokenFile, () => stat(tokenFile).then(() => true, () => false), (there) => there)
     const token = await readFile(tokenFile, "utf8")
     const count = () => send("POST", "/v1/rpc/tools.call", token, { call: "shelf.count", input: {} })
 

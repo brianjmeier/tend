@@ -6,12 +6,11 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, type Answer, type MachineLink, type TendyLine } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent, waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
 const ALIAS = "devbox-host"
-const READS = 1_600
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "*-seen"]
 
 const GIT_ENV = {
@@ -45,15 +44,6 @@ const seededRemote = async (root: string): Promise<string> => {
 }
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
-
-const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-  let seen = await look()
-  for (let reads = 0; reads < READS && !holds(seen); reads += 1) {
-    await Bun.sleep(25)
-    seen = await look()
-  }
-  return seen
-}
 
 const clonesIn = async (under: string): Promise<readonly string[]> => (await readdir(`${under}/repos`).catch(() => [])).filter((name) => name.endsWith(".git"))
 
@@ -99,21 +89,22 @@ const ran = async (root: string): Promise<Seen> => {
     const app = await readFile(`${homeUnder}/credentials/app`, "utf8")
     await programmed(installUnder(homeUnder).socket, app, standingIn(`${root}/program`, ["local", "devbox"]))
     const send = sender(installUnder(homeUnder).socket)
+    const { until } = await waiting(installUnder(homeUnder).socket, app, AbortSignal.timeout(110_000))
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const listed = async (): Promise<readonly TendyLine[]> => (await rpc("tendies.list", {})) as readonly TendyLine[]
     const home = (await listed()).find((tendy) => tendy.parent === null)!
     await rpc("settings.writeHere", { id: "machines.linked", path: [], value: { devbox: ALIAS } })
-    await until(async () => (await rpc("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === "devbox")?.link.kind === "connected")
+    await until("devbox connected", async () => (await rpc("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === "devbox")?.link.kind === "connected")
     const start = (): Promise<unknown> => rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "devbox", route: null })
-    const unchosen = await until(start, (seen) => JSON.stringify(seen).includes("is not chosen"))
+    const unchosen = await until("the start refused for no repository chosen", start, (seen) => JSON.stringify(seen).includes("is not chosen"))
     await rpc("settings.write", { tendy: home.id, id: "builder.repository", path: [], value: `file://${bare}` })
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const answer = (await until(start, (seen) => (seen as Answer).kind === "done")) as Answer
+    const answer = (await until("the Builder started on devbox", start, (seen) => (seen as Answer).kind === "done")) as Answer
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`the Builder did not start on devbox: ${JSON.stringify(answer)}`)
     const worktree = `${farUnder}/worktrees/${builder}`
-    const there = await until(() => exists(`${worktree}/token`), (seen) => seen)
-    const line = (await until(listed, (seen) => seen.some((tendy) => tendy.id === builder))).find((tendy) => tendy.id === builder) ?? null
+    const there = await until("the far Builder's token", () => exists(`${worktree}/token`), (seen) => seen)
+    const line = (await until("the far Builder listed at Home", listed, (seen) => seen.some((tendy) => tendy.id === builder))).find((tendy) => tendy.id === builder) ?? null
     const head = await git(["rev-parse", "--abbrev-ref", "HEAD"], worktree)
     await writeFile(`${worktree}/shelf.txt`, "jam\n")
     await git(["add", "shelf.txt"], worktree)
@@ -125,7 +116,7 @@ const ran = async (root: string): Promise<Seen> => {
     const other = await asBuilder({ call: "push.push", input: { branch: "main" } })
     const clones = [await clonesIn(homeUnder), await clonesIn(farUnder)]
     const ended = await rpc("tendies.end", { tendy: builder, why: "done" })
-    const removed = await until(() => exists(worktree), (seen) => !seen)
+    const removed = await until("the far worktree removed", () => exists(worktree), (seen) => !seen)
     return { unchosen, builder, line, worktree: there, head, pushed, committed, onRemote, other, clones, ended, removed: !removed }
   } finally {
     daemon.kill("SIGTERM")

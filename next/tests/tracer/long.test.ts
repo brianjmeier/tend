@@ -5,10 +5,9 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, SayId, startedBy, type Answer, type Cursor, SEGMENT_BYTES, type Row, type TendyLine, type TranscriptPage, type WholeSegment } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { DAEMON_ENV, CODE, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { DAEMON_ENV, CODE, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 
 const TURNS = 55
-const WAITS = 800
 const SEQ = 20_000
 const WRITTEN = `${Array.from({ length: SEQ }, (_, at) => String(at + 1)).join("\n")}\n`
 
@@ -36,6 +35,7 @@ const ran = async (): Promise<Seen> => {
     const app = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app, standingIn(program, ["local"]))
     const send = sender(socket)
+    const waits = await waiting(socket, app, AbortSignal.timeout(80_000))
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
@@ -43,12 +43,7 @@ const ran = async (): Promise<Seen> => {
     if (started === null) throw new Error("tendies.start did not start a Builder")
     const page = async (at: Cursor | null): Promise<TranscriptPage> => (await rpc("tendies.transcript", { tendy: started, at })) as TranscriptPage
     const answered = async (words: string): Promise<void> => {
-      for (let waits = 0; waits < WAITS; waits += 1) {
-        const newest = await page(null)
-        if (newest.rows.some((one) => one.row.kind === "agent" && one.row.words.includes(words))) return
-        await Bun.sleep(25)
-      }
-      throw new Error(`no reply said ${words}`)
+      await waits.until(`a reply saying ${words}`, () => page(null), (newest) => newest.rows.some((one) => one.row.kind === "agent" && one.row.words.includes(words)))
     }
     const turn = async (n: number, words: string, reply: string): Promise<void> => {
       await rpc("tendies.say", { tendy: started, words, id: SayId.spelled(`say-long-${n}`), goes: "now", files: [] })

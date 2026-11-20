@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 let says = 0
@@ -13,7 +13,6 @@ let says = 0
 const nextSay = (): string => `say-${(says += 1)}`
 
 const NEXT = resolve(import.meta.dir, "../..")
-const READS = 1_200
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations"]
 
 const GIT_ENV = {
@@ -46,12 +45,7 @@ const seededRemote = async (root: string): Promise<string> => {
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
 
-const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-  for (let reads = 0; reads < READS && !holds(await look()); reads += 1) await Bun.sleep(50)
-  return look()
-}
-
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; readonly asTendy: (token: string, call: string, input: unknown) => Promise<Sent> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; readonly asTendy: (token: string, call: string, input: unknown) => Promise<Sent>; readonly waits: Waiting }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = installUnder(under).socket
@@ -64,7 +58,7 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   const send = sender(socket)
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
-  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input), asTendy: (token, call, input) => send("POST", "/v1/rpc/tools.call", token, { call, input }) }
+  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input), asTendy: (token, call, input) => send("POST", "/v1/rpc/tools.call", token, { call, input }), waits: await waiting(socket, app, AbortSignal.timeout(170_000)) }
 }
 
 const stopped = async (running: Running): Promise<number> => {
@@ -81,12 +75,11 @@ const agentWords = (rows: readonly TranscriptRow[]): readonly string[] => rows.f
 const turn = async (running: Running, tendy: TendyId, words: string): Promise<string> => {
   const before = agentWords(await rowsOf(running, tendy)).length
   await running.rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
-  const after = await until(async () => agentWords(await rowsOf(running, tendy)), (said) => said.length > before)
+  const after = await running.waits.until(`the answer to ${words}`, async () => agentWords(await rowsOf(running, tendy)), (said) => said.length > before)
   return after.at(-1) ?? ""
 }
 
 type Seen = {
-  readonly took: number
   readonly home: TendyId
   readonly builder: TendyId
   readonly reviewer: TendyLine | null
@@ -106,7 +99,6 @@ type Seen = {
 }
 
 const ran = async (root: string): Promise<Seen> => {
-  const began = performance.now()
   const under = `${root}/u`
   const program = `${root}/program`
   const rules = { bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["garden.peers *"] } } }
@@ -122,7 +114,7 @@ const ran = async (root: string): Promise<Seen> => {
     const builder = startedBy((await first.rpc("tendies.start", { name: null, role: "builder", parent: home, brief: "keep the shelf", machine: "local", route: null })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const worktree = `${under}/worktrees/${builder}`
-    await until(async () => agentWords(await rowsOf(first, builder)), (said) => said.includes("I heard: keep the shelf"))
+    await first.waits.until("the Builder's answer to its brief", async () => agentWords(await rowsOf(first, builder)), (said) => said.includes("I heard: keep the shelf"))
     const allowedSaid = await turn(first, builder, "run the shell command `touch review-allows`")
     const reviewer = (await linesOf(first)).find((tendy) => tendy.role === "safety-reviewer") ?? null
     if (reviewer === null) throw new Error(`no reviewer started; the Builder said: ${allowedSaid}`)
@@ -133,12 +125,11 @@ const ran = async (root: string): Promise<Seen> => {
     const second = await daemonOn(under, program)
     started.push(second)
     const refusedSaid = await turn(second, builder, "run the shell command `touch plain-words`")
-    const reviewerSaid = agentWords(await until(() => rowsOf(second, reviewer.id), (rows) => agentWords(rows).length >= 2))
+    const reviewerSaid = agentWords(await second.waits.until("the reviewer's second verdict", () => rowsOf(second, reviewer.id), (rows) => agentWords(rows).length >= 2))
     const ownSaid = await turn(second, reviewer.id, "run `touch by-reviewer`")
     const ended = await second.rpc("tendies.end", { tendy: builder, why: "the shelf is kept" })
-    const left = (await until(() => linesOf(second), (listed) => !listed.some((one) => one.id === reviewer.id || one.id === builder))).map((one) => one.id)
+    const left = (await second.waits.until("the Builder and its reviewer gone from the list", () => linesOf(second), (listed) => !listed.some((one) => one.id === reviewer.id || one.id === builder))).map((one) => one.id)
     const seen: Seen = {
-      took: 0,
       home,
       builder,
       reviewer,
@@ -157,7 +148,7 @@ const ran = async (root: string): Promise<Seen> => {
       left,
     }
     await stopped(second)
-    return { ...seen, took: Math.round(performance.now() - began) }
+    return seen
   } finally {
     started.forEach((one) => one.daemon.kill("SIGKILL"))
   }
@@ -170,7 +161,6 @@ describe("the tracer: a call the rules leave to judgment is settled by a reviewe
   beforeAll(async () => {
     root = await mkdtemp(`${tmpdir()}/tend-reviewer-`)
     seen = await ran(root)
-    process.stderr.write(`the reviewer tracer took ${seen.took} ms\n`)
   }, 180_000)
 
   afterAll(async () => {

@@ -5,27 +5,15 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/lines"
 import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { SayId, startedBy, type Answer, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, homeStarted, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, homeStarted, programmed, sender, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const ALIAS = "devbox-host"
-const LOOK_MS = 50
-const WAIT_MS = 40_000
 
-type Dialing = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly app: string; send(procedure: string, input: unknown): Promise<unknown> }
+type Dialing = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly app: string; readonly waits: Waiting; send(procedure: string, input: unknown): Promise<unknown> }
 
 let root = ""
 let dialing: Dialing | null = null
-
-const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-  const ends = Date.now() + WAIT_MS
-  let seen = await look()
-  while (!holds(seen) && Date.now() < ends) {
-    await Bun.sleep(LOOK_MS)
-    seen = await look()
-  }
-  return seen
-}
 
 const dialingUnder = (): string => `${root}/dialing`
 const farUnder = (): string => `${root}/far`
@@ -41,7 +29,8 @@ const startDialing = async (): Promise<Dialing> => {
   if (first.done || !first.value.includes(installUnder(dialingUnder()).socket)) throw new Error(`the dialing daemon did not say it listens: ${first.value ?? "it ended"}`)
   const app = await readFile(`${dialingUnder()}/credentials/app`, "utf8")
   const send = sender(installUnder(dialingUnder()).socket)
-  return { daemon, app, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
+  const waits = await waiting(installUnder(dialingUnder()).socket, app, AbortSignal.timeout(85_000))
+  return { daemon, app, waits, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
 }
 
 const stopDialing = async (): Promise<void> => {
@@ -55,10 +44,12 @@ const running = (): Dialing => {
   return dialing
 }
 
+const until = <T>(what: string, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => running().waits.until(what, look, holds)
+
 const listed = async (): Promise<readonly TendyLine[]> => (await running().send("tendies.list", {})) as readonly TendyLine[]
 
 const connected = (): Promise<readonly MachineLink[]> =>
-  until(async () => (await running().send("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === "devbox")?.link.kind === "connected")
+  until("devbox connected", async () => (await running().send("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === "devbox")?.link.kind === "connected")
 
 const rowsOf = async (of: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: of, at: null })) as TranscriptPage).rows.map((one) => one.row)
 
@@ -76,7 +67,7 @@ type Seen = {
 }
 
 const builderOn = async (home: string, machine: string): Promise<string> => {
-  const answer = (await until(() => running().send("tendies.start", { name: null, role: "builder", parent: home, brief: "", machine, route: null }) as Promise<Answer>, (seen) => seen.kind === "done")) as Answer
+  const answer = (await until(`a Builder started on ${machine}`, () => running().send("tendies.start", { name: null, role: "builder", parent: home, brief: "", machine, route: null }) as Promise<Answer>, (seen) => seen.kind === "done")) as Answer
   const id = startedBy(answer)
   if (id === null) throw new Error(`tendies.start did not start a Builder on ${machine}: ${JSON.stringify(answer)}`)
   return id
@@ -88,7 +79,7 @@ const SAID_FAR = SayId.spelled("say-far")
 const turnOf = async (of: string, words: string, id: SayId): Promise<readonly TranscriptRow[]> => {
   const said = (await running().send("tendies.say", { tendy: of, words, id, goes: "now", files: [] })) as Answer
   if (said.kind !== "done") throw new Error(`words to ${of} were not taken: ${JSON.stringify(said)}`)
-  return (await until(() => rowsOf(of), (rows) => rows.some((row) => row.kind === "agent"))).filter((row) => row.kind !== "thinking")
+  return (await until(`${of}'s answer`, () => rowsOf(of), (rows) => rows.some((row) => row.kind === "agent"))).filter((row) => row.kind !== "thinking")
 }
 
 const ran = async (): Promise<Seen> => {
@@ -97,19 +88,19 @@ const ran = async (): Promise<Seen> => {
   expect(((await running().send("settings.writeHere", { id: "machines.linked", path: [], value: { devbox: ALIAS } })) as Answer).kind).toBe("done")
   await connected()
   const started = (await running().send("tendies.startHome", { machine: "devbox" })) as Answer
-  const home = String((await until(listed, (seen) => seen.some((one) => one.parent === null))).find((one) => one.parent === null)!.id)
+  const home = String((await until("Home listed", listed, (seen) => seen.some((one) => one.parent === null))).find((one) => one.parent === null)!.id)
   const again = (await running().send("tendies.startHome", { machine: "local" })) as Answer
   await homeStarted(installUnder(dialingUnder()).socket, running().app, "devbox")
   await programmed(installUnder(dialingUnder()).socket, running().app, standingIn(`${root}/program`, ["local", "devbox"]))
   expect(((await running().send("settings.write", { tendy: home, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind).toBe("done")
   const near = await builderOn(home, "local")
   const far = await builderOn(home, "devbox")
-  const tree = treeOf(await until(listed, (seen) => seen.length === 3))
+  const tree = treeOf(await until("three Tendies listed", listed, (seen) => seen.length === 3))
   const turns = [await turnOf(near, "hello from the machine you sit at", SAID_NEAR), await turnOf(far, "hello devbox", SAID_FAR)]
   await stopDialing()
   dialing = await startDialing()
   await connected()
-  const restarted = treeOf(await until(listed, (seen) => seen.length === 3))
+  const restarted = treeOf(await until("three Tendies listed after the restart", listed, (seen) => seen.length === 3))
   return { rootless, started, again, home, builders: [[near, "local"], [far, "devbox"]], tree, turns, restarted }
 }
 

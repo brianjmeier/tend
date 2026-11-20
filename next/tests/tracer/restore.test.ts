@@ -5,11 +5,10 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type ArchivedLine, type TendyLine } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
-const READS = 400
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "*-seen"]
 
 const GIT_ENV = {
@@ -44,18 +43,12 @@ const seededRemote = async (root: string): Promise<string> => {
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
 
-const appeared = async (path: string): Promise<boolean> => {
-  for (let reads = 0; reads < READS && !(await exists(path)); reads += 1) await Bun.sleep(25)
-  return exists(path)
-}
+const appeared = (running: Running, path: string): Promise<boolean> => running.waits.until(path, () => exists(path), (there) => there)
 
-const said = async (path: string): Promise<string> => {
-  const read = (): Promise<string> => readFile(path, "utf8").then((text) => text.trim(), () => "")
-  for (let reads = 0; reads < READS && (await read()) === ""; reads += 1) await Bun.sleep(25)
-  return read()
-}
+const said = (running: Running, path: string): Promise<string> =>
+  running.waits.until(`words in ${path}`, () => readFile(path, "utf8").then((text) => text.trim(), () => ""), (text) => text !== "")
 
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; readonly waits: Waiting }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = installUnder(under).socket
@@ -68,7 +61,7 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   const send = sender(socket)
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
-  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input) }
+  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input), waits: await waiting(socket, app, AbortSignal.timeout(50_000)) }
 }
 
 const stopped = async (running: Running): Promise<number> => {
@@ -117,9 +110,9 @@ const ran = async (root: string): Promise<Seen> => {
     }
     const builder = await startOn(first)
     const worktree = `${under}/worktrees/${builder}`
-    await appeared(`${worktree}/token`)
+    await appeared(first, `${worktree}/token`)
     await first.rpc("tendies.say", { tendy: builder, words: "run `git rev-parse --abbrev-ref HEAD > head-seen`", id: "say-121", goes: "now", files: [] })
-    await said(`${worktree}/head-seen`)
+    await said(first, `${worktree}/head-seen`)
     const firstConversation = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")[0]!
     await writeFile(`${worktree}/shelf.txt`, "jam\n")
     await git(["add", "shelf.txt"], worktree)
@@ -128,7 +121,7 @@ const ran = async (root: string): Promise<Seen> => {
     const ended = await first.rpc("tendies.end", { tendy: builder, why: "Archived from its row's menu." })
     const goneAtEnd = !(await exists(worktree))
     const other = await startOn(first)
-    await appeared(`${under}/worktrees/${other}/token`)
+    await appeared(first, `${under}/worktrees/${other}/token`)
     await first.rpc("tendies.end", { tendy: other, why: "not needed" })
     const forgotten = await first.rpc("tendies.forget", { tendy: other })
     const firstExit = await stopped(first)
@@ -136,11 +129,11 @@ const ran = async (root: string): Promise<Seen> => {
     const second = await daemonOn(under, program)
     started.push(second)
     const restored = await second.rpc("tendies.restore", { tendy: builder })
-    await appeared(`${worktree}/shelf.txt`)
+    await appeared(second, `${worktree}/shelf.txt`)
     const head = await git(["rev-parse", "HEAD"], worktree)
     const shelf = await readFile(`${worktree}/shelf.txt`, "utf8").then((text) => text.trim(), () => "")
     await second.rpc("tendies.say", { tendy: builder, words: "run `cat shelf.txt > again-seen`", id: "say-142", goes: "now", files: [] })
-    const heard = await said(`${worktree}/again-seen`)
+    const heard = await said(second, `${worktree}/again-seen`)
     const conversations = (await readFile(`${worktree}/conversations`, "utf8")).trim().split("\n")
     const listed = await listedOn(second)
     const archived = (await second.rpc("tendies.archived", {})).body as readonly ArchivedLine[]

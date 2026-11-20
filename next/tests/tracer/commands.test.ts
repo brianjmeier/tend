@@ -6,9 +6,7 @@ import { answerOf, isRefused, type Refused } from "../../packages/client/src/ind
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
-
-const READS = 400
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 
 type Seen = {
   readonly hosting: AnswerOf<"tendies.hosting"> | Refused
@@ -34,14 +32,7 @@ const ran = async (root: string): Promise<Seen> => {
       const sent = await send("POST", `/v1/rpc/${name}`, app, input)
       return answerOf(name, sent.status, sent.body) as AnswerOf<N> | Refused
     }
-    const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
-      let value = await read()
-      for (let reads = 0; reads < READS && !done(value); reads += 1) {
-        await Bun.sleep(25)
-        value = await read()
-      }
-      return value
-    }
+    const waits = await waiting(socket, app, AbortSignal.timeout(50_000))
     const listed = await call("tendies.list", {})
     const home = isRefused(listed) ? null : (listed.find((tendy: TendyLine) => tendy.parent === null)?.id ?? null)
     if (home === null) throw new Error("tendies.list shows no Tendy in Home")
@@ -49,19 +40,22 @@ const ran = async (root: string): Promise<Seen> => {
     const answer = await call("tendies.start", { name: null, role: RoleId.spelled("builder"), parent: home, brief: "", machine: "local", route: null })
     const builder: TendyId | null = isRefused(answer) ? null : startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
-    const hosting = await until(
+    const hosting = await waits.until(
+      "the Builder's commands",
       () => call("tendies.hosting", { tendy: builder }),
       (read) => !isRefused(read) && read.commands.length > 0,
     )
     const compacted = await call("tendies.compact", { tendy: builder })
-    const rows = await until(
+    const rows = await waits.until(
+      "the compacted row",
       async () => {
         const read = await call("tendies.transcript", { tendy: builder, at: null })
         return isRefused(read) ? [] : read.rows.map((one) => one.row)
       },
       (read) => read.some((row) => row.kind === "compacted"),
     )
-    const after = await until(
+    const after = await waits.until(
+      "the Builder at rest",
       async () => {
         const read = await call("tendies.state", { tendy: builder })
         return isRefused(read) ? ({ kind: "stalled", silentFor: 0 } as const) : read

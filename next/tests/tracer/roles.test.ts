@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type Ask, type ListedSetting, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 let says = 0
@@ -13,7 +13,6 @@ let says = 0
 const nextSay = (): string => `say-${(says += 1)}`
 
 const NEXT = resolve(import.meta.dir, "../..")
-const READS = 400
 const BUILDER_SKILLS = ["pull-requests", "fixing", "delegating"] as const
 const FIXER_SKILLS = ["fixing"] as const
 
@@ -56,10 +55,7 @@ type Seen = {
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
 
-const appeared = async (path: string): Promise<boolean> => {
-  for (let reads = 0; reads < READS && !(await exists(path)); reads += 1) await Bun.sleep(25)
-  return exists(path)
-}
+const appeared = (waits: Waiting, path: string): Promise<boolean> => waits.until(path, () => exists(path), (there) => there)
 
 const skillsAt = async (work: string, names: readonly string[]): Promise<readonly string[]> => {
   const args = (await readFile(`${work}/args`, "utf8")).split("\n")
@@ -101,6 +97,7 @@ const ran = async (root: string): Promise<Seen> => {
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app, standingIn(program, ["local"]))
+    const waits = await waiting(socket, app, AbortSignal.timeout(50_000))
     const rpc = (procedure: string, credential: string, input: unknown): Promise<Sent> => send("POST", `/v1/rpc/${procedure}`, credential, input)
     const home = ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     const rows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: home.id, at: null })).body as TranscriptPage).rows.map((one) => one.row)
@@ -108,8 +105,7 @@ const ran = async (root: string): Promise<Seen> => {
     const turn = async (words: string): Promise<string> => {
       const before = await agentRows()
       await rpc("tendies.say", app, { tendy: home.id, words, id: nextSay(), goes: "now", files: [] })
-      for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
-      return lastWords(await rows())
+      return lastWords(await waits.until(`the answer to ${words}`, rows, (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     }
     const work = `${under}/work/${home.id}`
 
@@ -123,11 +119,9 @@ const ran = async (root: string): Promise<Seen> => {
     const before = await agentRows()
     await rpc("tendies.say", app, { tendy: home.id, words: 'ask the person "Shall I go on?"', id: nextSay(), goes: "now", files: [] })
     const programAsks = async (): Promise<readonly Ask[]> => ((await rpc("asks.list", app, {})).body as readonly Ask[]).filter((ask) => ask.askedBy === "program")
-    for (let reads = 0; reads < READS && (await programAsks()).length === 0; reads += 1) await Bun.sleep(25)
-    const raised = (await programAsks())[0]
+    const raised = (await waits.until("the program's ask", programAsks, (seen) => seen.length > 0))[0]
     await rpc("asks.answer", app, { ask: raised?.id ?? "ask-none", replies: [{ kind: "picked", labels: ["Yes"] }] })
-    for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
-    const asked = lastWords(await rows())
+    const asked = lastWords(await waits.until("the answer after the ask", rows, (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     const token = await readFile(`${work}/token`, "utf8")
     const safety = await rpc("tools.call", token, { call: "garden.start", input: { role: "safety-reviewer", brief: "judge the garden", place: "inside" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
@@ -138,14 +132,14 @@ const ran = async (root: string): Promise<Seen> => {
     await rpc("settings.write", app, { tendy: home.id, id: "builder.repository", path: [], value: remote })
     const builderId = startedBy((await rpc("tendies.start", app, builderStart)).body as Answer)
     const builderWork = `${under}/worktrees/${builderId}`
-    const launched = builderId !== null && (await appeared(`${builderWork}/conversations`))
+    const launched = builderId !== null && (await appeared(waits, `${builderWork}/conversations`))
     const builderToken = launched ? await readFile(`${builderWork}/token`, "utf8") : ""
     const builderRows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy: builderId, at: null })).body as TranscriptPage).rows.map((one) => one.row)
-    for (let reads = 0; reads < READS && lastWords(await builderRows()) === ""; reads += 1) await Bun.sleep(25)
+    await waits.until("the Builder's first words", builderRows, (seen) => lastWords(seen) !== "")
     await rpc("settings.write", app, { tendy: home.id, id: "fixer.repository", path: [], value: remote })
     const fixerId = startedBy((await rpc("tendies.start", app, { name: null, role: "fixer", parent: home.id, brief: "answer the review on the shelf pull request", machine: "local", route: null })).body as Answer)
     const fixerWork = `${under}/worktrees/${fixerId}`
-    const fixerLaunched = fixerId !== null && (await appeared(`${fixerWork}/conversations`))
+    const fixerLaunched = fixerId !== null && (await appeared(waits, `${fixerWork}/conversations`))
     const seen: Seen = {
       roles: infos.map((role) => role.id),
       wearable: infos.filter((role) => role.pickable).map((role) => role.id),

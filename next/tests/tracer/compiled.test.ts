@@ -8,7 +8,7 @@ import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
-import { programmed, sender, standingIn, type Sent } from "./daemon"
+import { programmed, sender, standingIn, type Sent, waiting, type Waiting } from "./daemon"
 
 const REPO = resolve(import.meta.dir, "../../..")
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
@@ -34,10 +34,7 @@ type Seen = {
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
 
-const appeared = async (path: string): Promise<boolean> => {
-  for (let reads = 0; reads < READS && !(await exists(path)); reads += 1) await Bun.sleep(25)
-  return exists(path)
-}
+const appeared = (waits: Waiting, path: string): Promise<boolean> => waits.until(path, () => exists(path), (there) => there)
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
@@ -115,14 +112,14 @@ const ran = async (root: string): Promise<Seen> => {
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app, standingIn(`${work}/program`, ["local"]))
+    const waits = await waiting(socket, app, AbortSignal.timeout(100_000))
     const rpc = (procedure: string, credential: string, input: unknown): Promise<Sent> => send("POST", `/v1/rpc/${procedure}`, credential, input)
     const gardener = ((await rpc("tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     const rowsOf = async (tendy: string): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
     const agentRows = async (): Promise<number> => (await rowsOf(gardener.id)).filter((row) => row.kind === "agent").length
     const before = await agentRows()
     await rpc("tendies.say", app, { tendy: gardener.id, words: "run `touch hooked`", id: "say-123", goes: "now", files: [] })
-    for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
-    const said = lastWords(await rowsOf(gardener.id))
+    const said = lastWords(await waits.until("the Gardener's answer", () => rowsOf(gardener.id), (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     const args = (await readFile(`${under}/work/${gardener.id}/args`, "utf8")).split("\n")
     const roles = ((await rpc("roles.list", app, {})).body as readonly RoleInfo[]).map((role) => role.id)
 
@@ -130,13 +127,12 @@ const ran = async (root: string): Promise<Seen> => {
     await rpc("settings.write", app, { tendy: gardener.id, id: "automations", path: [], value: "on" })
     await rpc("settings.write", app, { tendy: gardener.id, id: "builder.repository", path: [], value: await madeRemote(root) })
     const builder = startedBy((await rpc("tendies.start", app, { name: null, role: "builder", parent: gardener.id, brief: "add the missing test on the shelf", machine: "local", route: null })).body as Answer)
-    if (builder === null || !(await appeared(`${under}/worktrees/${builder}/token`))) throw new Error("the Builder was not launched")
+    if (builder === null || !(await appeared(waits, `${under}/worktrees/${builder}/token`))) throw new Error("the Builder was not launched")
     const token = await readFile(`${under}/worktrees/${builder}/token`, "utf8")
     const listener = { id: "isolated", every: 1_000, when: `async (tend) => ((await tend.call("tendy.listeners", {})).kind === "done" ? ${JSON.stringify(HEARD)} : null)`, then: "async (tend, seen) => tend.mail(tend.caller.who.tendy, seen)" }
     const listening = await rpc("tools.call", token, { call: "tendy.listen", input: listener })
     const letters = async (): Promise<readonly string[]> => (await rowsOf(builder)).flatMap((row) => (row.kind === "mail" && row.words.includes(HEARD) ? [row.words] : []))
-    for (let reads = 0; reads < READS && (await letters()).length === 0; reads += 1) await Bun.sleep(25)
-    const heard = await letters()
+    const heard = await waits.until("the isolate's letter", letters, (seen) => seen.length > 0)
 
     daemon.kill("SIGTERM")
     const exit = await daemon.exited

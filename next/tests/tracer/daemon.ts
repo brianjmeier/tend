@@ -1,5 +1,7 @@
 import { resolve } from "node:path"
 
+import { lines } from "../../packages/programs/src/lines"
+
 export const MAIN = resolve(import.meta.dir, "../../apps/daemon/src/tend-daemon.ts")
 export const CODE = resolve(import.meta.dir, "../acceptance/code")
 export const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
@@ -28,6 +30,83 @@ export const sender =
     const text = await response.text()
     return { status: response.status, body: text === "" ? null : JSON.parse(text) }
   }
+
+export type Waiting = {
+  readonly until: <T>(what: string, look: () => Promise<T>, holds: (seen: T) => boolean) => Promise<T>
+}
+
+export const waiting = async (socket: string, app: string, cut: AbortSignal): Promise<Waiting> => {
+  const stream = await fetch(`${ORIGIN}/v1/data/stream`, { unix: socket, headers: { authorization: `Bearer ${app}` } })
+  if (stream.body === null || stream.status !== 200) throw new Error(`the data stream did not open: ${stream.status}`)
+  let heard = 0
+  let ended: string | null = null
+  const waking = new Set<() => void>()
+  const wake = (): void => {
+    const woken = [...waking]
+    waking.clear()
+    woken.forEach((one) => one())
+  }
+  cut.addEventListener("abort", wake, { once: true })
+  const read = async (body: ReadableStream<Uint8Array>): Promise<string> => {
+    for await (const _line of lines(body)) {
+      heard += 1
+      wake()
+    }
+    return "the data stream ended"
+  }
+  void read(stream.body).catch((error: unknown) => `the data stream broke: ${String(error)}`).then((why) => {
+    ended = why
+    wake()
+  })
+  const after = (at: number): Promise<void> =>
+    new Promise((resolve) => {
+      if (heard > at || ended !== null || cut.aborted) resolve()
+      else waking.add(resolve)
+    })
+  return {
+    until: async (what, look, holds) => {
+      let at = heard
+      let seen = await look()
+      while (!holds(seen)) {
+        await after(at)
+        if (cut.aborted) throw new Error(`${what} never came; last seen: ${JSON.stringify(seen)}`)
+        if (heard === at && ended !== null) throw new Error(`${what} never came: ${ended}; last seen: ${JSON.stringify(seen)}`)
+        at = heard
+        seen = await look()
+      }
+      return seen
+    },
+  }
+}
+
+export type Hearing<T> = {
+  readonly hear: (line: T) => void
+  readonly until: (what: string, holds: (got: readonly T[]) => boolean) => Promise<readonly T[]>
+}
+
+export const hearing = <T>(cut: AbortSignal): Hearing<T> => {
+  const got: T[] = []
+  const waking = new Set<() => void>()
+  const wake = (): void => {
+    const woken = [...waking]
+    waking.clear()
+    woken.forEach((one) => one())
+  }
+  cut.addEventListener("abort", wake, { once: true })
+  return {
+    hear: (line) => {
+      got.push(line)
+      wake()
+    },
+    until: async (what, holds) => {
+      while (!holds(got)) {
+        if (cut.aborted) throw new Error(`${what} never came; heard: ${JSON.stringify(got)}`)
+        await new Promise<void>((resolve) => waking.add(resolve))
+      }
+      return got
+    },
+  }
+}
 
 type Placed = { readonly name: string; readonly machine: string; readonly executable: string }
 

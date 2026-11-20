@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/lines"
 import { PLANT_WORDS, RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 type Seen = {
@@ -20,15 +20,13 @@ type Seen = {
   readonly kept: { readonly listed: readonly TendyLine[]; readonly before: readonly TendyLine[]; readonly said: Sent; readonly rows: readonly TranscriptRow[]; readonly conversations: readonly string[]; readonly args: string }
 }
 
-const READS = 200
-
 const exists = (path: string): Promise<boolean> =>
   stat(path).then(
     () => true,
     () => false,
   )
 
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "pipe">; readonly send: ReturnType<typeof sender>; readonly app: string }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "pipe">; readonly send: ReturnType<typeof sender>; readonly app: string; readonly waits: Waiting }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = installUnder(under).socket
@@ -37,7 +35,7 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
-  return { daemon, send: sender(socket), app }
+  return { daemon, send: sender(socket), app, waits: await waiting(socket, app, AbortSignal.timeout(25_000)) }
 }
 
 const builderOf = async (running: Running, under: string): Promise<{ readonly id: string; readonly token: string }> => {
@@ -48,7 +46,7 @@ const builderOf = async (running: Running, under: string): Promise<{ readonly id
   const started = startedBy(answer)
   if (started === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
   const tokenFile = `${under}/work/${started}/token`
-  for (let reads = 0; reads < READS && !(await exists(tokenFile)); reads += 1) await Bun.sleep(25)
+  await running.waits.until(tokenFile, () => exists(tokenFile), (there) => there)
   return { id: started, token: await readFile(tokenFile, "utf8") }
 }
 
@@ -66,11 +64,7 @@ const restarted = async (root: string): Promise<Seen> => {
     const builder = await builderOf(first, under)
     const put = await first.send("POST", "/v1/rpc/tools.call", builder.token, { call: "shelf.put", input: { item: "jam" } })
     await first.send("POST", "/v1/rpc/tendies.say", first.app, { tendy: builder.id, words: "hello", id: "say-hello", goes: "now", files: [] })
-    let before = await rowsOf(first, builder.id)
-    for (let reads = 0; reads < READS && !before.some((row) => row.kind === "agent"); reads += 1) {
-      await Bun.sleep(25)
-      before = await rowsOf(first, builder.id)
-    }
+    const before = await first.waits.until("the answer to hello", () => rowsOf(first, builder.id), (seen) => seen.some((row) => row.kind === "agent"))
 
     const intruder = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", CODE, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
     kept.push(intruder)
@@ -89,11 +83,7 @@ const restarted = async (root: string): Promise<Seen> => {
     const read = await second.send("POST", "/v1/rpc/tendies.transcript", second.app, { tendy: builder.id, at: null })
     const listed = (await second.send("POST", "/v1/rpc/tendies.list", second.app, {})).body as readonly TendyLine[]
     const resumed = await second.send("POST", "/v1/rpc/tendies.say", second.app, { tendy: builder.id, words: "are you back?", id: "say-back", goes: "now", files: [] })
-    let rows = await rowsOf(second, builder.id)
-    for (let reads = 0; reads < READS && !rows.some((row) => row.kind === "agent" && row.words === "I heard: are you back?"); reads += 1) {
-      await Bun.sleep(25)
-      rows = await rowsOf(second, builder.id)
-    }
+    const rows = await second.waits.until("the answer to are you back?", () => rowsOf(second, builder.id), (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: are you back?"))
     const work = `${under}/work/${builder.id}`
     const conversations = (await readFile(`${work}/conversations`, "utf8")).trim().split("\n")
     const args = await readFile(`${work}/args`, "utf8")

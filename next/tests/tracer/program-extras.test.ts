@@ -6,10 +6,9 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyHosting, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN, waiting } from "./daemon"
 
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
-const READS = 400
 
 const launcher = (standIn: string): string => `#!/bin/sh
 exec "${process.execPath}" "${standIn}" "$@"
@@ -52,14 +51,7 @@ const ran = async (): Promise<Seen> => {
     })
     const send = sender(socket)
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body
-    const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
-      let value = await read()
-      for (let reads = 0; reads < READS && !done(value); reads += 1) {
-        await Bun.sleep(25)
-        value = await read()
-      }
-      return value
-    }
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
     const start = async (role: string): Promise<string> => {
@@ -71,17 +63,17 @@ const ran = async (): Promise<Seen> => {
 
     const reviewer = await start("reviewer")
     await rpc("tendies.say", { tendy: reviewer, words: "print a widget", id: "say-widget", goes: "now", files: [] })
-    const printed = await until(hostingOf(reviewer), (hosting) => hosting.widgets.length > 0)
+    const printed = await until("the reviewer's widget", hostingOf(reviewer), (hosting) => hosting.widgets.length > 0)
 
     const builder = await start("builder")
     await rpc("tendies.say", { tendy: builder, words: "wait until stopped", id: "say-stopped", goes: "now", files: [] })
-    const working = await until(async () => (await rpc("tendies.state", { tendy: builder })) as WorkState, (state) => state.kind === "working")
+    const working = await until("the builder at work", async () => (await rpc("tendies.state", { tendy: builder })) as WorkState, (state) => state.kind === "working")
     await rpc("tendies.stop", { tendy: builder })
-    const stopped = await until(hostingOf(builder), (hosting) => hosting.interrupted)
+    const stopped = await until("the builder interrupted", hostingOf(builder), (hosting) => hosting.interrupted)
     const continued = await rpc("tendies.continue", { tendy: builder })
     const transcript = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
-    const rows = await until(transcript, (seen) => seen.at(-1)?.kind === "agent")
-    const carried = await until(hostingOf(builder), (hosting) => !hosting.interrupted)
+    const rows = await until("the builder's answer after continuing", transcript, (seen) => seen.at(-1)?.kind === "agent")
+    const carried = await until("the builder no longer interrupted", hostingOf(builder), (hosting) => !hosting.interrupted)
     return { printed, builder, working, stopped, continued, carried, rows }
   } finally {
     daemon.kill("SIGTERM")

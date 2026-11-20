@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
 import { realWorld } from "../../../packages/world/src/real"
@@ -7,6 +7,8 @@ import { archiveCommand, mtreeOf } from "./index"
 
 const PATH = "/usr/bin:/bin"
 const CODE = ["code/roles/builder/index.ts", "code/tools/it's here.ts"]
+const WRITTEN_LATER = new Date(Date.UTC(2031, 0, 2, 3, 4, 5))
+const FOLDERS = ["linux-x64", "code", "code/roles", "code/roles/builder", "code/tools"]
 
 let root = ""
 
@@ -37,8 +39,8 @@ afterAll(async () => {
 describe("the system tar makes an archive from the mtree", () => {
   test("the same files written at different times and with other modes make the same bytes", async () => {
     await tree(`${root}/one`)
-    await Bun.sleep(1_100)
     await tree(`${root}/two`)
+    await Promise.all(["linux-x64/tend-daemon", ...CODE, ...FOLDERS].map((path) => utimes(`${root}/two/${path}`, WRITTEN_LATER, WRITTEN_LATER)))
     await chmod(`${root}/two/linux-x64/tend-daemon`, 0o755)
     const [one, two] = [await archived(`${root}/one`), await archived(`${root}/two`)]
     expect([one.length > 0, Bun.hash(one) === Bun.hash(two)]).toEqual([true, true])

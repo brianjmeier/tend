@@ -5,11 +5,10 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type ArchivedLine, type TendyLine } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
-const READS = 400
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "*-seen"]
 
 const GIT_ENV = {
@@ -39,15 +38,6 @@ const seededRemote = async (root: string): Promise<string> => {
   await git(["commit", "--quiet", "-m", "first"], seed)
   await git(["push", "--quiet", bare, "main"], seed)
   return bare
-}
-
-const until = async <T>(look: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
-  let value = await look()
-  for (let reads = 0; reads < READS && !done(value); reads += 1) {
-    await Bun.sleep(25)
-    value = await look()
-  }
-  return value
 }
 
 const there = async (path: string): Promise<boolean> =>
@@ -85,6 +75,7 @@ const ran = async (root: string): Promise<Seen> => {
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app, standingIn(program, ["local"]))
+    const waits = await waiting(socket, app, AbortSignal.timeout(50_000))
     const rpc = (procedure: string, by: string, input: unknown): Promise<Sent> => send("POST", `/v1/rpc/${procedure}`, by, input)
     const listed = async (): Promise<readonly TendyLine[]> => (await rpc("tendies.list", app, {})).body as readonly TendyLine[]
     const archived = async (): Promise<readonly ArchivedLine[]> => (await rpc("tendies.archived", app, {})).body as readonly ArchivedLine[]
@@ -94,7 +85,7 @@ const ran = async (root: string): Promise<Seen> => {
     const builder = startedBy((await rpc("tendies.start", app, { name: null, role: "builder", parent: home.id, brief: "keep the shelf", machine: "local", route: null })).body as Answer)
     if (builder === null) throw new Error("the Builder did not start")
     const work = `${under}/worktrees/${builder}`
-    await until(() => there(`${work}/token`), (seen) => seen)
+    await waits.until("the Builder's token", () => there(`${work}/token`), (seen) => seen)
     const token = await readFile(`${work}/token`, "utf8")
     const called = async (call: string, input: unknown): Promise<Answer> => (await rpc("tools.call", token, { call, input })).body as Answer
     const started = await called("garden.start", { role: "builder", brief: "check the second shelf", place: "inside" })

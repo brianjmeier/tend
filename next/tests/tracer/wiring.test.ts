@@ -4,14 +4,12 @@ import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, TendyId, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, type Sent, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 let says = 0
 
 const nextSay = (): string => `say-${(says += 1)}`
-
-const READS = 400
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
 
@@ -20,6 +18,7 @@ type Running = {
   readonly send: ReturnType<typeof sender>
   readonly app: string
   readonly under: string
+  readonly waits: Waiting
 }
 
 const daemonOn = async (under: string, program: string, kept: Bun.Subprocess[]): Promise<Running> => {
@@ -30,7 +29,7 @@ const daemonOn = async (under: string, program: string, kept: Bun.Subprocess[]):
   if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
-  return { daemon, send: sender(socket), app, under }
+  return { daemon, send: sender(socket), app, under, waits: await waiting(socket, app, AbortSignal.timeout(80_000)) }
 }
 
 const stopped = async (running: Running): Promise<number> => {
@@ -46,12 +45,8 @@ const tokenAt = (running: Running, tendy: string): string => `${running.under}/w
 
 const freshToken = async (running: Running, tendy: string, old: string | null): Promise<string> => {
   const read = async (): Promise<string | null> => ((await exists(tokenAt(running, tendy))) ? readFile(tokenAt(running, tendy), "utf8") : null)
-  let token = await read()
-  for (let reads = 0; reads < READS && (token === null || token === old); reads += 1) {
-    await Bun.sleep(25)
-    token = await read()
-  }
-  if (token === null || token === old) throw new Error(`${tendy} was given no new token`)
+  const token = await running.waits.until(`a new token for ${tendy}`, read, (seen) => seen !== null && seen !== old)
+  if (token === null) throw new Error(`${tendy} was given no new token`)
   return token
 }
 
@@ -66,12 +61,7 @@ const rowsOf = async (running: Running, tendy: string): Promise<readonly Transcr
   ((await rpc(running, "tendies.transcript", running.app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
 
 const answeredRows = async (running: Running, tendy: string, agents: number): Promise<readonly TranscriptRow[]> => {
-  let rows = await rowsOf(running, tendy)
-  for (let reads = 0; reads < READS && rows.filter((row) => row.kind === "agent").length < agents; reads += 1) {
-    await Bun.sleep(25)
-    rows = await rowsOf(running, tendy)
-  }
-  return rows
+  return running.waits.until(`${agents} answers from ${tendy}`, () => rowsOf(running, tendy), (rows) => rows.filter((row) => row.kind === "agent").length >= agents)
 }
 
 const turn = async (running: Running, tendy: string, words: string): Promise<void> => {

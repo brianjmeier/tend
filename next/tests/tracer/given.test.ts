@@ -7,14 +7,13 @@ import { lines } from "../../packages/programs/src/lines"
 import { receiptIn, RoleId, startedBy, type Answer, type GiveReceipt, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
 import { givenOf } from "../../apps/app/src/transcript/rows"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting, type Waiting } from "./daemon"
 
-const READS = 400
 const XATTR = "/usr/bin/xattr"
 
 const REPORT = Uint8Array.from({ length: 1024 * 1024 + 4096 }, (_, n) => n % 253)
 
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<unknown> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<unknown>; readonly waits: Waiting }
 
 type Landed = { readonly kind: string; readonly path: string; readonly name: string; readonly named: string; readonly label: string | null; readonly bytes: number }
 
@@ -39,16 +38,7 @@ const daemonOn = async (under: string, home: string, program: string): Promise<R
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
   const send = sender(socket)
-  return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
-}
-
-const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean, what: string): Promise<T> => {
-  for (let read = 0; read < READS; read += 1) {
-    const seen = await look()
-    if (holds(seen)) return seen
-    await Bun.sleep(25)
-  }
-  throw new Error(`${what} never came`)
+  return { daemon, rpc: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body, waits: await waiting(socket, app, AbortSignal.timeout(80_000)) }
 }
 
 const rowsOf = async (running: Running, tendy: string): Promise<readonly TranscriptRow[]> => ((await running.rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
@@ -76,17 +66,17 @@ const ran = async (root: string): Promise<Seen> => {
     const tendy = startedBy((await running.rpc("tendies.start", { role: RoleId.spelled("builder"), parent: gardener.id, name: null, brief: "", machine: "local", route: null })) as Answer)
     if (tendy === null) throw new Error("tendies.start did not start a Builder")
     const said = (await running.rpc("tendies.say", { tendy, words: `give the person ${work}/report.bin labelled "The report"`, id: "say-give", goes: "now", files: [] })) as Answer
-    const rows = await until(() => rowsOf(running, tendy), (seen) => seen.some((row) => row.kind === "agent"), "the Builder's answer")
+    const rows = await running.waits.until("the Builder's answer", () => rowsOf(running, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     const tool = rows.find((row) => row.kind === "tool")
     const receipt = tool?.kind === "tool" ? receiptIn(tool.output) : null
     const drawn = tool?.kind === "tool" ? givenOf(tool.tool, tool.outcome, tool.output) : null
     const named = ((await running.rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.id === tendy)!.name
-    const landed = await until(async () => (await running.rpc("downloads.list", {})) as readonly Landed[], (seen) => seen.some((one) => one.kind === "done"), "the download")
+    const landed = await running.waits.until("the download", async () => (await running.rpc("downloads.list", {})) as readonly Landed[], (seen) => seen.some((one) => one.kind === "done"))
     const bytes = new Uint8Array(await readFile(landed[0]!.path))
     const mark = await markOf(landed[0]!.path)
     await running.rpc("tendies.end", { tendy, why: "done" })
     await running.rpc("tendies.forget", { tendy })
-    const afterForget = await until(async () => (await running.rpc("downloads.list", {})) as readonly Landed[], (seen) => seen.length === 0, "the forgotten download's records to drop")
+    const afterForget = await running.waits.until("the forgotten download's records to drop", async () => (await running.rpc("downloads.list", {})) as readonly Landed[], (seen) => seen.length === 0)
     const stillThere = existsSync(landed[0]!.path)
     return { said, reply: rows.find((row) => row.kind === "agent"), receipt, drawn, named, landed, bytes, mark, afterForget, stillThere }
   } finally {

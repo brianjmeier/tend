@@ -7,10 +7,9 @@ import { realClient } from "../../packages/client/src/real"
 import { lines } from "../../packages/programs/src/lines"
 import { SayId, startedBy, type Answer, type LiveLine, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, ORIGIN, programmed, sender } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, ORIGIN, hearing, programmed, sender, waiting } from "./daemon"
 
 const OPENCODE_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/opencode/stand-in.ts")
-const WAITS = 400
 const GROWING = "run `printf one; sleep 0.2; printf two`"
 
 const GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
@@ -116,6 +115,7 @@ const ran = async (): Promise<Seen> => {
       ladders: [{ name: "builders", programs: ["opencode"], serves: ["builder"] }],
     })
     const send = sender(socket)
+    const waits = await waiting(socket, app.credential, AbortSignal.timeout(50_000))
     const rpc = async (procedure: string, input: unknown): Promise<unknown> => (await send("POST", `/v1/rpc/${procedure}`, app.credential, input)).body
     const home = ((await rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     const answer = (await rpc("tendies.start", { name: null, role: "builder", parent: home.id, brief: "", machine: "local", route: null })) as Answer
@@ -126,18 +126,16 @@ const ran = async (): Promise<Seen> => {
     const turn = async (tendy: TendyId, words: string): Promise<void> => {
       const before = await agentRows(tendy)
       await rpc("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
-      for (let wait = 0; wait < WAITS && (await agentRows(tendy)) === before; wait += 1) await Bun.sleep(25)
+      await waits.until(`the answer to ${words}`, () => agentRows(tendy), (agents) => agents !== before)
     }
     const client = realClient(`http://127.0.0.1:${proxy.port}`)
     const followed = async (tendy: TendyId, words: string): Promise<readonly LiveLine[]> => {
-      const got: LiveLine[] = []
-      const ended = client.live({ tendy, since: null }, following.signal, (line) => got.push(line))
-      for (let wait = 0; wait < WAITS && got.length === 0; wait += 1) await Bun.sleep(25)
+      const heard = hearing<LiveLine>(AbortSignal.timeout(50_000))
+      const ended = client.live({ tendy, since: null }, following.signal, heard.hear)
+      await heard.until(`${tendy}'s first line`, (got) => got.length > 0)
       const said = await client.call("tendies.say", { tendy, words, id: nextSay(), goes: "now", files: [] })
       if ("error" in (said as object)) throw new Error(`tendies.say was refused: ${JSON.stringify(said)}`)
-      const answered = (): boolean => got.some((line) => line.kind === "change" && line.change.kind === "row" && line.change.row.row.kind === "agent")
-      for (let wait = 0; wait < WAITS && !answered(); wait += 1) await Bun.sleep(25)
-      if (!answered()) throw new Error(`${tendy} was not answered on its line: ${JSON.stringify(got)}`)
+      const got = await heard.until(`${tendy}'s answer on its line`, (lines) => lines.some((line) => line.kind === "change" && line.change.kind === "row" && line.change.row.row.kind === "agent"))
       void ended.catch(() => {})
       return got
     }

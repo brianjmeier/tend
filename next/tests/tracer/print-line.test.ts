@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyHosting, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 
 type Seen = {
   readonly counted: TendyHosting
@@ -14,7 +14,6 @@ type Seen = {
   readonly rows: readonly TranscriptRow[]
 }
 
-const READS = 400
 
 const STAND_IN_SUMMARY = "We put **jam** on the shelf and read the plan."
 
@@ -39,19 +38,12 @@ const lineAndSummary = async (root: string): Promise<Seen> => {
     if (tendy === null) throw new Error("tendies.start did not start a Builder")
     const rows = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy, at: null })) as TranscriptPage).rows.map((one) => one.row)
     const hosting = async (): Promise<TendyHosting> => (await rpc("tendies.hosting", { tendy })) as TendyHosting
-    const until = async <T>(what: string, read: () => Promise<T>, met: (seen: T) => boolean): Promise<T> => {
-      for (let reads = 0; reads < READS; reads += 1) {
-        const seen = await read()
-        if (met(seen)) return seen
-        await Bun.sleep(25)
-      }
-      throw new Error(`${what}: ${JSON.stringify(await read())}`)
-    }
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     await rpc("tendies.say", { tendy, words: "say your usage", id: "say-usage", goes: "now", files: [] })
-    const counted = await until("the stand-in's usage never reached tendies.hosting", hosting, (seen) => seen.facts.length > 0)
+    const counted = await until("the stand-in's usage in tendies.hosting", hosting, (seen) => seen.facts.length > 0)
     const reread = await hosting()
     await rpc("tendies.say", { tendy, words: "compact", id: "say-compact", goes: "now", files: [] })
-    const compactedRows = await until("the compaction never became a row", rows, (seen) => seen.some((row) => row.kind === "compacted"))
+    const compactedRows = await until("the compaction as a row", rows, (seen) => seen.some((row) => row.kind === "compacted"))
     const compacted = await hosting()
     daemon.kill("SIGTERM")
     await daemon.exited

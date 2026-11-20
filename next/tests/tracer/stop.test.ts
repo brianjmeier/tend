@@ -5,10 +5,8 @@ import { tmpdir } from "node:os"
 import { answerOf, isRefused, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/lines"
 import { PLANT_WORDS, RoleId, SettingId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, type WorkState, SayId } from "../../packages/protocol/src/index"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
-
-const READS = 400
 
 type Seen = {
   readonly builder: TendyId
@@ -42,14 +40,7 @@ const ran = async (root: string): Promise<Seen> => {
       const sent = await send("POST", `/v1/rpc/${name}`, app, input)
       return answerOf(name, sent.status, sent.body) as AnswerOf<N> | Refused
     }
-    const until = async <T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
-      let value = await read()
-      for (let reads = 0; reads < READS && !done(value); reads += 1) {
-        await Bun.sleep(25)
-        value = await read()
-      }
-      return value
-    }
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const listed = await call("tendies.list", {})
     const home = isRefused(listed) ? null : (listed.find((tendy: TendyLine) => tendy.parent === null)?.id ?? null)
     if (home === null) throw new Error("tendies.list shows no Tendy in Home")
@@ -73,17 +64,17 @@ const ran = async (root: string): Promise<Seen> => {
 
     const hosting = await call("tendies.hosting", { tendy: builder })
     await call("tendies.say", { tendy: builder, words: "wait until stopped", id: SayId.spelled("say-75"), goes: "now", files: [] })
-    const working = await until(stateOf, (state) => state.kind === "working")
+    const working = await until("the Builder at work", stateOf, (state) => state.kind === "working")
     const stopped = await call("tendies.stop", { tendy: builder })
-    const idle = await until(stateOf, (state) => state.kind === "idle")
+    const idle = await until("the Builder idle", stateOf, (state) => state.kind === "idle")
     const stoppedRows = await rows()
     const token = `${under}/work/${peer}/token`
-    await until(() => exists(token), (made) => made)
+    await until("the peer's token", () => exists(token), (made) => made)
     const mailed = await send("POST", "/v1/rpc/tools.call", await readFile(token, "utf8"), { call: "crew.mail", input: { to: builder, body: "the shelf is ready" } })
     await Bun.sleep(250)
     const heldRows = await rows()
     const resumed = await call("tendies.resume", { tendy: builder })
-    const answeredRows = await until(rows, (seen) => seen.at(-1)?.kind === "agent")
+    const answeredRows = await until("the answer to the mail", rows, (seen) => seen.at(-1)?.kind === "agent")
     daemon.kill("SIGTERM")
     await daemon.exited
     return { builder, hosting, working, stopped, idle, stoppedRows, mailed, heldRows, resumed, answeredRows }

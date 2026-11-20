@@ -8,18 +8,16 @@ import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { startedBy, TendyId, type Answer, type DaemonReport, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow, type WorkState, SayId } from "../../packages/protocol/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import { done } from "../../packages/tend/src/answers"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const ALIAS = "devbox-host"
 const LOOK_MS = 50
-const START_WAIT_MS = 40_000
 const QUIET_MS = 15_000
-const ANSWER_WAIT_MS = 20_000
 
 type Seen = { readonly pid: number; readonly pgid: number; readonly command: string }
 
-type Home = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; send(procedure: string, input: unknown): Promise<unknown> }
+type Home = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly waits: Waiting; send(procedure: string, input: unknown): Promise<unknown> }
 
 let root = ""
 let home: Home | null = null
@@ -62,7 +60,8 @@ const startHome = async (): Promise<Home> => {
   const app = await readFile(`${homeUnder()}/credentials/app`, "utf8")
   await programmed(installUnder(homeUnder()).socket, app, standingIn(`${root}/program`, ["local", "devbox"]))
   const send = sender(installUnder(homeUnder()).socket)
-  return { daemon, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
+  const waits = await waiting(installUnder(homeUnder()).socket, app, AbortSignal.timeout(600_000))
+  return { daemon, waits, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
 }
 
 const stopHome = async (): Promise<void> => {
@@ -75,6 +74,8 @@ const running = (): Home => {
   if (home === null) throw new Error("Home is not running")
   return home
 }
+
+const heard = <T>(what: string, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => running().waits.until(what, look, holds)
 
 const links = async (): Promise<readonly MachineLink[]> => (await running().send("machines.links", {})) as readonly MachineLink[]
 
@@ -90,20 +91,20 @@ const listed = async (): Promise<readonly TendyLine[]> => (await running().send(
 
 const rowsOf = async (of: string): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: of, at: null })) as TranscriptPage).rows.map((one) => one.row)
 
-const answeredBy = (of: string, holds: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => until(() => rowsOf(of), holds, ANSWER_WAIT_MS)
+const answeredBy = (of: string, holds: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => heard(`${of}'s answer`, () => rowsOf(of), holds)
 
 const builderOn = async (machine: string): Promise<string> => {
   const answer = (await running().send("tendies.start", { name: null, role: "builder", parent: tendy, brief: "", machine, route: null })) as Answer
   const id = startedBy(answer)
   if (id === null) throw new Error(`tendies.start did not start a Builder on ${machine}: ${JSON.stringify(answer)}`)
   if (machine === "local") return id
-  await until(async () => ((await running().send("settings.write", { tendy: id, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind, (kind) => kind === "done", START_WAIT_MS)
+  await heard(`the safety of the Builder on ${machine} written`, async () => ((await running().send("settings.write", { tendy: id, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind, (kind) => kind === "done")
   return id
 }
 
 const tokenOf = async (under: string, of: string): Promise<string> => {
   const path = `${under}/work/${of}/token`
-  await until(() => exists(path), (there) => there, START_WAIT_MS)
+  await heard(path, () => exists(path), (there) => there)
   return readFile(path, "utf8")
 }
 
@@ -146,7 +147,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
 
   test("Home told by --far links devbox when machines.linked names it: devbox reads connected, a daemon runs under the far folder as devbox, and no process shows a credential on its command line", async () => {
     expect((await writeLinked({ devbox: ALIAS })).kind).toBe("done")
-    expect(await until(linkOf, (kind) => kind === "connected", START_WAIT_MS)).toBe("connected")
+    expect(await heard("devbox connected", linkOf, (kind) => kind === "connected")).toBe("connected")
     const daemons = farDaemons()
     expect(daemons.map((one) => one.command.includes(`--under ${farUnder()}`))).toEqual([true])
     expect(daemons[0]?.pgid).toBe(daemons[0]?.pid ?? -1)
@@ -155,7 +156,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   }, 60_000)
 
   test("Home's machines.links names the build devbox's daemon was given, which is not Home's, and Home's report logs the difference once", async () => {
-    const seen = await until(links, (all) => all.some((one) => one.build !== null), START_WAIT_MS)
+    const seen = await heard("devbox's build", links, (all) => all.some((one) => one.build !== null))
     const report = (await running().send("daemon.report", { machine: "local" })) as DaemonReport
     expect(seen.map((one) => [one.machine, one.link.kind, one.build])).toEqual([["devbox", "connected", "devbox-build"]])
     expect([report.build as string, report.groups.filter((group) => group.kind === "link").map((group) => [group.words, group.count])]).toEqual(["home-build", [["devbox runs build devbox-build, and the machine you sit at runs home-build", 1]]])
@@ -163,7 +164,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
 
   test("a Builder started on devbox through Home is listed by Home on devbox under Home's Tendy, and its program runs in the far folder alone", async () => {
     farTendy = await builderOn("devbox")
-    const lines = await until(listed, (seen) => seen.some((one) => one.id === farTendy), START_WAIT_MS)
+    const lines = await heard("the far Builder listed", listed, (seen) => seen.some((one) => one.id === farTendy))
     expect(lines.map((one) => [one.id, one.parent, one.machine])).toEqual([[tendy, null, "local"], [farTendy, tendy, "devbox"]])
     await tokenOf(farUnder(), farTendy)
     expect([await exists(`${farUnder()}/work/${farTendy}/pid`), await exists(`${homeUnder()}/work/${farTendy}`)]).toEqual([true, false])
@@ -203,17 +204,17 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     expect(((await running().send("tendies.end", { tendy: farTendy, why: "done" })) as Answer).kind).toBe("done")
     const later = (await running().send("tendies.say", { tendy: farTendy, words: "still there?", id: "say-202", goes: "now", files: [] })) as Answer
     expect(later.kind === "refused" ? later.refusal.kind.kind : later.kind).toBe("gone")
-    expect(await until(listed, (seen) => !seen.some((one) => one.id === farTendy), START_WAIT_MS)).toHaveLength(1)
+    expect(await heard("the far Builder gone from the list", listed, (seen) => !seen.some((one) => one.id === farTendy))).toHaveLength(1)
     farTendy = await builderOn("devbox")
-    await until(listed, (seen) => seen.some((one) => one.id === farTendy), START_WAIT_MS)
+    await heard("the far Builder listed", listed, (seen) => seen.some((one) => one.id === farTendy))
   }, 60_000)
 
   test("the far daemon killed reads down: words to its Builder wait for the link to devbox and Home still lists it; then devbox is connected again, with a new daemon running there", async () => {
     process.kill(first, "SIGKILL")
-    expect(await until(linkOf, (kind) => kind === "down", 10_000)).toBe("down")
+    expect(await heard("devbox down", linkOf, (kind) => kind === "down")).toBe("down")
     const said = (await running().send("tendies.say", { tendy: farTendy, words: "are you there?", id: "say-212", goes: "now", files: [] })) as { readonly waits: { readonly machine: string } }
     expect([said.waits.machine, (await listed()).map((one) => String(one.id))]).toEqual(["devbox", [tendy, farTendy]])
-    expect(await until(linkOf, (kind) => kind === "connected", START_WAIT_MS)).toBe("connected")
+    expect(await heard("devbox connected", linkOf, (kind) => kind === "connected")).toBe("connected")
     const daemons = farDaemons()
     expect([daemons.length, daemons[0]?.pid === first, alive(first)]).toEqual([1, false, false])
     first = daemons[0]?.pid ?? 0
@@ -223,7 +224,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     await stopHome()
     expect(alive(first)).toBe(true)
     home = await startHome()
-    expect(await until(linkOf, (kind) => kind === "connected", START_WAIT_MS)).toBe("connected")
+    expect(await heard("devbox connected", linkOf, (kind) => kind === "connected")).toBe("connected")
     const daemons = farDaemons()
     expect([daemons.length, daemons[0]?.pid === first, alive(first)]).toEqual([1, false, false])
     first = daemons[0]?.pid ?? 0
@@ -253,9 +254,9 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   test("Stop through Home ends devbox's daemon through the helper there: its folder's lock is free, and Home does not start it again when the wait that used to restart it passes", async () => {
     expect(((await running().send("settings.write", { tendy, id: "automations", path: [], value: "on" })) as Answer).kind).toBe("done")
     expect(((await running().send("tendies.say", { tendy: farTendy, words: "wait until stopped", id: "say-stop-1", goes: "now", files: [] })) as Answer).kind).toBe("done")
-    expect((await until(async () => (await running().send("tendies.state", { tendy: farTendy })) as WorkState, (state) => state.kind === "working", ANSWER_WAIT_MS)).kind).toBe("working")
+    expect((await heard("the far Builder at work", async () => (await running().send("tendies.state", { tendy: farTendy })) as WorkState, (state) => state.kind === "working")).kind).toBe("working")
     expect(await press("stop")).toEqual(done("stopped", "devbox"))
-    expect([alive(first), await lockFree(), await until(linkOf, (kind) => kind !== "connected", 10_000)]).toEqual([false, true, "down"])
+    expect([alive(first), await lockFree(), await heard("devbox no longer connected", linkOf, (kind) => kind !== "connected")]).toEqual([false, true, "down"])
     await Bun.sleep(QUIET_MS)
     expect([farDaemons(), await linkOf(), await startOf()]).toEqual([[], "down", { kind: "steady" }])
   }, 60_000)
@@ -269,7 +270,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
 
   test("Start through Home starts devbox again, and the Builder whose turn the stop cut is revived as a restart revives it", async () => {
     expect(await press("start")).toEqual(done("started", "devbox"))
-    expect(await until(linkOf, (kind) => kind === "connected", START_WAIT_MS)).toBe("connected")
+    expect(await heard("devbox connected", linkOf, (kind) => kind === "connected")).toBe("connected")
     const rows = await answeredBy(farTendy, (seen) => seen.some((row) => row.kind === "mail" && row.words === "Continue the interrupted work."))
     expect(rows.filter((row) => row.kind === "mail").map((row) => (row as { readonly words: string }).words)).toContain("Continue the interrupted work.")
     const daemons = farDaemons()

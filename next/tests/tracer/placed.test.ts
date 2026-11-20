@@ -4,13 +4,12 @@ import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { archiveName, built, planOf, PROGRAM as TEND, type Packed, type Plan } from "../../apps/pack/src/index"
-import { handMs } from "../../packages/pipe/src/index"
 import { standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { lines } from "../../packages/programs/src/lines"
 import { BuildId, startedBy, type Answer, type MachineLink, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installForHome, installUnder, programPlace } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
-import { PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { PROGRAM, programmed, sender, standingIn, waiting, type Waiting } from "./daemon"
 
 const REPO = resolve(import.meta.dir, "../../..")
 const ALIAS = "devbox-host"
@@ -20,7 +19,7 @@ const SYSTEM = "macos-arm64"
 
 type Seen = { readonly pid: number; readonly pgid: number; readonly command: string }
 
-type Home = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; send(procedure: string, input: unknown): Promise<unknown> }
+type Home = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly waits: Waiting; send(procedure: string, input: unknown): Promise<unknown> }
 
 let root = ""
 let farHome = ""
@@ -75,7 +74,8 @@ const startHome = async (packed: Extract<Packed, { readonly kind: "packed" }>, u
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(installUnder(under).socket, app, standingIn(`${root}/program`, ["local", "devbox"]))
   const send = sender(installUnder(under).socket)
-  return { daemon, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
+  const waits = await waiting(installUnder(under).socket, app, AbortSignal.timeout(230_000))
+  return { daemon, waits, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
 }
 
 const running = (): Home => {
@@ -169,13 +169,10 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
   test("a compiled Home started with --ships links devbox: the archive is placed under devbox's home, its daemon started from there links, and the row is steady on Home's build", async () => {
     const packed = packedOf(first)
     home = await startHome(packed, `${root}/home-one`)
-    const began = Date.now()
     await linkAll()
-    const linked = await until(devbox, linkedOn(packed.manifest.build), WAIT_MS)
-    const took = Date.now() - began
+    const linked = await running().waits.until("devbox linked on Home's build", devbox, linkedOn(packed.manifest.build))
     const place = placeOf(packed.manifest.build)
     const archive = packed.manifest.archives[0]!
-    console.log(`tracer: ${archive.bytes} bytes placed and linked in ${took} ms, where the hand-over alone is allowed ${handMs(archive.bytes)} ms`)
     expect([linked?.link.kind, linked?.build, linked?.start]).toEqual(["connected", packed.manifest.build, { kind: "steady" }])
     expect([await exists(place.program), (await readFile(`${place.folder}/placed`, "utf8")).trim(), (await readdir(place.root)).sort()]).toEqual([true, archive.sha256, ["daemon.log", packed.manifest.build].sort()])
     const daemons = farDaemons()
@@ -188,12 +185,12 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
     const tendy = await gardener()
     await running().send("settings.write", { tendy, id: "builder.repository", path: [], value: await madeRemote() })
     const start = async (): Promise<Answer> => (await running().send("tendies.start", { name: null, role: "builder", parent: tendy, brief: "", machine: "devbox", route: null })) as Answer
-    const answer = await until(start, (seen) => seen.kind === "done", WAIT_MS)
+    const answer = await running().waits.until("a Tendy started on devbox", start, (seen) => seen.kind === "done")
     const id = startedBy(answer)
     if (id === null) throw new Error(`no Tendy started on devbox: ${JSON.stringify(answer)}`)
-    await until(async () => ((await running().send("settings.write", { tendy: id, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind, (kind) => kind === "done", WAIT_MS)
-    await until(async () => ((await running().send("tendies.say", { tendy: id, words: "hello devbox", id: "say-195", goes: "now", files: [] })) as Answer).kind, (kind) => kind === "done", WAIT_MS)
-    const rows = await until(() => rowsOf(id), (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: hello devbox"), WAIT_MS)
+    await running().waits.until("the far Tendy's safety written", async () => ((await running().send("settings.write", { tendy: id, id: "gate.safety", path: [], value: "yolo" })) as Answer).kind, (kind) => kind === "done")
+    await running().waits.until("the words to the far Tendy taken", async () => ((await running().send("tendies.say", { tendy: id, words: "hello devbox", id: "say-195", goes: "now", files: [] })) as Answer).kind, (kind) => kind === "done")
+    const rows = await running().waits.until("the far Tendy's answer", () => rowsOf(id), (seen) => seen.some((row) => row.kind === "agent" && row.words === "I heard: hello devbox"))
     expect(rows.filter((row) => row.kind === "agent").map((row) => (row.kind === "agent" ? row.words : ""))).toContain("I heard: hello devbox")
     expect(ours().some((one) => one.command.includes(`${root}/program`) || one.command.includes("stand-in.ts"))).toBe(true)
   }, 120_000)
@@ -204,7 +201,7 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
     const packed = packedOf(other)
     home = await startHome(packed, `${root}/home-other`)
     await linkAll()
-    const linked = await until(devbox, linkedOn(packed.manifest.build), WAIT_MS)
+    const linked = await running().waits.until("devbox linked on the other build", devbox, linkedOn(packed.manifest.build))
     const firstBuild = packedOf(first).manifest.build
     const gone = await until(async () => exists(placeOf(firstBuild).folder), (there) => !there, WAIT_MS)
     expect([linked?.build, linked?.start, gone, await exists(placeOf(packed.manifest.build).program)]).toEqual([packed.manifest.build, { kind: "steady" }, false, true])

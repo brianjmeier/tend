@@ -7,27 +7,15 @@ import { RUNS_HERE, standInSsh } from "../../packages/pipe/src/stand-in-ssh"
 import { SayId, type Answer, type MachineLink, type ProgramFound, type SshHosts, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { programEntryOf, programsWith } from "../../packages/view/src/fill"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, sender } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, sender, waiting, type Waiting } from "./daemon"
 
 const HOST = "devbox"
-const LOOK_MS = 50
-const WAIT_MS = 40_000
 const SAID = SayId.spelled("say-set-up")
 
-type Dialing = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly app: string; send(procedure: string, input: unknown): Promise<unknown> }
+type Dialing = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly app: string; readonly waits: Waiting; send(procedure: string, input: unknown): Promise<unknown> }
 
 let root = ""
 let dialing: Dialing | null = null
-
-const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-  const ends = Date.now() + WAIT_MS
-  let seen = await look()
-  while (!holds(seen) && Date.now() < ends) {
-    await Bun.sleep(LOOK_MS)
-    seen = await look()
-  }
-  return seen
-}
 
 const dialingUnder = (): string => `${root}/dialing`
 const farUnder = (): string => `${root}/far`
@@ -43,13 +31,16 @@ const startDialing = async (): Promise<Dialing> => {
   if (first.done || !first.value.includes(installUnder(dialingUnder()).socket)) throw new Error(`the dialing daemon did not say it listens: ${first.value ?? "it ended"}`)
   const app = await readFile(`${dialingUnder()}/credentials/app`, "utf8")
   const send = sender(installUnder(dialingUnder()).socket)
-  return { daemon, app, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
+  const waits = await waiting(installUnder(dialingUnder()).socket, app, AbortSignal.timeout(170_000))
+  return { daemon, app, waits, send: async (procedure, input) => (await send("POST", `/v1/rpc/${procedure}`, app, input)).body }
 }
 
 const running = (): Dialing => {
   if (dialing === null) throw new Error("the dialing daemon is not running")
   return dialing
 }
+
+const until = <T>(what: string, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => running().waits.until(what, look, holds)
 
 const listed = async (): Promise<readonly TendyLine[]> => (await running().send("tendies.list", {})) as readonly TendyLine[]
 
@@ -70,9 +61,9 @@ const ran = async (): Promise<Seen> => {
   dialing = await startDialing()
   const hosts = (await running().send("machines.hosts", {})) as SshHosts
   await done("settings.writeHere", { id: "machines.linked", path: [], value: { [HOST]: HOST } })
-  await until(async () => (await running().send("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === HOST)?.link.kind === "connected")
+  await until(`${HOST} connected`, async () => (await running().send("machines.links", {})) as readonly MachineLink[], (links) => links.find((one) => one.machine === HOST)?.link.kind === "connected")
   await done("tendies.startHome", { machine: HOST })
-  const home = (await until(listed, (seen) => seen.some((one) => one.parent === null))).find((one) => one.parent === null)!
+  const home = (await until("Home listed", listed, (seen) => seen.some((one) => one.parent === null))).find((one) => one.parent === null)!
   const found = (await running().send("machines.programs", { machine: HOST })) as readonly ProgramFound[]
   const claude = found.find((one): one is Extract<ProgramFound, { readonly kind: "found" }> => one.kind === "found" && one.adapter === "claude-code")
   if (claude === undefined) throw new Error(`no claude-code was found on ${HOST}: ${JSON.stringify(found)}`)
@@ -82,7 +73,7 @@ const ran = async (): Promise<Seen> => {
   await done("tendies.pin", { tendy: home.id, on: { kind: "route", route: { program: "claude-code", credential: { kind: "own" }, model: null, effort: null } } })
   await done("tendies.say", { tendy: home.id, words: "hello from set-up", id: SAID, goes: "now", files: [] })
   const rowsOf = async (): Promise<readonly TranscriptRow[]> => ((await running().send("tendies.transcript", { tendy: home.id, at: null })) as TranscriptPage).rows.map((one) => one.row)
-  const turn = (await until(rowsOf, (rows) => rows.some((row) => row.kind === "agent"))).filter((row) => row.kind !== "thinking")
+  const turn = (await until("Home's answer", rowsOf, (rows) => rows.some((row) => row.kind === "agent"))).filter((row) => row.kind !== "thinking")
   return { hosts, home, found, entry, turn }
 }
 

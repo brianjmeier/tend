@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const WHOLE = { kind: "whole" } as const
@@ -37,7 +37,6 @@ export default defineTool({
 })
 `
 
-const READS = 400
 
 type Seen = {
   readonly rows: readonly TranscriptRow[]
@@ -65,6 +64,7 @@ const gated = async (root: string): Promise<Seen> => {
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
     await programmed(socket, app, standingIn(program, ["local"]))
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null })).body as Answer
     const builder = startedBy(answer)
@@ -75,7 +75,7 @@ const gated = async (root: string): Promise<Seen> => {
     const turn = async (words: string, id: string): Promise<void> => {
       const before = await agentRows()
       await send("POST", "/v1/rpc/tendies.say", app, { tendy: builder, words, id, goes: "now", files: [] })
-      for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
+      await until(`the answer to ${words}`, agentRows, (agents) => agents !== before)
     }
     await turn("run `touch let-in`", "say-let-in")
     await turn("run `touch kept-out`", "say-kept-out")

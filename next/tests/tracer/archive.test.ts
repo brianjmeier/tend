@@ -5,11 +5,10 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type ArchivedLine, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 const NEXT = resolve(import.meta.dir, "../..")
-const READS = 400
 const WHY = "Archived from its row's menu."
 const STAND_IN_FILES = ["token", "token.writing", "pid", "args", "conversations", "*-seen"]
 
@@ -42,7 +41,7 @@ const seededRemote = async (root: string): Promise<string> => {
   return bare
 }
 
-type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent> }
+type Running = { readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">; readonly rpc: (procedure: string, input: unknown) => Promise<Sent>; readonly waits: Waiting }
 
 const daemonOn = async (under: string, program: string): Promise<Running> => {
   const socket = installUnder(under).socket
@@ -55,21 +54,12 @@ const daemonOn = async (under: string, program: string): Promise<Running> => {
   const send = sender(socket)
   const app = await readFile(`${under}/credentials/app`, "utf8")
   await programmed(socket, app, standingIn(program, ["local"]))
-  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input) }
+  return { daemon, rpc: (procedure, input) => send("POST", `/v1/rpc/${procedure}`, app, input), waits: await waiting(socket, app, AbortSignal.timeout(50_000)) }
 }
 
 const stopped = async (running: Running): Promise<number> => {
   running.daemon.kill("SIGTERM")
   return running.daemon.exited
-}
-
-const until = async <T>(look: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
-  let value = await look()
-  for (let reads = 0; reads < READS && !done(value); reads += 1) {
-    await Bun.sleep(25)
-    value = await look()
-  }
-  return value
 }
 
 type Seen = {
@@ -101,7 +91,7 @@ const ran = async (root: string): Promise<Seen> => {
     if (builder === null) throw new Error("the Builder did not start")
     const name = (await listed(first)).find((tendy) => tendy.id === builder)!.name
     await first.rpc("tendies.say", { tendy: builder, words: "hello", id: "say-103", goes: "now", files: [] })
-    const said = await until(() => rowsOn(first, builder), (rows) => rows.some((row) => row.kind === "agent" && row.words === "I heard: hello"))
+    const said = await first.waits.until("the answer to hello", () => rowsOn(first, builder), (rows) => rows.some((row) => row.kind === "agent" && row.words === "I heard: hello"))
     const ended = await first.rpc("tendies.end", { tendy: builder, why: WHY })
     const archived = (await first.rpc("tendies.archived", {})).body as readonly ArchivedLine[]
     const firstExit = await stopped(first)
