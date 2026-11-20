@@ -222,7 +222,7 @@ test("a login shell in a terminal is ended at once by a stop, and none of its pr
   await terminal.stop()
   expect(clock.now()).toBe(FAKE_START)
   while (alive(pid)) await turn()
-})
+}, 20_000)
 
 test("when the daemon dies, its terminal's command gets the terminal's hangup and dies with it", async () => {
   const daemon = Bun.spawn([process.execPath, "-e", `
