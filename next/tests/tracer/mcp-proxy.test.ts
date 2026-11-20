@@ -7,7 +7,7 @@ import { fakeOAuthMcpServer, type FakeOAuthMcpServer } from "../../apps/daemon/s
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 
 const PROBER = `import { defineRole } from "tend"
 
@@ -24,7 +24,6 @@ export default defineRole({
 })
 `
 
-const READS = 400
 
 type Seen = {
   readonly signedIn: unknown
@@ -39,6 +38,15 @@ type Seen = {
 const filesIn = async (folder: string): Promise<readonly string[]> => {
   const names = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => [])
   return names.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name))
+}
+
+const stillThere = async (path: string): Promise<Buffer> => {
+  try {
+    return await readFile(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return Buffer.alloc(0)
+    throw error
+  }
 }
 
 const mcpProxyRun = async (root: string): Promise<Seen> => {
@@ -76,10 +84,11 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
     if (prober === null) throw new Error(`tendies.start did not start a prober: ${JSON.stringify(answer)}`)
     const rows = async (): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy: prober, at: null })).body as TranscriptPage).rows.map((one) => one.row)
     const agentRows = async (): Promise<readonly string[]> => (await rows()).flatMap((row) => (row.kind === "agent" ? [row.words] : []))
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const turn = async (words: string, id: string): Promise<void> => {
       const before = (await agentRows()).length
       await send("POST", "/v1/rpc/tendies.say", app, { tendy: prober, words, id, goes: "now", files: [] })
-      for (let reads = 0; reads < READS && (await agentRows()).length === before; reads += 1) await Bun.sleep(25)
+      await until(`the prober did not answer "${words}"`, agentRows, (now) => now.length > before)
     }
     await turn('search the MCP tools for "query"', "say-search")
     await turn('call the MCP tool notes.run_query with {"dataset":"prod"}', "say-call")
@@ -87,7 +96,7 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
     const held = (await Promise.all(secrets.map((path) => readFile(path, "utf8")))).find((text) => text.includes("access_token")) ?? "{}"
     const access = (JSON.parse(held) as { readonly tokens: { readonly access_token: string } }).tokens.access_token
     const everything = [...(await filesIn(under)), ...(await filesIn(code)), ...(await filesIn(root)).filter((path) => !path.startsWith(`${under}/`) && !path.startsWith(`${code}/`))]
-    const holding = (await Promise.all(everything.map(async (path) => ((await readFile(path)).includes(access) ? [path.slice(root.length + 1)] : [])))).flat()
+    const holding = (await Promise.all(everything.map(async (path) => ((await stillThere(path)).includes(access) ? [path.slice(root.length + 1)] : [])))).flat()
     const secretModes = await Promise.all(secrets.map(async (path) => (await stat(path)).mode & 0o777))
     await send("POST", "/v1/rpc/mcpProxy.signOut", app, { machine: "local", server: "notes" })
     const secretsAfter = (await filesIn(`${under}/secrets`)).map((path) => path.slice(root.length + 1))

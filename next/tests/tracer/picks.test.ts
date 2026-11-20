@@ -6,10 +6,9 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type Pickable, type TendyHosting, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN, waiting } from "./daemon"
 
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
-const READS = 400
 const MOVED = "Moved from claude-code to pi. pi gets this conversation's history with the next message."
 
 const launcher = (kind: string, standIn: string, root: string): string => `#!/bin/sh
@@ -66,14 +65,7 @@ const ran = async (): Promise<Seen> => {
     const builder = startedBy(started)
     if (builder === null) throw new Error(`tendies.start did not start a builder on its route: ${JSON.stringify(started)}`)
     const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
-    const until = async <T>(what: string, look: () => Promise<T>, met: (now: T) => boolean): Promise<T> => {
-      for (let read = 0; read < READS; read += 1) {
-        const now = await look()
-        if (met(now)) return now
-        await Bun.sleep(25)
-      }
-      throw new Error(`${what}: ${JSON.stringify(await look())}`)
-    }
+    const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const answeredTo = (words: string) => (rows: readonly TranscriptRow[]): boolean => rows.at(-1)?.kind === "agent" && rows.some((row) => row.kind === "person" && row.words === words)
     await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-78", goes: "now", files: [] })
     await until("claude-code did not answer hello", rowsNow, answeredTo("hello"))
@@ -82,7 +74,7 @@ const ran = async (): Promise<Seen> => {
     const picks = await until("the read did not list both programs with their models", async () => (await rpc("tendies.picks", { kind: "tendy", tendy: builder })) as Pickable, both)
     const startPicks = (await rpc("tendies.picks", { kind: "start", parent: home.id, role: "builder", machine: "local" })) as Pickable
     const pinned = (await rpc("tendies.pin", { tendy: builder, on: { kind: "route", route: { program: "pi", credential: { kind: "own" }, model: "stand-in/thinker", effort: null } } })) as Answer
-    await until("the builder was not moved to pi at the pick", rowsNow, (rows) => rows.some((row) => row.kind === "note" && row.words === MOVED))
+    await until("the builder was not moved to pi at the pick", rowsNow, (rows) => rows.some((row) => row.kind === "note" && row.words === MOVED) && rows.some((row) => row.kind === "switched"))
     await rpc("tendies.say", { tendy: builder, words: "again", id: "say-86", goes: "now", files: [] })
     const rows = await until("pi did not answer again", rowsNow, answeredTo("again"))
     const moved = (await rpc("tendies.hosting", { tendy: builder })) as TendyHosting

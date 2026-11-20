@@ -6,10 +6,9 @@ import { resolve } from "node:path"
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
 import { installUnder } from "../../packages/world/src/install"
-import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN } from "./daemon"
+import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN, waiting } from "./daemon"
 
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
-const READS = 400
 const MOVED = "Moved from claude-code to pi. pi gets this conversation's history with the next message."
 
 const claudeLauncher = (standIn: string): string => `#!/bin/sh
@@ -55,14 +54,8 @@ const ran = async (): Promise<Seen> => {
     const builder = startedBy(answer)
     if (builder === null) throw new Error(`tendies.start did not start a builder: ${JSON.stringify(answer)}`)
     const rowsNow = async (): Promise<readonly TranscriptRow[]> => ((await rpc("tendies.transcript", { tendy: builder, at: null })) as TranscriptPage).rows.map((one) => one.row)
-    const until = async (what: string, met: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => {
-      for (let read = 0; read < READS; read += 1) {
-        const rows = await rowsNow()
-        if (met(rows)) return rows
-        await Bun.sleep(25)
-      }
-      throw new Error(`${what}: ${JSON.stringify(await rowsNow())}`)
-    }
+    const heard = await waiting(socket, app, AbortSignal.timeout(50_000))
+    const until = (what: string, met: (rows: readonly TranscriptRow[]) => boolean): Promise<readonly TranscriptRow[]> => heard.until(what, rowsNow, met)
     const agents = (rows: readonly TranscriptRow[]): number => rows.filter((row) => row.kind === "agent").length
     await rpc("tendies.say", { tendy: builder, words: "hello", id: "say-67", goes: "now", files: [] })
     await until("claude-code did not answer hello", (rows) => agents(rows) >= 1)
