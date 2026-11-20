@@ -11,7 +11,9 @@ built on it.
   rest of the repository. Anything kept is copied in on purpose, trimmed and
   owned. The old tree is not edited and stays green, so there is working
   behaviour to compare against. When `next/` passes its acceptance run the
-  old tree is deleted and `next/` moves to the root.
+  old tree is deleted and `next/` moves to the root. Both happened on
+  2026-11-20: the old tree is on the branch `backup/main-before-gardens`,
+  and what this file calls `next/apps/daemon` is `apps/daemon` now.
 - **Checks from the first commit.** Nothing in `next/` imports out of it, no
   file in it says "station", and it is in the type check, the dependency
   check, the runtime-ownership check and the test run.

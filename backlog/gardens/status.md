@@ -1,6 +1,6 @@
-# The rebuild in `next/`: status
+# The rebuild: status
 
-Updated 20 November 2026, 12:01. The whole move is
+Updated 20 November 2026, 12:34. The whole move is
 on `main`: `brian/gardens`
 ([#560](https://github.com/brianjmeier/tend/pull/560)) was merged on
 20 November, as you asked, and the station app and the Rust version
@@ -9,6 +9,11 @@ left `main` with it. Both are whole on the branch
 #554 and #555 were closed from your account seconds after the merge
 (not by me) and #556 is still open. "Tend Gardens" 0.1.1 is installed
 beside the daily app, which was not touched, and is ready for your QA.
+
+`next/` has moved to the root, on the branch `brian/gardens-root`,
+in draft [#561](https://github.com/brianjmeier/tend/pull/561). It is
+not on `main`: that merge is yours. Entries below that were written
+before the move still write paths with `next/`.
 
 In order: where it stands, what is pending (what needs you first),
 the calls I made, what landed, what you decided, and the plan with
@@ -65,11 +70,41 @@ built, and most of boot.
     it:** the phone app and its relay (the phone is put off by
     your ruling), the `tend` command, and the stations, which
     roles replace.
-  - **Not done:** `next/` is not moved to the root, which
-    `rebuild.md` puts after the deletion; it renames every path the
-    installed app's update server and the installer name, so it is
-    its own step. No workflow on GitHub runs the checks. The two
-    boundary checks still carry rules for folders that are gone.
+  - **Not done:** no workflow on GitHub runs the checks. The
+    boundary check still carries rules for folders that are gone;
+    they match nothing.
+- **`next/` is at the root** (20 November, your "yes"), in draft
+  [#561](https://github.com/brianjmeier/tend/pull/561), not merged.
+  The same files, one folder up: `apps`, `packages`, `native`,
+  `roles`, `tools`, `tests`.
+  - **Checked on the moved tree:** the types and the three checks
+    clean; one run of every test, 6,111 pass, none fail, 9 todo, in
+    370 files, the same count as before the move; the window's
+    Rust, 122 pass, and clippy clean; a real `bun run build:next`,
+    which made the app with its roles and tools, the icon, and the
+    Mac and Linux archives.
+  - **Not run:** an install from the new layout. The installed
+    0.1.1 was built from the old one.
+  - **The worktree `~/.t3/worktrees/tend/brian-gardens` has to stay
+    on its commit** until an install runs from a checkout with the
+    new layout. The update server's launch agent runs
+    `next/apps/channel/src/main.ts` from it; updating that worktree
+    removes the file and launchd restarts the server without end.
+    The next `bun run install:next` from the new layout rewrites
+    the launch agent.
+  - **The scripts and cache folders still say "next"**
+    (`install:next`, `build:next`, `rollback:next`,
+    `.cache/next-updates`). The app prints those names and the
+    installed update server serves that folder, so a rename is
+    yours to call.
+  - **`docs/` went with it, my call on your "idk, maybe, if code is
+    self documented enough yes".** 165 files that describe the
+    station app: of the 301 code paths they name, 25 still exist.
+    Kept: `docs/agents/issue-tracker.md` and
+    `docs/agents/triage-labels.md`, the backlog's conventions. It
+    is its own commit, so it can be dropped, and the folder is
+    whole on `backup/main-before-gardens`.
+  - **The two-hourly status job is deleted**, as you said.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
@@ -3292,6 +3327,20 @@ Everything built and checked, newest first. An entry that says Home
 runs, judges or keeps something for a Tendy on another machine
 describes what the flip of 17 November replaced.
 
+- `next/` moves to the root (20 November, draft #561). `git mv` of
+  the six folders; one `tsconfig.json`; `tooling/check-next.ts`
+  becomes `tooling/check-tree.ts` and walks the six folders,
+  leaving `apps/site` apart; `SOURCE_FOLDERS` in
+  `apps/pack/src/index.ts` is the one list the build's dirty check
+  and the installer's test groups read; every climb to the
+  repository from a file is one folder shorter. The runtime
+  check's hint names `scope/task.ts`. `docs/` is removed but for
+  the two backlog convention files.
+  - Checked: `bun run check-types` and `bun run check-deps`, again
+    on the last code commit; `bun run test` (6,111 pass, none
+    fail, 9 todo, 370 files); `bun run test:next-shell` (122 pass);
+    `bun run check:next-shell`; `bun run build:next`. Not run: an
+    install from the new layout.
 - The old code leaves `main`, and the branch is merged (20
   November). Removed: `apps/daemon`, `apps/desktop`, `apps/mobile`,
   `apps/relay`, `apps/cli`, `packages/`, `native/`, `dioxus/`,
@@ -5524,7 +5573,8 @@ part built, `[ ]` is not started.
       gate on the box below
 - [x] Delete the old tree and the Rust port (`dioxus/`): done on 20
       November on your word, before the goal review said safe
-- [ ] Move `next/` to the root
+- [~] Move `next/` to the root: done on `brian/gardens-root`
+      (draft #561), not merged; no install from the new layout yet
 
 ### Step 5: asked on 18 November
 
