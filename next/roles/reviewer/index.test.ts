@@ -30,7 +30,7 @@ When you are done, leave your result with \`tendy.leaveResult\`. Its outcome is 
 When you are told the work changed, review what changed since the commit you last reviewed, check each of your earlier findings, and leave a new result.`
 
 const registry = async (): Promise<Registry> => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), NEXT)
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), NEXT, [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }

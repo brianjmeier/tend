@@ -9,8 +9,6 @@ import { RoleId, startedBy, type Answer, type TendyLine, type TranscriptPage, ty
 import { installUnder } from "../../packages/world/src/install"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn } from "./daemon"
 
-const MCP_PROXY_TOOL = join(import.meta.dir, "../../tools/mcp_proxy/index.ts")
-
 const PROBER = `import { defineRole } from "tend"
 
 export default defineRole({
@@ -57,7 +55,6 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
   const socket = installUnder(under).socket
   const program = `${root}/program`
   await cp(CODE, code, { recursive: true })
-  await cp(MCP_PROXY_TOOL, `${code}/tools/mcp_proxy.ts`)
   await writeFile(`${code}/roles/prober.ts`, PROBER)
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)

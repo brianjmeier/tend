@@ -4,7 +4,8 @@ import type { McpProxyServer, SettingId } from "../../../../packages/protocol/sr
 import { fakeHttp } from "../../../../packages/world/src/fake"
 import type { SecretStore } from "../settings/index"
 import { fakeOAuthMcpServer, type FakeTool } from "./fake-server"
-import { fetchOver, MCP_PROXY_LIST_PAGES_AT_MOST, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyPress } from "./index"
+import { CallName } from "../../../../packages/tend/src/ids"
+import { fetchOver, MCP_PROXY_CALL, MCP_PROXY_LIST_PAGES_AT_MOST, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyPress } from "./index"
 
 const MACHINE = "mac"
 
@@ -167,4 +168,14 @@ test("a server whose tool pages never end is read up to the page limit and liste
   const searched = answered(await proxying.search(""))
   expect([searched.tools, searched.unavailable.map((one) => one.server), searched.unavailable[0]!.reason.startsWith('The MCP server "looping" refused the call:')]).toEqual([[], ["looping"], true])
   expect(remote.counts.pages).toBe(MCP_PROXY_LIST_PAGES_AT_MOST)
+})
+
+test("a role that holds mcp_proxy.call is listed each pinned tool as one of its own, aimed at the call; one that does not, and one with nothing pinned, is listed none", async () => {
+  const { proxying, signIn, setServers, remote } = world()
+  await signIn()
+  const unpinned = await proxying.listedFor([MCP_PROXY_CALL])
+  setServers([{ name: "notes", url: remote.mcpUrl, pinned: ["list_boards"] }])
+  const pinned = await proxying.listedFor([CallName.spelled("mcp_proxy.search"), MCP_PROXY_CALL])
+  const without = await proxying.listedFor([CallName.spelled("mcp_proxy.search")])
+  expect([unpinned, pinned, without]).toEqual([[], [{ call: MCP_PROXY_CALL, target: "notes.list_boards", mcp: "notes_list_boards", says: listBoards.description, input: listBoards.inputSchema as never }], []])
 })

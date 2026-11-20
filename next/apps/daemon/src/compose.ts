@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, NEW_MCP_PROXY_SERVER, pinnedToolsOf, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, NEW_MCP_PROXY_SERVER, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, CORE_SOURCES, type Automations, type GardenAutomations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, markOf, type At, type BuildId, type DaemonReport, SettingId, writeAt, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type Refusal, type RoleId, type TendyId, type TendyLine, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { parseRemote, type Repo } from "../../../packages/repo/src/index"
@@ -51,7 +51,8 @@ import { ownTask, type Report } from "./scope/task"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered, type ReadError } from "./serve/index"
 import { pulse } from "./serve/pulse"
 import { declarationsOf, settingsOn, type Declarations, type Scope, type SecretStore } from "./settings/index"
-import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyAnswer, mcpProxyListed, mcpProxyNamesFor, targetedInput, type Proxying } from "./mcp-proxy/index"
+import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
+import { mcpProxyTool } from "./mcp-proxy/tool"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
 import { templates } from "./templates/index"
@@ -384,7 +385,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const loading = new AbortController()
   runtime.scope("serve").own(() => loading.abort())
   await steps.next("the code")
-  const loaded = await loadCode(world, build, code, loading.signal)
+  const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
+  const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
+  const loaded = await loadCode(world, build, code, [mcpProxyTool(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
   const declared = declarationsOf(registry(), TEND_SETTINGS)
@@ -421,8 +424,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return []
     const code = registry()
-    const names = mcpProxyNamesFor(code.role(entry.role)?.tools ?? [], pinnedToolsOf(mcpProxyServersHere()))
-    return [...code.listing(entry.role), ...(names.length === 0 ? [] : mcpProxyListed(await proxying.tools(names)))]
+    return [...code.listing(entry.role), ...(await proxying.listedFor(code.role(entry.role)?.tools ?? []))]
   }
   let upward: Link | null = null
   let started = false
@@ -549,8 +551,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   } })
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
-  const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
-  const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
   catalogued = catalogs({ writer, clock: world.clock, machine, gardens: () => joinedRoster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
   const automationsFor = (tendy: TendyId): Automations => {
     const entry = getTendy(joinedRoster(), tendy)
@@ -670,7 +670,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
-    mcpProxy: (asked) => mcpProxyAnswer(proxying, asked),
   })
   calls = running
   const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })

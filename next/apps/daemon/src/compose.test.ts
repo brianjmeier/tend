@@ -419,7 +419,7 @@ describe("the composed daemon, over its socket", () => {
     await startBuilder(daemon)
     const listed = await send(daemon, "POST", "/v1/mcp", tendyToken(daemon, 0), { jsonrpc: "2.0", id: 1, method: "tools/list" })
     await daemon.stop()
-    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put"])
+    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put", "mcp_proxy_search", "mcp_proxy_describe", "mcp_proxy_call"])
   })
 
   test("stopping the daemon stops the run, so its credential opens nothing, and removes the socket", async () => {
@@ -524,7 +524,7 @@ describe("roles.words", () => {
     const unknown = await rpc(daemon, "roles.words", daemon.app, { role: "buildr" })
     const asTendy = await rpc(daemon, "roles.words", tendyToken(daemon, 0), { role: "builder" })
     await daemon.stop()
-    expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put"], listens: [] } })
+    expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "mcp_proxy.search", "mcp_proxy.describe", "mcp_proxy.call"], listens: [] } })
     expect([safety.status, Object.keys(safety.body as Record<string, Json>)]).toEqual([200, ["tools", "listens"]])
     expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds builder, fixer, reviewer, safety-reviewer, gardener" } }])
     expect(asTendy.status).toBe(401)
@@ -550,8 +550,8 @@ describe("the composed daemon, while its code changes", () => {
     const counted = await count()
     const listed = (await rpc(daemon, "tendies.list", daemon.app, {})).body as unknown as readonly TendyLine[]
     await daemon.stop()
-    expect(before).toEqual([["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put"], expect.objectContaining({ kind: "refused" })])
-    expect([after, counted]).toEqual([["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put", "shelf_count"], { kind: "done", done: { count: 0 } }])
+    expect(before).toEqual([["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put", "mcp_proxy_search", "mcp_proxy_describe", "mcp_proxy_call"], expect.objectContaining({ kind: "refused" })])
+    expect([after, counted]).toEqual([["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put", "shelf_count", "mcp_proxy_search", "mcp_proxy_describe", "mcp_proxy_call"], { kind: "done", done: { count: 0 } }])
     expect(listed.filter((one) => one.id === tendy).map((one): string => one.role)).toEqual(["builder"])
   })
   test("roles.words reads the registry as it stands, so a reload shows in it", async () => {
@@ -567,8 +567,8 @@ describe("the composed daemon, while its code changes", () => {
     const after = await until(words, (seen) => (seen as { tools: readonly string[] }).tools.includes("shelf.count"))
     await daemon.stop()
     expect([before, after]).toEqual([
-      { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put"], listens: [] },
-      { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "shelf.count"], listens: [] },
+      { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "mcp_proxy.search", "mcp_proxy.describe", "mcp_proxy.call"], listens: [] },
+      { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "shelf.count", "mcp_proxy.search", "mcp_proxy.describe", "mcp_proxy.call"], listens: [] },
     ])
   })
 })
@@ -2586,7 +2586,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
     await pair.stop()
     expect([put.body, peeked.body]).toEqual([{ kind: "done", done: { items: ["jam"] } }, { kind: "done", done: { items: [] } }])
-    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put"])
+    expect((listed.body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name)).toEqual(["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put", "mcp_proxy_search", "mcp_proxy_describe", "mcp_proxy_call"])
     expect((mcp.body as { result: { structuredContent: Json } }).result.structuredContent).toEqual({ kind: "done", done: { items: ["jam"] } })
     expect(parts.map((held) => held.some((part) => part.startsWith(partKey(["tools", "shelf"]))))).toEqual([false, true])
     expect(pair.reports).toEqual([])
@@ -7893,7 +7893,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
 
 describe("the call a program's tool spelling names", () => {
   test("the mail call reads as messages.mail under each spelling a program hands over, and a stranger's tool is left as it came", async () => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), resolve(import.meta.dir, "../../.."))
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), resolve(import.meta.dir, "../../.."), [])
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const named = callOf(() => loaded.registry)
     expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])
@@ -8560,7 +8560,6 @@ type Proxying = Daemon & { readonly remote: FakeOAuthMcpServer; readonly kept: M
 const proxyingDaemon = async (safety: Safety): Promise<Proxying> => {
   const code = await scratch()
   await cp(ACCEPTANCE, code, { recursive: true })
-  await cp(resolve(NEXT_ROOT, "tools/mcp_proxy/index.ts"), `${code}/tools/mcp_proxy.ts`)
   await writeFile(`${code}/roles/prober.ts`, roleOf("prober", []))
   if (safety === "reviewing") {
     await rm(`${code}/tools/safety-review.ts`)

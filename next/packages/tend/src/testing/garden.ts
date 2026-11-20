@@ -66,7 +66,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type McpProxyAsk, type Store, type Tend, type Written } from "../tend"
+import { hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runAction, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -125,11 +125,8 @@ export type Garden = RoleBook & {
   endTurn(tendy: TendyId): void
   restart(): void
   swap(declaration: { readonly kind: "tool"; readonly tool: Tool } | { readonly kind: "role"; readonly role: Role }): void
-  proxy(answers: Proxies): void
   record(): Recorded
 }
-
-export type Proxies = (asked: McpProxyAsk, by: Hand) => Promise<Answer>
 
 export type Planted = { readonly tools: readonly Tool[]; readonly roles: readonly Role[] }
 
@@ -485,7 +482,6 @@ export const garden = (planted: Planted): Garden => {
     },
   }
 
-  let proxies: Proxies = async () => refused("unreachable", "nothing proxies an MCP server in this garden: give it one with proxy")
   const host: Host = {
     call: async (tend, call, input) => {
       const admission = admit({ caller: tend.caller, call, input }, roster.roster(), book)
@@ -611,7 +607,6 @@ export const garden = (planted: Planted): Garden => {
       kept.gives.push({ by: tend.caller.who, path, label })
       return doneAll({ id: `g-${mint()}`, name: path.slice(path.lastIndexOf("/") + 1), bytes })
     },
-    mcpProxy: (tend, asked) => proxies(asked, tend.caller.who),
     step: (_tend, _name, work) => work(),
     setting: (_tend, setting) => {
       const declared = settings.get(setting)
@@ -829,9 +824,6 @@ export const garden = (planted: Planted): Garden => {
     acted,
     answer,
     comment,
-    proxy: (answers) => {
-      proxies = answers
-    },
     published: (name) => published.get(name) ?? null,
     sources: toolSources,
     choose,

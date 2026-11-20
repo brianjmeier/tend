@@ -83,9 +83,19 @@ const roleInfos = (roles: ReadonlyMap<string, Role>, tools: ReadonlyMap<string, 
   return [...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, pickable: wearable(role.id) })), gardener]
 }
 
-export const loadRegistry = async (files: Files, load: Load, code: string): Promise<Loaded> => {
+const withProvided = (found: ReadonlyMap<string, Found<Tool>>, provided: readonly Tool[]): Map<string, Tool> => {
+  const tools = valuesOf(found)
+  for (const tool of provided) {
+    const clash = found.get(tool.id)
+    if (clash !== undefined) throw new Refused(`${clash.path} is the tool ${tool.id}, and the daemon provides a tool ${tool.id} of its own: rename the one in ${clash.path}`)
+    tools.set(tool.id, tool)
+  }
+  return tools
+}
+
+export const loadRegistry = async (files: Files, load: Load, code: string, provided: readonly Tool[]): Promise<Loaded> => {
   try {
-    const tools = valuesOf(await loaded(files, load, `${code}/tools`, "tool", isTool))
+    const tools = withProvided(await loaded(files, load, `${code}/tools`, "tool", isTool), provided)
     const found = await loaded(files, load, `${code}/roles`, "role", isRole)
     const base = baseCalls(tools.values())
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))

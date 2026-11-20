@@ -11,11 +11,9 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 
-import { MCP_PROXY_RESULT, SettingId, type Answer, type Json, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted } from "../../../../packages/protocol/src/index"
-import { done, refused } from "../../../../packages/tend/src/answers"
+import { pinnedToolsOf, SettingId, type Json, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted } from "../../../../packages/protocol/src/index"
 import type { ToolJsonSchema } from "../../../../packages/tend/src/action-schema"
 import { CallName } from "../../../../packages/tend/src/ids"
-import type { McpProxyAsk } from "../../../../packages/tend/src/tend"
 import type { Listed } from "../registry/index"
 import { thrownWords, type Http, type Method } from "../../../../packages/world/src/index"
 import type { SecretStore } from "../settings/index"
@@ -46,6 +44,7 @@ export type McpProxy = {
   describe(name: string): Promise<Proxying<McpProxyTool>>
   tools(names: readonly string[]): Promise<readonly McpProxyTool[]>
   call(name: string, args: Json): Promise<Proxying<Json>>
+  listedFor(held: readonly CallName[]): Promise<readonly Listed[]>
 }
 
 export type McpProxyOptions = {
@@ -136,6 +135,10 @@ const landingOf = (landing: string): Landing => {
 const unheld = (url: string): Held => ({ url, client: null, tokens: null, discovery: null })
 
 const heldOf = (text: string): Held => JSON.parse(text) as Held
+
+export const MCP_PROXY_CALL = CallName.spelled("mcp_proxy.call")
+
+const listedOf = (tool: McpProxyTool): Listed => ({ call: MCP_PROXY_CALL, target: tool.name, mcp: tool.name.replaceAll(".", "_"), says: tool.description, input: tool.input as unknown as ToolJsonSchema })
 
 export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   const { machine } = options
@@ -341,22 +344,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     describe: (name) => caught(() => describe(name)),
     tools,
     call: (name, args) => caught(() => call(name, args)),
+    listedFor: async (held) => (held.includes(MCP_PROXY_CALL) ? (await tools(pinnedToolsOf(options.servers()))).map(listedOf) : []),
   }
 }
-
-const answerOf = <T>(read: Proxying<T>, field: string, value: (answer: T) => Json): Answer => (read.kind === "refused" ? refused("unreachable", read.why) : done(field, value(read.value)))
-
-export const mcpProxyAnswer = async (proxying: McpProxy, asked: McpProxyAsk): Promise<Answer> => {
-  if (asked.kind === "search") return answerOf(await proxying.search(asked.query), "found", (found) => found as unknown as Json)
-  if (asked.kind === "describe") return answerOf(await proxying.describe(asked.name), "tool", (tool) => tool as unknown as Json)
-  return answerOf(await proxying.call(asked.name, asked.arguments), MCP_PROXY_RESULT, (result) => result)
-}
-
-export const MCP_PROXY_CALL = CallName.spelled("mcp_proxy.call")
-
-export const mcpProxyNamesFor = (held: readonly CallName[], pinned: readonly string[]): readonly string[] => (held.includes(MCP_PROXY_CALL) ? pinned : [])
-
-export const mcpProxyListed = (tools: readonly McpProxyTool[]): readonly Listed[] =>
-  tools.map((tool) => ({ call: MCP_PROXY_CALL, target: tool.name, mcp: tool.name.replaceAll(".", "_"), says: tool.description, input: tool.input as unknown as ToolJsonSchema }))
 
 export const targetedInput = (listed: Listed, input: Json): Json => (listed.target === null ? input : { target: listed.target, arguments: JSON.stringify(input) })

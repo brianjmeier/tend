@@ -27,7 +27,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry =
 
 
 const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE)
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE, [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const starts: string[] = []
   const held: string[] = []
@@ -77,7 +77,6 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     root: () => HOME,
     onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    mcpProxy: async () => refused("unreachable", "no MCP proxy in this test"),
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts, runner, held }

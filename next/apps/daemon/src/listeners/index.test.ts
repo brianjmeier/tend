@@ -203,7 +203,6 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     root: setup.root,
     onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
-    mcpProxy: async () => refused("unreachable", "no MCP proxy in this test"),
   })
   const schedule = listeners({
     world: fake.world,
