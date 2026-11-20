@@ -6,6 +6,7 @@ import type { AskNote, AskNotifier } from "../asks/alerts"
 import { StandingBanner } from "../kit/banner"
 import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
+import { thrownWords } from "../../../../packages/world/src/index"
 
 export type Alerting = { readonly machine: string; readonly since: At; readonly cause: string; readonly redials: boolean }
 
@@ -21,8 +22,6 @@ export const alertingOf = (machines: readonly MachineEntry[]): readonly Alerting
 export const outOfReachSentence = (one: Alerting, naming: Naming): string => `${naming.nameOf(one.machine)} has been out of reach since ${instantWords(Date.parse(one.since), naming.now, naming.viewer)}: ${one.cause}.`
 
 export const fullTimeWords = (at: At, viewer: ViewerClock): string => new Intl.DateTimeFormat(viewer.locale, { timeZone: viewer.timeZone, dateStyle: "full", timeStyle: "medium" }).format(Date.parse(at))
-
-const thrownWords = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export function OutOfReachBanners({ machines, naming, redial, onRefuse }: { readonly machines: readonly MachineEntry[]; readonly naming: Naming; readonly redial: Redial; readonly onRefuse: (why: string) => void }) {
   const running = useRef(new Set<string>())

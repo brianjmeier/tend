@@ -6,6 +6,7 @@ import { useTimers } from "../kit/timers"
 import { outcomeOf } from "../outcome"
 import { draftKeeper } from "./draft"
 import { PASSING } from "./outgoing"
+import { thrownWords } from "../../../../packages/world/src/index"
 
 class Unsaved extends Error {
   readonly passing: boolean
@@ -34,7 +35,7 @@ export const useKeptDraft = (client: Client, tendy: TendyId, draft: string, onRe
         saver(client, tendy),
         (error) => {
           if (error instanceof Unsaved && error.passing) return
-          told.current.refused(`${UNSAVED}: ${error instanceof Error ? error.message : String(error)}`)
+          told.current.refused(`${UNSAVED}: ${thrownWords(error)}`)
         },
         timers,
       ),

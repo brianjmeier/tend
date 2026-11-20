@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { Client } from "../../../packages/client/src/index"
 import type { Data } from "../../../packages/view/src/index"
-import type { Clock } from "../../../packages/world/src/index"
+import { thrownWords, type Clock } from "../../../packages/world/src/index"
 
 export type Daemon =
   | { readonly kind: "connecting" }
@@ -48,7 +48,7 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
       })
       .then(
         () => over(ENDED),
-        (error: unknown) => over(error instanceof Error ? error.message : String(error)),
+        (error: unknown) => over(thrownWords(error)),
       )
     return () => {
       stop.abort()

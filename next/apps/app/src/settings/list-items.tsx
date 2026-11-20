@@ -10,6 +10,7 @@ import { isHere, shownItems } from "./edits"
 import { textOf } from "./machine-picks"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
+import { thrownWords } from "../../../../packages/world/src/index"
 
 type Parsed = { readonly kind: "parsed"; readonly value: Json } | { readonly kind: "broken"; readonly why: string }
 
@@ -17,7 +18,7 @@ export const parsed = (text: string): Parsed => {
   try {
     return { kind: "parsed", value: JSON.parse(text) as Json }
   } catch (error) {
-    return { kind: "broken", why: `This is not JSON, so nothing was sent: ${error instanceof Error ? error.message : String(error)}` }
+    return { kind: "broken", why: `This is not JSON, so nothing was sent: ${thrownWords(error)}` }
   }
 }
 

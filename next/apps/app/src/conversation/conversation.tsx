@@ -5,7 +5,7 @@ import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessag
 import { boxAnswerOf, tendyAsks } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import type { Acts, Data, Tendy } from "../../../../packages/view/src/index"
-import type { Ids } from "../../../../packages/world/src/index"
+import { stampOf, type Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
 import {
   admit,
@@ -107,9 +107,9 @@ const messagePicked = (bytes: Uint8Array, name: string, mimeType: string): Picke
 const runsOnOf = (hosting: Hosting): RunsOn | null => (hosting.kind === "read" ? hosting.hosting.runsOn : null)
 
 const printedOf = (hosting: Hosting, now: number, zone: string, state: WorkState): PrintLine =>
-  hosting.kind === "read" ? printLineOf(hosting.hosting.facts, hosting.hosting.limit, new Date(now).toISOString(), zone, state.kind === "held" ? "held" : "free") : NO_PRINT_LINE
+  hosting.kind === "read" ? printLineOf(hosting.hosting.facts, hosting.hosting.limit, stampOf(now), zone, state.kind === "held" ? "held" : "free") : NO_PRINT_LINE
 
-export const waitingWords = (until: Until, now: number, zone: string): string => `Waiting for an agent: ${untilWords(until, new Date(now).toISOString(), zone)}`
+export const waitingWords = (until: Until, now: number, zone: string): string => `Waiting for an agent: ${untilWords(until, stampOf(now), zone)}`
 
 const steersOf = (hosting: Hosting): boolean => hosting.kind !== "read" || hosting.hosting.can.steer
 

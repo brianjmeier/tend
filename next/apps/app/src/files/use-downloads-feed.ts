@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 
 import type { Call, Called } from "../../../../packages/client/src/index"
 import type { Download } from "../../../../packages/protocol/src/index"
-import type { Timers } from "../../../../packages/world/src/index"
+import { thrownWords, type Timers } from "../../../../packages/world/src/index"
 import type { Notice } from "../kit/refusal"
 import { outcomeOf } from "../outcome"
 import type { DownloadsView, Reveal } from "./downloads"
@@ -73,7 +73,7 @@ export const useDownloadsFeed = ({ call, timers, changed, reveal, told }: Downlo
         if (outcome.kind === "refused") telling.current({ words: outcome.why, tone: "error" })
         read.current()
       },
-      (error: unknown) => telling.current({ words: error instanceof Error ? error.message : String(error), tone: "error" }),
+      (error: unknown) => telling.current({ words: thrownWords(error), tone: "error" }),
     )
   }
   return {

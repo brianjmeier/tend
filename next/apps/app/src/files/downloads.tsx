@@ -5,6 +5,7 @@ import { cx, Icon } from "../kit/icons"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
+import { folderOf, nameOf } from "../../../../packages/world/src/index"
 
 export { DOWNLOADS_BUSY_POLL_MS, useDownloadsFeed, type DownloadsFeed } from "./use-downloads-feed"
 
@@ -13,8 +14,7 @@ export type Revealed = { readonly kind: "shown" } | { readonly kind: "told"; rea
 export type Reveal = (path: string) => Promise<Revealed>
 
 export const revealInBrowser: Reveal = async (path) => {
-  const at = path.lastIndexOf("/")
-  return { kind: "told", notice: { words: `${path.slice(at + 1)} is in ${path.slice(0, at)}.`, tone: "info" } }
+  return { kind: "told", notice: { words: `${nameOf(path)} is in ${folderOf(path)}.`, tone: "info" } }
 }
 
 export type DownloadsView = {
@@ -37,13 +37,10 @@ export const sizeWords = (bytes: number): string => {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
-const folderOf = (path: string): string => {
-  const parent = path.slice(0, path.lastIndexOf("/"))
-  return parent.slice(parent.lastIndexOf("/") + 1)
-}
+const folderNameOf = (path: string): string => nameOf(folderOf(path))
 
 const stateWords = (record: Download): string => {
-  if (record.kind === "done") return `${sizeWords(record.bytes)} · in Downloads/Tend/${folderOf(record.path)}`
+  if (record.kind === "done") return `${sizeWords(record.bytes)} · in Downloads/Tend/${folderNameOf(record.path)}`
   if (record.kind === "failed") return `Failed: ${record.cause}`
   return `${sizeWords(record.doneBytes)} of ${sizeWords(record.bytes)}`
 }

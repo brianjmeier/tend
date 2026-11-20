@@ -5,6 +5,7 @@ import type { Reveal, Revealed } from "./files/downloads"
 import { boardWindowAddress, OWN_WINDOW_SIZE } from "./shell/own-window"
 import type { BoardWindows } from "./shell/tabs"
 import type { FileOpened, MachineFile, Outside } from "./transcript/markdown"
+import { thrownWords } from "../../../packages/world/src/index"
 
 export type Heard = { readonly kind: "line"; readonly text: string } | { readonly kind: "ended"; readonly ended: Ended }
 
@@ -19,13 +20,11 @@ export type Bindings = { readonly client: Client; readonly outside: Outside; rea
 
 export type Said = (why: string) => void
 
-const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
 export const shellBridge = (shell: Shell): Bridge => ({
   call: (name, body) =>
     shell.invoke("daemon_call", { name, body }).then(
       (called) => called as Bridged,
-      (error: unknown): Bridged => ({ kind: "refused", why: wordsOf(error) }),
+      (error: unknown): Bridged => ({ kind: "refused", why: thrownWords(error) }),
     ),
   stream: (route, signal, seen) =>
     new Promise<Ended>((resolve) => {
@@ -33,7 +32,7 @@ export const shellBridge = (shell: Shell): Bridge => ({
       const started = shell.invoke("daemon_stream", { route, lines: lines.channel }).then(
         () => true,
         (error: unknown) => {
-          resolve({ kind: "refused", status: 0, body: JSON.stringify({ error: { kind: "refused", why: wordsOf(error) } }) })
+          resolve({ kind: "refused", status: 0, body: JSON.stringify({ error: { kind: "refused", why: thrownWords(error) } }) })
           return false
         },
       )
@@ -58,20 +57,20 @@ const fileOpened = (shell: Shell, target: MachineFile): Promise<FileOpened> =>
 
 export const bindingsOf = (shell: Shell | null, browser: Bindings, said: Said): Bindings => {
   if (shell === null) return browser
-  const told = (error: unknown): void => said(wordsOf(error))
+  const told = (error: unknown): void => said(thrownWords(error))
   return {
     client: bridgeClient(shellBridge(shell)),
     outside: { open: (href) => void shell.invoke("open_outside", { href }).catch(told), copy: browser.outside.copy, file: (target) => fileOpened(shell, target) },
     windows: {
       open: (tab, title) => {
         const { name, query } = boardWindowAddress(tab)
-        return shell.invoke("own_window", { name, query, title, width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height }).then(() => null, wordsOf)
+        return shell.invoke("own_window", { name, query, title, width: OWN_WINDOW_SIZE.width, height: OWN_WINDOW_SIZE.height }).then(() => null, thrownWords)
       },
     },
     reveal: (path) =>
       shell.invoke("reveal_download", { path }).then(
         (): Revealed => ({ kind: "shown" }),
-        (error: unknown): Revealed => ({ kind: "told", notice: { words: wordsOf(error), tone: "error" } }),
+        (error: unknown): Revealed => ({ kind: "told", notice: { words: thrownWords(error), tone: "error" } }),
       ),
     notifier: { notify: (note) => shell.invoke("notify", { title: note.title, body: note.body }).then(() => undefined) },
   }

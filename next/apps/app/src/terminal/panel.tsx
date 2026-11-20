@@ -8,6 +8,7 @@ import { Loader } from "../kit/loader"
 import type { Appearances, Face } from "../settings/appearance"
 import { terminalController, type TerminalState } from "./controller"
 import type { TerminalPort, TerminalSize } from "./port"
+import { thrownWords } from "../../../../packages/world/src/index"
 
 export const PAPER: Readonly<Record<Face, { readonly paper: string; readonly ink: string; readonly accent: string }>> = {
   light: { paper: "#fffefd", ink: "#292430", accent: "#292430" },
@@ -178,7 +179,7 @@ export function TerminalPanel({ port, lease, appearance, still, machine }: Termi
       (input) => controller.sendInput(input),
       () => !disposed && controller.state().status === "ready",
       (error) => {
-        if (!disposed) setState({ status: "failed", message: error instanceof Error ? error.message : String(error) })
+        if (!disposed) setState({ status: "failed", message: thrownWords(error) })
       },
     )
     sendInputRef.current = (input) => void queue.write(input)
