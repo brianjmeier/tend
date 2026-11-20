@@ -5,9 +5,10 @@ on `main`: `brian/gardens`
 ([#560](https://github.com/brianjmeier/tend/pull/560)) was merged on
 20 November, as you asked, and the station app and the Rust version
 left `main` with it. Both are whole on the branch
-`backup/main-before-gardens`. The three earlier pull requests (#554,
-#555, #556) are still open. "Tend Gardens" 0.1.1 is installed beside
-the daily app, which was not touched, and is ready for your QA.
+`backup/main-before-gardens`. Of the three earlier pull requests,
+#554 and #555 were closed from your account seconds after the merge
+(not by me) and #556 is still open. "Tend Gardens" 0.1.1 is installed
+beside the daily app, which was not touched, and is ready for your QA.
 
 In order: where it stands, what is pending (what needs you first),
 the calls I made, what landed, what you decided, and the plan with
