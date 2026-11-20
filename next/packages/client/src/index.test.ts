@@ -21,7 +21,7 @@ describe("what a call's status and body come back as", () => {
 describe("a line of the data stream", () => {
   const frame = (data: unknown): string => JSON.stringify({ kind: "whole", sequence: 3, data })
   const lineOf = (line: string) => dataReader()(line)
-  const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [] }
+  const empty = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], deletions: [] }
   const machines = [
     { kind: "here", machine: "devbox" },
     { kind: "notConnected", machine: "local", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "it has not reached this machine again", alerting: true }, redials: false },
@@ -43,6 +43,28 @@ describe("a line of the data stream", () => {
 
   test("is broken when it does not say whether a garden's automations are on", () => {
     expect([lineOf(frame({ ...empty, machines })).kind, lineOf(frame({ ...empty, machines, automations: [{ garden: "t-home", automations: "sometimes" }] })).kind]).toEqual(["broken", "broken"])
+  })
+
+  test("decodes each deletion a Tendy proposed, with what stays of the ended Tendy, and is broken without the list", () => {
+    const deletions = [
+      {
+        id: "t-clover",
+        name: "clover",
+        role: "builder",
+        parent: "t-moss",
+        startedAt: "2026-11-11T08:00:00.000Z",
+        endedAt: "2026-11-11T10:30:00.000Z",
+        endedBy: { kind: "person" },
+        why: "The rounding fix landed.",
+        kept: true,
+        machine: "local",
+        deletion: { by: "t-moss", why: "Nothing in it is needed again.", at: "2026-11-11T11:00:00.000Z" },
+        leaves: { kind: "checkout", at: "/worktrees/t-clover", why: "2 commits are not pushed" },
+      },
+    ]
+    const line = lineOf(frame({ ...empty, machines, automations: [], deletions }))
+    const { deletions: _left, ...without } = empty
+    expect([line.kind === "data" ? line.data.deletions : line.why, lineOf(frame({ ...without, machines, automations: [] })).kind]).toEqual([deletions as never, "broken"])
   })
 
   test("is broken when it does not name the machines", () => {

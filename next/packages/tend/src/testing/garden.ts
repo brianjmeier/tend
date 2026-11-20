@@ -47,7 +47,6 @@ import { defineRole, refusesNothing, type Action, type Listener, type Refuses, t
 import { actionOf, callName, sourceName, toolOf, type ActionName, type CallName, type ListenerId, type ToolId } from "../ids"
 import {
   coveredFor,
-  gardenHolds,
   getTendy,
   personCaller,
   seenBy,
@@ -59,6 +58,7 @@ import {
   tendyCaller,
   toolCaller,
   weigh,
+  type ArchivedEntry,
   type Allowed,
   type Caller,
   type GatedCall,
@@ -323,7 +323,6 @@ export const garden = (planted: Planted): Garden => {
       return refused("invalid", `${once} already started ${first.tendy} wearing ${first.role} ${first.place}; another role, brief or place takes another key`)
     }
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}`)
-    if (role === GARDENER) return refused("denied", "exactly one Tendy is the Gardener: the one with no parent")
     const helper = helperRefusal(tend.caller, role)
     if (helper !== null) return helper
     const briefed = briefFor(role, brief)
@@ -338,22 +337,63 @@ export const garden = (planted: Planted): Garden => {
     return done("started", tendy)
   }
 
+  const oneLevelDown = (who: Hand, target: { readonly parent: TendyId | null; readonly helping: ToolId | null }): boolean => who.kind === "tendy" && target.parent === who.tendy && target.helping === null
+
   const mayEnd = (tend: Tend, tendy: TendyId): boolean => {
-    const helper = getTendy(roster.roster(), tendy)?.helping ?? null
+    const entry = getTendy(roster.roster(), tendy)
+    const helper = entry?.helping ?? null
     if (helper !== null) return tend.caller.kind === "supervisor" || tend.caller.kind === "tool"
     const who = tend.caller.who
-    if (who.kind === "tendy") return gardenHolds(roster.roster(), who.tendy, tendy)
+    if (who.kind === "tendy") return entry !== null && oneLevelDown(who, entry)
     return kept.starts.some((start) => start.tendy === tendy && sameHand(start.by, who))
   }
+
+  const archive = new Map<TendyId, { readonly entry: ArchivedEntry; readonly helping: ToolId | null }>()
 
   const endNow = (tendy: TendyId, why: string): void => {
     roster
       .roster()
       .entries.filter((entry) => entry.parent === tendy && entry.helping !== null)
       .forEach((helper) => endNow(helper.id, `${tendy}, which it stands under, ended`))
+    const entry = entryOf(tendy)
+    archive.set(tendy, { entry: { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, endedAt: at(), why, result: entry.result, deletion: null }, helping: entry.helping })
     roster.remove(tendy)
     forget(tendy)
     kept.ends.push({ tendy, why })
+  }
+
+  const renameNow = (tend: Tend, tendy: TendyId, asked: string): Answer => {
+    const entry = getTendy(roster.roster(), tendy)
+    if (entry === null) return refused("gone", `${tendy} has ended or never was`)
+    const who = tend.caller.who
+    if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", `${entry.name} is renamed by the person or by the Tendy whose garden it grows in`)
+    if (entry.parent === null) return refused("denied", "Home keeps its name")
+    const name = tidiedName(asked)
+    const holder = tendiesNamed(name, [...roster.roster().entries, ...[...archive.values()].map((one) => one.entry)].filter((one) => one.id !== entry.id))[0]
+    const held = holder === undefined ? null : (getTendy(roster.roster(), holder) ?? archive.get(holder)?.entry ?? null)
+    const refusing = nameRefusal(name, entry.name, held === null ? null : { name: held.name, ended: archive.has(held.id) })
+    if (refusing !== null) return refused("invalid", refusing)
+    roster.put({ ...entry, name })
+    return done("name", name)
+  }
+
+  const proposeDeletionNow = (tend: Tend, tendy: TendyId, why: string): Answer => {
+    const who = tend.caller.who
+    const found = archive.get(tendy)
+    const live = getTendy(roster.roster(), tendy)
+    if (found === undefined && live !== null) return refused("invalid", `${live.name} has not ended: a deletion is proposed for an ended Tendy`)
+    if (found === undefined) return refused({ kind: "unknown", closest: [] }, `no ended Tendy ${tendy} is kept`)
+    if (found.helping !== null) return refused("denied", `${found.entry.name} was a helper of ${found.helping}, so it is not yours to propose for deletion`)
+    if (who.kind !== "tendy" || found.entry.parent !== who.tendy) return refused("denied", `${found.entry.name} may be proposed for deletion by the Tendy whose garden it grew in`)
+    if (why.trim() === "") return refused("invalid", `say why ${found.entry.name} should be deleted for good: a proposal keeps its why`)
+    archive.set(tendy, { ...found, entry: { ...found.entry, deletion: { by: who.tendy, why: why.trim(), at: at() } } })
+    return done("proposed", tendy)
+  }
+
+  const archivedFor = (tend: Tend): readonly ArchivedEntry[] => {
+    const who = tend.caller.who
+    const own = who.kind === "tendy" ? who.tendy : tend.caller.garden
+    return [...archive.values()].filter((one) => one.helping === null && one.entry.parent === own).map((one) => one.entry)
   }
 
   const takeRoleNow = (tend: Tend, role: RoleId): Answer => {
@@ -363,7 +403,7 @@ export const garden = (planted: Planted): Garden => {
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (role === entry.role) return done("role", role)
-    const can = [...roles.values()].filter((one) => one.id !== GARDENER && startersOf(tools.values(), one.id).length === 0).map((one) => one.id).sort()
+    const can = [...roles.values()].filter((one) => startersOf(tools.values(), one.id).length === 0).map((one) => one.id).sort()
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, can) }, `no role is called ${role}: ${entry.name} can take ${can.join(", ")}`)
     if (!can.includes(role)) return refused("denied", `${role} cannot be worn: ${entry.name} can take ${can.join(", ")}`)
     roster.put({ ...entry, role })
@@ -467,6 +507,9 @@ export const garden = (planted: Planted): Garden => {
       endNow(tendy, why)
       return done("ended", tendy)
     },
+    rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
+    proposeDeletion: async (tend, tendy, why) => proposeDeletionNow(tend, tendy, why),
+    archived: (tend) => archivedFor(tend),
     takeRole: async (tend, role) => takeRoleNow(tend, role),
     leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),
     resultOf: async (_tend, tendy) => resultNow(tendy),

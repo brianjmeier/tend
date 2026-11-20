@@ -636,10 +636,6 @@ export const tendies = (make: MakeBench): void => {
       expect([before, once, countOf(peer, tendyOf(lead)), countOf(lead, tendyOf(lead)), countOf(lead, tendyOf(peer))]).toEqual([[0, "idle"], [1, "idle"], [2, "idle"], [2, "idle"], [0, "idle"]])
     })
 
-    test("no Tendy starts another as the Gardener", async () => {
-      expect(kindOf(await (await wearOn(bench(), "planner")).start("gardener", "Be the Gardener.", "inside"))).toBe("denied")
-    })
-
     test("a start made again under its key answers the Tendy its first started and starts none; another brief under the key is refused", async () => {
       const lead = await wearOn(bench(), "planner")
       const first = await lead.startOnce("week", "planner", "Plan the week.", "inside")
@@ -658,7 +654,7 @@ export const tendies = (make: MakeBench): void => {
       expect(kindOf(await lead.end(tendy, "again"))).toBe("gone")
     })
 
-    test("the garden decides, not who started it: a Tendy ends one that another started deeper inside its garden, and never one it started beside itself, which stays", async () => {
+    test("the garden decides, not who started it: a Tendy ends one that another started one level down in its garden, never one deeper, and never one it started beside itself, which stays", async () => {
       const b = await bench()
       const lead = await b.wear("planner")
       const child = await b.tendOf(field(await lead.start("planner", "Plan the week.", "inside"), "started") as TendyId)
@@ -666,7 +662,7 @@ export const tendies = (make: MakeBench): void => {
       const beside = field(await child.start("planner", "Plan Tuesday.", "beside"), "started") as TendyId
       const byItsStarter = kindOf(await child.end(beside, "planned"))
       const stays = child.roster().entries.some((entry) => entry.id === beside)
-      expect([byItsStarter, stays, await lead.end(deeper, "planned"), await lead.end(beside, "planned")]).toEqual(["denied", true, done("ended", deeper), done("ended", beside)])
+      expect([byItsStarter, stays, kindOf(await lead.end(deeper, "planned")), await lead.end(beside, "planned")]).toEqual(["denied", true, "denied", done("ended", beside)])
     })
   })
 }
@@ -692,11 +688,16 @@ export const roles = (make: MakeBench): void => {
       expect([roleOf(builder), await builder.call("turn.fix", {}), kindOf(await builder.call("turn.build", {})), kindOf(await builder.call("turn.take", { role: "builder" }))]).toEqual(["fixer" as RoleId, done("fixed", true), "denied", "denied"])
     })
 
-    test("the role it wears answers done; the Gardener and a supervising tool's helper are denied, and one no role is called is unknown; the role stays", async () => {
+    test("the role it wears answers done; a supervising tool's helper is denied, and one no role is called is unknown; the role stays", async () => {
       const builder = await wearOn(bench([supervising("watch", "owner", [{ id: "any", when: async () => true, then: async () => ({ kind: "allow", reason: "seen", words: null }) }], ["watcher"])]), "builder")
       const answers: Answer[] = []
-      for (const one of ["builder", "gardener", "watcher", "fixr"]) answers.push(await builder.call("turn.take", { role: one }))
-      expect([answers[0], ...answers.slice(1).map(kindOf), roleOf(builder)]).toEqual([done("role", "builder"), "denied", "denied", "unknown", "builder" as RoleId])
+      for (const one of ["builder", "watcher", "fixr"]) answers.push(await builder.call("turn.take", { role: one }))
+      expect([answers[0], ...answers.slice(1).map(kindOf), roleOf(builder)]).toEqual([done("role", "builder"), "denied", "unknown", "builder" as RoleId])
+    })
+
+    test("a Tendy takes the Gardener as it takes any role", async () => {
+      const builder = await wearOn(bench([]), "builder")
+      expect([await builder.call("turn.take", { role: "gardener" }), roleOf(builder)]).toEqual([done("role", "gardener"), "gardener" as RoleId])
     })
 
     test("a role that does not pick the call is denied it, and its role stays", async () => {
@@ -1159,6 +1160,89 @@ export const comments = (make: MakeCommentingBench): void => {
       expect(other.threads()).toEqual([])
       expect([kindOf(await other.reply(id, "Mine now.")), kindOf(await other.resolve(id, true))]).toEqual(["denied", "denied"])
       expect([planner.threads()[0]!.replies, planner.threads()[0]!.resolved]).toEqual([[], null])
+    })
+  })
+}
+
+export const gardens = (make: MakeBench): void => {
+  describe("a Tendy tends its own garden, one level down", () => {
+    const started = (answer: Answer): TendyId => field(answer, "started") as TendyId
+    const nameIn = (tend: Tend, tendy: TendyId): string | null => getTendy(tend.roster(), tendy)?.name ?? null
+    const ownArchived = (tend: Tend): readonly Json[] => tend.archived().map((one) => [one.id, one.parent, one.why, one.deletion === null ? null : [one.deletion.by, one.deletion.why]])
+
+    type Tree = { readonly lead: Tend; readonly child: Tend; readonly grandchild: TendyId; readonly peer: Tend }
+
+    const tree = async (b: Bench): Promise<Tree> => {
+      const lead = await b.wear("planner")
+      const child = await b.tendOf(started(await lead.start("planner", "Plan the week.", "inside")))
+      const grandchild = started(await child.start("planner", "Plan Monday.", "inside"))
+      const peer = await b.wear("planner")
+      return { lead, child, grandchild, peer }
+    }
+
+    test("a Tendy ends a Tendy one level down; one two levels up and one beside are refused, and it stays", async () => {
+      const b = await make([], [plain("planner", [])])
+      const { lead, child, grandchild, peer } = await tree(b)
+      const refusals = [kindOf(await lead.end(grandchild, "planned")), kindOf(await peer.end(tendyOf(child), "planned"))]
+      const stays = getTendy(lead.roster(), grandchild) !== null
+      expect([refusals, stays, await child.end(grandchild, "planned")]).toEqual([["denied", "denied"], true, done("ended", grandchild)])
+    })
+
+    test("a Tendy renames a Tendy one level down by the person's name rules; one two levels up and one beside are refused, and the name stays", async () => {
+      const b = await make([], [plain("planner", [])])
+      const { lead, child, grandchild, peer } = await tree(b)
+      const was = nameIn(lead, grandchild)
+      const refusals = [kindOf(await lead.rename(grandchild, "monday")), kindOf(await peer.rename(tendyOf(child), "week")), kindOf(await child.rename(grandchild, " ")), kindOf(await child.rename(grandchild, nameIn(lead, tendyOf(peer))!))]
+      expect([refusals, nameIn(lead, grandchild) === was]).toEqual([["denied", "denied", "invalid", "invalid"], true])
+      expect([await child.rename(grandchild, "  monday   plan "), nameIn(lead, grandchild)]).toEqual([done("name", "monday plan"), "monday plan"])
+    })
+
+    test("a Tendy proposes deleting an ended Tendy one level down, which deletes nothing; one two levels up and one beside are refused; a live one, an empty why and Home are refused; a second proposal replaces the first", async () => {
+      const b = await make([], [plain("planner", [])])
+      const { lead, child, grandchild, peer } = await tree(b)
+      const live = kindOf(await child.proposeDeletion(grandchild, "nothing in it is needed again"))
+      await child.end(grandchild, "planned")
+      const refusals = [kindOf(await lead.proposeDeletion(grandchild, "tidy")), kindOf(await peer.proposeDeletion(grandchild, "tidy")), kindOf(await child.proposeDeletion(grandchild, " ")), kindOf(await lead.proposeDeletion(b.home, "tidy"))]
+      const first = await child.proposeDeletion(grandchild, "nothing in it is needed again")
+      const second = await child.proposeDeletion(grandchild, "the plan was merged into the week")
+      expect([live, refusals, first, second]).toEqual(["invalid", ["denied", "denied", "invalid", "invalid"], done("proposed", grandchild), done("proposed", grandchild)])
+      expect([ownArchived(child), ownArchived(lead)]).toEqual([[[grandchild, tendyOf(child), "planned", [tendyOf(child), "the plan was merged into the week"]]], []])
+    })
+
+    test("archived reads the caller's own ended Tendies one level down, with when and why each ended and its result, and no other's", async () => {
+      const b = await make([], [plain("planner", [])])
+      const { lead, child, grandchild } = await tree(b)
+      const left = await (await b.tendOf(grandchild)).leaveResult("done", "Monday is planned.")
+      await child.end(grandchild, "planned")
+      const [one] = child.archived()
+      expect([child.archived().length, one?.id, one?.name, one?.role, typeof one?.endedAt, one?.why, one?.result?.outcome, one?.result?.words, one?.result?.id, one?.deletion, lead.archived()]).toEqual([1, grandchild, expect.any(String), "planner" as RoleId, "string", "planned", "done", "Monday is planned.", field(left, "left") === null ? null : (field(left, "left") as { readonly id: string }).id, null, []] as never)
+    })
+
+    test("a helper a tool started is not its Tendy's to end, rename or propose for deletion", async () => {
+      let helper: TendyId | null = null
+      let ended: Answer | null = null
+      const helping: SupervisorDeclaration<unknown> = {
+        id: "help",
+        when: async () => true,
+        then: async (tend): Promise<Ruling> => {
+          if (helper === null) helper = started(await tend.startOnce("aide", "aide", "Look at this call.", "inside"))
+          else ended = await tend.end(helper, "looked")
+          return { kind: "allow", reason: "looked", words: null }
+        },
+      }
+      const b = await make([counting(), supervising("safety", "owner", [helping], ["aide"])], [plain("planner", ["count.peek"]), plain("aide", [])])
+      const lead = await b.wear("planner")
+      await lead.call("count.peek", {})
+      const live = [kindOf(await lead.end(helper!, "mine")), kindOf(await lead.rename(helper!, "aide two"))]
+      await lead.call("count.peek", {})
+      expect([live, ended, kindOf(await lead.proposeDeletion(helper!, "tidy")), lead.archived()]).toEqual([["denied", "denied"], done("ended", helper!), "denied", []] as never)
+    })
+
+    test("the Gardener is started inside a garden and taken like any other role", async () => {
+      const b = await make([], [plain("planner", [])])
+      const lead = await b.wear("planner")
+      const gardener = started(await lead.start("gardener", "Oversee the week's planning.", "inside"))
+      expect([getTendy(lead.roster(), gardener)?.role, getTendy(lead.roster(), gardener)?.parent]).toEqual(["gardener" as RoleId, tendyOf(lead)])
     })
   })
 }

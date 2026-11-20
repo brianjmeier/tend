@@ -50,7 +50,7 @@ const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry =>
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: role.id !== GARDENER && startersOf(tools, role.id).length === 0 })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(tools, role.id).length === 0 })),
     tool: (id) => byTool.get(id) ?? null,
     action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
     listing: () => [],
@@ -231,6 +231,9 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     report,
     start: (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine, route: null }, by, helping),
     end: (by, tendy, why) => roster.end(tendy, by, why),
+    rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
+    proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
+    archived: () => roster.archivedEntries(),
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     resultOf: async (tendy) => roster.resultOf(tendy),

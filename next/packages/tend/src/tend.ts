@@ -28,7 +28,7 @@ import { InputShapeRefused, validateActionInput } from "./action-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, toolOf, type ToolId } from "./ids"
 import type { Action, Supervisor } from "./declare"
-import type { Allowed, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
+import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
@@ -75,6 +75,9 @@ export type Tend = {
   start(role: string, brief: string, place: Place): Promise<Answer>
   startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
   end(tendy: TendyId, why: string): Promise<Answer>
+  rename(tendy: TendyId, name: string): Promise<Answer>
+  proposeDeletion(tendy: TendyId, why: string): Promise<Answer>
+  archived(): readonly ArchivedEntry[]
   takeRole(role: string): Promise<Answer>
   leaveResult(outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyRef): Promise<Answer>
@@ -109,6 +112,9 @@ export type Host = {
   onMachine(tend: Tend, machine: string, call: CallName, input: Json): Promise<Answer>
   start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Promise<Answer>
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
+  rename(tend: Tend, tendy: TendyId, name: string): Promise<Answer>
+  proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
+  archived(tend: Tend): readonly ArchivedEntry[]
   takeRole(tend: Tend, role: RoleId): Promise<Answer>
   leaveResult(tend: Tend, outcome: string, words: string): Promise<Answer>
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
@@ -266,6 +272,9 @@ export const openTend = (opening: Opening): Opened => {
     start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null))),
     startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key))),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
+    rename: (tendy, name) => act(() => host.rename(tend, tendy, name)),
+    proposeDeletion: (tendy, why) => act(() => host.proposeDeletion(tend, tendy, why)),
+    archived: () => host.archived(tend),
     takeRole: (role) => spelled(RoleId, role, (id) => host.takeRole(tend, id)),
     leaveResult: leaving,
     resultOf: reading,

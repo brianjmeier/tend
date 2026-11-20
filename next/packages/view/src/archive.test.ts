@@ -17,6 +17,8 @@ const line = (id: string, name: string, why: string | null): ArchivedLine => ({
   why,
   kept: true,
   machine: "local",
+  deletion: null,
+  leaves: { kind: "nothing" },
 })
 
 describe("the archive's rows", () => {

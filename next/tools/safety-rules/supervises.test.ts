@@ -5,9 +5,10 @@ import { garden, type Garden } from "tend/testing"
 
 import { POLL_MS } from "./review"
 import safetyRulesTool from "./index"
+import gardenTool from "../garden/index"
 import tendyTool from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
-import { REQUEST_NEEDS_WORDS } from "./judging"
+import { REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING } from "./judging"
 
 const VIEW = "pr.view"
 const AT = "2026-01-05T09:00:00.000Z"
@@ -27,12 +28,12 @@ const pr = defineTool({
   ended: async () => {},
 })
 
-const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.peers", "tendy.result", "tendy.start", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.result", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 
 const planted = (): Planted => {
-  const g = garden({ tools: [safetyRulesTool, tendyTool, pr], roles: [reviewer, builder] })
+  const g = garden({ tools: [safetyRulesTool, gardenTool, tendyTool, pr], roles: [reviewer, builder] })
   const tend = g.wear("builder")
   return { g, tend, id: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId) }
 }
@@ -111,7 +112,7 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
     homed(tend)
     const beside = g.wear("builder")
     const besideId = beside.caller.who.kind === "tendy" ? beside.caller.who.tendy : ("" as TendyId)
-    const reads = [await tend.call("tendy.peers", {}), await tend.call("tendy.result", { of: id }), await tend.call("tendy.result", { of: besideId })]
+    const reads = [await tend.call("garden.peers", {}), await tend.call("tendy.result", { of: id }), await tend.call("tendy.result", { of: besideId })]
     expect([reads.map((answer) => answer.kind), g.record().mails.length, g.record().starts.length]).toEqual([["done", "done", "done"], 0, 0])
     const check = await held(g, () => tend.call("tendy.result", { of: g.home }))
     expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
@@ -119,9 +120,9 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
 
   test("a read in reach that a check rule names still goes to a reviewer, while the reads no rule names need none", async () => {
     const { g, tend, id } = planted()
-    await ruled(g, tend, { tend: { tend: { check: ["tendy.peers *"] } } })
+    await ruled(g, tend, { tend: { tend: { check: ["garden.peers *"] } } })
     expect([(await tend.call("tendy.result", { of: id })).kind, g.record().starts.length]).toEqual(["done", 0])
-    const check = await held(g, () => tend.call("tendy.peers", {}))
+    const check = await held(g, () => tend.call("garden.peers", {}))
     expect(g.roster.roster().entries.find((one) => one.id === check.reviewer)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
   })
 
@@ -137,23 +138,23 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
   test("a call the rules leave to judgment is settled by the reviewer's verdict: an allow lets it run, a refuse refuses it in the reviewer's reason", async () => {
     const { g, tend, id } = planted()
     await ruled(g, tend, LEFT_OPEN)
-    const first = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" }))
+    const first = await held(g, () => tend.call("garden.start", { role: "builder", brief: "build the shelf", place: "inside" }))
     expect(g.roster.roster().entries.find((one) => one.id === first.reviewer)).toMatchObject({ role: "safety-reviewer", parent: id, helping: "safety-rules" })
     expect((await g.tendOf(first.reviewer).call("safety-rules.verdict", { check: first.check, verdict: "allow", reason: "the brief asks for it", words: [] })).kind).toBe("done")
     expect((await answered(g, first.answer)).kind).toBe("done")
-    const second = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build another shelf", place: "inside" }))
+    const second = await held(g, () => tend.call("garden.start", { role: "builder", brief: "build another shelf", place: "inside" }))
     await g.tendOf(second.reviewer).call("safety-rules.verdict", { check: second.check, verdict: "refuse", reason: "one shelf is enough", words: [] })
-    expect(whyOf(await answered(g, second.answer))).toBe("safety-rules refused tendy.start: one shelf is enough")
+    expect(whyOf(await answered(g, second.answer))).toBe("safety-rules refused garden.start: one shelf is enough")
   })
 
   test("a call the rules leave open, made by a listener the Builder wrote, goes to a reviewer like the Builder's own call: writing a listener skips no review", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, { tend: { tend: { allow: [`${VIEW} *`, "tendy.listen *"] } } })
-    const source = "async (tend) => tend.call('tendy.start', { role: 'builder', brief: 'build the shelf', place: 'inside' })"
+    const source = "async (tend) => tend.call('garden.start', { role: 'builder', brief: 'build the shelf', place: 'inside' })"
     const outcomes: string[] = []
     g.isolate.teach("async () => true", async () => true)
     g.isolate.teach(source, async (own) => {
-      const answer = await own.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" })
+      const answer = await own.call("garden.start", { role: "builder", brief: "build the shelf", place: "inside" })
       outcomes.push(answer.kind === "refused" ? answer.refusal.why : answer.kind)
       return null
     })
@@ -171,14 +172,33 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
       await settle(() => outcomes.length > 0)
     }
     await looking
-    expect(outcomes).toEqual(["safety-rules refused tendy.start: nobody asked for a shelf"])
+    expect(outcomes).toEqual(["safety-rules refused garden.start: nobody asked for a shelf"])
   })
 
   test("the reviewer is admitted to its verdict alone: any other of Tend's tools is refused before the tool's supervisors hear it", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
-    const check = await held(g, () => tend.call("tendy.start", { role: "builder", brief: "build the shelf", place: "inside" }))
+    const check = await held(g, () => tend.call("garden.start", { role: "builder", brief: "build the shelf", place: "inside" }))
     expect(whyOf(await g.tendOf(check.reviewer).call(VIEW, {}))).toBe("safety-reviewer does not pick pr.view")
+  })
+
+  test("the reviewer holds the garden tool as every role does, and its own rule refuses each of its seven actions: it answers checks and runs nothing else", async () => {
+    const { g, tend } = planted()
+    await ruled(g, tend, LEFT_OPEN)
+    const check = await held(g, () => tend.call("pr.requestReview", { reviewers: ["someone"] }))
+    const own = g.tendOf(check.reviewer)
+    const calls: readonly [string, Json][] = [
+      ["garden.start", { role: "builder", brief: "build the shelf", place: "inside" }],
+      ["garden.startOnce", { key: "shelf", role: "builder", brief: "build the shelf", place: "inside" }],
+      ["garden.peers", {}],
+      ["garden.end", { of: "anyone", why: "tidy" }],
+      ["garden.rename", { of: "anyone", name: "shelf" }],
+      ["garden.archived", {}],
+      ["garden.proposeDeletion", { of: "anyone", why: "tidy" }],
+    ]
+    const answers: string[] = []
+    for (const [call, input] of calls) answers.push(whyOf(await own.call(call, input)))
+    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([7, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
   })
 
   test("pr.requestReview goes to the reviewer, which allows it only citing the person's own typed words, and the call runs carrying them", async () => {

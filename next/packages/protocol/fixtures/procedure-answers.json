@@ -272,7 +272,11 @@
       },
       "why": "Archived from its row's menu.",
       "kept": true,
-      "machine": "devbox"
+      "machine": "devbox",
+      "deletion": null,
+      "leaves": {
+        "kind": "nothing"
+      }
     }
   ],
   "tendies.restore": {
@@ -285,6 +289,12 @@
     "kind": "done",
     "done": {
       "forgotten": "t-builder-1"
+    }
+  },
+  "tendies.dropDeletion": {
+    "kind": "done",
+    "done": {
+      "dropped": "t-builder-1"
     }
   },
   "tendies.start": {

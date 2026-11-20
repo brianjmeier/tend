@@ -35,6 +35,9 @@ import {
   type MachineLink,
   type ProgramFound,
   type SshHosts,
+  type ArchivedLine,
+  type Deletion,
+  type Leaves,
 } from "../../protocol/src/index"
 import {
   faceOf,
@@ -44,6 +47,7 @@ import {
   publishedAs,
   type AskView,
   type AsksView,
+  type DeletionView,
   type NameView,
   type Board,
   type BoardRegion,
@@ -72,6 +76,12 @@ import { askViewOf, askWhoOf } from "./asks"
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
 
 export { HOME_NAME }
+
+export const staysWords = (leaves: Leaves): string => {
+  if (leaves.kind === "commits") return `Its commits stay at ${leaves.ref}, since Tend cannot remove them from the remote yet.`
+  if (leaves.kind === "checkout") return `Its checkout stays at ${leaves.at}: ${leaves.why}.`
+  return "Nothing of it stays."
+}
 
 const isWords = (said: string): boolean => said !== ""
 
@@ -333,6 +343,12 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const nameViewOf = (tendy: Tendy, proposed: string): NameView => ({ key: `name-${tendy.id}`, who: whoOf(tendy), proposed, keep: { kind: "keepName", tendy: tendy.id }, drop: { kind: "dropName", tendy: tendy.id } })
   const names: readonly NameView[] = members.flatMap((tendy) => (tendy.proposedName === null ? [] : [nameViewOf(tendy, tendy.proposedName)]))
   const memberIds = new Set<string>(members.map((tendy) => tendy.id))
+  const deletionViewOf = (line: ArchivedLine, deletion: Deletion): readonly DeletionView[] => {
+    const proposer = members.find((tendy) => tendy.id === deletion.by)
+    if (proposer === undefined) return []
+    return [{ key: `deletion-${line.id}`, who: whoOf(proposer), name: line.name, why: deletion.why, stays: staysWords(line.leaves), remove: { kind: "forget", tendy: line.id }, keep: { kind: "dropDeletion", tendy: line.id } }]
+  }
+  const deletions: readonly DeletionView[] = data.deletions.flatMap((line) => (line.deletion === null ? [] : deletionViewOf(line, line.deletion)))
   const inGarden = (call: WaitingCall): boolean => {
     const tendy = tendyOfCall(data, call)
     return isHome || (tendy !== null && memberIds.has(tendy))
@@ -345,7 +361,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     refused: call.refused === null ? null : call.refused.why,
     drop: { kind: "dropWaiting", waiting: call.id },
   })
-  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(data, tendy, ask, now))), troubles: [], names, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
+  const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(data, tendy, ask, now))), troubles: [], names, deletions, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
   const running: readonly RunningItem[] = data.roles.map((role) => ({ name: role.name, line: tendiesWords(data.tendies.filter((tendy) => tendy.role === role.id).length), tone: "plain" }))
   const inside = insideOf(owner.id).filter((tendy) => tendy.helping === null).length
   const machine = machineOf(owner)

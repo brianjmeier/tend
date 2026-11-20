@@ -326,6 +326,7 @@ export const PROCEDURES = {
   "tendies.archived": procedure(noInput, list(archivedLine), daemon, unkept),
   "tendies.restore": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.forget": procedure(tendyOf, answer, itsTendy, unkept),
+  "tendies.dropDeletion": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.start": procedure(tendyStart, answer, itsMachine, unkept),
   "tendies.startHome": procedure(homeStart, answer, itsMachine, unkept),
   "tendies.end": procedure(tendyEnding, answer, itsTendy, "kept"),

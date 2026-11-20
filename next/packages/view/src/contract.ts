@@ -45,10 +45,9 @@ export const dataContract = (name: string, make: () => Data): void => {
     const roles = new Set<string>(data.roles.map((role) => role.id))
     const tendyOf = (id: TendyId): Tendy | undefined => data.tendies.find((tendy) => tendy.id === id)
 
-    test("exactly one Tendy has no parent, and it is the Gardener; no other Tendy is", () => {
+    test("exactly one Tendy has no parent, and it wears the Gardener; a Gardener may also head a garden inside it", () => {
       const roots = data.tendies.filter((tendy) => tendy.parent === null)
       expect(roots.map((tendy) => tendy.role)).toEqual([GARDENER])
-      expect(data.tendies.filter((tendy) => tendy.role === GARDENER)).toHaveLength(1)
     })
 
     test("no role, Tendy, ask, page, draw on a region, thread or published value is held twice", () => {

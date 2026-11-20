@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { AskId, GIVE_CALL, NO_EDITS, RoleId, starterBoard, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
-import { archivedFixture, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
+import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
 import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
@@ -482,13 +482,13 @@ describe("the garden shell on the daemon's data", () => {
     expect(await within(document.querySelector("[data-chat-tray]") as HTMLElement).findByRole("region", { name: "Conversation with juniper" })).toBeDefined()
   })
 
-  test("Spawn a Tendy on Home offers the roles a Tendy may be given, starts one under Home's Tendy on its machine with what it is for, and opens it once the daemon lists it", async () => {
+  test("Spawn a Tendy on Home offers the roles a Tendy may be given, the Gardener last, starts one under Home's Tendy on its machine with what it is for, and opens it once the daemon lists it", async () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
     await waitFor(() => gardenLine(MOSS))
     fromTheBoardTendy("Spawn a Tendy")
     const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
     await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
-    expect(body().getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer", "Plan", "Reviewer"])
+    expect(body().getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Builder", "Fixer", "Plan", "Reviewer", "Gardener"])
     await act(async () => fireEvent.click(body().getByRole("menuitem", { name: "Builder" })))
     await within(dialog).findByRole("button", { name: "Runs on: The garden's ladder" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
@@ -548,6 +548,38 @@ describe("the garden shell on the daemon's data", () => {
       await frame()
     })
     expect(callsTo(client, "tendies.dropName")).toEqual([{ tendy: REED }])
+  })
+
+  test("a deletion a Tendy proposed is a row in Needs you whose Delete sends tendies.forget and whose Keep sends tendies.dropDeletion, and the row leaves once the data holds no proposal", async () => {
+    const clover = TendyId.spelled("t-clover")
+    const { client } = mounted({ stream: [deletionsFixture()], script: { ...NO_TRANSCRIPT, "tendies.forget": () => answered({ kind: "done", done: { forgotten: clover } }), "tendies.dropDeletion": () => answered({ kind: "done", done: { dropped: clover } }) } })
+    const row = await waitFor(() => region("asks").querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
+    expect([within(row).getByText("moss proposes deleting clover for good") !== null, within(row).getByText("Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.") !== null]).toEqual([true, true])
+    await act(async () => {
+      fireEvent.click(within(row).getByRole("button", { name: "Delete" }))
+      await frame()
+    })
+    expect([callsTo(client, "tendies.forget"), strip()]).toEqual([[{ tendy: clover }], null])
+    const before = deletionsFixture()
+    act(() => client.show({ ...before, deletions: before.deletions.filter((line) => line.id !== clover) }))
+    expect(region("asks").querySelector(`[data-deletion="deletion-${clover}"]`)).toBeNull()
+    act(() => client.show(before))
+    const again = await waitFor(() => region("asks").querySelector(`[data-deletion="deletion-${clover}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(again).getByRole("button", { name: "Keep" }))
+      await frame()
+    })
+    expect(callsTo(client, "tendies.dropDeletion")).toEqual([{ tendy: clover }])
+  })
+
+  test("a Gardener inside Home's garden opens on the home starter board, and its corner Tendy's tray carries its own conversation", async () => {
+    mountedOn({ stream: [gardenerInsideFixture()] }, openingOf([{ kind: "tendy", tendy: HAZEL }], { kind: "tendy", tendy: HAZEL }), { runs: [] })
+    const talk = await waitFor(() => body().getByRole("button", { name: "Talk to hazel" }))
+    await act(async () => {
+      fireEvent.click(talk)
+      await frame()
+    })
+    expect([selected(), document.querySelector(`[data-chat-tray] [data-tray-conversation="${HAZEL}"]`) !== null]).toEqual(["hazel", true])
   })
 
   test("a refused Keep shows the daemon's words in the strip and leaves the row free to press again", async () => {

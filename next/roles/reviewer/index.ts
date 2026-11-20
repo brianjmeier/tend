@@ -14,7 +14,7 @@ When you are told the work changed, review what changed since the commit you las
 
 export default defineRole({
   id: "reviewer",
-  tools: ["pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.peers", "tendy.result", "tendy.leaveResult", "tendy.proposeName", "messages.mail", "files.give"],
+  tools: ["pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.result", "tendy.leaveResult", "tendy.proposeName", "messages.mail", "files.give"],
   listens: [],
   skills: [{ name: "reviewing", description: "How you review a piece of work and leave your result. Read it before you start.", body: REVIEWING }],
   settings: [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }],

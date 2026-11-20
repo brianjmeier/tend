@@ -41,8 +41,8 @@ describe("the procedures the acceptance run drives", () => {
     expect([decodes(decodeWith(start, given)), decodes(decodeWith(start, { ...given, name: 7 }))]).toEqual([false, false])
   })
 
-  test("the person keeps or drops a Tendy's proposed name by the Tendy alone, and either answers as every call does", () => {
-    for (const name of ["tendies.keepName", "tendies.dropName"] as const) {
+  test("the person keeps or drops a Tendy's proposed name, or drops a deletion proposed for an archived one, by the Tendy alone, and either answers as every call does", () => {
+    for (const name of ["tendies.keepName", "tendies.dropName", "tendies.dropDeletion"] as const) {
       const procedure = PROCEDURES[name]
       expect([name, decodes(decodeWith(procedure.input, { tendy: "t-1" })), decodes(decodeWith(procedure.input, { tendy: "t-1", name: "x" })), decodes(decodeWith(procedure.input, {}))]).toEqual([name, true, false, false])
       expect([name, decodes(decodeWith(procedure.answer, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "taken" } }))]).toEqual([name, true])
@@ -343,6 +343,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.rename": tendy("t-builder-1"),
   "tendies.keepName": tendy("t-builder-1"),
   "tendies.dropName": tendy("t-builder-1"),
+  "tendies.dropDeletion": tendy("t-builder-1"),
   "tendies.adopt": tendy("t-builder-1"),
   "tendies.startOver": tendy("t-builder-1"),
   "tendies.goBack": tendy("t-builder-1"),
@@ -478,7 +479,7 @@ describe("what a link that gives no answer means", () => {
   })
 
   test("a press that judges what is proposed at the moment it lands, and names none of it, is refused with the link down: asked again later it would keep a name or take proposals the person never saw", () => {
-    const judging: readonly ProcedureName[] = ["tendies.keepName", "tendies.dropName", "boards.discard", "boards.lock"]
+    const judging: readonly ProcedureName[] = ["tendies.keepName", "tendies.dropName", "tendies.dropDeletion", "boards.discard", "boards.lock"]
     expect(judging.map((name) => [name, PROCEDURES[name].silent])).toEqual(judging.map((name) => [name, "refused"]))
   })
 })

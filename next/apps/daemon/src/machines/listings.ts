@@ -1,4 +1,4 @@
-import { ask, at, decodeGardenBoard, decodeWith, flag, from, hand, json, list, listItem, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { archivedLine, ask, at, decodeGardenBoard, decodeWith, from, json, list, listItem, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -88,19 +88,6 @@ const lineFields = {
 
 export const farTendy = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard> })
 
-export const farArchived = struct<FarArchived>({
-  id: TendyId,
-  name: text,
-  role: RoleId,
-  parent: nullable(TendyId),
-  startedAt: at,
-  endedAt: at,
-  endedBy: hand,
-  why: nullable(text),
-  kept: flag,
-  machine: text,
-})
-
 const gardenValue = list(struct<GardenValue>({ id: SettingId, value: json, from, items: nullable(list(listItem)) }))
 
 const gardenValues = struct<GardenValues>({ garden: TendyId, values: gardenValue })
@@ -111,7 +98,7 @@ const drawn = struct<Drawn>({ by: TendyId, region: RegionId, view })
 
 const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 
-const listingFields = { live: list(farTendy), archived: list(farArchived), settings: list(gardenValues), asks: list(ask), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), relayed: nullable(relayed), listed: listedAt }
+const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), relayed: nullable(relayed), listed: listedAt }
 
 export const farListing = struct<FarListing>(listingFields)
 

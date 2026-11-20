@@ -25,6 +25,7 @@ import {
   type MadeBy,
   type Over,
   type RosterEntry,
+  type ArchivedEntry,
   type TendyLookup,
   type Telling,
 } from "../../../../packages/tend/src/ports"
@@ -56,6 +57,9 @@ export type RuntimeOptions = {
   readonly report: Report
   readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string, helping: ToolId | null) => Promise<Answer>
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
+  readonly rename: (by: Hand, tendy: TendyId, name: string) => Promise<Answer>
+  readonly proposeDeletion: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
+  readonly archived: () => readonly ArchivedEntry[]
   readonly takeRole: (tendy: TendyId, role: RoleId, madeBy: MadeBy) => Promise<Answer>
   readonly leaveResult: (tendy: TendyId, outcome: string, words: string) => Promise<Answer>
   readonly resultOf: (tendy: TendyId) => Promise<Answer>
@@ -143,7 +147,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, automations, root, onMachine, give, mcpProxy } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, start, end, rename, proposeDeletion, archived, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, automations, root, onMachine, give, mcpProxy } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -346,6 +350,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return startOnce([caller.who.tendy], caller.who, parent, role, brief, place, once, null)
     },
     end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.tool} ended it: ${why}` : why),
+    rename: (tend, tendy, name) => rename(tend.caller.who, tendy, name),
+    proposeDeletion: (tend, tendy, why) => proposeDeletion(tend.caller.who, tendy, why),
+    archived: (tend) => {
+      const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden
+      return archived().filter((one) => one.parent === own)
+    },
     takeRole: async (tend, role) => (tend.caller.kind === "tendy" ? takeRole(tend.caller.who.tendy, role, tend.madeBy) : refused("denied", ROLE_TAKEN_BY_ITS_TENDY)),
     leaveResult: async (tend, outcome, words) => (tend.caller.kind === "tendy" ? leaveResult(tend.caller.who.tendy, outcome, words) : refused("denied", RESULT_LEFT_BY_ITS_TENDY)),
     resultOf: (_tend, tendy) => resultOf(tendy),

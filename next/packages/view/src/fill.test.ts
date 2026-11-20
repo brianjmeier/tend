@@ -23,8 +23,8 @@ import {
   type MachineLink,
   type ProgramFound,
 } from "../../protocol/src/index"
-import { CATALOGUE, FIXTURE_NOW, fixture, LEASES } from "./fake"
-import { fillBoard, homeKnownOf, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
+import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES } from "./fake"
+import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 
 const JUNIPER = TendyId.spelled("t-juniper")
@@ -38,6 +38,8 @@ const EMBER = TendyId.spelled("t-ember")
 const REED = TendyId.spelled("t-reed")
 const STILL_SEDGE = TendyId.spelled("t-still-sedge")
 const PALE_RUSH = TendyId.spelled("t-pale-rush")
+const CLOVER = TendyId.spelled("t-clover")
+const SORREL = TendyId.spelled("t-sorrel")
 
 const HOME: Subject = { kind: "home" }
 const opened = (tendy: TendyId): Subject => ({ kind: "tendy", tendy })
@@ -131,12 +133,56 @@ describe("the board filled for Home", () => {
           drop: { kind: "dropName", tendy: REED },
         },
       ],
+      deletions: [],
     })
   })
 
   test("a name a Tendy proposed is shown in the garden it stands in and not outside it, and a Tendy with none shows no row", () => {
     const names = (garden: TendyId): readonly string[] => viewOf(filled(data, opened(garden)), "asks", "asks").names.map((one) => one.key)
     expect([names(MOSS), names(FERN)]).toEqual([[`name-${REED}`], []])
+  })
+
+  test("a deletion a Tendy proposed for an ended one of its own is a row in the proposer's garden: who proposes it, the ended Tendy's name, why, what stays, Delete and Keep", () => {
+    const rows = viewOf(filled(deletionsFixture(), opened(MOSS)), "asks", "asks").deletions
+    expect(rows).toEqual([
+      {
+        key: `deletion-${CLOVER}`,
+        who: { id: MOSS, name: "moss", role: "Builder", palette: "role-1", garden: "Home" },
+        name: "clover",
+        why: "The rounding fix landed and nothing in it is needed again.",
+        stays: "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.",
+        remove: { kind: "forget", tendy: CLOVER },
+        keep: { kind: "dropDeletion", tendy: CLOVER },
+      },
+      {
+        key: `deletion-${SORREL}`,
+        who: { id: MOSS, name: "moss", role: "Builder", palette: "role-1", garden: "Home" },
+        name: "sorrel",
+        why: "Its review was handed back.",
+        stays: "Nothing of it stays.",
+        remove: { kind: "forget", tendy: SORREL },
+        keep: { kind: "dropDeletion", tendy: SORREL },
+      },
+    ])
+  })
+
+  test("a proposed deletion shows in the proposer's garden and on Home's board, not in a garden the proposer stands outside, and an ended Tendy nobody proposed deleting shows no row", () => {
+    const keys = (subject: Subject): readonly string[] => viewOf(filled(deletionsFixture(), subject), "asks", "asks").deletions.map((one) => one.key)
+    expect([keys(opened(MOSS)), keys(HOME), keys(opened(FERN)), viewOf(filled(data, HOME), "asks", "asks").deletions]).toEqual([[`deletion-${CLOVER}`, `deletion-${SORREL}`], [`deletion-${CLOVER}`, `deletion-${SORREL}`], [], []])
+  })
+
+  test("a Gardener inside Home's garden has the home starter board, its corner Tendy talks with it where the board draws no conversation, it may spawn, and the Gardener is among the roles to pick", () => {
+    const data = gardenerInsideFixture()
+    const board = filled(data, opened(HAZEL))
+    expect([boardOf(data, opened(HAZEL)), board.tendy.name, board.tendy.talk, board.tendy.canSpawn, data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([starterBoard("home"), "hazel", { kind: "tendy", tendy: HAZEL }, true, true] as never)
+  })
+
+  test("what stays of a deleted Tendy is said in words: nothing, its commits at the archive ref, or its checkout and why", () => {
+    expect([staysWords({ kind: "nothing" }), staysWords({ kind: "commits", ref: "refs/tend/archive/t-clover" }), staysWords({ kind: "checkout", at: "/worktrees/t-clover", why: "2 commits are not pushed" })]).toEqual([
+      "Nothing of it stays.",
+      "Its commits stay at refs/tend/archive/t-clover, since Tend cannot remove them from the remote yet.",
+      "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.",
+    ])
   })
 
   test("a region bound to a value a tool publishes draws what is published under that name", () => {
@@ -152,12 +198,12 @@ describe("the board filled for Home", () => {
   test("what always runs is every role and the Tendies wearing it", () => {
     const running = withRegions(boardOf(data, HOME)!, [regionAt("running", 3, "always-running", "garden.running")])
     expect(viewOf(filled(onBoard(data, JUNIPER, running), HOME), "running", "running").items).toEqual([
-      { name: "Gardener", line: "1 Tendy", tone: "plain" },
       { name: "Builder", line: "3 Tendies", tone: "plain" },
       { name: "Fixer", line: "4 Tendies", tone: "plain" },
       { name: "Plan", line: "1 Tendy", tone: "plain" },
       { name: "Reviewer", line: "0 Tendies", tone: "plain" },
       { name: "Safety reviewer", line: "2 Tendies", tone: "plain" },
+      { name: "Gardener", line: "1 Tendy", tone: "plain" },
     ])
   })
 })
@@ -323,6 +369,7 @@ describe("where a row may move", () => {
     { value: RoleId.spelled("fixer"), label: "Fixer" },
     { value: RoleId.spelled("plan"), label: "Plan" },
     { value: RoleId.spelled("reviewer"), label: "Reviewer" },
+    { value: RoleId.spelled("gardener"), label: "Gardener" },
   ]
 
   test("its roles are the roles a Tendy may be given; it may grow under Home first, then any Tendy on its machine in the order they grow, never itself or one inside its own garden", () => {

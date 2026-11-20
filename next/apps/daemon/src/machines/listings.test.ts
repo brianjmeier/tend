@@ -59,6 +59,8 @@ const archivedOne = (id: string, endedAt: string = ENDED_AT): FarArchived => ({
   why: "the shelf is stocked",
   kept: true,
   machine: "devbox",
+  deletion: null,
+  leaves: { kind: "nothing" },
 })
 
 const NOTHING_KEPT = { asks: [], drawn: [], pages: [], threads: [] } as const

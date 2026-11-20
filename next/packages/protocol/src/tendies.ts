@@ -1,5 +1,5 @@
 import { hand, type Hand } from "./answer"
-import { at, flag, nullable, struct, text, whole, type At } from "./decode"
+import { at, flag, nullable, struct, text, union, whole, type At } from "./decode"
 import { ResultId, RoleId, SkillName, TendyId, ToolId } from "./ids"
 import { workState, type WorkState } from "./state"
 
@@ -68,6 +68,14 @@ export const nameRefusal = (name: string, goesBy: string, holder: NameHolder | n
   return `${name} is taken by ${holder.name}${holder.ended ? ", which has ended" : ""}: type a name no other Tendy here goes by.`
 }
 
+export type Deletion = { readonly by: TendyId; readonly why: string; readonly at: At }
+
+export const deletion = struct<Deletion>({ by: TendyId, why: text, at })
+
+export type Leaves = { readonly kind: "nothing" } | { readonly kind: "commits"; readonly ref: string } | { readonly kind: "checkout"; readonly at: string; readonly why: string }
+
+export const leaves = union<Leaves>({ nothing: {}, commits: { ref: text }, checkout: { at: text, why: text } })
+
 export type ArchivedLine = {
   readonly id: TendyId
   readonly name: string
@@ -79,6 +87,8 @@ export type ArchivedLine = {
   readonly why: string | null
   readonly kept: boolean
   readonly machine: string
+  readonly deletion: Deletion | null
+  readonly leaves: Leaves
 }
 
 export const archivedLine = struct<ArchivedLine>({
@@ -92,4 +102,6 @@ export const archivedLine = struct<ArchivedLine>({
   why: nullable(text),
   kept: flag,
   machine: text,
+  deletion: nullable(deletion),
+  leaves,
 })

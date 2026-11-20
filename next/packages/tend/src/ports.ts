@@ -1,4 +1,4 @@
-import { type Answer, type At, type CheckId, type Hand, type Json, type Refusal, type RoleId, type Telling, type TendyId, type TendyResult, type ToolId, type WorkState } from "../../protocol/src/index"
+import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Refusal, type RoleId, type Telling, type TendyId, type TendyResult, type ToolId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./action-schema"
 import type { Covers, Role, Tool } from "./declare"
@@ -25,6 +25,17 @@ export type RosterEntry = {
 }
 
 export type Roster = { readonly entries: readonly RosterEntry[] }
+
+export type ArchivedEntry = {
+  readonly id: TendyId
+  readonly name: string
+  readonly role: RoleId
+  readonly parent: TendyId | null
+  readonly endedAt: At
+  readonly why: string | null
+  readonly result: TendyResult | null
+  readonly deletion: Deletion | null
+}
 
 export type TendyRef = string
 

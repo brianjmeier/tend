@@ -29,10 +29,10 @@ Rebase or force-push only for a conflict or a rebase GitHub refused, never becau
 
 On a pull request with the adr label, every push waits for the person: commit locally, and push only after they say "Push it."`
 
-const DELEGATING = `Start a Tendy with \`tendy.start\` for each piece of work that should be seen as its own, naming the role that does it and a brief that says what the work is for. Do not use your program's own subagents for that work: their work runs where nobody sees or judges it.
+const DELEGATING = `Start a Tendy with \`garden.start\` for each piece of work that should be seen as its own, naming the role that does it and a brief that says what the work is for. Do not use your program's own subagents for that work: their work runs where nobody sees or judges it.
 
 - Say where it starts. \`inside\` starts it in your own garden, for work it does for you alone. \`beside\` starts it next to you, in the garden you stand in, as a peer on the same project.
-- Name each Tendy by its name, as \`tendy.peers\` lists it, and write to it with \`messages.mail\`.
+- Name each Tendy by its name, as \`garden.peers\` lists it, and write to it with \`messages.mail\`.
 - When you brief a Tendy whose work ends in a pull request, do not restate what happens to a pull request after it opens; write "open it as a draft".
 - When a brief passes on words the person typed to you, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.`
 
@@ -103,7 +103,7 @@ const sendToReview = async (tend: Tend, ready: Ready): Promise<Outcome> => {
   }
   const reviewer = await keptReviewer(tend)
   if (reviewer === null) {
-    const started = valueOf(await tend.call("tendy.startOnce", { key: `review ${ready.id}`, role: "reviewer", brief: reviewBrief(me.name), place: "beside" }), "started", text)
+    const started = valueOf(await tend.call("garden.startOnce", { key: `review ${ready.id}`, role: "reviewer", brief: reviewBrief(me.name), place: "beside" }), "started", text)
     if (started.kind !== "value") return outcomeOf(started)
     await tend.store.put(KEPT.reviewer, started.value)
     await asked(tend, ready, 0, null)
@@ -180,9 +180,6 @@ export default defineRole({
     "files.give",
     "messages.ask",
     "messages.withdraw",
-    "tendy.start",
-    "tendy.startOnce",
-    "tendy.peers",
     "tendy.listen",
     "tendy.unlisten",
     "tendy.listeners",

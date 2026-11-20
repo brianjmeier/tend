@@ -116,7 +116,7 @@ const ran = async (root: string): Promise<Seen> => {
     const infos = (await rpc("roles.list", app, {})).body as readonly RoleInfo[]
     const listedSettings = (await rpc("settings.list", app, {})).body as readonly ListedSetting[]
     const unsetSaid = await turn("run `touch before-rules`")
-    const rules = { bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["tendy.start *", "push.push *", "pr.view *"] } } }
+    const rules = { bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["garden.start *", "push.push *", "pr.view *"] } } }
     const written = await rpc("settings.write", app, { tendy: home.id, id: "safety-rules.rules", path: [], value: rules })
     await turn("run `touch allowed`")
     const unmatchedSaid = await turn("run `touch unmatched`")
@@ -129,7 +129,7 @@ const ran = async (root: string): Promise<Seen> => {
     for (let reads = 0; reads < READS && (await agentRows()) === before; reads += 1) await Bun.sleep(25)
     const asked = lastWords(await rows())
     const token = await readFile(`${work}/token`, "utf8")
-    const safety = await rpc("tools.call", token, { call: "tendy.start", input: { role: "safety-reviewer", brief: "judge the garden", place: "inside" } })
+    const safety = await rpc("tools.call", token, { call: "garden.start", input: { role: "safety-reviewer", brief: "judge the garden", place: "inside" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
     const plugin = args[args.indexOf("--plugin-dir") + 1]!
     const builderStart = { name: null, role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local", route: null }
@@ -200,11 +200,11 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   })
 
   test("every tool in next/tools and the five roles load together", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["gardener", "builder", "fixer", "reviewer", "safety-reviewer"], true])
+    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "reviewer", "safety-reviewer", "gardener"], true])
   })
 
-  test("the Builder and the Fixer are the roles a started Tendy can wear", () => {
-    expect(seen.wearable).toEqual(["builder", "fixer", "reviewer"])
+  test("the Builder, the Fixer, the Reviewer and the Gardener are the roles a started Tendy can wear", () => {
+    expect(seen.wearable).toEqual(["builder", "fixer", "reviewer", "gardener"])
   })
 
   test("settings list builder.repository, a text left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
@@ -216,7 +216,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.builder.line).toMatchObject({ role: "builder", parent: seen.home.id })
     expect(seen.builder.launched).toBe(true)
     expect(seen.builder.worktree).toEndWith(`/u/worktrees/${seen.builder.line?.id}`)
-    expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when the pull request is open as a draft", "Treat every finding as a hypothesis", "Start a Tendy with `tendy.start`"][at]!))).toEqual([true, true, true])
+    expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when the pull request is open as a draft", "Treat every finding as a hypothesis", "Start a Tendy with `garden.start`"][at]!))).toEqual([true, true, true])
   })
 
   test("a Fixer started from Home is listed under Home's Tendy, wearing the Fixer, and is launched in its worktree of fixer.repository with its fixing skill where its program reads it", () => {
@@ -235,7 +235,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
 
   test("roles.words answers the Builder's tools, listeners and supervision from the real code folder, and refuses a role it does not hold", () => {
     expect(seen.words.status).toBe(200)
-    expect((seen.words.body as { readonly tools: readonly string[] }).tools).toEqual(expect.arrayContaining(["push.push", "pr.view", "tendy.start"]))
+    expect((seen.words.body as { readonly tools: readonly string[] }).tools).toEqual(expect.arrayContaining(["push.push", "pr.view", "garden.start"]))
     expect(seen.words.body).toMatchObject({ listens: ["review", "review-back"] })
     expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
@@ -250,7 +250,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   })
 
   test("its launch carries the Gardener's skill, where the program reads skills from", () => {
-    expect(seen.skill).toContain("You are the Tendy of Home")
+    expect(seen.skill).toContain("You are the Tendy at the head of a garden.")
   })
 
   test("with no rules chosen, Home's own command matches no rule and goes to the reviewer, which refuses it here, and it does not run", () => {
@@ -266,7 +266,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.asked).toBe("The person answered: Shall I go on? → Yes.")
   })
 
-  test("tendy.start of the Safety tool's reviewer is refused: a helper is started by the tool that lists it", () => {
+  test("garden.start of the Safety tool's reviewer is refused: a helper is started by the tool that lists it", () => {
     expect(seen.safety).toMatchObject({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "denied" } } } })
     expect(JSON.stringify(seen.safety.body)).toContain("safety-reviewer is a helper safety-rules starts")
   })

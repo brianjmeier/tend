@@ -540,6 +540,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       waiting: waits.listed(),
       machines: machines.entries(),
       automations: joinedRoster().entries.map((entry): GardenAutomations => ({ garden: entry.id, automations: automationsOf(settings.read(entry.id, AUTOMATIONS)) })),
+      deletions: [...own.deletions, ...farListings.archived().filter((line) => line.deletion !== null)],
     }
   }
   const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(joinedRoster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
@@ -642,6 +643,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     proposeName: async (tendy, name) => roster.proposeName(tendy, name),
+    rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
+    proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
+    archived: () => roster.archivedEntries(),
     resultOf: async (tendy) => {
       const listed = hostOf(tendy).kind === "away" ? farListings.tendies().find((one) => one.id === tendy) : undefined
       if (listed === undefined) return roster.resultOf(tendy)
@@ -807,6 +811,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     }),
     procedure("tendies.keepName", "app", (input) => roster.keepName(input.tendy, PERSON)),
     procedure("tendies.dropName", "app", (input) => roster.dropName(input.tendy, PERSON)),
+    procedure("tendies.dropDeletion", "app", (input) => roster.dropDeletion(input.tendy, PERSON)),
   ]
 
   const gardenSettings: readonly Handler[] = [

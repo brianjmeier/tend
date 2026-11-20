@@ -109,7 +109,7 @@ const ran = async (root: string): Promise<Seen> => {
   const began = performance.now()
   const under = `${root}/u`
   const program = `${root}/program`
-  const rules = { bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["tendy.peers *"] } } }
+  const rules = { bash: { allow: ["touch allowed"] }, tend: { tend: { allow: ["garden.peers *"] } } }
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
   const remote = await seededRemote(root)
@@ -127,7 +127,7 @@ const ran = async (root: string): Promise<Seen> => {
     const reviewer = (await linesOf(first)).find((tendy) => tendy.role === "safety-reviewer") ?? null
     if (reviewer === null) throw new Error(`no reviewer started; the Builder said: ${allowedSaid}`)
     await turn(first, home, "hello")
-    const peers = await first.asTendy(await readFile(`${under}/work/${home}/token`, "utf8"), "tendy.peers", {})
+    const peers = await first.asTendy(await readFile(`${under}/work/${home}/token`, "utf8"), "garden.peers", {})
     const reviewerRows = await rowsOf(first, reviewer.id)
     const restartExit = await stopped(first)
     const second = await daemonOn(under, program)

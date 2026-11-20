@@ -66,14 +66,14 @@ const planted = async (modules: Readonly<Record<string, unknown>>) => {
 }
 
 describe("the registry", () => {
-  test("reads the code folder's roles and tools once, the Gardener first and pickable roles after it", async () => {
+  test("reads the code folder's roles and tools once, the other roles first and the Gardener last, keeping its slot 0, pickable as any role is", async () => {
     const registry = registryOf(await loadRegistry(realWorld().files, (path) => import(path), ACCEPTANCE))
     expect(registry.roles().map((role): readonly (string | number | boolean)[] => [role.id, role.slot, role.pickable])).toEqual([
-      ["gardener", 0, false],
       ["builder", 1, true],
       ["fixer", 2, true],
       ["reviewer", 3, true],
       ["safety-reviewer", 4, false],
+      ["gardener", 0, true],
     ])
     expect(registry.action(CallName.spelled("shelf.put"))?.says).toBe("Puts an item on the garden's shelf.")
   })
@@ -83,13 +83,13 @@ describe("the registry", () => {
     const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: ["lead"], worksIn: { kind: "folder" } })
     const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/tools/watch.ts": { default: watch }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
     const registry = registryOf(await loadRegistry(files, load, "/code"))
-    expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["gardener", false], ["aide", false], ["lead", true]])
+    expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["lead", true], ["gardener", true]])
   })
 
   test("a role is named by its id's words, the first one capitalized", async () => {
     const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/shelf-keeper.ts": { default: bare("shelf-keeper", []) } })
     const registry = registryOf(await loadRegistry(files, load, "/code"))
-    expect(registry.roles().map((role) => role.name)).toEqual(["Gardener", "Shelf keeper"])
+    expect(registry.roles().map((role) => role.name)).toEqual(["Shelf keeper", "Gardener"])
   })
 
   test("lists a role's calls under the names a program sees, each with what it says and its input", async () => {
@@ -111,7 +111,7 @@ describe("the registry", () => {
     const registry = registryOf(await loadRegistry(files, load, "/code"))
     expect([registry.role(RoleId.spelled(GARDENER))?.tools, registry.role(RoleId.spelled("keeper"))?.tools]).toEqual([["lamp.dim", "lamp.light"], ["shelf.peek", "lamp.dim", "lamp.light"]] as never)
     expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.mcp)).toEqual(["shelf_peek", "lamp_dim", "lamp_light"])
-    expect(toolsPicked(registry)).toEqual(["lamp", "shelf"] as never)
+    expect(toolsPicked(registry)).toEqual(["shelf", "lamp"] as never)
   })
 
   test("refuses a role that picks an action of a base tool, naming the file, the role and the tool", async () => {

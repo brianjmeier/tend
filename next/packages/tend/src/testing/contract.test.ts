@@ -28,6 +28,7 @@ contract.places(fake)
 contract.roles(fake)
 contract.results(fake)
 contract.asks(fake)
+contract.gardens(fake)
 
 const naming: MakeNamingBench = async (tools, roles) => {
   const g = garden({ tools, roles })

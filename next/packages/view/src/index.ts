@@ -1,4 +1,5 @@
 import {
+  type ArchivedLine,
   type At,
   type Ask,
   type AskReply,
@@ -47,6 +48,7 @@ export type Data = {
   readonly waiting: readonly WaitingCall[]
   readonly machines: readonly MachineEntry[]
   readonly automations: readonly GardenAutomations[]
+  readonly deletions: readonly ArchivedLine[]
 }
 
 export const HOME_NAME = "Home"
@@ -150,9 +152,11 @@ export type Trouble = { readonly role: string; readonly words: string }
 
 export type NameView = { readonly key: string; readonly who: AskWho; readonly proposed: string; readonly keep: Act; readonly drop: Act }
 
+export type DeletionView = { readonly key: string; readonly who: AskWho; readonly name: string; readonly why: string; readonly stays: string; readonly remove: Act; readonly keep: Act }
+
 export type WaitingLine = { readonly key: string; readonly what: string; readonly machine: string; readonly since: string; readonly refused: string | null; readonly drop: Act }
 
-export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly names: readonly NameView[]; readonly waiting: readonly WaitingLine[] }
+export type AsksView = { readonly asks: readonly AskView[]; readonly troubles: readonly Trouble[]; readonly names: readonly NameView[]; readonly deletions: readonly DeletionView[]; readonly waiting: readonly WaitingLine[] }
 
 export type Moves = { readonly role: RoleId; readonly roles: readonly Choice<RoleId>[]; readonly parent: TendyId; readonly parents: readonly Choice<TendyId>[] }
 
@@ -243,6 +247,8 @@ export type Act =
   | { readonly kind: "rename"; readonly tendy: TendyId }
   | { readonly kind: "keepName"; readonly tendy: TendyId }
   | { readonly kind: "dropName"; readonly tendy: TendyId }
+  | { readonly kind: "forget"; readonly tendy: TendyId }
+  | { readonly kind: "dropDeletion"; readonly tendy: TendyId }
   | { readonly kind: "move"; readonly tendy: TendyId; readonly role: RoleId }
   | { readonly kind: "adopt"; readonly tendy: TendyId; readonly parent: TendyId }
   | { readonly kind: "restart"; readonly tendy: TendyId }

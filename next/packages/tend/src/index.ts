@@ -61,6 +61,7 @@ export type {
   RoleBook,
   Roster,
   RosterEntry,
+  ArchivedEntry,
   Ruled,
   Ruling,
   Said,

@@ -52,6 +52,7 @@ const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
   "tendies.start": { kind: "read", answer: { kind: "done", done: { started: "on devbox" } } },
   "tendies.restore": { kind: "read", answer: { kind: "done", done: { restored: "on devbox" } } },
   "tendies.forget": { kind: "read", answer: { kind: "done", done: { forgotten: "on devbox" } } },
+  "tendies.dropDeletion": { kind: "read", answer: { kind: "done", done: { dropped: "on devbox" } } },
   "tools.run": { kind: "read", answer: { kind: "done", done: { ran: "on devbox" } } },
 }
 
@@ -91,7 +92,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       return { kind: "read", answer: answer() as never }
     })
   const answering = (name: ProcedureName): unknown => HERE_ANSWERS[name] ?? done("here", name)
-  const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget"]
+  const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "tendies.dropDeletion"]
   const handlers = route([...names.map((name) => handler(name, () => answering(name), "app")), handler("tendies.end", () => answering("tendies.end"), "runtime"), handler("tools.run", () => answering("tools.run"), "runtime")], {
     machine: home,
     host: (tendy) => {
@@ -163,14 +164,15 @@ describe("a procedure about a Tendy runs on the machine that hosts it", () => {
     expect([b.here, b.away]).toEqual([[], []])
   })
 
-  test("a restore and a forget of a Tendy that ended on another machine go to that machine unchanged, in the caller's hand, and its answer is the caller's", async () => {
+  test("a restore, a forget and a dropped deletion proposal of a Tendy that ended on another machine go to that machine unchanged, in the caller's hand, and its answer is the caller's", async () => {
     const b = await bench({ reachable: true })
     const restored = await b.run("tendies.restore", { tendy: GONE })
     const forgotten = await b.run("tendies.forget", { tendy: GONE })
+    const dropped = await b.run("tendies.dropDeletion", { tendy: GONE })
     await b.run("tendies.restore", { tendy: NEAR })
     b.life.abort()
-    expect([restored, forgotten]).toEqual([AWAY_ANSWERS["tendies.restore"]!, AWAY_ANSWERS["tendies.forget"]!])
-    expect([b.away, b.here.map((one) => one.name)]).toEqual([[{ name: "tendies.restore", by: { kind: "person" }, input: { tendy: GONE } }, { name: "tendies.forget", by: { kind: "person" }, input: { tendy: GONE } }], ["tendies.restore"]])
+    expect([restored, forgotten, dropped]).toEqual([AWAY_ANSWERS["tendies.restore"]!, AWAY_ANSWERS["tendies.forget"]!, AWAY_ANSWERS["tendies.dropDeletion"]!])
+    expect([b.away, b.here.map((one) => one.name)]).toEqual([[{ name: "tendies.restore", by: { kind: "person" }, input: { tendy: GONE } }, { name: "tendies.forget", by: { kind: "person" }, input: { tendy: GONE } }, { name: "tendies.dropDeletion", by: { kind: "person" }, input: { tendy: GONE } }], ["tendies.restore"]])
   })
 
   test("a machine this daemon has no link to is refused naming both machines and where to ask it, and nothing is sent", async () => {
@@ -354,7 +356,7 @@ describe("what is never sent", () => {
   test("a handler keeps its name and whom it opens to", async () => {
     const b = await bench({ reachable: true })
     b.life.abort()
-    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime", "tools.run opens to the runtime"))
+    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "tendies.dropDeletion"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime", "tools.run opens to the runtime"))
   })
 })
 

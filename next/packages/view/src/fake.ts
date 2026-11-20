@@ -94,12 +94,12 @@ const PREVIEW_HTML = [
 const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean): RoleInfo => ({ id, name, slot, pickable })
 
 const ROLES: readonly RoleInfo[] = [
-  { id: GARDENER, name: "Gardener", slot: 0, pickable: false },
   roleOf(BUILDER, "Builder", 1, true),
   roleOf(FIXER, "Fixer", 2, true),
   roleOf(PLAN, "Plan", 3, true),
   roleOf(REVIEWER, "Reviewer", 4, true),
   roleOf(SAFETY_REVIEWER, "Safety reviewer", 5, false),
+  roleOf(GARDENER, "Gardener", 0, true),
 ]
 
 const templateOf = (outcome: Parsed): Template => {
@@ -259,6 +259,7 @@ export const fixture = (): Data => ({
     { kind: "connected", machine: "devbox" },
   ],
   automations: tendies().map((tendy) => ({ garden: tendy.id, automations: tendy.id === MOSS ? "on" : "off" })),
+  deletions: [],
 })
 
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"
@@ -311,6 +312,8 @@ export const archivedFixture = (): ArchivedLine[] => [
     why: "The rounding fix landed.",
     kept: true,
     machine: "local",
+    deletion: null,
+    leaves: { kind: "nothing" },
   },
   {
     id: SORREL,
@@ -323,6 +326,8 @@ export const archivedFixture = (): ArchivedLine[] => [
     why: "Review handed back to moss.",
     kept: true,
     machine: "local",
+    deletion: null,
+    leaves: { kind: "nothing" },
   },
   {
     id: YARROW,
@@ -335,6 +340,8 @@ export const archivedFixture = (): ArchivedLine[] => [
     why: "Nothing left to fix.",
     kept: true,
     machine: "devbox",
+    deletion: null,
+    leaves: { kind: "nothing" },
   },
   {
     id: BRACKEN,
@@ -347,5 +354,25 @@ export const archivedFixture = (): ArchivedLine[] => [
     why: null,
     kept: false,
     machine: "local",
+    deletion: null,
+    leaves: { kind: "nothing" },
   },
 ]
+
+export const deletionsFixture = (): Data => {
+  const [clover, sorrel] = archivedFixture()
+  return {
+    ...fixture(),
+    deletions: [
+      { ...clover!, deletion: { by: MOSS, why: "The rounding fix landed and nothing in it is needed again.", at: "2026-11-11T11:00:00.000Z" }, leaves: { kind: "checkout", at: "/worktrees/t-clover", why: "2 commits are not pushed" } },
+      { ...sorrel!, deletion: { by: MOSS, why: "Its review was handed back.", at: "2026-11-11T11:05:00.000Z" }, leaves: { kind: "nothing" } },
+    ],
+  }
+}
+
+export const HAZEL = TendyId.spelled("t-hazel")
+
+export const gardenerInsideFixture = (): Data => {
+  const data = fixture()
+  return { ...data, tendies: [...data.tendies, tendyOf({ ...plant(HAZEL, GARDENER, JUNIPER, { kind: "idle" }), board: starterBoard("home") })] }
+}

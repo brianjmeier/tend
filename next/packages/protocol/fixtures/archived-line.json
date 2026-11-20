@@ -11,7 +11,11 @@
     },
     "why": "Archived from its row's menu.",
     "kept": true,
-    "machine": "local"
+    "machine": "local",
+    "deletion": null,
+    "leaves": {
+      "kind": "nothing"
+    }
   },
   {
     "id": "t-yarrow",
@@ -26,7 +30,17 @@
     },
     "why": "the fix landed",
     "kept": true,
-    "machine": "devbox"
+    "machine": "devbox",
+    "deletion": {
+      "by": "t-sorrel",
+      "why": "the fix landed and nothing in it is needed again",
+      "at": "2026-11-14T18:05:00.000Z"
+    },
+    "leaves": {
+      "kind": "checkout",
+      "at": "/worktrees/t-yarrow",
+      "why": "2 commits are still not pushed"
+    }
   },
   {
     "id": "t-quiet-heron",
@@ -40,6 +54,11 @@
     },
     "why": null,
     "kept": false,
-    "machine": "local"
+    "machine": "local",
+    "deletion": null,
+    "leaves": {
+      "kind": "commits",
+      "ref": "refs/tend/archive/t-quiet-heron"
+    }
   }
 ]

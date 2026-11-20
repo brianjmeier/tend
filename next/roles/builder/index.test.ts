@@ -10,6 +10,7 @@ import { realWorld } from "../../packages/world/src/real"
 import githubTool from "../../tools/github/index"
 import messagesTool from "../../tools/messages/index"
 import prTool from "../../tools/pr/index"
+import gardenTool from "../../tools/garden/index"
 import tendyTool from "../../tools/tendy/index"
 import { defineRole, defineTool, done, refusesNothing, type Tend } from "../../packages/tend/src/index"
 import fixer from "../fixer/index"
@@ -84,8 +85,8 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], []])
   })
 
-  test("it has three skills, and each names only calls the role picks", () => {
-    const picked: readonly string[] = builder.tools
+  test("it has three skills, and each names only calls the role picks or holds from the garden tool", () => {
+    const picked: readonly string[] = [...builder.tools, ...Object.keys(gardenTool.actions).map((action) => `garden.${action}`)]
     const unpicked = builder.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
     expect(unpicked).toEqual([["pull-requests", []], ["fixing", []], ["delegating", []]])
   })
@@ -126,9 +127,9 @@ test("its delegating skill says what each place is for, and writes no flow into 
   })
 
   test("a Builder hands a piece of work to a Builder it starts, and writes to it by name", async () => {
-    const g = garden({ tools: [tendyTool, messagesTool], roles: [gardener, builder] })
+    const g = garden({ tools: [gardenTool, tendyTool, messagesTool], roles: [gardener, builder] })
     const tend = g.wear("builder")
-    const started = await tend.call("tendy.start", { role: "builder", brief: "write the missing test", place: "inside" })
+    const started = await tend.call("garden.start", { role: "builder", brief: "write the missing test", place: "inside" })
     const helper = g.record().starts.at(-1)!
     const name = g.roster.roster().entries.find((entry) => entry.id === helper.tendy)!.name
     const mailed = await tend.call("messages.mail", { to: name, body: "the test is in the shelf module" })
@@ -154,7 +155,7 @@ const WARDEN = defineTool({
 
 const loop = () => {
   refusing.calls = []
-  const g = garden({ tools: [tendyTool, messagesTool, WARDEN], roles: [gardener, builder, reviewer, fixer] })
+  const g = garden({ tools: [gardenTool, tendyTool, messagesTool, WARDEN], roles: [gardener, builder, reviewer, fixer] })
   const tend = g.wear("builder")
   const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
   const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null
@@ -379,7 +380,7 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     const ended: Tend = { ...tend, call: async (call, input) => {
       const answer = await tend.call(call, input)
-      if (call === "tendy.startOnce" && answer.kind === "done") g.endTurn(String(answer.done["started"]) as TendyId)
+      if (call === "garden.startOnce" && answer.kind === "done") g.endTurn(String(answer.done["started"]) as TendyId)
       return answer
     } }
     const review = builder.listens.find((listener) => listener.id === "review")!
@@ -476,7 +477,7 @@ describe("the Builder's listener review-back, the edge from its Reviewer's resul
 
   test("a refused start marks nothing, and the next look starts the Reviewer", async () => {
     const { g, tend, name, reviewers, look } = loop()
-    refusing.calls = ["tendy.startOnce"]
+    refusing.calls = ["garden.startOnce"]
     await tend.leaveResult(READY_FOR_REVIEW, "Ready at abc123.")
     await look(2)
     const whileRefused = reviewers().length

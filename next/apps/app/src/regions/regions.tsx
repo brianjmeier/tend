@@ -7,6 +7,7 @@ import type {
   AsksView,
   AskView,
   CanvasView,
+  DeletionView,
   ConversationView,
   Drawing,
   DrawingView,
@@ -106,12 +107,13 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
   )
 }
 
-function NameCard({ name }: { readonly name: NameView }) {
+type ProposalPress = { readonly label: string; readonly icon: "check" | "x" | "trash"; readonly act: Act }
+
+function ProposalCard({ marks, who, words, under, presses }: { readonly marks: Readonly<Record<string, string>>; readonly who: AskView["who"]; readonly words: string; readonly under: readonly string[]; readonly presses: readonly [ProposalPress, ProposalPress] }) {
   const act = useAct()
-  const latch = useRef<"keep" | "drop" | null>(null)
-  const [pressed, setPressed] = useState<"keep" | "drop" | null>(null)
-  const who = name.who
-  const press = (which: "keep" | "drop", chosen: Act) => {
+  const latch = useRef<number | null>(null)
+  const [pressed, setPressed] = useState<number | null>(null)
+  const press = (which: number, chosen: Act) => {
     if (latch.current !== null) return
     latch.current = which
     setPressed(which)
@@ -120,16 +122,8 @@ function NameCard({ name }: { readonly name: NameView }) {
       setPressed(null)
     })
   }
-  const glyph = (which: "keep" | "drop", icon: "check" | "x") =>
-    pressed === which ? (
-      <span className="-mx-[3px] inline-flex">
-        <Loader />
-      </span>
-    ) : (
-      <Icon name={icon} size={14} />
-    )
   return (
-    <article data-name={name.key} className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1">
+    <article {...marks} className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1">
       <Sprite palette={who.palette} size="mini" pose="quiet" ahead={null} />
       <div className="min-w-0">
         <div className="flex h-[18px] min-w-0 items-center gap-2 text-meta text-muted">
@@ -137,19 +131,58 @@ function NameCard({ name }: { readonly name: NameView }) {
           <RoleChip role={who.role} palette={who.palette} />
           <span className="min-w-0 flex-1 truncate">{who.garden}</span>
         </div>
-        <p className="m-0 mt-1 text-ui font-medium text-ink">Proposes the name “{name.proposed}”</p>
+        <p className="m-0 mt-1 text-ui font-medium text-ink">{words}</p>
+        {under.map((line) => (
+          <p key={line} className="m-0 mt-1 text-ui text-muted">
+            {line}
+          </p>
+        ))}
         <div className="mt-2 flex flex-wrap items-center gap-1">
-          <button type="button" aria-busy={pressed === "keep" || undefined} disabled={pressed === "drop"} className={pressClass("quiet")} onClick={() => press("keep", name.keep)}>
-            {glyph("keep", "check")}
-            Keep
-          </button>
-          <button type="button" aria-busy={pressed === "drop" || undefined} disabled={pressed === "keep"} className={pressClass("quiet")} onClick={() => press("drop", name.drop)}>
-            {glyph("drop", "x")}
-            Drop
-          </button>
+          {presses.map((each, which) => (
+            <button key={each.label} type="button" aria-busy={pressed === which || undefined} disabled={pressed !== null && pressed !== which} className={pressClass("quiet")} onClick={() => press(which, each.act)}>
+              {pressed === which ? (
+                <span className="-mx-[3px] inline-flex">
+                  <Loader />
+                </span>
+              ) : (
+                <Icon name={each.icon} size={14} />
+              )}
+              {each.label}
+            </button>
+          ))}
         </div>
       </div>
     </article>
+  )
+}
+
+function NameCard({ name }: { readonly name: NameView }) {
+  return (
+    <ProposalCard
+      marks={{ "data-name": name.key }}
+      who={name.who}
+      words={`Proposes the name “${name.proposed}”`}
+      under={[]}
+      presses={[
+        { label: "Keep", icon: "check", act: name.keep },
+        { label: "Drop", icon: "x", act: name.drop },
+      ]}
+    />
+  )
+}
+
+function DeletionCard({ deletion }: { readonly deletion: DeletionView }) {
+  return (
+    <ProposalCard
+      marks={{ "data-deletion": deletion.key }}
+      who={deletion.who}
+      words={`${deletion.who.name} proposes deleting ${deletion.name} for good`}
+      under={[deletion.why, deletion.stays]}
+      presses={[
+        { label: "Delete", icon: "trash", act: deletion.remove },
+        { label: "Keep", icon: "check", act: deletion.keep },
+      ]}
+    />
   )
 }
 
@@ -200,7 +233,7 @@ function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
 function NeedsYou({ title, view }: { readonly title: string | null; readonly view: AsksView }) {
   const act = useAct()
   const refused = view.waiting.filter((line) => line.refused !== null).length
-  const waiting = view.asks.length + view.troubles.length + view.names.length + refused
+  const waiting = view.asks.length + view.troubles.length + view.names.length + view.deletions.length + refused
   const shown = waiting + view.waiting.length - refused
   return (
     <>
@@ -215,6 +248,9 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
         ))}
         {view.names.map((name) => (
           <NameCard key={name.key} name={name} />
+        ))}
+        {view.deletions.map((deletion) => (
+          <DeletionCard key={deletion.key} deletion={deletion} />
         ))}
         {view.waiting.map((line) => (
           <WaitingCallLine key={line.key} line={line} />

@@ -13,6 +13,7 @@ import { answer, detailOf, GRAPHQL, head, ok, pull, startOf, status, TEND, type 
 import { graphqlOk, missingPull } from "../../tools/pr/fixtures"
 import pr from "../../tools/pr/index"
 import messagesTool from "../../tools/messages/index"
+import gardenTool from "../../tools/garden/index"
 import tendyTool from "../../tools/tendy/index"
 import builder from "../builder/index"
 import gardener from "../gardener/index"
@@ -46,8 +47,6 @@ const PICKS = [
   "files.give",
   "messages.ask",
   "messages.withdraw",
-  "tendy.start",
-  "tendy.peers",
   "tendy.listen",
   "tendy.unlisten",
   "tendy.listeners",
@@ -135,8 +134,8 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     ] as never)
   })
 
-  test("it has two skills, fixing and delegating, and each names only calls the role picks", () => {
-    const picked: readonly string[] = fixer.tools
+  test("it has two skills, fixing and delegating, and each names only calls the role picks or holds from the garden tool", () => {
+    const picked: readonly string[] = [...fixer.tools, ...Object.keys(gardenTool.actions).map((action) => `garden.${action}`)]
     const unpicked = fixer.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
     expect(unpicked).toEqual([["fixing", []], ["delegating", []]])
   })

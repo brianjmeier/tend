@@ -6,6 +6,8 @@ import { RoleId } from "../../packages/protocol/src/index"
 import { refusesNothing } from "../../packages/tend/src/declare"
 import { CallName, toolOf } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
+import { garden } from "../../packages/tend/src/testing/index"
+import gardenTool from "../../tools/garden/index"
 import builder from "../builder/index"
 import { APPROVED, CHANGES_WANTED, READY_FOR_REVIEW } from "./outcomes"
 import reviewer from "./index"
@@ -15,7 +17,7 @@ const REVIEWER = RoleId.spelled("reviewer")
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 const GITHUB_TOOLS: readonly string[] = ["pr", "push", "github"]
 
-const PICKS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.peers", "tendy.result", "tendy.leaveResult", "tendy.proposeName", "messages.mail", "files.give"]
+const PICKS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.result", "tendy.leaveResult", "tendy.proposeName", "messages.mail", "files.give"]
 
 const REVIEWING = `You review one piece of work and say whether it is ready. Read what its author says it does, then the change itself: the diff against its base, the code around it and its tests. Run the tests and typechecks of the scope it touches, in your own worktree.
 
@@ -84,5 +86,16 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
 
   test("its skill's two outcomes are the labels both roles share, and the third is the Builder's", () => {
     expect([[APPROVED, CHANGES_WANTED].every((label) => reviewing().includes(`\`${label}\``)), reviewing().includes(READY_FOR_REVIEW), [READY_FOR_REVIEW, APPROVED, CHANGES_WANTED]]).toEqual([true, false, ["ready for review", "approved", "changes wanted"]])
+  })
+
+  test("its own picks only read, yet it starts, renames and ends a Tendy of its own and proposes deleting it, holding the garden tool as every role does", async () => {
+    const g = garden({ tools: [gardenTool], roles: [reviewer, builder] })
+    const own = g.wear("reviewer")
+    const started = await own.call("garden.start", { role: "builder", brief: "write the missing test", place: "inside" })
+    const id = started.kind === "done" ? String(started.done.started) : ""
+    const renamed = await own.call("garden.rename", { of: id, name: "missing test" })
+    const ended = await own.call("garden.end", { of: "missing test", why: "the test is written" })
+    const proposed = await own.call("garden.proposeDeletion", { of: "missing test", why: "nothing in it is needed again" })
+    expect([started.kind, renamed, ended, proposed]).toEqual(["done", { kind: "done", done: { name: "missing test" } }, { kind: "done", done: { ended: id } }, { kind: "done", done: { proposed: id } }] as never)
   })
 })

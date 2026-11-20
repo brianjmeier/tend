@@ -57,8 +57,11 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
   ["its own result", toolCall("tendy.result", { of: "t-7" }), "reads-in-reach"],
   ["the result of a peer beside it, by name", toolCall("tendy.result", { of: "reviewer" }), "reads-in-reach"],
   ["the result of a Tendy below it", toolCall("tendy.result", { of: "below" }), "reads-in-reach"],
-  ["its peers", toolCall("tendy.peers", {}), "reads-in-reach"],
+  ["its peers", toolCall("garden.peers", {}), "reads-in-reach"],
   ["its listeners", toolCall("tendy.listeners", {}), "reads-in-reach"],
+  ["its own ended Tendies", toolCall("garden.archived", {}), "reads-in-reach"],
+  ["an end of one of its own", toolCall("garden.end", { of: "below", why: "done" }), "shared-rules"],
+  ["a proposed deletion of one of its own", toolCall("garden.proposeDeletion", { of: "below", why: "done" }), "shared-rules"],
   ["the result of a Tendy out of reach", toolCall("tendy.result", { of: "stranger" }), "shared-rules"],
   ["the result of a Tendy below a peer", toolCall("tendy.result", { of: "t-80" }), "shared-rules"],
   ["the result of a Tendy its helper is", toolCall("tendy.result", { of: "t-9" }), "shared-rules"],
@@ -91,7 +94,7 @@ describe("how a command line is read for a reviewer request", () => {
 
 describe("what each rule rules", () => {
   test("the reviewer's verdict is allowed and every other call of the reviewer refused", () => {
-    expect([reviewerRuling(toolCall("safety-rules.verdict", {}).gated).kind, reviewerRuling(command("touch made").gated), reviewerRuling(toolCall("tendy.peers", {}).gated)]).toEqual([
+    expect([reviewerRuling(toolCall("safety-rules.verdict", {}).gated).kind, reviewerRuling(command("touch made").gated), reviewerRuling(toolCall("garden.peers", {}).gated)]).toEqual([
       "allow",
       { kind: "refuse", reason: REVIEWER_RUNS_NOTHING },
       { kind: "refuse", reason: REVIEWER_RUNS_NOTHING },
@@ -129,7 +132,7 @@ describe("what each rule rules", () => {
   test("a read inside the caller's reach is allowed without the reviewer, whoever made it, and the reviewer's own read is still refused", () => {
     const read = toolCall("tendy.result", { of: "reviewer" })
     const written: GatedCall = { ...read, madeBy: WRITTEN }
-    expect([readsJudged({ kind: "review", reason: UNMATCHED }), ruleFor(written, ROSTER), ruleFor(asReviewer(toolCall("tendy.peers", {})), ROSTER)]).toEqual([
+    expect([readsJudged({ kind: "review", reason: UNMATCHED }), ruleFor(written, ROSTER), ruleFor(asReviewer(toolCall("garden.peers", {})), ROSTER)]).toEqual([
       { kind: "ruled", ruling: { kind: "allow", reason: READS_IN_REACH, words: null } },
       "reads-in-reach",
       "reviewer-runs-nothing",

@@ -1,0 +1,106 @@
+import { closest, defineTool, done, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Tend, type TendyId } from "tend"
+
+type Own = { readonly id: TendyId; readonly name: string }
+
+type Picked = { readonly kind: "picked"; readonly id: TendyId } | { readonly kind: "refused"; readonly answer: Answer }
+
+const placedOf = (place: string, brief: string): Place | Answer => {
+  const parsed = parsePlace(place)
+  if (parsed === null) return refused("invalid", placeWords(place))
+  return brief.trim() === "" ? refused("invalid", "a start needs a brief: say what the new Tendy should do") : parsed
+}
+
+const mine = (tend: Tend): TendyId => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden)
+
+const ownLive = (tend: Tend): readonly Own[] => tend.roster().entries.filter((entry) => entry.parent === mine(tend) && entry.helping === null)
+
+const ownEnded = (tend: Tend): readonly Own[] => tend.archived()
+
+const each = (own: readonly Own[]): string => {
+  const named = own.map((one) => `${one.name} (${one.id})`)
+  return named.length < 2 ? named.join("") : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`
+}
+
+const pick = (of: string, own: readonly Own[], what: string): Picked => {
+  const found = tendiesNamed(of, own)
+  if (found.length === 1) return { kind: "picked", id: found[0]! }
+  if (found.length > 1) return { kind: "refused", answer: refused("invalid", `${of} names ${found.length} of the ${what}: ${each(own.filter((one) => found.includes(one.id)))}. Name one by its full id.`) }
+  const listed = own.length === 0 ? "you have none" : `they are ${each(own)}`
+  return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(of, own.map((one) => one.name)) }, `${of} names none of the ${what}, and ${listed}`) }
+}
+
+const LIVE = "Tendies one level down in your garden"
+
+const ENDED = "ended Tendies one level down in your garden"
+
+const onPicked = (picked: Picked, act: (id: TendyId) => Promise<Answer>): Promise<Answer> => (picked.kind === "picked" ? act(picked.id) : Promise.resolve(picked.answer))
+
+export default defineTool({
+  id: "garden",
+  settings: [],
+  secrets: [],
+  actions: {
+    start: {
+      says: "Starts a Tendy wearing the role named, with the brief you give it, in the place you choose. inside starts it in your own garden: it works for you alone. beside starts it next to you in the garden you stand in: it is a peer on the same project.",
+      input: { role: "string", brief: "string", place: "string" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const place = placedOf(input.place, input.brief)
+        return typeof place === "string" ? tend.start(input.role, input.brief, place) : place
+      },
+    },
+    startOnce: {
+      says: "Starts a Tendy as garden.start does, inside or beside, at most once for the key you give: asked again with the same key, role, brief and place it answers the Tendy it started and starts none. For a start that may be asked twice, as from a listener that looks again. A key is yours alone, and another role, brief or place takes another key.",
+      input: { key: "string", role: "string", brief: "string", place: "string" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        if (input.key.trim() === "") return refused("invalid", "a start made once needs a key: a word of your own that names this one start")
+        const place = placedOf(input.place, input.brief)
+        return typeof place === "string" ? tend.startOnce(input.key, input.role, input.brief, place) : place
+      },
+    },
+    peers: {
+      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the last result it left (its id, outcome, words and when) or null.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) =>
+        done(
+          "peers",
+          inReach(tend.roster(), tend.caller.who).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, state: entry.state as Json, result: entry.result })),
+        ),
+    },
+    end: {
+      says: "Ends a Tendy one level down in your garden, whoever started it there, and keeps why it ended. of is its id or its name. A Tendy deeper down is ended by the Tendy it grows under, and one with Tendies under it ends once they have ended. An ended Tendy is archived: the person can restore it or delete it.",
+      input: { of: "string", why: "string" },
+      onlyReads: false,
+      call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.end(id, input.why)),
+    },
+    rename: {
+      says: "Renames a Tendy one level down in your garden. of is its id or its name; name is 1 to 64 characters that no other Tendy here goes by.",
+      input: { of: "string", name: "string" },
+      onlyReads: false,
+      call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.rename(id, input.name)),
+    },
+    archived: {
+      says: "The Tendies one level down in your garden that have ended: each one's id, name, role, when and why it ended, the last result it left (its id, outcome, words and when) or null, and the deletion proposed for it (who, why and when) or null.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) =>
+        done(
+          "archived",
+          tend.archived().map((one): Json => ({ id: one.id, name: one.name, role: one.role, endedAt: one.endedAt, why: one.why, result: one.result, deletion: one.deletion })),
+        ),
+    },
+    proposeDeletion: {
+      says: "Proposes that an ended Tendy one level down in your garden be deleted for good, and why. It deletes nothing: the person deletes it or keeps it, and you are not told which. of is its id or its name, as garden.archived lists it, and a new proposal replaces the one before.",
+      input: { of: "string", why: "string" },
+      onlyReads: false,
+      call: async (tend, input) => onPicked(pick(input.of, ownEnded(tend), ENDED), (id) => tend.proposeDeletion(id, input.why)),
+    },
+  },
+  listens: [],
+  publishes: {},
+  base: true,
+  supervises: null,
+  ended: async () => {},
+})
