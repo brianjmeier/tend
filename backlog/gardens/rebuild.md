@@ -1973,6 +1973,26 @@ exit. `eventQueue.events()` takes no `taken` callback. Claude
 Code's `busy` clears when the turn's end is heard. Pi's stand-in
 and the tracers' busy Pi answer as Pi 1.0.0 does.
 
+### The MCP proxy provides its own tool (20 November)
+
+`31790e920`. `loadRegistry(files, load, code, provided)` and
+`loadCode(world, build, code, provided, signal)` take the tools a
+daemon module provides; a tool in the code folder with a provided
+id refuses the load ("<path> is the tool <id>, and the daemon
+provides a tool <id> of its own: rename the one in <path>").
+`next/apps/daemon/src/mcp-proxy/tool.ts` is `mcpProxyTool(proxying)`,
+the old tool's id, words and inputs with its actions calling
+`McpProxy` directly; `McpProxy.listedFor(held)` owns which pinned
+tools a role is listed. Gone: `next/tools/mcp_proxy/`,
+`tend.mcpProxy`, `Host.mcpProxy`, `McpProxyAsk`, the test garden's
+`proxy()`.
+
+### Tests without casts, first slice (20 November)
+
+`7c8f57526`. `next/packages/protocol/test-support/decoded.ts` is
+`decoded(decoder, value)`: the decoded value, or the test fails
+with why it does not decode.
+
 ## Open
 
 - **The edges of a run.** Ruled: the name, for what a restart replaces.

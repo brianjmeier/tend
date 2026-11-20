@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 20 November 2026, 00:58. Branch `t3/gardens-next`, draft
+Updated 20 November 2026, 01:10. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -17,7 +17,7 @@ built, and most of boot.
 - **Acceptance run: 8 of 8 scenarios pass** on the real daemon over a
   fake world. The second-machine one runs on two daemons linked over a
   fake pipe, not on two real machines.
-- **Tests:** the last full run on what is committed: 4,941 pass
+- **Tests:** the last full run on what is committed: 4,947 pass
   outside the app; 1,375 in the app, the view and the client; 122
   Rust tests in the window; no
   failure; the checks clean. The window's own Rust (42 tests)
@@ -183,9 +183,36 @@ built, and most of boot.
       `openai-codex/gpt-5.5`, which Pi lists and the service
       refuses for a ChatGPT account, and the first try, which
       named no model.
-- **Forty-nine things landed since the morning of 19 November**,
+- **Fifty-one things landed since the morning of 19 November**,
   each checked by my own full run after the builder's. The last
   run is under "Tests" above.
+  - **The MCP proxy provides its own tool** (`31790e920`, the
+    third of your three). The daemon module that implements
+    the proxy hands its `mcp_proxy` tool to the registry, which
+    now takes tools a daemon module provides beside the code
+    folder's and refuses, in words, a tool in the folder with
+    the same id. The SDK names nothing of the proxy, and the
+    tool that only forwarded to it is deleted. A Tendy sees
+    the same three calls with the same words.
+    - Six listings in the composition root's test gained the
+      three calls: every daemon now holds the tool, where the
+      test's code folder never had it. I accepted that.
+    - The cost, as designed: a tool of your own can no longer
+      call a signed-in MCP server through the SDK. Nothing did.
+  - **No cast in a test, outside the composition root and the
+    page** (`7c8f57526`), Grisha's rules, second of four. In
+    its folders 68 lines became 9. About fifty casts were
+    never needed; the rest are built whole, narrowed by kind,
+    or decoded with the decoder their module already has. No
+    production file changed, and no cast was hiding a fault
+    in production (one test-built roster entry lacked a
+    required field).
+    - Left: five lines that hand a wrong value to a function
+      whose parameter is the narrow type (the fix is to widen
+      those production signatures); four test names with the
+      words "as any role", which the rule's pattern takes for
+      a cast; one `@ts-expect-error` that is itself the
+      assertion (a raw string is not a branch).
   - **The page and the view, cleaned** (`033cf1004`), the
     cleanup's third slice. Nothing a person sees changed.
     - Less work per render: the transcript is sorted once per
@@ -886,23 +913,9 @@ built, and most of boot.
   - Landed: the data stream sends what changed, not the whole
     document.
   - Landed: the window's updater file in two.
-  - At work: the MCP proxy without a verb of its own in the
-    SDK. The daemon module that implements the proxy provides
-    its tool to the registry; the SDK loses `tend.mcpProxy`,
-    and the tool under `next/tools/` that only forwarded to it
-    goes. What a Tendy sees stays the same to the character.
-- **Three builders are at work, and two more are built with my
-  own run on them going.**
-  - Built, my run going: the MCP proxy, above. Six listings in
-    the composition root's test gained the proxy's three
-    calls: every daemon now holds the tool, where the test's
-    code folder never had it.
-  - Built, my run going: Grisha's rules, second of four, no
-    cast in a test. In its folders 68 lines became 9: five
-    need a production signature widened, four are test names
-    with the words "as any role" that the rule's pattern
-    takes for a cast. No cast was hiding a fault in
-    production.
+  - Landed: the MCP proxy without a verb of its own in the
+    SDK.
+- **Three builders are at work.**
   - The cleanup's fourth slice: what `compose.ts` knows that a
     module should own, one piece at a time.
   - Grisha's rules, first of four: tests wait for the thing
@@ -1546,8 +1559,8 @@ After that:
   module has to say what it touched and a line cannot be
   stale. The cost I left: the daemon still builds the whole
   document once per change.
-- **The MCP proxy provides its own tool (19 November, designed,
-  not built).** The cost: a tool of your own could no longer
+- **The MCP proxy provides its own tool (19 November, built).**
+  The cost: a tool of your own could no longer
   call a signed-in MCP server through the SDK. Nothing does
   today.
 - **The state writer has two doors (19 November).** The daemon
