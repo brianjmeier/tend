@@ -1,6 +1,6 @@
 # The rebuild in `next/`: status
 
-Updated 19 November 2026, 22:52. Branch `t3/gardens-next`, draft
+Updated 19 November 2026, 22:55. Branch `t3/gardens-next`, draft
 [#556](https://github.com/brianjmeier/tend/pull/556). Nothing is merged
 and nothing is installed over the daily app.
 
@@ -4308,6 +4308,22 @@ far, in your words where quoted:
     didn't change." And on recording it in code: "No, I think
     this is correct, enough and more flexible". My "work item"
     question is closed.
+12. **Finish, clean up, one pull request, install** (19
+    November, late): "when done run /simplify and deep
+    restructure skill (or similar) and merge the stacked prs
+    into a gardens branch and open that pr. I'll review it
+    tomorrow . Also install and I will QA". What I do with it,
+    in order:
+    - land the three builders that are at work;
+    - a simplify pass and a restructure pass over `next/`
+      (reviewers read now and change nothing; fixes go in after
+      the builders land, each behind a full run);
+    - one branch for the whole stack (#554, #555 and #556 are a
+      straight stack, so it is `t3/gardens-next` under a new
+      name, on today's main) and one pull request for you;
+    - the install on this Mac, beside the installed Tend. Your
+      word covers the Mac. The devbox is not in it: I still ask
+      before the first ssh.
 
 Still open between us: what a required end state looks like.
 
