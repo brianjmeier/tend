@@ -36,7 +36,7 @@ import { heldByChildren } from "../worker-projection";
 import { databaseRestoreChips, type DatabaseWritesReader } from "../database-writes";
 import { isCheckerAnswered, isLeaseAnswered } from "../lanes/parking";
 import { READ_DECISIONS_ACTION } from "../decisions-guidance";
-import { savedDecisionsIn } from "../reviewer-requests";
+import { savedDecisionsIn } from "../reviewer-decisions";
 import type { Io, Settings } from "./lanes";
 import type { SideName } from "./side";
 import type { Report } from "./memory";
