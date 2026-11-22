@@ -3,9 +3,10 @@ import { useEffect, useState, type ReactNode } from "react"
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Json, type YourFolder } from "../../../../packages/protocol/src/index"
 import { yourFolderView, type YourFolderReading, type YourFolderView } from "../../../../packages/view/src/your-folder"
-import { cx, Icon } from "../kit/icons"
+import { cx } from "../kit/icons"
 import { useTimers } from "../kit/timers"
 import { outcomeOf } from "../outcome"
+import { Note } from "./note"
 import { MARK } from "./row"
 
 export const YOUR_FOLDER = SettingId.spelled("code.own")
@@ -39,22 +40,8 @@ const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value:
 }
 
 function Said({ view }: { readonly view: YourFolderView }) {
-  if (view.tone === "refused")
-    return (
-      <p role="alert" className="m-0 break-words py-1 text-meta text-red">
-        {view.words}
-      </p>
-    )
-  if (view.tone === "working")
-    return (
-      <p role="status" className="m-0 flex items-center gap-[6px] break-words py-1 text-meta text-muted">
-        <span className="text-faint">
-          <Icon name="clock" size={14} />
-        </span>
-        {view.words}
-      </p>
-    )
-  return <p className="m-0 break-words py-1 text-meta text-muted">{view.words}</p>
+  if (view.tone === "quiet") return <p className="m-0 break-words pb-1 text-meta text-muted">{view.words}</p>
+  return <Note notice={{ words: view.words, tone: view.tone === "refused" ? "error" : "info" }} />
 }
 
 export function YourFolderRows({ place, value, children }: { readonly place: Extract<YourFolderPlace, { kind: "here" }>; readonly value: Json; readonly children: ReactNode }) {
