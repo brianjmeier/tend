@@ -70,3 +70,11 @@ describe("Home is told by --ships where the archives of its own build are", () =
     expect(otherBuild[1]).toContain(`--ships ${other} holds Tend other-2, and this daemon is next-7: the machine you sit at puts its own build on other machines`)
   })
 })
+
+describe("a linked daemon is told by --own where your folder is", () => {
+  test("--own to a daemon that was not started with --machine is refused in words: Home reads your folder from code.own", async () => {
+    const [exit, words, out] = await started(["--build", "next-7", "--own", `${root}/yours`])
+    expect([exit, out]).toEqual([2, ""])
+    expect(words).toContain("--own is told to a daemon started with --machine alone, by the machine you sit at, which reads your folder from its setting code.own")
+  })
+})

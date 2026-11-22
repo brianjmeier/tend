@@ -4130,6 +4130,22 @@ export default defineToolkit({
     expect([listed.body, reports]).toEqual([[], []])
   })
 
+  test("a linked daemon loads the folder Home told it and never the one its own code.own names", async () => {
+    const under = await scratch()
+    const yours = await scratch()
+    await mkdir(`${yours}/roles`)
+    await writeFile(`${yours}/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })\n`)
+    const lighter = async (own: readonly string[]): Promise<number> => {
+      const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
+      const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
+      const words = await rpc(daemon, "roles.words", daemon.app, { role: "lighter" })
+      await daemon.stop()
+      expect(kindOfBody(written.body)).toBe("done")
+      return words.status
+    }
+    expect([await lighter([]), await lighter([]), await lighter([yours])]).toEqual([404, 404, 200])
+  })
+
   const devboxPair = async (): Promise<Severable> => linkedPairOn(await rootCode(), BUILT, FAKE_REPO, "yolo", "devbox")
 
   const ONE_ROOT = "Home already runs on devbox. Moving it to another machine is not built."
