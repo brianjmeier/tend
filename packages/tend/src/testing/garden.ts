@@ -194,7 +194,11 @@ type Unit =
   | { readonly kind: "listener"; readonly key: string; readonly since: number; readonly every: number; readonly listener: ListenerId; readonly named: string; readonly opening: Opening; readonly when: (tend: Tend) => Promise<unknown>; readonly then: (tend: Tend, seen: unknown) => Promise<Outcome> }
   | { readonly kind: "publish"; readonly key: string; readonly since: number; readonly every: number; readonly name: string; readonly opening: Opening; readonly read: (tend: Tend) => Promise<Json> }
 
-type Held = { readonly check: CheckId; readonly call: CallName; readonly tool: Tool; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly allowed: readonly Allowed[] }
+type ToolFound = { readonly tool: Tool; readonly toolkit: ToolkitId }
+
+const foundIn = (tool: Tool | null, toolkit: ToolkitId): ToolFound | null => (tool === null ? null : { tool, toolkit })
+
+type Held = { readonly check: CheckId; readonly call: CallName; readonly tool: Tool; readonly toolkit: ToolkitId; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly allowed: readonly Allowed[] }
 
 
 const MICROTASKS = 50
@@ -310,10 +314,11 @@ export const garden = (planted: Planted): Garden => {
 
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, world: fake.world, store, allowed, toolkit })
   const handedHand = (one: Handed, holder: TendyId): Opening => opening(handerCaller(roster.roster(), one), handedBy(one, holder), toolkitStore(one.toolkit), [], one.toolkit)
-  const toolFor = (caller: Caller, call: CallName): Tool | null => {
+  const toolFor = (caller: Caller, call: CallName): ToolFound | null => {
     const entry = caller.kind === "tendy" ? getTendy(roster.roster(), caller.who.tendy) : null
     const one = entry === null ? undefined : held.holds(entry).tools.find((tool) => tool.call === call && tool.handed !== null)
-    return one === undefined || entry === null ? toolAt(call) : toolOfHeld(one, (by) => handedHand(by, entry.id))
+    if (one === undefined || one.handed === null || entry === null) return foundIn(toolAt(call), toolkitOf(call))
+    return foundIn(toolOfHeld(one, (by) => handedHand(by, entry.id)), one.handed.toolkit)
   }
   const pairOf = (by: Hand, tendy: TendyId): { readonly kind: "pair"; readonly from: RosterEntry; readonly to: RosterEntry } | { readonly kind: "refused"; readonly answer: Answer } => {
     const from = by.kind === "tendy" ? getTendy(roster.roster(), by.tendy) : null
@@ -521,16 +526,16 @@ export const garden = (planted: Planted): Garden => {
     return refused({ kind: "unknown", closest: closest(ask, openAsks.keys()) }, `no ask ${ask} is open`)
   }
 
-  const release = (held: Held): Promise<Answer> => runTool(opening(held.caller, held.madeBy, toolkitStore(toolkitOf(held.call)), held.allowed, toolkitOf(held.call)), held.call, held.tool, held.input)
+  const release = (held: Held): Promise<Answer> => runTool(opening(held.caller, held.madeBy, toolkitStore(held.toolkit), held.allowed, held.toolkit), held.call, held.tool, held.input)
 
-  const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, tool: Tool, input: Json): Promise<Answer> => {
+  const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, found: ToolFound, input: Json): Promise<Answer> => {
     const who = caller.who
     const check = `check-${mint()}` as CheckId
-    const held: Held = { check, call, tool, input, caller, madeBy, allowed: [] }
+    const held: Held = { check, call, tool: found.tool, toolkit: found.toolkit, input, caller, madeBy, allowed: [] }
     if (who.kind !== "tendy") return release(held)
     const over = supervisorsOver(roster.roster(), supervising(), who.tendy)
     if (over.length === 0) return release(held)
-    const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: at(), madeBy }
+    const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: found.tool.onlyReads }, at: at(), madeBy }
     const weighed = weigh(await hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit), [], one.toolkit)))
     if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
     return release({ ...held, allowed: weighed.allowed })
@@ -558,10 +563,10 @@ export const garden = (planted: Planted): Garden => {
     call: async (tend, call, input) => {
       const admission = admit({ caller: tend.caller, call, input }, roster.roster(), held)
       if (admission.kind === "refused") return { kind: "refused", refusal: admission.refusal }
-      const tool = toolFor(admission.admitted.caller, call)
-      if (tool === null && isOpen(code, call)) return refused("denied", unfilledWords(call))
-      if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
-      return supervised(admission.admitted.caller, tend.madeBy, call, tool, input)
+      const found = toolFor(admission.admitted.caller, call)
+      if (found === null && isOpen(code, call)) return refused("denied", unfilledWords(call))
+      if (found === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
+      return supervised(admission.admitted.caller, tend.madeBy, call, found, input)
     },
     onMachine: async (_tend, machine, call, input) => {
       const tool = toolAt(call)

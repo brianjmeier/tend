@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { GARDENER, RoleId, TendyId, ToolkitId, type Answer, type Json, type Refusal } from "../../protocol/src/index"
 import { done } from "./answers"
 import { defineRole, type Role } from "./role"
-import { defineToolkit, type SupervisorDeclaration } from "./toolkit"
+import { defineToolkit, fill, type SupervisorDeclaration } from "./toolkit"
 import { CallName } from "./ids"
 import { personCaller, tendyCaller, type Admission, type Admit, type Caller, type RosterEntry } from "./ports"
 import type { Tend } from "./tend"
@@ -11,6 +11,8 @@ import { garden, type Garden } from "./testing/index"
 import { fakeRoster } from "./testing/fakes"
 import { localMachine } from "../../world/src/index"
 import { admission, admit, listing, reachTendy } from "./admission"
+
+const REVIEW = { says: "Reviews the work.", input: {}, onlyReads: true, call: null } as const
 
 type Verdict = "admitted" | Refusal
 
@@ -222,12 +224,12 @@ describe("listing", () => {
       id: "crew",
       settings: [],
       secrets: [],
-      tools: { start: { says: "Starts a worker holding the work part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the work.", ["work"]) }, review: { says: "Reviews the work.", input: {}, onlyReads: true, call: null } },
+      tools: { start: { says: "Starts a worker holding the work part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the work.", ["work"]) }, review: REVIEW },
       listens: [],
       publishes: {},
       base: false,
       supervises: null,
-      parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: { review: async () => done("reviewed", true) }, listens: [], skills: [] } },
+      parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: { "crew.review": fill(REVIEW, async () => done("reviewed", true)) }, listens: [], skills: [] } },
       ended: async () => {},
     })
     const g = garden({ toolkits: [crew], roles: [role("lead", ["crew.start"]), role("worker", ["crew.start", "crew.review"])] })
@@ -235,6 +237,27 @@ describe("listing", () => {
     const worker = (started.kind === "done" ? started.done.started : null) as TendyId
     const other = g.wear("worker")
     expect([listing(worker, g.roster.roster(), g).tools.map((one) => one.call), listing(tendyOf(other), g.roster.roster(), g).tools.map((one) => one.call)]).toEqual([["crew.start", "crew.review", "crew.finish"].map(CallName.spelled), [CallName.spelled("crew.start")]])
+  })
+
+  test("an open tool filled by another toolkit's part is listed once, under the open tool's name and in the words of the toolkit that declared it", async () => {
+    const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
+    const desk = defineToolkit({
+      id: "desk",
+      settings: [],
+      secrets: [],
+      tools: { start: { says: "Starts a reviewer holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("reviewer", "Review.", ["stamp"]) } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: { stamp: { tools: {}, fills: { "crew.review": fill({ ...REVIEW, says: "Stamps the work." }, async () => done("stamped", true)) }, listens: [], skills: [] } },
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [crew, desk], roles: [role("lead", ["desk.start"]), role("reviewer", ["crew.review"])] })
+    const started = await g.wear("lead").call("desk.start", {})
+    const reviewer = (started.kind === "done" ? started.done.started : null) as TendyId
+    const held = g.holds(g.roster.roster().entries.find((one) => one.id === reviewer)!).tools
+    expect([listing(reviewer, g.roster.roster(), g).tools.map((one) => one.call), held.map((one) => [one.call, one.tool?.says ?? null])]).toEqual([[CallName.spelled("crew.review")], [[CallName.spelled("crew.review"), "Reviews the work."]]])
   })
 
   test("admit and listing agree on a direct call with the same roster and book", () => {

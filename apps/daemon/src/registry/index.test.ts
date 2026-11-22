@@ -3,10 +3,12 @@ import { resolve } from "node:path"
 
 import { GARDENER, RoleId } from "../../../../packages/protocol/src/index"
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
-import { defineRole, defineToolkit, done } from "../../../../packages/tend/src/index"
+import { defineRole, defineToolkit, done, fill } from "../../../../packages/tend/src/index"
 import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
 import { entries, foldersOf, loadRegistry, toolkitsPicked, type Folder, type Loaded, type Registry } from "./index"
+
+const REVIEW = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
@@ -98,17 +100,35 @@ describe("the registry", () => {
       id: "crew",
       settings: [],
       secrets: [],
-      tools: { review: { says: "Reviews the change.", input: {}, onlyReads: true, call: null } },
+      tools: { review: REVIEW },
       listens: [],
       publishes: {},
       base: false,
       supervises: null,
-      parts: { work: { tools: {}, fills: { review: async () => done("reviewed", true) }, listens: [], skills: [] } },
+      parts: { work: { tools: {}, fills: { "crew.review": fill(REVIEW, async () => done("reviewed", true)) }, listens: [], skills: [] } },
       ended: async () => {},
     })
     const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/reviewer.ts": { default: bare("reviewer", ["crew.review"]) } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
     expect([registry.listing(RoleId.spelled("reviewer")).map((one) => one.call), registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])]).toEqual([[], [["reviewer", false], ["gardener", true]]])
+  })
+
+  test("a part may fill an open tool of another toolkit; a fill naming an open tool no toolkit declares, or taking another input than it, does not load", async () => {
+    const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
+    const deskFilling = (call: string, open: Parameters<typeof fill>[0]) =>
+      defineToolkit({ id: "desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { stamp: { tools: {}, fills: { [call]: fill(open, async () => done("stamped", true)) }, listens: [], skills: [] } }, ended: async () => {} })
+    const loading = async (desk: ReturnType<typeof deskFilling>): Promise<Loaded> => {
+      const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/toolkits/desk.ts": { default: desk }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+      return loadRegistry(files, load, ["/code"], [])
+    }
+    const loaded = await loading(deskFilling("crew.review", REVIEW))
+    const missing = await loading(deskFilling("crew.reveiw", REVIEW))
+    const other = await loading(deskFilling("crew.review", { says: "Reviews the change.", input: { other: "string" }, onlyReads: true, call: null }))
+    expect([loaded.kind, missing, other]).toEqual([
+      "loaded",
+      { kind: "refused", why: "/code/toolkits/desk.ts: desk's part stamp fills crew.reveiw, which is no open tool: the closest is crew.review" },
+      { kind: "refused", why: "/code/toolkits/desk.ts: desk's part stamp fills crew.review taking another input than crew.review, which crew declares" },
+    ])
   })
 
   test("a role is named by its id's words, the first one capitalized", async () => {

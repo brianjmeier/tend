@@ -1,12 +1,12 @@
 import { RoleId, SHAPES, type Answer, type Json, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
-import { ListenerId, PartName, PublishedName, ToolkitId } from "./ids"
+import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import { skillsOf, type SkillDeclaration } from "./role"
 import type { Tend } from "./tend"
 import { declaredOpen, declaredTool, type OpenTool, type Tool, type ToolDeclaration, type ToolInputs } from "./tool"
-import type { InferToolInput, ToolInputSchema } from "./tool-schema"
+import { sameSchema, type InferToolInput, type ToolInputSchema } from "./tool-schema"
 
 export type PartTool<Schema extends ToolInputSchema = ToolInputSchema> = {
   readonly says: string
@@ -46,9 +46,15 @@ export type PartListenerDeclaration<T> = {
 
 export type PartFill<Schema extends ToolInputSchema> = (tend: Tend, input: InferToolInput<Schema>, handedBy: Tend) => Promise<Answer>
 
-export type PartDeclaration<A extends ToolInputs, Opens extends ToolInputs = ToolInputs> = {
+declare const FILLED: unique symbol
+
+export type Fill = { readonly [FILLED]: true; readonly open: OpenTool; readonly call: (tend: Tend, input: never, handedBy: Tend) => Promise<Answer> }
+
+export const fill = <const Schema extends ToolInputSchema>(open: OpenTool<Schema>, call: NoInfer<PartFill<Schema>>): Fill => ({ open, call }) as unknown as Fill
+
+export type PartDeclaration<A extends ToolInputs> = {
   readonly tools: { readonly [Name in keyof A]: PartToolDeclaration<A[Name]> }
-  readonly fills: { readonly [Name in keyof Opens]?: PartFill<Opens[Name]> }
+  readonly fills: { readonly [call: string]: Fill }
   readonly listens: readonly PartListenerDeclaration<unknown>[]
   readonly skills: readonly SkillDeclaration[]
 }
@@ -109,7 +115,7 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly publishes: { readonly [name: string]: PublishDeclaration }
   readonly base: boolean
   readonly supervises: SupervisingDeclaration<Ss> | null
-  readonly parts: { readonly [Part in keyof Ps]: PartDeclaration<Ps[Part], A> }
+  readonly parts: { readonly [Part in keyof Ps]: PartDeclaration<Ps[Part]> }
   readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
 }
 
@@ -147,14 +153,20 @@ type Opens = { readonly toolkit: ToolkitId; readonly opens: { readonly [name: st
 
 const fillsOf = (declared: unknown, own: Opens, fault: Fault): { readonly [name: string]: PartTool } => {
   if (typeof declared !== "object" || declared === null || Array.isArray(declared)) return fault("fills", "must be a record of the open tools the part fills: {} when it fills none")
-  const fills = declared as { readonly [name: string]: unknown }
+  const fills = declared as { readonly [call: string]: Partial<Fill> | null }
   const named = Object.keys(own.opens)
   return Object.fromEntries(
-    Object.keys(fills).map((name) => {
-      const open = own.opens[name]
-      if (open === undefined) return fault(`fills.${name}`, `names no open tool of ${own.toolkit}: a part fills only an open tool, and ${own.toolkit} has ${named.length === 0 ? "none" : named.join(", ")}`)
-      const filled: PartTool = { says: open.says, input: open.input, onlyReads: open.onlyReads, call: fn(fills[name] as PartTool["call"], `fills.${name}`, fault) }
-      return [name, filled]
+    Object.keys(fills).map((key) => {
+      const field = `fills.${key}`
+      const parsed = CallName.parse(key)
+      if (parsed.kind === "refused") return fault(field, `names no call: a part fills an open tool by its call name, as ${own.toolkit}.${key}`)
+      const declaredFill = fills[key]
+      const filling = typeof declaredFill === "object" && declaredFill !== null && typeof declaredFill.open === "object" && declaredFill.open !== null ? declaredFill.open : fault(field, "must be made by fill(openTool, code)")
+      const open = toolkitOf(parsed.id) === own.toolkit ? own.opens[toolOf(parsed.id)] : filling
+      if (open === undefined) return fault(field, `names no open tool of ${own.toolkit}: a part fills only an open tool, and ${own.toolkit} has ${named.length === 0 ? "none" : named.join(", ")}`)
+      if (!sameSchema(open.input, filling.input)) return fault(field, `takes another input than the open tool ${key}`)
+      const filled: PartTool = { says: filling.says, input: filling.input, onlyReads: filling.onlyReads, call: fn(declaredFill!.call as PartTool["call"], field, fault) }
+      return [key, filled]
     }),
   )
 }

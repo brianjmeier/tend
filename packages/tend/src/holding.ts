@@ -104,10 +104,16 @@ export const carriedRefusal = (roles: readonly RoleId[], toolkits: readonly Tool
 const partHeld = (code: Code, handed: Handed): Held => {
   const part = code.toolkit(handed.toolkit)?.parts[handed.part]
   if (part === undefined) return NOTHING_HELD
-  const tools = { ...part.tools, ...part.fills }
+  const own = Object.keys(part.tools).map((name): HeldTool => ({ call: callName(handed.toolkit, name as ToolName), tool: part.tools[name]!, handed }))
+  const filled = Object.keys(part.fills).map((key): HeldTool => {
+    const call = key as CallName
+    const fill = part.fills[key]!
+    const open = code.toolkit(toolkitOf(call))?.opens[toolOf(call)] ?? fill
+    return { call, tool: { says: open.says, input: open.input, onlyReads: open.onlyReads, call: fill.call }, handed }
+  })
   return {
     toolkits: [handed.toolkit],
-    tools: Object.keys(tools).map((name): HeldTool => ({ call: callName(handed.toolkit, name as ToolName), tool: tools[name]!, handed })),
+    tools: [...own, ...filled],
     listens: part.listens.map((listener): HeldListener => ({ toolkit: handed.toolkit, listener, handed })),
   }
 }
@@ -146,10 +152,27 @@ export const partRefusal = (code: Code, toolkit: ToolkitId, part: PartName): Ans
 export const belowRefusal = (by: RosterEntry, to: RosterEntry): Answer | null =>
   to.parent === by.id && to.helping === null ? null : refused("denied", `${to.name} is not one level below ${by.name}: a toolkit's code hands a part to, and takes one back from, a Tendy one level below the Tendy it acts as`)
 
+type Piece = Pick<Handed, "toolkit" | "part">
+
+const fillsOfPiece = (code: Code, piece: Piece): readonly CallName[] => Object.keys(code.toolkit(piece.toolkit)?.parts[piece.part]?.fills ?? {}) as CallName[]
+
+export const fillClash = (code: Code, name: string, pieces: readonly Piece[]): Answer | null => {
+  const seen = new Map<CallName, Piece>()
+  for (const piece of pieces) {
+    for (const call of fillsOfPiece(code, piece)) {
+      const earlier = seen.get(call)
+      if (earlier !== undefined) return refused("invalid", `${name} would hold ${call} filled twice, by ${earlier.toolkit}'s part ${earlier.part} and ${piece.toolkit}'s part ${piece.part}: one part fills an open tool for a Tendy`)
+      seen.set(call, piece)
+    }
+  }
+  return null
+}
+
 export const handRefusal = (code: Code, toolkit: ToolkitId, part: PartName, by: RosterEntry, to: RosterEntry, held: readonly Handed[]): Answer | null => {
   const refusing = partRefusal(code, toolkit, part) ?? belowRefusal(by, to)
   if (refusing !== null) return refusing
-  return held.some((one) => one.toolkit === toolkit && one.part === part) ? refused("invalid", `${to.name} already holds ${toolkit}'s part ${part}`) : null
+  if (held.some((one) => one.toolkit === toolkit && one.part === part)) return refused("invalid", `${to.name} already holds ${toolkit}'s part ${part}`)
+  return fillClash(code, to.name, [...held, { toolkit, part }])
 }
 
 export type Handing = { readonly toolkit: ToolkitId; readonly parts: readonly PartName[] } | null
@@ -197,8 +220,10 @@ export const unfilledWords = (call: CallName): string => `${call} is an open too
 
 export const openPickWords = (calls: readonly CallName[]): string => `picks ${calls.join(", ")}, ${calls.length === 1 ? "an open tool" : "open tools"} a part fills, so it is started only by a toolkit handing a part that fills ${calls.length === 1 ? "it" : "them"}`
 
-export const unfilledRefusal = (code: Code, role: Role, handed: readonly Pick<Handed, "toolkit" | "part">[]): Answer | null => {
-  const fills = (call: CallName): boolean => handed.some((one) => one.toolkit === toolkitOf(call) && code.toolkit(one.toolkit)?.parts[one.part]?.fills[toolOf(call)] !== undefined)
+export const unfilledRefusal = (code: Code, role: Role, handed: readonly Piece[]): Answer | null => {
+  const clash = fillClash(code, `a ${role.id} started holding them`, handed)
+  if (clash !== null) return clash
+  const fills = (call: CallName): boolean => handed.some((one) => fillsOfPiece(code, one).includes(call))
   const unfilled = openPicksOf(code, role).filter((call) => !fills(call))
   return unfilled.length === 0 ? null : refused("denied", `${role.id} ${openPickWords(unfilled)}`)
 }

@@ -110,6 +110,10 @@ export type Runtime = {
   stop(): Promise<void>
 }
 
+type Found = { readonly tool: Tool; readonly toolkit: ToolkitId }
+
+const foundIn = (tool: Tool | null, toolkit: ToolkitId): Found | null => (tool === null ? null : { tool, toolkit })
+
 type Known = { readonly entry: RosterEntry; readonly held: readonly ToolkitId[] }
 
 export const UNFINISHED = partKey(["endings", "unfinished"])
@@ -170,12 +174,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), [], over.toolkit)
   const handedHand = (handed: Handed, holder: TendyId): Opening => opening(handerCaller(lookup.now(), handed), handedBy(handed, holder), toolkitStore(handed.toolkit), [], handed.toolkit)
 
-  const toolFor = (caller: Caller, call: CallName): Tool | null => {
+  const toolFor = (caller: Caller, call: CallName): Found | null => {
     const code = registry()
     const entry = caller.kind === "tendy" ? getTendy(lookup.now(), caller.who.tendy) : null
-    if (entry === null) return code.tool(call)
-    const held = holding.holds(entry).tools.find((one) => one.call === call && one.handed !== null)
-    return held === undefined ? code.tool(call) : toolOfHeld(held, (handed) => handedHand(handed, entry.id))
+    const held = entry === null ? undefined : holding.holds(entry).tools.find((one) => one.call === call && one.handed !== null)
+    if (entry === null || held === undefined || held.handed === null) return foundIn(code.tool(call), toolkitOf(call))
+    return foundIn(toolOfHeld(held, (handed) => handedHand(handed, entry.id)), held.handed.toolkit)
   }
 
   const checker: Checker = {
@@ -241,10 +245,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (signal.aborted) return cancelled(signal)
     const caller = admission.admitted.caller
     const code = registry()
-    const tool = toolFor(caller, call)
-    if (tool === null && isOpen(code, call)) return refused("denied", unfilledWords(call))
-    if (tool === null) return refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`)
-    if (caller.kind === "person") return runTool(opening(caller, madeBy, toolkitStore(toolkitOf(call)), [], toolkitOf(call)), call, tool, input, signal)
+    const found = toolFor(caller, call)
+    if (found === null && isOpen(code, call)) return refused("denied", unfilledWords(call))
+    if (found === null) return refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`)
+    const { tool, toolkit } = found
+    if (caller.kind === "person") return runTool(opening(caller, madeBy, toolkitStore(toolkit), [], toolkit), call, tool, input, signal)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy }
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
@@ -253,7 +258,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (judgment === null || signal.aborted) return cancelled(signal)
     if (judgment.kind === "pending") return queued(`the gate to decide ${check}`, "gate")
     if (judgment.kind === "refused") return judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason)
-    return runTool(opening(caller, madeBy, toolkitStore(toolkitOf(call)), judgment.allowed, toolkitOf(call)), call, tool, input, signal)
+    return runTool(opening(caller, madeBy, toolkitStore(toolkit), judgment.allowed, toolkit), call, tool, input, signal)
   }
 
   const called = async (caller: Caller, name: string, input: Json, madeBy: MadeBy, from: AbortSignal | null): Promise<Answer> => {

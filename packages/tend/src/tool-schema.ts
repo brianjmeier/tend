@@ -208,6 +208,15 @@ const expandProperties = (properties: ToolInputSchema): ToolJsonSchema => {
   }
 }
 
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (typeof value !== "object" || value === null) return value
+  const record = value as { readonly [key: string]: unknown }
+  return Object.fromEntries(Object.keys(record).sort().map((key) => [key, canonical(record[key])]))
+}
+
+export const sameSchema = (a: ToolInputSchema, b: ToolInputSchema): boolean => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
+
 export const expandToJsonSchema = (schema: ToolInputSchema): ToolJsonSchema => expandProperties(schema)
 
 const SHAPE_HINT_CAP = 600

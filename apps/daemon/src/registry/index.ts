@@ -1,11 +1,11 @@
 import { closest, GARDENER, isRecord, type FolderNames, type RoleId, type RoleInfo } from "../../../../packages/protocol/src/index"
-import { expandToJsonSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
+import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { openPicksOf, roleHeld, toolsHeld, type Held, type Holding } from "../../../../packages/tend/src/holding"
-import { toolOf, toolkitOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
+import { callName, toolOf, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 
@@ -164,12 +164,27 @@ const carryRefusal = (toolkits: ReadonlyMap<string, Toolkit>, role: RoleId, id: 
   return carried.base ? [baseCarryWords(role, id)] : []
 }
 
+const fillRefusals = (toolkits: ReadonlyMap<string, Toolkit>, filler: Toolkit): readonly string[] => {
+  const opens = [...toolkits.values()].flatMap((toolkit) => Object.keys(toolkit.opens).map((name) => callName(toolkit.id, name as ToolName)))
+  return Object.values(filler.parts).flatMap((part) =>
+    Object.keys(part.fills).flatMap((key) => {
+      const call = key as CallName
+      const open = toolkits.get(toolkitOf(call))?.opens[toolOf(call)]
+      const says = `${filler.id}'s part ${part.name} fills ${call}`
+      if (open === undefined) return [`${says}, which is no open tool: the closest is ${closest(call, opens).join(", ")}`]
+      return sameSchema(open.input, part.fills[key]!.input) ? [] : [`${says} taking another input than ${call}, which ${toolkitOf(call)} declares`]
+    }),
+  )
+}
+
 export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[]): Promise<Loaded> => {
   try {
     const layouts: Layout[] = []
     for (const folder of foldersOf(folders)) layouts.push(await layoutOf(files, folder))
     const foundToolkits = await loaded(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.toolkits })), TOOLKIT)
     const toolkits = withProvided(foundToolkits, provided)
+    const misfilled = [...foundToolkits.values()].flatMap(({ path, value }) => fillRefusals(toolkits, value).map((why) => `${path}: ${why}`))
+    if (misfilled.length > 0) throw new Refused(misfilled.join("; "))
     const found = await loaded(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles })), ROLE)
     const base = baseCalls(toolkits.values())
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))
