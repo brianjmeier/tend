@@ -105,9 +105,13 @@ const unreadable = (key: string, why: string): Refused => ({
   why: `what pr keeps under ${key} does not read as this version's record (${why}), so it is left as it is: a newer pr wrote it, or it was changed by hand`,
 })
 
+const ADDED_SINCE_FIRST: Pick<PrRecord, "nudgeRefused" | "verdicts"> = { nudgeRefused: null, verdicts: [] }
+
+const withAddedFields = (value: Json): Json => (typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value)
+
 export const decodeRecord = (key: string, value: Json | null): Kept => {
   if (value === null) return { kind: "kept", record: EMPTY }
-  const read = decodeWith(record, value)
+  const read = decodeWith(record, withAddedFields(value))
   return read.kind === "decoded" ? { kind: "kept", record: read.value } : unreadable(key, read.why)
 }
 
