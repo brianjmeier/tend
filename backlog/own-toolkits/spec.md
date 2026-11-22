@@ -1,7 +1,8 @@
 # Your own toolkits: keeping a way of working that worked
 
-Written 20 November 2026 from a talk with Brian that day. Nothing here is
-built. "Saved workflows" was his working name for it, in quotes. The blocks
+Written 20 November 2026 from a talk with Brian that day, and changed by his
+rulings of 22 November, which are at the end and win where an earlier part
+disagrees. The rename is built; nothing else is. "Saved workflows" was his working name for it, in quotes. The blocks
 it is built in are in [`plan.md`](plan.md).
 
 A word changed on 21 November. What the SDK makes with `defineTool` is a
@@ -62,8 +63,8 @@ Six seams. Each is a ticket.
 | --- | --- | --- |
 | The daemon reads one folder of code, the one inside the app (`apps/daemon/src/main.ts:28`) | Your toolkits and roles need a folder of your own that survives an update and follows you to a linked machine | OWN-01 |
 | A role's tools are a fixed list in its file; nothing adds a toolkit to it | "Fixers in this garden also carry `follow-ups`" without copying the Fixer | OWN-02 |
-| An outcome is any text up to 40 characters; no role says which it may leave (`packages/tend/src/tend.ts:165`) | A table that routes on outcomes can only be checked if the outcomes are a closed list | OWN-03 |
-| A flow is written listener by listener, inside each role | One table a person reads and keeps, turned into the same listeners | OWN-04 |
+| A tool belongs to a role, wherever its Tendy is started | A Builder that nothing reviews should not have, or be told of, the tool that hands its work in for review | OWN-04 |
+| A way of working is spread over its roles' files, each naming the others | One toolkit that ties the roles together, so no role names another | OWN-04 |
 | No page shows a Tendy's listeners or when one last looked; the times are stored and unread (`apps/daemon/src/listeners/index.ts:60`) | Rules in code are invisible otherwise | OWN-05 |
 | "Turn this into a skill" is the only way to keep a session | The same sentence should give a toolkit with a test | OWN-06 |
 
@@ -74,7 +75,10 @@ Recorded so nobody builds the first version.
 - **A garden's root does not give a role to a Tendy below it.** The ruling of
   16 November: a listener or a Tendy changes that Tendy's own role, "never
   another Tendy's". The code holds it (`apps/daemon/src/tendies/index.ts:327`).
-- **A flow sits on the garden's root, as the root's own listeners.** I first
+- **A flow sits on the garden's root, as the root's own listeners.**
+  Replaced on 22 November: nothing looks on a clock from the root; a Tendy's
+  own call sets the code off. What stays true is the last part, that what
+  the code starts is a normal Tendy of that garden. As first written: I first
   put it there, then wrote that it could not be there because a listener
   belongs to one Tendy. Brian, 20 November: "the garden's root should be able
   to set listeners and then you've fixed it. If that tool spawns more
@@ -105,9 +109,9 @@ case. They are the proof that the seams are enough.
 2. **Follow-ups.** The Fixer's follow-ups are filed as tickets; when ten have
    collected or a day has passed quietly, one Builder is started on the
    batch. The numbers are the old `follow-up-queue.ts`'s. OWN-13.
-3. **A project garden.** A planner leaves an approved plan; one Builder per
-   ticket; review; the approved Builder babysits as a Fixer. Written as one
-   table. OWN-14.
+3. **A project garden.** A planner hands in an approved plan; one Builder per
+   ticket; review; the approved Builder babysits as a Fixer. One toolkit
+   that starts each Builder through the review loop. OWN-14.
 4. **A cheap reader in front of the Fixer.** Comments and threads wait for a
    verdict from a Tendy on a cheap model before the Fixer's model is woken.
    OWN-07.
@@ -130,8 +134,9 @@ gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
    Tendy whatever its role or whoever started it
    (`packages/tend/src/ports.ts:142`). A supervisor of your own can add a
    refusal and can never lift Safety's, since any refusal wins.
-3. **No new name is needed for a kept flow.** It is a toolkit that a
-   garden's root carries.
+3. **No new name is needed for a kept flow.** It is a toolkit. On 22
+   November it stopped being one a garden's root carries: it is started by
+   a call and hands each Tendy its part.
 4. **The package is a toolkit, and a tool is the callable** (21 November).
    Brian, of "toolkit": "love it". The rename is the first thing built.
 
@@ -158,6 +163,71 @@ gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
 One thing follows for your Mac: the block that takes the loop out of the
 Builder is not installed before your gardens carry the loop, or your
 Builders stop being reviewed with no message.
+
+## Ruled on 22 November
+
+Brian asked "what's the difference between a flow and toolkit?" before
+anything past the rename was built. What came of it, in his words where he
+gave them:
+
+7. **There is no table of rows and no word "flow".** "Can't is just be a
+   toolkit? What does it prevent us from duplicating? Trying to not add an
+   unnecessary concept here". The table saved about ten lines a row, and its
+   first user, the review loop, did not fit it.
+8. **The caller is inverted.** "Builder finishes and ends with a tool call
+   with the result, if that result is ready for review the code reacts and
+   spawns the reviewer (the Gardener agent does not need to know). The
+   reviewer finishes with a toolcall with the output of the review, the
+   code passes that to the builder. The reviewer approves. The code lets
+   the builder know and changes its role to a fixer."
+9. **The Gardener is not an orchestrator.** "It just decides that we are
+   going to run the review loop and then can forget, the loop just runs."
+10. **A role's tool calls are decoupled from the loop it is in.** "The
+    Reviewer does not message the Builder, it does not even know there's
+    one. It just knows there's some work it has to review and then the code
+    of the loop will tie the nods."
+11. **The loop provides the tools.** "Starting a builder in general is not
+    the same as starting a builder in a loop. A builder that will not have
+    a reviewer (totally possible) should not be told to call that tool or
+    have it."
+12. **The Reviewer's tools are polymorphic.** It "will also review
+    someone else's pr and have other polymorphic tools to get the work to
+    review (from the builder or from a pr) and to post will be
+    indistinguishable to the reviewer but do different things depending on
+    the context". Both sides are built: "We can spec it now and also build
+    it so we prove the interface is generic enough for both cases."
+13. **The decoupling is kept by code.** "This decoupling is really
+    important to keep roles flexible and we should find a way to make it
+    super clear on the code so is hard to miss and drift away from doing
+    things like this."
+14. **A loop that runs belongs to the Tendy that started it**, and its code
+    may act as that owner. That is how a Reviewer's verdict can change the
+    Builder's role: the code acts as the parent of both. Brian agreed.
+15. **A parent may change the role of a Tendy one level down.** "I agree
+    with the first one, a parent may change the role of a Tendy one level
+    down". This widens the ruling of 16 November that only the Tendy itself
+    and the person change its role.
+16. **A pull request is the Fixer's.** "It makes sense for the Fixer to own
+    the PR. It does not make sense for the Gardener to do so. The Gardener
+    is higher level, there might even be multiple prs in that garden.
+    Multiple review-loops. The toolkit should allow the caller to setup
+    smaller nested flows, like the Fixer one, so we keep responsibilities
+    where they fit best."
+17. **Roles declare no outcomes.** A verdict is a fixed choice in a tool's
+    input. Brian agreed. OWN-03 is not built.
+18. **Trouble goes to the nearest Tendy, never up.** "I don't think we
+    should wake the Gardener by default. If a problem can be solved by me
+    talking directly to the Reviewer/Builder/Fixer (in this case), the
+    closest agent to the problem/question in the general case, that would
+    be better. We should never wake a parent agent just to tell me to go
+    talk to its child or make the parent a messenger between me and the
+    child."
+
+How these are built, in three words the plan defines: a toolkit declares
+**parts**, its code **hands** a part to one Tendy, and an **open tool** is
+declared once and filled by a part. The Gardener of 19 November, worn in any
+garden, is the usual starter of a loop, which it can be because a garden's
+setting makes it carry the toolkit (OWN-02).
 
 ## Order
 

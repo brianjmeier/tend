@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `tools/github/facts.ts:69`, `tools/safety-rules/index.ts:133`. Needs OWN-01 and OWN-02.
 
 ## Comments
+
+- 2026-11-22: the advisor's one tool is a part handed to it, and the question is raised on the Fixer, the Tendy nearest the trouble. EX-2 in the plan.

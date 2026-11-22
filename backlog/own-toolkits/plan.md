@@ -1,8 +1,9 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: ten modules, twenty-nine blocks. Built so far: NAME-1 and
-NAME-2.
+what gets built: eleven modules, thirty-two blocks. Built so far: NAME-1 and
+NAME-2. Rewritten on 22 November around handing, after Brian's rulings of
+that day.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps (true before
@@ -16,16 +17,21 @@ that changes what the window shows carries a demo before it leaves draft.
 
 ## Words
 
-Ruled by Brian on 20 and 21 November.
+Ruled by Brian on 20, 21 and 22 November.
 
 | Word | Meaning |
 | --- | --- |
-| Tool | One thing an agent calls: `pr.view`. The word every other harness uses for it. Today the SDK calls this an action. |
-| Toolkit | What `defineTool` makes today: tools, listeners, a supervisor, settings, a store, published values. `pr` is a toolkit. |
+| Tool | One thing an agent calls: `pr.view`. |
+| Toolkit | What `defineToolkit` makes: tools, listeners, a supervisor, settings, a store, published values, and parts. `pr` is a toolkit. |
 | Role | Tools and rules, as now. A role picks tools one by one and may carry whole toolkits. |
-| Carry | A role carries a toolkit when its Tendies get all of that toolkit's tools and its listeners run as them. |
-| Flow | A table of "when a Tendy in my garden leaves this outcome, do that", turned into listeners. It lives in a toolkit that the garden's root carries. |
+| Carry | A role carries a toolkit when its Tendies get all of that toolkit's tools and its listeners run as them. It is standing: every Tendy of that role in that garden. |
+| Part | Tools, listeners and words a toolkit declares for one Tendy to hold: the author's part of a review, the reviewer's. |
+| Hand | A toolkit's code hands a part to one Tendy, one level below the Tendy it acts as. That Tendy alone is listed the part's tools, runs its listeners and reads its words. It is per Tendy and can be taken back. |
+| Open tool | A tool declared once with its words and its input and no code. A part fills it. `review.work` and `review.post` are open: a Reviewer calls them the same whoever handed it the work. |
 | Your folder | A folder of `toolkits/` and `roles/` that is yours, loaded beside the one inside the app. |
+
+"Flow" is not a word here. A way of working that is kept is a toolkit, and
+`review-loop` is one.
 
 ## What is ruled
 
@@ -33,65 +39,94 @@ Ruled by Brian on 20 and 21 November.
   The installer never writes it. A linked machine receives it.
 - Code in your folder runs inside the daemon like shipped code. What it
   starts is a child of the Tendy that called it and is judged by Safety.
-- A flow sits on the garden's root as the root's own listeners. What it
-  starts is a normal Tendy of that garden. A change of role is the one thing
-  the root cannot do for another Tendy.
 - The package is a toolkit. A tool is the callable.
-
-- The review loop is not part of the stock Builder (21 November). Brian:
-  "the review loop is mine, personal." He ended with "Should be part of the
-  stock builder role", which I read as a question whose answer is no; the
-  plan is written on that reading. The stock Builder is a stage: it builds,
-  leaves `ready for review` and stops.
-
-- The loop's code is an example only (21 November, Brian: "yes lean"). It
-  lives in `tests/own/toolkits/review-loop`, loaded by tests and in no app,
-  and in your folder, which your gardens carry it from. A fresh Tend shows a
-  Builder's result and starts nothing. The other choice, a toolkit shipped
-  in the app that no role carries, is not taken. The known cost: your copy
-  is a second one, about a hundred lines, and can drift from the example.
-
 - A tool can be declared on its own (22 November, Brian: "yes"), with
   `defineTool`, the name NAME-1 freed. It is NAME-3, with `pr` as its first
   user.
+- The review loop is not part of the stock Builder (21 November). Brian:
+  "the review loop is mine, personal."
+- The loop's code is an example only (21 November, Brian: "yes lean"). It
+  lives in `tests/own/toolkits/review-loop`, loaded by tests and in no app,
+  and in your folder. A fresh Tend starts no review.
+
+Ruled on 22 November, from Brian's question "what's the difference between
+a flow and toolkit?":
+
+- **No table of rows.** Brian: "Can't is just be a toolkit? ... Trying to
+  not add an unnecessary concept here". `flow(rows)` is not built.
+- **The caller is inverted.** A Tendy's own tool call sets the code off;
+  nothing looks at everyone's results on a clock. Brian: "Builder finishes
+  and ends with a tool call with the result, if that result is ready for
+  review the code reacts and spawns the reviewer".
+- **The head of the garden is not an orchestrator.** It "just decides that
+  we are going to run the review loop and then can forget, the loop just
+  runs".
+- **A role's tool calls know nothing of the loop.** "The Reviewer does not
+  message the Builder, it does not even know there's one. It just knows
+  there's some work it has to review and then the code of the loop will tie
+  the nods."
+- **The loop provides the tools.** "A builder that will not have a reviewer
+  (totally possible) should not be told to call that tool or have it."
+- **The Reviewer's tools are the same in every setting**, and what they do
+  depends on what handed it the work: a Builder's work in a loop, or a pull
+  request. Both sides are built, "so we prove the interface is generic
+  enough for both cases".
+- **Each loop that runs belongs to the Tendy that started it**, and its
+  code may act as that owner. Brian agreed.
+- **A parent may change the role of a Tendy one level down.** Brian: "I
+  agree with the first one".
+- **A pull request is the Fixer's.** "It makes sense for the Fixer to own
+  the PR. It does not make sense for the Gardener to do so." The loop hands
+  the Fixer the part that marks its own pull request ready.
+- **Roles declare no outcomes.** The verdict is a fixed choice in a tool's
+  input, so there is no string to route on. Brian agreed.
+- **Trouble is shown at the Tendy nearest to it, and no parent is woken to
+  pass it on.** Brian: "We should never wake a parent agent just to tell me
+  to go talk to its child or make the parent a messenger between me and the
+  child."
+- **The decoupling is held by a check**, not by care. Brian: "we should
+  find a way to make it super clear on the code so is hard to miss and
+  drift away".
 
 ## The modules
 
 | Module | What it owns | Where |
 | --- | --- | --- |
-| Names | The word toolkit, in the SDK and on disk | `packages/tend/src`, `toolkits/` |
+| Names | The words toolkit and tool, in the SDK and on disk | `packages/tend/src`, `toolkits/` |
 | Loading | Finding, building and reloading role and toolkit code | `apps/daemon/src/registry`, `apps/daemon/src/loader`, `apps/daemon/src/main.ts` |
 | Carrying | What a role carries in a garden | `packages/tend/src/admission.ts`, `apps/daemon/src/listeners`, `apps/daemon/src/settings`, `apps/app/src/settings` |
-| Outcomes | The results a role may leave | `packages/tend/src/role.ts`, `packages/tend/src/tend.ts`, `roles/` |
-| Flows | The table, and the review loop leaving the stock roles as one | `packages/tend/src`, `roles/builder`, `roles/fixer`, `tests/own` |
+| Handing | What one Tendy was handed, and by whom | `packages/tend/src/toolkit.ts`, `packages/tend/src/admission.ts`, `apps/daemon/src/tendies`, `apps/daemon/src/runtime`, `apps/daemon/src/listeners` |
+| Loops | The review loop, the Reviewer's open tools, and the check that keeps roles apart | `toolkits/review`, `tests/own/toolkits/review-loop`, `toolkits/pr`, `roles/`, `tooling/check-boundaries.ts` |
 | Machines | Your folder on a linked machine | `apps/daemon/src/machines` |
 | The `pr` toolkit | What a pull request owes, and who is woken for it | `toolkits/pr`, `toolkits/github`, `roles/fixer` |
-| The board | Showing what a garden carries | `apps/daemon/src/boards`, `packages/view`, `apps/app/src/regions` |
+| The board | Showing what a garden's Tendies hold | `apps/daemon/src/boards`, `packages/view`, `apps/app/src/regions` |
 | Examples | A folder laid out as yours, loaded by tests | `tests/own` |
 | Saving | Turning a session into a toolkit | `roles/builder` |
 
 ## Order
 
-Names goes first and alone, because it touches every toolkit. After it, each
-module is a lane that can be built by its own agent. An arrow means "needs".
+Names goes first. After it, each line is a lane that can be built by its
+own agent. An arrow means "needs".
 
 ```text
 NAME-1 → NAME-2 → NAME-3
-            ├─ LOAD-1 → LOAD-2 → LOAD-3 → LOAD-4 ─┬─ MACH-1
-            │                                      └─ EX-1 → EX-2, EX-3
-            ├─ CARRY-1 → CARRY-2 → CARRY-3 ────────── (EX-2, EX-3 need CARRY-2)
-            │                    └─ BOARD-1 → BOARD-2
-            ├─ OUT-1 → OUT-2 → FLOW-1 → FLOW-2 ────── EX-4
-            └─ PR-1 → PR-2,  PR-3,  PR-4,  PR-5,  PR-6
+   ├─ LOAD-1 → LOAD-2 → LOAD-3 → LOAD-4 ─┬─ MACH-1
+   │                                      └─ EX-1
+   ├─ CARRY-1 → CARRY-2 → HAND-1 → HAND-2 → HAND-3 → HAND-4
+   │               │                                    └─ LOOP-1 → LOOP-2 → LOOP-3
+   │               └─ CARRY-3,  BOARD-1 → BOARD-2 (BOARD-1 also needs HAND-1)
+   └─ PR-1,  PR-3,  PR-4,  PR-5,  PR-6        (PR-2 needs PR-1 and HAND-1)
+EX-2 and EX-3 need EX-1 and CARRY-2.   EX-4 needs LOOP-1.   LOOP-1 needs EX-1.
 EX-5 after EX-2, EX-3, EX-4 and PR-2.   SAVE-1 last.
 ```
 
-FLOW-2 also needs EX-1 and CARRY-2, since the loop lands in the example
-folder and is carried by a garden's settings.
+Carrying and Handing are one lane: both change what a Tendy is listed and
+which listeners run as it, and the one function that answers that is
+written once.
 
 Blocks in different lanes touch different files, with one known meeting
-point: `apps/daemon/src/compose.ts`, which LOAD-3, CARRY-1 and BOARD-1 each
-change by a few lines.
+point: `apps/daemon/src/compose.ts`, which LOAD-3, CARRY-1, HAND-1 and
+BOARD-1 each change by a few lines.
 
 ---
 
@@ -246,77 +281,151 @@ change by a few lines.
 - **Check:** a test beside `apps/app/src/settings/declared.tsx`. Demo.
 - **Needs:** CARRY-2. **Ticket for CARRY-1 to CARRY-3:** OWN-02.
 
-## Outcomes
+## Handing
 
-### OUT-1. A role says what it may leave
+### HAND-1. A toolkit hands a part to one Tendy
 
-- **Changes:** a role gets a `leaves` list. `tendy.leaveResult` refuses any
-  other outcome and says which are allowed. The Builder declares `ready for
-  review`; the Reviewer `approved` and `changes wanted`; the Fixer `fixed`
-  and `nothing to change`. A role that picks `tendy.leaveResult` and
-  declares nothing is refused at load.
-- **Keeps:** every outcome the stock roles leave today is still accepted.
-- **Check:** the `results` suite of the contract; `roles/*/index.test.ts`.
+- **Changes:** a toolkit declares `parts`: each a name with tools,
+  listeners and words. Its code hands a part to a Tendy one level below the
+  Tendy it acts as, when it starts that Tendy or later, and takes it back.
+  What a Tendy was handed is kept with the Tendy, with who handed it. The
+  function CARRY-1 wrote answers for a Tendy: its role's file, its garden's
+  setting, and what it was handed.
+- **Proves:** a Tendy handed a part is listed that part's tools from its
+  first turn, runs its listeners as itself, and reads its words; a Tendy of
+  the same role that was handed nothing is listed none of them and is
+  refused the call. A part taken back is gone from the next turn. A hand to
+  a Tendy that is not one level down is refused in words. What was handed
+  is still held after the daemon restarts and after the Tendy changes role,
+  and ends with the Tendy.
+- **Proves:** code in a handed tool can act as the Tendy that called it or
+  as the Tendy that handed the part, and what it does says which.
+- **Keeps:** a toolkit with no parts loads and runs as now.
+- **Check:** `packages/tend/src/toolkit.test.ts`,
+  `packages/tend/src/admission.test.ts`; a `handing` suite in
+  `packages/tend/src/testing/contract.ts`, on the fake and the real daemon.
+- **Needs:** CARRY-1. **Ticket:** OWN-04.
 
-### OUT-2. A turn that ends with no result is chased for every role
+### HAND-2. A parent changes the role of a Tendy one level down
 
-- **Changes:** the Builder's "your turn ended with no result" letter moves
-  into the `tendy` toolkit as a listener, for any role that declares
-  outcomes.
-- **Proves:** a Fixer whose turn ends with no result is told once.
-- **Keeps:** the Reviewer is reminded once, as the Builder's test says now.
-- **Check:** `toolkits/tendy/index.test.ts`; `roles/builder/index.test.ts`.
-- **Ticket for OUT-1 and OUT-2:** OWN-03. This answers the open question
-  "what a required end state looks like".
+- **Changes:** the rule "a role is taken by a Tendy, for itself alone"
+  gains the parent: a Tendy, its code or its agent, changes the role of a
+  Tendy one level below it. The changed Tendy is told who did it, as it is
+  told now when the person does.
+- **Proves:** a parent changes its child's role; a peer, a Tendy two levels
+  up and a helper are each refused in words. The child keeps its
+  conversation, its worktree and what it was handed.
+- **Keeps:** a Tendy takes a role for itself, and the person changes any,
+  as now.
+- **Check:** `apps/daemon/src/tendies/index.test.ts`; the `roles` suite of
+  the contract.
+- **Ticket:** OWN-04.
 
-## Flows
+### HAND-3. An open tool is declared once and filled by a part
 
-### FLOW-1. The table
+- **Changes:** a tool may be open: its words and input, and no code. A part
+  fills an open tool with code. A role picks an open tool like any other.
+- **Proves:** a Tendy that picks an open tool and was handed a part that
+  fills it is listed the tool once, with the open tool's words, and the
+  call runs the part's code; handed a different part that fills it, the
+  same call runs that one. A Tendy handed no filling is not listed the
+  tool. A role that picks an open tool is not started bare: the start is
+  refused in words that name what hands it, and the role is not offered in
+  the Spawn dialog. Two parts that fill one open tool for one Tendy are
+  refused at the hand. A filling whose input differs from the open tool's
+  does not compile and does not load.
+- **Check:** `packages/tend/src/toolkit.test.ts`; the `handing` suite of the
+  contract.
+- **Needs:** HAND-1. **Ticket:** OWN-04.
 
-- **Changes:** `flow(rows)` in the SDK. A row is `from` a role, `leaves` an
-  outcome, `then` one of: start a role, start one per item, mail it back,
-  ask the person, end it. It gives a toolkit its listeners and the list of
-  what it reads.
-- **Proves:** carried by a garden's root, a row acts once for each result of
-  a Tendy standing in that garden, and never for a Tendy in another garden
-  or a helper. A started Tendy is the root's child. A row naming an outcome
-  its role does not declare is refused at load, naming the row.
-- **Keeps:** the daemon gains no code path: the rows are ordinary listeners.
-- **Check:** `packages/tend/src/flow.test.ts` in a fake garden; one contract
-  case on the real daemon.
-- **Needs:** OUT-1, CARRY-1. **Ticket:** OWN-04.
+### HAND-4. A call that is owed, and trouble shown where it is
 
-### FLOW-2. The review loop leaves the stock roles
+- **Changes:** a part names the tool its Tendy owes before its work is
+  done. A Tendy whose turn ends without that call is reminded once, by
+  code. Trouble a toolkit cannot settle is shown to the person as a
+  question of the Tendy nearest to it, raised by code: no agent is woken to
+  raise it, and none above it is woken to pass it on.
+- **Proves:** a turn ended with the owed call made tells nobody. Without
+  it, one reminder; a second such turn raises one question on that Tendy
+  and no further reminder. The parent's agent takes no turn in any of it.
+  When the nearest Tendy has ended, the question is the next nearest's; a
+  toolkit whose Tendies have all ended shows one row on its owner's board
+  and wakes nobody.
+- **Keeps:** the Builder's "your turn ended with no result" letter is this
+  reminder, moved, for any part that names an owed call.
+- **Check:** the `handing` suite of the contract;
+  `apps/daemon/src/asks` beside its tests.
+- **Needs:** HAND-1. **Ticket:** OWN-04.
 
-The loop is three listeners in two stock roles today:
+## Loops
 
-| Where today | What it does |
-| --- | --- |
-| Builder, `review` (`roles/builder/index.ts:201`) | Starts a Reviewer beside a Builder that leaves `ready for review`; sends a changed Builder back to the same Reviewer; stops after three rounds |
-| Builder, `review-back` (`:202`) | Chases a Reviewer that ended with no result; mails the result back; on `approved` keeps the approval and takes the Fixer's role |
-| Fixer, `ready` (`roles/fixer/index.ts:191`) | Marks the pull request ready once that kept approval names it |
+### LOOP-1. The review loop is a toolkit that hands
 
-- **Changes:** all three move into one toolkit,
-  `tests/own/toolkits/review-loop`, with their tests. It is about a hundred
-  lines moving, not two rows. A garden's root carries it and routes the
-  Builders standing in its garden. The Builder and the Fixer carry it too,
-  by the garden's `roles.carry`, for the two things only the Tendy itself
-  does: taking the Fixer's role, and marking its own pull request ready.
-  The stock Builder's file keeps no listener; the stock Fixer keeps `owed`.
-- **Proves:** with the toolkit carried, every case of today's
-  `roles/builder/index.test.ts` and the Fixer's `ready` cases pass at the
-  garden's level. Without it, a Builder that leaves `ready for review`
-  starts nothing and takes no role.
-- **Keeps:** the eight acceptance scenarios pass; they use their own roles
-  (`tests/acceptance/code/roles`), which have no listeners.
-- **Check:** `tests/own/toolkits/review-loop/index.test.ts`;
-  `roles/builder/index.test.ts`; `roles/fixer/index.test.ts`;
-  `tests/acceptance`.
-- **Not installed on your Mac before your folder carries the loop.** The
-  installed 0.1.1 reviews a Builder's work from the Builder's own file. An
-  install with this block and no loop in your folder stops that with no
-  message.
-- **Needs:** FLOW-1, EX-1, CARRY-2. **Ticket:** OWN-04.
+The loop is three listeners in two stock roles today, looking every thirty
+seconds at results (`roles/builder/index.ts:201`, `:202`,
+`roles/fixer/index.ts:191`), and the Reviewer's brief names the Builder.
+
+```text
+review-loop                       started by a call; belongs to the Tendy that called
+├─ tools   start                  starts a Builder and hands it `author`
+└─ parts
+   ├─ author    handIn            the Builder's work is ready: start a Reviewer, or tell the same one it changed
+   ├─ reviewer  fills review.work the work the author handed in
+   │            fills review.post the verdict goes to the author; on approve the author becomes a Fixer and is handed `fixer`
+   └─ fixer     ready (listener)  marks its own pull request ready once CI is green
+```
+
+- **Changes:** `toolkits/review` declares the two open tools, `work` and
+  `post`; `post` takes a verdict, approve or ask for changes, as a fixed
+  choice. `tests/own/toolkits/review-loop` is the toolkit above. The stock
+  Reviewer picks `review.work` and `review.post` and loses
+  `tendy.leaveResult` and its outcomes file. The stock Builder loses both
+  review listeners, its imports from the Reviewer, and every word about
+  review. The stock Fixer loses `ready` and keeps `owed`.
+- **Proves:** a Builder started through `review-loop.start` hands in, a
+  Reviewer is started beside it and is never told the Builder's name; a
+  review asking for changes reaches the Builder in the loop's words and its
+  next hand-in goes to the same Reviewer; after three rounds no fourth
+  starts and one question is raised on the Builder; on approve the Builder
+  is a Fixer, and its pull request is marked ready once CI is green, by the
+  Fixer. Two loops in one garden never cross. A Builder started without the
+  loop is listed no `handIn` and nothing reviews it.
+- **Proves:** the head of the garden takes one turn, the one that starts
+  the loop.
+- **Keeps:** the eight acceptance scenarios pass; they use their own roles.
+- **Check:** `tests/own/toolkits/review-loop/index.test.ts`, holding every
+  case of today's `roles/builder/index.test.ts` and the Fixer's `ready`
+  cases; `roles/*/index.test.ts`; `tests/acceptance`.
+- **Not installed on your Mac before your folder holds the loop and your
+  gardens start Builders through it.** The installed 0.1.1 reviews a
+  Builder's work from the Builder's own file. An install with this block
+  and no loop stops that with no message.
+- **Needs:** HAND-4, EX-1. **Ticket:** OWN-04.
+
+### LOOP-2. The same Reviewer on a pull request
+
+- **Changes:** the `pr` toolkit gets a part that fills `review.work` with a
+  pull request's facts and diff and `review.post` with a review posted on
+  GitHub as that Reviewer, and a tool that starts a Reviewer on a pull
+  request and hands it that part.
+- **Proves:** the Reviewer's role file, words and tool list are the same in
+  both settings: one test starts a Reviewer each way and compares what each
+  is listed. A review posted in the loop writes nothing to GitHub; one
+  posted on a pull request starts no Tendy and changes no role.
+- **Check:** `toolkits/pr/index.test.ts`, over the fake GitHub;
+  `roles/reviewer/index.test.ts`.
+- **Needs:** LOOP-1. **Ticket:** OWN-04.
+
+### LOOP-3. The check that keeps roles apart
+
+- **Changes:** `bun run check-deps` refuses a role's file that imports
+  another role's file or a toolkit's parts, and a role whose words name a
+  tool it does not pick or another role. Only a toolkit's file names two
+  roles together.
+- **Proves:** each rule fails on a fixture that breaks it, with words
+  naming the file and the line. The tree passes.
+- **Check:** `tooling/check-boundaries.test.ts`.
+- **Needs:** LOOP-1. **Ticket:** OWN-04.
 
 ## The `pr` toolkit
 
@@ -331,17 +440,18 @@ The loop is three listeners in two stock roles today:
 
 ### PR-2. The reader
 
-- **Changes:** two tools, `pr.unread` (the next finding: who wrote it,
-  where, their words) and `pr.judge` (a verdict and one sentence). A role,
-  `reader`, that picks only those two. The Fixer starts one beside itself,
-  once, when its pull request has something unread; the reader's listener
-  mails the reader when there is more.
+- **Changes:** a part of the `pr` toolkit, `reader`, with two tools:
+  `unread` (the next finding: who wrote it, where, their words) and `judge`
+  (a verdict and one sentence). A role, `reader`, with no tools of its own.
+  When a Fixer's pull request has something unread, the `pr` toolkit's
+  code, as that Fixer, starts one reader and hands it the part, once; the
+  part's listener mails the reader when there is more.
 - **Proves:** a verdict reaches the Fixer that holds the pull request though
   nothing the reader was shown held a Tendy's name. `nothing` wakes no one.
   The same finding is told once per head. A verdict outside the three is
   refused with words.
 - **Check:** `roles/reader/index.test.ts`, `roles/fixer/index.test.ts`.
-- **Needs:** PR-1. **Ticket for PR-1 and PR-2:** OWN-07.
+- **Needs:** PR-1, HAND-1. **Ticket for PR-1 and PR-2:** OWN-07.
 
 ### PR-3. The review bot is asked again on the clock
 
@@ -378,14 +488,14 @@ The loop is three listeners in two stock roles today:
 
 ## The board
 
-### BOARD-1. A source of what a garden carries
+### BOARD-1. A source of what a garden's Tendies hold
 
-- **Changes:** a board source: each role in the garden, the toolkits it
-  carries there and why (its file, or which garden's setting), each
-  listener with when it last looked, last acted and last failed, and each
-  outcome a role may leave that no flow in the garden reads.
+- **Changes:** a board source: each Tendy in the garden with the toolkits
+  it holds and why (its role's file, which garden's setting, or handed by
+  which Tendy as which part), and each listener with when it last looked,
+  last acted and last failed.
 - **Check:** `apps/daemon/src/boards/index.test.ts`.
-- **Needs:** CARRY-2.
+- **Needs:** CARRY-2, HAND-1.
 
 ### BOARD-2. The region
 
@@ -407,9 +517,10 @@ The loop is three listeners in two stock roles today:
 
 - **Changes:** `tests/own/toolkits/step-back` and `tests/own/roles/advisor`.
   As the Fixer, a listener counts the heads that drew a blocking review; at
-  the setting's number it starts an advisor beside it, once. A supervisor
-  refuses that Tendy's pushes with words until the advisor leaves a result.
-  A tool takes the proposal and asks the person: here, later, or wider.
+  the setting's number it starts an advisor beside it, once, and hands it
+  the part whose one tool takes its proposal. A supervisor refuses that
+  Fixer's pushes with words until the proposal is in. The proposal is put
+  to the person as the Fixer's question: here, later, or wider.
 - **Proves:** nothing at two rounds; one advisor at three; a push refused,
   then allowed; one ask; a Tendy that does not carry it is never refused.
 - **Check:** `tests/own/toolkits/step-back/index.test.ts`.
@@ -428,16 +539,17 @@ The loop is three listeners in two stock roles today:
 
 ### EX-4. A project garden
 
-- **Changes:** `tests/own/roles/project-lead`, `tests/own/roles/planner` and
-  `tests/own/toolkits/project-flow`. The lead carries the flow: a planner
-  that leaves `plan approved` gets one Builder per ticket. The lead carries
-  `review-loop` beside it, unchanged, for the review of each Builder.
-- **Proves:** three tickets give three Builders, once each, however often
-  the listener looks. A Builder under the lead is routed by the lead's flow
-  and not by Home's.
-- **Check:** `tests/own/toolkits/project-flow/index.test.ts`; a ninth
-  scenario in `tests/acceptance`.
-- **Needs:** EX-1, FLOW-2. **Ticket:** OWN-14.
+- **Changes:** `tests/own/roles/planner` and
+  `tests/own/toolkits/project`. Its `start` starts a planner and hands it
+  the part whose tool takes the approved plan with its tickets. That call
+  starts one Builder per ticket through `review-loop.start`, unchanged, so
+  each is reviewed.
+- **Proves:** a plan of three tickets gives three Builders, once each,
+  though the planner hands the same plan in twice. Each Builder's review
+  runs apart from the others'. The head of the garden takes one turn.
+- **Check:** `tests/own/toolkits/project/index.test.ts`; a ninth scenario
+  in `tests/acceptance`.
+- **Needs:** EX-1, LOOP-1. **Ticket:** OWN-14.
 
 ### EX-5. The use-case page
 
@@ -454,7 +566,8 @@ The loop is three listeners in two stock roles today:
 
 - **Changes:** a skill on the Builder: from a session, write a toolkit in
   your folder and a test that replays the situation in a fake garden. It
-  says what stays prose and what becomes a listener, a supervisor or a tool,
+  says what stays prose and what becomes a listener, a supervisor, a tool or
+  a part handed to a Tendy,
   with the examples as its worked cases. `tend/testing` and the SDK's types
   are reachable from your folder.
 - **Check:** a test that a toolkit in a scratch folder outside the tree
@@ -463,14 +576,17 @@ The loop is three listeners in two stock roles today:
 
 ## What the plan changed in the tickets
 
-- OWN-16 is new: the rename, NAME-1 and NAME-2.
-- OWN-02 gains `carries` on a role, since a flow toolkit has listeners and
+- OWN-16: the rename, NAME-1 and NAME-2, and `defineTool`, NAME-3.
+- OWN-02 gains `carries` on a role, since a toolkit may have listeners and
   no tools to pick.
-- OWN-04: a declared outcome that nothing reads is shown on the board
-  (BOARD-1), not refused at load. Whether an outcome is read depends on the
-  garden, which the loader does not know.
-- OWN-04 and OWN-14, 21 November: the review loop is out of the stock
-  Builder and Fixer (FLOW-2), and the project garden carries it as it is.
-- OWN-07: the Fixer starts the reader; nothing stores who holds a pull
-  request.
+- OWN-03 is not built (22 November): roles declare no outcomes. Its
+  reminder for a turn that ended with nothing lives on in HAND-4.
+- OWN-04 is rewritten (22 November): no table. It is handing, HAND-1 to
+  HAND-4, and the loops, LOOP-1 to LOOP-3.
+- OWN-05 shows what each Tendy holds and why. The line for an outcome
+  nothing reads is gone with the outcomes.
+- OWN-07: the `pr` toolkit starts the reader and hands it its two tools;
+  nothing stores who holds a pull request.
 - OWN-09 needs one new fact from GitHub.
+- OWN-14: the project garden is a toolkit that hands the planner its part
+  and starts each Builder through the review loop.

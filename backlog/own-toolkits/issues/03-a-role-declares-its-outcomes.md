@@ -1,5 +1,5 @@
 ID: OWN-03
-Status: needs-triage
+Status: wontfix
 Type: task
 Created: 2026-11-20
 Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `packages/tend/src/declare.ts:84`, `packages/tend/src/tend.ts:165`, `roles/reviewer/outcomes.ts`, `roles/builder/index.ts:61`.
 
 ## Comments
+
+- 2026-11-22: not built. Brian ruled that a Tendy's own tool call sets a loop's code off, with the verdict a fixed choice in the tool's input, so no code routes on an outcome's text and a closed list of them has no reader. The reminder for a turn that ended with nothing is kept, as HAND-4 in the plan, for a part that names the call it owes.

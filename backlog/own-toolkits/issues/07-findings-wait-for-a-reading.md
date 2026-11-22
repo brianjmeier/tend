@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `tools/pr/owes.ts:42`, `tools/pr/record.ts:35`, `tools/pr/rulings.ts`, `roles/fixer/index.ts:90`, `apps/daemon/src/models/routing.ts:84`.
 
 ## Comments
+
+- 2026-11-22: the reader's two tools are a part the `pr` toolkit hands to the reader it starts, so the `reader` role holds no tool of its own and no other Tendy is listed them. PR-2 in the plan.

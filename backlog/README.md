@@ -1337,8 +1337,8 @@ Keeping a way of working that worked, as toolkits and roles a person owns. Why: 
 | --- | --- | --- |
 | [OWN-01 — The daemon loads your own folder of toolkits and roles beside the ones Tend ships](own-toolkits/issues/01-your-own-code-folder.md) | task | needs-triage |
 | [OWN-02 — A garden says which toolkits its roles also carry](own-toolkits/issues/02-a-garden-says-what-its-roles-also-carry.md) | task | needs-triage |
-| [OWN-03 — A role declares the outcomes it may leave](own-toolkits/issues/03-a-role-declares-its-outcomes.md) | task | needs-triage |
-| [OWN-04 — A flow is one table of "when this role leaves this, then that"](own-toolkits/issues/04-a-flow-is-one-table.md) | task | needs-triage |
+| [OWN-03 — A role declares the outcomes it may leave](own-toolkits/issues/03-a-role-declares-its-outcomes.md) | task | wontfix |
+| [OWN-04 — A toolkit hands each Tendy its part, and no role names another](own-toolkits/issues/04-a-flow-is-one-table.md) | task | needs-triage |
 | [OWN-05 — A garden's board shows what its Tendies carry and when each listener last looked](own-toolkits/issues/05-the-board-shows-what-a-garden-carries.md) | task | needs-triage |
 | [OWN-06 — "Save this" turns a session into a toolkit with a test](own-toolkits/issues/06-save-this-makes-a-toolkit-with-a-test.md) | task | needs-triage |
 | [OWN-07 — Comments and threads wait for a cheap reading before the Fixer is woken](own-toolkits/issues/07-findings-wait-for-a-reading.md) | task | needs-triage |
@@ -1348,6 +1348,6 @@ Keeping a way of working that worked, as toolkits and roles a person owns. Why: 
 | [OWN-11 — A pull request whose holder ended is handed on, and the letter carries what the agent would fetch](own-toolkits/issues/11-a-pull-request-whose-holder-ended-is-handed-on.md) | task | needs-triage |
 | [OWN-12 — Example: step back after too many review rounds](own-toolkits/issues/12-example-step-back.md) | task | needs-triage |
 | [OWN-13 — Example: follow-ups are filed, collect, and a Builder is put on the batch](own-toolkits/issues/13-example-follow-ups.md) | task | needs-triage |
-| [OWN-14 — Example: a project garden, from plan to babysit, as one table](own-toolkits/issues/14-example-a-project-garden.md) | task | needs-triage |
+| [OWN-14 — Example: a project garden, from plan to babysit, as one toolkit](own-toolkits/issues/14-example-a-project-garden.md) | task | needs-triage |
 | [OWN-15 — The examples are documented as use cases, in code the tests load](own-toolkits/issues/15-the-examples-are-the-use-cases.md) | task | needs-triage |
 | [OWN-16 — The package is a toolkit, and a tool is what an agent calls](own-toolkits/issues/16-the-word-is-toolkit.md) | task | needs-triage |

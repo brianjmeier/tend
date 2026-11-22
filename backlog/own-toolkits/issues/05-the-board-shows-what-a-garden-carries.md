@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `apps/daemon/src/listeners/index.ts:60`, `:158`, `apps/daemon/src/compose.ts:629`, `packages/protocol/src/garden-template.ts:21`, `packages/view/src/fill.ts:246`.
 
 ## Comments
+
+- 2026-11-22: the region lists each Tendy, since a Tendy may hold a part it was handed that others of its role do not; each toolkit says why it is held: the role's file, a garden's setting, or handed by which Tendy. BOARD-1 in the plan.
