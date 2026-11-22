@@ -639,6 +639,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(entry)) return entry
     await writer.commit((doc) => handedWith(doc, tendy, handed))
     touched()
+    await retire(tendy)
     return done("handed", `${handed.toolkit}.${handed.part}`)
   }
 
@@ -648,6 +649,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!handedIn(writer.doc(), tendy).some((one) => one.toolkit === toolkit && one.part === part)) return refused("invalid", `${entry.name} does not hold ${toolkit}'s part ${part}`)
     await writer.commit((doc) => handedWithout(doc, tendy, { toolkit, part }))
     touched()
+    await retire(tendy)
     return done("takenBack", `${toolkit}.${part}`)
   }
 

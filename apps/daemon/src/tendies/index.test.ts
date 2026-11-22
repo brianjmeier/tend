@@ -701,6 +701,28 @@ describe("what a Tendy was handed is kept with it", () => {
     expect([ended.kind, again.roster.handedTo(tendy), again.writer.doc().part(handedKey(tendy))]).toEqual(["done", [], null])
     await again.stop()
   })
+
+  test("a hand or a take-back mid-session ends the resting run at once, as a role change does, so the next turn launches holding the part and the turn after a take-back launches without it", async () => {
+    const b = await bench(fakeWorld(FAKE_START), HANDED)
+    const lead = await builderUnder(b, b.roster.root()!)
+    const tendy = await builderUnder(b, lead, { kind: "tendy", tendy: lead })
+    await conversed(b, tendy)
+    const work = { toolkit: crew.id, part: PartName.spelled("work"), by: lead }
+    const turn = async (words: string, turns: number): Promise<readonly string[]> => {
+      b.program.play([{ kind: "say", text: "on it" }])
+      await b.roster.say({ tendy, words, id: sayOf(words), goes: "now", files: [] }, [])
+      await idle(b, tendy, turns)
+      return skillNames(b)
+    }
+    await b.roster.hand(tendy, work)
+    const afterHand = b.ran.live(tendy)
+    const holding = await turn("work it", 1)
+    await b.roster.takeBack(tendy, crew.id, work.part)
+    const afterTakeBack = b.ran.live(tendy)
+    const without = await turn("go on", 2)
+    await b.stop()
+    expect([afterHand, holding.includes("working"), afterTakeBack, without.includes("working")]).toEqual([null, true, null, false])
+  })
 })
 
 describe("the roster is kept on the state document", () => {
