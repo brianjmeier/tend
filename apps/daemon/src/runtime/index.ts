@@ -66,7 +66,7 @@ export type RuntimeOptions = {
   readonly rename: (by: Hand, tendy: TendyId, name: string) => Promise<Answer>
   readonly proposeDeletion: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly archived: () => readonly ArchivedEntry[]
-  readonly takeRole: (tendy: TendyId, role: RoleId, madeBy: MadeBy) => Promise<Answer>
+  readonly takeRole: (tendy: TendyId, role: RoleId, by: Hand, madeBy: MadeBy) => Promise<Answer>
   readonly leaveResult: (tendy: TendyId, outcome: string, words: string) => Promise<Answer>
   readonly resultOf: (tendy: TendyId) => Promise<Answer>
   readonly proposeName: (tendy: TendyId, name: string) => Promise<Answer>
@@ -400,7 +400,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden
       return archived().filter((one) => one.parent === own)
     },
-    takeRole: async (tend, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (tendy) => takeRole(tendy, role, tend.madeBy)),
+    takeRole: async (tend, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (tendy) => takeRole(tendy, role, tend.caller.who, tend.madeBy)),
+    changeRole: async (tend, tendy, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), () => takeRole(tendy, role, tend.caller.who, tend.madeBy)),
     leaveResult: async (tend, outcome, words) => asTendy(tend.caller, refused("denied", RESULT_LEFT_BY_ITS_TENDY), (tendy) => leaveResult(tendy, outcome, words)),
     resultOf: (_tend, tendy) => resultOf(tendy),
     proposeName: async (tend, name) => asTendy(tend.caller, refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (tendy) => proposeName(tendy, name)),

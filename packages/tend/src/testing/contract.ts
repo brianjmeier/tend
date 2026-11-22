@@ -1282,6 +1282,24 @@ export const gardens = (make: MakeBench): void => {
       expect([child.archived().length, one?.id, one?.name, one?.role, typeof one?.endedAt, one?.why, one?.result?.outcome, one?.result?.words, one?.result?.id, one?.deletion, lead.archived()]).toEqual([1, grandchild, expect.any(String), "planner" as RoleId, "string", "planned", "done", "Monday is planned.", field(left, "left") === null ? null : (field(left, "left") as { readonly id: string }).id, null, []] as never)
     })
 
+    test("a Tendy changes the role of a Tendy one level down; one two levels up and one beside are refused, a role no one is called is unknown, and the role stays", async () => {
+      const b = await make([], [plain("planner", []), plain("doer", [])])
+      const { lead, child, grandchild, peer } = await tree(b)
+      const roleIn = (tendy: TendyId): RoleId | null => getTendy(lead.roster(), tendy)?.role ?? null
+      const refusals = [kindOf(await lead.changeRole(grandchild, "doer")), kindOf(await peer.changeRole(tendyOf(child), "doer")), kindOf(await child.changeRole(grandchild, "doar"))]
+      const stays = roleIn(grandchild)
+      expect([refusals, stays, await child.changeRole(grandchild, "doer"), roleIn(grandchild)]).toEqual([["denied", "denied", "unknown"], "planner" as RoleId, done("role", "doer"), "doer" as RoleId])
+    })
+
+    test("toolkit code acting as a Tendy changes the role of one below it; the person's hand through a tool changes none", async () => {
+      const change = toolkit("re", { change: { says: "Changes the role of a Tendy below.", input: { tendy: "string", role: "string" }, onlyReads: false, call: async (tend, input) => tend.changeRole(input.tendy as TendyId, input.role) } }, [])
+      const b = await make([change], [plain("planner", ["re.change"]), plain("doer", [])])
+      const lead = await b.wear("planner")
+      const child = started(await lead.start("planner", "Plan the week.", "inside"))
+      const pressed = await b.press("re.change", { tendy: child, role: "doer" })
+      expect([kindOf(pressed), await lead.call("re.change", { tendy: child, role: "doer" }), getTendy(lead.roster(), child)?.role]).toEqual(["denied", done("role", "doer"), "doer" as RoleId])
+    })
+
     test("a helper a toolkit started is not its Tendy's to end, rename or propose for deletion", async () => {
       let helper: TendyId | null = null
       let ended: Answer | null = null

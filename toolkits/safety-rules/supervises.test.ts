@@ -180,7 +180,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect(whyOf(await g.tendOf(check.reviewer).call(VIEW, {}))).toBe("safety-reviewer does not pick pr.view")
   })
 
-  test("the reviewer holds the garden toolkit as every role does, and its own rule refuses each of its seven tools: it answers checks and runs nothing else", async () => {
+  test("the reviewer holds the garden toolkit as every role does, and its own rule refuses each of its eight tools: it answers checks and runs nothing else", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
     const check = await held(g, () => tend.call("pr.requestReview", { reviewers: ["someone"] }))
@@ -191,12 +191,13 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       ["garden.peers", {}],
       ["garden.end", { of: "anyone", why: "tidy" }],
       ["garden.rename", { of: "anyone", name: "shelf" }],
+      ["garden.changeRole", { of: "anyone", role: "builder" }],
       ["garden.archived", {}],
       ["garden.proposeDeletion", { of: "anyone", why: "tidy" }],
     ]
     const answers: string[] = []
     for (const [call, input] of calls) answers.push(whyOf(await own.call(call, input)))
-    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([7, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
+    expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([8, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
   })
 
   test("pr.requestReview goes to the reviewer, which allows it only citing the person's own typed words, and the call runs carrying them", async () => {

@@ -8,7 +8,7 @@ import gardenToolkit from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
-const ALL = ["garden.start", "garden.startOnce", "garden.peers", "garden.end", "garden.rename", "garden.archived", "garden.proposeDeletion"]
+const ALL = ["garden.start", "garden.startOnce", "garden.peers", "garden.end", "garden.rename", "garden.changeRole", "garden.archived", "garden.proposeDeletion"]
 
 const planted = () => planting({ toolkits: [gardenToolkit], roles: [role("builder", []), role("helper", []), role("bare", [])] })
 
@@ -25,14 +25,14 @@ const tendyOf = (tend: Tend): TendyId => {
 const startedOf = (answer: Answer): TendyId => (answer.kind === "done" ? (answer.done.started as TendyId) : ("" as TendyId))
 
 describe("a base toolkit", () => {
-  test("a role that picks nothing holds all seven of its tools, the three that moved among them, and one that picks garden.start does not load", () => {
+  test("a role that picks nothing holds all eight of its tools, the three that moved among them, and one that picks garden.start does not load", () => {
     expect([...(planted().role("bare" as RoleId)?.tools ?? [])].sort()).toEqual([...ALL].sort() as never)
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its tools are start, startOnce, peers, end, rename, archived and proposeDeletion, and only peers and archived only read", () => {
+  test("its tools are start, startOnce, peers, end, rename, changeRole, archived and proposeDeletion, and only peers and archived only read", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base]).toEqual([["archived", "end", "peers", "proposeDeletion", "rename", "start", "startOnce"], ["archived", "peers"], true])
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base]).toEqual([["archived", "changeRole", "end", "peers", "proposeDeletion", "rename", "start", "startOnce"], ["archived", "peers"], true])
   })
 })
 
@@ -215,6 +215,27 @@ describe("garden.rename", () => {
     const { g, lead, child, grandchild } = await grown()
     const was = nameOf(g, grandchild)
     expect([kindOf(await lead.call("garden.rename", { of: grandchild, name: "jars" })), kindOf(await child.call("garden.rename", { of: tendyOf(lead), name: "lead" })), nameOf(g, grandchild)]).toEqual(["unknown", "unknown", was])
+  })
+})
+
+describe("garden.changeRole", () => {
+  const roleOf = (g: ReturnType<typeof planted>, tendy: TendyId): RoleId | null => g.roster.roster().entries.find((entry) => entry.id === tendy)?.role ?? null
+
+  test("changes the role of a Tendy one level down named by its name or its id, and a role no one is called is refused naming the closest", async () => {
+    const { g, child, grandchild } = await grown()
+    const misspelled = await child.call("garden.changeRole", { of: grandchild, role: "buildr" })
+    const changed = await child.call("garden.changeRole", { of: nameOf(g, grandchild), role: "builder" })
+    expect([kindOf(misspelled), changed, roleOf(g, grandchild)]).toEqual(["unknown", done("role", "builder"), "builder" as RoleId])
+  })
+
+  test("one two levels down or beside is none of the caller's, and the role stays", async () => {
+    const { g, lead, child, grandchild, peer } = await grown()
+    expect([kindOf(await lead.call("garden.changeRole", { of: grandchild, role: "bare" })), kindOf(await child.call("garden.changeRole", { of: tendyOf(peer), role: "bare" })), roleOf(g, grandchild)]).toEqual(["unknown", "unknown", "helper" as RoleId])
+  })
+
+  test("its words say it changes the role of a Tendy one level down, and that Tendy is told who changed it", () => {
+    expect(gardenToolkit.tools.changeRole!.says).toContain("one level down")
+    expect(gardenToolkit.tools.changeRole!.says).toContain("told")
   })
 })
 

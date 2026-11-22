@@ -319,19 +319,22 @@ const TEND: Hand = { kind: "tend" }
 
 const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
 
-export type RoleChanger = { readonly kind: "person" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId }
+export type RoleChanger = { readonly kind: "person" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "parent"; readonly name: string }
 
 const changerWords = (changer: RoleChanger): string => {
   if (changer.kind === "person") return "The person"
   if (changer.kind === "itself") return "You"
+  if (changer.kind === "parent") return `${changer.name}, the Tendy above you,`
   return `Your listener ${changer.listener}`
 }
 
 export const roleChangedWords = (changer: RoleChanger, from: RoleId, to: RoleId): string => `${changerWords(changer)} changed your role from ${from} to ${to}. Your tools and skills are now the ${to}'s.`
 
-const changerOf = (tendy: TendyId, by: Hand, madeBy: MadeBy): RoleChanger | null => {
+const changerOf = (entry: Live, by: Hand, madeBy: MadeBy, above: string | null): RoleChanger | null => {
   if (by.kind === "person") return { kind: "person" }
-  if (by.kind !== "tendy" || by.tendy !== tendy) return null
+  if (by.kind !== "tendy") return null
+  if (by.tendy === entry.parent && entry.helping === null && above !== null) return { kind: "parent", name: above }
+  if (by.tendy !== entry.id) return null
   return madeBy.kind === "listener" || madeBy.kind === "written" ? { kind: "listener", listener: madeBy.listener } : { kind: "itself" }
 }
 
@@ -1193,11 +1196,17 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return taken
   }
 
+  const nameAbove = (entry: Live): string | null => {
+    const parent = entry.parent
+    if (parent === null) return null
+    return find(parent)?.name ?? elsewhere().find((one) => one.id === parent)?.name ?? null
+  }
+
   const roleTaken = async (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
     const entry = live(taking.tendy)
     if (!isLive(entry)) return entry
-    const changer = changerOf(entry.id, by, madeBy)
-    if (changer === null) return refused("denied", `${entry.name}'s role is changed by the person or by ${entry.name} itself`)
+    const changer = changerOf(entry, by, madeBy, nameAbove(entry))
+    if (changer === null) return refused("denied", `${entry.name}'s role is changed by the person, by ${entry.name} itself or by the Tendy one level above it`)
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (launching.has(entry.id)) return refused("invalid", `${entry.name} is still starting: change its role once it has started`)

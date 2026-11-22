@@ -79,6 +79,7 @@ export type Tend = {
   proposeDeletion(tendy: TendyId, why: string): Promise<Answer>
   archived(): readonly ArchivedEntry[]
   takeRole(role: string): Promise<Answer>
+  changeRole(tendy: TendyId, role: string): Promise<Answer>
   leaveResult(outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyRef): Promise<Answer>
   proposeName(name: string): Promise<Answer>
@@ -117,6 +118,7 @@ export type Host = {
   proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   archived(tend: Tend): readonly ArchivedEntry[]
   takeRole(tend: Tend, role: RoleId): Promise<Answer>
+  changeRole(tend: Tend, tendy: TendyId, role: RoleId): Promise<Answer>
   leaveResult(tend: Tend, outcome: string, words: string): Promise<Answer>
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, name: string): Promise<Answer>
@@ -163,7 +165,7 @@ const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds on
 
 const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
 
-export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy, for itself alone: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
+export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
 
 export const HANDED_BY_ITS_TOOLKIT = "a part is handed by its own toolkit's code, as the Tendy that code acts as: a Tendy's agent, the person and a supervisor hand none"
 
@@ -291,6 +293,7 @@ export const openTend = (opening: Opening): Opened => {
     proposeDeletion: (tendy, why) => act(() => host.proposeDeletion(tend, tendy, why)),
     archived: () => host.archived(tend),
     takeRole: (role) => spelled(RoleId, role, (id) => host.takeRole(tend, id)),
+    changeRole: (tendy, role) => spelled(RoleId, role, (id) => act(() => host.changeRole(tend, tendy, id))),
     leaveResult: leaving,
     resultOf: reading,
     proposeName: (name) => act(() => host.proposeName(tend, name)),

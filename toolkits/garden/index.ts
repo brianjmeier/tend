@@ -81,6 +81,12 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.rename(id, input.name)),
     },
+    changeRole: {
+      says: "Changes the role of a Tendy one level down in your garden to the role named, and that Tendy is told you changed it. of is its id or its name. Its next turn starts with the new role's tools and skills.",
+      input: { of: "string", role: "string" },
+      onlyReads: false,
+      call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.changeRole(id, input.role)),
+    },
     archived: {
       says: "The Tendies one level down in your garden that have ended: each one's id, name, role, when and why it ended, the last result it left (its id, outcome, words and when) or null, and the deletion proposed for it (who, why and when) or null.",
       input: {},

@@ -114,6 +114,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>, toke
     start: absent("start"),
     hand: absent("hand"),
     takeBack: absent("takeBack"),
+    changeRole: absent("changeRole"),
     end: absent("end"),
     takeRole: absent("takeRole"),
     leaveResult: absent("leaveResult"),

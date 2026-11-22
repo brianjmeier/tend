@@ -454,10 +454,13 @@ export const garden = (planted: Planted): Garden => {
     return [...archive.values()].filter((one) => one.helping === null && one.entry.parent === own).map((one) => one.entry)
   }
 
-  const takeRoleNow = (tend: Tend, role: RoleId): Answer => {
+  const takeRoleNow = (tend: Tend, tendy: TendyId | null, role: RoleId): Answer => {
     const who = tend.caller.who
     if (who.kind !== "tendy") return refused("denied", ROLE_TAKEN_BY_ITS_TENDY)
-    const entry = entryOf(who.tendy)
+    const asked = getTendy(roster.roster(), tendy ?? who.tendy)
+    if (asked === null) return refused("gone", `${tendy} has ended or never was`)
+    if (asked.id !== who.tendy && !oneLevelDown(who, asked)) return refused("denied", `${asked.name}'s role is changed by the person, by ${asked.name} itself or by the Tendy one level above it`)
+    const entry = asked
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (role === entry.role) return done("role", role)
@@ -569,7 +572,8 @@ export const garden = (planted: Planted): Garden => {
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
     proposeDeletion: async (tend, tendy, why) => proposeDeletionNow(tend, tendy, why),
     archived: (tend) => archivedFor(tend),
-    takeRole: async (tend, role) => takeRoleNow(tend, role),
+    takeRole: async (tend, role) => takeRoleNow(tend, null, role),
+    changeRole: async (tend, tendy, role) => takeRoleNow(tend, tendy, role),
     leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),
     resultOf: async (_tend, tendy) => resultNow(tendy),
     proposeName: async (tend, name) => proposeNow(tend, name),

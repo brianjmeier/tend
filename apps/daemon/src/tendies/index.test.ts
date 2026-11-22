@@ -2159,7 +2159,7 @@ describe("the person changes any Tendy's role", () => {
     await b.stop()
   })
 
-  test("neither another Tendy nor Tend changes a role; Home's Tendy, a helper, an ended Tendy, one never seen and one still starting are refused; a role that cannot be taken is refused naming the roles that can; nothing is written", async () => {
+  test("neither a Tendy beside nor Tend changes a role; Home's Tendy, a helper, an ended Tendy, one never seen and one still starting are refused; a role that cannot be taken is refused naming the roles that can; nothing is written", async () => {
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: helpedBySafety(REGISTRY) })
     const tendy = await builderUnder(b, b.roster.root()!)
     const helper = await helperOf(b, b.roster.root()!)
@@ -2172,7 +2172,7 @@ describe("the person changes any Tendy's role", () => {
     await starting
     const revision = b.writer.doc().revision
     const answers = [
-      await b.roster.takeRole({ tendy, role: FIXER }, { kind: "tendy", tendy: b.roster.root()! }, CALLER),
+      await b.roster.takeRole({ tendy, role: FIXER }, { kind: "tendy", tendy: helper }, CALLER),
       await b.roster.takeRole({ tendy, role: FIXER }, { kind: "tend" }, CALLER),
       await b.roster.takeRole({ tendy: b.roster.root()!, role: FIXER }, PERSON, CALLER),
       await b.roster.takeRole({ tendy: helper, role: FIXER }, PERSON, CALLER),
@@ -2183,8 +2183,8 @@ describe("the person changes any Tendy's role", () => {
     ]
     expect([refusalOf(stillStarting), ...answers.map(refusalOf)]).toEqual([
       ["invalid", `${freshName} is still starting: change its role once it has started`],
-      ["denied", `${own}'s role is changed by the person or by ${own} itself`],
-      ["denied", `${own}'s role is changed by the person or by ${own} itself`],
+      ["denied", `${own}'s role is changed by the person, by ${own} itself or by the Tendy one level above it`],
+      ["denied", `${own}'s role is changed by the person, by ${own} itself or by the Tendy one level above it`],
       ["denied", "Home's Tendy is the Gardener and stays it"],
       ["denied", `${helperName} is a helper of safety-review and keeps the role safety-review started it in`],
       ["gone", `${endedName} has ended`],
@@ -2218,6 +2218,23 @@ describe("a Tendy changes its own role", () => {
     await b.stop()
     expect([taken, written, b.roster.roster().entries.find((one) => one.id === child)?.parent]).toEqual([{ kind: "done", done: { role: FIXER } as never }, [revision + 1, true, before], tendy])
     expect([plan.skills, plan.resume, b.program.deliveries().map((one) => one.text)]).toEqual([REGISTRY.role(FIXER)!.skills, { kind: "continue", token }, ["build the shelf", `${OWN}\n\nfix it`]])
+  })
+
+  test("changed by the Tendy one level above it, it is told that Tendy did, by name; one two levels above and one beside are refused and the role stays", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const lead = await unbriefedUnder(b, b.roster.root()!)
+    const tendy = await unbriefedUnder(b, lead, asItself(lead))
+    const deeper = await unbriefedUnder(b, tendy, asItself(tendy))
+    const beside = await unbriefedUnder(b, b.roster.root()!)
+    await conversed(b, tendy)
+    const refusals = [await b.roster.takeRole({ tendy: deeper, role: FIXER }, asItself(lead), CALLER), await b.roster.takeRole({ tendy, role: FIXER }, asItself(beside), CALLER)].map(kindOf)
+    const taken = await b.roster.takeRole({ tendy, role: FIXER }, asItself(lead), CALLER)
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
+    while (b.program.deliveries().length === 0) await settle()
+    const roles = [deeper, tendy].map((one) => b.roster.roster().entries.find((entry) => entry.id === one)?.role)
+    await b.stop()
+    expect([refusals, taken.kind, roles]).toEqual([["denied", "denied"], "done", [BUILDER, FIXER]])
+    expect(b.program.deliveries().map((one) => one.text)).toEqual([`${nameIn(b, lead)}, the Tendy above you, changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it`])
   })
 
   test("changed by one of its own listeners, it is told which listener did", async () => {
@@ -2280,7 +2297,7 @@ describe("a Tendy changes its own role", () => {
     await b.stop()
   })
 
-  test("one Tendy cannot change another's role, nor its own through a listener's hand of another Tendy: the roster refuses any Tendy's hand but the Tendy's own", async () => {
+  test("a Tendy beside cannot change another's role, and a listener's hand of the Tendy one level above changes it as that Tendy: the roster refuses any Tendy's hand but the Tendy's own and its parent's", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
     const starter = await builderUnder(b, b.roster.root()!)
@@ -2290,11 +2307,8 @@ describe("a Tendy changes its own role", () => {
       await b.roster.takeRole({ tendy, role: FIXER }, asItself(starter), CALLER),
       await b.roster.takeRole({ tendy: child, role: FIXER }, asItself(starter), byListener("turn")),
     ]
-    expect(answers.map(refusalOf)).toEqual([
-      ["denied", `${nameIn(b, tendy)}'s role is changed by the person or by ${nameIn(b, tendy)} itself`],
-      ["denied", `${nameIn(b, child)}'s role is changed by the person or by ${nameIn(b, child)} itself`],
-    ])
-    expect([b.writer.doc().revision, recordOf(b, tendy).role, recordOf(b, child).role]).toEqual([revision, BUILDER, BUILDER])
+    expect([refusalOf(answers[0]!), answers[1]!.kind]).toEqual([["denied", `${nameIn(b, tendy)}'s role is changed by the person, by ${nameIn(b, tendy)} itself or by the Tendy one level above it`], "done"])
+    expect([b.writer.doc().revision > revision, recordOf(b, tendy).role, recordOf(b, child).role]).toEqual([true, BUILDER, FIXER])
     await b.stop()
   })
 })
