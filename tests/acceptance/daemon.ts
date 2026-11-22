@@ -1,6 +1,8 @@
 import { compose, NO_MODEL_SETTINGS } from "../../apps/daemon/src/compose"
 import { handedLinkCredential, type LinkCredential } from "../../apps/daemon/src/link/index"
 import type { ThisMachine } from "../../apps/daemon/src/machines/here"
+import { OWN_FLAG } from "../../apps/daemon/src/machines/own"
+import { ASK, HELD, PLACE, SWEEP, type Ships } from "../../apps/daemon/src/machines/placer"
 import { TOKEN_VARIABLE } from "../../apps/daemon/src/runs/index"
 import { diagnostics } from "../../apps/daemon/src/diagnostics/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
@@ -10,7 +12,7 @@ import { BuildId, DIALING_MACHINE, SettingId, type Hand, type TendyId, type Tend
 import { fakeAdapters, type FakeProgram } from "../../packages/programs/src/fake"
 import type { Data } from "../../packages/view/src/index"
 import type { Install } from "../../packages/world/src/install"
-import type { Output, Serve, Sockets, World } from "../../packages/world/src/index"
+import type { Files, Output, Serve, Sockets, World } from "../../packages/world/src/index"
 import { filesBuild } from "./build"
 import { PROGRAM } from "./harness"
 import type { Code, Daemon, Fakes, Harness } from "./harness"
@@ -22,8 +24,41 @@ const ISOLATE = { program: "/acceptance/bun", args: ["/acceptance/daemon/main.ts
 const HOLDER = { pid: 1, words: "the acceptance run" }
 const HOME_FOLDER = "/home/person"
 const DATA_STREAM = "/v1/data/stream"
-const FAR_COMMAND = { helper: ["/acceptance/bun", "/acceptance/helper/main.ts"], daemon: ["/acceptance/bun", "/acceptance/daemon/main.ts"], log: "/acceptance/daemon.log" }
 const HANDED = /<<'TEND'\n([0-9a-f]+)\n/
+const BUILD = BuildId.spelled("acceptance")
+const SHIPS_FOLDER = "/ships"
+const ARCHIVE = new TextEncoder().encode(JSON.stringify({ "tend-daemon": "the acceptance build" }))
+const QUOTED = /'((?:[^']|'"'"')*)'/g
+const CONTENTS = / contents=(\S+)$/
+
+const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+
+const SHIPS: Ships = { folder: SHIPS_FOLDER, build: BUILD, archives: [{ system: "linux-x64", path: "linux-x64.tar.gz", bytes: ARCHIVE.length, sha256: sha256(ARCHIVE) }] }
+
+const quotedWords = (line: string): readonly string[] => [...line.matchAll(QUOTED)].map((match) => (match[1] ?? "").replaceAll(`'"'"'`, "'"))
+
+const packing = (world: World): World => ({
+  ...world,
+  processes: {
+    ...world.processes,
+    run: async (cmd, signal) => {
+      if (cmd.program !== "tar") return world.processes.run(cmd, signal)
+      const names = new TextDecoder().decode(cmd.stdin).split("\n").flatMap((line) => CONTENTS.exec(line)?.slice(1, 2) ?? [])
+      const packed = Object.fromEntries(await Promise.all(names.map(async (name) => [name, new TextDecoder().decode(await world.files.read(`${cmd.cwd}/${name}`))])))
+      return { exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode(JSON.stringify(packed)), stderr: new Uint8Array() }
+    },
+  },
+})
+
+const unpacked = async (files: Files, folder: string, archive: Uint8Array, sha: string): Promise<void> => {
+  await files.remove(folder)
+  for (const [name, text] of Object.entries(JSON.parse(new TextDecoder().decode(archive)) as Record<string, string>)) {
+    const at = `${folder}/${name}`
+    await files.createDirAll(at.slice(0, at.lastIndexOf("/")))
+    await files.writeAtomic(at, new TextEncoder().encode(text))
+  }
+  await files.writeAtomic(`${folder}/placed`, new TextEncoder().encode(`${sha}\n`))
+}
 
 type Kept = { serve: Serve | null }
 
@@ -75,7 +110,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     home: HOME_FOLDER,
     models: NO_MODEL_SETTINGS,
     secrets: fakeSecretStore(),
-    buildId: BuildId.spelled("acceptance"),
+    buildId: BUILD,
     diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }),
   })
   if (composed.kind === "refused") {
@@ -161,6 +196,8 @@ const bridged = async (ends: FarEnds, sockets: Sockets, socket: string, life: Ab
 
 const SHELL_DONE: Output = { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() }
 
+const shellSaid = (stdout: string): Output => ({ ...SHELL_DONE, stdout: new TextEncoder().encode(stdout) })
+
 const shellRefused = (why: string): Output => ({ exit: { kind: "code", code: 1 }, stdout: new Uint8Array(), stderr: new TextEncoder().encode(why) })
 
 type Far = { readonly kind: "not-started" } | { readonly kind: "starting"; readonly started: Promise<Composed> }
@@ -168,15 +205,36 @@ type Far = { readonly kind: "not-started" } | { readonly kind: "starting"; reado
 const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Daemon => {
   const life = new AbortController()
   let far: Far = { kind: "not-started" }
-  const startOn = (credential: LinkCredential): Promise<Composed> =>
-    composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {} }).then((composed) => {
+  const marks = new Map<string, string>()
+  let unpacking: Promise<void> = Promise.resolve()
+  const startOn = (credential: LinkCredential, own: readonly string[]): Promise<Composed> =>
+    unpacking.then(() => composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {}, own })).then((composed) => {
       void bridged(fakes.pipe.serve(fakes.machine), world.sockets, installUnder(composed.under).linkSocket, life.signal)
       return composed
     })
-  fakes.pipe.shell(fakes.machine, (script) => {
-    const handed = handedLinkCredential(HANDED.exec(new TextDecoder().decode(script))?.[1] ?? "")
+  const placing = (words: readonly string[]): Output => {
+    const [archive = "", wanted = "", folder = ""] = words
+    const handed = fakes.pipe.landed(fakes.machine).get(archive)
+    if (handed === undefined || sha256(handed) !== wanted) return shellRefused(`the archive handed to ${archive} is not the one with sha256 ${wanted}`)
+    for (const marker of [...marks.keys()]) if (marker.startsWith(`${folder}/`)) marks.delete(marker)
+    marks.set(`${folder}/placed`, wanted)
+    unpacking = unpacking.then(() => unpacked(world.files, folder, handed, wanted))
+    return SHELL_DONE
+  }
+  fakes.pipe.shell(fakes.machine, (bytes) => {
+    const script = new TextDecoder().decode(bytes)
+    if (script === ASK) return shellSaid(`${HOME_FOLDER}\nLinux x86_64\n`)
+    const first = script.slice(0, script.indexOf("\n"))
+    const body = script.slice(script.indexOf("\n") + 1)
+    const words = first.startsWith("set -- ") ? quotedWords(first) : []
+    if (body === HELD) return shellSaid(marks.has(`${(words[0] ?? "").slice(0, (words[0] ?? "").lastIndexOf("/"))}/placed`) ? `${marks.get(words[1] ?? "") ?? ""}\n` : "")
+    if (body === PLACE) return placing(words)
+    if (body === SWEEP) return SHELL_DONE
+    const handed = handedLinkCredential(HANDED.exec(script)?.[1] ?? "")
     if (handed === null) return shellRefused(`the start script handed ${fakes.machine} no link credential on its input`)
-    if (far.kind === "not-started") far = { kind: "starting", started: startOn(handed) }
+    const started = quotedWords(first)
+    const at = started.indexOf(OWN_FLAG)
+    if (far.kind === "not-started") far = { kind: "starting", started: startOn(handed, at < 0 ? [] : started.slice(at + 1, at + 2)) }
     return SHELL_DONE
   })
   const started = (): Promise<Daemon> => {
@@ -202,6 +260,12 @@ const linkedFrom = async (home: Daemon, fakes: Fakes): Promise<void> => {
   const links = await driven(fakes.clock, () => home.call("machines.links", {}, PERSON), (now) => notConnected(now).length === 0)
   const waiting = notConnected(links)
   if (waiting.length > 0) throw new Error(`Home's link to ${waiting.join(", ")} was not connected after ${DRIVEN_MS / 1000} s on the clock: it waited for the daemon there to start and answer on its link socket`)
+}
+
+const ownNamed = async (home: Daemon, fakes: Fakes): Promise<void> => {
+  if (fakes.own.length === 0) return
+  const written = await home.call("settings.writeHere", { id: SettingId.spelled("code.own"), path: [], value: fakes.own[0] ?? "" }, PERSON)
+  if (written.kind !== "done") throw new Error(`Home refused code.own: ${written.kind === "refused" ? written.refusal.why : written.kind}`)
 }
 
 const programNamed = (machine: string): string => (machine === DIALING_MACHINE ? String(PROGRAM) : `${PROGRAM}-${machine}`)
@@ -234,9 +298,12 @@ const homeOf = async (world: World, install: Install, fakes: Fakes, code: Code):
     await programmed(daemon, fakes)
     return daemon
   }
-  const { daemon } = await composedOn(world, install, fakes, code, { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => fakes.pipe } })
+  await world.files.createDirAll(SHIPS_FOLDER)
+  await world.files.writeAtomic(`${SHIPS_FOLDER}/linux-x64.tar.gz`, ARCHIVE)
+  const { daemon } = await composedOn(packing(world), install, fakes, code, { kind: "dialing", far: { kind: "ships", ships: SHIPS, shell: () => fakes.pipe, lanes: () => () => fakes.pipe } })
   try {
     await programmed(daemon, fakes)
+    await ownNamed(daemon, fakes)
     await linkedFrom(daemon, fakes)
   } catch (error) {
     await daemon.stop()

@@ -3,7 +3,7 @@ import { expect } from "bun:test"
 import { SayId, type TendyId } from "../../../packages/protocol/src/index"
 import { prompt } from "../../../packages/programs/src/index"
 import type { Data } from "../../../packages/view/src/index"
-import type { Daemons } from "../harness"
+import { OWN_FOLDER, type Daemons } from "../harness"
 import type { Scenario } from "../scenario"
 import { PERSON, agentSaid, callAs, doneWith, eventually, homeTendy, safetyAt, start, transcript, yoloAt } from "../steps"
 
@@ -34,9 +34,22 @@ export const aBuilderOnTheDevbox = async (daemons: Daemons): Promise<TendyId> =>
   return builder
 }
 
+const yoursOnTheDevbox = async (daemons: Daemons): Promise<void> => {
+  const home = daemons.daemon(0)
+  const devbox = daemons.daemon(1)
+  const greeter = await start(home, await homeTendy(home), "greeter", "", daemons.machine(1), PERSON)
+  const greeted = async (): Promise<unknown> => doneWith(await callAs(devbox, greeter, "greeting.greet", { name: "Ada" }), "greeting")
+  expect(await eventually(daemons, greeted, (said) => said === "Hello, Ada.")).toBe("Hello, Ada.")
+  const archives = (): readonly string[] => [...daemons.pipe().landed(daemons.machine(1)).keys()].filter((path) => path.includes("/own-"))
+  expect(archives()).toHaveLength(1)
+  await daemons.world(0).files.writeAtomic(`${OWN_FOLDER}/toolkits/greeting/words.ts`, new TextEncoder().encode("export const greetingFor = (name: string): string => `Good day, ${name}.`\n"))
+  expect(await eventually(daemons, greeted, (said) => said === "Good day, Ada.")).toBe("Good day, Ada.")
+  expect([archives().length, daemons.program(1).launches().length]).toEqual([2, 2])
+}
+
 export const onASecondMachine: Scenario = {
   name: "on-a-second-machine",
-  proves: "The same on a second machine. The Tendy runs there; calls reach it by Tendy, with no other address.",
+  proves: "The same on a second machine. The Tendy runs there; calls reach it by Tendy, with no other address. A tool from your folder is called there, and a change to the folder reaches it.",
   needs: [
     "state/state",
     "state/boot",
@@ -85,5 +98,6 @@ export const onASecondMachine: Scenario = {
     expect(await devbox.call("tendies.restore", { tendy: fromDevbox }, PERSON)).toMatchObject({ kind: "done" })
     const restored = await eventually(daemons, async () => (await devbox.data()).tendies.find((one) => one.id === fromDevbox), (one) => one !== undefined)
     expect([restored?.parent, restored?.machine]).toEqual([root, daemons.machine(0)])
+    await yoursOnTheDevbox(daemons)
   },
 }

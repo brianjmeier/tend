@@ -18,6 +18,7 @@ export type Fakes = {
   readonly repo: FakeRepo
   readonly reaches: readonly MachineId[]
   readonly clock: ManualClock
+  readonly own: readonly string[]
 }
 
 export type Code = { readonly folder: string }
@@ -65,6 +66,14 @@ export const CODE_FILES = [
 
 export const CODE: Code = { folder: CODE_FOLDER }
 
+export const OWN_FOLDER = "/own"
+
+export const OWN_TOOLKIT_FILES = ["toolkits/greeting/index.ts", "toolkits/greeting/words.ts"] as const
+
+export const OWN_ROLE_FILES = ["roles/greeter.ts"] as const
+
+type Own = "none" | "tests/own"
+
 const machineNamed = (name: string): MachineId => {
   const parsed = parseMachineId(name)
   if (typeof parsed !== "string") throw new Error(`not a machine name: ${parsed.text}`)
@@ -73,14 +82,18 @@ const machineNamed = (name: string): MachineId => {
 
 const source = new URL("./code/", import.meta.url).pathname
 
-const codeTexts = async (): Promise<readonly (readonly [string, Uint8Array])[]> => {
+const ownToolkits = new URL("../own/", import.meta.url).pathname
+
+const ownRoles = new URL("./own/", import.meta.url).pathname
+
+const textsIn = async (folder: string, paths: readonly string[]): Promise<readonly (readonly [string, Uint8Array])[]> => {
   const files = realWorld().files
-  return Promise.all(CODE_FILES.map(async (path) => [path, await files.read(`${source}${path}`)] as const))
+  return Promise.all(paths.map(async (path) => [path, await files.read(`${folder}${path}`)] as const))
 }
 
-const written = async (files: Files, texts: readonly (readonly [string, Uint8Array])[]): Promise<void> => {
+const written = async (files: Files, texts: readonly (readonly [string, Uint8Array])[], into: string): Promise<void> => {
   for (const [path, text] of texts) {
-    const at = `${CODE_FOLDER}/${path}`
+    const at = `${into}/${path}`
     await files.createDirAll(at.slice(0, at.lastIndexOf("/")))
     await files.writeAtomic(at, text)
   }
@@ -143,21 +156,24 @@ const onClock = (clock: ManualClock, machine: MachineId): FakeWorld => {
   return { ...own, world: { ...own.world, clock, ids: idsOn(machine) }, clock }
 }
 
-const composed = async (harness: Harness, names: readonly string[]): Promise<Daemons> => {
+const composed = async (harness: Harness, names: readonly string[], yours: Own): Promise<Daemons> => {
   const clock = manualClock(FAKE_START)
   const pipe = fakePipe()
-  const texts = await codeTexts()
+  const texts = await textsIn(source, CODE_FILES)
+  const ownTexts = [...(await textsIn(ownToolkits, OWN_TOOLKIT_FILES)), ...(await textsIn(ownRoles, OWN_ROLE_FILES))]
   const ids = names.map(machineNamed)
   const machines: Machine[] = []
   for (const at of [...ids.keys()].reverse()) {
     const id = ids[at]!
     const world = onClock(clock, id)
-    await written(world.files, texts)
+    await written(world.files, texts, CODE_FOLDER)
+    const named = at === 0 && yours === "tests/own" ? [OWN_FOLDER] : []
+    if (named.length > 0) await written(world.files, ownTexts, OWN_FOLDER)
     const install = installUnder(`/machines/${id}`)
     const program = counted(fakeProgram("claude-code", PROGRAM, CAN, world.world))
     const reaches = at === 0 ? ids.slice(1) : []
     const repo = fakeRepo()
-    const daemon = await harness.compose(world.world, install, { machine: id, program: program.program, pipe, repo, reaches, clock }, CODE)
+    const daemon = await harness.compose(world.world, install, { machine: id, program: program.program, pipe, repo, reaches, clock, own: named }, CODE)
     machines.unshift({ id, world, install, program, repo, daemon })
   }
   const machine = (at: number): Machine => {
@@ -187,7 +203,7 @@ const composed = async (harness: Harness, names: readonly string[]): Promise<Dae
 }
 
 export const Daemons = {
-  one: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES.slice(0, 1)),
-  two: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES.slice(0, 2)),
-  three: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES),
+  one: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES.slice(0, 1), "none"),
+  two: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES.slice(0, 2), "tests/own"),
+  three: (harness: Harness): Promise<Daemons> => composed(harness, MACHINES, "none"),
 }
