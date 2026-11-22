@@ -4,7 +4,7 @@ import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
-import { roleHeld, toolsHeld, type Held } from "../../../../packages/tend/src/holding"
+import { openPicksOf, roleHeld, toolsHeld, type Held } from "../../../../packages/tend/src/holding"
 import { toolOf, toolkitOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 
@@ -139,7 +139,8 @@ const nameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slic
 
 const roleInfos = (roles: ReadonlyMap<string, Role>, toolkits: ReadonlyMap<string, Toolkit>): readonly RoleInfo[] => {
   const others = [...roles.values()].filter((role) => role.id !== GARDENER).sort((a, b) => a.id.localeCompare(b.id))
-  const wearable = (role: RoleId): boolean => startersOf(toolkits.values(), role).length === 0
+  const code = { role: (id: RoleId) => roles.get(id) ?? null, toolkit: (id: ToolkitId) => toolkits.get(id) ?? null }
+  const wearable = (role: RoleId): boolean => startersOf(toolkits.values(), role).length === 0 && openPicksOf(code, roles.get(role)!).length === 0
   const gardener: RoleInfo = { id: GARDENER, name: nameOf(GARDENER), slot: 0, pickable: wearable(GARDENER) }
   return [...others.map((role, at): RoleInfo => ({ id: role.id, name: nameOf(role.id), slot: at + 1, pickable: wearable(role.id) })), gardener]
 }
@@ -171,7 +172,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))
     if (!roles.has(GARDENER)) throw new Refused(noGardener(layouts))
     const tool = (call: CallName): Tool | null => toolkits.get(toolkitOf(call))?.tools[toolOf(call)] ?? null
-    const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => tool(call) === null).map((call) => `${path}: ${value.id} picks ${call}, which no toolkit has`))
+    const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => tool(call) === null && toolkits.get(toolkitOf(call))?.opens[toolOf(call)] === undefined).map((call) => `${path}: ${value.id} picks ${call}, which no toolkit has`))
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
     const held = [...found.values()].flatMap(({ path, value }) => pickedFromBase(value, base).map((call) => `${path}: ${basePickWords(value.id, call)}`))
     if (held.length > 0) throw new Refused(held.join("; "))

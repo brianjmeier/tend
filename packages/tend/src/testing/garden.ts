@@ -42,7 +42,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { belowRefusal, byGarden, byHand, byRole, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, listenerOfHeld, partRefusal, roleHeld, toolOfHeld } from "../holding"
+import { belowRefusal, byGarden, byHand, byRole, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, listenerOfHeld, openPicksOf, partRefusal, roleHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -382,6 +382,8 @@ export const garden = (planted: Planted): Garden => {
     if (briefed !== null) return briefed
     const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
     if (missing[0] !== undefined) return missing[0]
+    const unfilled = unfilledRefusal(code, roleOf(role), handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
+    if (unfilled !== null) return unfilled
     const parent = parentOf(tend.caller, place)
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
     const tendy = plant(role, parent, helping)
@@ -464,7 +466,7 @@ export const garden = (planted: Planted): Garden => {
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (role === entry.role) return done("role", role)
-    const can = [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0).map((one) => one.id).sort()
+    const can = [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0 && openPicksOf(code, one).length === 0).map((one) => one.id).sort()
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, can) }, `no role is called ${role}: ${entry.name} can take ${can.join(", ")}`)
     if (!can.includes(role)) return refused("denied", `${role} cannot be worn: ${entry.name} can take ${can.join(", ")}`)
     roster.put({ ...entry, role })
@@ -551,6 +553,7 @@ export const garden = (planted: Planted): Garden => {
       const admission = admit({ caller: tend.caller, call, input }, roster.roster(), held)
       if (admission.kind === "refused") return { kind: "refused", refusal: admission.refusal }
       const tool = toolFor(admission.admitted.caller, call)
+      if (tool === null && isOpen(code, call)) return refused("denied", unfilledWords(call))
       if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
       return supervised(admission.admitted.caller, tend.madeBy, call, tool, input)
     },

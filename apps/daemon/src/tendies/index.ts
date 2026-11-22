@@ -58,7 +58,7 @@ import { done, queued, refusal, refused } from "../../../../packages/tend/src/an
 import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
-import { skillsHanded, type Handed } from "../../../../packages/tend/src/holding"
+import { openPickWords, openPicksOf, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
 import { handedIn, handedKey, handedWith, handedWithout } from "./handed"
 import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
@@ -495,6 +495,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, `no role is called ${start.role}`)
     const starters = asked.helping !== null ? [] : startersOf(registry().supervising(), start.role)
     if (starters.length > 0) return refusal("denied", helperStartWords(start.role, starters))
+    const unfilled = unfilledRefusal(registry(), role, asked.handed)
+    if (unfilled?.kind === "refused") return unfilled.refusal
     return parentRefusal(start.parent, by, asked)
   }
 
@@ -1149,7 +1151,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const takeable = (): readonly RoleId[] => registry().roles().filter((info) => info.pickable).map((info) => info.id)
 
-  const unworn = (role: Role): string => `is a helper ${oneOf(startersOf(registry().supervising(), role.id))} starts`
+  const unworn = (role: Role): string => {
+    const starters = startersOf(registry().supervising(), role.id)
+    return starters.length > 0 ? `is a helper ${oneOf(starters)} starts` : openPickWords(openPicksOf(registry(), role))
+  }
 
   const roleRefusal = (entry: Live, wanted: RoleId): Refused | null => {
     const can = takeable()

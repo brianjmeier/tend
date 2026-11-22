@@ -93,6 +93,24 @@ describe("the registry", () => {
     expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["lead", true], ["gardener", true]])
   })
 
+  test("a role may pick an open tool a part fills: it loads, it is not listed the open tool, and it is not pickable in the Spawn list", async () => {
+    const crew = defineToolkit({
+      id: "crew",
+      settings: [],
+      secrets: [],
+      tools: { review: { says: "Reviews the change.", input: {}, onlyReads: true, call: null } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: { work: { tools: {}, fills: { review: async () => done("reviewed", true) }, listens: [], skills: [] } },
+      ended: async () => {},
+    })
+    const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/reviewer.ts": { default: bare("reviewer", ["crew.review"]) } })
+    const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
+    expect([registry.listing(RoleId.spelled("reviewer")).map((one) => one.call), registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])]).toEqual([[], [["reviewer", false], ["gardener", true]]])
+  })
+
   test("a role is named by its id's words, the first one capitalized", async () => {
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/shelf-keeper.ts": { default: bare("shelf-keeper", []) } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))

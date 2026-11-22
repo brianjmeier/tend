@@ -40,7 +40,7 @@ import type { PartKey, Writer } from "../state/index"
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
-import { belowRefusal, handedBy, handerCaller, handRefusal, partRefusal, roleHeld, toolOfHeld, type Handed, type Holding } from "../../../../packages/tend/src/holding"
+import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, roleHeld, toolOfHeld, unfilledWords, type Handed, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
@@ -240,6 +240,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const caller = admission.admitted.caller
     const code = registry()
     const tool = toolFor(caller, call)
+    if (tool === null && isOpen(code, call)) return refused("denied", unfilledWords(call))
     if (tool === null) return refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`)
     if (caller.kind === "person") return runTool(opening(caller, madeBy, toolkitStore(toolkitOf(call)), [], toolkitOf(call)), call, tool, input, signal)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy }

@@ -142,17 +142,26 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const author = {
       tools: { handIn: { says: "Hands your work in.", input: {}, onlyReads: false, call: async () => done("in", true) } },
       listens: [{ id: "nudge", every: 60_000, when: async () => true, then: async () => ({ kind: "settled" }) as const }],
+      fills: {},
       skills: [{ name: "handing-in", description: "How to hand work in.", body: "Call handIn." }],
     }
     const loaded = defineToolkit(toolkit({ tools: {}, settings: [], parts: { author } }))
     expect([Object.keys(loaded.parts), Object.keys(loaded.parts.author!.tools), loaded.parts.author!.listens.map((one) => one.id), loaded.parts.author!.skills.map((one) => one.name)]).toEqual([["author"], ["handIn"], ["nudge"], ["handing-in"]] as never)
     expect(() => defineToolkit(toolkit({ parts: { author: { ...author, tools: { now: author.tools.handIn } } } }))).toThrow('toolkit "hours": tools and parts names now twice')
     expect(() => defineToolkit(toolkit({ listens: [greet], parts: { author: { ...author, listens: [{ ...author.listens[0]!, id: "greet" }] } } }))).toThrow('toolkit "hours": listens and parts names greet twice')
-    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, listens: [], skills: [] } } }))).toThrow('toolkit "hours": parts.author.tools is empty, and the part holds nothing else: it must hold a tool, a listener or a skill')
+    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, fills: {}, listens: [], skills: [] } } }))).toThrow('toolkit "hours": parts.author.tools is empty, and the part holds nothing else: it must hold a tool, a fill, a listener or a skill')
     expect(() => defineToolkit(toolkit({ parts: { "two words": author } }))).toThrow('toolkit "hours": parts.two words not a PartName')
     const { parts: _parts, ...silent } = toolkit({})
     // @ts-expect-error
-    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": parts must be a record of parts, each { tools, listens, skills }: {} when the toolkit hands none')
+    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": parts must be a record of parts, each { tools, fills, listens, skills }: {} when the toolkit hands none')
+  })
+
+  test("an open tool has words, an input and onlyReads and no code; a part fills it with code taking the open tool's input; a fill naming no open tool is refused", () => {
+    const review = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
+    const loaded = defineToolkit({ ...toolkit({}), tools: { now: toolkit({}).tools.now!, review }, parts: { author: { tools: {}, fills: { review: async (_tend, input) => done("reviewed", input.change) }, listens: [], skills: [] } } })
+    expect([Object.keys(loaded.tools), Object.keys(loaded.opens), loaded.opens.review!.says, Object.keys(loaded.parts.author!.fills), loaded.parts.author!.fills.review!.input]).toEqual([["now"], ["review"], "Reviews the change.", ["review"], { change: "string" }] as never)
+    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, fills: { now: async () => done("now", 1) }, listens: [], skills: [] } } }))).toThrow('toolkit "hours": parts.author.fills.now names no open tool of hours: a part fills only an open tool, and hours has none')
+    expect(() => defineToolkit({ ...toolkit({}), tools: { review: { ...review, call: undefined } as never } })).toThrow('toolkit "hours": tools.review.call must be a function, or null for an open tool a part fills')
   })
 
   test("a tool's input type is its schema's, so the schema and the type cannot drift", () => {

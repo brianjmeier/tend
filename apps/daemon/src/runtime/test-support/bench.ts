@@ -12,7 +12,7 @@ import { defineRole, type Role } from "../../../../../packages/tend/src/role"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { startersOf } from "../../../../../packages/tend/src/helpers"
 import { toolOf, ListenerId, toolkitOf } from "../../../../../packages/tend/src/ids"
-import type { Holding } from "../../../../../packages/tend/src/holding"
+import { openPicksOf, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { writtenBy } from "../written"
@@ -56,7 +56,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 })),
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0 })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,

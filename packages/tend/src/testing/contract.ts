@@ -1348,10 +1348,13 @@ export const handing = (make: MakeBench): void => {
           start: { says: "Starts a worker holding the parts named.", input: { parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded("worker", "Do the work.", input.parts.split(" ")) },
           hand: { says: "Hands a part.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, input.part) },
           back: { says: "Takes a part back.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.takeBack(input.tendy as TendyId, input.part) },
+          startAs: { says: "Starts a Tendy of the role named holding the parts named.", input: { role: "string", parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded(input.role, "Do the work.", input.parts.split(" ").filter((part) => part !== "")) },
+          review: { says: "Reviews the change named.", input: { change: "string" }, onlyReads: true, call: null },
         },
         parts: {
           work: {
             tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async (tend: Tend, _input: unknown, handedBy: Tend) => done("finished", { holder: whoOf(tend), hander: whoOf(handedBy), madeBy: handedBy.madeBy as Json }) } },
+            fills: { review: async (_tend: Tend, input: { readonly change: string }, handedBy: Tend) => done("reviewed", { change: input.change, hander: whoOf(handedBy) }) },
             listens: [
               {
                 id: "tick",
@@ -1370,7 +1373,7 @@ export const handing = (make: MakeBench): void => {
 
     const turning = toolkit("turn", { take: { says: "Takes the role named, for the caller.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.takeRole(input.role) } }, [])
 
-    const roles = [plain("lead", ["crew.start", "crew.hand", "crew.back"]), plain("worker", ["turn.take"]), plain("builder", [])]
+    const roles = [plain("lead", ["crew.start", "crew.hand", "crew.back", "crew.startAs"]), plain("worker", ["turn.take"]), plain("builder", []), plain("reviewer", ["crew.review"])]
 
     test("a part handed with a start is held from the first call: its tool is called crew.finish, gets the holder's Tend and one acting as the hander, whose work is made by crew on the holder's call; a Tendy of the same role it was not handed to is refused", async () => {
       const b = await make([crew([]), turning], roles)
@@ -1409,6 +1412,17 @@ export const handing = (make: MakeBench): void => {
       ]
       expect(refusals.map(kindOf)).toEqual(["denied", "unknown", "invalid", "denied", "unknown"])
       expect(refusals.map(ownWords).every((words) => words.length > 0)).toBe(true)
+    })
+
+    test("an open tool a role picks is admitted only while a part the Tendy holds fills it, and runs that part's code; a start of the role with no part that fills it is refused", async () => {
+      const b = await make([crew([]), turning], roles)
+      const lead = await b.wear("lead")
+      const unfilled = await lead.call("crew.startAs", { role: "reviewer", parts: "" })
+      const reviewer = started(await lead.call("crew.startAs", { role: "reviewer", parts: "work" }))
+      const reviewed = await (await b.tendOf(reviewer)).call("crew.review", { change: "the shelf" })
+      await lead.call("crew.back", { tendy: reviewer, part: "work" })
+      const after = await (await b.tendOf(reviewer)).call("crew.review", { change: "the shelf" })
+      expect([kindOf(unfilled), reviewed, kindOf(after)]).toEqual(["denied", done("reviewed", { change: "the shelf", hander: tendyOf(lead) }), "denied"])
     })
 
     test("a part's listener runs as the Tendy holding it, with a second Tend acting as the hander, and for no other Tendy", async () => {

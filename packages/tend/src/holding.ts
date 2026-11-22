@@ -64,9 +64,11 @@ const firstBy = <T>(items: readonly T[], key: (item: T) => string): readonly T[]
   })
 }
 
+const filledIn = (tools: readonly HeldTool[]): readonly HeldTool[] => tools.map((one) => (one.tool !== null ? one : (tools.find((other) => other.call === one.call && other.tool !== null) ?? one)))
+
 const joined = (helds: readonly Held[]): Held => ({
   tools: firstBy(
-    helds.flatMap((held) => held.tools),
+    filledIn(helds.flatMap((held) => held.tools)),
     (one) => one.call,
   ),
   listens: firstBy(
@@ -99,8 +101,9 @@ export const carriedRefusal = (roles: readonly RoleId[], toolkits: readonly Tool
 const partHeld = (code: Code, handed: Handed): Held => {
   const part = code.toolkit(handed.toolkit)?.parts[handed.part]
   if (part === undefined) return NOTHING_HELD
+  const tools = { ...part.tools, ...part.fills }
   return {
-    tools: Object.keys(part.tools).map((name): HeldTool => ({ call: callName(handed.toolkit, name as ToolName), tool: part.tools[name]!, handed })),
+    tools: Object.keys(tools).map((name): HeldTool => ({ call: callName(handed.toolkit, name as ToolName), tool: tools[name]!, handed })),
     listens: part.listens.map((listener): HeldListener => ({ toolkit: handed.toolkit, listener, handed })),
   }
 }
@@ -165,4 +168,18 @@ export const listenerOfHeld = (held: HeldListener, owner: (handed: Handed) => Op
   if (held.handed === null) return held.listener
   const handed = held.handed
   return handedListener(held.listener, () => owner(handed))
+}
+
+export const openPicksOf = (code: Code, role: Role): readonly CallName[] => role.tools.filter((call) => code.toolkit(toolkitOf(call))?.opens[toolOf(call)] !== undefined)
+
+export const isOpen = (code: Code, call: CallName): boolean => code.toolkit(toolkitOf(call))?.opens[toolOf(call)] !== undefined
+
+export const unfilledWords = (call: CallName): string => `${call} is an open tool a part fills, and no part you hold fills it`
+
+export const openPickWords = (calls: readonly CallName[]): string => `picks ${calls.join(", ")}, ${calls.length === 1 ? "an open tool" : "open tools"} a part fills, so it is started only by a toolkit handing a part that fills ${calls.length === 1 ? "it" : "them"}`
+
+export const unfilledRefusal = (code: Code, role: Role, handed: readonly Pick<Handed, "toolkit" | "part">[]): Answer | null => {
+  const fills = (call: CallName): boolean => handed.some((one) => one.toolkit === toolkitOf(call) && code.toolkit(one.toolkit)?.parts[one.part]?.fills[toolOf(call)] !== undefined)
+  const unfilled = openPicksOf(code, role).filter((call) => !fills(call))
+  return unfilled.length === 0 ? null : refused("denied", `${role.id} ${openPickWords(unfilled)}`)
 }
