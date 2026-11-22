@@ -1,0 +1,61 @@
+import { defineTool, doneAll } from "tend"
+
+import { gates } from "../gates"
+import { standing } from "../landing"
+import { owes } from "../owes"
+import { diff, find, logs, notOpen } from "../reads"
+import { judged, PR, refOf, refusing } from "./answers"
+
+export const readTools = {
+  find: defineTool({
+    says: "The open pull requests of a GitHub repository, narrowed by author, head branch, base branch or label, at most 100; the answer says how many more match.",
+    input: { owner: "string", repo: "string", author: { type: "string", optional: true }, head: { type: "string", optional: true }, base: { type: "string", optional: true }, label: { type: "string", optional: true } },
+    onlyReads: true,
+    call: async (tend, input) => {
+      const found = await find(tend, input, { author: input.author ?? null, head: input.head ?? null, base: input.base ?? null, label: input.label ?? null })
+      return found.kind === "found" ? doneAll({ prs: found.rows, shown: found.shown, total: found.total, cut: found.cut }) : refusing(found)
+    },
+  }),
+  view: defineTool({
+    says: "One pull request's facts, read from GitHub now: head, base, whether it is open, closed or merged, draft, mergeable, CI, reviews, dismissals, comments and threads; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it.",
+    input: PR,
+    onlyReads: true,
+    call: (tend, input) => judged(tend, input, (found, _rulings, record) => doneAll({ facts: found.facts, held: standing(tend, record, found.facts.head) })),
+  }),
+  diff: defineTool({
+    says: "A pull request's diff, one patch per file, in pages of about 40 kB counted from 1; next is the input for the page after, and remaining names the files still to come.",
+    input: { ...PR, page: "number" },
+    onlyReads: true,
+    call: async (tend, input) => {
+      const read = await diff(tend, input, input.page)
+      return read.kind === "found" ? doneAll({ page: read.page, pages: read.pages, files: read.files, remaining: read.remaining, next: read.next, cut: read.cut }) : refusing(read)
+    },
+  }),
+  logs: defineTool({
+    says: "The logs of the checks failing at a pull request's head, read now: each check's last 200 lines up to its last error, saying which lines it left out and where the whole log is.",
+    input: PR,
+    onlyReads: true,
+    call: async (tend, input) => {
+      const read = await logs(tend, input)
+      return read.kind === "found" ? doneAll({ head: read.head, checks: read.checks, cut: read.cut }) : refusing(read)
+    },
+  }),
+  owes: defineTool({
+    says: "What a pull request owes now, read fresh from GitHub: each debt is a fix, an answer or a rebase, to whom, and why; comments and threads an approval moved aside come back as follow-ups.",
+    input: PR,
+    onlyReads: true,
+    call: (tend, input) => judged(tend, input, (found, rulings) => doneAll({ number: found.facts.number, head: found.facts.head, owed: owes(found.facts, rulings) })),
+  }),
+  gates: defineTool({
+    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it holds, and one sentence why; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it.",
+    input: PR,
+    onlyReads: true,
+    call: (tend, input) =>
+      judged(tend, input, (found, rulings, record) => {
+        const closed = notOpen(refOf(input), found.facts.state, "no gate is judged on it")
+        if (closed !== null) return refusing(closed)
+        const report = gates(found.facts, rulings)
+        return doneAll({ number: found.facts.number, head: found.facts.head, lands: report.lands, gates: report.gates, held: standing(tend, record, found.facts.head) })
+      }),
+  }),
+}

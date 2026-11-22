@@ -1,5 +1,5 @@
 import type { Answer } from "../../protocol/src/index"
-import { fn, spelledAs, words, type Fault } from "./declare"
+import { declaredAs, fn, spelledAs, words, type Fault } from "./declare"
 import { ToolName } from "./ids"
 import type { Tend } from "./tend"
 import { InputShapeRefused, validateInputSchema, type InferToolInput, type ToolInputSchema } from "./tool-schema"
@@ -20,15 +20,20 @@ export type ToolDeclaration<Schema extends ToolInputSchema> = {
   readonly call: (tend: Tend, input: InferToolInput<Schema>) => Promise<Answer>
 }
 
-export const declaredTool = <Schema extends ToolInputSchema>(name: string, tool: ToolDeclaration<Schema>, fault: Fault): Tool<Schema> => {
-  const field = `tools.${name}`
-  spelledAs(ToolName, name, field, fault)
+const checked = <Schema extends ToolInputSchema>(tool: ToolDeclaration<Schema>, at: (field: string) => string, fault: Fault): Tool<Schema> => {
   try {
     validateInputSchema(tool.input)
   } catch (error) {
-    if (error instanceof InputShapeRefused) fault(`${field}.input`, error.message)
+    if (error instanceof InputShapeRefused) fault(at("input"), error.message)
     throw error
   }
-  if (typeof tool.onlyReads !== "boolean") fault(`${field}.onlyReads`, "must be true or false")
-  return { says: words(tool.says, `${field}.says`, fault), input: structuredClone(tool.input), onlyReads: tool.onlyReads, call: fn(tool.call, `${field}.call`, fault) }
+  if (typeof tool.onlyReads !== "boolean") fault(at("onlyReads"), "must be true or false")
+  return { says: words(tool.says, at("says"), fault), input: structuredClone(tool.input), onlyReads: tool.onlyReads, call: fn(tool.call, at("call"), fault) }
 }
+
+export const declaredTool = <Schema extends ToolInputSchema>(name: string, tool: ToolDeclaration<Schema>, fault: Fault): Tool<Schema> => {
+  spelledAs(ToolName, name, `tools.${name}`, fault)
+  return checked(tool, (field) => `tools.${name}.${field}`, fault)
+}
+
+export const defineTool = <const Schema extends ToolInputSchema>(declaration: ToolDeclaration<Schema>): Tool<Schema> => declaredAs("a tool", (fault) => checked(declaration, (field) => field, fault))

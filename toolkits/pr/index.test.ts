@@ -71,6 +71,18 @@ const searchAnswer = (count: number, numbers: readonly number[]): Answered =>
     },
   })
 
+describe("the pr toolkit", () => {
+  test("holds its tools under the names an agent calls, the reads first", () => {
+    expect(Object.keys(pr.tools)).toEqual([
+      "find", "view", "diff", "logs", "owes", "gates",
+      "open", "edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "attach", "progress",
+      "claim",
+      "mergeRules", "ruleMet", "keepRules", "setGate", "liftGate", "merge", "ready", "draft", "autoMerge", "resolveBot",
+      "release",
+    ])
+  })
+})
+
 describe("pr.find", () => {
   test("answers the open pull requests matching author, head, base and label, searched in that repository", async () => {
     const g = planted("t0ken")

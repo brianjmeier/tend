@@ -1,5 +1,6 @@
 export { refusesNothing } from "./declare"
 export { defineRole } from "./role"
+export { defineTool } from "./tool"
 export { COVERS, defineToolkit } from "./toolkit"
 export type { Listener, ListenerDeclaration, Refuses, SecretDecl, SecretDeclaration, SettingDecl, SettingDeclaration } from "./declare"
 export type { Role, RoleDeclaration, SkillDeclaration, WorksIn, WorksInDeclaration } from "./role"

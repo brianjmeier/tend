@@ -36,9 +36,9 @@ class Faulty extends Error {}
 export type Fault = (field: string, why: string) => never
 
 const faultFor =
-  (what: string, id: string): Fault =>
+  (named: string): Fault =>
   (field, why) => {
-    throw new Faulty(`${what} ${JSON.stringify(id)}: ${field} ${why}`)
+    throw new Faulty(`${named}: ${field} ${why}`)
   }
 
 export const spelledAs = <T>(kind: IdKind<T>, text: unknown, field: string, fault: Fault): T => {
@@ -103,8 +103,10 @@ export const ownedBy = (owner: string, declaration: { readonly settings: unknown
   return { settings, secrets }
 }
 
-export const declared = <T>(what: string, id: unknown, build: (fault: Fault) => T): T => {
-  const fault = faultFor(what, typeof id === "string" ? id : String(id))
+export const declared = <T>(what: string, id: unknown, build: (fault: Fault) => T): T => declaredAs(`${what} ${JSON.stringify(typeof id === "string" ? id : String(id))}`, build)
+
+export const declaredAs = <T>(named: string, build: (fault: Fault) => T): T => {
+  const fault = faultFor(named)
   try {
     return deepFreeze(build(fault))
   } catch (error) {

@@ -1,8 +1,8 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: eleven modules, thirty-two blocks. Built so far: NAME-1 and
-NAME-2. Rewritten on 22 November around handing, after Brian's rulings of
+what gets built: eleven modules, thirty-two blocks. Built so far: NAME-1,
+NAME-2 and NAME-3. Rewritten on 22 November around handing, after Brian's rulings of
 that day.
 
 A block is one piece that can be built, checked and merged alone. Each says
@@ -190,8 +190,11 @@ BOARD-1 each change by a few lines.
 - **Keeps:** a tool written inline in a toolkit loads as now. Every `pr`
   tool keeps its name, its words and its input.
 - **Check:** `packages/tend/src/tool.test.ts`; `toolkits/pr/index.test.ts`
-  unchanged and passing; a test that the `pr` toolkit lists the same tools
-  with the same words and inputs as before the move.
+  passing, with a case for the names the toolkit holds its tools under.
+- **Built on 22 November.** `toolkits/pr/index.ts` went from 244 lines to
+  20; its tools are in `toolkits/pr/tools/` as `reads`, `writes`, `claims`
+  and `landing`. What the toolkit lists was compared before and after the
+  move: names, order, words and inputs are the same, byte for byte.
 - **Ticket:** OWN-16.
 
 ## Loading
