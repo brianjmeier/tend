@@ -76,7 +76,7 @@ const entriesOf = async (code: string): Promise<readonly string[]> => {
 const builtOf = async (builds: string): Promise<readonly string[]> =>
   (await readdir(builds, { recursive: true, withFileTypes: true }))
     .filter((one) => one.isFile())
-    .map((one) => `${one.parentPath.slice(builds.length + 1)}/${one.name.replace(/-[a-z0-9]+\.js$/, "")}`)
+    .map((one) => `${one.parentPath.slice(builds.length + 1).replace(/^[^/]+\//, "")}/${one.name.replace(/-[a-z0-9]+\.js$/, "")}`)
     .sort()
 
 const placed = async (root: string, packed: Packed): Promise<string> => {
