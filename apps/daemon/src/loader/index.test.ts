@@ -392,4 +392,17 @@ describe("the loader asks which folders on every beat", () => {
     stop.abort()
     expect([before, roleIds(loaded.code), loaded.code.state().kind]).toEqual([["/later does not exist: your folder holds toolkits/, roles/ or both"], ["later", "gardener"], "current"])
   })
+
+  test("a folder named that is not there, taken off the list, leaves the shipped folder alone and current", async () => {
+    const { fake, asked } = await sown()
+    asked.folders = ["/code", "/later"]
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => asked.folders, [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const before = loaded.code.state().kind
+    asked.folders = ["/code"]
+    await beat(fake.clock)
+    stop.abort()
+    expect([before, loaded.code.state().kind, shapeOf(loaded.code.state())]).toEqual(["refused", "current", [["shipped", "/code", "current"]]])
+  })
 })
