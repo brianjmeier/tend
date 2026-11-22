@@ -2,13 +2,13 @@ ID: OWN-01
 Status: needs-triage
 Type: task
 Created: 2026-11-20
-Spec: [Your own tools](../spec.md)
+Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
-# The daemon loads your own folder of tools and roles beside the ones Tend ships
+# The daemon loads your own folder of toolkits and roles beside the ones Tend ships
 
 **Why**: The daemon reads one folder, the one inside the app, so anything a person writes is lost on the next update and cannot be kept in their own repository.
 
-**What**: A second folder, the person's, with the same layout (`tools/`, `roles/`). Both are loaded into one registry. An id in both is refused, naming both files, and the shipped code keeps running. A change in either folder reloads as it does today. A linked machine receives the person's folder with the shipped code.
+**What**: A second folder, the person's, with the same layout (`toolkits/`, `roles/`). Both are loaded into one registry. An id in both is refused, naming both files, and the shipped code keeps running. A change in either folder reloads as it does today. A linked machine receives the person's folder with the shipped code.
 
 **How**: `loadCode` takes the folders it is given and `loadRegistry` reads each. `main.ts` reads the person's folder from a setting of this machine; with none set, behaviour is as today. The placer ships it to a far machine beside `place.code`. Tests: the registry's own, with two folders in the fake world; one test on real files.
 

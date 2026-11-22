@@ -1,0 +1,403 @@
+# Your own toolkits: the build plan
+
+Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
+what gets built: ten modules, twenty-eight blocks. Nothing here is built yet.
+
+A block is one piece that can be built, checked and merged alone. Each says
+what it proves (true after it, and not before), what it keeps (true before
+and still true after), and the check that shows both. A check for new
+behaviour is written first and seen to fail.
+
+Paths are written as they are today. After NAME-2, `tools/` reads
+`toolkits/`.
+
+Every block also runs `bun run check-types` and `bun run check-deps`. A block
+that changes what the window shows carries a demo before it leaves draft.
+
+## Words
+
+Ruled by Brian on 20 and 21 November.
+
+| Word | Meaning |
+| --- | --- |
+| Tool | One thing an agent calls: `pr.view`. The word every other harness uses for it. Today the SDK calls this an action. |
+| Toolkit | What `defineTool` makes today: tools, listeners, a supervisor, settings, a store, published values. `pr` is a toolkit. |
+| Role | Tools and rules, as now. A role picks tools one by one and may carry whole toolkits. |
+| Carry | A role carries a toolkit when its Tendies get all of that toolkit's tools and its listeners run as them. |
+| Flow | A table of "when a Tendy in my garden leaves this outcome, do that", turned into listeners. It lives in a toolkit that the garden's root carries. |
+| Your folder | A folder of `toolkits/` and `roles/` that is yours, loaded beside the one inside the app. |
+
+## What is ruled
+
+- Your folder is named by a setting of this machine, empty until you set it.
+  The installer never writes it. A linked machine receives it.
+- Code in your folder runs inside the daemon like shipped code. What it
+  starts is a child of the Tendy that called it and is judged by Safety.
+- A flow sits on the garden's root as the root's own listeners. What it
+  starts is a normal Tendy of that garden. A change of role is the one thing
+  the root cannot do for another Tendy.
+- The package is a toolkit. A tool is the callable.
+
+## Still yours to rule
+
+**Does the stock Builder keep its own hand-off to review?** It gates two
+blocks, FLOW-2 and EX-4, and nothing else. The plan is written on my lean:
+take it out, so the stock Builder is a stage any flow can use. If you rule
+"leave it in", FLOW-2 is dropped and EX-4 uses a copy of the Builder.
+
+## The modules
+
+| Module | What it owns | Where |
+| --- | --- | --- |
+| Names | The word toolkit, in the SDK and on disk | `packages/tend/src`, `tools/` |
+| Loading | Finding, building and reloading role and toolkit code | `apps/daemon/src/registry`, `apps/daemon/src/loader`, `apps/daemon/src/main.ts` |
+| Carrying | What a role carries in a garden | `packages/tend/src/admission.ts`, `apps/daemon/src/listeners`, `apps/daemon/src/settings`, `apps/app/src/settings` |
+| Outcomes | The results a role may leave | `packages/tend/src/declare.ts`, `packages/tend/src/tend.ts`, `roles/` |
+| Flows | The table, and the stock review loop written as one | `packages/tend/src`, `roles/builder`, `roles/gardener` |
+| Machines | Your folder on a linked machine | `apps/daemon/src/machines` |
+| The `pr` toolkit | What a pull request owes, and who is woken for it | `tools/pr`, `tools/github`, `roles/fixer` |
+| The board | Showing what a garden carries | `apps/daemon/src/boards`, `packages/view`, `apps/app/src/regions` |
+| Examples | A folder laid out as yours, loaded by tests | `tests/own` |
+| Saving | Turning a session into a toolkit | `roles/builder` |
+
+## Order
+
+Names goes first and alone, because it touches every toolkit. After it, each
+module is a lane that can be built by its own agent. An arrow means "needs".
+
+```text
+NAME-1 → NAME-2
+            ├─ LOAD-1 → LOAD-2 → LOAD-3 → LOAD-4 ─┬─ MACH-1
+            │                                      └─ EX-1 → EX-2, EX-3
+            ├─ CARRY-1 → CARRY-2 → CARRY-3 ────────── (EX-2, EX-3 need CARRY-2)
+            │                    └─ BOARD-1 → BOARD-2
+            ├─ OUT-1 → OUT-2 → FLOW-1 → FLOW-2 ────── EX-4
+            └─ PR-1 → PR-2,  PR-3,  PR-4,  PR-5,  PR-6
+EX-5 after EX-2, EX-3, EX-4 and PR-2.   SAVE-1 last.
+```
+
+Blocks in different lanes touch different files, with one known meeting
+point: `apps/daemon/src/compose.ts`, which LOAD-3, CARRY-1 and BOARD-1 each
+change by a few lines.
+
+---
+
+## Names
+
+### NAME-1. The SDK says toolkit
+
+- **Changes:** `defineTool` becomes `defineToolkit`; its `actions` field
+  becomes `tools`; the types follow (`Tool` to `Toolkit`, `ActionDeclaration`
+  to `ToolDeclaration`). Every toolkit and test is updated. A role's `tools`
+  list is unchanged: it already lists tools.
+- **Keeps:** every tool an agent sees keeps its name and its words. The
+  whole suite passes with no test's meaning changed.
+- **Check:** `bun run test`; a test in `packages/tend/src/declare.test.ts`
+  that `defineToolkit` refuses the old field by name.
+
+### NAME-2. The folder is `toolkits/`
+
+- **Changes:** `tools/` becomes `toolkits/` at the root. The registry reads
+  `<code>/toolkits`. The build, the tree check, the test script, the type
+  settings and the contract follow.
+- **Keeps:** what a toolkit kept before the rename is still read after it.
+  The stored part keeps its spelling, so an installed 0.1.1 loses nothing.
+- **Check:** `bun run test`; `bun run build`, whose app holds
+  `code/toolkits`; a registry test that a folder with `tools/` and no
+  `toolkits/` is refused with words that name the new folder.
+- **Ticket:** OWN-16.
+
+## Loading
+
+### LOAD-1. One registry from several folders
+
+- **Changes:** `loadRegistry` takes a list of folders. Your folder may hold
+  only `toolkits/`, only `roles/`, or both.
+- **Proves:** a toolkit in the second folder is listed and callable. An id
+  in both folders is refused, naming both files.
+- **Keeps:** one folder alone loads exactly as now, the `gardener` rule
+  included.
+- **Check:** `apps/daemon/src/registry/index.test.ts`.
+
+### LOAD-2. A broken folder of yours never stops the shipped code
+
+- **Changes:** the loader builds each folder and joins what built.
+- **Proves:** with your folder refused (a syntax error, a duplicate id), the
+  shipped roles and toolkits are loaded and the refusal is kept in words. A
+  later fix in your folder loads without a restart.
+- **Keeps:** a refused change to the shipped folder leaves the last good
+  code running, as now.
+- **Check:** `apps/daemon/src/loader/index.test.ts`; one case on real files
+  in `apps/daemon/src/loader/real.test.ts`.
+
+### LOAD-3. The daemon is told where your folder is
+
+- **Changes:** a setting of this machine, `code.own`, a folder path.
+  `main.ts` hands it to the loader. Changing it reloads.
+- **Proves:** with the setting naming a folder that holds a toolkit, a
+  running daemon lists that toolkit's tools to a role that picks them.
+- **Keeps:** with the setting empty, nothing is read outside the app.
+- **Check:** `tests/tracer`, one test on the real daemon over a scratch
+  home.
+
+### LOAD-4. Settings shows your folder and what came from it
+
+- **Changes:** the settings page gets the folder's path, the roles and
+  toolkits loaded from it by name, and the refusal's words when it is
+  refused.
+- **Check:** a test beside `apps/app/src/settings/settings-page.tsx`. Demo.
+- **Ticket for LOAD-1 to LOAD-4:** OWN-01.
+
+## Machines
+
+### MACH-1. A linked machine receives your folder
+
+- **Changes:** the placer hands your folder to the far machine as one
+  archive named by its content, and the far daemon is started with it.
+- **Proves:** a Tendy on the far machine can call a tool from your folder. A
+  change in the folder is handed again; an unchanged folder is not.
+- **Keeps:** a link with no folder of yours is placed exactly as now.
+- **Check:** `apps/daemon/src/machines/placer.test.ts`; the two-daemon
+  acceptance scenario with a toolkit from `tests/own`.
+- **Needs:** LOAD-3. **Ticket:** OWN-01.
+
+## Carrying
+
+### CARRY-1. One answer to "what does this role carry here"
+
+- **Changes:** a role gets a `carries` list of whole toolkits beside its
+  `tools`. One function gives what a role carries in a garden. Admission,
+  the list shown to the agent and the listeners' units all ask it.
+- **Proves:** a role that carries a toolkit is admitted to all its tools and
+  runs its listeners, with no tool of it named in the role's `tools`. A
+  toolkit with listeners and no tools can be carried.
+- **Keeps:** a role with an empty `carries` behaves as now.
+- **Check:** `packages/tend/src/admission.test.ts`; the `listeners` and
+  `roles` suites of `packages/tend/src/testing/contract.ts`, which run on
+  the fake and on the real daemon.
+
+### CARRY-2. A garden adds to what its roles carry
+
+- **Changes:** a setting kept per garden, `roles.carry`: pairs of a role and
+  a toolkit. It is inherited down the gardens and adds up, as lists do.
+- **Proves:** with "fixer carries follow-ups" set on a garden, a Fixer
+  standing in that garden runs the toolkit's listener, and a Fixer in a
+  garden beside it does not. A pair naming a role or toolkit that does not
+  exist is refused when written.
+- **Check:** `apps/daemon/src/settings/index.test.ts`; one contract case.
+- **Needs:** CARRY-1.
+
+### CARRY-3. The settings page sets it
+
+- **Changes:** per garden, each role with the toolkits it carries there, and
+  a picker of the toolkits from both folders.
+- **Check:** a test beside `apps/app/src/settings/declared.tsx`. Demo.
+- **Needs:** CARRY-2. **Ticket for CARRY-1 to CARRY-3:** OWN-02.
+
+## Outcomes
+
+### OUT-1. A role says what it may leave
+
+- **Changes:** a role gets a `leaves` list. `tendy.leaveResult` refuses any
+  other outcome and says which are allowed. The Builder declares `ready for
+  review`; the Reviewer `approved` and `changes wanted`; the Fixer `fixed`
+  and `nothing to change`. A role that picks `tendy.leaveResult` and
+  declares nothing is refused at load.
+- **Keeps:** every outcome the stock roles leave today is still accepted.
+- **Check:** the `results` suite of the contract; `roles/*/index.test.ts`.
+
+### OUT-2. A turn that ends with no result is chased for every role
+
+- **Changes:** the Builder's "your turn ended with no result" letter moves
+  into the `tendy` toolkit as a listener, for any role that declares
+  outcomes.
+- **Proves:** a Fixer whose turn ends with no result is told once.
+- **Keeps:** the Reviewer is reminded once, as the Builder's test says now.
+- **Check:** `tools/tendy/index.test.ts`; `roles/builder/index.test.ts`.
+- **Ticket for OUT-1 and OUT-2:** OWN-03. This answers the open question
+  "what a required end state looks like".
+
+## Flows
+
+### FLOW-1. The table
+
+- **Changes:** `flow(rows)` in the SDK. A row is `from` a role, `leaves` an
+  outcome, `then` one of: start a role, start one per item, mail it back,
+  ask the person, end it. It gives a toolkit its listeners and the list of
+  what it reads.
+- **Proves:** carried by a garden's root, a row acts once for each result of
+  a Tendy standing in that garden, and never for a Tendy in another garden
+  or a helper. A started Tendy is the root's child. A row naming an outcome
+  its role does not declare is refused at load, naming the row.
+- **Keeps:** the daemon gains no code path: the rows are ordinary listeners.
+- **Check:** `packages/tend/src/flow.test.ts` in a fake garden; one contract
+  case on the real daemon.
+- **Needs:** OUT-1, CARRY-1. **Ticket:** OWN-04.
+
+### FLOW-2. The stock review loop is a flow
+
+- **Changes:** a stock toolkit, `review-loop`, holds two rows: a Builder
+  that leaves `ready for review` gets a Reviewer; the Reviewer's result is
+  mailed back to that Builder. The Gardener, the Builder and the Fixer carry
+  it, so whoever a Builder stands under routes it. The Builder's file keeps
+  one listener: on its own approval it takes the Fixer's role.
+- **Keeps:** a Builder alone under Home is reviewed and becomes a Fixer as
+  now. The eight acceptance scenarios pass.
+- **Check:** `roles/builder/index.test.ts` rewritten at the garden's level;
+  `tests/acceptance`.
+- **Needs:** FLOW-1, and your ruling.
+
+## The `pr` toolkit
+
+### PR-1. Findings can wait for a reading
+
+- **Changes:** a setting, `pr.readFirst`. With it on, `owes` gives comments
+  and threads as `unread`, not as debts, until a verdict is kept for them on
+  the pull request's record. `needs-change` and `needs-answer` make them
+  debts; `nothing` moves them aside.
+- **Keeps:** with the setting off, `owes` answers exactly as now.
+- **Check:** `tools/pr/owes.test.ts`.
+
+### PR-2. The reader
+
+- **Changes:** two tools, `pr.unread` (the next finding: who wrote it,
+  where, their words) and `pr.judge` (a verdict and one sentence). A role,
+  `reader`, that picks only those two. The Fixer starts one beside itself,
+  once, when its pull request has something unread; the reader's listener
+  mails the reader when there is more.
+- **Proves:** a verdict reaches the Fixer that holds the pull request though
+  nothing the reader was shown held a Tendy's name. `nothing` wakes no one.
+  The same finding is told once per head. A verdict outside the three is
+  refused with words.
+- **Check:** `roles/reader/index.test.ts`, `roles/fixer/index.test.ts`.
+- **Needs:** PR-1. **Ticket for PR-1 and PR-2:** OWN-07.
+
+### PR-3. The review bot is asked again on the clock
+
+- **Changes:** a listener calls `pr.resolveBot` when checks are green at the
+  head, the head is older than a setting says, the bot's last review is not
+  on this head, its last comment does not say it is working, and nobody
+  asked since the push. A refusal is one letter to the holder.
+- **Proves:** each of the five conditions alone stops the post; a quiet pull
+  request is nudged with no event.
+- **Check:** `tools/pr/nudge.test.ts`. **Ticket:** OWN-08.
+
+### PR-4. A stacked pull request owes a rebase when its base moves
+
+- **Changes:** a new fact, how far the head is behind its base. A pull
+  request whose base is not the default branch, and that is behind it, owes
+  a rebase, once for that base head.
+- **Check:** `tools/github/facts.test.ts`, `tools/pr/owes.test.ts`.
+- **Ticket:** OWN-09.
+
+### PR-5. You are told once at the bar
+
+- **Changes:** when every merge rule and gate holds at a head, the person is
+  told once for that head, by code. The block settles how: an ask that
+  needs no answer if asks can carry one, a line on the board if not.
+- **Check:** `tools/pr/bar.test.ts`. **Ticket:** OWN-10.
+
+### PR-6. A holder that ended, and a fuller letter
+
+- **Changes:** when a Tendy holding an open pull request ends, one Fixer is
+  started for it, once. A debt's letter carries the head, the link and a
+  failing check's last lines.
+- **Check:** `tools/pr/index.test.ts`, `roles/fixer/index.test.ts`.
+- **Ticket:** OWN-11.
+
+## The board
+
+### BOARD-1. A source of what a garden carries
+
+- **Changes:** a board source: each role in the garden, the toolkits it
+  carries there and why (its file, or which garden's setting), each
+  listener with when it last looked, last acted and last failed, and each
+  outcome a role may leave that no flow in the garden reads.
+- **Check:** `apps/daemon/src/boards/index.test.ts`.
+- **Needs:** CARRY-2.
+
+### BOARD-2. The region
+
+- **Changes:** one catalogue component that draws the source.
+- **Check:** `packages/view/src/fill.test.ts`; a test beside
+  `apps/app/src/regions/regions.tsx`. Demo.
+- **Ticket for BOARD-1 and BOARD-2:** OWN-05.
+
+## Examples
+
+### EX-1. A folder laid out as yours, loaded by tests
+
+- **Changes:** `tests/own`, with `toolkits/` and `roles/`, loaded through
+  the real loader beside the shipped folder.
+- **Proves:** the tree's own tests load it the way a daemon would.
+- **Needs:** LOAD-2.
+
+### EX-2. Step back
+
+- **Changes:** `tests/own/toolkits/step-back` and `tests/own/roles/advisor`.
+  As the Fixer, a listener counts the heads that drew a blocking review; at
+  the setting's number it starts an advisor beside it, once. A supervisor
+  refuses that Tendy's pushes with words until the advisor leaves a result.
+  A tool takes the proposal and asks the person: here, later, or wider.
+- **Proves:** nothing at two rounds; one advisor at three; a push refused,
+  then allowed; one ask; a Tendy that does not carry it is never refused.
+- **Check:** `tests/own/toolkits/step-back/index.test.ts`.
+- **Needs:** EX-1, CARRY-2. **Ticket:** OWN-12.
+
+### EX-3. Follow-ups
+
+- **Changes:** `tests/own/toolkits/follow-ups`. As the Fixer, a listener
+  files each follow-up `pr.owes` reports as a ticket, once. At ten open, or
+  after a day with no new one, it starts one Builder on up to thirty.
+- **Proves:** the cases of the old `follow-up-queue.test.ts`, read from
+  `backup/main-before-gardens`: three filed once; the tenth starts a build;
+  quiet at 23 hours and at 24; the cap.
+- **Check:** `tests/own/toolkits/follow-ups/index.test.ts`.
+- **Needs:** EX-1, CARRY-2. **Ticket:** OWN-13.
+
+### EX-4. A project garden
+
+- **Changes:** `tests/own/roles/project-lead`, `tests/own/roles/planner` and
+  `tests/own/toolkits/project-flow`. The lead carries the flow: a planner
+  that leaves `plan approved` gets one Builder per ticket; a Builder that
+  leaves `ready for review` gets a Reviewer; the result goes back to it.
+- **Proves:** three tickets give three Builders, once each, however often
+  the listener looks. A Builder under the lead is routed by the lead's flow
+  and not by Home's.
+- **Check:** `tests/own/toolkits/project-flow/index.test.ts`; a ninth
+  scenario in `tests/acceptance`.
+- **Needs:** EX-1, FLOW-2. **Ticket:** OWN-14.
+
+### EX-5. The use-case page
+
+- **Changes:** `tests/own/README.md`: for each example and for the reader,
+  the situation, what code decides, what an agent still does, and how to put
+  it on a role of a garden. `README.md` links it.
+- **Proves:** every path the page names is a file a test loads.
+- **Check:** a test that reads the page's paths and finds each.
+- **Ticket:** OWN-15.
+
+## Saving
+
+### SAVE-1. "Save this" gives a toolkit with a test
+
+- **Changes:** a skill on the Builder: from a session, write a toolkit in
+  your folder and a test that replays the situation in a fake garden. It
+  says what stays prose and what becomes a listener, a supervisor or a tool,
+  with the examples as its worked cases. `tend/testing` and the SDK's types
+  are reachable from your folder.
+- **Check:** a test that a toolkit in a scratch folder outside the tree
+  type-checks and runs its own test against `tend/testing`.
+- **Needs:** EX-5. **Ticket:** OWN-06.
+
+## What the plan changed in the tickets
+
+- OWN-16 is new: the rename, NAME-1 and NAME-2.
+- OWN-02 gains `carries` on a role, since a flow toolkit has listeners and
+  no tools to pick.
+- OWN-04: a declared outcome that nothing reads is shown on the board
+  (BOARD-1), not refused at load. Whether an outcome is read depends on the
+  garden, which the loader does not know.
+- OWN-07: the Fixer starts the reader; nothing stores who holds a pull
+  request.
+- OWN-09 needs one new fact from GitHub.

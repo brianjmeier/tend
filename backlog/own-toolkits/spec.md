@@ -1,8 +1,14 @@
-# Your own tools: keeping a way of working that worked
+# Your own toolkits: keeping a way of working that worked
 
 Written 20 November 2026 from a talk with Brian that day. Nothing here is
-built. "Saved workflows" was his working name for it, in quotes; no name is
-ruled.
+built. "Saved workflows" was his working name for it, in quotes. The blocks
+it is built in are in [`plan.md`](plan.md).
+
+A word changed on 21 November. What the SDK makes with `defineTool` is a
+**toolkit** from here on, and a **tool** is one thing an agent calls, such
+as `pr.view`, which the SDK calls an action today. Brian: "That are probably
+too powerful to be confused with simple tools like any other harness
+supports". Where he is quoted saying "tool" below, he said it before that.
 
 ## What it is for
 
@@ -28,11 +34,11 @@ exist now". This work builds the last of those, the arrangement that repeats.
 
 In the code:
 
-- A tool is actions, listeners, a supervisor and settings
-  (`packages/tend/src/declare.ts:128`). A tool's listener runs once for each
-  Tendy whose role picks any of its actions, as that Tendy, over the tool's
+- A toolkit is tools, listeners, a supervisor and settings
+  (`packages/tend/src/declare.ts:128`). A toolkit's listener runs once for each
+  Tendy whose role picks any of its tools, as that Tendy, over the toolkit's
   one store (`apps/daemon/src/listeners/index.ts:119`).
-- A role picks actions one by one (`roles/reviewer/index.ts:17`), and the
+- A role picks tools one by one (`roles/reviewer/index.ts:17`), and the
   list is read on every call (`packages/tend/src/admission.ts:33`). A role
   with no `messages.mail` cannot address anyone.
 - Settings are kept per garden and inherited down to Home; lists add up
@@ -40,7 +46,7 @@ In the code:
 - A ladder of models names the roles it serves
   (`apps/daemon/src/models/routing.ts:84`), so a role can run on a cheap
   model by a garden's settings alone.
-- `tend/testing` gives a whole fake garden to test a tool or a role in
+- `tend/testing` gives a whole fake garden to test a toolkit or a role in
   (`packages/tend/src/testing/garden.ts`).
 - The stock review loop is already listeners: the Builder's start a Reviewer
   and turn the approved Builder into a Fixer (`roles/builder/index.ts:106`,
@@ -53,12 +59,12 @@ Six seams. Each is a ticket.
 
 | Missing | Why it is needed | Ticket |
 | --- | --- | --- |
-| The daemon reads one folder of code, the one inside the app (`apps/daemon/src/main.ts:28`) | Your tools and roles need a folder of your own that survives an update and follows you to a linked machine | OWN-01 |
-| A role's tools are a fixed list in its file; nothing adds to it | "Fixers in this garden also carry `follow-ups`" without copying the Fixer | OWN-02 |
+| The daemon reads one folder of code, the one inside the app (`apps/daemon/src/main.ts:28`) | Your toolkits and roles need a folder of your own that survives an update and follows you to a linked machine | OWN-01 |
+| A role's tools are a fixed list in its file; nothing adds a toolkit to it | "Fixers in this garden also carry `follow-ups`" without copying the Fixer | OWN-02 |
 | An outcome is any text up to 40 characters; no role says which it may leave (`packages/tend/src/tend.ts:165`) | A table that routes on outcomes can only be checked if the outcomes are a closed list | OWN-03 |
 | A flow is written listener by listener, inside each role | One table a person reads and keeps, turned into the same listeners | OWN-04 |
 | No page shows a Tendy's listeners or when one last looked; the times are stored and unread (`apps/daemon/src/listeners/index.ts:60`) | Rules in code are invisible otherwise | OWN-05 |
-| "Turn this into a skill" is the only way to keep a session | The same sentence should give a tool with a test | OWN-06 |
+| "Turn this into a skill" is the only way to keep a session | The same sentence should give a toolkit with a test | OWN-06 |
 
 ## What the talk got wrong, and what replaced it
 
@@ -114,8 +120,8 @@ gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
 1. **Where your folder is.** A setting of this machine that names a folder,
    empty until you set it; the installer never writes it; a linked machine
    receives the folder with the rest of the code. Brian: "agreed".
-2. **Your code runs as you.** A tool in your folder runs inside the daemon
-   with everything a shipped tool has, and the app shows the folder's tools
+2. **Your code runs as you.** A toolkit in your folder runs inside the daemon
+   with everything a shipped one has, and the app shows the folder's toolkits
    by name. Brian: "agreed, but if that tool spawn agents those agents are
    children of the agent calling the tool and DO get reached by Safety". The
    code holds both halves: the parent is the calling Tendy or its garden
@@ -123,8 +129,10 @@ gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
    Tendy whatever its role or whoever started it
    (`packages/tend/src/ports.ts:142`). A supervisor of your own can add a
    refusal and can never lift Safety's, since any refusal wins.
-3. **No new name is needed.** What is kept is a tool that a garden's root
-   carries. I had asked for a word for it; there is nothing to name.
+3. **No new name is needed for a kept flow.** It is a toolkit that a
+   garden's root carries.
+4. **The package is a toolkit, and a tool is the callable** (21 November).
+   Brian, of "toolkit": "love it". The rename is the first thing built.
 
 ## Yours to rule
 
@@ -147,10 +155,5 @@ change into the Fixer on approval.
 
 ## Order
 
-1. OWN-01, then OWN-02: nothing else can be yours without them.
-2. OWN-12 and OWN-13 on top of those two: the first proof.
-3. OWN-07, with OWN-08 to OWN-11 beside it, since they touch only the `pr`
-   tool and the Fixer.
-4. OWN-03, OWN-04, then OWN-14.
-5. OWN-05, then OWN-15.
-6. OWN-06 last: it is a brief and a test recipe once the rest stands.
+Block by block and module by module, in [`plan.md`](plan.md). The rename
+goes first.

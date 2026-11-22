@@ -2,13 +2,13 @@ ID: OWN-03
 Status: needs-triage
 Type: task
 Created: 2026-11-20
-Spec: [Your own tools](../spec.md)
+Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 # A role declares the outcomes it may leave
 
 **Why**: An outcome is any text up to 40 characters. `changes wanted` is written in the Reviewer's brief and read by no code; the Fixer's `fixed` exists only in its skill. A flow that routes on outcomes cannot be checked against words nobody declared. This is the open question "what a required end state looks like".
 
-**What**: A role lists the outcomes it may leave. `tendy.leaveResult` refuses any other, saying which are allowed. The agent is shown the list with the action. The stock roles declare theirs.
+**What**: A role lists the outcomes it may leave. `tendy.leaveResult` refuses any other, saying which are allowed. The refusal says which are allowed. The stock roles declare theirs.
 
 **How**: A field on `RoleDeclaration`, checked in `leaveResult`. The Builder's "your turn ended with no result" letter moves from the Builder into the place every role gets it.
 

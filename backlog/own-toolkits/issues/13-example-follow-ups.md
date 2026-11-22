@@ -2,13 +2,13 @@ ID: OWN-13
 Status: needs-triage
 Type: task
 Created: 2026-11-20
-Spec: [Your own tools](../spec.md)
+Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 # Example: follow-ups are filed, collect, and a Builder is put on the batch
 
 **Why**: Brian's words: "A fixer filing followups and putting another agent on it". The old Backlog station did it in `follow-up-queue.ts` and was not brought across.
 
-**What**: A tool in the example folder. As the Fixer, its listener files each follow-up `pr.owes` reports as a ticket, once. When ten are open or a day has passed with no new one, it starts one Builder beside the Fixer on up to thirty of them.
+**What**: A toolkit in the example folder. As the Fixer, its listener files each follow-up `pr.owes` reports as a ticket, once. When ten are open or a day has passed with no new one, it starts one Builder beside the Fixer on up to thirty of them.
 
 **How**: The numbers and the cases are read from the old code on `backup/main-before-gardens` (`examples/stations/brian/stations/backlog/follow-up-queue.ts` and its test). `tickets.file` files; the store keeps what was filed.
 

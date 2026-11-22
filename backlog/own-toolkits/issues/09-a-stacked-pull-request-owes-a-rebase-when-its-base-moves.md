@@ -2,7 +2,7 @@ ID: OWN-09
 Status: needs-triage
 Type: task
 Created: 2026-11-20
-Spec: [Your own tools](../spec.md)
+Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 # A stacked pull request owes a rebase when its base moves
 
@@ -10,7 +10,7 @@ Spec: [Your own tools](../spec.md)
 
 **What**: When a pull request's base is another pull request's head and that one merged or moved, `pr.owes` gives a rebase debt named for the base's head, once.
 
-**How**: A debt beside `conflict:` in `owes`, from `baseRef` and `baseHead`.
+**How**: A debt beside `conflict:` in `owes`. It needs one new fact from GitHub, how far the head is behind its base; `baseRef` against the default branch says whether it is stacked.
 
 **Ref**: `tools/pr/owes.ts:42`, `tools/github/facts.ts:91`.
 

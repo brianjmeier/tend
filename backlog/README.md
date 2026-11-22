@@ -1329,24 +1329,25 @@ Tend and its stations move to Rust. Charter and plan: [rust-rewrite/README.md](r
 | --- | --- | --- |
 | [RR-01 — The Safety gate drops a redirection only when its target ends the word](rust-rewrite/issues/01-safety-gate-redirect-word-boundary.md) | bug | ready-for-agent |
 
-## Your own tools
+## Your own toolkits
 
-Keeping a way of working that worked, as tools and roles a person owns: [own-tools/spec.md](own-tools/spec.md). Written 20 November 2026; nothing is built.
+Keeping a way of working that worked, as toolkits and roles a person owns. Why: [own-toolkits/spec.md](own-toolkits/spec.md). What gets built, in blocks per module: [own-toolkits/plan.md](own-toolkits/plan.md). Written 20 and 21 November 2026; nothing is built.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [OWN-01 — The daemon loads your own folder of tools and roles beside the ones Tend ships](own-tools/issues/01-your-own-code-folder.md) | task | needs-triage |
-| [OWN-02 — A garden says which tools its roles also carry](own-tools/issues/02-a-garden-says-what-its-roles-also-carry.md) | task | needs-triage |
-| [OWN-03 — A role declares the outcomes it may leave](own-tools/issues/03-a-role-declares-its-outcomes.md) | task | needs-triage |
-| [OWN-04 — A flow is one table of "when this role leaves this, then that"](own-tools/issues/04-a-flow-is-one-table.md) | task | needs-triage |
-| [OWN-05 — A garden's board shows what its Tendies carry and when each listener last looked](own-tools/issues/05-the-board-shows-what-a-garden-carries.md) | task | needs-triage |
-| [OWN-06 — "Save this" turns a session into a tool with a test](own-tools/issues/06-save-this-makes-a-tool-with-a-test.md) | task | needs-triage |
-| [OWN-07 — Comments and threads wait for a cheap reading before the Fixer is woken](own-tools/issues/07-findings-wait-for-a-reading.md) | task | needs-triage |
-| [OWN-08 — The review bot is asked again by a listener, on the clock](own-tools/issues/08-the-review-bot-is-asked-again-on-the-clock.md) | task | needs-triage |
-| [OWN-09 — A stacked pull request owes a rebase when its base moves](own-tools/issues/09-a-stacked-pull-request-owes-a-rebase-when-its-base-moves.md) | task | needs-triage |
-| [OWN-10 — You are told once when a pull request reaches its bar](own-tools/issues/10-you-are-told-once-at-the-bar.md) | task | needs-triage |
-| [OWN-11 — A pull request whose holder ended is handed on, and the letter carries what the agent would fetch](own-tools/issues/11-a-pull-request-whose-holder-ended-is-handed-on.md) | task | needs-triage |
-| [OWN-12 — Example: step back after too many review rounds](own-tools/issues/12-example-step-back.md) | task | needs-triage |
-| [OWN-13 — Example: follow-ups are filed, collect, and a Builder is put on the batch](own-tools/issues/13-example-follow-ups.md) | task | needs-triage |
-| [OWN-14 — Example: a project garden, from plan to babysit, as one table](own-tools/issues/14-example-a-project-garden.md) | task | needs-triage |
-| [OWN-15 — The examples are documented as use cases, in code the tests load](own-tools/issues/15-the-examples-are-the-use-cases.md) | task | needs-triage |
+| [OWN-01 — The daemon loads your own folder of toolkits and roles beside the ones Tend ships](own-toolkits/issues/01-your-own-code-folder.md) | task | needs-triage |
+| [OWN-02 — A garden says which toolkits its roles also carry](own-toolkits/issues/02-a-garden-says-what-its-roles-also-carry.md) | task | needs-triage |
+| [OWN-03 — A role declares the outcomes it may leave](own-toolkits/issues/03-a-role-declares-its-outcomes.md) | task | needs-triage |
+| [OWN-04 — A flow is one table of "when this role leaves this, then that"](own-toolkits/issues/04-a-flow-is-one-table.md) | task | needs-triage |
+| [OWN-05 — A garden's board shows what its Tendies carry and when each listener last looked](own-toolkits/issues/05-the-board-shows-what-a-garden-carries.md) | task | needs-triage |
+| [OWN-06 — "Save this" turns a session into a toolkit with a test](own-toolkits/issues/06-save-this-makes-a-toolkit-with-a-test.md) | task | needs-triage |
+| [OWN-07 — Comments and threads wait for a cheap reading before the Fixer is woken](own-toolkits/issues/07-findings-wait-for-a-reading.md) | task | needs-triage |
+| [OWN-08 — The review bot is asked again by a listener, on the clock](own-toolkits/issues/08-the-review-bot-is-asked-again-on-the-clock.md) | task | needs-triage |
+| [OWN-09 — A stacked pull request owes a rebase when its base moves](own-toolkits/issues/09-a-stacked-pull-request-owes-a-rebase-when-its-base-moves.md) | task | needs-triage |
+| [OWN-10 — You are told once when a pull request reaches its bar](own-toolkits/issues/10-you-are-told-once-at-the-bar.md) | task | needs-triage |
+| [OWN-11 — A pull request whose holder ended is handed on, and the letter carries what the agent would fetch](own-toolkits/issues/11-a-pull-request-whose-holder-ended-is-handed-on.md) | task | needs-triage |
+| [OWN-12 — Example: step back after too many review rounds](own-toolkits/issues/12-example-step-back.md) | task | needs-triage |
+| [OWN-13 — Example: follow-ups are filed, collect, and a Builder is put on the batch](own-toolkits/issues/13-example-follow-ups.md) | task | needs-triage |
+| [OWN-14 — Example: a project garden, from plan to babysit, as one table](own-toolkits/issues/14-example-a-project-garden.md) | task | needs-triage |
+| [OWN-15 — The examples are documented as use cases, in code the tests load](own-toolkits/issues/15-the-examples-are-the-use-cases.md) | task | needs-triage |
+| [OWN-16 — The package is a toolkit, and a tool is what an agent calls](own-toolkits/issues/16-the-word-is-toolkit.md) | task | needs-triage |

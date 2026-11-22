@@ -2,7 +2,7 @@ ID: OWN-11
 Status: needs-triage
 Type: task
 Created: 2026-11-20
-Spec: [Your own tools](../spec.md)
+Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 # A pull request whose holder ended is handed on, and the letter carries what the agent would fetch
 
@@ -10,7 +10,7 @@ Spec: [Your own tools](../spec.md)
 
 **What**: When a Tendy that holds an open pull request ends, one Fixer is started for it, once per pull request. The letter about a debt carries the head, the link and, for a failing check, its last lines.
 
-**How**: The tool's `ended` hook and `startOnce`. `pr.logs` already gives a failing check's last 200 lines.
+**How**: The toolkit's `ended` hook and `startOnce`. `pr.logs` already gives a failing check's last 200 lines.
 
 **Ref**: `packages/tend/src/declare.ts:137`, `tools/pr/index.ts:71`, `roles/fixer/index.ts:67`.
 

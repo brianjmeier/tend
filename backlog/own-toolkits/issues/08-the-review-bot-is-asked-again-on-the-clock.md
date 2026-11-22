@@ -2,7 +2,7 @@ ID: OWN-08
 Status: needs-triage
 Type: task
 Created: 2026-11-20
-Spec: [Your own tools](../spec.md)
+Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 # The review bot is asked again by a listener, on the clock
 
