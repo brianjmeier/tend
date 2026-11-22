@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { RoleId, SettingId, TendyId, type Json } from "../../../../packages/protocol/src/index"
-import type { Role } from "../../../../packages/tend/src/declare"
+import type { Role } from "../../../../packages/tend/src/role"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { placeOf } from "./place"

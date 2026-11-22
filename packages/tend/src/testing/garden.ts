@@ -43,7 +43,10 @@ import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from 
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
-import { defineRole, refusesNothing, type Tool, type Listener, type Refuses, type Role, type Toolkit } from "../declare"
+import { refusesNothing, type Listener, type Refuses } from "../declare"
+import { defineRole, type Role } from "../role"
+import { type Tool } from "../tool"
+import { type Toolkit } from "../toolkit"
 import { toolOf, callName, sourceName, toolkitOf, type ToolName, type CallName, type ListenerId, type ToolkitId } from "../ids"
 import {
   coveredFor,

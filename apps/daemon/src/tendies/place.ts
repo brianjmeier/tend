@@ -1,6 +1,6 @@
 import type { Answer, SettingId, TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
-import type { Role } from "../../../../packages/tend/src/declare"
+import type { Role } from "../../../../packages/tend/src/role"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 

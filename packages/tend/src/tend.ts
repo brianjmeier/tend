@@ -27,7 +27,8 @@ import { thrownWords as wordsOf, within, type Branch, type Push, type World } fr
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, toolkitOf, type ToolkitId } from "./ids"
-import type { Tool, Supervisor } from "./declare"
+import type { Tool } from "./tool"
+import type { Supervisor } from "./toolkit"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 

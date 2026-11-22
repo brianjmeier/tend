@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { GARDENER, RoleId, ToolkitId, type TendyId } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
-import { defineToolkit, type Covers, type Toolkit } from "./declare"
+import { defineToolkit, type Covers, type Toolkit } from "./toolkit"
 import { done } from "./answers"
 import { CallName } from "./ids"
 import { ambiguousTendy, callHash, coveredBy, coveredFor, findTendy, gardensAbove, getTendy, peersOf, personCaller, seenBy, supervisorCaller, supervisorsOver, tendyCaller, toolkitCaller, treeBelow, weigh, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"

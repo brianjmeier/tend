@@ -1,0 +1,82 @@
+import { describe, expect, test } from "bun:test"
+
+import { refusesNothing, type ListenerDeclaration, type RoleDeclaration, type SupervisorDeclaration } from "tend"
+import { defineRole } from "./role"
+
+const greet: ListenerDeclaration<unknown> = { id: "greet", every: 60_000, when: async () => true, then: async () => ({ kind: "settled" }) }
+
+const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
+  id: "builder",
+  tools: ["hours.now"],
+  listens: [greet],
+  skills: [],
+  settings: [],
+  secrets: [],
+  template: "garden",
+  helpers: ["builder"],
+  worksIn: { kind: "folder" },
+  ...change,
+})
+
+describe("defineRole checks the declaration when the file loads", () => {
+  test("a good declaration loads, frozen", () => {
+    const loaded = defineRole(role({}))
+    expect(loaded.listens.map((listener) => listener.id)).toEqual(["greet"] as never)
+    expect(Object.isFrozen(loaded.listens[0])).toBe(true)
+  })
+
+  test("each fault names the role and the field", () => {
+    expect(() => defineRole(role({ id: "" }))).toThrow('role "": id not a RoleId')
+    expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a CallName')
+    expect(() => defineRole(role({ tools: ["hours.now@noon"] }))).toThrow('role "builder": tools[0] not a CallName')
+    expect(() => defineRole(role({ template: "agent" }))).toThrow('role "builder": template "agent" names no starter board: name one of home, garden, blank')
+    expect(() => defineRole(role({ settings: [{ id: "hours.week", label: "Week", default: 1, control: { kind: "json" }, refuses: refusesNothing }] }))).toThrow(
+      'role "builder": settings[0].id hours.week is not declared under builder',
+    )
+  })
+
+  test("a role's template names a starter board that exists", () => {
+    expect(["home", "garden", "blank"].map((template) => defineRole(role({ template })).template)).toEqual(["home", "garden", "blank"])
+  })
+
+  test("two listeners with one name are refused", () => {
+    expect(() => defineRole(role({ listens: [greet, greet] }))).toThrow('role "builder": listens names greet twice')
+  })
+
+  test("a role that still declares supervises or supervisedBy is refused in words: supervising is a toolkit's", () => {
+    const judge: SupervisorDeclaration<unknown> = { id: "judge", when: async () => true, then: async () => ({ kind: "allow", reason: "fine", words: null }) }
+    const words = "is a toolkit's to declare, never a role's: a toolkit says what it supervises in its own supervises, and every role holds it"
+    expect(() => defineRole({ ...role({}), supervises: [judge] } as never)).toThrow(`role "builder": supervises ${words}`)
+    expect(() => defineRole({ ...role({}), supervises: [] } as never)).toThrow(`role "builder": supervises ${words}`)
+    expect(() => defineRole({ ...role({}), supervisedBy: ["safety"] } as never)).toThrow(`role "builder": supervisedBy ${words}`)
+    // @ts-expect-error
+    expect(() => defineRole(role({ supervisedBy: [] }))).toThrow(`role "builder": supervisedBy ${words}`)
+    expect(Object.keys(defineRole(role({})))).not.toContain("supervises")
+  })
+
+  test("a role says where its Tendies work: a folder of their own, or a worktree of the repository one of its own text settings names", () => {
+    const repository = { id: "builder.repository", label: "Repository", default: "", control: { kind: "text" }, refuses: refusesNothing } as const
+    const colour = { id: "builder.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey"] }, refuses: refusesNothing } as const
+    expect(defineRole(role({})).worksIn).toEqual({ kind: "folder" })
+    expect(defineRole(role({ settings: [repository], worksIn: { kind: "worktree", repository: "builder.repository" } })).worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
+    expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "builder.repository" } }))).toThrow(
+      'role "builder": worksIn.repository builder.repository is none of the role\'s own text settings: declare it in settings with a text control',
+    )
+    expect(() => defineRole(role({ settings: [colour], worksIn: { kind: "worktree", repository: "builder.colour" } }))).toThrow("worksIn.repository builder.colour is none of the role's own text settings")
+    expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "github.token" } }))).toThrow("worksIn.repository github.token is none of the role's own text settings")
+    expect(() => defineRole(role({ worksIn: { kind: "desk" } as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree", repository }')
+    expect(() => defineRole(role({ worksIn: undefined as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree", repository }')
+  })
+
+  test("a skill must be named in the skill grammar and say something", () => {
+    expect(() => defineRole(role({ skills: [{ name: "Counting", description: "When to count.", body: "Count." }] }))).toThrow('role "builder": skills[0].name not a SkillName')
+    expect(() => defineRole(role({ skills: [{ name: "counting", description: "When to count.", body: " " }] }))).toThrow('role "builder": skills[0].body must say something')
+  })
+
+  test("a skill says in one line when to read it, and a program is handed the skill as one file that opens with its name and that line", () => {
+    const skills = defineRole(role({ skills: [{ name: "counting", description: 'How to count: "one, two". Read it first.', body: "Count." }] })).skills
+    expect(skills).toEqual([{ name: "counting", body: '---\nname: counting\ndescription: "How to count: \\"one, two\\". Read it first."\n---\n\nCount.' }] as never)
+    expect(() => defineRole(role({ skills: [{ name: "counting", description: " ", body: "Count." }] }))).toThrow('role "builder": skills[0].description must say something')
+    expect(() => defineRole(role({ skills: [{ name: "counting", description: "How to count.\nAnd more.", body: "Count." }] }))).toThrow('role "builder": skills[0].description must be one line')
+  })
+})

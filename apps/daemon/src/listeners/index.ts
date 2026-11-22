@@ -1,5 +1,6 @@
 import type { Answer, Automations, Json, Published as PublishedLine, TendyId } from "../../../../packages/protocol/src/index"
-import type { Listener, Published } from "../../../../packages/tend/src/declare"
+import type { Listener } from "../../../../packages/tend/src/declare"
+import type { Published } from "../../../../packages/tend/src/toolkit"
 import { sourceName, toolkitOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"

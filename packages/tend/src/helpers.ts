@@ -1,5 +1,6 @@
 import type { RoleId } from "../../protocol/src/index"
-import type { Role, Toolkit } from "./declare"
+import type { Role } from "./role"
+import type { Toolkit } from "./toolkit"
 import { callName, toolkitOf, type ToolName, type CallName, type ToolkitId } from "./ids"
 
 export const baseCalls = (toolkits: Iterable<Toolkit>): readonly CallName[] =>

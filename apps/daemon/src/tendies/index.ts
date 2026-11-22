@@ -55,7 +55,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import type { Role } from "../../../../packages/tend/src/declare"
+import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId } from "../../../../packages/tend/src/ids"
 import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"

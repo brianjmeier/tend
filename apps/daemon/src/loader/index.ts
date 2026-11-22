@@ -1,6 +1,6 @@
 import type { At } from "../../../../packages/protocol/src/index"
 import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packages/world/src/index"
-import type { Toolkit } from "../../../../packages/tend/src/declare"
+import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { entries, loadRegistry, type Registry } from "../registry/index"
 
 export type CodeState =

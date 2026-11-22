@@ -1,7 +1,7 @@
 import { CheckId, closest, decodeWith, isRecord, list, RoleId, startedBy, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
-import type { Tool } from "../../../../packages/tend/src/declare"
+import type { Tool } from "../../../../packages/tend/src/tool"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
 import { CallName, toolkitOf, type ListenerId, type ToolkitId } from "../../../../packages/tend/src/ids"
 import {

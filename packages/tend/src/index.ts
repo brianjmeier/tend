@@ -1,30 +1,10 @@
-export { COVERS, defineRole, defineToolkit, refusesNothing } from "./declare"
-export type {
-  Tool,
-  ToolDeclaration,
-  Covers,
-  ToolInputs,
-  Listener,
-  ListenerDeclaration,
-  PublishDeclaration,
-  Published,
-  Refuses,
-  Role,
-  RoleDeclaration,
-  SecretDecl,
-  SecretDeclaration,
-  SettingDecl,
-  SettingDeclaration,
-  SkillDeclaration,
-  Supervisor,
-  SupervisorDeclaration,
-  Supervising,
-  SupervisingDeclaration,
-  Toolkit,
-  ToolkitDeclaration,
-  WorksIn,
-  WorksInDeclaration,
-} from "./declare"
+export { refusesNothing } from "./declare"
+export { defineRole } from "./role"
+export { COVERS, defineToolkit } from "./toolkit"
+export type { Listener, ListenerDeclaration, Refuses, SecretDecl, SecretDeclaration, SettingDecl, SettingDeclaration } from "./declare"
+export type { Role, RoleDeclaration, SkillDeclaration, WorksIn, WorksInDeclaration } from "./role"
+export type { Tool, ToolDeclaration, ToolInputs } from "./tool"
+export type { Covers, PublishDeclaration, Published, Supervisor, SupervisorDeclaration, Supervising, SupervisingDeclaration, Toolkit, ToolkitDeclaration } from "./toolkit"
 export { done, doneAll, outcomeOf, queued, refusal, refused, valueOf } from "./answers"
 export type { Got, Outcome, Refusing, Waiting } from "./answers"
 export type { ToolInputSchema, InferToolInput, SchemaNode, ToolJsonSchema } from "./tool-schema"

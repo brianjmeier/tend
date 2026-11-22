@@ -21,7 +21,7 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { Role } from "../../../../packages/tend/src/declare"
+import type { Role } from "../../../../packages/tend/src/role"
 import { sourceName } from "../../../../packages/tend/src/ids"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { toolkitsPicked, type Registry } from "../registry/index"

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { Json, McpProxyServer } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { defineRole } from "../../../../packages/tend/src/declare"
+import { defineRole } from "../../../../packages/tend/src/role"
 import { garden } from "../../../../packages/tend/src/testing/index"
 import type { SecretStore } from "../settings/index"
 import { fakeOAuthMcpServer, type FakeTool } from "./fake-server"

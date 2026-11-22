@@ -1,7 +1,8 @@
 import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Refusal, type RoleId, type Telling, type TendyId, type TendyResult, type ToolkitId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./tool-schema"
-import type { Covers, Role, Toolkit } from "./declare"
+import type { Role } from "./role"
+import type { Covers, Toolkit } from "./toolkit"
 import type { CallName, ListenerId } from "./ids"
 import type { Tend } from "./tend"
 

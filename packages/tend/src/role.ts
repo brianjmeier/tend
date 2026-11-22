@@ -1,0 +1,77 @@
+import { isStarterBoardName, RoleId, SkillName, STARTER_BOARD_NAMES, type SettingId, type Skill, type StarterBoardName } from "../../protocol/src/index"
+import { declared, listed, listensOf, once, oneLine, ownedBy, spelledAs, words, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
+import { CallName } from "./ids"
+
+export type WorksIn = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly repository: SettingId }
+
+export type WorksInDeclaration = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly repository: string }
+
+export type Role = {
+  readonly id: RoleId
+  readonly tools: readonly CallName[]
+  readonly listens: readonly Listener[]
+  readonly skills: readonly Skill[]
+  readonly settings: readonly SettingDecl[]
+  readonly secrets: readonly SecretDecl[]
+  readonly template: StarterBoardName
+  readonly helpers: readonly RoleId[]
+  readonly worksIn: WorksIn
+}
+
+export type SkillDeclaration = { readonly name: string; readonly description: string; readonly body: string }
+
+export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[]> = {
+  readonly id: string
+  readonly tools: readonly string[]
+  readonly listens: Listening<Ls>
+  readonly skills: readonly SkillDeclaration[]
+  readonly settings: readonly SettingDeclaration[]
+  readonly secrets: readonly SecretDeclaration[]
+  readonly template: string
+  readonly helpers: readonly string[]
+  readonly worksIn: WorksInDeclaration
+}
+
+const skillFile = (name: string, description: string, body: string): string => `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`
+
+const templateOf = (template: unknown, fault: Fault): StarterBoardName =>
+  isStarterBoardName(template) ? template : fault("template", `${JSON.stringify(template)} names no starter board: name one of ${STARTER_BOARD_NAMES.join(", ")}`)
+
+const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fault): WorksIn => {
+  const declared = worksIn as { readonly kind?: unknown; readonly repository?: unknown } | null | undefined
+  if (declared?.kind === "folder") return { kind: "folder" }
+  if (declared?.kind !== "worktree") return fault("worksIn", 'must be { kind: "folder" } or { kind: "worktree", repository }')
+  const own = settings.find((setting) => setting.id === declared.repository && setting.control.kind === "text")
+  if (own === undefined) return fault("worksIn.repository", `${String(declared.repository)} is none of the role's own text settings: declare it in settings with a text control`)
+  return { kind: "worktree", repository: own.id }
+}
+
+const SUPERVISING_IS_A_TOOLKITS = "is a toolkit's to declare, never a role's: a toolkit says what it supervises in its own supervises, and every role holds it"
+
+export const defineRole = <const Ls extends readonly unknown[]>(declaration: RoleDeclaration<Ls>): Role =>
+  declared("role", declaration.id, (fault) => {
+    const id = spelledAs(RoleId, declaration.id, "id", fault)
+    if ("supervises" in declaration) fault("supervises", SUPERVISING_IS_A_TOOLKITS)
+    if ("supervisedBy" in declaration) fault("supervisedBy", SUPERVISING_IS_A_TOOLKITS)
+    const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault))
+    once(tools, "tools", fault)
+    const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => {
+      const name = spelledAs(SkillName, skill.name, `skills[${index}].name`, fault)
+      return { name, body: skillFile(name, oneLine(skill.description, `skills[${index}].description`, fault), words(skill.body, `skills[${index}].body`, fault)) }
+    })
+    once(skills.map((skill) => skill.name), "skills", fault)
+    const { settings, secrets } = ownedBy(id, declaration, fault)
+    const helpers = listed<string>(declaration.helpers, "helpers", fault).map((helper, index) => spelledAs(RoleId, helper, `helpers[${index}]`, fault))
+    once(helpers, "helpers", fault)
+    return {
+      id,
+      tools,
+      listens: listensOf(declaration.listens, fault),
+      skills,
+      settings,
+      secrets,
+      template: templateOf(declaration.template, fault),
+      helpers,
+      worksIn: worksInOf(declaration.worksIn, settings, fault),
+    }
+  })

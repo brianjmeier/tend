@@ -1,6 +1,6 @@
 import { MCP_PROXY_RESULT, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/declare"
+import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { McpProxy, Proxying } from "./index"
 
