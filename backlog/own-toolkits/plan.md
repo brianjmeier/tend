@@ -236,9 +236,12 @@ change by a few lines.
 
 ### FLOW-2. The stock review loop is a flow
 
-- **Changes:** a stock toolkit, `review-loop`, holds two rows: a Builder
-  that leaves `ready for review` gets a Reviewer; the Reviewer's result is
-  mailed back to that Builder. The Gardener, the Builder and the Fixer carry
+- **Changes:** a stock toolkit, `review-loop`, holds what the Builder's two
+  listeners do today (`roles/builder/index.ts:200`): a Builder that leaves
+  `ready for review` gets a Reviewer; a changed Builder is sent back to the
+  same Reviewer; the rounds are capped; a quiet Reviewer is chased; the
+  result is mailed back to that Builder. It is about a hundred lines moving,
+  not two rows. The Gardener, the Builder and the Fixer carry
   it, so whoever a Builder stands under routes it. The Builder's file keeps
   one listener: on its own approval it takes the Fixer's role.
 - **Keeps:** a Builder alone under Home is reviewed and becomes a Fixer as
