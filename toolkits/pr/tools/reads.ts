@@ -3,7 +3,7 @@ import { defineTool, doneAll, type Answer, type Tend } from "tend"
 import { client } from "../../github/client"
 import { gates } from "../gates"
 import { standing } from "../landing"
-import { owes } from "../owes"
+import { owes, unread } from "../owes"
 import { diff, find, fresh, logs, notOpen, type Found } from "../reads"
 import { readRecord, type PrRecord } from "../record"
 import { rulingsOf, type Rulings } from "../rulings"
@@ -53,10 +53,14 @@ export const readTools = {
     },
   }),
   owes: defineTool({
-    says: "What a pull request owes now, read fresh from GitHub: each debt is a fix, an answer or a rebase, to whom, and why; comments and threads an approval moved aside come back as follow-ups.",
+    says: "What a pull request owes now, read fresh from GitHub: each debt is a fix, an answer or a rebase, to whom, and why; comments and threads an approval moved aside come back as follow-ups. While pr.readFirst is on, comments and threads not yet read at the head come back as unread instead of owed.",
     input: PR,
     onlyReads: true,
-    call: (tend, input) => judged(tend, input, (found, rulings) => doneAll({ number: found.facts.number, head: found.facts.head, owed: owes(found.facts, rulings) })),
+    call: (tend, input) =>
+      judged(tend, input, (found, rulings, record) => {
+        const answer = { number: found.facts.number, head: found.facts.head, owed: owes(found.facts, rulings, record.verdicts) }
+        return doneAll(rulings.readFirst ? { ...answer, unread: unread(found.facts, rulings, record.verdicts) } : answer)
+      }),
   }),
   gates: defineTool({
     says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it holds, and one sentence why; and what Tend holds it by: its merge rules, its gates and the person's hold, each with who set it and what releases it.",

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { handFacts, HEAD, person, reviewed, threadOf } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
 import { gates } from "./gates"
-import { owes } from "./owes"
+import { owes, unread } from "./owes"
 import { DEFAULT_RULINGS, SETTINGS, type Rulings } from "./rulings"
 
 const SCENES: readonly (readonly [string, PrFacts])[] = [
@@ -15,6 +15,7 @@ const SCENES: readonly (readonly [string, PrFacts])[] = [
     }),
   ],
   ["unapproved", handFacts({ reviews: [] })],
+  ["unapproved with feedback", handFacts({ reviews: [], threads: [threadOf("T1", person("kim"), {})] })],
   ["stacked", handFacts({ baseRef: "robin/base" })],
   ["adr", handFacts({ labels: ["adr"] })],
 ]
@@ -22,10 +23,11 @@ const SCENES: readonly (readonly [string, PrFacts])[] = [
 const outcomes = (rulings: Rulings): ReadonlyMap<string, string> =>
   new Map(
     SCENES.flatMap(([scene, facts]) => {
-      const owed = owes(facts, rulings)
+      const owed = owes(facts, rulings, [])
       return [
         [`${scene}: owes`, JSON.stringify(owed.kind === "owed" ? owed.debts.map((debt) => debt.id) : [])] as const,
         [`${scene}: follow-ups`, JSON.stringify(owed.followUps.map((debt) => debt.id))] as const,
+        [`${scene}: unread`, JSON.stringify(unread(facts, rulings, []).map((finding) => finding.id))] as const,
         ...gates(facts, rulings).gates.map((one) => [`${scene}: ${one.gate}`, String(one.holds)] as const),
       ]
     }),
@@ -44,11 +46,13 @@ describe("the rulings, as a set", () => {
       landNeedsApproval: changedBy({ landNeedsApproval: false }),
       stackedStayDrafts: changedBy({ stackedStayDrafts: false }),
       adrLabel: changedBy({ adrLabel: "" }),
+      readFirst: changedBy({ readFirst: true }),
     }).toEqual({
       followUpsOnceApproved: ["approved with feedback: owes", "approved with feedback: follow-ups"],
-      landNeedsApproval: ["unapproved: approved"],
+      landNeedsApproval: ["unapproved: approved", "unapproved with feedback: approved"],
       stackedStayDrafts: ["stacked: unstacked"],
       adrLabel: ["adr: notAdr"],
+      readFirst: ["unapproved with feedback: owes", "unapproved with feedback: unread"],
     })
   })
 
@@ -63,6 +67,7 @@ describe("the rulings, as a set", () => {
       ["pr.landNeedsApproval", true, "toggle"],
       ["pr.stackedStayDrafts", true, "toggle"],
       ["pr.adrLabel", "adr", "text"],
+      ["pr.readFirst", false, "toggle"],
     ])
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true)
   })

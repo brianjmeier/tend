@@ -1,10 +1,13 @@
 import { sameLogin, tends, type PrFacts, type Review, type Thread } from "../github/facts"
 import { approvedByPerson, byAuthor, byPerson, latestOpinions, mention } from "./hands"
+import type { FindingVerdict, Judged } from "./record"
 import type { Rulings } from "./rulings"
 
 export type Owing = "fix" | "answer" | "rebase"
 
 export type Debt = { readonly owes: Owing; readonly to: string; readonly id: string; readonly why: string }
+
+export type Finding = { readonly id: string; readonly to: string; readonly why: string }
 
 export type Owed =
   | { readonly kind: "nothing"; readonly why: string; readonly followUps: readonly Debt[] }
@@ -56,18 +59,43 @@ const feedback = (facts: PrFacts): readonly Debt[] => [
     .map((thread) => ({ owes: "answer" as const, to: mention(thread.openedBy), id: `thread:${thread.id}`, why: `${mention(thread.openedBy)}'s thread is unresolved` })),
 ]
 
-const nothingWhy = (facts: PrFacts, followUps: readonly Debt[]): string => {
+type Owning = Exclude<FindingVerdict, "nothing">
+
+const VERDICT_OWES: { readonly [V in Owning]: Owing } = { "needs-change": "fix", "needs-answer": "answer" }
+
+const VERDICT_WORDS: { readonly [V in Owning]: string } = { "needs-change": "read as needing a change", "needs-answer": "read as needing an answer" }
+
+const verdictOn = (verdicts: readonly Judged[], head: string, finding: string): Judged | null => verdicts.find((one) => one.finding === finding && one.head === head) ?? null
+
+const judgedDebt = (debt: Debt, judged: Judged | null): readonly Debt[] => {
+  if (judged === null || judged.verdict === "nothing") return []
+  return [{ ...debt, owes: VERDICT_OWES[judged.verdict], why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}: ${judged.why}` }]
+}
+
+const findingOf = (debt: Debt): Finding => ({ id: debt.id, to: debt.to, why: debt.why })
+
+const nothingWhy = (facts: PrFacts, followUps: readonly Debt[], unread: readonly Finding[]): string => {
   if (followUps.length > 0) return `it is approved, so its ${followUps.length} comments and threads are follow-ups`
   if (facts.draft) return "it is a draft, which owes only a conflict with its base, and it has none"
+  if (unread.length > 0) return `its ${unread.length} comments and threads wait to be read before they are owed`
   return "no change request at the head, red CI, conflict, comment or thread waits on it"
 }
 
-export const owes = (facts: PrFacts, rulings: Rulings): Owed => {
-  if (facts.state !== "open") return { kind: "nothing", why: `it is ${facts.state}`, followUps: [] }
+type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[] }
+
+const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[]): Sorted => {
+  if (facts.state !== "open") return { owed: { kind: "nothing", why: `it is ${facts.state}`, followUps: [] }, unread: [] }
   const owing = always(facts)
   const asked = facts.draft ? [] : feedback(facts)
   const approved = rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0
-  const debts = facts.draft ? owing.filter((debt) => debt.owes === "rebase") : [...owing, ...(approved ? [] : asked)]
+  const reading = rulings.readFirst && !approved
+  const owedAsked = reading ? asked.flatMap((debt) => judgedDebt(debt, verdictOn(verdicts, facts.head, debt.id))) : asked
+  const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts.head, debt.id) === null).map(findingOf) : []
+  const debts = facts.draft ? owing.filter((debt) => debt.owes === "rebase") : [...owing, ...(approved ? [] : owedAsked)]
   const followUps = approved ? asked : []
-  return debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, followUps), followUps } : { kind: "owed", debts, followUps }
+  return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, followUps, unread), followUps } : { kind: "owed", debts, followUps }, unread }
 }
+
+export const owes = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[]): Owed => sorted(facts, rulings, verdicts).owed
+
+export const unread = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[]): readonly Finding[] => sorted(facts, rulings, verdicts).unread

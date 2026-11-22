@@ -321,7 +321,7 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrot
   if (refusal !== null) return denied(refusal)
   const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the merge")
-  const forgot = await change(tend, ref, (now) => ({ record: { ...now, rules: null, gates: [], held: null, nudged: null }, value: null }))
+  const forgot = await change(tend, ref, (now) => ({ record: { ...now, rules: null, gates: [], held: null, nudged: null, verdicts: [] }, value: null }))
   return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what held it was not forgotten: ${forgot.why}`] } : {}) })
 }
 

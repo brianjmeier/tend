@@ -311,6 +311,19 @@ describe("pr.owes", () => {
     expect([owed.kind, owed.followUps.map((debt) => debt.id)]).toEqual(["nothing", ["thread:T1"]])
   })
 
+  test("with pr.readFirst off it answers number, head and owed alone; on, the thread no one has read comes back unread and not owed", async () => {
+    const unapproved = detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND })
+    const off = planted("t0ken")
+    answer(off.world.http, unapproved)
+    const asked = doneOf(await call(off, "pr.owes", ONE))
+    const on = planted("t0ken")
+    on.choose("pr.readFirst", true)
+    answer(on.world.http, unapproved)
+    const read = doneOf(await call(on, "pr.owes", ONE))
+    expect([Object.keys(asked), decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed"], ["thread:T1"]])
+    expect([decoded(owingNothing, read.owed).kind, read.unread]).toEqual(["nothing", [{ id: "thread:T1", to: "@ana", why: "@ana's thread is unresolved" }]])
+  })
+
   test("a GitHub fault is refused unreachable", () => faulted("pr.owes", ONE, (g) => answer(g.world.http, broken)))
 
   test("a missing token is refused invalid", () => noToken("pr.owes", ONE))
