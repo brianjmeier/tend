@@ -42,7 +42,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { belowRefusal, byGarden, byHand, byRole, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, listenerOfHeld, openPicksOf, partRefusal, roleHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
+import { belowRefusal, callsOf, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, listenerOfHeld, openPicksOf, partRefusal, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -291,7 +291,7 @@ export const garden = (planted: Planted): Garden => {
   const carriedOver = (entry: RosterEntry): readonly Carried[] => [entry.id, ...gardensAbove(roster.roster(), entry.id)].flatMap((at) => carried.get(at) ?? [])
   const handed = new Map<TendyId, readonly Handed[]>()
   const handedTo = (tendy: TendyId): readonly Handed[] => handed.get(tendy) ?? []
-  const held = holding([byRole(() => code), byGarden(() => code, carriedOver), byHand(() => code, (entry) => handedTo(entry.id))])
+  const held = holding(() => code, carriedOver, (entry) => handedTo(entry.id))
   const carryNow = (garden: TendyId, role: string, toolkit: string): Answer => {
     entryOf(garden)
     const pair = { role: role as RoleId, toolkit: toolkit as ToolkitId }
@@ -300,10 +300,10 @@ export const garden = (planted: Planted): Garden => {
     carried.set(garden, [...(carried.get(garden) ?? []), pair])
     return done("written", "roles.carry")
   }
-  const briefFor = (to: RoleId, brief: string): Answer | null =>
+  const briefFor = (to: RoleId, brief: string, under: TendyId, handing: readonly Handed[]): Answer | null =>
     briefRefusal(
-      calls(),
-      roleHeld(code, to).tools.map((one) => one.call),
+      [...toolkits.values()].flatMap(callsOf),
+      held.starting(to, getTendy(roster.roster(), under), handing).tools.map((one) => one.call),
       to,
       brief,
     )
@@ -378,17 +378,18 @@ export const garden = (planted: Planted): Garden => {
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}`)
     const helper = helperRefusal(tend.caller, role)
     if (helper !== null) return helper
-    const briefed = briefFor(role, brief)
+    const parent = parentOf(tend.caller, place)
+    const hander = tend.caller.who
+    const handedAtStart = handing === null || hander.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: hander.tendy }))
+    const briefed = briefFor(role, brief, parent, handedAtStart)
     if (briefed !== null) return briefed
     const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
     if (missing[0] !== undefined) return missing[0]
     const unfilled = unfilledRefusal(code, roleOf(role), handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     if (unfilled !== null) return unfilled
-    const parent = parentOf(tend.caller, place)
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
     const tendy = plant(role, parent, helping)
-    const hander = tend.caller.who
-    if (handing !== null && hander.kind === "tendy") handed.set(tendy, handing.parts.map((part) => ({ toolkit: handing.toolkit, part, by: hander.tendy })))
+    if (handedAtStart.length > 0) handed.set(tendy, handedAtStart)
     words.brief(tendy, brief)
     const started: Started = { by, tendy, role, brief, place, once }
     kept.starts.push(started)
@@ -409,17 +410,22 @@ export const garden = (planted: Planted): Garden => {
 
   const archive = new Map<TendyId, { readonly entry: ArchivedEntry; readonly helping: ToolkitId | null }>()
 
-  const endNow = (tendy: TendyId, why: string): void => {
-    roster
+  const endNow = (tendy: TendyId, why: string): readonly TendyId[] => {
+    const helpers = roster
       .roster()
       .entries.filter((entry) => entry.parent === tendy && entry.helping !== null)
-      .forEach((helper) => endNow(helper.id, `${tendy}, which it stands under, ended`))
+      .flatMap((helper) => endNow(helper.id, `${tendy}, which it stands under, ended`))
     const entry = entryOf(tendy)
     archive.set(tendy, { entry: { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, endedAt: at(), why, result: entry.result, deletion: null }, helping: entry.helping })
     roster.remove(tendy)
     handed.delete(tendy)
     forget(tendy)
     kept.ends.push({ tendy, why })
+    return [...helpers, tendy]
+  }
+
+  const hearEnded = async (gone: readonly TendyId[], caller: Caller): Promise<void> => {
+    await Promise.all(gone.flatMap((id) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id), [], toolkit.id), (tend) => toolkit.ended(tend, id)))))
   }
 
   const renameNow = (tend: Tend, tendy: TendyId, asked: string): Answer => {
@@ -569,7 +575,8 @@ export const garden = (planted: Planted): Garden => {
     end: async (tend, tendy, why) => {
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)
       if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} stands outside the caller's own garden`)
-      endNow(tendy, why)
+      const caller = toolkitCaller(standsIn(entryOf(tendy)))
+      await hearEnded(endNow(tendy, why), caller)
       return done("ended", tendy)
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
@@ -908,13 +915,13 @@ export const garden = (planted: Planted): Garden => {
     leave: async (tendy) => {
       const left = getTendy(roster.roster(), tendy)
       if (left === null) return
-      const helpers = roster.roster().entries.filter((entry) => entry.parent === tendy && entry.helping !== null)
-      helpers.forEach((helper) => endNow(helper.id, `${left.name}, which it stands under, ended`))
+      const helpers = roster
+        .roster()
+        .entries.filter((entry) => entry.parent === tendy && entry.helping !== null)
+        .flatMap((helper) => endNow(helper.id, `${left.name}, which it stands under, ended`))
       roster.remove(tendy)
       forget(tendy)
-      const caller = toolkitCaller(standsIn(left))
-      const gone = [...helpers.map((helper) => helper.id), tendy]
-      await Promise.all(gone.flatMap((id) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id), [], toolkit.id), (tend) => toolkit.ended(tend, id)))))
+      await hearEnded([...helpers, tendy], toolkitCaller(standsIn(left)))
     },
     endTurn: (tendy) => {
       const entry = entryOf(tendy)
@@ -937,6 +944,7 @@ export const garden = (planted: Planted): Garden => {
     record: () => structuredClone(kept),
     ...book,
     holds: held.holds,
+    starting: held.starting,
     carry: carryNow,
   }
 }

@@ -693,7 +693,7 @@ describe("a supervisor's helpers", () => {
     id: "keeper",
     settings: [],
     secrets: [],
-    tools: { ended: { says: "What the last ended ended.", input: {}, onlyReads: true, call: async (tend) => done("ended", await tend.store.get("ended")) } },
+    tools: { ended: { says: "What the end of the Tendy named ended.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("ended", await tend.store.get(`ended-${input.tendy}`)) } },
     listens: [],
     publishes: {},
     base: false,
@@ -704,7 +704,7 @@ describe("a supervisor's helpers", () => {
       const helpers = entries.filter((one) => one.helping !== null)
       const ended = await Promise.all(helpers.map(async (one) => (field(await tend.end(one.id, "its Tendy left"), "ended") as string | null) ?? "refused"))
       const plain = entries.find((one) => one.helping === null && one.parent !== null)!
-      await tend.store.put("ended", { tendy, ended, kept: kindOf(await tend.end(plain.id, "its Tendy left")) })
+      await tend.store.put(`ended-${tendy}`, { tendy, ended, kept: kindOf(await tend.end(plain.id, "its Tendy left")) })
     },
   })
   const helped = () => garden({ toolkits: [hours, keeper, watch], roles: [role("aide", []), role("planner", [...HOURS, "keeper.ended"])] })
@@ -773,9 +773,8 @@ describe("a supervisor's helpers", () => {
     const other = await startedBy(planner, "planner", "Plan.")
     const bySupervisor = await asSupervisor(g, planner, (tend) => tend.end(first, "done"))
     const otherBySupervisor = await asSupervisor(g, planner, (tend) => tend.end(other, "done"))
-    await g.leave(other)
     expect([bySupervisor, kindOf(otherBySupervisor)]).toEqual([done("ended", first), "denied"])
-    expect(await planner.call("keeper.ended", {})).toEqual(done("ended", { tendy: other, ended: [second], kept: "denied" }))
+    expect(await planner.call("keeper.ended", { tendy: first })).toEqual(done("ended", { tendy: first, ended: [second], kept: "denied" }))
   })
 
   test("ending a Tendy first ends the helpers standing under it, the helper of a judged child among them", async () => {

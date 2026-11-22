@@ -1,15 +1,18 @@
-import { byGarden, byHand, byRole, holding, type Carried, type Handed, type Holding } from "../../../../packages/tend/src/holding"
-import { callName, type ToolName, type CallName } from "../../../../packages/tend/src/ids"
+import { callsOf, holding, type Carried, type Handed, type Holding } from "../../../../packages/tend/src/holding"
+import type { CallName } from "../../../../packages/tend/src/ids"
 import { ambiguousTendy, findTendy, getTendy, type Roster, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { toolkitsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Pulse } from "../serve/pulse"
 
 export const codeHolding = (registry: () => Registry, carried: (entry: RosterEntry) => readonly Carried[], handedTo: (entry: RosterEntry) => readonly Handed[]): Holding =>
-  holding([byRole(registry), byGarden(registry, carried), byHand(registry, handedTo)])
+  holding(registry, carried, handedTo)
 
 export const callsPicked = (registry: Registry): readonly CallName[] =>
-  toolkitsPicked(registry).flatMap((id) => Object.keys(registry.toolkit(id)?.tools ?? {}).map((tool) => callName(id, tool as ToolName)))
+  toolkitsPicked(registry).flatMap((id) => {
+    const toolkit = registry.toolkit(id)
+    return toolkit === null ? [] : callsOf(toolkit)
+  })
 
 export const rosterLookup = (roster: () => Roster, ended: (ref: string) => boolean, changes: Pick<Pulse, "sequence" | "after">, report: Report): TendyLookup => ({
   find: (ref) => findTendy(roster(), ref),

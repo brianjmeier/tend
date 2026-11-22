@@ -16,18 +16,21 @@ export type HeldListener = { readonly toolkit: ToolkitId; readonly listener: Lis
 
 export type Described = Pick<Tool, "says" | "input" | "onlyReads">
 
-export type Held = { readonly tools: readonly HeldTool[]; readonly listens: readonly HeldListener[] }
+export type Held = { readonly toolkits: readonly ToolkitId[]; readonly tools: readonly HeldTool[]; readonly listens: readonly HeldListener[] }
 
-export type Holding = { holds(entry: RosterEntry): Held }
+export type Holding = {
+  holds(entry: RosterEntry): Held
+  starting(role: RoleId, under: RosterEntry | null, handed: readonly Handed[]): Held
+}
 
-export type Source = (entry: RosterEntry) => Held
+type Source = (entry: RosterEntry) => Held
 
 export type Code = {
   role(id: RoleId): Role | null
   toolkit(id: ToolkitId): Toolkit | null
 }
 
-export const NOTHING_HELD: Held = { tools: [], listens: [] }
+export const NOTHING_HELD: Held = { toolkits: [], tools: [], listens: [] }
 
 const toolsOf = (toolkit: Toolkit): readonly HeldTool[] => Object.keys(toolkit.tools).map((name) => ({ call: callName(toolkit.id, name as ToolName), tool: toolkit.tools[name]!, handed: null }))
 
@@ -40,8 +43,9 @@ export const heldOf = (code: Code, picks: readonly CallName[], carries: readonly
     const toolkit = code.toolkit(id)
     return toolkit === null ? [] : [toolkit]
   })
-  const listening = [...new Set([...picks.map(toolkitOf), ...carries])].flatMap((id) => (code.toolkit(id)?.listens ?? []).map((listener): HeldListener => ({ toolkit: id, listener, handed: null })))
-  return { tools: [...picks.map((call) => picked(code, call)), ...carried.flatMap(toolsOf)], listens: listening }
+  const toolkits = [...new Set([...picks.map(toolkitOf), ...carried.map((toolkit) => toolkit.id)])]
+  const listening = toolkits.flatMap((id) => (code.toolkit(id)?.listens ?? []).map((listener): HeldListener => ({ toolkit: id, listener, handed: null })))
+  return { toolkits, tools: [...picks.map((call) => picked(code, call)), ...carried.flatMap(toolsOf)], listens: listening }
 }
 
 export const roleHeld = (code: Code, role: RoleId): Held => {
@@ -49,7 +53,7 @@ export const roleHeld = (code: Code, role: RoleId): Held => {
   return worn === null ? NOTHING_HELD : heldOf(code, worn.tools, worn.carries)
 }
 
-export const byRole =
+const byRole =
   (code: () => Code): Source =>
   (entry) =>
     roleHeld(code(), entry.role)
@@ -67,6 +71,7 @@ const firstBy = <T>(items: readonly T[], key: (item: T) => string): readonly T[]
 const filledIn = (tools: readonly HeldTool[]): readonly HeldTool[] => tools.map((one) => (one.tool !== null ? one : (tools.find((other) => other.call === one.call && other.tool !== null) ?? one)))
 
 const joined = (helds: readonly Held[]): Held => ({
+  toolkits: [...new Set(helds.flatMap((held) => held.toolkits))],
   tools: firstBy(
     filledIn(helds.flatMap((held) => held.tools)),
     (one) => one.call,
@@ -77,11 +82,9 @@ const joined = (helds: readonly Held[]): Held => ({
   ),
 })
 
-export const holding = (sources: readonly Source[]): Holding => ({ holds: (entry) => joined(sources.map((source) => source(entry))) })
-
 export type Carried = { readonly role: RoleId; readonly toolkit: ToolkitId }
 
-export const byGarden =
+const byGarden =
   (code: () => Code, carried: (entry: RosterEntry) => readonly Carried[]): Source =>
   (entry) =>
     heldOf(
@@ -103,17 +106,33 @@ const partHeld = (code: Code, handed: Handed): Held => {
   if (part === undefined) return NOTHING_HELD
   const tools = { ...part.tools, ...part.fills }
   return {
+    toolkits: [handed.toolkit],
     tools: Object.keys(tools).map((name): HeldTool => ({ call: callName(handed.toolkit, name as ToolName), tool: tools[name]!, handed })),
     listens: part.listens.map((listener): HeldListener => ({ toolkit: handed.toolkit, listener, handed })),
   }
 }
 
-export const byHand =
+const byHand =
   (code: () => Code, handedTo: (entry: RosterEntry) => readonly Handed[]): Source =>
   (entry) => {
     const now = code()
     return joined(handedTo(entry).map((handed) => partHeld(now, handed)))
   }
+
+export const holding = (code: () => Code, carried: (entry: RosterEntry) => readonly Carried[], handedTo: (entry: RosterEntry) => readonly Handed[]): Holding => {
+  const sources = [byRole(code), byGarden(code, carried), byHand(code, handedTo)]
+  const garden = byGarden(code, carried)
+  return {
+    holds: (entry) => joined(sources.map((source) => source(entry))),
+    starting: (role, under, handed) => {
+      const now = code()
+      return joined([roleHeld(now, role), under === null ? NOTHING_HELD : garden({ ...under, role }), ...handed.map((one) => partHeld(now, one))])
+    },
+  }
+}
+
+export const callsOf = (toolkit: Toolkit): readonly CallName[] =>
+  [...new Set([...Object.keys(toolkit.tools), ...Object.keys(toolkit.opens), ...Object.values(toolkit.parts).flatMap((part) => Object.keys(part.tools))])].map((name) => callName(toolkit.id, name as ToolName))
 
 export const skillsHanded = (code: Code, handed: readonly Handed[]): readonly Skill[] => handed.flatMap((one) => code.toolkit(one.toolkit)?.parts[one.part]?.skills ?? [])
 
@@ -183,3 +202,4 @@ export const unfilledRefusal = (code: Code, role: Role, handed: readonly Pick<Ha
   const unfilled = openPicksOf(code, role).filter((call) => !fills(call))
   return unfilled.length === 0 ? null : refused("denied", `${role.id} ${openPickWords(unfilled)}`)
 }
+

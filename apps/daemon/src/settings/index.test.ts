@@ -769,9 +769,20 @@ describe("a list grows down the gardens", () => {
 describe("what a garden's roles carry", () => {
   const carrier = (): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" } })
 
-  test("a toolkit a role carries declares its settings, though no role picks a tool of it", () => {
-    const found = declarationsOf(registryOf([hours([])], [role(GARDENER, [], []), carrier()]), [])
-    expect(found.kind).toBe("declared")
+  test("a toolkit a role carries declares its settings, though no role picks a tool of it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const settings = await settingsWith(await writerOn(fake), fakeSecretStore(), () => declared(registryOf([hours([])], [role(GARDENER, [], []), carrier()])), ALL_HERE)
+    expect(kindOf(await settings.write({ kind: "garden", garden: OUTER }, id("hours.zone"), [], "local"))).toBe("done")
+  })
+
+  test("a toolkit no role picks or carries declares its settings too, so a garden that carries it can set them", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const registry = registryOf([hours([])], [role(GARDENER, [], []), role("builder", [], [])])
+    const found = declarationsOf(registry, [ROLES_CARRY_SETTING])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await settingsWith(await writerOn(fake), fakeSecretStore(), () => found.declarations, ALL_HERE)
+    const write = gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: () => HOME })
+    expect([kindOf(await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hours" }])), kindOf(await write(OUTER, id("hours.zone"), [], "local"))]).toEqual(["done", "done"])
   })
 
   const carrying = async () => {

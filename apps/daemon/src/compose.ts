@@ -44,10 +44,11 @@ import { mail } from "./mail/index"
 import { ANYTHING, laddersIn, laddersRefusal, models, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
-import { listedOf, toolkitsPicked, type Listed, type Registry } from "./registry/index"
+import { listedOf, toolkitsInUse, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { codeHolding, rosterLookup } from "./runtime/ports"
+import { roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
@@ -390,7 +391,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return entry === null ? "off" : automationsOf(settings.read(standsIn(entry), AUTOMATIONS))
   }
   const kept = templates({ writer, catalogue: CORE_SOURCES })
-  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry()), touched: changes.touch })
+  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
   const letters = mail({
@@ -507,7 +508,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
 
   const writeMcpProxy = async (path: readonly string[], value: Json | null): Promise<Answer> => {
     const whole = writtenValue(settings.here(MCP_PROXY_SERVERS), path, value)
-    const refusal = whole === null ? null : mcpProxyServersRefusal(whole, toolkitsPicked(registry()))
+    const refusal = whole === null ? null : mcpProxyServersRefusal(whole, toolkitsInUse(registry(), held, roster.roster().entries))
     if (refusal !== null) return refused("invalid", `${MCP_PROXY_SERVERS} cannot take that value: ${refusal}`)
     const before = mcpProxyServersHere()
     const written = await settings.write({ kind: "machine" }, MCP_PROXY_SERVERS, path, value)
@@ -639,7 +640,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("roles.words", "app", async (input) => {
         const role = registry().role(input.role)
         if (role === null) return { kind: "refused", error: "unknown", why: `no role is called ${input.role}: the code folder holds ${registry().roles().map((one) => one.id).join(", ")}` }
-        return answered({ tools: role.tools, listens: role.listens.map((one) => one.id) })
+        const worn = roleHeld(registry(), role.id)
+        return answered({ tools: worn.tools.map((one) => one.call), listens: [...role.listens.map((one) => one.id), ...worn.listens.map((one) => one.listener.id)] })
       }),
       procedure("settings.list", "app", async () => {
         const root = roster.root()

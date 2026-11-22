@@ -8,7 +8,7 @@ import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type 
 import type { ListenerSource } from "../../../../packages/tend/src/work"
 import { nowAt, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
-import { toolkitsPicked, type Registry } from "../registry/index"
+import { toolkitsInUse, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
 import { lookPart, writtenBy } from "../runtime/written"
@@ -112,8 +112,8 @@ const writtenUnits = (doc: Doc, entries: readonly RosterEntry[], isolate: Isolat
 
 const retiring = (units: readonly Listening[]): readonly (readonly [PartKey, null])[] => units.flatMap((unit) => (unit.retired === null ? [] : [[unit.retired, null] as const]))
 
-const publishUnits = (code: Registry): readonly Publishing[] =>
-  toolkitsPicked(code).flatMap((id) =>
+const publishUnits = (code: Registry, inUse: readonly ToolkitId[]): readonly Publishing[] =>
+  inUse.flatMap((id) =>
     (code.toolkit(id)?.publishes ?? []).map((published): Publishing => ({ kind: "publish", key: `publish:${id}:${published.name}`, toolkit: id, named: sourceName(id, published.name), every: published.every, published })),
   )
 
@@ -314,6 +314,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (stopped) return
     readHeard()
     const code = registry()
+    if (toolkitsInUse(code, holding, lookup.now().entries).join(" ") !== publishedFor) rebuild()
     const entries = lookup.now().entries.filter((entry) => hosts(entry.id))
     const next = [...wearingUnits(code, holding, hands.handed, entries), ...writtenUnits(writer.doc(), entries, isolate)]
     const keys = new Set(next.map((unit) => unit.key))
@@ -330,11 +331,16 @@ export const listeners = (options: ListenersOptions): Listeners => {
     fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)))
   }
 
+  let publishedFor = ""
+
   const rebuild = (): void => {
     if (stopped) return
     const publishing = [...units.values()].filter((unit) => unit.kind === "publish")
     publishing.forEach((unit) => drop(unit.key))
-    const built = publishUnits(registry())
+    const code = registry()
+    const inUse = toolkitsInUse(code, holding, lookup.now().entries)
+    publishedFor = inUse.join(" ")
+    const built = publishUnits(code, inUse)
     built.forEach((unit) => units.set(unit.key, unit))
     const names = new Set(built.map((unit) => unit.named))
     const dropped = [...values.keys()].filter((name) => !names.has(name))

@@ -536,6 +536,17 @@ describe("roles.words", () => {
     expect([unknown.status, unknown.body]).toEqual([404, { error: { kind: "unknown", why: "no role is called buildr: the code folder holds builder, fixer, reviewer, safety-reviewer, gardener" } }])
     expect(asTendy.status).toBe(401)
   })
+
+  test("a role that carries a toolkit is answered that toolkit's tools and listeners beside the ones it picks", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    const role = `${code}/roles/builder.ts`
+    await writeFile(role, (await readFile(role, "utf8")).replace("carries: [],", 'carries: ["pantry"],'))
+    const daemon = await startedOn(helperStandIn(realWorld()), code, (under) => realBuild(`${under}/builds`, SDK), NONE, "yolo")
+    const builder = await rpc(daemon, "roles.words", daemon.app, { role: "builder" })
+    await daemon.stop()
+    expect(builder).toEqual({ status: 200, body: { tools: ["crew.start", "crew.mail", "crew.takeRole", "files.give", "shelf.peek", "shelf.put", "mcp_proxy.search", "mcp_proxy.describe", "mcp_proxy.call", "pantry.take"], listens: ["restock"] } })
+  })
 })
 
 describe("the composed daemon, while its code changes", () => {

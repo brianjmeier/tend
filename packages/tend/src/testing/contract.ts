@@ -263,6 +263,22 @@ export const listeners = (make: MakeBench): void => {
       expect([looks.map((look) => look.for), callers]).toEqual([[carrier.caller.who], [carrier.caller.who]])
     })
 
+    test("a toolkit only a garden's setting carries publishes its values and hears a Tendy it was carried for end, as a toolkit a role picks does", async () => {
+      const endedFor: TendyId[] = []
+      const lamp = defineToolkit({ id: "lamp", settings: [], secrets: [], tools: {}, listens: [], publishes: { lit: { shape: "list", every: MINUTE, read: async () => ["on"] } }, base: false, supervises: null, parts: {}, ended: async (_tend, tendy) => {
+        endedFor.push(tendy)
+      } })
+      const b = await make([lamp], [plain("planner", [])])
+      const lead = await b.wear("planner")
+      const child = field(await lead.start("planner", "Plan the week.", "inside"), "started") as TendyId
+      await b.carry(tendyOf(lead), "planner", "lamp")
+      await b.advance(MINUTE)
+      const lit = b.published("lamp.lit")
+      await lead.end(child, "planned")
+      await b.advance(MINUTE)
+      expect([lit, endedFor.includes(child)]).toEqual([["on"], true])
+    })
+
     test("a garden's setting makes a role carry a toolkit there: the Tendy at the garden's head and those standing in it run its listener, a Tendy in a garden beside does not, and a pair naming no toolkit is refused", async () => {
       const callers: Hand[] = []
       const humming = toolkit("hum", {}, [
@@ -669,6 +685,31 @@ export const briefs = (make: MakeBench): void => {
       const brief = "Write each hour down with `notes.add`."
       expect(kindOf(await planner.start("helper", brief, "inside"))).toBe("invalid")
       expect(kindOf(await planner.start("scribe", brief, "inside"))).toBe("done")
+    })
+
+    test("a brief may name what the started Tendy will hold through the garden it starts in or a part handed at its start, as it may name what its role picks", async () => {
+      const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
+      const desk = defineToolkit({
+        id: "desk",
+        settings: [],
+        secrets: [],
+        tools: {
+          start: { says: "Starts a helper holding the pen.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded("helper", input.brief, ["pen"]) },
+        },
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: null,
+        parts: { pen: { tools: { sign: { says: "Signs the page.", input: {}, onlyReads: false, call: async () => done("signed", 1) } }, fills: {}, listens: [], skills: [] } },
+        ended: async () => {},
+      })
+      const b = await make([notes, desk], [plain("planner", ["desk.start"]), plain("helper", []), plain("scribe", ["notes.add"])])
+      const planner = await b.wear("planner")
+      expect(kindOf(await planner.start("helper", "Write each hour down with `notes.add`.", "inside"))).toBe("invalid")
+      expect(kindOf(await planner.start("helper", "Sign each page with `desk.sign`.", "inside"))).toBe("invalid")
+      await b.carry(tendyOf(planner), "helper", "notes")
+      expect(kindOf(await planner.start("helper", "Write each hour down with `notes.add`.", "inside"))).toBe("done")
+      expect(kindOf(await planner.call("desk.start", { brief: "Sign each page with `desk.sign`." }))).toBe("done")
     })
   })
 }

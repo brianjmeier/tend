@@ -22,9 +22,9 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
-import { sourceName } from "../../../../packages/tend/src/ids"
+import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
-import { toolkitsPicked, type Registry } from "../registry/index"
+import { type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 
@@ -73,8 +73,8 @@ export const shownBoard = (doc: Doc, tendy: TendyId, starter: GardenBoard): Gard
 
 export const starterOf = (role: Role | null): GardenBoard => starterBoard(role?.template ?? "blank")
 
-export const catalogueOf = (registry: Registry): SourceCatalogue => ({
-  ...Object.fromEntries(toolkitsPicked(registry).flatMap((id) => (registry.toolkit(id)?.publishes ?? []).map((one) => [sourceName(id, one.name), { shape: one.shape, params: [] }] as const))),
+export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): SourceCatalogue => ({
+  ...Object.fromEntries(inUse.flatMap((id) => (registry.toolkit(id)?.publishes ?? []).map((one) => [sourceName(id, one.name), { shape: one.shape, params: [] }] as const))),
   ...CORE_SOURCES,
 })
 

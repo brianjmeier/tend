@@ -34,13 +34,13 @@ import { nowAt, sleep, type MachineId, type World } from "../../../../packages/w
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { gate, type Check, type GateTurns, type Safety } from "../gate/index"
-import { toolkitsPicked, type Registry } from "../registry/index"
+import { toolkitsInUse, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
-import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, roleHeld, toolOfHeld, unfilledWords, type Handed, type Holding } from "../../../../packages/tend/src/holding"
+import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
@@ -109,6 +109,8 @@ export type Runtime = {
   endAgain(connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void>
   stop(): Promise<void>
 }
+
+type Known = { readonly entry: RosterEntry; readonly held: readonly ToolkitId[] }
 
 export const UNFINISHED = partKey(["endings", "unfinished"])
 
@@ -301,10 +303,22 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return startOnce(["supervisor", under, supervisor], TEND, under, role, brief, "inside", once, supervisor)
   }
 
-  const briefed = (role: RoleId, brief: string): Answer | null => {
+  const briefed = (role: RoleId, brief: string, under: TendyId, handed: readonly Handed[]): Answer | null => {
     const code = registry()
-    const worn = code.role(role)
-    return worn === null ? null : briefRefusal(callsPicked(code), roleHeld(code, role).tools.map((one) => one.call), role, brief)
+    if (code.role(role) === null) return null
+    return briefRefusal(callsPicked(code), holding.starting(role, getTendy(lookup.now(), under), handed).tools.map((one) => one.call), role, brief)
+  }
+
+  const startsUnder = (caller: Caller, place: Place, handing: Handing): TendyId => {
+    if (caller.kind === "supervisor") return caller.owner
+    if (caller.kind === "person" || caller.who.kind !== "tendy") return caller.garden
+    return place === "beside" && handing === null ? caller.garden : caller.who.tendy
+  }
+
+  const handedAtStart = (caller: Caller, handing: Handing): readonly Handed[] => {
+    const by = caller.who
+    if (handing === null || by.kind !== "tendy") return []
+    return handing.parts.map((part) => ({ toolkit: handing.toolkit, part, by: by.tendy }))
   }
 
   const unheard = (caller: Caller, to: TendyId): Answer | null => {
@@ -382,7 +396,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
     start: async (tend, role, brief, place, once, handing) => {
       const caller = tend.caller
-      const refusing = briefed(role, brief)
+      const refusing = briefed(role, brief, startsUnder(caller, place, handing), handedAtStart(caller, handing))
       if (refusing !== null) return refusing
       if (caller.kind === "supervisor") return startHelper(caller.toolkit, caller.owner, role, brief, once)
       if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief, null, []) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, place, once, null)
@@ -506,10 +520,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     void ran.finally(() => endings.delete(ran)).catch(() => undefined)
   }
 
-  const ending = (left: RosterEntry): void => {
+  const ending = (left: Known): void => {
     const code = registry()
-    toolkitsPicked(code).forEach((id) => {
-      if (code.toolkit(id) !== null) tracked({ tool: id, tendy: left.id, garden: standsIn(left) })
+    new Set([...left.held, ...toolkitsInUse(code, holding, lookup.now().entries)]).forEach((id) => {
+      if (code.toolkit(id) !== null) tracked({ tool: id, tendy: left.entry.id, garden: standsIn(left.entry) })
     })
   }
 
@@ -517,11 +531,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     unfinished.forEach(tracked)
   }
 
-  let known = new Map<TendyId, RosterEntry>()
+  let known = new Map<TendyId, Known>()
   lookup.watch((roster) => {
-    const left = [...known.values()].filter((entry) => getTendy(roster, entry.id) === null)
-    known = new Map(roster.entries.map((entry) => [entry.id, entry]))
-    left.filter((entry) => entry.machine === machine).forEach(ending)
+    const left = [...known.values()].filter((one) => getTendy(roster, one.entry.id) === null)
+    known = new Map(roster.entries.map((entry) => [entry.id, { entry, held: holding.holds(entry).toolkits }]))
+    left.filter((one) => one.entry.machine === machine).forEach(ending)
   }, life.signal)
 
   return {

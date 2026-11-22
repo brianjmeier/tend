@@ -7,7 +7,7 @@ import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../pac
 import { realWorld } from "../../../../packages/world/src/real"
 import { fixture, FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { fillBoard } from "../../../../packages/view/src/fill"
-import { loadRegistry, type Registry } from "../registry/index"
+import { loadRegistry, toolkitsPicked, type Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { boardKey, boards, catalogueOf, shownBoard, starterOf, type Boards, type Place } from "./index"
 
@@ -351,7 +351,7 @@ describe("the catalogue a region may bind to", () => {
       "/code/toolkits/garden.ts": { default: toolkitWith("garden", { tendy: "list", beds: "list" }) },
       "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["pantry.look", "garden.look"]) },
     })
-    const catalogue = catalogueOf(registry)
+    const catalogue = catalogueOf(registry, toolkitsPicked(registry))
     expect(Object.keys(catalogue).sort()).toEqual([...Object.keys(CORE_SOURCES), "garden.beds", "pantry.stocked"].sort())
     expect(catalogue["pantry.stocked"]).toEqual({ shape: "list", params: [] })
     expect(catalogue["garden.tendy"]).toEqual(CORE_SOURCES["garden.tendy"]!)
