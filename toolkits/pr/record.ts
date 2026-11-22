@@ -38,7 +38,7 @@ export type FindingVerdict = (typeof FINDING_VERDICTS)[number]
 
 export type Judged = { readonly finding: string; readonly head: string; readonly verdict: FindingVerdict; readonly why: string; readonly by: string; readonly at: number }
 
-export type Bar = { readonly head: string; readonly title: string; readonly at: number }
+export type Bar = { readonly head: string; readonly title: string }
 
 export type PrRecord = {
   readonly claim: Claim | null
@@ -98,7 +98,7 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
   nudged: nullable(text),
   nudgeRefused: nullable(text),
   verdicts: list(struct<Judged>({ finding: text, head: text, verdict: words(FINDING_VERDICTS), why: text, by: text, at: whole })),
-  bar: nullable(struct<Bar>({ head: text, title: text, at: whole })),
+  bar: nullable(struct<Bar>({ head: text, title: text })),
 })
 
 export type Kept = { readonly kind: "kept"; readonly record: PrRecord } | Refused

@@ -20,7 +20,7 @@ export const markBar = async (tend: Tend, ref: PrRef, facts: PrFacts, rulings: R
   const reached = atBar(facts, rulings, record)
   if (reached && record.bar?.head === facts.head) return
   if (!reached && record.bar === null) return
-  const bar = reached ? { head: facts.head, title: facts.title, at: tend.world.clock.now() } : null
+  const bar = reached ? { head: facts.head, title: facts.title } : null
   await change(tend, ref, (now) => ({ record: { ...now, bar }, value: null }))
 }
 
