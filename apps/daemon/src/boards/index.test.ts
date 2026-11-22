@@ -333,7 +333,7 @@ const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<R
   await files.createDirAll("/code/toolkits")
   await files.createDirAll("/code/roles")
   for (const path of Object.keys(modules)) await files.writeAtomic(path, new Uint8Array())
-  const loaded = await loadRegistry(files, async (path) => modules[path], "/code", [])
+  const loaded = await loadRegistry(files, async (path) => modules[path], ["/code"], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }

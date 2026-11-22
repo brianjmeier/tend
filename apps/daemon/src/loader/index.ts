@@ -54,10 +54,10 @@ const same = (one: Fingerprint, other: Fingerprint): boolean => one.size === oth
 
 const attempt = async (world: Pick<World, "files" | "clock">, build: Build, code: string, provided: readonly Toolkit[], signal: AbortSignal): Promise<Attempt> => {
   try {
-    const built = await build(code, await entries(world.files, code), signal)
+    const built = await build(code, await entries(world.files, { kind: "shipped", path: code }), signal)
     if (signal.aborted) return { kind: "cancelled" }
     if (built.kind === "refused") return built
-    return await loadRegistry(world.files, async (path) => built.modules.get(path) ?? null, code, provided)
+    return await loadRegistry(world.files, async (path) => built.modules.get(path) ?? null, [code], provided)
   } catch (error) {
     return { kind: "refused", why: thrownWords(error) }
   }

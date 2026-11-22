@@ -116,7 +116,7 @@ describe("the loader", () => {
     const world = realWorld()
     const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), ACCEPTANCE, [], stop.signal)
     stop.abort()
-    const direct = await loadRegistry(world.files, (path) => import(path), ACCEPTANCE, [])
+    const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [])
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")
     expect([loaded.code.now().roles(), loaded.code.state().kind]).toEqual([direct.registry.roles(), "current"])
     expect(loaded.code.now().listing(RoleId.spelled("builder"))).toEqual(direct.registry.listing(RoleId.spelled("builder")))

@@ -57,6 +57,12 @@ const sources = async (files: Files, folder: string): Promise<readonly string[]>
   return found.filter((path) => path !== null)
 }
 
+export type Folder = { readonly kind: "shipped" | "yours"; readonly path: string }
+
+export const foldersOf = (paths: readonly string[]): readonly Folder[] => paths.map((path, at) => ({ kind: at === 0 ? "shipped" : "yours", path }))
+
+type Layout = { readonly toolkits: string | null; readonly roles: string | null }
+
 const toolkitsOf = async (files: Files, code: string): Promise<string> => {
   const folder = `${code}/toolkits`
   const before = `${code}/tools`
@@ -64,21 +70,44 @@ const toolkitsOf = async (files: Files, code: string): Promise<string> => {
   return folder
 }
 
-export const entries = async (files: Files, code: string): Promise<readonly string[]> => [...(await sources(files, await toolkitsOf(files, code))), ...(await sources(files, `${code}/roles`))]
+const there = async (files: Files, folder: string): Promise<string | null> => ((await files.kind(folder)).kind === "folder" ? folder : null)
+
+const layoutOf = async (files: Files, folder: Folder): Promise<Layout> => {
+  const toolkits = await toolkitsOf(files, folder.path)
+  if (folder.kind === "shipped") return { toolkits, roles: `${folder.path}/roles` }
+  if ((await files.kind(folder.path)).kind === "missing") throw new Refused(`${folder.path} does not exist: your folder holds toolkits/, roles/ or both`)
+  const layout = { toolkits: await there(files, toolkits), roles: await there(files, `${folder.path}/roles`) }
+  if (layout.toolkits === null && layout.roles === null) throw new Refused(`${folder.path} holds neither toolkits/ nor roles/: your folder holds one of them or both`)
+  return layout
+}
+
+const sourcesIn = async (files: Files, folder: string | null): Promise<readonly string[]> => (folder === null ? [] : sources(files, folder))
+
+export const entries = async (files: Files, folder: Folder): Promise<readonly string[]> => {
+  const layout = await layoutOf(files, folder)
+  return [...(await sourcesIn(files, layout.toolkits)), ...(await sourcesIn(files, layout.roles))]
+}
 
 type Found<T> = { readonly path: string; readonly value: T }
 
-const loaded = async <T extends { readonly id: string }>(files: Files, load: Load, folder: string, what: string, is: (value: unknown) => value is T): Promise<Map<string, Found<T>>> => {
+const loaded = async <T extends { readonly id: string }>(files: Files, load: Load, folders: readonly (string | null)[], what: string, is: (value: unknown) => value is T): Promise<Map<string, Found<T>>> => {
   const found = new Map<string, Found<T>>()
-  for (const path of await sources(files, folder)) {
-    const module = await load(path)
-    const value = isRecord(module) ? module.default : null
-    if (!is(value)) throw new Refused(`${path} does not default-export a ${what} made by define${what === "toolkit" ? "Toolkit" : "Role"}`)
-    const earlier = found.get(value.id)
-    if (earlier !== undefined) throw new Refused(`${earlier.path} and ${path} are both the ${what} ${value.id}`)
-    found.set(value.id, { path, value })
+  for (const folder of folders) {
+    for (const path of await sourcesIn(files, folder)) {
+      const module = await load(path)
+      const value = isRecord(module) ? module.default : null
+      if (!is(value)) throw new Refused(`${path} does not default-export a ${what} made by define${what === "toolkit" ? "Toolkit" : "Role"}`)
+      const earlier = found.get(value.id)
+      if (earlier !== undefined) throw new Refused(`${earlier.path} and ${path} are both the ${what} ${value.id}`)
+      found.set(value.id, { path, value })
+    }
   }
   return found
+}
+
+const noGardener = (layouts: readonly Layout[]): string => {
+  const folders = layouts.flatMap((layout) => (layout.roles === null ? [] : [layout.roles]))
+  return `${folders.join(" and ")} ${folders.length === 1 ? "holds" : "hold"} no ${GARDENER}: Home's Tendy wears it`
 }
 
 const valuesOf = <T>(found: ReadonlyMap<string, Found<T>>): Map<string, T> => new Map([...found].map(([id, one]) => [id, one.value]))
@@ -102,13 +131,15 @@ const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: read
   return toolkits
 }
 
-export const loadRegistry = async (files: Files, load: Load, code: string, provided: readonly Toolkit[]): Promise<Loaded> => {
+export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[]): Promise<Loaded> => {
   try {
-    const toolkits = withProvided(await loaded(files, load, await toolkitsOf(files, code), "toolkit", isToolkit), provided)
-    const found = await loaded(files, load, `${code}/roles`, "role", isRole)
+    const layouts: Layout[] = []
+    for (const folder of foldersOf(folders)) layouts.push(await layoutOf(files, folder))
+    const toolkits = withProvided(await loaded(files, load, layouts.map((layout) => layout.toolkits), "toolkit", isToolkit), provided)
+    const found = await loaded(files, load, layouts.map((layout) => layout.roles), "role", isRole)
     const base = baseCalls(toolkits.values())
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))
-    if (!roles.has(GARDENER)) throw new Refused(`${code}/roles holds no ${GARDENER}: Home's Tendy wears it`)
+    if (!roles.has(GARDENER)) throw new Refused(noGardener(layouts))
     const tool = (call: CallName): Tool | null => toolkits.get(toolkitOf(call))?.tools[toolOf(call)] ?? null
     const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => tool(call) === null).map((call) => `${path}: ${value.id} picks ${call}, which no toolkit has`))
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
