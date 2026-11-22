@@ -1,4 +1,4 @@
-import { decodedOr, defineTool, done, list, text, type Json, type Tend } from "tend"
+import { decodedOr, defineToolkit, done, list, text, type Json, type Tend } from "tend"
 
 export const JARS = 3
 
@@ -17,11 +17,11 @@ const restock = async (tend: Tend) => {
   return { kind: "settled" } as const
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "pantry",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     take: {
       says: "Takes the oldest jar out of the pantry and answers it, or null when the pantry is empty.",
       input: {},

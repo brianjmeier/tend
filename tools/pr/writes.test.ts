@@ -92,7 +92,7 @@ describe("every write", () => {
   })
 
   test("every one of these calls writes to GitHub, pr.attach's upload included", () => {
-    const actions = pr.actions as { readonly [name: string]: { readonly onlyReads: boolean } }
+    const actions = pr.tools as { readonly [name: string]: { readonly onlyReads: boolean } }
     const writing = ["edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "progress", "claim", "release", "attach"]
     expect(writing.map((name) => actions[name]?.onlyReads)).toEqual(writing.map(() => false))
   })

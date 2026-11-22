@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os"
 
-import { CallName, refused, runAction, tendyCaller, type Action, type Answer, type Host, type Json, type Opening, type RosterEntry, type SettingValue, type Store, type World, type Written } from "tend"
+import { CallName, refused, runTool, tendyCaller, type Tool, type Answer, type Host, type Json, type Opening, type RosterEntry, type SettingValue, type Store, type World, type Written } from "tend"
 
 import { gitReach } from "../../apps/daemon/src/git-reach"
 import { worktreeActs } from "../../apps/daemon/src/worktrees/acts"
@@ -184,11 +184,11 @@ const check = async (given: Given): Promise<number> => {
   const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null }
   const acts = worktreeActs({ get: (id) => (id === owner ? entry : null) }, repo)
   const host = hostFor(entry, acts, given.token)
-  const opening = (tool: Opening["tool"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, world, store, allowed: [], tool })
+  const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, world, store, allowed: [], toolkit })
   const pushing = opening(push.id, memoryStore())
   const asking = opening(pr.id, memoryStore())
-  const pushCall = (name: "push" | "squash", action: Action, input: Json): Promise<Answer> => runAction(pushing, CallName.spelled(`push.${name}`), action, input)
-  const prCall = (name: string, action: Action, input: Json): Promise<Answer> => runAction(asking, CallName.spelled(`pr.${name}`), action, input)
+  const pushCall = (name: "push" | "squash", tool: Tool, input: Json): Promise<Answer> => runTool(pushing, CallName.spelled(`push.${name}`), tool, input)
+  const prCall = (name: string, tool: Tool, input: Json): Promise<Answer> => runTool(asking, CallName.spelled(`pr.${name}`), tool, input)
 
   const lines: Line[] = []
   const cleaned: Line[] = []
@@ -226,7 +226,7 @@ const check = async (given: Given): Promise<number> => {
 
   const state: { mayHoldBranch: boolean; worktree: Worktree | null; number: number | null; closed: boolean } = { mayHoldBranch: false, worktree: null, number: null, closed: false }
   const ref = (): { readonly owner: string; readonly repo: string; readonly number: number } => ({ owner: given.owner, repo: given.repo, number: state.number ?? 0 })
-  const viewed = async (): Promise<{ readonly [name: string]: Json }> => factsOf(await prCall("view", pr.actions.view, ref()))
+  const viewed = async (): Promise<{ readonly [name: string]: Json }> => factsOf(await prCall("view", pr.tools.view, ref()))
 
   const sequence = async (): Promise<void> => {
     await world.files.createDirAll(tmp)
@@ -241,33 +241,33 @@ const check = async (given: Given): Promise<number> => {
     if (!step("2. commit one file in the worktree (first)", "a commit", first ?? "no commit", first !== null) || first === null) return
 
     state.mayHoldBranch = true
-    const pushed = await pushCall("push", push.actions.push, { branch: given.branch })
+    const pushed = await pushCall("push", push.tools.push, { branch: given.branch })
     if (!step("3. push.push { branch }", `done pushed refs/heads/${given.branch}`, answerWords(pushed), field(pushed, "pushed") === `refs/heads/${given.branch}`)) return
     const afterFirst = await onRemote()
     if (!step("3. the remote holds the branch at first", first, afterFirst, afterFirst === first)) return
 
     const second = await commitFile("second.txt")
     if (!step("4. commit a second file", "a commit", second ?? "no commit", second !== null)) return
-    const squashed = await pushCall("squash", push.actions.squash, { base: given.base, message: "Scratch: the proof run's one commit" })
+    const squashed = await pushCall("squash", push.tools.squash, { base: given.base, message: "Scratch: the proof run's one commit" })
     const commit = field(squashed, "squashed")
     if (!step("4. push.squash { base, message }", "done squashed <a commit>", answerWords(squashed), typeof commit === "string")) return
     const head = await ownGit(at, ["rev-parse", "HEAD"])
     const past = await ownGit(at, ["rev-list", "--count", "HEAD", "--not", `refs/remotes/origin/${given.base}`])
     if (!step("4. the worktree's branch is the squashed commit, one past where it left base", `HEAD ${String(commit)}, 1 commit past ${given.base}`, `HEAD ${head.out}, ${past.out} past ${given.base}`, head.out === commit && past.out === "1")) return
 
-    const unleased = await pushCall("push", push.actions.push, { branch: given.branch })
+    const unleased = await pushCall("push", push.tools.push, { branch: given.branch })
     const unleasedWhy = unleased.kind === "refused" ? unleased.refusal.why : ""
     if (!step("5. push.push { branch } with no lease", "refused invalid: … was rejected: …", answerWords(unleased), unleased.kind === "refused" && unleased.refusal.kind.kind === "invalid" && unleasedWhy.includes("was rejected"))) return
-    const leased = await pushCall("push", push.actions.push, { branch: given.branch, lease: first })
+    const leased = await pushCall("push", push.tools.push, { branch: given.branch, lease: first })
     if (!step("5. push.push { branch, lease: first }", `done pushed refs/heads/${given.branch}`, answerWords(leased), field(leased, "pushed") === `refs/heads/${given.branch}`)) return
     const afterLease = await onRemote()
     if (!step("5. the remote holds the squashed commit", String(commit), afterLease, afterLease === commit)) return
-    const stale = await pushCall("push", push.actions.push, { branch: given.branch, lease: first })
+    const stale = await pushCall("push", push.tools.push, { branch: given.branch, lease: first })
     if (!step("5. push.push { branch, lease: first } again, the lease stale and the remote already at the head", `done pushed refs/heads/${given.branch}`, answerWords(stale), field(stale, "pushed") === `refs/heads/${given.branch}`)) return
     const afterStale = await onRemote()
     if (!step("5. the remote still holds the squashed commit", String(commit), afterStale, afterStale === commit)) return
 
-    const opened = await prCall("open", pr.actions.open, {
+    const opened = await prCall("open", pr.tools.open, {
       owner: given.owner,
       repo: given.repo,
       head: given.branch,
@@ -282,34 +282,34 @@ const check = async (given: Given): Promise<number> => {
     const shown = await viewed()
     if (!step("7. pr.view", `open, a draft, head ${given.branch}`, `${String(shown.state)}, draft ${String(shown.draft)}, head ${String(shown.headRef)}`, shown.state === "open" && shown.draft === true && shown.headRef === given.branch)) return
 
-    const replied = await prCall("reply", pr.actions.reply, { ...ref(), replies: [{ body: "Scratch: a plain comment from the proof run." }] })
+    const replied = await prCall("reply", pr.tools.reply, { ...ref(), replies: [{ body: "Scratch: a plain comment from the proof run." }] })
     if (!step("8. pr.reply with one plain comment", "done posted 1 of 1", answerWords(replied), field(replied, "posted") === 1 && field(replied, "of") === 1)) return
 
     const issueComments = `https://api.github.com/repos/${encodeURIComponent(given.owner)}/${encodeURIComponent(given.repo)}/issues`
     const firstMark = sent.length
-    const started = await prCall("progress", pr.actions.progress, { ...ref(), line: "The proof run is under way." })
+    const started = await prCall("progress", pr.tools.progress, { ...ref(), line: "The proof run is under way." })
     const startedWrites = writesSince(firstMark)
     if (!step("9. pr.progress, a first line", `done, one POST ${issueComments}/${state.number}/comments`, `${answerWords(started)}; sent ${startedWrites}`, field(started, "ended") === false && startedWrites === `POST ${issueComments}/${state.number}/comments`)) return
     const secondMark = sent.length
-    const again = await prCall("progress", pr.actions.progress, { ...ref(), line: "The proof run's second line." })
+    const again = await prCall("progress", pr.tools.progress, { ...ref(), line: "The proof run's second line." })
     const againWrites = writesSince(secondMark)
     const edited = againWrites.startsWith(`PATCH ${issueComments}/comments/`) && !againWrites.includes(",")
     if (!step("9. pr.progress, a second line edits the same comment", `done on the same comment, one PATCH ${issueComments}/comments/<id>`, `${answerWords(again)}; sent ${againWrites}`, edited && field(again, "comment") === field(started, "comment"))) return
     const endMark = sent.length
-    const ended = await prCall("progress", pr.actions.progress, { ...ref(), line: "The proof run's last line.", ended: "the proof run is done" })
+    const ended = await prCall("progress", pr.tools.progress, { ...ref(), line: "The proof run's last line.", ended: "the proof run is done" })
     const endedWrites = writesSince(endMark)
     if (!step("9. pr.progress ended", "done ended true, one PATCH of the same comment", `${answerWords(ended)}; sent ${endedWrites}`, field(ended, "ended") === true && endedWrites === againWrites)) return
 
     const renamed = `Scratch: proof run of the rebuild's pr tool, renamed (${given.branch})`
-    const titled = await prCall("edit", pr.actions.edit, { ...ref(), title: renamed })
+    const titled = await prCall("edit", pr.tools.edit, { ...ref(), title: renamed })
     if (!step("10. pr.edit { title }", 'done changed ["title"]', answerWords(titled), JSON.stringify(field(titled, "changed")) === '["title"]')) return
     const retitled = await viewed()
     if (!step("10. pr.view shows the new title", renamed, String(retitled.title), retitled.title === renamed)) return
 
-    const drafted = await prCall("draft", pr.actions.draft, ref())
+    const drafted = await prCall("draft", pr.tools.draft, ref())
     if (!step("11. pr.draft on a draft", "done sent false", answerWords(drafted), field(drafted, "sent") === false)) return
 
-    const closing = await prCall("close", pr.actions.close, { ...ref(), comment: "Scratch: closed by the proof run." })
+    const closing = await prCall("close", pr.tools.close, { ...ref(), comment: "Scratch: closed by the proof run." })
     if (field(closing, "closed") === true) state.closed = true
     if (!step("12. pr.close { comment }", "done closed true with its comment", answerWords(closing), field(closing, "closed") === true && typeof field(closing, "comment") === "string")) return
     const last = await viewed()
@@ -329,7 +329,7 @@ const check = async (given: Given): Promise<number> => {
   } finally {
     if (state.number !== null && !state.closed) {
       await cleanUp(`close #${state.number} with pr.close`, "done closed true", async () => {
-        const closing = await prCall("close", pr.actions.close, { ...ref(), comment: "Scratch: closed by the proof run's clean-up." })
+        const closing = await prCall("close", pr.tools.close, { ...ref(), comment: "Scratch: closed by the proof run's clean-up." })
         return { got: answerWords(closing), worked: field(closing, "closed") === true }
       })
     }

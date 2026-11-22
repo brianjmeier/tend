@@ -7,7 +7,7 @@ import { garden } from "../../../../packages/tend/src/testing/index"
 import type { SecretStore } from "../settings/index"
 import { fakeOAuthMcpServer, type FakeTool } from "./fake-server"
 import { MCP_PROXY_REDIRECT_URL, mcpProxy } from "./index"
-import { mcpProxyTool } from "./tool"
+import { mcpProxyToolkit } from "./toolkit"
 
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
@@ -42,8 +42,8 @@ const planted = async (signIn: boolean) => {
     if (started.kind === "refused") throw new Error(started.why)
     await proxying.completeSignIn(started.value.key, remote.approve(started.value.url))
   }
-  const tool = mcpProxyTool(proxying)
-  return { g: garden({ tools: [tool], roles: [role("prober", [])] }), remote, tool }
+  const toolkit = mcpProxyToolkit(proxying)
+  return { g: garden({ toolkits: [toolkit], roles: [role("prober", [])] }), remote, tool: toolkit }
 }
 
 describe("mcp-proxy", () => {
@@ -68,10 +68,10 @@ describe("mcp-proxy", () => {
     expect([answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind, why.startsWith("the arguments of notes.run_query are a JSON object written out as text, and these do not read:"), remote.counts.calls]).toEqual(["invalid", true, 0])
   })
 
-  test("it is a base tool: a role that picks nothing holds search, describe and call, and one that picks any of them is refused", async () => {
-    const { g, tool } = await planted(false)
+  test("it is a base toolkit: a role that picks nothing holds search, describe and call, and one that picks any of them is refused", async () => {
+    const { g, tool: toolkit } = await planted(false)
     expect(g.role("prober" as never)?.tools).toEqual(["mcp_proxy.search", "mcp_proxy.describe", "mcp_proxy.call"] as never)
-    expect(() => garden({ tools: [tool], roles: [role("prober", ["mcp_proxy.call"])] })).toThrow("prober picks mcp_proxy.call, and mcp_proxy is a base tool: every role holds all of it without picking it")
+    expect(() => garden({ toolkits: [toolkit], roles: [role("prober", ["mcp_proxy.call"])] })).toThrow("prober picks mcp_proxy.call, and mcp_proxy is a base toolkit: every role holds all of it without picking it")
   })
 
   test("a refusal from the proxy is handed back as it came", async () => {

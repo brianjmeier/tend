@@ -48,7 +48,7 @@ describe("pr.open", () => {
   })
 
   test("is a write, so Safety judges it", () => {
-    expect((pr.actions as { readonly [name: string]: { readonly onlyReads: boolean } }).open?.onlyReads).toBe(false)
+    expect((pr.tools as { readonly [name: string]: { readonly onlyReads: boolean } }).open?.onlyReads).toBe(false)
   })
 
   test("clips the body as other bodies are clipped", async () => {
@@ -190,7 +190,7 @@ describe("pr.open", () => {
   })
 
   test("its words say it opens a draft from a branch already pushed, and that asked again for that branch it names the one open", () => {
-    expect((pr.actions as { readonly [name: string]: { readonly says: string } }).open?.says).toBe(
+    expect((pr.tools as { readonly [name: string]: { readonly says: string } }).open?.says).toBe(
       "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one.",
     )
   })

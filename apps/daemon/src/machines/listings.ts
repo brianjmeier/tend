@@ -1,4 +1,4 @@
-import { archivedLine, ask, at, decodeGardenBoard, decodeWith, from, json, list, listItem, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { archivedLine, ask, at, decodeGardenBoard, decodeWith, from, json, list, listItem, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -76,7 +76,7 @@ const lineFields = {
   role: RoleId,
   parent: nullable(TendyId),
   machine: text,
-  helping: nullable(ToolId),
+  helping: nullable(ToolkitId),
   state: workState,
   turns: whole,
   result: nullable(tendyResult),

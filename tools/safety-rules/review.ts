@@ -177,7 +177,7 @@ const waited = async (tend: Tend, check: string, reviewer: TendyId, until: numbe
 }
 
 export const reviewCall = async (tend: Tend, input: { readonly call: string; readonly reason: string; readonly helper: string; readonly needsWords: boolean }): Promise<Answer> => {
-  if (tend.caller.kind !== "supervisor") return refused("denied", "safety-rules.review is a supervisor's: only a supervising tool's own rule hands a call to its reviewer")
+  if (tend.caller.kind !== "supervisor") return refused("denied", "safety-rules.review is a supervisor's: only a supervising toolkit's own rule hands a call to its reviewer")
   const until = tend.world.clock.now() + WAIT_MS
   const call = callOf(input.call)
   if (call === null) return refused("invalid", "call is not a gated call written as JSON")

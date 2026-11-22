@@ -11,7 +11,7 @@ import {
   starterBoard,
   TendyId,
   ThreadId,
-  ToolId,
+  ToolkitId,
   withProposal,
   type ArchivedLine,
   type Ask,
@@ -53,7 +53,7 @@ const REED = TendyId.spelled("t-reed")
 const STILL_SEDGE = TendyId.spelled("t-still-sedge")
 const PALE_RUSH = TendyId.spelled("t-pale-rush")
 
-const SAFETY_RULES = ToolId.spelled("safety-rules")
+const SAFETY_RULES = ToolkitId.spelled("safety-rules")
 
 const ASK_CAP = AskId.spelled("ask-cap")
 const ASK_GATE = AskId.spelled("ask-gate")

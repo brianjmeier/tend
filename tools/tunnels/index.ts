@@ -1,4 +1,4 @@
-import { defineTool, done, refused, refusesNothing, succeeded, text, type Answer, type Json, type Output, type Tend } from "tend"
+import { defineToolkit, done, refused, refusesNothing, succeeded, text, type Answer, type Json, type Output, type Tend } from "tend"
 
 const SCRIPT = "tunnels.script"
 const HOST = "tunnels.host"
@@ -130,7 +130,7 @@ const closeOpenedBy = async (tend: Tend, tendy: string): Promise<void> => {
 
 const portInput = { port: { type: "number", description: `The remote machine's port to forward, from ${LOWEST} to ${HIGHEST}.` } } as const
 
-export default defineTool({
+export default defineToolkit({
   id: "tunnels",
   settings: [
     { id: SCRIPT, label: "The tunnel script on this Mac", default: "tunnel", control: { kind: "text" }, refuses: refusesNothing },
@@ -138,7 +138,7 @@ export default defineTool({
     { id: USER, label: "Your user on the remote machine", default: "", control: { kind: "text" }, refuses: refusesNothing },
   ],
   secrets: [],
-  actions: {
+  tools: {
     tunnel: {
       says: "Forwards the remote machine's port to http://localhost:<port> on the person's Mac and answers that address.",
       input: portInput,

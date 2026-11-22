@@ -1,24 +1,24 @@
-import { GRAMMAR, idKind, isOneWord, ONE_WORD, passes, ToolId, type Id } from "../../protocol/src/index"
+import { GRAMMAR, idKind, isOneWord, ONE_WORD, passes, ToolkitId, type Id } from "../../protocol/src/index"
 
-export { ToolId }
+export { ToolkitId }
 
-export type ActionName = Id<"ActionName">
+export type ToolName = Id<"ToolName">
 export type CallName = Id<"CallName">
 export type ListenerId = Id<"ListenerId">
 export type PublishedName = Id<"PublishedName">
 
-export const ActionName = idKind<ActionName>("ActionName", ONE_WORD, isOneWord)
+export const ToolName = idKind<ToolName>("ToolName", ONE_WORD, isOneWord)
 export const PublishedName = idKind<PublishedName>("PublishedName", ONE_WORD, isOneWord)
-export const CallName = idKind<CallName>("CallName", "a tool's id, a dot and one of its actions: hours.now", (text) => {
+export const CallName = idKind<CallName>("CallName", "a toolkit's id, a dot and one of its tools: hours.now", (text) => {
   const dot = text.indexOf(".")
   return dot > 0 && isOneWord(text.slice(0, dot)) && isOneWord(text.slice(dot + 1))
 })
 export const ListenerId = idKind<ListenerId>("ListenerId", GRAMMAR, passes)
 
-export const callName = (tool: ToolId, action: ActionName): CallName => `${tool}.${action}` as CallName
+export const callName = (toolkit: ToolkitId, tool: ToolName): CallName => `${toolkit}.${tool}` as CallName
 
-export const toolOf = (call: CallName): ToolId => call.slice(0, call.indexOf(".")) as ToolId
+export const toolkitOf = (call: CallName): ToolkitId => call.slice(0, call.indexOf(".")) as ToolkitId
 
-export const actionOf = (call: CallName): ActionName => call.slice(call.indexOf(".") + 1) as ActionName
+export const toolOf = (call: CallName): ToolName => call.slice(call.indexOf(".") + 1) as ToolName
 
-export const sourceName = (tool: ToolId, published: PublishedName): string => `${tool}.${published}`
+export const sourceName = (toolkit: ToolkitId, published: PublishedName): string => `${toolkit}.${published}`

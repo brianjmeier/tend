@@ -76,13 +76,13 @@ export type ActionId = Id<"ActionId">
 export type SettingId = Id<"SettingId">
 export type ModelId = Id<"ModelId">
 export type SkillName = Id<"SkillName">
-export type ToolId = Id<"ToolId">
+export type ToolkitId = Id<"ToolkitId">
 export type LadderName = Id<"LadderName">
 export type Effort = Id<"Effort">
 export type SayId = Id<"SayId">
 export type ResultId = Id<"ResultId">
 
-export const ToolId = idKind<ToolId>("ToolId", ONE_WORD, isOneWord)
+export const ToolkitId = idKind<ToolkitId>("ToolkitId", ONE_WORD, isOneWord)
 export const ComponentId = common<ComponentId>("ComponentId")
 export const RegionId = common<RegionId>("RegionId")
 export const TendyId = common<TendyId>("TendyId")

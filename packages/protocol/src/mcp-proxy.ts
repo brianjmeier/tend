@@ -35,7 +35,7 @@ export const NEW_MCP_PROXY_SERVER: Json = { name: "", url: "", pinned: [] }
 export const mcpProxyNameRefusal = (name: string, toolIds: readonly string[]): string | null => {
   if (!MCP_PROXY_NAME.test(name)) return `an MCP server's name is letters, digits, - and _, at most ${MCP_PROXY_NAME_AT_MOST} characters, and "${name}" is not`
   if (KEPT_FOR_TEND.includes(name.toLowerCase())) return `an MCP server cannot be named "${name}": Tend keeps that name for its own tools`
-  if (toolIds.includes(name)) return `an MCP server cannot be named "${name}": a tool of Tend's is called that`
+  if (toolIds.includes(name)) return `an MCP server cannot be named "${name}": a toolkit of Tend's is called that`
   return null
 }
 

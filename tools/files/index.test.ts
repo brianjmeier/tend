@@ -8,7 +8,7 @@ import files from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const planted = () => garden({ tools: [files], roles: [role("giver", ["files.give"])] })
+const planted = () => garden({ toolkits: [files], roles: [role("giver", ["files.give"])] })
 
 const refusedWords = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 

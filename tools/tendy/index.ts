@@ -1,10 +1,10 @@
-import { defineTool, done } from "tend"
+import { defineToolkit, done } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "tendy",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     takeRole: {
       says: "Changes your own role to the one named, never another Tendy's. You finish this turn with the tools you have now; your next turn starts with the new role's tools, skills and listeners, in the same conversation and garden, and the Tendies you started stay yours.",
       input: { role: "string" },

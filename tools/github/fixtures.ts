@@ -16,7 +16,7 @@ export type Answered = Parameters<Http["respond"]>[2]
 const picks = (id: string) => defineRole({ id, tools: ["github.pulls"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 export const planted = (token: string | null): Garden => {
-  const g = garden({ tools: [github], roles: [picks("lander"), picks("reviewer")] })
+  const g = garden({ toolkits: [github], roles: [picks("lander"), picks("reviewer")] })
   if (token !== null) g.choose("github.token", token)
   return g
 }

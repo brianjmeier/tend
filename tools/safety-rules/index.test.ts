@@ -3,14 +3,14 @@ import { expect, test } from "bun:test"
 import { defineRole, doneAll, type Answer, type CheckId, type GatedCall, type Json, type Tend } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import safetyRulesTool, { safetyRules } from "./index"
+import safetyRulesToolkit, { safetyRules } from "./index"
 
 const CALLS = ["safety-rules.classify", "safety-rules.decisions"]
 const HOME = "/Users/person"
 
 const planted = () => {
   const builder = defineRole({ id: "builder", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
-  const g = garden({ tools: [{ ...safetyRulesTool, supervises: null }], roles: [builder] })
+  const g = garden({ toolkits: [{ ...safetyRulesToolkit, supervises: null }], roles: [builder] })
   return { g }
 }
 
@@ -35,7 +35,7 @@ const fieldOf = (answer: Answer | null, field: string): Json => {
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
 
 const declaredAs = (id: string) => {
-  const declared = safetyRulesTool.settings.find((setting) => String(setting.id) === id)
+  const declared = safetyRulesToolkit.settings.find((setting) => String(setting.id) === id)
   if (declared === undefined) throw new Error(`the tool declares no ${id}`)
   return declared
 }
@@ -96,10 +96,10 @@ test("the rules accept what the rules decoder reads, and refuse in its words wha
 })
 
 test("the rules are a JSON setting whose default has every tier empty", () => {
-  const declared = safetyRulesTool.settings.find((setting) => String(setting.id) === "safety-rules.rules")
+  const declared = safetyRulesToolkit.settings.find((setting) => String(setting.id) === "safety-rules.rules")
   const none = { allow: [], deny: [], check: [], denyAbsolute: [] }
   expect([declared?.control, declared?.default]).toEqual([{ kind: "json" }, { bash: none, tend: { edit: none, read: none, mcp: none, web: none, other: none, tend: none } }])
-  expect(safetyRulesTool.settings.map((setting) => String(setting.id))).toEqual(["safety-rules.rules", "safety-rules.decisions"])
+  expect(safetyRulesToolkit.settings.map((setting) => String(setting.id))).toEqual(["safety-rules.rules", "safety-rules.decisions"])
 })
 
 test("with nothing chosen the empty rules allow and deny nothing, so a command goes to review; without HOME, or with a value that is not rules, classify refuses rather than judge", async () => {

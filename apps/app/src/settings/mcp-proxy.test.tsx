@@ -119,7 +119,7 @@ describe("MCP servers in this machine's settings", () => {
     await act(async () => void fireEvent.change(name, { target: { value: "shelf" } }))
     await act(async () => void fireEvent.change(address, { target: { value: "https://boards.example/mcp" } }))
     await press(view.getByRole("button", { name: "Add server" }))
-    await waitFor(() => expect(within(document.querySelector("[data-mcp-proxy-adding]") as HTMLElement).getByRole("alert").textContent).toBe('mcpProxy.servers cannot take that value: an MCP server cannot be named "shelf": a tool of Tend\'s is called that'))
+    await waitFor(() => expect(within(document.querySelector("[data-mcp-proxy-adding]") as HTMLElement).getByRole("alert").textContent).toBe('mcpProxy.servers cannot take that value: an MCP server cannot be named "shelf": a toolkit of Tend\'s is called that'))
     await act(async () => void fireEvent.change(name, { target: { value: "boards" } }))
     await act(async () => void fireEvent.change(view.getByRole("textbox", { name: "Pinned tools" }), { target: { value: "list_boards, open_board" } }))
     await press(view.getByRole("button", { name: "Add server" }))

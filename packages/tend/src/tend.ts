@@ -24,10 +24,10 @@ import {
 } from "../../protocol/src/index"
 import { inReach, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type Push, type World } from "../../world/src/index"
-import { InputShapeRefused, validateActionInput } from "./action-schema"
+import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { refusal, refused, type Outcome } from "./answers"
-import { CallName, ListenerId, toolOf, type ToolId } from "./ids"
-import type { Action, Supervisor } from "./declare"
+import { CallName, ListenerId, toolkitOf, type ToolkitId } from "./ids"
+import type { Tool, Supervisor } from "./declare"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 
@@ -53,7 +53,7 @@ export const parsePlace = (text: string): Place | null => PLACES.find((place) =>
 
 export const placeWords = (text: string): string => `a start's place is inside or beside, not ${JSON.stringify(text)}: inside starts the Tendy in your own garden, beside starts it next to you in the garden you stand in`
 
-export const BESIDE_NEEDS_A_TENDY = "only a Tendy starts one beside itself: the person, a supervisor and a tool's own hand act for a garden, and start a Tendy inside it"
+export const BESIDE_NEEDS_A_TENDY = "only a Tendy starts one beside itself: the person, a supervisor and a toolkit's own hand act for a garden, and start a Tendy inside it"
 
 export const HOME_STANDS_IN_NO_GARDEN = "Home's Tendy stands in no garden, so nothing can start beside it: start the Tendy inside Home's garden"
 
@@ -143,7 +143,7 @@ export type Opening = {
   readonly world: World
   readonly store: Store
   readonly allowed: readonly Allowed[]
-  readonly tool: ToolId | null
+  readonly toolkit: ToolkitId | null
 }
 
 export type Opened = { readonly tend: Tend; end(): void }
@@ -152,15 +152,15 @@ export const TOOL_DEADLINE_MS = 60_000
 
 const PERSON_ASKS_NOBODY = "the person does not ask themselves: what a tool would ask them, their own press has already said"
 
-const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a tool or a role declares its own"
+const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own"
 
 const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
 
-export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy, for itself alone: the person changes a Tendy's role from the list, and a supervisor and a tool's own hand change none"
+export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy, for itself alone: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
 
-export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a tool's own hand leave none"
+export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none"
 
-export const NAME_PROPOSED_BY_ITS_TENDY = "a name is proposed by a Tendy, for its own garden alone: the person names a Tendy at its start or renames it, and a supervisor and a tool's own hand propose none"
+export const NAME_PROPOSED_BY_ITS_TENDY = "a name is proposed by a Tendy, for its own garden alone: the person names a Tendy at its start or renames it, and a supervisor and a toolkit's own hand propose none"
 
 export const OUTCOME_AT_MOST = 40
 
@@ -180,13 +180,13 @@ const resultRefusal = (outcome: string, words: string): string | null => {
 
 const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: you read your own result and those of the Tendies beside you in your garden and below you`
 
-export const RUN_BY_A_TOOL = "only a tool's own code runs one of its actions on a machine: a Tendy, a role and the person call a tool instead"
+export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"
 
-const notItsOwnWords = (tool: ToolId, call: CallName): string => `${tool} runs only its own actions on a machine, and ${call} is ${toolOf(call)}'s`
+const notItsOwnWords = (toolkit: ToolkitId, call: CallName): string => `${toolkit} runs only its own tools on a machine, and ${call} is ${toolkitOf(call)}'s`
 
-export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, from its own call: the person, a supervisor, a tool's own hand and a listener give none"
+export const GIVEN_BY_A_TENDY = "a file is given to the person by a Tendy, from its own call: the person, a supervisor, a toolkit's own hand and a listener give none"
 
-export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a tool's own hand propose none"
+export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a toolkit's own hand propose none"
 
 const editCodec: Decoder<BoardEdit> = { decode: (value, _where, refuse) => decodeEdit(value, "edit", refuse) }
 
@@ -214,7 +214,7 @@ const settingRead = <T>(id: SettingId, value: SettingValue, as: Decoder<T>): Set
 }
 
 export const openTend = (opening: Opening): Opened => {
-  const { host, caller, madeBy, world, allowed, tool } = opening
+  const { host, caller, madeBy, world, allowed, toolkit } = opening
   const ending = new AbortController()
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
@@ -258,8 +258,8 @@ export const openTend = (opening: Opening): Opened => {
     call: (call, input) => spelled(CallName, call, (name) => host.call(tend, name, input)),
     onMachine: (machine, call, input) =>
       spelled(CallName, call, (name) => {
-        if (tool === null) return Promise.resolve(refused("denied", RUN_BY_A_TOOL))
-        if (toolOf(name) !== tool) return Promise.resolve(refused("denied", notItsOwnWords(tool, name)))
+        if (toolkit === null) return Promise.resolve(refused("denied", RUN_BY_A_TOOLKIT))
+        if (toolkitOf(name) !== toolkit) return Promise.resolve(refused("denied", notItsOwnWords(toolkit, name)))
         return host.onMachine(tend, machine, name, input)
       }),
     start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null))),
@@ -312,10 +312,10 @@ export const openTend = (opening: Opening): Opened => {
 
 export { wordsOf }
 
-export const runAction = async (opening: Opening, call: CallName, action: Action, input: Json): Promise<Answer> => {
+export const runTool = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Answer> => {
   const decoded = ((): { readonly kind: "decoded"; readonly input: Json } | { readonly kind: "refused"; readonly answer: Answer } => {
     try {
-      return { kind: "decoded", input: validateActionInput(action.input, input) as Json }
+      return { kind: "decoded", input: validateToolInput(tool.input, input) as Json }
     } catch (error) {
       if (error instanceof InputShapeRefused) return { kind: "refused", answer: refused("invalid", `${call}: ${error.message}`) }
       throw error
@@ -323,7 +323,7 @@ export const runAction = async (opening: Opening, call: CallName, action: Action
   })()
   if (decoded.kind === "refused") return decoded.answer
   const opened = openTend(opening)
-  const calling = (async (): Promise<Answer> => action.call(opened.tend, decoded.input as never))().catch((error: unknown) =>
+  const calling = (async (): Promise<Answer> => tool.call(opened.tend, decoded.input as never))().catch((error: unknown) =>
     refused("unreachable", `${call} failed: ${wordsOf(error)}`),
   )
   try {
@@ -369,20 +369,20 @@ export const runRuling = async (opening: Opening, named: string, then: (tend: Te
   }
 }
 
-export const hear = async (over: readonly Over[], gated: GatedCall, supervisors: (tool: ToolId) => readonly Supervisor[], open: (over: Over) => Opening): Promise<Ruled[]> => {
+export const hear = async (over: readonly Over[], gated: GatedCall, supervisors: (toolkit: ToolkitId) => readonly Supervisor[], open: (over: Over) => Opening): Promise<Ruled[]> => {
   const rulings = await Promise.all(
     over.flatMap((one) =>
-      supervisors(one.tool).map(async (supervisor): Promise<Ruled | null> => {
-        const named = `${one.tool}.${supervisor.id}`
+      supervisors(one.toolkit).map(async (supervisor): Promise<Ruled | null> => {
+        const named = `${one.toolkit}.${supervisor.id}`
         const on = open(one)
         const look = await runWhen(on, named, (tend) => supervisor.when(tend, gated))
         if (look.kind === "nothing") return null
-        if (look.kind === "crashed") return { by: one.tool, ruling: { kind: "refuse", reason: look.words } }
-        return { by: one.tool, ruling: await runRuling(on, named, (tend) => supervisor.then(tend, gated, look.seen)) }
+        if (look.kind === "crashed") return { by: one.toolkit, ruling: { kind: "refuse", reason: look.words } }
+        return { by: one.toolkit, ruling: await runRuling(on, named, (tend) => supervisor.then(tend, gated, look.seen)) }
       }),
     ),
   )
   return rulings.filter((one): one is Ruled => one !== null)
 }
 
-export const refusedBy = (by: ToolId, call: CallName, reason: string): Answer => refused("denied", `${by} refused ${call}: ${reason}`)
+export const refusedBy = (by: ToolkitId, call: CallName, reason: string): Answer => refused("denied", `${by} refused ${call}: ${reason}`)

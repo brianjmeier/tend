@@ -1,4 +1,4 @@
-import { defineTool, done, getTendy, refusal, refused, text, thrownWords as wordsOf, whole, words, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, getTendy, refusal, refused, text, thrownWords as wordsOf, whole, words, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
@@ -19,7 +19,7 @@ export const IDLE_LOOK_MS = MINUTE
 
 const SETTLED: Outcome = { kind: "settled" }
 
-const NOT_A_TENDY = "a database is built for a Tendy, from the worktree it works in: the person and a tool's own hand hold none"
+const NOT_A_TENDY = "a database is built for a Tendy, from the worktree it works in: the person and a toolkit's own hand hold none"
 
 const NO_FOLDER = `no folder is chosen for the databases on this machine: set ${FOLDER} in settings to an absolute path, and each Tendy's database is kept in a folder of its own inside it`
 
@@ -96,7 +96,7 @@ const blockCleared = async (tend: Tend, path: string | null): Promise<string | n
     if (after !== "") await tend.world.files.writeAtomic(path, encoder.encode(after))
     return null
   } catch (error) {
-    return `${path} could not be written to take the tool's lines out: ${wordsOf(error)}`
+    return `${path} could not be written to take the toolkit's lines out: ${wordsOf(error)}`
   }
 }
 
@@ -402,7 +402,7 @@ const mostRefuses: Refuses = (value) => (isWhole(value, 1, BLOCKS) ? null : `the
 
 const idleRefuses: Refuses = (value) => (isWhole(value, MINUTE, Number.MAX_SAFE_INTEGER) ? null : "the idle limit is a whole number of milliseconds, a minute (60000) or more")
 
-export default defineTool({
+export default defineToolkit({
   id: "databases",
   settings: [
     { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text" }, refuses: cliRefuses },
@@ -412,7 +412,7 @@ export default defineTool({
     { id: CHECKOUT, label: "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs", default: NO_RECIPE, control: { kind: "json" }, refuses: recipeRefuses },
   ],
   secrets: [],
-  actions: {
+  tools: {
     lease: {
       says: "Asks for a database built from the supabase folder of your worktree, on the machine you run on, and answers the lease as it stands. It is built in the background, and you are told when it is ready. Asking again after your migrations, seeds or functions changed builds it again; asking again for a stopped one starts it with its data kept.",
       input: { needs: { type: "string", enum: NEEDS } },

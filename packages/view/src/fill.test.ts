@@ -10,7 +10,7 @@ import {
   RoleId,
   starterBoard,
   TendyId,
-  ToolId,
+  ToolkitId,
   type GardenBoard,
   type Proposal,
   type Region,
@@ -185,7 +185,7 @@ describe("the board filled for Home", () => {
     ])
   })
 
-  test("a region bound to a value a tool publishes draws what is published under that name", () => {
+  test("a region bound to a value a toolkit publishes draws what is published under that name", () => {
     expect(pairedOf(home, "databases").view).toEqual({ shape: "list", view: data.published.find((one) => one.name === LEASES)!.value as ShapeViews["list"] })
   })
 
@@ -395,7 +395,7 @@ describe("where a row may move", () => {
   })
 
   test("a helper is nobody's parent and is not moved: no row may grow under it, and its own row offers no role and no place", () => {
-    const helped = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, helping: ToolId.spelled("safety-rules") } : tendy)) }
+    const helped = { ...data, tendies: data.tendies.map((tendy) => (tendy.id === REED ? { ...tendy, helping: ToolkitId.spelled("safety-rules") } : tendy)) }
     const all = everyRow(viewOf(filled(helped, HOME), "gardens", "tendies").tendies)
     expect(all.flatMap((row) => row.moves.parents.map((choice) => choice.value))).not.toContain(REED)
     const reed = all.find((row) => row.id === REED)!

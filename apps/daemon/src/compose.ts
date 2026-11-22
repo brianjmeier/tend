@@ -42,7 +42,7 @@ import { mail } from "./mail/index"
 import { ANYTHING, laddersIn, laddersRefusal, models, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
-import { toolsPicked, type Listed, type Registry } from "./registry/index"
+import { toolkitsPicked, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { roleBookOf, rosterLookup } from "./runtime/ports"
@@ -54,7 +54,7 @@ import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from
 import { declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
 import { APPEARANCE, AUTOMATIONS, automationsOf, gardenWrite, GATE_SAFETY, MODELS_LADDERS, MODELS_RELEASE, PROGRAMS, safetyOf, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
-import { mcpProxyTool } from "./mcp-proxy/tool"
+import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
 import { templates } from "./templates/index"
@@ -174,7 +174,7 @@ const noShelf = <A>(): Answered<A> => ({ kind: "refused", error: "invalid", why:
 
 const changedRead = (changed: Changed): Answered<Download> => (changed.kind === "download" ? answered(changed.download) : { kind: "refused", error: "invalid", why: changed.why })
 
-const RUN_IN_TENDS_HAND = "tools.run is asked in Tend's hand alone: a tool runs one of its own actions on a machine through its own code, never in a Tendy's hand"
+const RUN_IN_TENDS_HAND = "tools.run is asked in Tend's hand alone: a toolkit runs one of its own tools on a machine through its own code, never in a Tendy's hand"
 
 const mcpProxyRead = <A>(read: Proxying<A>): Answered<A> => (read.kind === "answered" ? answered(read.value) : { kind: "refused", error: "invalid", why: read.why })
 
@@ -234,7 +234,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await steps.next("the code")
   const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
   const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
-  const loaded = await loadCode(world, build, code, [mcpProxyTool(proxying)], loading.signal)
+  const loaded = await loadCode(world, build, code, [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
   const declared = declarationsOf(registry(), TEND_SETTINGS)
@@ -489,7 +489,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
   })
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { tool: running.toolHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
+  const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
   schedule = looking
   loaded.code.watch(() => looking.reload(), loading.signal)
 
@@ -497,7 +497,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
 
   const writeMcpProxy = async (path: readonly string[], value: Json | null): Promise<Answer> => {
     const whole = writtenValue(settings.here(MCP_PROXY_SERVERS), path, value)
-    const refusal = whole === null ? null : mcpProxyServersRefusal(whole, toolsPicked(registry()))
+    const refusal = whole === null ? null : mcpProxyServersRefusal(whole, toolkitsPicked(registry()))
     if (refusal !== null) return refused("invalid", `${MCP_PROXY_SERVERS} cannot take that value: ${refusal}`)
     const before = mcpProxyServersHere()
     const written = await settings.write({ kind: "machine" }, MCP_PROXY_SERVERS, path, value)
@@ -870,7 +870,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await shelf?.start()
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
-  ownTask(runtime.scope("serve"), "running again the tools' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
+  ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
   started = true
   catalogued.start()
   changes.touch()

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, done, refused, type Answer, type Json, type RoleId, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
-import gardenTool from "../garden/index"
+import gardenToolkit from "../garden/index"
 import tendy from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
@@ -11,7 +11,7 @@ const role = (id: string, tools: readonly string[]) =>
 
 const ALL = ["tendy.listen", "tendy.unlisten", "tendy.listeners"]
 
-const planted = () => garden({ tools: [tendy], roles: [role("builder", ALL), role("helper", []), role("bare", [])] })
+const planted = () => garden({ toolkits: [tendy], roles: [role("builder", ALL), role("helper", []), role("bare", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -69,9 +69,9 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
   })
 })
 
-describe("its actions", () => {
-  test("are takeRole, leaveResult, result, proposeName, listen, unlisten and listeners, the actions a Tendy takes on itself, and a hand-off is answered as any action the tool lacks", async () => {
-    expect(Object.keys(tendy.actions).sort()).toEqual(["leaveResult", "listen", "listeners", "proposeName", "result", "takeRole", "unlisten"])
+describe("its tools", () => {
+  test("are takeRole, leaveResult, result, proposeName, listen, unlisten and listeners, the tools a Tendy uses on itself, and a hand-off is answered as any tool the toolkit lacks", async () => {
+    expect(Object.keys(tendy.tools).sort()).toEqual(["leaveResult", "listen", "listeners", "proposeName", "result", "takeRole", "unlisten"])
     const builder = planted().wear("builder")
     const asked = async (call: string): Promise<Answer> => builder.call(call, { role: "helper", title: "go", brief: "go" })
     expect(await asked("tendy.handOff")).toEqual(refused("denied", "builder does not pick tendy.handOff"))
@@ -81,12 +81,12 @@ describe("its actions", () => {
 
 describe("onlyReads", () => {
   test("listen says what its source is handed and its limits, so an agent can write one from the words alone", () => {
-    const says = tendy.actions.listen.says
+    const says = tendy.tools.listen.says
     for (const word of ["async (tend) =>", "async (tend, seen) =>", "null or false", "call(name, input)", "mail(caller.who.tendy, body) to wake yourself", "store.get, put, remove and keys", "1000", "16"]) expect(says).toContain(word)
   })
 
   test("only listeners and result say they only read", () => {
-    const reads = Object.entries(tendy.actions).filter(([, action]) => action.onlyReads).map(([name]) => name)
+    const reads = Object.entries(tendy.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
     expect(reads.sort()).toEqual(["listeners", "result"])
   })
 })
@@ -108,7 +108,7 @@ describe("admission", () => {
 })
 
 describe("tendy.takeRole", () => {
-  const takers = () => garden({ tools: [tendy], roles: [role("builder", [...ALL, "tendy.takeRole"]), role("fixer", ["tendy.listeners"]), role("bare", [])] })
+  const takers = () => garden({ toolkits: [tendy], roles: [role("builder", [...ALL, "tendy.takeRole"]), role("fixer", ["tendy.listeners"]), role("bare", [])] })
 
   test("changes the caller's own role, so its next call is admitted by the new role's picks", async () => {
     const g = takers()
@@ -122,19 +122,19 @@ describe("tendy.takeRole", () => {
     const g = takers()
     const builder = g.wear("builder")
     const other = g.wear("bare")
-    expect(Object.keys(tendy.actions.takeRole.input)).toEqual(["role"])
+    expect(Object.keys(tendy.tools.takeRole.input)).toEqual(["role"])
     expect(kindOf(await builder.call("tendy.takeRole", { role: "fixer", tendy: tendyOf(other) }))).toBe("invalid")
     expect(g.roster.roster().entries.find((entry) => entry.id === tendyOf(other))?.role).toBe("bare" as RoleId)
   })
 
   test("its words say the turn it is called in ends with the tools it has, and the next turn has the new role's", () => {
-    const says = tendy.actions.takeRole.says
+    const says = tendy.tools.takeRole.says
     expect(["your own role", "this turn", "the tools you have now", "next turn", "new role's"].filter((words) => !says.includes(words))).toEqual([])
   })
 })
 
 describe("a result", () => {
-  const leavers = () => garden({ tools: [tendy, gardenTool], roles: [role("builder", [...ALL, "tendy.leaveResult", "tendy.result"]), role("bare", ["tendy.listeners"])] })
+  const leavers = () => garden({ toolkits: [tendy, gardenToolkit], roles: [role("builder", [...ALL, "tendy.leaveResult", "tendy.result"]), role("bare", ["tendy.listeners"])] })
   const atOf = (tend: Tend): string => new Date(tend.world.clock.now()).toISOString()
 
   test("tendy.leaveResult leaves the caller's own and names its id; garden.peers lists each one's whole result, words included; tendy.result reads it by id or name", async () => {
@@ -158,7 +158,7 @@ describe("a result", () => {
   test("tendy.leaveResult takes an outcome and words and names no Tendy; tendy.result takes the one input of", async () => {
     const g = leavers()
     const builder = g.wear("builder")
-    expect([Object.keys(tendy.actions.leaveResult.input), Object.keys(tendy.actions.result.input), tendy.actions.result.onlyReads]).toEqual([["outcome", "words"], ["of"], true])
+    expect([Object.keys(tendy.tools.leaveResult.input), Object.keys(tendy.tools.result.input), tendy.tools.result.onlyReads]).toEqual([["outcome", "words"], ["of"], true])
     expect(kindOf(await builder.call("tendy.leaveResult", { outcome: "approved", words: "ok", tendy: g.home }))).toBe("invalid")
   })
 
@@ -173,14 +173,14 @@ describe("a result", () => {
   })
 
   test("their words say what each is for: a short outcome code branches on, words for the rest, and reading the result of a Tendy garden.peers lists", () => {
-    const leave = tendy.actions.leaveResult.says
-    const read = tendy.actions.result.says
+    const leave = tendy.tools.leaveResult.says
+    const read = tendy.tools.result.says
     expect([["your own", "outcome", "40", "words", "replaces"].filter((words) => !leave.includes(words)), ["garden.peers", "only reads"].filter((words) => !read.includes(words))]).toEqual([[], []])
   })
 })
 
 describe("tendy.proposeName", () => {
-  const namers = () => garden({ tools: [tendy], roles: [role("builder", [...ALL, "tendy.proposeName"]), role("bare", ["tendy.listeners"])] })
+  const namers = () => garden({ toolkits: [tendy], roles: [role("builder", [...ALL, "tendy.proposeName"]), role("bare", ["tendy.listeners"])] })
 
   test("proposes a name for the caller's own garden and renames nothing; a second replaces the first", async () => {
     const g = namers()
@@ -194,7 +194,7 @@ describe("tendy.proposeName", () => {
     const g = namers()
     const builder = g.wear("builder")
     const other = g.wear("builder")
-    expect(Object.keys(tendy.actions.proposeName.input)).toEqual(["name"])
+    expect(Object.keys(tendy.tools.proposeName.input)).toEqual(["name"])
     expect(kindOf(await builder.call("tendy.proposeName", { name: "keeper", tendy: tendyOf(other) }))).toBe("invalid")
     expect([g.proposedName(tendyOf(builder)), g.proposedName(tendyOf(other))]).toEqual([null, null])
   })
@@ -213,7 +213,7 @@ describe("tendy.proposeName", () => {
   })
 
   test("its words say what it is for: a name for your own garden that the person keeps or drops, which renames nothing by itself, within the name's rules", () => {
-    const says = tendy.actions.proposeName.says
-    expect([["your own garden", "The person keeps it", "keeps", "drops", "renames nothing", "64", "no other Tendy", "replaces"].filter((words) => !says.includes(words)), tendy.actions.proposeName.onlyReads]).toEqual([[], false])
+    const says = tendy.tools.proposeName.says
+    expect([["your own garden", "The person keeps it", "keeps", "drops", "renames nothing", "64", "no other Tendy", "replaces"].filter((words) => !says.includes(words)), tendy.tools.proposeName.onlyReads]).toEqual([[], false])
   })
 })

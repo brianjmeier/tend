@@ -1,4 +1,4 @@
-import { defineTool, doneAll, list, nullable, queued, refused, struct, text, TOOL_DEADLINE_MS, type Answer, type Got, type Json, type Tend } from "tend"
+import { defineToolkit, doneAll, list, nullable, queued, refused, struct, text, TOOL_DEADLINE_MS, type Answer, type Got, type Json, type Tend } from "tend"
 
 import { changeFilings, filedOf, filingsIn, generationOf, type Filed, type Filing } from "./filings"
 import { answered, eachOf, fieldsAt, graphql, no, nodesAt, TOKEN } from "./linear"
@@ -207,11 +207,11 @@ const closed = async (tend: Tend, tickets: readonly string[]): Promise<Answer> =
   })
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "tickets",
   settings: [],
   secrets: [{ id: TOKEN, label: "Linear API key" }],
-  actions: {
+  tools: {
     rows: {
       says: "A Linear team's open tickets as plan rows: identifier, title, state, project, the open tickets that block it, and how many follow-ups deep Tend filed it.",
       input: { team: { type: "string", description: "The Linear team's key, such as GAR." } },

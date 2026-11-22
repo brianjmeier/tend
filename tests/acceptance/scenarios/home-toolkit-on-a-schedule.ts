@@ -24,9 +24,9 @@ const jars = (value: Json | undefined): number => {
   return read.kind === "decoded" ? read.value.items.length : 0
 }
 
-export const homeToolOnASchedule: Scenario = {
-  name: "home-tool-on-a-schedule",
-  proves: "A tool the Gardener picks (the pantry) runs its listener on its schedule as Home's Tendy and feeds a region of Home's board by name, with no Tendy started and no agent turn taken.",
+export const homeToolkitOnASchedule: Scenario = {
+  name: "home-toolkit-on-a-schedule",
+  proves: "A toolkit the Gardener picks (the pantry) runs its listener on its schedule as Home's Tendy and feeds a region of Home's board by name, with no Tendy started and no agent turn taken.",
   needs: [
     "state/state",
     "state/boot",

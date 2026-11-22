@@ -7,9 +7,9 @@ import { fakeRepo } from "../../../../../packages/repo/src/fake"
 import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../../packages/tend/src/answers"
-import { defineRole, type Listener, type Role, type Tool } from "../../../../../packages/tend/src/declare"
+import { defineRole, type Listener, type Role, type Toolkit } from "../../../../../packages/tend/src/declare"
 import { startersOf } from "../../../../../packages/tend/src/helpers"
-import { actionOf, ListenerId, toolOf } from "../../../../../packages/tend/src/ids"
+import { toolOf, ListenerId, toolkitOf } from "../../../../../packages/tend/src/ids"
 import { getTendy, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { writtenBy } from "../written"
@@ -45,16 +45,16 @@ const UNDER = "/bench"
 
 const PERSON: Hand = { kind: "person" }
 
-const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry => {
-  const byTool = new Map(tools.map((tool) => [tool.id, tool]))
+const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Registry => {
+  const byToolkit = new Map(toolkits.map((toolkit) => [toolkit.id, toolkit]))
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(tools, role.id).length === 0 })),
-    tool: (id) => byTool.get(id) ?? null,
-    action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
+    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 })),
+    toolkit: (id) => byToolkit.get(id) ?? null,
+    tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
     listing: () => [],
-    supervising: () => tools.filter((tool) => tool.supervises !== null),
+    supervising: () => toolkits.filter((toolkit) => toolkit.supervises !== null),
   }
 }
 
@@ -97,7 +97,7 @@ const observed = (listener: Listener, w: Watching): Listener => ({
   },
 })
 
-const watchedTool = (tool: Tool, w: Watching): Tool => ({ ...tool, listens: tool.listens.map((listener) => observed(listener, w)) })
+const watchedToolkit = (toolkit: Toolkit, w: Watching): Toolkit => ({ ...toolkit, listens: toolkit.listens.map((listener) => observed(listener, w)) })
 
 const watchedRole = (role: Role, w: Watching): Role => ({ ...role, listens: role.listens.map((listener) => observed(listener, w)) })
 
@@ -107,7 +107,7 @@ const seatsOf = (registry: Registry, entries: readonly RosterEntry[], written: (
   entries.flatMap((entry) => {
     const role = registry.role(entry.role)
     const caller = tendyCaller(entry)
-    const worn: readonly Seated[] = role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolOf))].flatMap((tool) => registry.tool(tool)?.listens ?? [])]
+    const worn: readonly Seated[] = role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolkitOf))].flatMap((toolkit) => registry.toolkit(toolkit)?.listens ?? [])]
     return [...worn, ...written(entry.id)].map((listener) => ({ listener, caller })).map((one) => ({ key: seatKey(one.listener.id, one.caller), every: one.listener.every, listener: one.listener.id, for: one.caller.who }))
   })
 
@@ -151,13 +151,13 @@ const startedOrThrown = (answer: Answer, what: string): TendyId => {
   return tendy
 }
 
-const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<DaemonBench> => {
+const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => {
   const fake = fakeWorld(FAKE_START)
   const world = fake.world
   const machine = localMachine()
   const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
   const taught = fakeIsolate()
-  const registry = registryOf(tools.map((tool) => watchedTool(tool, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
+  const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
@@ -252,7 +252,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     listened: () => looking.changed(),
     automations: lit,
     root: roster.root,
-    onMachine: async () => refused("unreachable", "no action runs on another machine on the daemon's bench"),
+    onMachine: async () => refused("unreachable", "no tool runs on another machine on the daemon's bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
   })
   const looking = listeners({
@@ -261,7 +261,7 @@ const daemon = async (tools: readonly Tool[], roles: readonly Role[]): Promise<D
     registry: () => registry,
     lookup,
     hosts: () => true,
-    hands: { tool: calls.toolHand, tendy: calls.tendyHand },
+    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },
     writer,
     report,
     tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
@@ -364,10 +364,10 @@ const rootOf = async (roster: Tendies, machine: string): Promise<TendyId> => {
   return roster.root()!
 }
 
-export const daemonBench: MakeBench = (tools, roles) => daemon(tools, roles)
+export const daemonBench: MakeBench = (toolkits, roles) => daemon(toolkits, roles)
 
-export const namingDaemon: MakeNamingBench = (tools, roles) => daemon(tools, roles)
+export const namingDaemon: MakeNamingBench = (toolkits, roles) => daemon(toolkits, roles)
 
-export const proposingDaemon: MakeProposingBench = (tools, roles) => daemon(tools, roles)
+export const proposingDaemon: MakeProposingBench = (toolkits, roles) => daemon(toolkits, roles)
 
-export const commentingDaemon: MakeCommentingBench = (tools, roles) => daemon(tools, roles)
+export const commentingDaemon: MakeCommentingBench = (toolkits, roles) => daemon(toolkits, roles)

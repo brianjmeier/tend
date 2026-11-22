@@ -1,4 +1,4 @@
-import { branchRef, defineTool, parseBranch, parseCommitId, refused, type Answer, type Branch, type NameRefusal } from "tend"
+import { branchRef, defineToolkit, parseBranch, parseCommitId, refused, type Answer, type Branch, type NameRefusal } from "tend"
 
 const named = (refusal: NameRefusal): Answer => refused("invalid", `${JSON.stringify(refusal.text)} is no ${refusal.name}`)
 
@@ -10,11 +10,11 @@ const messageRefusal = (message: string): Answer | null => {
   return null
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "push",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     push: {
       says: "Pushes your worktree's head to a branch: with lease (a commit) it replaces the branch only while the remote still holds that commit, and without one it only fast-forwards.",
       input: { branch: "string", lease: { type: "string", optional: true } },

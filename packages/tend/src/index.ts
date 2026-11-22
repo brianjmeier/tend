@@ -1,9 +1,9 @@
-export { COVERS, defineRole, defineTool, refusesNothing } from "./declare"
+export { COVERS, defineRole, defineToolkit, refusesNothing } from "./declare"
 export type {
-  Action,
-  ActionDeclaration,
+  Tool,
+  ToolDeclaration,
   Covers,
-  Actions,
+  ToolInputs,
   Listener,
   ListenerDeclaration,
   PublishDeclaration,
@@ -20,23 +20,23 @@ export type {
   SupervisorDeclaration,
   Supervising,
   SupervisingDeclaration,
-  Tool,
-  ToolDeclaration,
+  Toolkit,
+  ToolkitDeclaration,
   WorksIn,
   WorksInDeclaration,
 } from "./declare"
 export { done, doneAll, outcomeOf, queued, refusal, refused, valueOf } from "./answers"
 export type { Got, Outcome, Refusing, Waiting } from "./answers"
-export type { ActionInputSchema, InferActionInput, SchemaNode, ToolJsonSchema } from "./action-schema"
-export { expandToJsonSchema } from "./action-schema"
+export type { ToolInputSchema, InferToolInput, SchemaNode, ToolJsonSchema } from "./tool-schema"
+export { expandToJsonSchema } from "./tool-schema"
 export type { Host, ListenerText, Look, Opening, Opened, Place, SettingRead, SettingValue, Store, Tend, Written } from "./tend"
-export { BESIDE_NEEDS_A_TENDY, GIVEN_BY_A_TENDY, hear, HOME_STANDS_IN_NO_GARDEN, openTend, parsePlace, PLACES, placeWords, OUTCOME_AT_MOST, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, RUN_BY_A_TOOL, runAction, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
-export { ActionName, CallName, callName, ListenerId, PublishedName, sourceName, ToolId, toolOf } from "./ids"
+export { BESIDE_NEEDS_A_TENDY, GIVEN_BY_A_TENDY, hear, HOME_STANDS_IN_NO_GARDEN, openTend, parsePlace, PLACES, placeWords, OUTCOME_AT_MOST, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, RUN_BY_A_TOOLKIT, runTool, runRuling, runThen, runWhen, TOOL_DEADLINE_MS } from "./tend"
+export { ToolName, CallName, callName, ListenerId, PublishedName, sourceName, ToolkitId, toolkitOf } from "./ids"
 export { briefNames } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
 export type { Reach } from "./admission"
 export type { ListenerSource } from "./work"
-export { ambiguousTendy, callHash, coveredBy, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolCaller, treeBelow, weigh } from "./ports"
+export { ambiguousTendy, callHash, coveredBy, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolkitCaller, treeBelow, weigh } from "./ports"
 export type {
   Admission,
   Admit,

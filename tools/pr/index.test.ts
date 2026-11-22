@@ -14,7 +14,7 @@ const CALLS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates"
 
 const planted = (token: string | null): Garden => {
   const g = garden({
-    tools: [github, pr],
+    toolkits: [github, pr],
     roles: [defineRole({ id: "lander", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })],
   })
   if (token !== null) g.choose("github.token", token)
@@ -247,7 +247,7 @@ describe("pr.gates", () => {
     expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true)
   })
 
-  test("reads its rulings from the tool's settings: a person who waives the approval lands an unapproved pull request", async () => {
+  test("reads its rulings from the toolkit's settings: a person who waives the approval lands an unapproved pull request", async () => {
     const g = planted("t0ken")
     g.choose("pr.landNeedsApproval", false)
     answer(g.world.http, unapproved(1))
@@ -309,7 +309,7 @@ describe("pr.owes", () => {
 
 describe("the calls", () => {
   test("find, view, diff, logs, owes and gates only read", () => {
-    const actions = pr.actions as { readonly [name: string]: { readonly onlyReads: boolean } }
+    const actions = pr.tools as { readonly [name: string]: { readonly onlyReads: boolean } }
     expect(["find", "view", "diff", "logs", "owes", "gates"].map((name) => actions[name]?.onlyReads)).toEqual([true, true, true, true, true, true])
   })
 })

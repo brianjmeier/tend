@@ -96,7 +96,7 @@ const scriptUp = (g: Planted): void => {
 const notUpOnce = (g: Planted, tendy: string): void => g.world.processes.scriptOnce("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(1, "", "supabase start is not running.\n"))
 
 const planted = (roles: readonly Role[]) => {
-  const g = garden({ tools: [databases], roles })
+  const g = garden({ toolkits: [databases], roles })
   g.choose("databases.folder", FOLDER)
   scriptUp(g)
   return g
@@ -171,7 +171,7 @@ describe("databases.lease", () => {
     const g = planted([role("builder")])
     const person = g.press(g.home)
     const answer = await person.call("databases.lease", { needs: "db" })
-    expect([kindOf(answer), why(answer)]).toEqual(["denied", "a database is built for a Tendy, from the worktree it works in: the person and a tool's own hand hold none"])
+    expect([kindOf(answer), why(answer)]).toEqual(["denied", "a database is built for a Tendy, from the worktree it works in: the person and a toolkit's own hand hold none"])
     expect(stateOf(await person.call("databases.held", {}))).toBe("none")
   })
 

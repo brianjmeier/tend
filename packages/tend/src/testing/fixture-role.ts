@@ -1,6 +1,6 @@
 import { defineRole, outcomeOf, type Tend } from "tend"
 
-import { databases } from "./fixture-tool"
+import { databases } from "./fixture-toolkit"
 
 const stillHeld = (tend: Tend): Promise<string | null> => databases.held(tend)
 

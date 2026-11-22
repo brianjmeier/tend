@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test"
 
 import {
   defineRole,
-  defineTool,
+  defineToolkit,
   done,
   queued,
   refused,
-  type Actions,
+  type ToolInputs,
   type Answer,
   type Ask,
   type AskId,
@@ -23,8 +23,8 @@ import {
   type SupervisorDeclaration,
   type Tend,
   type TendyId,
-  type Tool,
-  type ToolDeclaration,
+  type Toolkit,
+  type ToolkitDeclaration,
 } from "../index"
 import { PageId, type GardenBoard, type Letter } from "../../../protocol/src/index"
 import { getTendy, peersOf } from "../ports"
@@ -65,15 +65,15 @@ export type CommentingBench = {
   letters(tendy: TendyId): Promise<readonly string[]>
 }
 
-export type MakeCommentingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<CommentingBench>
+export type MakeCommentingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<CommentingBench>
 
-export type MakeProposingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<ProposingBench>
+export type MakeProposingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<ProposingBench>
 
-export type MakeBench = (tools: readonly Tool[], roles: readonly Role[]) => Bench | Promise<Bench>
+export type MakeBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Bench | Promise<Bench>
 
 export type NamingBench = Bench & { proposedName(tendy: TendyId): string | null }
 
-export type MakeNamingBench = (tools: readonly Tool[], roles: readonly Role[]) => Promise<NamingBench>
+export type MakeNamingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<NamingBench>
 
 const wearOn = async (made: Bench | Promise<Bench>, role: string): Promise<Tend> => (await made).wear(role)
 
@@ -94,8 +94,8 @@ const role = (id: string, tools: readonly string[], declared: Declared): Role =>
 
 const plain = (id: string, tools: readonly string[]): Role => role(id, tools, { listens: [] })
 
-const tool = <const A extends Actions>(id: string, actions: ToolDeclaration<A>["actions"], listens: readonly ListenerDeclaration<unknown>[]): Tool =>
-  defineTool({ id, settings: [], secrets: [], actions, listens, publishes: {}, base: false, supervises: null, ended: async () => {} })
+const toolkit = <const A extends ToolInputs>(id: string, tools: ToolkitDeclaration<A>["tools"], listens: readonly ListenerDeclaration<unknown>[]): Toolkit =>
+  defineToolkit({ id, settings: [], secrets: [], tools, listens, publishes: {}, base: false, supervises: null, ended: async () => {} })
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("the bench wore no Tendy")
@@ -125,7 +125,7 @@ const gated = (): Promise<void> & { readonly open: () => void } => {
 
 export const calls = (make: MakeBench): void => {
   describe("calls", () => {
-    const echo = tool("echo", { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } }, [])
+    const echo = toolkit("echo", { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } }, [])
     const bench = (): Bench | Promise<Bench> => make([echo], [plain("speaker", ["echo.say", "echo.shout"]), plain("bystander", [])])
 
     test("a tool's answer reaches its caller as the tool gave it", async () => {
@@ -136,7 +136,7 @@ export const calls = (make: MakeBench): void => {
       expect(kindOf(await (await wearOn(bench(), "bystander")).call("echo.say", { words: "hello" }))).toBe("denied")
     })
 
-    test("every call is a tool's id, a dot and an action: a bare name is refused invalid", async () => {
+    test("every call is a toolkit's id, a dot and a tool: a bare name is refused invalid", async () => {
       expect(kindOf(await (await wearOn(bench(), "speaker")).call("say", { words: "hello" }))).toBe("invalid")
     })
 
@@ -145,7 +145,7 @@ export const calls = (make: MakeBench): void => {
       expect(answer.kind === "refused" && answer.refusal.kind).toEqual({ kind: "unknown", closest: expect.arrayContaining(["echo.say"]) })
     })
 
-    test("an input its action's schema does not take is refused invalid before the action runs", async () => {
+    test("an input its tool's schema does not take is refused invalid before the tool runs", async () => {
       const answer = await (await wearOn(bench(), "speaker")).call("echo.say", { words: 3 })
       expect(kindOf(answer)).toBe("invalid")
       expect(answer.kind === "refused" && answer.refusal.why).toContain("words must be a string")
@@ -153,8 +153,8 @@ export const calls = (make: MakeBench): void => {
   })
 }
 
-const counting = (): Tool =>
-  tool(
+const counting = (): Toolkit =>
+  toolkit(
     "count",
     {
       add: {
@@ -187,7 +187,7 @@ export const stores = (make: MakeBench): void => {
       expect(await holder.store.keys()).toEqual([])
     })
 
-    test("a tool's store is shared by its actions for every caller", async () => {
+    test("a toolkit's store is shared by its tools for every caller", async () => {
       const b = await bench()
       const visitor = await b.wear("visitor")
       expect(await Promise.all([(await b.wear("holder")).call("count.add", {}), visitor.call("count.add", {})])).toEqual([done("count", 1), done("count", 2)])
@@ -208,9 +208,9 @@ export const stores = (make: MakeBench): void => {
 
 export const listeners = (make: MakeBench): void => {
   describe("listeners", () => {
-    test("a tool's listener runs once for each Tendy whose role picks the tool, as that Tendy, over the tool's one store, and for no Tendy whose role does not", async () => {
+    test("a toolkit's listener runs once for each Tendy whose role picks the toolkit, as that Tendy, over the toolkit's one store, and for no Tendy whose role does not", async () => {
       const callers: Hand[] = []
-      const tick = tool("clock", { now: { says: "The ticks so far.", input: {}, onlyReads: true, call: async (tend) => done("ticks", await tend.store.get("ticks")) } }, [
+      const tick = toolkit("clock", { now: { says: "The ticks so far.", input: {}, onlyReads: true, call: async (tend) => done("ticks", await tend.store.get("ticks")) } }, [
         {
           id: "tick",
           every: MINUTE,
@@ -397,12 +397,12 @@ export const taughtListeners = (make: MakeBench): void => {
 
 export const published = (make: MakeBench): void => {
   describe("published values", () => {
-    test("a tool's published value is read on its schedule and found by <tool>.<name>, with no agent in the middle", async () => {
-      const shelf = defineTool({
+    test("a toolkit's published value is read on its schedule and found by <toolkit>.<name>, with no agent in the middle", async () => {
+      const shelf = defineToolkit({
         id: "shelf",
         settings: [],
         secrets: [],
-        actions: {
+        tools: {
           put: {
             says: "Puts an item on the shelf.",
             input: { item: "string" },
@@ -438,12 +438,12 @@ const allowReads: SupervisorDeclaration<unknown> = {
     call.gated.kind === "tool" && call.gated.onlyReads ? { kind: "allow", reason: "it only reads", words: null } : { kind: "refuse", reason: "it writes" },
 }
 
-const supervising = (id: string, covers: Covers, supervisors: readonly SupervisorDeclaration<unknown>[], helpers: readonly string[]): Tool =>
-  defineTool({
+const supervising = (id: string, covers: Covers, supervisors: readonly SupervisorDeclaration<unknown>[], helpers: readonly string[]): Toolkit =>
+  defineToolkit({
     id,
     settings: [],
     secrets: [],
-    actions: { kept: { says: "What its supervisors kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },
+    tools: { kept: { says: "What its supervisors kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },
     listens: [],
     publishes: {},
     base: false,
@@ -458,7 +458,7 @@ export const supervisors = (make: MakeBench): void => {
     const roles = (): readonly Role[] => [plain("builder", ["count.add", "count.peek"]), plain("bystander", ["count.peek"])]
     const bench = (judge: SupervisorDeclaration<unknown>): Bench | Promise<Bench> => make([counting(), supervising("safety", "owner", [judge], [])], roles())
 
-    test("with nothing picked, a Tendy's call is held until the supervising tool's then answers, and runs once it allows", async () => {
+    test("with nothing picked, a Tendy's call is held until the supervising toolkit's then answers, and runs once it allows", async () => {
       const deciding = gated()
       const b = await bench({ id: "slow", when: async () => true, then: async () => deciding.then((): Ruling => ({ kind: "allow", reason: "fine", words: null })) })
       const builder = await b.wear("builder")
@@ -473,7 +473,7 @@ export const supervisors = (make: MakeBench): void => {
       expect(answered).toEqual([done("count", 1)])
     })
 
-    test("a supervising tool judges the calls of every role, though no role lists it: a read goes through and a write is refused, for each Tendy", async () => {
+    test("a supervising toolkit judges the calls of every role, though no role lists it: a read goes through and a write is refused, for each Tendy", async () => {
       const b = await bench(allowReads)
       const builder = await b.wear("builder")
       const bystander = await b.wear("bystander")
@@ -522,7 +522,7 @@ export const supervisors = (make: MakeBench): void => {
       )
     })
 
-    test("a then that refuses refuses the call in its tool's words, and the call does not run", async () => {
+    test("a then that refuses refuses the call in its toolkit's words, and the call does not run", async () => {
       const b = await bench(heardBy("closed", [], { kind: "refuse", reason: "the count is closed today" }))
       const builder = await b.wear("builder")
       const answer = await builder.call("count.add", {})
@@ -547,7 +547,7 @@ export const supervisors = (make: MakeBench): void => {
       ])
     })
 
-    test("with two supervising tools, one refusal refuses the call, and a call both allow runs under both", async () => {
+    test("with two supervising toolkits, one refusal refuses the call, and a call both allow runs under both", async () => {
       const allowing: SupervisorDeclaration<unknown> = { id: "allow-all", when: async () => true, then: async (): Promise<Ruling> => ({ kind: "allow", reason: "always", words: null }) }
       const b = await make([counting(), supervising("safety", "owner", [allowReads], []), supervising("lenient", "owner", [allowing], [])], roles())
       const builder = await b.wear("builder")
@@ -555,7 +555,7 @@ export const supervisors = (make: MakeBench): void => {
       expect(await builder.call("count.peek", {})).toEqual(done("count", null))
     })
 
-    test("a supervisor keeps what it learns in its tool's own store, which its tool's actions read, and calls no other tool's action", async () => {
+    test("a supervisor keeps what it learns in its toolkit's own store, which its toolkit's tools read, and calls no other toolkit's tool", async () => {
       const calls: string[] = []
       const keeping: SupervisorDeclaration<unknown> = { id: "keep", when: async () => true, then: async (tend, call) => {
         await tend.store.update("kept", (now) => (typeof now === "number" ? now : 0) + 1)
@@ -607,7 +607,7 @@ export const supervisors = (make: MakeBench): void => {
 export const briefs = (make: MakeBench): void => {
   describe("briefs", () => {
     test("a start whose brief names a call the receiving role does not pick is refused, and one naming only what it picks goes", async () => {
-      const notes = tool("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
+      const notes = toolkit("notes", { add: { says: "Adds a note.", input: {}, onlyReads: false, call: async () => done("added", 1) } }, [])
       const b = await make([notes], [plain("planner", []), plain("helper", []), plain("scribe", ["notes.add"])])
       const planner = await b.wear("planner")
       const brief = "Write each hour down with `notes.add`."
@@ -669,7 +669,7 @@ export const tendies = (make: MakeBench): void => {
 
 export const roles = (make: MakeBench): void => {
   describe("a Tendy takes a role for itself", () => {
-    const turning = tool(
+    const turning = toolkit(
       "turn",
       {
         take: { says: "Takes the role named, for the caller.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.takeRole(input.role) },
@@ -679,7 +679,7 @@ export const roles = (make: MakeBench): void => {
       [],
     )
     const quiet = role("watcher", [], { listens: [] })
-    const bench = (supervisor: readonly Tool[]): Bench | Promise<Bench> => make([turning, ...supervisor], [plain("builder", ["turn.take", "turn.build"]), plain("fixer", ["turn.fix"]), plain("bystander", []), quiet])
+    const bench = (supervisor: readonly Toolkit[]): Bench | Promise<Bench> => make([turning, ...supervisor], [plain("builder", ["turn.take", "turn.build"]), plain("fixer", ["turn.fix"]), plain("bystander", []), quiet])
     const roleOf = (tend: Tend): RoleId | null => getTendy(tend.roster(), tendyOf(tend))?.role ?? null
 
     test("a Tendy takes another role, and its next call is admitted by the new role's picks", async () => {
@@ -688,7 +688,7 @@ export const roles = (make: MakeBench): void => {
       expect([roleOf(builder), await builder.call("turn.fix", {}), kindOf(await builder.call("turn.build", {})), kindOf(await builder.call("turn.take", { role: "builder" }))]).toEqual(["fixer" as RoleId, done("fixed", true), "denied", "denied"])
     })
 
-    test("the role it wears answers done; a supervising tool's helper is denied, and one no role is called is unknown; the role stays", async () => {
+    test("the role it wears answers done; a supervising toolkit's helper is denied, and one no role is called is unknown; the role stays", async () => {
       const builder = await wearOn(bench([supervising("watch", "owner", [{ id: "any", when: async () => true, then: async () => ({ kind: "allow", reason: "seen", words: null }) }], ["watcher"])]), "builder")
       const answers: Answer[] = []
       for (const one of ["builder", "watcher", "fixr"]) answers.push(await builder.call("turn.take", { role: one }))
@@ -705,7 +705,7 @@ export const roles = (make: MakeBench): void => {
       expect([ownWords(await bystander.call("turn.take", { role: "fixer" })), roleOf(bystander)]).toEqual(["bystander does not pick turn.take", "bystander" as RoleId])
     })
 
-    test("the person, a supervisor and a tool's own hand take no role: each is refused in words", async () => {
+    test("the person, a supervisor and a toolkit's own hand take no role: each is refused in words", async () => {
       const answers: Answer[] = []
       const taking: SupervisorDeclaration<unknown> = {
         id: "take",
@@ -715,7 +715,7 @@ export const roles = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineTool({ id: "own", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, ended: async () => {} })
+      const own = defineToolkit({ id: "own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, ended: async () => {} })
       const b = await make([turning, own, supervising("watcher", "owner", [taking], [])], [plain("builder", ["turn.take", "turn.build", "own.nothing"]), plain("fixer", ["turn.fix"])])
       const builder = await b.wear("builder")
       expect(await builder.call("turn.build", {})).toEqual(done("built", true))
@@ -735,7 +735,7 @@ export const roles = (make: MakeBench): void => {
 
 export const results = (make: MakeBench): void => {
   describe("a result a Tendy leaves", () => {
-    const leaving = tool(
+    const leaving = toolkit(
       "work",
       {
         leave: { says: "Leaves a result.", input: { outcome: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.leaveResult(input.outcome, input.words) },
@@ -796,7 +796,7 @@ export const results = (make: MakeBench): void => {
       expect(kindOf(await builder.leaveResult("a".repeat(OUTCOME_AT_MOST), "w".repeat(RESULT_WORDS_AT_MOST)))).toBe("done")
     })
 
-    test("the person, a supervisor and a tool's own hand leave no result: each is refused in words", async () => {
+    test("the person, a supervisor and a toolkit's own hand leave no result: each is refused in words", async () => {
       const answers: Answer[] = []
       const leavingOne: SupervisorDeclaration<unknown> = {
         id: "leave",
@@ -806,7 +806,7 @@ export const results = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineTool({ id: "own", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a tool")) } }, ended: async () => {} })
+      const own = defineToolkit({ id: "own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a toolkit")) } }, ended: async () => {} })
       const b = await make([leaving, own, supervising("watcher", "owner", [leavingOne], [])], [plain("worker", ["work.leave", "work.read", "own.nothing"])])
       const builder = await b.wear("worker")
       expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
@@ -845,7 +845,7 @@ export const results = (make: MakeBench): void => {
 
 export const naming = (make: MakeNamingBench): void => {
   describe("a Tendy proposes a name for its own garden", () => {
-    const proposing = tool("own", { name: { says: "Proposes a name.", input: { name: "string" }, onlyReads: false, call: async (tend, input) => tend.proposeName(input.name) } }, [])
+    const proposing = toolkit("own", { name: { says: "Proposes a name.", input: { name: "string" }, onlyReads: false, call: async (tend, input) => tend.proposeName(input.name) } }, [])
     const bench = (): Promise<NamingBench> => make([proposing], [plain("worker", ["own.name"])])
     const nameOf = (tend: Tend): string => getTendy(tend.roster(), tendyOf(tend))!.name
 
@@ -880,7 +880,7 @@ export const naming = (make: MakeNamingBench): void => {
       expect([ownWords(await home.proposeName("garden")), b.proposedName(b.home)]).toEqual(["Home's Tendy keeps its name and proposes none", null])
     })
 
-    test("the person, a supervisor and a tool's own hand propose no name: each is refused in words", async () => {
+    test("the person, a supervisor and a toolkit's own hand propose no name: each is refused in words", async () => {
       const answers: Answer[] = []
       const naming: SupervisorDeclaration<unknown> = {
         id: "name",
@@ -890,7 +890,7 @@ export const naming = (make: MakeNamingBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineTool({ id: "hand", settings: [], secrets: [], actions: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a tool")) } }, ended: async () => {} })
+      const own = defineToolkit({ id: "hand", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a toolkit")) } }, ended: async () => {} })
       const b = await make([proposing, own, supervising("watcher", "owner", [naming], [])], [plain("worker", ["own.name", "hand.nothing"])])
       const worker = await b.wear("worker")
       expect(await worker.call("hand.nothing", {})).toEqual(done("nothing", null))
@@ -904,7 +904,7 @@ export const naming = (make: MakeNamingBench): void => {
 
 export const places = (make: MakeBench): void => {
   describe("where a start places a Tendy", () => {
-    const starting = tool(
+    const starting = toolkit(
       "starts",
       {
         start: {
@@ -919,7 +919,7 @@ export const places = (make: MakeBench): void => {
       },
       [],
     )
-    const bench = (supervisor: readonly Tool[]): Bench | Promise<Bench> => make([starting, ...supervisor], [plain("planner", ["starts.start"]), plain("aide", [])])
+    const bench = (supervisor: readonly Toolkit[]): Bench | Promise<Bench> => make([starting, ...supervisor], [plain("planner", ["starts.start"]), plain("aide", [])])
     const parentIn = (tend: Tend, tendy: TendyId): TendyId | null => getTendy(tend.roster(), tendy)?.parent ?? null
     const startedOf = (answer: Answer): TendyId => field(answer, "started") as TendyId
     const whyOf = (answer: Answer): readonly string[] => (answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind])
@@ -1045,7 +1045,7 @@ export const asks = (make: MakeBench): void => {
 export const proposals = (make: MakeProposingBench): void => {
   describe("a Tendy proposes a change to its own board", () => {
     const RUNNING: BoardEdit = { kind: "add", region: { id: "running", title: "Always running", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } } }
-    const plan = tool(
+    const plan = toolkit(
       "plan",
       {
         add: { says: "Proposes an always-running region.", input: {}, onlyReads: false, call: async (tend) => tend.propose(RUNNING) },
@@ -1093,7 +1093,7 @@ export const proposals = (make: MakeProposingBench): void => {
 export const comments = (make: MakeCommentingBench): void => {
   describe("comments on a Tendy's page", () => {
     const PLAN = PageId.spelled("plan")
-    const pager = tool("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PLAN, { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
+    const pager = toolkit("pager", { plan: { says: "Pages the plan onto the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", PLAN, { kind: "markdown", markdown: "# Plan\n\nShip on Friday." }) } }, [])
     const bench = () => make([pager], [plain("planner", ["pager.plan"])])
     const paged = async (b: CommentingBench): Promise<Tend> => {
       const planner = await b.wear("planner")
@@ -1218,7 +1218,7 @@ export const gardens = (make: MakeBench): void => {
       expect([child.archived().length, one?.id, one?.name, one?.role, typeof one?.endedAt, one?.why, one?.result?.outcome, one?.result?.words, one?.result?.id, one?.deletion, lead.archived()]).toEqual([1, grandchild, expect.any(String), "planner" as RoleId, "string", "planned", "done", "Monday is planned.", field(left, "left") === null ? null : (field(left, "left") as { readonly id: string }).id, null, []] as never)
     })
 
-    test("a helper a tool started is not its Tendy's to end, rename or propose for deletion", async () => {
+    test("a helper a toolkit started is not its Tendy's to end, rename or propose for deletion", async () => {
       let helper: TendyId | null = null
       let ended: Answer | null = null
       const helping: SupervisorDeclaration<unknown> = {

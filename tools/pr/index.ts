@@ -1,4 +1,4 @@
-import { defineTool, doneAll, refused, refusesNothing, text, type Answer, type SettingDeclaration, type Tend } from "tend"
+import { defineToolkit, doneAll, refused, refusesNothing, text, type Answer, type SettingDeclaration, type Tend } from "tend"
 
 import { client } from "../github/client"
 import { gates } from "./gates"
@@ -39,11 +39,11 @@ const nudgeOf = (tend: Tend): string | null => {
   return read.kind === "value" ? read.value : null
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "pr",
   settings: [...SETTINGS, BOT_NUDGE_SETTING],
   secrets: [],
-  actions: {
+  tools: {
     find: {
       says: "The open pull requests of a GitHub repository, narrowed by author, head branch, base branch or label, at most 100; the answer says how many more match.",
       input: { owner: "string", repo: "string", author: { type: "string", optional: true }, head: { type: "string", optional: true }, base: { type: "string", optional: true }, label: { type: "string", optional: true } },

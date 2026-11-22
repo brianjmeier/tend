@@ -1,6 +1,6 @@
 import { MCP_PROXY_RESULT, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { defineTool, type Tool } from "../../../../packages/tend/src/declare"
+import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/declare"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { McpProxy, Proxying } from "./index"
 
@@ -14,12 +14,12 @@ const parsedArguments = (text: string): { readonly kind: "read"; readonly value:
 
 const answerOf = <T>(read: Proxying<T>, field: string, value: (answer: T) => Json): Answer => (read.kind === "refused" ? refused("unreachable", read.why) : done(field, value(read.value)))
 
-export const mcpProxyTool = (proxying: McpProxy): Tool =>
-  defineTool({
+export const mcpProxyToolkit = (proxying: McpProxy): Toolkit =>
+  defineToolkit({
     id: "mcp_proxy",
     settings: [],
     secrets: [],
-    actions: {
+    tools: {
       search: {
         says: "Search the MCP servers Tend signs in to on this machine for their tools, by words in a tool's name or description; every word must match, and an empty query lists them all, at most 50. Each is named <server>.<tool>: read its input with mcp_proxy.describe, then call it with mcp_proxy.call. A server that cannot answer is listed under unavailable, with why.",
         input: { query: "string" },

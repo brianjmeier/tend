@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { defineRole } from "tend"
 import { garden } from "tend/testing"
 
-import gardenTool from "../../tools/garden/index"
-import messagesTool from "../../tools/messages/index"
+import gardenToolkit from "../../tools/garden/index"
+import messagesToolkit from "../../tools/messages/index"
 import gardener from "./index"
 
 const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
@@ -12,7 +12,7 @@ const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], 
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
-  test("picks no supervisor, keeps the home starter board in any garden, and picks only calls that answer today, holding the garden tool as every role does", () => {
+  test("picks no supervisor, keeps the home starter board in any garden, and picks only calls that answer today, holding the garden toolkit as every role does", () => {
     expect(["supervisedBy" in gardener, gardener.template, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "home", ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], false, [], []] as never)
   })
 
@@ -30,7 +30,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   test("its one skill, gardening, names only the calls the role picks", () => {
     const [gardening] = gardener.skills
     const named = [...gardening!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
-    const held = [...gardener.tools, ...Object.keys(gardenTool.actions).map((action) => `garden.${action}`)] as readonly string[]
+    const held = [...gardener.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)] as readonly string[]
     expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["gardening"], []] as never)
   })
 
@@ -39,7 +39,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   })
 
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {
-    const g = garden({ tools: [gardenTool, messagesTool], roles: [gardener, builder] })
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
     const home = g.tendOf(g.home)
     const started = await home.call("garden.start", { role: "builder", brief: "build the shelf", place: "inside" })
     const peers = await home.call("garden.peers", {})
@@ -50,8 +50,8 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 })
 
 describe("a Gardener inside another garden", () => {
-  test("is started there by a Builder, holds the garden tool, starts, ends and proposes deleting a Tendy of its own", async () => {
-    const g = garden({ tools: [gardenTool, messagesTool], roles: [gardener, builder] })
+  test("is started there by a Builder, holds the garden toolkit, starts, ends and proposes deleting a Tendy of its own", async () => {
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
     const lead = g.wear("builder")
     const started = await lead.call("garden.start", { role: "gardener", brief: "oversee the shelf work", place: "inside" })
     const head = g.tendOf((started.kind === "done" ? started.done.started : "") as never)

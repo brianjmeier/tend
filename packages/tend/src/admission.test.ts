@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, ToolId, type Answer, type Json, type Refusal } from "../../protocol/src/index"
+import { GARDENER, RoleId, TendyId, ToolkitId, type Answer, type Json, type Refusal } from "../../protocol/src/index"
 import { done } from "./answers"
-import { defineRole, defineTool, type Role, type SupervisorDeclaration } from "./declare"
+import { defineRole, defineToolkit, type Role, type SupervisorDeclaration } from "./declare"
 import { CallName } from "./ids"
 import { personCaller, tendyCaller, type Admission, type Admit, type Caller, type RosterEntry } from "./ports"
 import type { Tend } from "./tend"
@@ -29,11 +29,11 @@ const callAll = async (tend: Tend, calls: readonly string[]): Promise<Made> => {
 const planted = () => {
   const bySupervisor: Made[] = []
   const byTool: Made[] = []
-  const shelf = defineTool({
+  const shelf = defineToolkit({
     id: "shelf",
     settings: [],
     secrets: [],
-    actions: {
+    tools: {
       put: { says: "Puts an item on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => done("put", input.item) },
       peek: { says: "What is on the shelf.", input: {}, onlyReads: true, call: async () => done("items", []) },
       count: { says: "How many items the shelf holds.", input: {}, onlyReads: true, call: async () => done("count", 0) },
@@ -54,11 +54,11 @@ const planted = () => {
       return { kind: "allow", reason: "seen", words: null }
     },
   }
-  const watch = defineTool({
+  const watch = defineToolkit({
     id: "watch",
     settings: [],
     secrets: [],
-    actions: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } },
+    tools: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } },
     listens: [],
     publishes: {},
     base: false,
@@ -66,7 +66,7 @@ const planted = () => {
     ended: async () => {},
   })
   const g: Garden = garden({
-    tools: [shelf, watch],
+    toolkits: [shelf, watch],
     roles: [role("builder", ["shelf.put", "shelf.peek"]), role("fixer", ["shelf.count"]), role("lister", ["shelf.put", "shelf.peek", "ghost.haunt"])],
   })
   const port = admission(
@@ -151,7 +151,7 @@ describe("admit, beside the fake garden", () => {
     expect(admitted).toEqual({ kind: "admitted", admitted: { caller: tendyCaller(entry) } })
   })
 
-  test("a supervisor is admitted to its own tool's actions and nothing more, as the garden admits it", async () => {
+  test("a supervisor is admitted to its own toolkit's tools and nothing more, as the garden admits it", async () => {
     const { g, port, bySupervisor } = planted()
     const builder = g.wear("builder")
     await builder.call("shelf.peek", {})
@@ -159,15 +159,15 @@ describe("admit, beside the fake garden", () => {
     expect(made.caller.kind).toBe("supervisor")
     const verdicts = ["watch.seen", "shelf.put"].map((call) => ask(port, made.caller, call))
     expect(verdicts).toEqual(["watch.seen", "shelf.put"].map((call) => fromGarden(made.answers[call]!)))
-    expect(verdicts).toEqual(["admitted", { kind: { kind: "denied" }, why: "a supervisor of watch calls only watch's own actions, and shelf.put is not one" }])
+    expect(verdicts).toEqual(["admitted", { kind: { kind: "denied" }, why: "a supervisor of watch calls only watch's own tools, and shelf.put is not one" }])
   })
 
-  test("a tool, wearing no role, is admitted to every call, as the garden admits it", async () => {
+  test("a toolkit, wearing no role, is admitted to every call, as the garden admits it", async () => {
     const { g, port, byTool } = planted()
     const builder = g.wear("builder")
     await g.leave(tendyOf(builder))
     const made = byTool[0]!
-    expect(made.caller.kind).toBe("tool")
+    expect(made.caller.kind).toBe("toolkit")
     const verdicts = ["shelf.put", "shelf.count"].map((call) => ask(port, made.caller, call))
     expect(verdicts).toEqual(["shelf.put", "shelf.count"].map((call) => fromGarden(made.answers[call]!)))
     expect(verdicts).toEqual(["admitted", "admitted"])
@@ -223,7 +223,7 @@ describe("reachTendy", () => {
     machine: localMachine(),
     worktree: null,
     state: { kind: "idle" },
-    helping: helping === null ? null : ToolId.spelled(helping),
+    helping: helping === null ? null : ToolkitId.spelled(helping),
     turns: 0,
     result: null,
   })

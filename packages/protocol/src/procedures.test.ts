@@ -115,14 +115,14 @@ describe("the procedures the acceptance run drives", () => {
     expect(decodes(decodeWith(transcript.answer, page({ kind: "thinking", words: "hm" })))).toBe(false)
   })
 
-  test("a tool call names the call, tool.action, and its input; who calls is the caller, not a field", () => {
+  test("a tool call names the call, toolkit.tool, and its input; who calls is the caller, not a field", () => {
     const call = PROCEDURES["tools.call"].input
     expect(decodes(decodeWith(call, { call: "shelf.put", input: { item: "jam" } }))).toBe(true)
     expect(decodes(decodeWith(call, { tool: "shelf.put", input: { item: "jam" } }))).toBe(false)
     expect(decodes(decodeWith(call, { call: "shelf.put", input: { item: "jam" }, as: { kind: "person" } }))).toBe(false)
   })
 
-  test("a tool's own action run on a machine names the machine, the call and its input; it addresses the machine named, is never kept, and answers as every call does", () => {
+  test("a toolkit's own tool run on a machine names the machine, the call and its input; it addresses the machine named, is never kept, and answers as every call does", () => {
     const run = PROCEDURES["tools.run"]
     const asked = { machine: "devbox", call: "tunnels.openHere", input: { port: 3000, by: "t-1" } }
     expect(decodeWith(run.input, asked)).toEqual({ kind: "decoded", value: asked })

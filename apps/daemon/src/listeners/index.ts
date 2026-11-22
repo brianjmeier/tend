@@ -1,12 +1,12 @@
 import type { Answer, Automations, Json, Published as PublishedLine, TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener, Published } from "../../../../packages/tend/src/declare"
-import { sourceName, toolOf, type CallName, type ToolId } from "../../../../packages/tend/src/ids"
+import { sourceName, toolkitOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import type { ListenerSource } from "../../../../packages/tend/src/work"
 import { nowAt, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
-import { toolsPicked, type Registry } from "../registry/index"
+import { toolkitsPicked, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
 import { lookPart, writtenBy } from "../runtime/written"
@@ -14,7 +14,7 @@ import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
 
 export type Hands = {
-  readonly tool: (garden: TendyId, tool: ToolId, madeBy: MadeBy) => Opening
+  readonly toolkit: (garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy) => Opening
   readonly tendy: (entry: RosterEntry, from: From, madeBy: MadeBy) => Opening
 }
 
@@ -45,7 +45,7 @@ type Looker = { readonly kind: "tendy"; readonly entry: RosterEntry; readonly fr
 
 type Listening = { readonly kind: "listener"; readonly key: string; readonly named: string; readonly looker: Looker; readonly every: number; readonly listener: Listener; readonly part: PartKey; readonly retired: PartKey | null }
 
-type Publishing = { readonly kind: "publish"; readonly key: string; readonly tool: ToolId; readonly named: string; readonly every: number; readonly published: Published }
+type Publishing = { readonly kind: "publish"; readonly key: string; readonly toolkit: ToolkitId; readonly named: string; readonly every: number; readonly published: Published }
 
 type Unit = Listening | Publishing
 
@@ -57,9 +57,11 @@ type Read = { readonly kind: "read"; readonly value: Json } | { readonly kind: "
 
 type Refused = { readonly call: CallName; readonly why: string }
 
-const KINDS = ["roles", "tools", "picks", "written", "looks", "store"]
+const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const
 
-const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.tool)
+const KINDS = [KEPT_UNDER.role, KEPT_UNDER.toolkit, "picks", "written", "looks", "store"]
+
+const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.toolkit)
 
 export const listenerParts = (doc: Doc, tendy: TendyId): readonly PartKey[] => {
   const prefixes = KINDS.map((kind) => `${partKey(["listeners", kind, tendy])}/`)
@@ -73,8 +75,8 @@ const listening = (entry: RosterEntry, from: Exclude<From, { readonly kind: "wri
   looker: { kind: "tendy", entry, from },
   every: listener.every,
   listener,
-  part: partKey(["listeners", `${from.kind}s`, entry.id, idOf(from), listener.id]),
-  retired: from.kind === "tool" ? partKey(["listeners", from.tool, listener.id]) : null,
+  part: partKey(["listeners", KEPT_UNDER[from.kind], entry.id, idOf(from), listener.id]),
+  retired: from.kind === "toolkit" ? partKey(["listeners", from.toolkit, listener.id]) : null,
 })
 
 const isolated = async (isolate: Isolate, source: string, tend: Tend, args: readonly Json[]): Promise<Json> => {
@@ -107,8 +109,8 @@ const writtenUnits = (doc: Doc, entries: readonly RosterEntry[], isolate: Isolat
 const retiring = (units: readonly Listening[]): readonly (readonly [PartKey, null])[] => units.flatMap((unit) => (unit.retired === null ? [] : [[unit.retired, null] as const]))
 
 const publishUnits = (code: Registry): readonly Publishing[] =>
-  toolsPicked(code).flatMap((id) =>
-    (code.tool(id)?.publishes ?? []).map((published): Publishing => ({ kind: "publish", key: `publish:${id}:${published.name}`, tool: id, named: sourceName(id, published.name), every: published.every, published })),
+  toolkitsPicked(code).flatMap((id) =>
+    (code.toolkit(id)?.publishes ?? []).map((published): Publishing => ({ kind: "publish", key: `publish:${id}:${published.name}`, toolkit: id, named: sourceName(id, published.name), every: published.every, published })),
   )
 
 const wearingUnits = (code: Registry, entries: readonly RosterEntry[]): readonly Listening[] =>
@@ -116,7 +118,7 @@ const wearingUnits = (code: Registry, entries: readonly RosterEntry[]): readonly
     const role = code.role(entry.role)
     if (role === null) return []
     const own = role.listens.map((listener) => listening(entry, { kind: "role", role: entry.role }, listener))
-    const picked = [...new Set(role.tools.map(toolOf))].flatMap((tool) => (code.tool(tool)?.listens ?? []).map((listener) => listening(entry, { kind: "tool", tool }, listener)))
+    const picked = [...new Set(role.tools.map(toolkitOf))].flatMap((toolkit) => (code.toolkit(toolkit)?.listens ?? []).map((listener) => listening(entry, { kind: "toolkit", toolkit }, listener)))
     return [...own, ...picked]
   })
 
@@ -125,7 +127,7 @@ const lateWords = (named: string): Error => new Error(`${named} ran past its ${T
 const titleOf = (unit: Listening): string => `${unit.named} looking as ${unit.looker.entry.name}`
 
 const toldWords = (from: From, named: string, what: string, error: unknown): string => {
-  if (from.kind === "tool") return `The listener ${named} of the tool ${from.tool}, which your role picks, ${what}: ${wordsOf(error)}`
+  if (from.kind === "toolkit") return `The listener ${named} of the toolkit ${from.toolkit}, which your role picks, ${what}: ${wordsOf(error)}`
   if (from.kind === "written") return `Your listener ${named}, which you wrote with tendy.listen, ${what}: ${wordsOf(error)}`
   return `Your role's listener ${named} ${what}: ${wordsOf(error)}`
 }
@@ -273,7 +275,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       unheard.add(unit.key)
       return
     }
-    const reading = withTend(hands.tool(garden, unit.tool, { kind: "caller" }), (tend) => unit.published.read(tend)).then(
+    const reading = withTend(hands.toolkit(garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend)).then(
       (value): Read => ({ kind: "read", value }),
       (error: unknown): Read => ({ kind: "failed", error }),
     )

@@ -1,4 +1,4 @@
-import { defineTool, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type Ruling, type Settle, type Tend } from "tend"
+import { defineToolkit, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type Ruling, type Settle, type Tend } from "tend"
 
 import { decisionsRefusal, inForce, readDecisions, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
@@ -81,14 +81,14 @@ const matched = (rule: RuleId) => async (tend: Tend, call: GatedCall): Promise<t
 const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Ruling> =>
   judged.kind === "ruled" ? judged.ruling : safetyRules.review(tend, call, { reason: judged.reason, helper: REVIEWER, needsWords: judged.needsWords })
 
-export default defineTool({
+export default defineToolkit({
   id: "safety-rules",
   settings: [
     { id: RULES, label: "The rules Safety judges every call by", default: NO_RULES, control: { kind: "json" }, refuses: rulesRefusal },
     { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: { kind: "list", titledBy: "says", starts: NEW_DECISION }, refuses: decisionsRefusal },
   ],
   secrets: [],
-  actions: {
+  tools: {
     classify: {
       says: "What the rules and the person's decisions chosen for the caller's garden say of a command run in cwd by the caller: allow, refuse, or review by a reviewer, and the rule that decided.",
       input: { command: "string", cwd: "string" },

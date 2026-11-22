@@ -8,7 +8,7 @@ import board from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const planted = () => garden({ tools: [board], roles: [role("drawer", ["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"]), role("blind", [])] })
+const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -60,7 +60,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "main", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.actions).sort()).toEqual(["add", "move", "page", "remove", "reopen", "reply", "resolve", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "move", "page", "remove", "reopen", "reply", "resolve", "threads"])
   })
 })
 
@@ -170,7 +170,7 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
   })
 
   test("threads only reads", () => {
-    expect([board.actions.threads.onlyReads, board.actions.reply.onlyReads, board.actions.resolve.onlyReads, board.actions.reopen.onlyReads]).toEqual([true, false, false, false])
+    expect([board.tools.threads.onlyReads, board.tools.reply.onlyReads, board.tools.resolve.onlyReads, board.tools.reopen.onlyReads]).toEqual([true, false, false, false])
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { expandToJsonSchema, validateActionInput, validateInputSchema } from "./action-schema"
+import { expandToJsonSchema, validateToolInput, validateInputSchema } from "./tool-schema"
 
 describe("validateInputSchema — the §6 grammar, exactly", () => {
   test("shorthand and object nodes are both spoken", () => {
@@ -58,7 +58,7 @@ describe("validateInputSchema — the §6 grammar, exactly", () => {
   })
 })
 
-describe("validateActionInput", () => {
+describe("validateToolInput", () => {
   const schema = {
     url: "string",
     draft: { type: "boolean", optional: true },
@@ -68,13 +68,13 @@ describe("validateActionInput", () => {
 
   test("a valid invocation decodes, optionals absent", () => {
     expect(
-      validateActionInput(schema, { url: "https://x", priority: 2 }),
+      validateToolInput(schema, { url: "https://x", priority: 2 }),
     ).toEqual({ url: "https://x", priority: 2 })
   })
 
   test("absent optional means absent; present optional decodes", () => {
     expect(
-      validateActionInput(schema, {
+      validateToolInput(schema, {
         url: "u",
         priority: 1,
         draft: true,
@@ -84,12 +84,12 @@ describe("validateActionInput", () => {
   })
 
   test("a missing required field is refused before run is called, naming it", () => {
-    expect(() => validateActionInput(schema, { priority: 1 })).toThrow(/url/)
+    expect(() => validateToolInput(schema, { priority: 1 })).toThrow(/url/)
   })
 
   test("a missing choice teaches its enum and declared meaning", () => {
     expect(() =>
-      validateActionInput(
+      validateToolInput(
         {
           relationship: {
             type: "string",
@@ -107,13 +107,13 @@ describe("validateActionInput", () => {
 
   test("an unknown key is refused like the wire envelope's", () => {
     expect(() =>
-      validateActionInput(schema, { url: "u", priority: 1, extra: true }),
+      validateToolInput(schema, { url: "u", priority: 1, extra: true }),
     ).toThrow(/extra/)
   })
 
   test("enum membership is enforced", () => {
     expect(() =>
-      validateActionInput(schema, { url: "u", priority: 9 }),
+      validateToolInput(schema, { url: "u", priority: 9 }),
     ).toThrow(/priority/)
   })
 
@@ -125,10 +125,10 @@ describe("validateActionInput", () => {
       },
     } as const
     expect(() =>
-      validateActionInput(nested, { reviewer: { weight: 2 } }),
+      validateToolInput(nested, { reviewer: { weight: 2 } }),
     ).toThrow(/login/)
     expect(() =>
-      validateActionInput(schema, { url: "u", priority: 1, labels: ["ok", 3] }),
+      validateToolInput(schema, { url: "u", priority: 1, labels: ["ok", 3] }),
     ).toThrow(/labels\[1\]/)
   })
 
@@ -154,7 +154,7 @@ describe("validateActionInput", () => {
       }
     }`)
     const expanded = expandToJsonSchema(schema)
-    const decoded = validateActionInput(schema, input)
+    const decoded = validateToolInput(schema, input)
     const nested = decoded.nested as Record<string, unknown>
 
     expect(Object.keys(expanded.properties!)).toContain("__proto__")
@@ -177,9 +177,9 @@ describe("validateActionInput", () => {
       try {
         run()
       } catch (error) {
-        return error instanceof Error ? (error.message.split(" This action now takes ")[0] ?? "") : String(error)
+        return error instanceof Error ? (error.message.split(" This tool now takes ")[0] ?? "") : String(error)
       }
-      throw new Error("the action input unexpectedly passed")
+      throw new Error("the tool input unexpectedly passed")
     }
     const nested = {
       reviewer: {
@@ -190,12 +190,12 @@ describe("validateActionInput", () => {
       priority: { type: "number", enum: [1, 2] },
     } as const
 
-    expect(messageFrom(() => validateActionInput(nested, null))).toBe(
-      "The action input must be a JSON object.",
+    expect(messageFrom(() => validateToolInput(nested, null))).toBe(
+      "The tool input must be a JSON object.",
     )
     expect(
       messageFrom(() =>
-        validateActionInput(nested, {
+        validateToolInput(nested, {
           reviewer: { login: "x" },
           labels: [],
           priority: 1,
@@ -205,12 +205,12 @@ describe("validateActionInput", () => {
     ).toBe('The input carries an unknown key "extra".')
     expect(
       messageFrom(() =>
-        validateActionInput(nested, { labels: [], priority: 1 }),
+        validateToolInput(nested, { labels: [], priority: 1 }),
       ),
     ).toBe('The input is missing "reviewer".')
     expect(
       messageFrom(() =>
-        validateActionInput(nested, {
+        validateToolInput(nested, {
           reviewer: null,
           labels: [],
           priority: 1,
@@ -219,7 +219,7 @@ describe("validateActionInput", () => {
     ).toBe("reviewer must be an object.")
     expect(
       messageFrom(() =>
-        validateActionInput(nested, {
+        validateToolInput(nested, {
           reviewer: { login: "x", extra: true },
           labels: [],
           priority: 1,
@@ -228,7 +228,7 @@ describe("validateActionInput", () => {
     ).toBe('reviewer carries an unknown key "extra".')
     expect(
       messageFrom(() =>
-        validateActionInput(nested, {
+        validateToolInput(nested, {
           reviewer: {},
           labels: [],
           priority: 1,
@@ -237,7 +237,7 @@ describe("validateActionInput", () => {
     ).toBe('The input is missing "reviewer.login".')
     expect(
       messageFrom(() =>
-        validateActionInput(nested, {
+        validateToolInput(nested, {
           reviewer: { login: "x" },
           labels: null,
           priority: 1,
@@ -246,7 +246,7 @@ describe("validateActionInput", () => {
     ).toBe("labels must be an array.")
     expect(
       messageFrom(() =>
-        validateActionInput(nested, {
+        validateToolInput(nested, {
           reviewer: { login: 1 },
           labels: [],
           priority: 1,
@@ -255,7 +255,7 @@ describe("validateActionInput", () => {
     ).toBe("reviewer.login must be a string.")
     expect(
       messageFrom(() =>
-        validateActionInput(nested, {
+        validateToolInput(nested, {
           reviewer: { login: "x" },
           labels: [],
           priority: 3,
@@ -278,7 +278,7 @@ describe("validateActionInput", () => {
       nested: { right: 2, left: "one" },
       first: "start",
     }
-    const decoded = validateActionInput(orderedSchema, input)
+    const decoded = validateToolInput(orderedSchema, input)
 
     expect(Object.keys(decoded)).toEqual(["first", "nested", "last"])
     expect(Object.keys(decoded.nested as Record<string, unknown>)).toEqual([
@@ -286,7 +286,7 @@ describe("validateActionInput", () => {
       "right",
     ])
     expect(() =>
-      validateActionInput(orderedSchema, {
+      validateToolInput(orderedSchema, {
         first: 1,
         surprise: true,
         nested: { left: "one", right: 2 },
@@ -294,7 +294,7 @@ describe("validateActionInput", () => {
       }),
     ).toThrow('The input carries an unknown key "surprise".')
     expect(() =>
-      validateActionInput(orderedSchema, {
+      validateToolInput(orderedSchema, {
         first: "start",
         nested: { left: 1, surprise: true, right: 2 },
         last: true,
@@ -313,11 +313,11 @@ describe("validateActionInput", () => {
       },
     })
 
-    expect(validateActionInput(schema, { labels })).toEqual({
+    expect(validateToolInput(schema, { labels })).toEqual({
       labels: ["ready"],
     })
     expect(() =>
-      validateActionInput(schema, { labels: new Array<string>(1) }),
+      validateToolInput(schema, { labels: new Array<string>(1) }),
     ).toThrow("labels[0] must be a string.")
   })
 })
@@ -369,7 +369,7 @@ describe("expandToJsonSchema", () => {
   })
 })
 
-describe("a refused input names the shape the action takes now", () => {
+describe("a refused input names the shape the tool takes now", () => {
   const workersSchema = {
     workers: {
       type: "array",
@@ -388,24 +388,24 @@ describe("a refused input names the shape the action takes now", () => {
   test("an unknown key names the current shape and that the tool list may be older", () => {
     let refused: unknown
     try {
-      validateActionInput(workersSchema, { by: "slot", id: "x" })
+      validateToolInput(workersSchema, { by: "slot", id: "x" })
     } catch (error) {
       refused = error
     }
     expect((refused as Error).message).toBe(
-      `The input carries an unknown key "by". This action now takes {workers: [{by: 'slot'|'tendyId'|'workerId', id: string, reach?: 'one'|'tree'}], confirmed?: boolean}. Your tool list may be older than this daemon; re-read it.`,
+      `The input carries an unknown key "by". This tool now takes {workers: [{by: 'slot'|'tendyId'|'workerId', id: string, reach?: 'one'|'tree'}], confirmed?: boolean}. Your tool list may be older than this daemon; re-read it.`,
     )
     expect((refused as { code?: unknown }).code).toBe("input-shape")
   })
 
   test("a missing field and a wrong type name the current shape without blaming the tool list", () => {
-    expect(() => validateActionInput(workersSchema, {})).toThrow(
-      `The input is missing "workers". This action now takes {workers: [{by:`,
+    expect(() => validateToolInput(workersSchema, {})).toThrow(
+      `The input is missing "workers". This tool now takes {workers: [{by:`,
     )
-    expect(() => validateActionInput(workersSchema, { workers: [{ by: "slot", id: 1 }] })).toThrow(
-      "workers[0].id must be a string. This action now takes {workers: [{by:",
+    expect(() => validateToolInput(workersSchema, { workers: [{ by: "slot", id: 1 }] })).toThrow(
+      "workers[0].id must be a string. This tool now takes {workers: [{by:",
     )
-    expect(() => validateActionInput(workersSchema, {})).not.toThrow("may be older")
+    expect(() => validateToolInput(workersSchema, {})).not.toThrow("may be older")
   })
 
   test("a long shape is cut near 600 characters", () => {
@@ -414,11 +414,11 @@ describe("a refused input names the shape the action takes now", () => {
     )
     let refused: unknown
     try {
-      validateActionInput(wide, {})
+      validateToolInput(wide, {})
     } catch (error) {
       refused = error
     }
-    const hint = (refused as Error).message.split("This action now takes ")[1] ?? ""
+    const hint = (refused as Error).message.split("This tool now takes ")[1] ?? ""
     expect(hint.length).toBeLessThanOrEqual(601)
     expect(hint.endsWith("….")).toBe(true)
   })

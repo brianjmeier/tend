@@ -3,9 +3,9 @@ import { resolve } from "node:path"
 
 import { RoleId } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
-import { CallName, ToolId } from "../../../../packages/tend/src/ids"
-import type { Tool } from "../../../../packages/tend/src/declare"
-import { defineRole, defineTool } from "../../../../packages/tend/src/index"
+import { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
+import type { Toolkit } from "../../../../packages/tend/src/declare"
+import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { fakeWorld, FAKE_START, type ManualClock } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -14,20 +14,20 @@ import { BEAT_MS, loadCode, type Build, type Code } from "./index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
-type Spec = { readonly role: string; readonly tools: readonly string[] } | { readonly tool: string; readonly actions: readonly string[]; readonly says: string | null }
+type Spec = { readonly role: string; readonly tools: readonly string[] } | { readonly toolkit: string; readonly tools: readonly string[]; readonly says: string | null }
 
 const roleFile = (id: string, tools: readonly string[]): string => JSON.stringify({ role: id, tools })
 
-const toolFile = (id: string, actions: readonly string[], says: string | null): string => JSON.stringify({ tool: id, actions, says })
+const toolkitFile = (id: string, tools: readonly string[], says: string | null): string => JSON.stringify({ toolkit: id, tools, says })
 
 const moduleOf = async (files: Files, text: string): Promise<unknown> => {
   const spec = JSON.parse(text) as Spec
   if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } }) }
   const says = spec.says === null ? "Counts." : new TextDecoder().decode(await files.read(spec.says))
-  const actions = Object.fromEntries(
-    spec.actions.map((name) => [name, { says, input: {}, onlyReads: true, call: async () => done("count", 0) }]),
+  const tools = Object.fromEntries(
+    spec.tools.map((name) => [name, { says, input: {}, onlyReads: true, call: async () => done("count", 0) }]),
   )
-  return { default: defineTool({ id: spec.tool, settings: [], secrets: [], actions, listens: [], publishes: {}, base: false, supervises: null, ended: async () => {} }) }
+  return { default: defineToolkit({ id: spec.toolkit, settings: [], secrets: [], tools, listens: [], publishes: {}, base: false, supervises: null, ended: async () => {} }) }
 }
 
 type Builds = {
@@ -89,10 +89,10 @@ const write = (files: Files, path: string, text: string): Promise<void> => files
 
 type Planted = { readonly files: Files; readonly clock: ManualClock; readonly builds: Builds; readonly code: Code; readonly stop: AbortController }
 
-const planted = async (extra: Readonly<Record<string, string>>, provided: readonly Tool[]): Promise<Planted> => {
+const planted = async (extra: Readonly<Record<string, string>>, provided: readonly Toolkit[]): Promise<Planted> => {
   const fake = fakeWorld(FAKE_START)
   const files = fake.files
-  await write(files, "/code/tools/shelf.ts", toolFile("shelf", ["peek", "count"], null))
+  await write(files, "/code/tools/shelf.ts", toolkitFile("shelf", ["peek", "count"], null))
   await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
   await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek"]))
   for (const [path, text] of Object.entries(extra)) await write(files, path, text)
@@ -146,12 +146,12 @@ describe("the loader", () => {
     await breakWith("/code/roles/builder.ts", "{ not code")
     await breakWith("/code/roles/builder.ts", roleFile("builder", ["shelf.nope"]))
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek"]))
-    await breakWith("/code/tools/again.ts", toolFile("shelf", ["peek"], null))
+    await breakWith("/code/tools/again.ts", toolkitFile("shelf", ["peek"], null))
     await files.remove("/code/tools/again.ts")
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
     await beat(clock)
     stop.abort()
-    expect(refusals.map((why) => why.split(":")[0])).toEqual(["/code/roles/builder.ts", "/code/roles/builder.ts", "/code/tools/again.ts and /code/tools/shelf.ts are both the tool shelf"])
+    expect(refusals.map((why) => why.split(":")[0])).toEqual(["/code/roles/builder.ts", "/code/roles/builder.ts", "/code/tools/again.ts and /code/tools/shelf.ts are both the toolkit shelf"])
     expect([builderCalls(code.now()), code.state().kind]).toEqual([["shelf.count"], "current"])
   })
 
@@ -187,7 +187,7 @@ describe("the loader", () => {
     const fake = fakeWorld(FAKE_START)
     const reads: string[] = []
     const files: Files = { ...fake.files, read: (path) => { reads.push(path); return fake.files.read(path) } }
-    await write(files, "/code/tools/shelf.ts", toolFile("shelf", ["peek"], null))
+    await write(files, "/code/tools/shelf.ts", toolkitFile("shelf", ["peek"], null))
     await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
     await write(files, "/code/notes/long.md", "notes")
     const stop = new AbortController()
@@ -201,28 +201,28 @@ describe("the loader", () => {
     expect([loaded.kind, quiet, reads]).toEqual(["loaded", [], ["/code/notes/long.md"]])
   })
 
-  test("editing only a helper a tool imports reloads the tool under the same id and call names", async () => {
+  test("editing only a helper a toolkit imports reloads the tool under the same id and call names", async () => {
     const { files, clock, code, stop } = await planted({
       "/code/lib/says.txt": "Counts the shelf.",
-      "/code/tools/shelf.ts": toolFile("shelf", ["peek", "count"], "/code/lib/says.txt"),
+      "/code/tools/shelf.ts": toolkitFile("shelf", ["peek", "count"], "/code/lib/says.txt"),
     }, [])
     await write(files, "/code/lib/says.txt", "Counts every item on the shelf.")
     await beat(clock)
     stop.abort()
-    expect([code.now().tool(ToolId.spelled("shelf"))?.id, code.now().action(CallName.spelled("shelf.count"))?.says]).toEqual([
+    expect([code.now().toolkit(ToolkitId.spelled("shelf"))?.id, code.now().tool(CallName.spelled("shelf.count"))?.says]).toEqual([
       "shelf",
       "Counts every item on the shelf.",
     ])
   })
 
-  test("a tool the daemon provides is held after a reload as before it", async () => {
-    const lamp = defineTool({ id: "lamp", settings: [], secrets: [], actions: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, ended: async () => {} })
+  test("a toolkit the daemon provides is held after a reload as before it", async () => {
+    const lamp = defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, ended: async () => {} })
     const { files, clock, code, stop } = await planted({}, [lamp])
     const before = builderCalls(code.now())
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
     await beat(clock)
     stop.abort()
-    expect([before, builderCalls(code.now()), code.now().action(CallName.spelled("lamp.light"))?.says]).toEqual([["shelf.peek", "lamp.light"], ["shelf.count", "lamp.light"], "Lights the lamp."])
+    expect([before, builderCalls(code.now()), code.now().tool(CallName.spelled("lamp.light"))?.says]).toEqual([["shelf.peek", "lamp.light"], ["shelf.count", "lamp.light"], "Lights the lamp."])
   })
 
   test("aborting ends the loader within a beat: no timer left armed, the running build is cancelled and swaps nothing in", async () => {

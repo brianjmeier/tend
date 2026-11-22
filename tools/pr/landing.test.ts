@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, defineTool, doneAll, type Answer, type GatedCall, type Json, type Tend, type Tool } from "tend"
+import { defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, startOf, status, TEND, why, type Pull } from "../github/fixtures"
@@ -15,15 +15,15 @@ const NODE = "PR_kettle_1"
 const LINK = "https://github.com/o/r/pull/1#issuecomment-9"
 const NUDGE = "@review-bot please resolve the threads you opened"
 
-const CALLS = Object.keys(pr.actions).map((name) => `pr.${name}`)
+const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
 
 const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const onWords = defineTool({
+const onWords = defineToolkit({
   id: "words-safety",
   settings: [],
   secrets: [],
-  actions: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "lifting gates" }) } },
+  tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "lifting gates" }) } },
   listens: [],
   publishes: {},
   base: false,
@@ -44,11 +44,11 @@ const onWords = defineTool({
 type Heard = { readonly answers: Answer[]; input: Json }
 
 const lander = (heard: Heard) =>
-  defineTool({
+  defineToolkit({
     id: "lander",
     settings: [],
     secrets: [],
-    actions: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
+    tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },
     listens: [],
     base: false,
     supervises: null,
@@ -65,9 +65,9 @@ const lander = (heard: Heard) =>
     ended: async () => {},
   })
 
-const plantedWith = (supervising: readonly Tool[]): { readonly g: Garden; readonly heard: Heard } => {
+const plantedWith = (supervising: readonly Toolkit[]): { readonly g: Garden; readonly heard: Heard } => {
   const heard: Heard = { answers: [], input: ONE }
-  const g = garden({ tools: [github, pr, lander(heard), ...supervising], roles: [role("fixer"), role("reviewer")] })
+  const g = garden({ toolkits: [github, pr, lander(heard), ...supervising], roles: [role("fixer"), role("reviewer")] })
   g.choose("github.token", "t0ken")
   return { g, heard }
 }

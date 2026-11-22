@@ -116,7 +116,7 @@ export const configProblemOf = (moved: string, project: string, block: number): 
   if (read.project_id !== project) return `supabase/config.toml does not name its project on a plain line: ${PLAINLY}`
   const base = portBase(block)
   const stray = portsIn(read, "").find(([, port]) => !(typeof port === "number" && Number.isInteger(port) && port >= base && port < base + 100))
-  return stray === undefined ? null : `supabase/config.toml sets ${stray[0]} where the tool cannot move it into your own ports: ${PLAINLY}`
+  return stray === undefined ? null : `supabase/config.toml sets ${stray[0]} where the toolkit cannot move it into your own ports: ${PLAINLY}`
 }
 
 const movedConfig = (config: string, project: string, block: number): string => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { CallName, defineRole, done, refused, runAction, type Answer, type Host, type Json, type Tend } from "tend"
+import { CallName, defineRole, done, refused, runTool, type Answer, type Host, type Json, type Tend } from "tend"
 import { garden } from "tend/testing"
 
 import push from "./index"
@@ -10,7 +10,7 @@ const LEASE = "0123456789abcdef0123456789abcdef01234567"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const planted = () => garden({ tools: [push], roles: [role("builder", ["push.push", "push.squash"]), role("reader", [])] })
+const planted = () => garden({ toolkits: [push], roles: [role("builder", ["push.push", "push.squash"]), role("reader", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -27,7 +27,7 @@ const hostAnswering = (answer: Answer): { readonly host: Host; readonly reached:
 }
 
 const runOn = (host: Host, worn: Tend, action: "push" | "squash", input: Json): Promise<Answer> =>
-  runAction({ host, caller: worn.caller, madeBy: worn.madeBy, world: worn.world, store: worn.store, allowed: [], tool: push.id }, CallName.spelled(`push.${action}`), push.actions[action]!, input)
+  runTool({ host, caller: worn.caller, madeBy: worn.madeBy, world: worn.world, store: worn.store, allowed: [], toolkit: push.id }, CallName.spelled(`push.${action}`), push.tools[action]!, input)
 
 describe("push.push", () => {
   test("asks the host to fast-forward the caller's branch and answers what the host answered", async () => {

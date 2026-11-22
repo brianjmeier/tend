@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test"
 
 import { done, type Hand, type TendyId } from "tend"
-import { fixtureRole, fixtureSupervisor, fixtureTool, garden } from "tend/testing"
+import { fixtureRole, fixtureSupervisor, fixtureToolkit, garden } from "tend/testing"
 
 const DAY = 86_400_000
 const HOUR = 3_600_000
 
-const planted = () => garden({ tools: [fixtureTool], roles: [fixtureRole] })
+const planted = () => garden({ toolkits: [fixtureToolkit], roles: [fixtureRole] })
 
 const tendyOf = (who: Hand): TendyId => {
   if (who.kind !== "tendy") throw new Error("the test wore no Tendy")
@@ -22,7 +22,7 @@ test("a builder leases a database and gets the same one back until it gives it b
   expect(await builder.call("databases.held", {})).toEqual(done("database", null))
 })
 
-test("the databases tool takes back a lease left idle past its limit, looking as the Builder that picks it", async () => {
+test("the databases toolkit takes back a lease left idle past its limit, looking as the Builder that picks it", async () => {
   const g = planted()
   const builder = g.wear("builder")
   await builder.call("databases.lease", {})
@@ -44,7 +44,7 @@ test("the idle limit is the person's to choose", async () => {
   expect(await builder.call("databases.held", {})).toEqual(done("database", null))
 })
 
-test("Home's board reads the leases the databases tool publishes by name", async () => {
+test("Home's board reads the leases the databases toolkit publishes by name", async () => {
   const g = planted()
   const builder = g.wear("builder")
   await builder.call("databases.lease", {})
@@ -69,8 +69,8 @@ test("a builder holding a database is reminded every hour to give it back, by ma
   ])
 })
 
-test("safety, a supervising tool, lets a read through and refuses a write in its own words, without asking the person, with nothing picked", async () => {
-  const g = garden({ tools: [fixtureTool, fixtureSupervisor], roles: [fixtureRole] })
+test("safety, a supervising toolkit, lets a read through and refuses a write in its own words, without asking the person, with nothing picked", async () => {
+  const g = garden({ toolkits: [fixtureToolkit, fixtureSupervisor], roles: [fixtureRole] })
   const builder = g.wear("builder")
   expect(await builder.call("databases.held", {})).toEqual(done("database", null))
   const write = await builder.call("databases.lease", {})

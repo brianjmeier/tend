@@ -141,7 +141,7 @@ export const connectWords = (connect: Connect): string => {
 export type EnvWrite = { readonly kind: "none" } | { readonly kind: "written"; readonly path: string } | { readonly kind: "unwritten"; readonly path: string; readonly why: string }
 
 const envWords = (env: EnvWrite): readonly string[] => {
-  if (env.kind === "written") return [`${env.path} now points at it: the tool keeps its own lines there and takes them out when the database goes.`]
+  if (env.kind === "written") return [`${env.path} now points at it: the toolkit keeps its own lines there and takes them out when the database goes.`]
   if (env.kind === "unwritten") return [`${env.path} could not be written to point at it: ${env.why}`]
   return []
 }

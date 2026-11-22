@@ -1,14 +1,14 @@
-import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Refusal, type RoleId, type Telling, type TendyId, type TendyResult, type ToolId, type WorkState } from "../../protocol/src/index"
+import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Refusal, type RoleId, type Telling, type TendyId, type TendyResult, type ToolkitId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
-import type { ToolJsonSchema } from "./action-schema"
-import type { Covers, Role, Tool } from "./declare"
+import type { ToolJsonSchema } from "./tool-schema"
+import type { Covers, Role, Toolkit } from "./declare"
 import type { CallName, ListenerId } from "./ids"
 import type { Tend } from "./tend"
 
 export type Caller =
   | { readonly kind: "tendy"; readonly who: Extract<Hand, { readonly kind: "tendy" }>; readonly role: RoleId; readonly garden: TendyId }
-  | { readonly kind: "supervisor"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly tool: ToolId; readonly owner: TendyId; readonly covers: Covers; readonly role: null; readonly garden: TendyId }
-  | { readonly kind: "tool"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly role: null; readonly garden: TendyId }
+  | { readonly kind: "supervisor"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly toolkit: ToolkitId; readonly owner: TendyId; readonly covers: Covers; readonly role: null; readonly garden: TendyId }
+  | { readonly kind: "toolkit"; readonly who: Extract<Hand, { readonly kind: "tend" }>; readonly role: null; readonly garden: TendyId }
   | { readonly kind: "person"; readonly who: Extract<Hand, { readonly kind: "person" }>; readonly role: null; readonly garden: TendyId }
 
 export type RosterEntry = {
@@ -19,7 +19,7 @@ export type RosterEntry = {
   readonly machine: MachineId
   readonly worktree: string | null
   readonly state: WorkState
-  readonly helping: ToolId | null
+  readonly helping: ToolkitId | null
   readonly turns: number
   readonly result: TendyResult | null
 }
@@ -45,7 +45,7 @@ export const standsIn = (entry: RosterEntry): TendyId => entry.parent ?? entry.i
 
 export const tendyCaller = (entry: RosterEntry): Caller => ({ kind: "tendy", who: { kind: "tendy", tendy: entry.id }, role: entry.role, garden: standsIn(entry) })
 
-export const toolCaller = (garden: TendyId): Caller => ({ kind: "tool", who: { kind: "tend" }, role: null, garden })
+export const toolkitCaller = (garden: TendyId): Caller => ({ kind: "toolkit", who: { kind: "tend" }, role: null, garden })
 
 export const personCaller = (garden: TendyId): Caller => ({ kind: "person", who: { kind: "person" }, role: null, garden })
 
@@ -123,11 +123,11 @@ export const inReach = (roster: Roster, who: Hand): RosterEntry[] => {
   return own === null ? [] : [own, ...peersOf(roster, who.tendy)]
 }
 
-export type Over = { readonly tool: ToolId; readonly owner: TendyId; readonly covers: Covers }
+export type Over = { readonly toolkit: ToolkitId; readonly owner: TendyId; readonly covers: Covers }
 
 export const seenBy = (roster: Roster, who: Hand): Roster => (who.kind === "tendy" ? { entries: roster.entries.filter((entry) => entry.helping === null || entry.id === who.tendy) } : roster)
 
-export const unheardWords = (roster: Roster, supervisor: ToolId, to: TendyId): string => `${supervisor} supervises ${getTendy(roster, to)?.name ?? to}, and a Tendy never hears from its supervisor`
+export const unheardWords = (roster: Roster, supervisor: ToolkitId, to: TendyId): string => `${supervisor} supervises ${getTendy(roster, to)?.name ?? to}, and a Tendy never hears from its supervisor`
 
 export const gardensAbove = (roster: Roster, tendy: TendyId): TendyId[] => {
   const above: TendyId[] = []
@@ -139,17 +139,17 @@ export const gardensAbove = (roster: Roster, tendy: TendyId): TendyId[] => {
   return above
 }
 
-export const supervisorsOver = (roster: Roster, tools: readonly Tool[], tendy: TendyId): Over[] =>
-  tools.flatMap((tool): Over[] => {
-    const supervising = tool.supervises
+export const supervisorsOver = (roster: Roster, toolkits: readonly Toolkit[], tendy: TendyId): Over[] =>
+  toolkits.flatMap((toolkit): Over[] => {
+    const supervising = toolkit.supervises
     if (supervising === null) return []
     const owners = supervising.covers === "garden" ? [tendy, ...gardensAbove(roster, tendy)] : [tendy]
-    return owners.map((owner) => ({ tool: tool.id, owner, covers: supervising.covers }))
+    return owners.map((owner) => ({ toolkit: toolkit.id, owner, covers: supervising.covers }))
   })
 
 export const supervisorCaller = (roster: Roster, over: Over): Caller => {
   const owner = getTendy(roster, over.owner)
-  return { kind: "supervisor", who: { kind: "tend" }, tool: over.tool, owner: over.owner, covers: over.covers, role: null, garden: owner === null ? over.owner : standsIn(owner) }
+  return { kind: "supervisor", who: { kind: "tend" }, toolkit: over.toolkit, owner: over.owner, covers: over.covers, role: null, garden: owner === null ? over.owner : standsIn(owner) }
 }
 
 export const coveredBy = (roster: Roster, owner: TendyId): RosterEntry[] => {
@@ -213,11 +213,11 @@ export type Settle = { readonly kind: "allow"; readonly reason: string; readonly
 
 export type Ruling = Settle
 
-export type Allowed = { readonly reason: string; readonly by: ToolId; readonly words: Quoted | null }
+export type Allowed = { readonly reason: string; readonly by: ToolkitId; readonly words: Quoted | null }
 
-export type Ruled = { readonly by: ToolId; readonly ruling: Ruling }
+export type Ruled = { readonly by: ToolkitId; readonly ruling: Ruling }
 
-export type Weighed = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolId }
+export type Weighed = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolkitId }
 
 export const weigh = (heard: readonly Ruled[]): Weighed => {
   const refusing = heard.find(({ ruling }) => ruling.kind === "refuse")
@@ -225,7 +225,7 @@ export const weigh = (heard: readonly Ruled[]): Weighed => {
   return { kind: "allowed", allowed: heard.flatMap(({ by, ruling }): Allowed[] => (ruling.kind === "allow" ? [{ reason: ruling.reason, by, words: ruling.words }] : [])) }
 }
 
-export type Checked = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolId | null }
+export type Checked = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolkitId | null }
 
 export type Checker = {
   check(call: GatedCall): Promise<Checked>

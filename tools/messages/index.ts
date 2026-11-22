@@ -1,4 +1,4 @@
-import { ambiguousTendy, closest, defineTool, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Tend, type TendyId } from "tend"
+import { ambiguousTendy, closest, defineToolkit, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Tend, type TendyId } from "tend"
 
 const ANSWER_WITHIN_MS = 3_600_000
 
@@ -53,11 +53,11 @@ const option = {
   },
 } as const
 
-export default defineTool({
+export default defineToolkit({
   id: "messages",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     mail: {
       says: "Mails another Tendy, named by its id or its name, as you; the mail owner decides whether it reaches it.",
       input: { to: "string", body: "string" },

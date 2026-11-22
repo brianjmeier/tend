@@ -16,7 +16,7 @@ import {
   ProgramName,
   ResultId,
   RoleId,
-  ToolId,
+  ToolkitId,
   struct,
   TendyId,
   tendyResult,
@@ -104,7 +104,7 @@ export type Tendies = {
   root(): TendyId | null
   homeOn(): string | null
   startHome(machine: string, by: Hand): Promise<Answer>
-  start(start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer>
+  start(start: TendyStart, by: Hand, helping: ToolkitId | null): Promise<Answer>
   say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -189,7 +189,7 @@ type Live = {
   readonly conversation: Held | null
   readonly routes: Routes | null
   readonly worktree: string | null
-  readonly helping: ToolId | null
+  readonly helping: ToolkitId | null
   readonly turn: Turn
   readonly turns: number
   readonly interrupted: boolean
@@ -206,7 +206,7 @@ type Life =
       readonly brief: string
       readonly conversation: Held | null
       readonly routes: Routes | null
-      readonly helping: ToolId | null
+      readonly helping: ToolkitId | null
     }
   | { readonly kind: "lost" }
 
@@ -231,7 +231,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly helping: ToolId | null; readonly beside: boolean }
+type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean }
 
 type Index = { readonly ids: readonly TendyId[] }
 
@@ -265,7 +265,7 @@ const kept: Decoder<Kept> = union<Kept>({
     conversation: nullable(held),
     routes: nullable(routes),
     worktree: nullable(text),
-    helping: nullable(ToolId),
+    helping: nullable(ToolkitId),
     turn: union<Turn>({ resting: {}, running: { since: atCodec } }),
     turns: whole,
     interrupted: flag,
@@ -282,7 +282,7 @@ const kept: Decoder<Kept> = union<Kept>({
     endedBy: hand,
     worktree: nullable(givenUp),
     life: union<Life>({
-      kept: { why: text, machine: text, startedBy: hand, brief: text, conversation: nullable(held), routes: nullable(routes), helping: nullable(ToolId) },
+      kept: { why: text, machine: text, startedBy: hand, brief: text, conversation: nullable(held), routes: nullable(routes), helping: nullable(ToolkitId) },
       lost: {},
     }),
     turns: whole,
@@ -490,7 +490,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return parentRefusal(start.parent, by, asked)
   }
 
-  const helperParent = (name: string, helping: ToolId): Refusal => refusal("denied", `${name} is a helper of ${helping}, and a helper has no Tendies under it: start it in another garden`)
+  const helperParent = (name: string, helping: ToolkitId): Refusal => refusal("denied", `${name} is a helper of ${helping}, and a helper has no Tendies under it: start it in another garden`)
 
   const farParentRefusal = (far: RosterEntry, by: Hand, stands: boolean): Refusal | null => {
     if (by.kind !== "person" && !stands) return refusal("denied", `${far.name} runs on ${far.machine}, so a Tendy under it starts on ${far.machine}: on ${machine} only a Tendy that stands under it starts one beside itself, or a supervisor's helper starts`)
@@ -621,7 +621,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
 
-  const start = (start: TendyStart, by: Hand, helping: ToolId | null): Promise<Answer> =>
+  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null): Promise<Answer> =>
     started(start, by, { helping, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
 
   const homeStarted = async (by: Hand): Promise<Answer> => {
@@ -978,7 +978,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (now?.kind === "ended") await kept(change(now))
     })
 
-  const helpedIn = (record: Ended): ToolId | null => (record.life.kind === "kept" ? record.life.helping : null)
+  const helpedIn = (record: Ended): ToolkitId | null => (record.life.kind === "kept" ? record.life.helping : null)
 
   const mayProposeDeletion = (record: Ended, by: TendyId): string | null => {
     const helping = helpedIn(record)

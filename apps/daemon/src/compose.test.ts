@@ -1143,13 +1143,13 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
   })
 })
 
-const POST_TOOL = `import { defineTool, done, refusesNothing } from "tend"
+const POST_TOOL = `import { defineToolkit, done, refusesNothing } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "post",
   settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey", "blue"] }, refuses: refusesNothing }],
   secrets: [],
-  actions: {
+  tools: {
     send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as never, input.body) },
     colour: {
       says: "Reads the colour.",
@@ -1322,7 +1322,7 @@ describe("the composed daemon reads and serves settings", () => {
     await writeFile(`${code}/roles/poster.ts`, POSTER.replace(/post\./g, "gate."))
     const { runtime, composed } = await composedOn(code, [])
     await runtime.dispose()
-    expect(composed).toEqual({ kind: "refused", why: "Tend and the tool gate both declare gate.safety: one id has one declaration" })
+    expect(composed).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
   })
 
   test("a reload whose settings the check refuses keeps the settings it had, and reports the refusal", async () => {
@@ -1378,7 +1378,7 @@ describe("a secret is given through settings.secret", () => {
   })
 })
 
-const readingTool = (id: string, secrets: string): string => `import { defineTool, done, nullable, text, type Tend } from "tend"
+const readingTool = (id: string, secrets: string): string => `import { defineToolkit, done, nullable, text, type Tend } from "tend"
 
 const tokenOf = (tend: Tend) => {
   const read = tend.setting("signed.token", nullable(text))
@@ -1387,11 +1387,11 @@ const tokenOf = (tend: Tend) => {
   return done("token", read.value)
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "${id}",
   settings: [],
   secrets: ${secrets},
-  actions: { read: { says: "Reads the signed sign-in.", input: {}, onlyReads: true, call: async (tend) => tokenOf(tend) } },
+  tools: { read: { says: "Reads the signed sign-in.", input: {}, onlyReads: true, call: async (tend) => tokenOf(tend) } },
   listens: [],
   publishes: {},
   base: false,
@@ -1401,7 +1401,7 @@ export default defineTool({
 `
 
 describe("a tool reads a secret the person gave", () => {
-  test("a tool's action reads its own declared secret once settings.secret gave it, says not given before, and another tool reads it too; the words are in no other answer and no report", async () => {
+  test("a toolkit's tool reads its own declared secret once settings.secret gave it, says not given before, and another tool reads it too; the words are in no other answer and no report", async () => {
     const code = await postCode(POST_TOOL)
     await writeFile(`${code}/tools/signed.ts`, readingTool("signed", '[{ id: "signed.token", label: "Signed sign-in" }]'))
     await writeFile(`${code}/tools/borrower.ts`, readingTool("borrower", "[]"))
@@ -1503,13 +1503,13 @@ describe("the composed daemon carries mail", () => {
   })
 })
 
-const ENDS_TOOL = `import { defineTool, findTendy, refused } from "tend"
+const ENDS_TOOL = `import { defineToolkit, findTendy, refused } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "ends",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     end: {
       says: "Ends a Tendy, named by its id or name.",
       input: { tendy: "string" },
@@ -1630,7 +1630,7 @@ describe("a Tendy starts another inside its own garden or beside itself, through
   })
 })
 
-const KEEP_TOOL = `import { defineTool, done, type GatedCall, type Ruling, type Tend } from "tend"
+const KEEP_TOOL = `import { defineToolkit, done, type GatedCall, type Ruling, type Tend } from "tend"
 
 const actOf = (call: GatedCall): string | null => (call.gated.kind === "tool" && call.gated.call === "keep.note" ? String((call.gated.input as { act: string }).act) : null)
 
@@ -1643,11 +1643,11 @@ const acted = async (tend: Tend, act: string): Promise<string> => {
   return JSON.stringify(helpers(tend).map((entry) => ({ role: entry.role, parent: entry.parent, helping: entry.helping })))
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "keep",
   settings: [],
   secrets: [],
-  actions: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, call: async (tend) => done("checked", tend.checked().filter((allowed) => allowed.by === "keep").map((allowed) => allowed.reason)) } },
+  tools: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, call: async (tend) => done("checked", tend.checked().filter((allowed) => allowed.by === "keep").map((allowed) => allowed.reason)) } },
   listens: [],
   publishes: {},
   base: false,
@@ -1666,7 +1666,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
 `
 
 describe("the composed daemon starts a supervisor's helper", () => {
-  test("with nothing picked, a supervising tool starts its helper under the Tendy whose call it judges; the roster names the tool it helps; a Tendy and the person are refused the same start; the tool ends it; and ending the Tendy ends the helper under it", async () => {
+  test("with nothing picked, a supervising toolkit starts its helper under the Tendy whose call it judges; the roster names the tool it helps; a Tendy and the person are refused the same start; the tool ends it; and ending the Tendy ends the helper under it", async () => {
     const code = await postCode(POST_TOOL)
     await writeFile(`${code}/tools/keep.ts`, KEEP_TOOL)
     await writeFile(`${code}/roles/aide.ts`, plainRole("aide", []))
@@ -2301,13 +2301,13 @@ describe("a Tendy on another machine, started and worked with through Home", () 
   })
 })
 
-const LEAVE_TOOL = `import { defineTool } from "tend"
+const LEAVE_TOOL = `import { defineToolkit } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "leave",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     result: { says: "Leaves the caller's result.", input: {}, onlyReads: false, call: async (tend) => tend.leaveResult("landed", "The shelf holds.") },
     name: { says: "Proposes a name for the caller's garden.", input: {}, onlyReads: false, call: async (tend) => tend.proposeName("jam shelf") },
   },
@@ -2439,13 +2439,13 @@ const farBuilder = async (pair: Pair, safety: Safety): Promise<{ readonly home: 
 
 const COMMAND = { tool: "Bash", input: { command: "bun test" }, call: "command", subject: "bun test", cwd: "/work" }
 
-const REACH_TOOL = `import { defineTool, done } from "tend"
+const REACH_TOOL = `import { defineToolkit, done } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "reach",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     told: {
       says: "Reads what a Tendy was told.",
       input: { tendy: "string" },
@@ -2691,7 +2691,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     expect(pair.reports).toEqual([])
   })
 
-  test("a tool's setting chosen two gardens up at Home is what a Poster on devbox reads, and one chosen through Home on the garden it stands in, a Poster's on devbox, wins; Home lists both and where they come from", async () => {
+  test("a toolkit's setting chosen two gardens up at Home is what a Poster on devbox reads, and one chosen through Home on the garden it stands in, a Poster's on devbox, wins; Home lists both and where they come from", async () => {
     const pair = await linkedPairOn(await postCode(POST_TOOL), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const home = await homeOf(pair.home)
     const startedAs = async (parent: TendyId, machine: string): Promise<TendyId> => {
@@ -3909,13 +3909,13 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(parts.map((held) => [partKey(["boards", far]), partKey(["draws", far])].map((key) => held.includes(key)))).toEqual([[false, false], [true, true]])
   })
 
-  const VAULT_TOOL = `import { defineTool, done } from "tend"
+  const VAULT_TOOL = `import { defineToolkit, done } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "vault",
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
-  actions: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
+  tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
   listens: [],
   publishes: {},
   base: false,
@@ -5672,13 +5672,13 @@ describe("the composed daemon runs the listeners of the roles its Tendies wear",
 
   const MINUTE_MS = 60_000
 
-  const SEEN_TOOL = `import { defineTool, done, type Json } from "tend"
+  const SEEN_TOOL = `import { defineToolkit, done, type Json } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "seen",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     mark: {
       says: "Marks who looked, wearing what, and when.",
       input: {},
@@ -5837,20 +5837,20 @@ export default defineRole({
   }, 30_000)
 })
 
-describe("the composed daemon runs a tool's listeners once for each Tendy whose role picks the tool", () => {
+describe("the composed daemon runs a toolkit's listeners once for each Tendy whose role picks the toolkit", () => {
   type Beat = { readonly who: string; readonly at: number }
   const beats = list(struct<Beat>({ who: text, at: whole }))
 
   const MINUTE_MS = 60_000
   const STEP_MS = 1000
 
-  const BEAT_TOOL = `import { defineTool, done, type Json } from "tend"
+  const BEAT_TOOL = `import { defineToolkit, done, type Json } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "beat",
   settings: [],
   secrets: [],
-  actions: { count: { says: "How many beats were kept.", input: {}, onlyReads: true, call: async (tend) => done("beats", ((await tend.store.get("beats")) ?? []) as Json) } },
+  tools: { count: { says: "How many beats were kept.", input: {}, onlyReads: true, call: async (tend) => done("beats", ((await tend.store.get("beats")) ?? []) as Json) } },
   listens: [
     {
       id: "beat",
@@ -5925,7 +5925,7 @@ export default defineRole({
 
   const atsOf = (beats: readonly Beat[], who: string): readonly number[] => beats.filter((beat) => beat.who === who).map((beat) => beat.at)
 
-  test("Home's Tendy looks as itself with no Tendy started; a Drummer picking the tool gets its own looks on its own timing over the one store; both timings stand across a stop and a start", async () => {
+  test("Home's Tendy looks as itself with no Tendy started; a Drummer picking the toolkit gets its own looks on its own timing over the one store; both timings stand across a stop and a start", async () => {
     const code = await beatCode()
     const under = await scratch()
     const clock = manualClock(FAKE_START)
@@ -5961,13 +5961,13 @@ describe("devbox runs the listeners of the Tendies it hosts, and the machine you
   const BOARD_TOOL = resolve(import.meta.dir, "../../../tools/board/index.ts")
   const BROKEN = "Your role's listener breaker.break crashed: breaker.break crashed: the shelf is gone"
 
-  const MARK_TOOL = `import { defineTool, done, type Json } from "tend"
+  const MARK_TOOL = `import { defineToolkit, done, type Json } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "mark",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     here: {
       says: "Marks who looked and when.",
       input: {},
@@ -6153,7 +6153,7 @@ export default defineRole({
     expect(pair.reports).toEqual([])
   }, 30_000)
 
-  test("a drummer on devbox whose role picks the mark tool gets the tool's listener on devbox, as itself, on its own minute; a drummer at Home gets it at Home, and neither daemon looks for the other's", async () => {
+  test("a drummer on devbox whose role picks the mark toolkit gets the toolkit's listener on devbox, as itself, on its own minute; a drummer at Home gets it at Home, and neither daemon looks for the other's", async () => {
     const clock = manualClock(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
     const drummer = await startFar(pair, "drummer")
@@ -6226,7 +6226,7 @@ const TENDY_TOOL = resolve(import.meta.dir, "../../../tools/tendy/index.ts")
 const GARDEN_TOOL = resolve(import.meta.dir, "../../../tools/garden/index.ts")
 
 describe("work is not handed to a role, through the daemon's socket", () => {
-  test("tendy.handOff from a Builder is refused as any action no tool has", async () => {
+  test("tendy.handOff from a Builder is refused as any tool no toolkit has", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await cp(TENDY_TOOL, `${code}/tools/tendy.ts`)
@@ -7155,13 +7155,13 @@ describe("the review loop, written as the Builder's own listeners, through the d
 
 describe("the composed daemon carries the person's comments to a page's Tendy", () => {
   const BOARD_TOOL = resolve(import.meta.dir, "../../../tools/board/index.ts")
-  const TOLD_TOOL = `import { defineTool, doneAll, refused } from "tend"
+  const TOLD_TOOL = `import { defineToolkit, doneAll, refused } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "told",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     read: {
       says: "The lines the person typed to the caller.",
       input: {},
@@ -7696,7 +7696,7 @@ const LINKED_DATA = await linkedData()
 
 dataContract("a linked daemon, its listings settled", () => LINKED_DATA)
 
-describe("a tool's own action is run on a machine through tools.run", () => {
+describe("a toolkit's own tool is run on a machine through tools.run", () => {
   const RUN = { machine: "local", call: "shelf.put", input: { item: "jam" } }
 
   test("from the app's socket and with a Tendy's credential it is refused in words, and nothing is put on the shelf", async () => {
@@ -7728,7 +7728,7 @@ describe("a tool's own action is run on a machine through tools.run", () => {
     const answerOf = (one: typeof inTends): Json => (one.kind === "answered" ? ((one.value as { readonly answer: Json }).answer ?? one.value) : one.fault.reason)
     expect(answerOf(inTends)).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: "shelf.put is run over the root's garden, and no Home is known to this daemon yet: start Home, or ask again once the machine it runs on has listed it" } })
     expect(answerOf(inPersons)).toEqual("tools.run is the runtime's to call, in a Tendy's hand or Tend's")
-    expect(answerOf(inTendys)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "tools.run is asked in Tend's hand alone: a tool runs one of its own actions on a machine through its own code, never in a Tendy's hand" } })
+    expect(answerOf(inTendys)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "tools.run is asked in Tend's hand alone: a toolkit runs one of its own tools on a machine through its own code, never in a Tendy's hand" } })
     expect(answerOf(elsewhere)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "devbox answers no tools.run about vm from a peer: what is about a machine is answered by that machine" } })
   })
 })
@@ -8240,13 +8240,13 @@ describe("three daemons: the dialing one and two it links, each on its own folde
   }, 60_000)
 })
 
-const SECRET_TOOL = `import { defineTool, done } from "tend"
+const SECRET_TOOL = `import { defineToolkit, done } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "vault",
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
-  actions: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
+  tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
   listens: [],
   publishes: {},
   base: false,
@@ -8540,7 +8540,7 @@ const LIST_BOARDS: FakeTool = {
 
 const roleOf = (id: string, tools: readonly string[]): string => POSTER.replace('id: "poster"', `id: "${id}"`).replace('tools: ["post.send", "post.colour"]', `tools: ${JSON.stringify(tools)}`)
 
-const PROXY_GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
+const PROXY_GATEKEEPER = `import { defineToolkit, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 
 type Called = Extract<Gated, { readonly kind: "tool" }>
 
@@ -8553,11 +8553,11 @@ const judge = async (_tend: Tend, call: GatedCall, gated: Called): Promise<Rulin
   return { kind: "refuse", reason: \`the gatekeeper keeps \${who} from \${target}\` }
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "gatekeeper",
   settings: [],
   secrets: [],
-  actions: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "no MCP call") } },
+  tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "no MCP call") } },
   listens: [],
   publishes: {},
   base: false,
@@ -8645,7 +8645,7 @@ describe("MCP servers through the composed daemon", () => {
     const why = refusedWhy
     expect([why(tend), why(tool), why(bad), why(ftp)]).toEqual([
       'mcpProxy.servers cannot take that value: an MCP server cannot be named "tend": Tend keeps that name for its own tools',
-      'mcpProxy.servers cannot take that value: an MCP server cannot be named "shelf": a tool of Tend\'s is called that',
+      'mcpProxy.servers cannot take that value: an MCP server cannot be named "shelf": a toolkit of Tend\'s is called that',
       `mcpProxy.servers cannot take that value: an MCP server's name is letters, digits, - and _, at most 64 characters, and "two words" is not`,
       "mcpProxy.servers cannot take that value: the address of notes must be an http(s) address",
     ])

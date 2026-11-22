@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { CORE_SOURCES, GARDENER, PROPOSALS_PER_BOARD, shownRegions, starterBoard, TendyId, type GardenBoard, type Json, type Proposer, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
-import { defineRole, defineTool } from "../../../../packages/tend/src/index"
+import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
 import { loadRegistry, type Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
@@ -313,12 +313,12 @@ describe("a Tendy's proposal", () => {
 
 const noop = async () => ({ kind: "refused" as const, refusal: { kind: { kind: "invalid" as const }, why: "unused" } })
 
-const toolWith = (id: string, publishes: Readonly<Record<string, string>>) =>
-  defineTool({
+const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
+  defineToolkit({
     id,
     settings: [],
     secrets: [],
-    actions: { look: { says: "Looks.", input: {}, onlyReads: true, call: noop } },
+    tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: noop } },
     listens: [],
     publishes: Object.fromEntries(Object.entries(publishes).map(([name, shape]) => [name, { shape, every: 60_000, read: async () => null }])),
     base: false,
@@ -339,11 +339,11 @@ const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<R
 }
 
 describe("the catalogue a region may bind to", () => {
-  test("holds the core garden sources and what the tools some loaded role picks publish, not a tool no role picks; a tool's source never stands over a core one", async () => {
+  test("holds the core garden sources and what the tools some loaded role picks publish, not a toolkit no role picks; a toolkit's source never stands over a core one", async () => {
     const registry = await registryOf({
-      "/code/tools/pantry.ts": { default: toolWith("pantry", { stocked: "list" }) },
-      "/code/tools/attic.ts": { default: toolWith("attic", { boxes: "list" }) },
-      "/code/tools/garden.ts": { default: toolWith("garden", { tendy: "list", beds: "list" }) },
+      "/code/tools/pantry.ts": { default: toolkitWith("pantry", { stocked: "list" }) },
+      "/code/tools/attic.ts": { default: toolkitWith("attic", { boxes: "list" }) },
+      "/code/tools/garden.ts": { default: toolkitWith("garden", { tendy: "list", beds: "list" }) },
       "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["pantry.look", "garden.look"]) },
     })
     const catalogue = catalogueOf(registry)

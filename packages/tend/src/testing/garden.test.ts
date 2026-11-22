@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, json, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Tool } from "tend"
-import { fixtureRole, fixtureTool, garden } from "tend/testing"
+import { defineRole, defineToolkit, done, json, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { fixtureRole, fixtureToolkit, garden } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
 
@@ -12,7 +12,7 @@ const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? 
 const role = (id: string, tools: readonly string[]): Role =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const hours = defineTool({
+const hours = defineToolkit({
   id: "hours",
   settings: [
     { id: "hours.week", label: "Working hours", default: { zone: "UTC", start: 9, end: 18 }, control: { kind: "json" }, refuses: refusesNothing },
@@ -20,7 +20,7 @@ const hours = defineTool({
     { id: "hours.greeting", label: "Greeting", default: "hello", control: { kind: "text" }, refuses: refusesNothing },
   ],
   secrets: [{ id: "hours.token", label: "Calendar token" }],
-  actions: {
+  tools: {
     week: {
       says: "The working week as the person set it.",
       input: {},
@@ -82,11 +82,11 @@ const readsAllowed = async (_tend: Tend, call: GatedCall): Promise<true | null> 
 
 const allowReads = async (): Promise<Ruling> => ({ kind: "allow", reason: "it only reads", words: null })
 
-const reads = defineTool({
+const reads = defineToolkit({
   id: "reads",
   settings: [],
   secrets: [],
-  actions: { rules: { says: "What reads rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reads") } },
+  tools: { rules: { says: "What reads rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reads") } },
   listens: [],
   publishes: {},
   base: false,
@@ -96,7 +96,7 @@ const reads = defineTool({
 
 const planted = () =>
   garden({
-    tools: [hours, fixtureTool],
+    toolkits: [hours, fixtureToolkit],
     roles: [fixtureRole, role("planner", HOURS), role("counter", ["databases.lease", "databases.held"])],
   })
 
@@ -154,20 +154,20 @@ describe("calls", () => {
     expect(why(await tend.call("databases.lease", {}))).toBe("planner does not pick databases.lease")
   })
 
-  test("a call runs under no allow until a tool that supervises is in the garden, and then under the allow its supervisor gives, with nothing picked", async () => {
+  test("a call runs under no allow until a toolkit that supervises is in the garden, and then under the allow its supervisor gives, with nothing picked", async () => {
     expect(await planted().wear("planner").call("hours.checked", {})).toEqual(done("checked", []))
-    const tend = garden({ tools: [hours, reads], roles: [role("planner", HOURS)] }).wear("planner")
+    const tend = garden({ toolkits: [hours, reads], roles: [role("planner", HOURS)] }).wear("planner")
     expect(await tend.call("hours.checked", {})).toEqual(done("checked", [{ reason: "it only reads", by: "reads", words: null }]))
     expect(tend.checked()).toEqual([])
   })
 })
 
-describe("a tool's own action on a machine it names", () => {
-  const relay = defineTool({
+describe("a toolkit's own tool on a machine it names", () => {
+  const relay = defineToolkit({
     id: "relay",
     settings: [],
     secrets: [],
-    actions: {
+    tools: {
       here: {
         says: "Keeps what it was handed and says whose hand it ran in.",
         input: { item: "string" },
@@ -178,7 +178,7 @@ describe("a tool's own action on a machine it names", () => {
         },
       },
       send: { says: "Runs relay.here on the machine named.", input: { machine: "string", item: "string" }, onlyReads: false, call: async (tend, input) => tend.onMachine(input.machine, "relay.here", { item: input.item }) },
-      stray: { says: "Names another tool's action.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("mac", "hours.week", {}) },
+      stray: { says: "Names another toolkit's tool.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("mac", "hours.week", {}) },
       kept: { says: "What relay.here kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) },
     },
     listens: [],
@@ -188,29 +188,29 @@ describe("a tool's own action on a machine it names", () => {
     ended: async () => {},
   })
   const RELAY = ["relay.send", "relay.stray", "relay.kept"]
-  const relayed = () => garden({ tools: [hours, relay, reads], roles: [role("planner", RELAY)] })
+  const relayed = () => garden({ toolkits: [hours, relay, reads], roles: [role("planner", RELAY)] })
 
-  test("runs the tool's own action in its own hand over the root's garden, unjudged and unpicked, keeps to the tool's memory, and records the machine named", async () => {
+  test("runs the toolkit's own tool in its own hand over the root's garden, unjudged and unpicked, keeps to the toolkit's memory, and records the machine named", async () => {
     const g = relayed()
     const planner = g.wear("planner")
     const answer = await planner.call("relay.send", { machine: "devbox", item: "jam" })
-    expect(answer).toEqual(done("ran", { kind: "tool", garden: g.home, checked: [] }))
+    expect(answer).toEqual(done("ran", { kind: "toolkit", garden: g.home, checked: [] }))
     expect(await planner.call("relay.kept", {})).toEqual(done("kept", "jam"))
     expect(g.record().ranOn).toEqual([{ machine: "devbox", call: "relay.here", input: { item: "jam" } } as never])
   })
 
-  test("another tool's action is refused in words, and nothing is run or recorded", async () => {
+  test("another toolkit's tool is refused in words, and nothing is run or recorded", async () => {
     const g = relayed()
     const answer = await g.wear("planner").call("relay.stray", {})
-    expect([kindOf(answer), why(answer)]).toEqual(["denied", "relay runs only its own actions on a machine, and hours.week is hours's"])
+    expect([kindOf(answer), why(answer)]).toEqual(["denied", "relay runs only its own tools on a machine, and hours.week is hours's"])
     expect(g.record().ranOn).toEqual([])
   })
 
-  test("a Tendy's own code and the person's press run no action on a machine: only a tool's code does", async () => {
+  test("a Tendy's own code and the person's press run no tool on a machine: only a toolkit's code does", async () => {
     const g = relayed()
     const own = await g.wear("planner").onMachine("mac", "relay.here", { item: "jam" })
     const pressed = await g.press(g.home).onMachine("mac", "relay.here", { item: "jam" })
-    expect([own, pressed].map(why)).toEqual(["only a tool's own code runs one of its actions on a machine: a Tendy, a role and the person call a tool instead", "only a tool's own code runs one of its actions on a machine: a Tendy, a role and the person call a tool instead"])
+    expect([own, pressed].map(why)).toEqual(["only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead", "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"])
     expect(g.record().ranOn).toEqual([])
   })
 })
@@ -225,7 +225,7 @@ describe("settings", () => {
     expect(await tend.call("hours.week", {})).toEqual(done("week", { zone: "UTC", start: 9, end: 18 }))
   })
 
-  test("a chosen setting that does not decode as the type its tool reads is refused invalid, naming the setting, never read as its default, and never repeating a text choice", async () => {
+  test("a chosen setting that does not decode as the type its toolkit reads is refused invalid, naming the setting, never read as its default, and never repeating a text choice", async () => {
     const g = planted()
     const tend = g.wear("planner")
     g.choose("hours.days", "four")
@@ -264,7 +264,7 @@ describe("settings", () => {
 
   test("write asks the declaration about the whole value the setting would hold, and refuses in its words what it refuses", async () => {
     const asked: Json[] = []
-    const late = defineTool({
+    const late = defineToolkit({
       id: "late",
       settings: [
         {
@@ -279,14 +279,14 @@ describe("settings", () => {
         },
       ],
       secrets: [],
-      actions: { week: { says: "Reads the week.", input: {}, onlyReads: true, call: async (tend) => done("week", tend.setting("late.week", json) as unknown as Json) } },
+      tools: { week: { says: "Reads the week.", input: {}, onlyReads: true, call: async (tend) => done("week", tend.setting("late.week", json) as unknown as Json) } },
       listens: [],
       publishes: {},
       base: false,
       supervises: null,
       ended: async () => {},
     })
-    const g = garden({ tools: [late], roles: [role("reader", ["late.week"])] })
+    const g = garden({ toolkits: [late], roles: [role("reader", ["late.week"])] })
     const end = { id: "late.week" as never, path: ["end"], label: "End", value: 18, control: { kind: "json" } } as const
     asked.length = 0
     expect(() => g.write(end, 25)).toThrow("late.week cannot take that value: no day has 25 hours")
@@ -296,18 +296,18 @@ describe("settings", () => {
   })
 
   test("a list reads the person's items and then the default's, the default's alone until the person chooses, and writes only an array", async () => {
-    const notes = defineTool({
+    const notes = defineToolkit({
       id: "notes",
       settings: [{ id: "notes.kept", label: "Kept notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: { says: "" } }, refuses: refusesNothing }],
       secrets: [],
-      actions: { read: { says: "Reads the kept notes.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("notes.kept", json) as unknown as Json) } },
+      tools: { read: { says: "Reads the kept notes.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("notes.kept", json) as unknown as Json) } },
       listens: [],
       publishes: {},
       base: false,
       supervises: null,
       ended: async () => {},
     })
-    const g = garden({ tools: [notes], roles: [role("reader", ["notes.read"])] })
+    const g = garden({ toolkits: [notes], roles: [role("reader", ["notes.read"])] })
     const reader = g.wear("reader")
     expect(await reader.call("notes.read", {})).toEqual(done("read", { kind: "value", value: ["from the code"] }))
     g.choose("notes.kept", ["mine"])
@@ -315,19 +315,19 @@ describe("settings", () => {
     expect(() => g.choose("notes.kept", "mine")).toThrow("is edited with a list field, which cannot write")
   })
 
-  test("a tool that reads a setting nothing declares has a bug its tests meet", async () => {
-    const stray = defineTool({
+  test("a toolkit that reads a setting nothing declares has a bug its tests meet", async () => {
+    const stray = defineToolkit({
       id: "stray",
       settings: [],
       secrets: [],
-      actions: { read: { says: "Reads what it never declared.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("stray.missing", json).kind) } },
+      tools: { read: { says: "Reads what it never declared.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("stray.missing", json).kind) } },
       listens: [],
       publishes: {},
       base: false,
       supervises: null,
       ended: async () => {},
     })
-    const g = garden({ tools: [stray], roles: [role("reader", ["stray.read"])] })
+    const g = garden({ toolkits: [stray], roles: [role("reader", ["stray.read"])] })
     expect(why(await g.wear("reader").call("stray.read", {}))).toContain("nothing declares the setting stray.missing")
   })
 })
@@ -339,7 +339,7 @@ describe("Tendies", () => {
     expect(() => g.wear("gardener")).toThrow("exactly one Tendy is the Gardener")
   })
 
-  test("leave takes a Tendy off the roster and runs every tool's ended, in Tend's hand in its garden, over its tool's store", async () => {
+  test("leave takes a Tendy off the roster and runs every toolkit's ended, in Tend's hand in its garden, over its toolkit's store", async () => {
     const g = planted()
     const lead = g.wear("planner")
     const tendy = await startedBy(lead, "planner", "Plan the week.")
@@ -415,7 +415,7 @@ describe("listeners, draws and the repository", () => {
   test("with automations chosen off, no listener looks, as the daemon's do not; chosen on again, it looks at its next due time", async () => {
     const source = "async () => true"
     const looked: number[] = []
-    const g = garden({ tools: [], roles: [role("planner", [])] })
+    const g = garden({ toolkits: [], roles: [role("planner", [])] })
     g.isolate.teach(source, async (tend) => {
       looked.push(tend.world.clock.now())
       return null
@@ -431,7 +431,7 @@ describe("listeners, draws and the repository", () => {
   test("a Tendy that has gone takes its own listeners with it, however it went", async () => {
     const source = "async () => true"
     const gone = async (leaves: (g: ReturnType<typeof garden>, lead: Tend, tendy: TendyId) => Promise<unknown>): Promise<readonly unknown[]> => {
-      const g = garden({ tools: [], roles: [role("planner", [])] })
+      const g = garden({ toolkits: [], roles: [role("planner", [])] })
       g.isolate.teach(source, async () => true)
       const lead = g.wear("planner")
       const tendy = await startedBy(lead, "planner", "Plan the week.")
@@ -445,11 +445,11 @@ describe("listeners, draws and the repository", () => {
   })
 
   test("a restart forgets every listener's run in flight, as a daemon that stopped and started again does, and keeps what the stores hold", async () => {
-    const stuck = defineTool({
+    const stuck = defineToolkit({
       id: "stuck",
       settings: [],
       secrets: [],
-      actions: { kept: { says: "What the stuck listener kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("runs")) } },
+      tools: { kept: { says: "What the stuck listener kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("runs")) } },
       listens: [
         {
           id: "hang",
@@ -467,7 +467,7 @@ describe("listeners, draws and the repository", () => {
       supervises: null,
       ended: async () => {},
     })
-    const g = garden({ tools: [stuck], roles: [role("waiter", ["stuck.kept"])] })
+    const g = garden({ toolkits: [stuck], roles: [role("waiter", ["stuck.kept"])] })
     const waiter = g.wear("waiter")
     expect((await g.advance(2_000)).map((look) => look.seen)).toEqual(["acting", "skipped"])
     g.restart()
@@ -512,16 +512,16 @@ describe("the role book", () => {
     expect(g.input(CallName.spelled("databases.nothing"))).toBeNull()
   })
 
-  test("every role of the garden holds a base tool's actions without picking them, the Gardener too, and a role that picks one is refused", async () => {
-    const lamp = defineTool({ id: "lamp", settings: [], secrets: [], actions: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, ended: async () => {} })
-    const g = garden({ tools: [lamp], roles: [role("builder", [])] })
+  test("every role of the garden holds a base toolkit's tools without picking them, the Gardener too, and a role that picks one is refused", async () => {
+    const lamp = defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, ended: async () => {} })
+    const g = garden({ toolkits: [lamp], roles: [role("builder", [])] })
     expect([g.role("builder" as never)?.tools, g.role("gardener" as never)?.tools]).toEqual([["lamp.light"], ["lamp.light"]] as never)
     expect(await g.wear("builder").call("lamp.light", {})).toEqual(done("lit", true))
-    expect(() => garden({ tools: [lamp], roles: [role("builder", ["lamp.light"])] })).toThrow("builder picks lamp.light, and lamp is a base tool: every role holds all of it without picking it")
+    expect(() => garden({ toolkits: [lamp], roles: [role("builder", ["lamp.light"])] })).toThrow("builder picks lamp.light, and lamp is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("a garden given two tools with one id refuses them", () => {
-    expect(() => garden({ tools: [hours, hours] as readonly Tool[], roles: [] })).toThrow("two tools called hours")
+  test("a garden given two toolkits with one id refuses them", () => {
+    expect(() => garden({ toolkits: [hours, hours] as readonly Toolkit[], roles: [] })).toThrow("two toolkits called hours")
   })
 })
 
@@ -536,11 +536,11 @@ describe("the clock", () => {
 })
 
 describe("the person's press", () => {
-  const relay = defineTool({
+  const relay = defineToolkit({
     id: "relay",
     settings: [],
     secrets: [],
-    actions: {
+    tools: {
       who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
       on: { says: "Calls relay.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("relay.who", {}) },
       checked: { says: "The allows this call runs under.", input: {}, onlyReads: false, call: async (tend) => done("checked", tend.checked()) },
@@ -551,18 +551,18 @@ describe("the person's press", () => {
     supervises: null,
     ended: async () => {},
   })
-  const refuses = defineTool({
+  const refuses = defineToolkit({
     id: "refuses",
     settings: [],
     secrets: [],
-    actions: { rules: { says: "What refuses rules on.", input: {}, onlyReads: true, call: async () => done("rules", "refuses") } },
+    tools: { rules: { says: "What refuses rules on.", input: {}, onlyReads: true, call: async () => done("rules", "refuses") } },
     listens: [],
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now" }) }], helpers: [] },
     ended: async () => {},
   })
-  const pressing = () => garden({ tools: [hours, relay, fixtureTool], roles: [fixtureRole, role("planner", [...HOURS, "relay.who", "relay.checked"]), role("counter", ["databases.lease"])] })
+  const pressing = () => garden({ toolkits: [hours, relay, fixtureToolkit], roles: [fixtureRole, role("planner", [...HOURS, "relay.who", "relay.checked"]), role("counter", ["databases.lease"])] })
 
   test("a press opens a Tend whose caller is the person in the garden it names, and a garden not on the roster is a bug its test meets", () => {
     const g = pressing()
@@ -578,7 +578,7 @@ describe("the person's press", () => {
   })
 
   test("a supervisor that refuses a Tendy's call is never asked about the person's same call, which runs under no allow", async () => {
-    const g = garden({ tools: [relay, refuses], roles: [role("planner", ["relay.who", "relay.checked"])] })
+    const g = garden({ toolkits: [relay, refuses], roles: [role("planner", ["relay.who", "relay.checked"])] })
     expect(kindOf(await g.wear("planner").call("relay.who", {}))).toBe("denied")
     expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", []))
   })
@@ -619,8 +619,8 @@ describe("the person's press", () => {
     expect(answers.map(kindOf)).toEqual(["invalid", "invalid", "invalid", "invalid", "invalid"])
     expect(answers.map(why)).toEqual([
       "the person does not ask themselves: what a tool would ask them, their own press has already said",
-      "the person keeps no listener: a Tendy adds one, and a tool or a role declares its own",
-      "the person keeps no listener: a Tendy adds one, and a tool or a role declares its own",
+      "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own",
+      "the person keeps no listener: a Tendy adds one, and a toolkit or a role declares its own",
       "the person holds no worktree: a Tendy pushes and squashes, from its own",
       "the person holds no worktree: a Tendy pushes and squashes, from its own",
     ])
@@ -655,11 +655,11 @@ describe("the person's press", () => {
 describe("a supervisor's helpers", () => {
   type Script = (tend: Tend, call: GatedCall) => Promise<void>
   const scripted: { run: Script } = { run: async () => {} }
-  const watch = defineTool({
+  const watch = defineToolkit({
     id: "watch",
     settings: [],
     secrets: [],
-    actions: { rules: { says: "What watch rules on.", input: {}, onlyReads: true, call: async () => done("rules", "watch") } },
+    tools: { rules: { says: "What watch rules on.", input: {}, onlyReads: true, call: async () => done("rules", "watch") } },
     listens: [],
     publishes: {},
     base: false,
@@ -679,11 +679,11 @@ describe("a supervisor's helpers", () => {
     },
     ended: async () => {},
   })
-  const keeper = defineTool({
+  const keeper = defineToolkit({
     id: "keeper",
     settings: [],
     secrets: [],
-    actions: { ended: { says: "What the last ended ended.", input: {}, onlyReads: true, call: async (tend) => done("ended", await tend.store.get("ended")) } },
+    tools: { ended: { says: "What the last ended ended.", input: {}, onlyReads: true, call: async (tend) => done("ended", await tend.store.get("ended")) } },
     listens: [],
     publishes: {},
     base: false,
@@ -696,7 +696,7 @@ describe("a supervisor's helpers", () => {
       await tend.store.put("ended", { tendy, ended, kept: kindOf(await tend.end(plain.id, "its Tendy left")) })
     },
   })
-  const helped = () => garden({ tools: [hours, keeper, watch], roles: [role("aide", []), role("planner", [...HOURS, "keeper.ended"])] })
+  const helped = () => garden({ toolkits: [hours, keeper, watch], roles: [role("aide", []), role("planner", [...HOURS, "keeper.ended"])] })
   const asSupervisor = async (g: ReturnType<typeof helped>, tendy: Tend, script: (tend: Tend) => Promise<Answer>): Promise<Answer> => {
     const kept: { answer: Answer | null } = { answer: null }
     scripted.run = async (tend) => {
@@ -708,7 +708,7 @@ describe("a supervisor's helpers", () => {
     return kept.answer
   }
 
-  test("a supervisor starts a helper its tool lists: it stands under the Tendy it judges, helping the tool, started by Tend's hand", async () => {
+  test("a supervisor starts a helper its toolkit lists: it stands under the Tendy it judges, helping the toolkit, started by Tend's hand", async () => {
     const g = helped()
     const planner = g.wear("planner")
     const aide = field(await asSupervisor(g, planner, (tend) => tend.start("aide", "Help watch.", "inside")), "started") as TendyId
@@ -716,7 +716,7 @@ describe("a supervisor's helpers", () => {
     expect(g.record().starts.find((one) => one.tendy === aide)?.by).toEqual({ kind: "tend" })
   })
 
-  test("a supervisor's start of a role its tool does not list is refused naming the list", async () => {
+  test("a supervisor's start of a role its toolkit does not list is refused naming the list", async () => {
     const g = helped()
     const answer = await asSupervisor(g, g.wear("planner"), (tend) => tend.start("planner", "Plan.", "inside"))
     expect([kindOf(answer), why(answer)]).toEqual(["denied", "watch starts only the helpers its supervises lists, and planner is not one: it lists aide"])
@@ -754,7 +754,7 @@ describe("a supervisor's helpers", () => {
     expect([mailed, kindOf(refusedMail)]).toEqual([done("mailed", aide), "denied"])
   })
 
-  test("a supervisor or a tool's ended ends a helper, and neither ends a Tendy that helps nobody", async () => {
+  test("a supervisor or a toolkit's ended ends a helper, and neither ends a Tendy that helps nobody", async () => {
     const g = helped()
     const planner = g.wear("planner")
     const first = field(await asSupervisor(g, planner, (tend) => tend.start("aide", "Help watch.", "inside")), "started") as TendyId

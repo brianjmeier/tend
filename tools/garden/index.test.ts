@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolId } from "tend"
+import { defineRole, done, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolkitId } from "tend"
 import { garden as planting } from "tend/testing"
 
-import gardenTool from "./index"
+import gardenToolkit from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
 const ALL = ["garden.start", "garden.startOnce", "garden.peers", "garden.end", "garden.rename", "garden.archived", "garden.proposeDeletion"]
 
-const planted = () => planting({ tools: [gardenTool], roles: [role("builder", []), role("helper", []), role("bare", [])] })
+const planted = () => planting({ toolkits: [gardenToolkit], roles: [role("builder", []), role("helper", []), role("bare", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -24,15 +24,15 @@ const tendyOf = (tend: Tend): TendyId => {
 
 const startedOf = (answer: Answer): TendyId => (answer.kind === "done" ? (answer.done.started as TendyId) : ("" as TendyId))
 
-describe("a base tool", () => {
-  test("a role that picks nothing holds all seven of its actions, the three that moved among them, and one that picks garden.start does not load", () => {
+describe("a base toolkit", () => {
+  test("a role that picks nothing holds all seven of its tools, the three that moved among them, and one that picks garden.start does not load", () => {
     expect([...(planted().role("bare" as RoleId)?.tools ?? [])].sort()).toEqual([...ALL].sort() as never)
-    expect(() => planting({ tools: [gardenTool], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base tool: every role holds all of it without picking it")
+    expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its actions are start, startOnce, peers, end, rename, archived and proposeDeletion, and only peers and archived only read", () => {
-    const reads = Object.entries(gardenTool.actions).filter(([, action]) => action.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenTool.actions).sort(), reads.sort(), gardenTool.base]).toEqual([["archived", "end", "peers", "proposeDeletion", "rename", "start", "startOnce"], ["archived", "peers"], true])
+  test("its tools are start, startOnce, peers, end, rename, archived and proposeDeletion, and only peers and archived only read", () => {
+    const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base]).toEqual([["archived", "end", "peers", "proposeDeletion", "rename", "start", "startOnce"], ["archived", "peers"], true])
   })
 })
 
@@ -67,7 +67,7 @@ describe("garden.startOnce", () => {
   })
 
   test("its words say what the key is for", () => {
-    const says = gardenTool.actions.startOnce.says
+    const says = gardenToolkit.tools.startOnce.says
     expect(["at most once", "key", "answers the Tendy it started", "inside", "beside", "garden.start"].filter((words) => !says.includes(words))).toEqual([])
   })
 })
@@ -105,7 +105,7 @@ describe("garden.start", () => {
   })
 
   test("its words name both places and what each is for", () => {
-    const says = gardenTool.actions.start.says
+    const says = gardenToolkit.tools.start.says
     expect(["inside", "your own garden", "works for you alone", "beside", "the garden you stand in", "a peer on the same project"].filter((words) => !says.includes(words))).toEqual([])
   })
 
@@ -137,7 +137,7 @@ describe("garden.peers", () => {
     const builder = g.wear("builder")
     const other = tendyOf(g.wear("bare"))
     const home = g.roster.roster().entries[0]!
-    g.roster.put({ ...home, id: "t-supervisor-help" as TendyId, name: "help", role: "helper" as RoleId, parent: other, helping: "safety-rules" as ToolId })
+    g.roster.put({ ...home, id: "t-supervisor-help" as TendyId, name: "help", role: "helper" as RoleId, parent: other, helping: "safety-rules" as ToolkitId })
     g.roster.put({ ...home, id: "t-elsewhere" as TendyId, name: "elsewhere", role: "bare" as RoleId, parent: other })
     g.roster.put({ ...home, id: "t-below" as TendyId, name: "below", role: "bare" as RoleId, parent: tendyOf(builder) })
     const answer = await builder.call("garden.peers", {})
@@ -185,11 +185,11 @@ describe("garden.end", () => {
     expect(g.record().ends).toEqual([])
   })
 
-  test("a name two Tendies one level down share is refused naming both, and a helper a tool started is none of the caller's", async () => {
+  test("a name two Tendies one level down share is refused naming both, and a helper a toolkit started is none of the caller's", async () => {
     const { g, lead, child } = await grown()
     const twin = startedOf(await lead.call("garden.start", { role: "helper", brief: "stock the other shelf", place: "inside" }))
     g.roster.put({ ...g.roster.roster().entries.find((entry) => entry.id === twin)!, name: nameOf(g, tendyOf(child)) })
-    g.roster.put({ ...g.roster.roster().entries.find((entry) => entry.id === twin)!, id: "t-helper" as TendyId, name: "watcher", helping: "safety-rules" as ToolId })
+    g.roster.put({ ...g.roster.roster().entries.find((entry) => entry.id === twin)!, id: "t-helper" as TendyId, name: "watcher", helping: "safety-rules" as ToolkitId })
     const shared = await lead.call("garden.end", { of: nameOf(g, twin), why: "tidy" })
     const helper = await lead.call("garden.end", { of: "t-helper", why: "tidy" })
     const [first, second] = [tendyOf(child), twin].sort()
@@ -197,7 +197,7 @@ describe("garden.end", () => {
   })
 
   test("its words say it ends one level down, keeps why, and that an ended Tendy is archived for the person", () => {
-    const says = gardenTool.actions.end.says
+    const says = gardenToolkit.tools.end.says
     expect(["one level down", "why", "deeper down", "archived", "restore it or delete it"].filter((words) => !says.includes(words))).toEqual([])
   })
 })
@@ -258,7 +258,7 @@ describe("garden.archived and garden.proposeDeletion", () => {
   })
 
   test("its words say it deletes nothing, the person chooses and the caller is not told", () => {
-    const says = gardenTool.actions.proposeDeletion.says
+    const says = gardenToolkit.tools.proposeDeletion.says
     expect(["deleted for good", "deletes nothing", "the person deletes it or keeps it", "you are not told which", "garden.archived", "replaces"].filter((words) => !says.includes(words))).toEqual([])
   })
 })

@@ -173,7 +173,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
     expect([mailed.launches.length, mailed.launches[1]]).toEqual([2, mailed.launches[0]])
   })
 
-  test("a program's own command the supervising tool rules nothing on is refused; once the person sets Home's gate.safety to yolo it runs, for a Builder under Home and one under that Builder; reviewing chosen in the inner Builder's own garden refuses it again", () => {
+  test("a program's own command the supervising toolkit rules nothing on is refused; once the person sets Home's gate.safety to yolo it runs, for a Builder under Home and one under that Builder; reviewing chosen in the inner Builder's own garden refuses it again", () => {
     expect([gated.before, gated.written.body, gated.after, gated.inherited, gated.own.body, gated.other]).toEqual([false, { kind: "done", done: { written: "gate.safety" } }, true, true, { kind: "done", done: { written: "gate.safety" } }, false])
   })
 

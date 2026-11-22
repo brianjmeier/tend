@@ -1,4 +1,4 @@
-import { defineRole, defineTool, done, type Answer, type Json, type Tend, type World } from "tend"
+import { defineRole, defineToolkit, done, type Answer, type Json, type Tend, type World } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import tickets from "./index"
@@ -16,13 +16,13 @@ export type Scripted = World["http"] & {
   sent(): Sent[]
 }
 
-export const keeper = defineTool({
+export const keeper = defineToolkit({
   id: "tickets",
   settings: [],
   secrets: [{ id: TOKEN, label: "Linear API key" }],
-  actions: {
+  tools: {
     seed: {
-      says: "Puts a value in the tool's store, as an older tickets tool left it.",
+      says: "Puts a value in the toolkit's store, as an older tickets tool left it.",
       input: { key: "string", value: "string" },
       onlyReads: false,
       call: async (tend, input) => {
@@ -31,7 +31,7 @@ export const keeper = defineTool({
       },
     },
     peek: {
-      says: "What the tool's store holds under a key.",
+      says: "What the toolkit's store holds under a key.",
       input: { key: "string" },
       onlyReads: true,
       call: async (tend, input) => done("value", await tend.store.get(input.key)),
@@ -59,22 +59,22 @@ const planner = defineRole({
 export type Bench = { readonly g: Garden; readonly tend: Tend; readonly http: Scripted }
 
 export const bench = (token: string | null): Bench => {
-  const g = garden({ tools: [tickets], roles: [planner] })
+  const g = garden({ toolkits: [tickets], roles: [planner] })
   if (token !== null) g.choose(TOKEN, token)
   const tend = g.wear("planner")
   return { g, tend, http: tend.world.http as Scripted }
 }
 
 export const seeded = async (b: Bench, key: string, value: Json): Promise<void> => {
-  b.g.swap({ kind: "tool", tool: keeper })
+  b.g.swap({ kind: "toolkit", toolkit: keeper })
   await b.tend.call("tickets.seed", { key, value: JSON.stringify(value) })
-  b.g.swap({ kind: "tool", tool: tickets })
+  b.g.swap({ kind: "toolkit", toolkit: tickets })
 }
 
 export const peeked = async (b: Bench, key: string): Promise<Json> => {
-  b.g.swap({ kind: "tool", tool: keeper })
+  b.g.swap({ kind: "toolkit", toolkit: keeper })
   const answer = await b.tend.call("tickets.peek", { key })
-  b.g.swap({ kind: "tool", tool: tickets })
+  b.g.swap({ kind: "toolkit", toolkit: tickets })
   return answer.kind === "done" ? (answer.done.value ?? null) : null
 }
 

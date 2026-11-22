@@ -119,7 +119,7 @@ describe("the tracer: a Builder grows a Tendy in its own garden, renames, ends a
     await rm(root, { recursive: true, force: true })
   })
 
-  test("the Builder starts a Tendy inside its garden, renames it, ends it and proposes deleting it, each through the garden tool it holds without picking it", () => {
+  test("the Builder starts a Tendy inside its garden, renames it, ends it and proposes deleting it, each through the garden toolkit it holds without picking it", () => {
     expect([seen.started.kind, seen.renamed, seen.ended, seen.proposed]).toEqual(["done", { kind: "done", done: { name: "second shelf" } }, { kind: "done", done: { ended: seen.child } }, { kind: "done", done: { proposed: seen.child } }] as never)
   })
 

@@ -6,15 +6,15 @@ import { garden } from "tend/testing"
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { RoleId, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
-import { defineRole, defineTool, done, refusesNothing } from "../../packages/tend/src/index"
+import { defineRole, defineToolkit, done, refusesNothing } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../tools/github/index"
 import { answer, detailOf, GRAPHQL, head, ok, pull, startOf, status, TEND, type Answered } from "../../tools/github/fixtures"
 import { graphqlOk, missingPull } from "../../tools/pr/fixtures"
 import pr from "../../tools/pr/index"
-import messagesTool from "../../tools/messages/index"
-import gardenTool from "../../tools/garden/index"
-import tendyTool from "../../tools/tendy/index"
+import messagesToolkit from "../../tools/messages/index"
+import gardenToolkit from "../../tools/garden/index"
+import tendyToolkit from "../../tools/tendy/index"
 import builder from "../builder/index"
 import gardener from "../gardener/index"
 import reviewer from "../reviewer/index"
@@ -97,9 +97,9 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(code.roles().find((info) => info.id === FIXER)).toMatchObject({ name: "Fixer", pickable: true })
   })
 
-  test("every call it picks is an action of a real tool", async () => {
+  test("every call it picks is a tool of a real tool", async () => {
     const code = await registry()
-    expect(fixer.tools.filter((call) => code.action(callOf(call)) === null)).toEqual([])
+    expect(fixer.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
   })
 
   test("it picks what a fix round calls and nothing else", () => {
@@ -134,8 +134,8 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     ] as never)
   })
 
-  test("it has two skills, fixing and delegating, and each names only calls the role picks or holds from the garden tool", () => {
-    const picked: readonly string[] = [...fixer.tools, ...Object.keys(gardenTool.actions).map((action) => `garden.${action}`)]
+  test("it has two skills, fixing and delegating, and each names only calls the role picks or holds from the garden toolkit", () => {
+    const picked: readonly string[] = [...fixer.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = fixer.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
     expect(unpicked).toEqual([["fixing", []], ["delegating", []]])
   })
@@ -203,11 +203,11 @@ const THREAD_LINE = "- answer, owed to @ana: @ana's thread is unresolved"
 
 const refusing = { calls: [] as readonly string[] }
 
-const WARDEN = defineTool({
+const WARDEN = defineToolkit({
   id: "warden",
   settings: [],
   secrets: [],
-  actions: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
+  tools: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
   listens: [],
   publishes: {},
   base: false,
@@ -219,7 +219,7 @@ const decoder = new TextDecoder()
 
 const owedGarden = (wearing: "fixer" | "builder") => {
   refusing.calls = []
-  const g = garden({ tools: [github, pr, tendyTool, messagesTool, WARDEN], roles: [gardener, builder, reviewer, fixer] })
+  const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, builder, reviewer, fixer] })
   g.choose("github.token", "t0ken")
   const tend = g.wear(wearing)
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
@@ -504,7 +504,7 @@ describe("the Fixer's listener ready, the edge from an approved review to its dr
     expect([readied(), drafts()]).toEqual([[], [draftLetter(LINK, ADR_WORDS)]])
   })
 
-  test("a pull request the pr tool answers as gone, because GitHub has none or it is closed or merged, is settled: nothing is sent, nobody is told, and it is not read again", async () => {
+  test("a pull request the pr toolkit answers as gone, because GitHub has none or it is closed or merged, is settled: nothing is sent, nobody is told, and it is not read again", async () => {
     const goneAs = async (...shown: readonly Answered[]): Promise<Json> => {
       const { g, tend, look, readied, drafts, reads } = readyGarden("fixer")
       await tend.store.put(REVIEW_APPROVED, APPROVED_WORK)

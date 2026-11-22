@@ -23,7 +23,7 @@ export type SchemaNode =
     readonly description?: string
   }
 
-export type ActionInputSchema = { readonly [name: string]: SchemaNode }
+export type ToolInputSchema = { readonly [name: string]: SchemaNode }
 
 export class InputShapeRefused extends Error {
   readonly code = "input-shape"
@@ -45,7 +45,7 @@ const refuseUnknownKey = (message: string): never => {
   throw new UnknownKeyRefused(message)
 }
 
-export type InferActionInput<Schema extends ActionInputSchema> = InferProperties<Schema>
+export type InferToolInput<Schema extends ToolInputSchema> = InferProperties<Schema>
 
 type Flatten<T> = { [Key in keyof T]: T[Key] }
 
@@ -149,13 +149,13 @@ const decodeArrayItems = (value: unknown[], decode: (entry: unknown, index: numb
   return decoded
 }
 
-const decodeActionNode = (node: SchemaNode, value: unknown, path: string): unknown => {
+const decodeToolNode = (node: SchemaNode, value: unknown, path: string): unknown => {
   const shape = normalize(node)
   if (shape.type === "array") {
     if (!Array.isArray(value)) refuse(`${path} must be an array.`)
-    return decodeArrayItems(value as unknown[], (entry, index) => decodeActionNode(shape.items, entry, `${path}[${index}]`))
+    return decodeArrayItems(value as unknown[], (entry, index) => decodeToolNode(shape.items, entry, `${path}[${index}]`))
   }
-  if (shape.type === "object") return decodeActionProperties(shape.properties, value, path)
+  if (shape.type === "object") return decodeToolProperties(shape.properties, value, path)
   if (typeof value !== shape.type) refuse(`${path} must be a ${shape.type}.`)
   if (shape.enum !== undefined && !shape.enum.includes(value as never)) {
     refuse(`${path} must be one of ${shape.enum.map((member) => JSON.stringify(member)).join(", ")}.`)
@@ -170,8 +170,8 @@ const refuseMissingField = (node: SchemaNode, propertyPath: string): never => {
   return refuse(`The input is missing "${propertyPath}".${choice}${meaning}`)
 }
 
-const decodeActionProperties = (schema: ActionInputSchema, value: unknown, path: string | null): Record<string, unknown> => {
-  if (!isPlainRecord(value)) refuse(path === null ? "The action input must be a JSON object." : `${path} must be an object.`)
+const decodeToolProperties = (schema: ToolInputSchema, value: unknown, path: string | null): Record<string, unknown> => {
+  if (!isPlainRecord(value)) refuse(path === null ? "The tool input must be a JSON object." : `${path} must be an object.`)
   const record = value as Record<string, unknown>
   const unknown = Object.keys(record).find((key) => !Object.hasOwn(schema, key))
   if (unknown !== undefined) {
@@ -180,7 +180,7 @@ const decodeActionProperties = (schema: ActionInputSchema, value: unknown, path:
   const decoded = Object.create(null) as Record<string, unknown>
   Object.entries(schema).forEach(([key, node]) => {
     const propertyPath = path === null ? key : `${path}.${key}`
-    if (Object.hasOwn(record, key)) decoded[key] = decodeActionNode(node, record[key], propertyPath)
+    if (Object.hasOwn(record, key)) decoded[key] = decodeToolNode(node, record[key], propertyPath)
     else if (isRequiredNode(node)) refuseMissingField(node, propertyPath)
   })
   return decoded
@@ -195,7 +195,7 @@ const expandNode = (node: SchemaNode): ToolJsonSchema => {
   return { type: shape.type, ...(shape.enum === undefined ? {} : { enum: [...shape.enum] }), ...described(shape) }
 }
 
-const expandProperties = (properties: ActionInputSchema): ToolJsonSchema => {
+const expandProperties = (properties: ToolInputSchema): ToolJsonSchema => {
   const expanded = Object.create(null) as Record<string, ToolJsonSchema>
   Object.entries(properties).forEach(([name, node]) => {
     expanded[name] = expandNode(node)
@@ -208,7 +208,7 @@ const expandProperties = (properties: ActionInputSchema): ToolJsonSchema => {
   }
 }
 
-export const expandToJsonSchema = (schema: ActionInputSchema): ToolJsonSchema => expandProperties(schema)
+export const expandToJsonSchema = (schema: ToolInputSchema): ToolJsonSchema => expandProperties(schema)
 
 const SHAPE_HINT_CAP = 600
 
@@ -229,16 +229,16 @@ const renderShape = (schema: ToolJsonSchema): string => {
   return schema.type
 }
 
-export const shapeHintOf = (schema: ActionInputSchema): string => cappedHint(renderShape(expandToJsonSchema(schema)))
+export const shapeHintOf = (schema: ToolInputSchema): string => cappedHint(renderShape(expandToJsonSchema(schema)))
 
 const STALE_TOOL_LIST = " Your tool list may be older than this daemon; re-read it."
 
-export const validateActionInput = (schema: ActionInputSchema, value: unknown): Record<string, unknown> => {
+export const validateToolInput = (schema: ToolInputSchema, value: unknown): Record<string, unknown> => {
   try {
-    return decodeActionProperties(schema, value, null)
+    return decodeToolProperties(schema, value, null)
   } catch (error) {
     if (!(error instanceof ShapeRefused)) throw error
     const stale = error instanceof UnknownKeyRefused ? STALE_TOOL_LIST : ""
-    throw new InputShapeRefused(`${error.message} This action now takes ${shapeHintOf(schema)}.${stale}`)
+    throw new InputShapeRefused(`${error.message} This tool now takes ${shapeHintOf(schema)}.${stale}`)
   }
 }

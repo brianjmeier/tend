@@ -7,12 +7,12 @@ import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/inde
 import { RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
-import githubTool from "../../tools/github/index"
-import messagesTool from "../../tools/messages/index"
-import prTool from "../../tools/pr/index"
-import gardenTool from "../../tools/garden/index"
-import tendyTool from "../../tools/tendy/index"
-import { defineRole, defineTool, done, refusesNothing, type Tend } from "../../packages/tend/src/index"
+import githubToolkit from "../../tools/github/index"
+import messagesToolkit from "../../tools/messages/index"
+import prToolkit from "../../tools/pr/index"
+import gardenToolkit from "../../tools/garden/index"
+import tendyToolkit from "../../tools/tendy/index"
+import { defineRole, defineToolkit, done, refusesNothing, type Tend } from "../../packages/tend/src/index"
 import fixer from "../fixer/index"
 import gardener from "../gardener/index"
 import reviewer from "../reviewer/index"
@@ -41,9 +41,9 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(code.roles().find((info) => info.id === BUILDER)).toMatchObject({ name: "Builder", pickable: true })
   })
 
-  test("every call it picks is an action of a real tool", async () => {
+  test("every call it picks is a tool of a real tool", async () => {
     const code = await registry()
-    expect(builder.tools.filter((call) => code.action(callOf(call)) === null)).toEqual([])
+    expect(builder.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
     expect(["tendy.listen", "tendy.unlisten", "tendy.listeners"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
   })
 
@@ -85,8 +85,8 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"], []])
   })
 
-  test("it has three skills, and each names only calls the role picks or holds from the garden tool", () => {
-    const picked: readonly string[] = [...builder.tools, ...Object.keys(gardenTool.actions).map((action) => `garden.${action}`)]
+  test("it has three skills, and each names only calls the role picks or holds from the garden toolkit", () => {
+    const picked: readonly string[] = [...builder.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = builder.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
     expect(unpicked).toEqual([["pull-requests", []], ["fixing", []], ["delegating", []]])
   })
@@ -114,7 +114,7 @@ test("its delegating skill says what each place is for, and writes no flow into 
 
   test("it picks pr.open, and its pull-requests skill says to open it with pr.open once push.push has pushed the branch; a Fixer and a Reviewer calling it are refused as a call their role does not pick", async () => {
     const said = (builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? "").split("\n\n")
-    const g = garden({ tools: [githubTool, prTool], roles: [builder, fixer, reviewer] })
+    const g = garden({ toolkits: [githubToolkit, prToolkit], roles: [builder, fixer, reviewer] })
     const input = { owner: "o", repo: "r", head: "robin/kettle", base: "main", title: "Sing", body: "" }
     const answers = await Promise.all(["builder", "fixer", "reviewer"].map((role) => g.wear(role).call("pr.open", input)))
     const first = said.findIndex((paragraph) => paragraph.startsWith("Your work ends when the pull request is open as a draft"))
@@ -127,7 +127,7 @@ test("its delegating skill says what each place is for, and writes no flow into 
   })
 
   test("a Builder hands a piece of work to a Builder it starts, and writes to it by name", async () => {
-    const g = garden({ tools: [gardenTool, tendyTool, messagesTool], roles: [gardener, builder] })
+    const g = garden({ toolkits: [gardenToolkit, tendyToolkit, messagesToolkit], roles: [gardener, builder] })
     const tend = g.wear("builder")
     const started = await tend.call("garden.start", { role: "builder", brief: "write the missing test", place: "inside" })
     const helper = g.record().starts.at(-1)!
@@ -141,11 +141,11 @@ const LOOK_MS = 30_000
 
 const refusing = { calls: [] as readonly string[] }
 
-const WARDEN = defineTool({
+const WARDEN = defineToolkit({
   id: "warden",
   settings: [],
   secrets: [],
-  actions: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
+  tools: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
   listens: [],
   publishes: {},
   base: false,
@@ -155,7 +155,7 @@ const WARDEN = defineTool({
 
 const loop = () => {
   refusing.calls = []
-  const g = garden({ tools: [gardenTool, tendyTool, messagesTool, WARDEN], roles: [gardener, builder, reviewer, fixer] })
+  const g = garden({ toolkits: [gardenToolkit, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, builder, reviewer, fixer] })
   const tend = g.wear("builder")
   const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
   const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null

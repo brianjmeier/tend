@@ -16,9 +16,9 @@ import {
   type StarterBoardName,
   type TendyId,
 } from "../../protocol/src/index"
-import { InputShapeRefused, validateInputSchema, type ActionInputSchema, type InferActionInput } from "./action-schema"
+import { InputShapeRefused, validateInputSchema, type ToolInputSchema, type InferToolInput } from "./tool-schema"
 import type { Outcome } from "./answers"
-import { ActionName, CallName, ListenerId, PublishedName, ToolId } from "./ids"
+import { ToolName, CallName, ListenerId, PublishedName, ToolkitId } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import type { Tend } from "./tend"
 
@@ -30,14 +30,14 @@ export type SettingDecl = { readonly id: SettingId; readonly label: string; read
 
 export type SecretDecl = { readonly id: SettingId; readonly label: string }
 
-export type Action<Schema extends ActionInputSchema = ActionInputSchema> = {
+export type Tool<Schema extends ToolInputSchema = ToolInputSchema> = {
   readonly says: string
   readonly input: Schema
   readonly onlyReads: boolean
-  call(tend: Tend, input: InferActionInput<Schema>): Promise<Answer>
+  call(tend: Tend, input: InferToolInput<Schema>): Promise<Answer>
 }
 
-export type Actions = { readonly [name: string]: ActionInputSchema }
+export type ToolInputs = { readonly [name: string]: ToolInputSchema }
 
 export type Listener<T = unknown> = {
   readonly id: ListenerId
@@ -65,11 +65,11 @@ export type Published = {
   read(tend: Tend): Promise<Json>
 }
 
-export type Tool<A extends Actions = Actions> = {
-  readonly id: ToolId
+export type Toolkit<A extends ToolInputs = ToolInputs> = {
+  readonly id: ToolkitId
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
-  readonly actions: { readonly [Name in keyof A]: Action<A[Name]> }
+  readonly tools: { readonly [Name in keyof A]: Tool<A[Name]> }
   readonly listens: readonly Listener[]
   readonly publishes: readonly Published[]
   readonly base: boolean
@@ -97,11 +97,11 @@ export type SettingDeclaration = { readonly id: string; readonly label: string; 
 
 export type SecretDeclaration = { readonly id: string; readonly label: string }
 
-export type ActionDeclaration<Schema extends ActionInputSchema> = {
+export type ToolDeclaration<Schema extends ToolInputSchema> = {
   readonly says: string
   readonly input: Schema
   readonly onlyReads: boolean
-  readonly call: (tend: Tend, input: InferActionInput<Schema>) => Promise<Answer>
+  readonly call: (tend: Tend, input: InferToolInput<Schema>) => Promise<Answer>
 }
 
 export type ListenerDeclaration<T> = {
@@ -125,11 +125,11 @@ type Supervisors<Ss extends readonly unknown[]> = { readonly [K in keyof Ss]: Su
 
 export type SupervisingDeclaration<Ss extends readonly unknown[]> = { readonly covers: Covers; readonly supervisors: Supervisors<Ss>; readonly helpers: readonly string[] }
 
-export type ToolDeclaration<A extends Actions, Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> = {
+export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> = {
   readonly id: string
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
-  readonly actions: { readonly [Name in keyof A]: ActionDeclaration<A[Name]> }
+  readonly tools: { readonly [Name in keyof A]: ToolDeclaration<A[Name]> }
   readonly listens: Listening<Ls>
   readonly publishes: { readonly [name: string]: PublishDeclaration }
   readonly base: boolean
@@ -235,31 +235,32 @@ const declared = <T>(what: string, id: unknown, build: (fault: Fault) => T): T =
   }
 }
 
-const actionOf = <Schema extends ActionInputSchema>(name: string, action: ActionDeclaration<Schema>, fault: Fault): Action<Schema> => {
-  const field = `actions.${name}`
-  spelledAs(ActionName, name, field, fault)
+const declaredTool = <Schema extends ToolInputSchema>(name: string, tool: ToolDeclaration<Schema>, fault: Fault): Tool<Schema> => {
+  const field = `tools.${name}`
+  spelledAs(ToolName, name, field, fault)
   try {
-    validateInputSchema(action.input)
+    validateInputSchema(tool.input)
   } catch (error) {
     if (error instanceof InputShapeRefused) fault(`${field}.input`, error.message)
     throw error
   }
-  if (typeof action.onlyReads !== "boolean") fault(`${field}.onlyReads`, "must be true or false")
-  return { says: words(action.says, `${field}.says`, fault), input: structuredClone(action.input), onlyReads: action.onlyReads, call: fn(action.call, `${field}.call`, fault) }
+  if (typeof tool.onlyReads !== "boolean") fault(`${field}.onlyReads`, "must be true or false")
+  return { says: words(tool.says, `${field}.says`, fault), input: structuredClone(tool.input), onlyReads: tool.onlyReads, call: fn(tool.call, `${field}.call`, fault) }
 }
 
-export const defineTool = <const A extends Actions, const Ls extends readonly unknown[], const Ss extends readonly unknown[]>(declaration: ToolDeclaration<A, Ls, Ss>): Tool<A> =>
-  declared("tool", declaration.id, (fault) => {
-    const id = spelledAs(ToolId, declaration.id, "id", fault)
+export const defineToolkit = <const A extends ToolInputs, const Ls extends readonly unknown[], const Ss extends readonly unknown[]>(declaration: ToolkitDeclaration<A, Ls, Ss>): Toolkit<A> =>
+  declared("toolkit", declaration.id, (fault) => {
+    const id = spelledAs(ToolkitId, declaration.id, "id", fault)
     const { settings, secrets } = ownedBy(id, declaration, fault)
-    const names = Object.keys(declaration.actions)
-    if (names.length === 0) fault("actions", "must hold at least one action")
-    const actions = Object.fromEntries(names.map((name) => [name, actionOf(name, declaration.actions[name as keyof A], fault)]))
+    if ("actions" in declaration) fault("actions", "is named tools now: a toolkit holds tools, and each is what an agent calls")
+    const names = Object.keys(declaration.tools)
+    if (names.length === 0) fault("tools", "must hold at least one tool")
+    const tools = Object.fromEntries(names.map((name) => [name, declaredTool(name, declaration.tools[name as keyof A], fault)]))
     const listens = listensOf(declaration.listens, fault)
     const publishes = publishesOf(declaration.publishes, fault)
-    const base = typeof declaration.base === "boolean" ? declaration.base : fault("base", "must be true, for a tool every role holds, or false, for one a role picks")
+    const base = typeof declaration.base === "boolean" ? declaration.base : fault("base", "must be true, for a toolkit every role holds, or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
-    return { id, settings, secrets, actions: actions as Tool<A>["actions"], listens, publishes, base, supervises, ended: fn(declaration.ended, "ended", fault) }
+    return { id, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, base, supervises, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const listensOf = (declared: readonly unknown[], fault: Fault): readonly Listener[] => {
@@ -276,7 +277,7 @@ const listensOf = (declared: readonly unknown[], fault: Fault): readonly Listene
   return listens
 }
 
-const SUPERVISES_WORDS = "must be null, when the tool supervises nothing, or { covers, supervisors, helpers }"
+const SUPERVISES_WORDS = "must be null, when the toolkit supervises nothing, or { covers, supervisors, helpers }"
 
 const supervisorsOf = (declared: unknown, fault: Fault): readonly Supervisor[] => {
   const supervisors = listed<SupervisorDeclaration<unknown>>(declared, "supervises.supervisors", fault).map((supervisor, index): Supervisor => {
@@ -287,7 +288,7 @@ const supervisorsOf = (declared: unknown, fault: Fault): readonly Supervisor[] =
       then: fn(supervisor.then, `${field}.then`, fault),
     }
   })
-  if (supervisors.length === 0) fault("supervises.supervisors", "must hold at least one supervisor: a tool that supervises nothing says supervises: null")
+  if (supervisors.length === 0) fault("supervises.supervisors", "must hold at least one supervisor: a toolkit that supervises nothing says supervises: null")
   once(supervisors.map((supervisor) => supervisor.id), "supervises.supervisors", fault)
   return supervisors
 }
@@ -332,13 +333,13 @@ const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fa
   return { kind: "worktree", repository: own.id }
 }
 
-const SUPERVISING_IS_A_TOOLS = "is a tool's to declare, never a role's: a tool says what it supervises in its own supervises, and every role holds it"
+const SUPERVISING_IS_A_TOOLKITS = "is a toolkit's to declare, never a role's: a toolkit says what it supervises in its own supervises, and every role holds it"
 
 export const defineRole = <const Ls extends readonly unknown[]>(declaration: RoleDeclaration<Ls>): Role =>
   declared("role", declaration.id, (fault) => {
     const id = spelledAs(RoleId, declaration.id, "id", fault)
-    if ("supervises" in declaration) fault("supervises", SUPERVISING_IS_A_TOOLS)
-    if ("supervisedBy" in declaration) fault("supervisedBy", SUPERVISING_IS_A_TOOLS)
+    if ("supervises" in declaration) fault("supervises", SUPERVISING_IS_A_TOOLKITS)
+    if ("supervisedBy" in declaration) fault("supervisedBy", SUPERVISING_IS_A_TOOLKITS)
     const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault))
     once(tools, "tools", fault)
     const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => {

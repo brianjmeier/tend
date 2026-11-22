@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test"
 
-import { GARDENER, RoleId, ToolId, type TendyId } from "../../protocol/src/index"
+import { GARDENER, RoleId, ToolkitId, type TendyId } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
-import { defineTool, type Covers, type Tool } from "./declare"
+import { defineToolkit, type Covers, type Toolkit } from "./declare"
 import { done } from "./answers"
 import { CallName } from "./ids"
-import { ambiguousTendy, callHash, coveredBy, coveredFor, findTendy, gardensAbove, getTendy, peersOf, personCaller, seenBy, supervisorCaller, supervisorsOver, tendyCaller, toolCaller, treeBelow, weigh, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
+import { ambiguousTendy, callHash, coveredBy, coveredFor, findTendy, gardensAbove, getTendy, peersOf, personCaller, seenBy, supervisorCaller, supervisorsOver, tendyCaller, toolkitCaller, treeBelow, weigh, type RosterEntry, type Roster, type Ruled, type Ruling } from "./ports"
 
 const entry = (id: string, name: string, parent: string | null, role: string, helping: string | null): RosterEntry => ({
   id: id as TendyId,
@@ -15,7 +15,7 @@ const entry = (id: string, name: string, parent: string | null, role: string, he
   machine: "mac" as MachineId,
   worktree: null,
   state: { kind: "idle" },
-  helping: helping === null ? null : ToolId.spelled(helping),
+  helping: helping === null ? null : ToolkitId.spelled(helping),
   turns: 0,
   result: null,
 })
@@ -60,12 +60,12 @@ test("a Tendy's roster leaves out every supervisor's helper; Tend's own hand see
   expect(seenBy(roster, { kind: "tend" }).entries).toHaveLength(6)
 })
 
-const supervising = (id: string, covers: Covers | null): Tool =>
-  defineTool({
+const supervising = (id: string, covers: Covers | null): Toolkit =>
+  defineToolkit({
     id,
     settings: [],
     secrets: [],
-    actions: { kept: { says: "Reads its store.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },
+    tools: { kept: { says: "Reads its store.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },
     listens: [],
     publishes: {},
     base: false,
@@ -73,37 +73,37 @@ const supervising = (id: string, covers: Covers | null): Tool =>
     ended: async () => {},
   })
 
-const owners = (tools: readonly Tool[], of: string): readonly (readonly [string, string])[] => supervisorsOver(roster, tools, tendy(of)).map((one) => [one.tool, one.owner])
+const owners = (toolkits: readonly Toolkit[], of: string): readonly (readonly [string, string])[] => supervisorsOver(roster, toolkits, tendy(of)).map((one) => [one.toolkit, one.owner])
 
 test("the gardens above a Tendy run from the one it stands in up to Home, and Home has none", () => {
   expect(gardensAbove(roster, tendy("t-ffff3333gggg"))).toEqual(["t-dddd2222eeee", "t-aaaa1111bbbb", "t-home"].map(tendy))
   expect(gardensAbove(roster, tendy("t-home"))).toEqual([])
 })
 
-test("every supervising tool is over every Tendy's calls, once with that Tendy as its owner; a tool that supervises nothing is over none", () => {
-  const tools = [supervising("safety", "owner"), supervising("quiet", null), supervising("pacing", "owner")]
-  expect(owners(tools, "t-aaaa1111bbbb")).toEqual([["safety", "t-aaaa1111bbbb"], ["pacing", "t-aaaa1111bbbb"]])
-  expect(owners(tools, "t-ffff3333gggg")).toEqual([["safety", "t-ffff3333gggg"], ["pacing", "t-ffff3333gggg"]])
-  expect(owners(tools, "t-home")).toEqual([["safety", "t-home"], ["pacing", "t-home"]])
+test("every supervising toolkit is over every Tendy's calls, once with that Tendy as its owner; a toolkit that supervises nothing is over none", () => {
+  const toolkits = [supervising("safety", "owner"), supervising("quiet", null), supervising("pacing", "owner")]
+  expect(owners(toolkits, "t-aaaa1111bbbb")).toEqual([["safety", "t-aaaa1111bbbb"], ["pacing", "t-aaaa1111bbbb"]])
+  expect(owners(toolkits, "t-ffff3333gggg")).toEqual([["safety", "t-ffff3333gggg"], ["pacing", "t-ffff3333gggg"]])
+  expect(owners(toolkits, "t-home")).toEqual([["safety", "t-home"], ["pacing", "t-home"]])
 })
 
-test("a tool that covers its garden is over a call once more for each garden above the caller, with that garden's Tendy as its owner: one deep and three deep", () => {
-  const tools = [supervising("safety", "owner"), supervising("goal", "garden")]
-  expect(owners(tools, "t-aaaa1111bbbb")).toEqual([["safety", "t-aaaa1111bbbb"], ["goal", "t-aaaa1111bbbb"], ["goal", "t-home"]])
-  expect(owners(tools, "t-ffff3333gggg")).toEqual([["safety", "t-ffff3333gggg"], ["goal", "t-ffff3333gggg"], ["goal", "t-dddd2222eeee"], ["goal", "t-aaaa1111bbbb"], ["goal", "t-home"]])
+test("a toolkit that covers its garden is over a call once more for each garden above the caller, with that garden's Tendy as its owner: one deep and three deep", () => {
+  const toolkits = [supervising("safety", "owner"), supervising("goal", "garden")]
+  expect(owners(toolkits, "t-aaaa1111bbbb")).toEqual([["safety", "t-aaaa1111bbbb"], ["goal", "t-aaaa1111bbbb"], ["goal", "t-home"]])
+  expect(owners(toolkits, "t-ffff3333gggg")).toEqual([["safety", "t-ffff3333gggg"], ["goal", "t-ffff3333gggg"], ["goal", "t-dddd2222eeee"], ["goal", "t-aaaa1111bbbb"], ["goal", "t-home"]])
 })
 
 test("a supervisor covers the Tendy that owns it and every Tendy below, but not its own helpers", () => {
   expect(coveredBy(roster, tendy("t-aaaa1111bbbb")).map((covered) => covered.id)).toEqual(["t-aaaa1111bbbb", "t-dddd2222eeee", "t-ffff3333gggg"].map(tendy))
 })
 
-test("a supervisor's hand reads what its tool covers: its owner alone, or its owner's garden; a Tendy, a tool and the person cover nothing", () => {
+test("a supervisor's hand reads what its toolkit covers: its owner alone, or its owner's garden; a Tendy, a tool and the person cover nothing", () => {
   const fern = tendy("t-aaaa1111bbbb")
   const ids = (caller: Parameters<typeof coveredFor>[1]): readonly TendyId[] => coveredFor(roster, caller).map((covered) => covered.id)
-  expect(ids(supervisorCaller(roster, { tool: ToolId.spelled("safety"), owner: fern, covers: "owner" }))).toEqual([fern])
-  expect(ids(supervisorCaller(roster, { tool: ToolId.spelled("goal"), owner: fern, covers: "garden" }))).toEqual(["t-aaaa1111bbbb", "t-dddd2222eeee", "t-ffff3333gggg"].map(tendy))
+  expect(ids(supervisorCaller(roster, { toolkit: ToolkitId.spelled("safety"), owner: fern, covers: "owner" }))).toEqual([fern])
+  expect(ids(supervisorCaller(roster, { toolkit: ToolkitId.spelled("goal"), owner: fern, covers: "garden" }))).toEqual(["t-aaaa1111bbbb", "t-dddd2222eeee", "t-ffff3333gggg"].map(tendy))
   expect(ids(tendyCaller(getTendy(roster, fern)!))).toEqual([])
-  expect(ids(toolCaller(fern))).toEqual([])
+  expect(ids(toolkitCaller(fern))).toEqual([])
   expect(ids(personCaller(fern))).toEqual([])
 })
 
@@ -118,10 +118,10 @@ test("a call's hash is the same whatever order its input's fields came in", () =
   expect(callHash(call, { a: 1 })).not.toBe(callHash(CallName.spelled("hours.then"), { a: 1 }))
 })
 
-const safety = ToolId.spelled("safety")
-const lenient = ToolId.spelled("lenient")
+const safety = ToolkitId.spelled("safety")
+const lenient = ToolkitId.spelled("lenient")
 const allow = (reason: string): Ruling => ({ kind: "allow", reason, words: null })
-const ruled = (by: ToolId, ruling: Ruling): Ruled => ({ by, ruling })
+const ruled = (by: ToolkitId, ruling: Ruling): Ruled => ({ by, ruling })
 
 test("a call no supervisor ruled on is allowed, and one every supervisor allows runs under each of their reasons", () => {
   expect(weigh([])).toEqual({ kind: "allowed", allowed: [] })
@@ -139,12 +139,12 @@ test("one refusal refuses the call in its own words, whoever else allowed it", (
   expect(weigh(heard)).toEqual({ kind: "refused", reason: "it writes", by: safety })
 })
 
-test("a caller says once what it acts as: a Tendy in its garden, a supervisor of its tool for one owner in the garden that owner stands in, a tool on its own, or the person in the garden they pressed on", () => {
+test("a caller says once what it acts as: a Tendy in its garden, a supervisor of its toolkit for one owner in the garden that owner stands in, a tool on its own, or the person in the garden they pressed on", () => {
   const moss = getTendy(roster, tendy("t-dddd2222eeee"))!
   expect(tendyCaller(moss)).toEqual({ kind: "tendy", who: { kind: "tendy", tendy: moss.id }, role: RoleId.spelled("builder"), garden: tendy("t-aaaa1111bbbb") })
   expect(tendyCaller(getTendy(roster, tendy("t-home"))!).garden).toBe(tendy("t-home"))
-  expect(supervisorCaller(roster, { tool: safety, owner: moss.id, covers: "owner" })).toEqual({ kind: "supervisor", who: { kind: "tend" }, tool: safety, owner: moss.id, covers: "owner", role: null, garden: tendy("t-aaaa1111bbbb") })
-  expect(supervisorCaller(roster, { tool: safety, owner: tendy("t-home"), covers: "owner" }).garden).toBe(tendy("t-home"))
-  expect(toolCaller(tendy("t-home"))).toEqual({ kind: "tool", who: { kind: "tend" }, role: null, garden: tendy("t-home") })
+  expect(supervisorCaller(roster, { toolkit: safety, owner: moss.id, covers: "owner" })).toEqual({ kind: "supervisor", who: { kind: "tend" }, toolkit: safety, owner: moss.id, covers: "owner", role: null, garden: tendy("t-aaaa1111bbbb") })
+  expect(supervisorCaller(roster, { toolkit: safety, owner: tendy("t-home"), covers: "owner" }).garden).toBe(tendy("t-home"))
+  expect(toolkitCaller(tendy("t-home"))).toEqual({ kind: "toolkit", who: { kind: "tend" }, role: null, garden: tendy("t-home") })
   expect(personCaller(moss.id)).toEqual({ kind: "person", who: { kind: "person" }, role: null, garden: moss.id })
 })

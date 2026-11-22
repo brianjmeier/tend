@@ -23,7 +23,7 @@ import { refusesNothing, type Role } from "../../../../packages/tend/src/declare
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { BACK_ASKED, BACK_PERSON, DELETION_PROPOSED_BY_A_TENDY, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
-import { ListenerId, ToolId } from "../../../../packages/tend/src/ids"
+import { ListenerId, ToolkitId } from "../../../../packages/tend/src/ids"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
 
@@ -31,7 +31,7 @@ const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 const BUILDER = RoleId.spelled("builder")
-const SAFETY = ToolId.spelled("safety-review")
+const SAFETY = ToolkitId.spelled("safety-review")
 const STAND_IN = ProgramName.spelled("stand-in")
 const STEERS: Capabilities = { ...NONE, steer: true }
 const PERSON: Hand = { kind: "person" }
@@ -49,11 +49,11 @@ const changed = (registry: Registry, id: RoleId, change: (role: Role) => Role | 
 })
 
 const helpingWith = (registry: Registry, helpers: readonly RoleId[]): Registry => {
-  const tool = registry.tool(SAFETY)!
-  const helping = { ...tool, supervises: { ...tool.supervises!, helpers } }
+  const toolkit = registry.toolkit(SAFETY)!
+  const helping = { ...toolkit, supervises: { ...toolkit.supervises!, helpers } }
   return {
     ...registry,
-    tool: (asked) => (asked === SAFETY ? helping : registry.tool(asked)),
+    toolkit: (asked) => (asked === SAFETY ? helping : registry.toolkit(asked)),
     supervising: () => registry.supervising().map((one) => (one.id === SAFETY ? helping : one)),
     roles: () => registry.roles().map((info) => (helpers.includes(info.id) ? { ...info, pickable: false } : info)),
   }
@@ -496,7 +496,7 @@ describe("the roster", () => {
 
   test("who may start a Tendy under which parent, judged on the machine that runs it: the person under any live Tendy here or on the other machine, a Tendy in its own garden or beside itself, a supervisor's helper by its tool", async () => {
     const devbox = "devbox" as MachineId
-    const listed = (id: string, name: string, helping: ToolId | null): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: TendyId.spelled("t-home"), machine: devbox, worktree: null, state: { kind: "idle" }, helping, turns: 0, result: null })
+    const listed = (id: string, name: string, helping: ToolkitId | null): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: TendyId.spelled("t-home"), machine: devbox, worktree: null, state: { kind: "idle" }, helping, turns: 0, result: null })
     const far = listed("t-far", "Sorrel", null)
     const farHelper = listed("t-far-helper", "Alder", SAFETY)
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: helpedBySafety(REGISTRY), elsewhere: [far, farHelper] })
@@ -504,7 +504,7 @@ describe("the roster", () => {
     const lead = await builderUnder(b, root)
     const beside = await builderUnder(b, far.id)
     const helper = await helperOf(b, root)
-    const startAs = (by: Hand, parent: TendyId, role: RoleId = BUILDER, helping: ToolId | null = null, machine = "local"): Promise<Answer> => b.roster.start({ name: null, role, parent, brief: "", machine, route: null }, by, helping)
+    const startAs = (by: Hand, parent: TendyId, role: RoleId = BUILDER, helping: ToolkitId | null = null, machine = "local"): Promise<Answer> => b.roster.start({ name: null, role, parent, brief: "", machine, route: null }, by, helping)
     const asLead: Hand = { kind: "tendy", tendy: lead }
     const asBeside: Hand = { kind: "tendy", tendy: beside }
     const tool: Hand = { kind: "tend" }
@@ -1558,7 +1558,7 @@ describe("a supervisor's helpers", () => {
     const first = await bench(fake, helped())
     const helper = await helperUnder(first, first.roster.root()!)
     const builder = await builderUnder(first, first.roster.root()!)
-    const helpingOf = (b: Bench): readonly (ToolId | null | undefined)[] => [helper, builder].map((id) => b.roster.roster().entries.find((one) => one.id === id)?.helping)
+    const helpingOf = (b: Bench): readonly (ToolkitId | null | undefined)[] => [helper, builder].map((id) => b.roster.roster().entries.find((one) => one.id === id)?.helping)
     expect(helpingOf(first)).toEqual([SAFETY, null])
     await first.stop()
     const again = await bench(fake, helped())
@@ -1566,7 +1566,7 @@ describe("a supervisor's helpers", () => {
     await again.stop()
   })
 
-  test("a Tendy and the person are refused a role a supervising tool lists as a helper, naming the tool; a role's own helper is started as before", async () => {
+  test("a Tendy and the person are refused a role a supervising toolkit lists as a helper, naming the tool; a role's own helper is started as before", async () => {
     const b = await bench(fakeWorld(FAKE_START), helped())
     const lead = await builderUnder(b, b.roster.root()!)
     const words = "reviewer is a helper safety-review starts for the Tendies it supervises, so a Tendy or the person never starts it"

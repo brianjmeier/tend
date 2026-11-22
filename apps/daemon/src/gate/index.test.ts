@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test"
 
 import { CheckId, RoleId, TendyId, type Hand, type Refusal } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents, type FakeTurnEvents } from "../../../../packages/programs/src/fake"
-import { CallName, ListenerId, ToolId } from "../../../../packages/tend/src/ids"
+import { CallName, ListenerId, ToolkitId } from "../../../../packages/tend/src/ids"
 import { tendyCaller, type Checked, type Checker, type Gated, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeChecker, fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
 import { CHECK_WAIT_MS, JOURNAL_SIZE, STOP_AFTER, WARN_AFTER, gate, type Safety } from "./index"
 
-const SAFETY = ToolId.spelled("safety-rules")
+const SAFETY = ToolkitId.spelled("safety-rules")
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
 const FIXER = TendyId.spelled("t-fixer")

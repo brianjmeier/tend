@@ -11,7 +11,7 @@ const role = (id: string, tools: readonly string[]) =>
 const CALLS = ["tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"]
 
 const planted = (remote: { readonly host: string; readonly user: string } | null) => {
-  const g = garden({ tools: [tunnels], roles: [role("builder", CALLS)] })
+  const g = garden({ toolkits: [tunnels], roles: [role("builder", CALLS)] })
   if (remote !== null) {
     g.choose("tunnels.host", remote.host)
     g.choose("tunnels.user", remote.user)
@@ -161,7 +161,7 @@ describe("where a tunnel opens", () => {
     return { ...planting, opener: entry.id }
   }
 
-  test("each of the three runs its own inner action on the machine the root runs on, not the caller's, handing it the port and who opened it", async () => {
+  test("each of the three runs its own inner tool on the machine the root runs on, not the caller's, handing it the port and who opened it", async () => {
     const { g, builder, processes, opener } = onDevbox()
     processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
     processes.scriptArgs("tunnel", ["stop"], ends(0, "", ""))
@@ -184,7 +184,7 @@ describe("where a tunnel opens", () => {
     expect([g.record().ranOn, processes.ran()]).toEqual([[], []])
   })
 
-  test("the opener kept is the one the inner action is handed: the person's own open keeps none, and a Tendy's open keeps that Tendy", async () => {
+  test("the opener kept is the one the inner tool is handed: the person's own open keeps none, and a Tendy's open keeps that Tendy", async () => {
     const { g, processes } = withRemote()
     processes.scriptArgs("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""))
     processes.scriptArgs("tunnel", ["4000"], ends(0, "Tunnel :4000 up (PID 4343)\n", ""))
@@ -198,7 +198,7 @@ describe("where a tunnel opens", () => {
     ])
   })
 
-  test("no role picks an inner action, and a Tendy that names one is refused", async () => {
+  test("no role picks an inner tool, and a Tendy that names one is refused", async () => {
     const { builder, processes } = withRemote()
     const answers = await Promise.all(["tunnels.openHere", "tunnels.closeHere", "tunnels.listHere"].map((call) => builder.call(call, call === "tunnels.listHere" ? {} : { port: 3000, by: "" })))
     expect(answers.map(kindOf)).toEqual(["denied", "denied", "denied"])

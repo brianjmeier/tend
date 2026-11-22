@@ -1,14 +1,14 @@
-import { decodedOr, defineTool, done, list, refused, text, type Json } from "tend"
+import { decodedOr, defineToolkit, done, list, refused, text, type Json } from "tend"
 
 const ITEMS = "items"
 
 const itemsOf = (kept: Json | null): readonly string[] => decodedOr(list(text), kept, [])
 
-export default defineTool({
+export default defineToolkit({
   id: "shelf",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     put: {
       says: "Puts an item on the garden's shelf.",
       input: { item: "string" },

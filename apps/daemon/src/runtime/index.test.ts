@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { GARDENER, RoleId, TendyId, ToolId, type Answer, type Json } from "../../../../packages/protocol/src/index"
+import { GARDENER, RoleId, TendyId, ToolkitId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
@@ -75,7 +75,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     listened: () => {},
     automations: () => "on",
     root: () => HOME,
-    onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
+    onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
@@ -86,14 +86,14 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const valueOf = (answer: Answer): Json => (answer.kind === "done" ? answer.done : null)
 
 describe("the runtime's one call", () => {
-  test("runs an action the Tendy's role picks, as that Tendy, and what it stores is there for the next call", async () => {
+  test("runs a tool the Tendy's role picks, as that Tendy, and what it stores is there for the next call", async () => {
     const { calls } = await composed("yolo", [])
     const put = await calls.call(BUILDER, "shelf.put", { item: "jam" })
     const peek = await calls.call(BUILDER, "shelf.peek", {})
     expect([valueOf(put), valueOf(peek)]).toEqual([{ items: ["jam"] }, { items: ["jam"] }])
   })
 
-  test("an action that runs is held under its call's name, and a call refused before it runs holds nothing", async () => {
+  test("a tool that runs is held under its call's name, and a call refused before it runs holds nothing", async () => {
     const { calls, held } = await composed("yolo", [])
     await calls.call(BUILDER, "shelf.put", { item: "jam" })
     await calls.call(BUILDER, "shelf.count", {})
@@ -112,7 +112,7 @@ describe("the runtime's one call", () => {
     expect(answers.map(kindOf)).toEqual(["denied", "invalid", "invalid", "unknown"])
   })
 
-  test("the tool that supervises every Tendy rules before the action runs, with nothing picked: it lets a read through and keeps a write from running", async () => {
+  test("the toolkit that supervises every Tendy rules before the tool runs, with nothing picked: it lets a read through and keeps a write from running", async () => {
     const { calls } = await composed("reviewing", [])
     const read = await calls.call(BUILDER, "shelf.peek", {})
     const write = await calls.call(BUILDER, "shelf.put", { item: "poison" })
@@ -121,7 +121,7 @@ describe("the runtime's one call", () => {
     expect(write.kind === "refused" ? write.refusal.why : "").toContain("safety-review refused shelf.put: Safety keeps poison off the shelf.")
   })
 
-  test("an action's own start reaches the roster as the calling Tendy's, and its mail goes out in that Tendy's hand", async () => {
+  test("a tool's own start reaches the roster as the calling Tendy's, and its mail goes out in that Tendy's hand", async () => {
     const { calls, starts } = await composed("yolo", [])
     const started = await calls.call(BUILDER, "crew.start", { role: "reviewer", brief: "look it over", place: "inside" })
     const mailed = await calls.call(BUILDER, "crew.mail", { to: "t-home", body: "hello" })
@@ -131,12 +131,12 @@ describe("the runtime's one call", () => {
 })
 
 describe("what a supervisor's hand covers", () => {
-  const SAFETY = ToolId.spelled("safety-review")
+  const SAFETY = ToolkitId.spelled("safety-review")
   const BELOW = TendyId.spelled("t-below")
 
   test("a supervisor's hand covering its owner reads that Tendy alone, one covering the garden reads it and those below, and a Tendy's hand reads nothing", async () => {
     const { runner } = await composed("reviewing", [entry(BELOW, "builder", BUILDER)])
-    const covered = (covers: "owner" | "garden") => openTend(runner.supervisorHand({ tool: SAFETY, owner: BUILDER, covers }, { kind: "caller" })).tend.covered().map((one) => one.id)
+    const covered = (covers: "owner" | "garden") => openTend(runner.supervisorHand({ toolkit: SAFETY, owner: BUILDER, covers }, { kind: "caller" })).tend.covered().map((one) => one.id)
     const builder = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend
     expect([covered("owner"), covered("garden"), builder.covered()]).toEqual([[BUILDER], [BUILDER, BELOW], []])
   })

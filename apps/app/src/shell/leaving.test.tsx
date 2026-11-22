@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, renderHook } from "@testing-library/react"
 
-import { ToolId, TendyId } from "../../../../packages/protocol/src/index"
+import { ToolkitId, TendyId } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import { useLeaving, withoutLeaving } from "./leaving"
@@ -13,7 +13,7 @@ afterEach(cleanup)
 const base = fixture()
 const HOME = base.tendies.find((one) => one.parent === null)!
 
-const tendy = (id: string, parent: TendyId, helping: string | null): Tendy => ({ ...HOME, id: TendyId.spelled(id), name: id, parent, helping: helping === null ? null : ToolId.spelled(helping) })
+const tendy = (id: string, parent: TendyId, helping: string | null): Tendy => ({ ...HOME, id: TendyId.spelled(id), name: id, parent, helping: helping === null ? null : ToolkitId.spelled(helping) })
 
 const LEAD = TendyId.spelled("t-lead")
 const HELPER = TendyId.spelled("t-helper")

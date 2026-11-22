@@ -1,4 +1,4 @@
-import type { Answer, At, CheckId, Hand, Refusal, TendyId, ToolId } from "../../../../packages/protocol/src/index"
+import type { Answer, At, CheckId, Hand, Refusal, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Allowed, Checked, Checker, Gated, GatedCall, TendyLookup } from "../../../../packages/tend/src/ports"
@@ -23,16 +23,16 @@ export type GateTurns = Pick<TurnEvents, "subscribe" | "stop">
 
 export type Judgment =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
-  | { readonly kind: "refused"; readonly reason: string; readonly by: ToolId | null }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: ToolkitId | null }
   | { readonly kind: "pending"; readonly check: CheckId }
 
 export type Decided =
   | { readonly kind: "allowed"; readonly allowed: readonly Allowed[] }
-  | { readonly kind: "refused"; readonly reason: string; readonly by: ToolId | null }
+  | { readonly kind: "refused"; readonly reason: string; readonly by: ToolkitId | null }
   | { readonly kind: "yolo" }
   | { readonly kind: "once" }
   | { readonly kind: "pending" }
-  | { readonly kind: "dismissed"; readonly reason: string; readonly by: ToolId | null }
+  | { readonly kind: "dismissed"; readonly reason: string; readonly by: ToolkitId | null }
 
 export type Check = { readonly check: CheckId; readonly call: GatedCall; readonly decided: Decided; readonly at: At }
 

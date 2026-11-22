@@ -1,4 +1,4 @@
-import { COMPONENTS, defineTool, done, getTendy, onWords, refused, type Answer, type ComponentName, type Hand, type PageBody, type Roster, type ThreadId } from "tend"
+import { COMPONENTS, defineToolkit, done, getTendy, onWords, refused, type Answer, type ComponentName, type Hand, type PageBody, type Roster, type ThreadId } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -27,11 +27,11 @@ const handName = (roster: Roster, hand: Hand): string => {
 
 const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")
 
-export default defineTool({
+export default defineToolkit({
   id: "board",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     page: {
       says: "Fills a region of your board with a page you wrote, as html or as markdown; the person comments on its elements.",
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },

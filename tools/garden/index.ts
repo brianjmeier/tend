@@ -1,4 +1,4 @@
-import { closest, defineTool, done, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Tend, type TendyId } from "tend"
+import { closest, defineToolkit, done, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Tend, type TendyId } from "tend"
 
 type Own = { readonly id: TendyId; readonly name: string }
 
@@ -35,11 +35,11 @@ const ENDED = "ended Tendies one level down in your garden"
 
 const onPicked = (picked: Picked, act: (id: TendyId) => Promise<Answer>): Promise<Answer> => (picked.kind === "picked" ? act(picked.id) : Promise.resolve(picked.answer))
 
-export default defineTool({
+export default defineToolkit({
   id: "garden",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     start: {
       says: "Starts a Tendy wearing the role named, with the brief you give it, in the place you choose. inside starts it in your own garden: it works for you alone. beside starts it next to you in the garden you stand in: it is a peer on the same project.",
       input: { role: "string", brief: "string", place: "string" },

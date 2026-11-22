@@ -164,7 +164,7 @@ describe("mail a Tendy sent", () => {
   const sent = (tool: string, input: { readonly [field: string]: string }): TranscriptRow => ({ kind: "tool", tool, input: { kind: "said", input }, output: "Mailed fern.", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
 
   test("the mail call is the messages tool's own mail action", () => {
-    expect([`${messages.id}.mail`, "mail" in messages.actions]).toEqual([MAIL_CALL, true])
+    expect([`${messages.id}.mail`, "mail" in messages.tools]).toEqual([MAIL_CALL, true])
   })
 
   test("reads as a message to the Tendy named, folded on its first line, and opens to the whole body", () => {
@@ -193,7 +193,7 @@ describe("a file a Tendy gave, in the conversation", () => {
   const gave = (outcome: ToolOutcome, output: string): TranscriptRow => ({ kind: "tool", tool: GIVE_CALL, input: { kind: "said", input: { path: "/work/sheet.csv" } }, output, outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
 
   test("the give call is the files tool's own give action", () => {
-    expect([`${files.id}.give`, "give" in files.actions]).toEqual([GIVE_CALL, true])
+    expect([`${files.id}.give`, "give" in files.tools]).toEqual([GIVE_CALL, true])
   })
 
   test("a give that is done and holds a receipt draws the file's card, not a tool row", () => {

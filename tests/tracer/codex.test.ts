@@ -13,7 +13,7 @@ const CODEX_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/cod
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
 const GROWING = "run `printf one; sleep 0.2; printf two`"
 
-const GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
+const GATEKEEPER = `import { defineToolkit, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 
 type Own = Exclude<Gated, { readonly kind: "tool" }>
 
@@ -25,11 +25,11 @@ const judge = async (_tend: Tend, _call: GatedCall, gated: Own): Promise<Ruling>
   return { kind: "allow", reason: "the gatekeeper lets it in", words: null }
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "gatekeeper",
   settings: [],
   secrets: [],
-  actions: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "all but kept-out") } },
+  tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "all but kept-out") } },
   listens: [],
   publishes: {},
   base: false,

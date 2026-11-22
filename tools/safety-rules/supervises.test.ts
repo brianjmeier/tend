@@ -1,23 +1,23 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { POLL_MS } from "./review"
-import safetyRulesTool from "./index"
-import gardenTool from "../garden/index"
-import tendyTool from "../tendy/index"
+import safetyRulesToolkit from "./index"
+import gardenToolkit from "../garden/index"
+import tendyToolkit from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
 import { REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING } from "./judging"
 
 const VIEW = "pr.view"
 const AT = "2026-01-05T09:00:00.000Z"
 
-const pr = defineTool({
+const pr = defineToolkit({
   id: "pr",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
     requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, call: async (tend) => done("checked", tend.checked()) },
   },
@@ -33,7 +33,7 @@ const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.result", "tendy
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 
 const planted = (): Planted => {
-  const g = garden({ tools: [safetyRulesTool, gardenTool, tendyTool, pr], roles: [reviewer, builder] })
+  const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit, pr], roles: [reviewer, builder] })
   const tend = g.wear("builder")
   return { g, tend, id: tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId) }
 }
@@ -75,9 +75,9 @@ const answered = async (g: Garden, answer: Promise<Answer>): Promise<Answer> => 
 
 const LEFT_OPEN = { tend: { tend: { allow: [`${VIEW} *`] } } }
 
-describe("Safety, a tool that supervises every Tendy with nothing picked, judges each call by code, and hands what the rules leave open to the Tendy's reviewer", () => {
+describe("Safety, a toolkit that supervises every Tendy with nothing picked, judges each call by code, and hands what the rules leave open to the Tendy's reviewer", () => {
   test("it covers the owner of each call, supervises with five rules and starts the reviewer as its helper", () => {
-    const supervising = safetyRulesTool.supervises!
+    const supervising = safetyRulesToolkit.supervises!
     expect([supervising.covers, supervising.supervisors.map((rule) => rule.id), supervising.helpers]).toEqual(["owner", ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"], ["safety-reviewer"]] as never)
   })
 
@@ -179,7 +179,7 @@ describe("Safety, a tool that supervises every Tendy with nothing picked, judges
     expect(whyOf(await g.tendOf(check.reviewer).call(VIEW, {}))).toBe("safety-reviewer does not pick pr.view")
   })
 
-  test("the reviewer holds the garden tool as every role does, and its own rule refuses each of its seven actions: it answers checks and runs nothing else", async () => {
+  test("the reviewer holds the garden toolkit as every role does, and its own rule refuses each of its seven tools: it answers checks and runs nothing else", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
     const check = await held(g, () => tend.call("pr.requestReview", { reviewers: ["someone"] }))

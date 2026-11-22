@@ -12,7 +12,7 @@ import {
 } from "@modelcontextprotocol/client"
 
 import { pinnedToolsOf, SettingId, type Json, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted } from "../../../../packages/protocol/src/index"
-import type { ToolJsonSchema } from "../../../../packages/tend/src/action-schema"
+import type { ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Listed } from "../registry/index"
 import { thrownWords, type Http, type Method } from "../../../../packages/world/src/index"

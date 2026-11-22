@@ -6,7 +6,7 @@ import { resolve } from "node:path"
 
 import type { Json } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
-import { defineRole, defineTool } from "../../../../packages/tend/src/declare"
+import { defineRole, defineToolkit } from "../../../../packages/tend/src/declare"
 import type { Isolated } from "../../../../packages/tend/src/ports"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import { garden, type Garden } from "../../../../packages/tend/src/testing/index"
@@ -20,11 +20,11 @@ const LIMIT_MS = 60_000
 
 const processes = realWorld().processes
 
-const echo = defineTool({
+const echo = defineToolkit({
   id: "echo",
   settings: [],
   secrets: [],
-  actions: { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } },
+  tools: { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } },
   listens: [],
   publishes: {},
   base: false,
@@ -38,7 +38,7 @@ const role = (id: string, tools: readonly string[]) =>
 type Bench = { readonly g: Garden; readonly tend: Tend }
 
 const bench = (): Bench => {
-  const g = garden({ tools: [echo], roles: [role("speaker", ["echo.say"])] })
+  const g = garden({ toolkits: [echo], roles: [role("speaker", ["echo.say"])] })
   return { g, tend: g.wear("speaker") }
 }
 
@@ -98,7 +98,7 @@ describe("the isolate runs a listener's source apart from the daemon", () => {
   })
 
   test("a source mails only its own Tendy: mail to another rejects inside the source, naming the call that is judged, and nothing is sent", async () => {
-    const g = garden({ tools: [echo], roles: [role("speaker", ["echo.say"])] })
+    const g = garden({ toolkits: [echo], roles: [role("speaker", ["echo.say"])] })
     const on = { g, tend: g.wear("speaker") }
     const other = g.wear("speaker").caller.who
     const to = other.kind === "tendy" ? other.tendy : ""

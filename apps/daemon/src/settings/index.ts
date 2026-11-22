@@ -1,14 +1,14 @@
 import { canWrite, isRecord, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
-import { toolOf, type ToolId } from "../../../../packages/tend/src/ids"
+import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import type { Change, Doc, PartKey, Writer } from "../state/index"
 
-export type Owner = { readonly kind: "tool"; readonly id: ToolId } | { readonly kind: "role"; readonly id: RoleId } | { readonly kind: "tend" }
+export type Owner = { readonly kind: "toolkit"; readonly id: ToolkitId } | { readonly kind: "role"; readonly id: RoleId } | { readonly kind: "tend" }
 
 type Declared = {
   readonly owner: Owner
@@ -75,14 +75,14 @@ export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]):
     const role = registry.role(info.id)
     return role === null ? [] : [role]
   })
-  const toolIds = [...new Set(roles.flatMap((role) => role.tools.map(toolOf)))]
-  const tools = toolIds.flatMap((id) => {
-    const tool = registry.tool(id)
-    return tool === null ? [] : [tool]
+  const toolkitIds = [...new Set(roles.flatMap((role) => role.tools.map(toolkitOf)))]
+  const toolkits = toolkitIds.flatMap((id) => {
+    const toolkit = registry.toolkit(id)
+    return toolkit === null ? [] : [toolkit]
   })
   const all = [
     ...declaredOf({ kind: "tend" }, own, []),
-    ...tools.flatMap((tool) => declaredOf({ kind: "tool", id: tool.id }, tool.settings, tool.secrets)),
+    ...toolkits.flatMap((toolkit) => declaredOf({ kind: "toolkit", id: toolkit.id }, toolkit.settings, toolkit.secrets)),
     ...roles.flatMap((role) => declaredOf({ kind: "role", id: role.id }, role.settings, role.secrets)),
   ]
   const declared = new Map<SettingId, Declared>()

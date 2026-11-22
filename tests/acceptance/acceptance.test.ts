@@ -171,7 +171,7 @@ describe("the scenarios", () => {
       "admit-gate-call",
       "role-code-reloads",
       "builder-becomes-fixer",
-      "home-tool-on-a-schedule",
+      "home-toolkit-on-a-schedule",
       "board-changed-by-proposal",
     ])
   })

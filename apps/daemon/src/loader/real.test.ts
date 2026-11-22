@@ -22,14 +22,14 @@ const scratch = async (): Promise<string> => {
   return folder
 }
 
-const TOOL = `import { defineTool, done } from "tend"
+const TOOL = `import { defineToolkit, done } from "tend"
 import { says } from "../lib/says"
 
-export default defineTool({
+export default defineToolkit({
   id: "shelf",
   settings: [],
   secrets: [],
-  actions: { count: { says, input: {}, onlyReads: true, call: async () => done("count", 0) } },
+  tools: { count: { says, input: {}, onlyReads: true, call: async () => done("count", 0) } },
   listens: [],
   publishes: {},
   base: false,
@@ -40,7 +40,7 @@ export default defineTool({
 
 const helper = (says: string): string => `export const says = ${JSON.stringify(says)}\n`
 
-type Shelf = { readonly default: { readonly id: string; readonly actions: { readonly count: { readonly says: string } } }; readonly marker: unknown }
+type Shelf = { readonly default: { readonly id: string; readonly tools: { readonly count: { readonly says: string } } }; readonly marker: unknown }
 
 const built = async (build: ReturnType<typeof realBuild>, entry: string): Promise<Shelf> => {
   const answer = await build(entry.slice(0, entry.indexOf("/tools/")), [entry], never)
@@ -61,28 +61,28 @@ describe("the real build", () => {
     const first = await built(build, entry)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts every item."))
     const second = await built(build, entry)
-    expect([first.default.actions.count.says, second.default.id, second.default.actions.count.says]).toEqual(["Counts.", "shelf", "Counts every item."])
+    expect([first.default.tools.count.says, second.default.id, second.default.tools.count.says]).toEqual(["Counts.", "shelf", "Counts every item."])
   })
 
   test("the tend a built tool imports is the daemon's own copy, so its values pass the daemon's checks", async () => {
     const root = await scratch()
     const entry = join(root, "code/tools/shelf.ts")
-    await writeFile(entry, `${TOOL}export { defineTool as marker } from "tend"\n`)
+    await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     const shelf = await built(realBuild(join(root, "builds"), SDK), entry)
-    expect(shelf.marker).toBe(sdk.defineTool)
+    expect(shelf.marker).toBe(sdk.defineToolkit)
   })
 
-  test("tend is what the running program holds, not a file: a tool built in a folder with no path to packages/tend gets the values it is handed, and its output names no file of the SDK", async () => {
+  test("tend is what the running program holds, not a file: a toolkit built in a folder with no path to packages/tend gets the values it is handed, and its output names no file of the SDK", async () => {
     const root = await scratch()
     const entry = join(root, "code/tools/shelf.ts")
-    await writeFile(entry, `${TOOL}export { defineTool as marker } from "tend"\n`)
+    await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
-    const held = { ...sdk, defineTool: (tool: unknown) => ({ ...(tool as object), heldBy: "the running program" }) }
+    const held = { ...sdk, defineToolkit: (tool: unknown) => ({ ...(tool as object), heldBy: "the running program" }) }
     const shelf = await built(realBuild(join(root, "builds"), { tend: held }), entry)
     const outputs = (await readdir(join(root, "builds"), { recursive: true, withFileTypes: true })).filter((one) => one.isFile())
     const texts = await Promise.all(outputs.map((one) => readFile(join(one.parentPath, one.name), "utf8")))
-    expect([shelf.marker === held.defineTool, shelf.default]).toMatchObject([true, { heldBy: "the running program" }])
+    expect([shelf.marker === held.defineToolkit, shelf.default]).toMatchObject([true, { heldBy: "the running program" }])
     expect(texts.filter((text) => text.includes("packages/tend") || text.includes(resolve(import.meta.dir, "../../../..")))).toEqual([])
   })
 
@@ -102,7 +102,7 @@ describe("the real build", () => {
     await writeFile(entry, TOOL.replace("../lib/says", "./says"))
     await writeFile(join(root, "code/tools/shelf/says.ts"), helper("Counts the folder's items."))
     const shelf = await built(realBuild(join(root, "builds"), SDK), entry)
-    expect([shelf.default.id, shelf.default.actions.count.says]).toEqual(["shelf", "Counts the folder's items."])
+    expect([shelf.default.id, shelf.default.tools.count.says]).toEqual(["shelf", "Counts the folder's items."])
   })
 
   test("keeps only the last build's output", async () => {

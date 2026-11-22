@@ -1,6 +1,6 @@
 import type { At } from "../../../../packages/protocol/src/index"
 import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packages/world/src/index"
-import type { Tool } from "../../../../packages/tend/src/declare"
+import type { Toolkit } from "../../../../packages/tend/src/declare"
 import { entries, loadRegistry, type Registry } from "../registry/index"
 
 export type CodeState =
@@ -52,7 +52,7 @@ const fingerprintOf = async (files: World["files"], folder: string, before: Fing
 
 const same = (one: Fingerprint, other: Fingerprint): boolean => one.size === other.size && [...one].every(([path, { hash }]) => other.get(path)?.hash === hash)
 
-const attempt = async (world: Pick<World, "files" | "clock">, build: Build, code: string, provided: readonly Tool[], signal: AbortSignal): Promise<Attempt> => {
+const attempt = async (world: Pick<World, "files" | "clock">, build: Build, code: string, provided: readonly Toolkit[], signal: AbortSignal): Promise<Attempt> => {
   try {
     const built = await build(code, await entries(world.files, code), signal)
     if (signal.aborted) return { kind: "cancelled" }
@@ -63,7 +63,7 @@ const attempt = async (world: Pick<World, "files" | "clock">, build: Build, code
   }
 }
 
-export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, code: string, provided: readonly Tool[], signal: AbortSignal): Promise<Loaded> => {
+export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, code: string, provided: readonly Toolkit[], signal: AbortSignal): Promise<Loaded> => {
   let seen = await fingerprintOf(world.files, code, new Map())
   const first = await attempt(world, build, code, provided, signal)
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }

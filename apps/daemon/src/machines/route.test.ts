@@ -275,7 +275,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([[["tendies.start", APP]], [{ name: "tendies.start", by: { kind: "person" }, input: start }]])
   })
 
-  test("a tool's own action named on this machine runs here in Tend's hand; named on a machine this daemon links it is sent there unchanged in Tend's hand, and its answer is the caller's; named on one it links none of it is refused as unknown with the closest names", async () => {
+  test("a toolkit's own tool named on this machine runs here in Tend's hand; named on a machine this daemon links it is sent there unchanged in Tend's hand, and its answer is the caller's; named on one it links none of it is refused as unknown with the closest names", async () => {
     const b = await bench({ reachable: true })
     const TEND = { kind: "runtime", hand: { kind: "tend" } } as const
     const run = { machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "t-near" } }
@@ -287,7 +287,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([[["tools.run", TEND]], [{ name: "tools.run", by: { kind: "tend" }, input: run }]])
   })
 
-  test("with the link to the machine named down, a tool's own action is refused at once in the link's words naming the machine and tools.run, is not kept, and nothing runs here", async () => {
+  test("with the link to the machine named down, a toolkit's own tool is refused at once in the link's words naming the machine and tools.run, is not kept, and nothing runs here", async () => {
     const pipe = fakePipe()
     pipe.refuse(devbox, { kind: "unreachable" })
     const life = new AbortController()

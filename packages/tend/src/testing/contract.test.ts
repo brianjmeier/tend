@@ -14,7 +14,7 @@ const benchOf = (g: Garden): Bench => ({
   endTurn: g.endTurn,
 })
 
-const fake: MakeBench = (tools, roles): Bench => benchOf(garden({ tools, roles }))
+const fake: MakeBench = (toolkits, roles): Bench => benchOf(garden({ toolkits, roles }))
 
 contract.calls(fake)
 contract.stores(fake)
@@ -30,22 +30,22 @@ contract.results(fake)
 contract.asks(fake)
 contract.gardens(fake)
 
-const naming: MakeNamingBench = async (tools, roles) => {
-  const g = garden({ tools, roles })
+const naming: MakeNamingBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
   return { ...benchOf(g), proposedName: g.proposedName }
 }
 
 contract.naming(naming)
 
-const proposing: MakeProposingBench = async (tools, roles) => {
-  const g = garden({ tools, roles })
+const proposing: MakeProposingBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
   return { home: g.home, wear: g.wear, press: (call, input) => g.press(g.home).call(call, input), board: g.board }
 }
 
 contract.proposals(proposing)
 
-const commenting: MakeCommentingBench = async (tools, roles) => {
-  const g = garden({ tools, roles })
+const commenting: MakeCommentingBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
   return { wear: g.wear, comment: g.comment, letters: async (tendy) => g.record().mails.filter((one) => one.to === tendy).map((one) => one.body) }
 }
 

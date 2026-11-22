@@ -1,4 +1,4 @@
-import { defineRole, defineTool, done, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Tool } from "tend"
+import { defineRole, defineToolkit, done, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
@@ -9,16 +9,16 @@ export const REST = "https://api.github.com/repos/o/r"
 
 export const ONE = { owner: "o", repo: "r", number: 1 }
 
-const CALLS = [...Object.keys(pr.actions).map((name) => `pr.${name}`), "github.pulls"]
+const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pulls"]
 
 const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const allowing = (id: string, rule: (call: GatedCall) => Ruling): Tool =>
-  defineTool({
+const allowing = (id: string, rule: (call: GatedCall) => Ruling): Toolkit =>
+  defineToolkit({
     id,
     settings: [],
     secrets: [],
-    actions: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reviewer requests") } },
+    tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reviewer requests") } },
     listens: [],
     publishes: {},
     base: false,
@@ -36,15 +36,15 @@ export const wordsSafety = allowing("words-safety", (call) => ({
 
 export const lookalikeSafety = allowing("lookalike-safety", () => ({ kind: "allow", reason: `the person, in words to fixer: “${QUOTE}”`, words: null }))
 
-const plant = (token: string | null, supervising: readonly Tool[]): Garden => {
-  const g = garden({ tools: [github, pr, ...supervising], roles: [role("fixer"), role("reviewer")] })
+const plant = (token: string | null, supervising: readonly Toolkit[]): Garden => {
+  const g = garden({ toolkits: [github, pr, ...supervising], roles: [role("fixer"), role("reviewer")] })
   if (token !== null) g.choose("github.token", token)
   return g
 }
 
 export const planted = (token: string | null): Garden => plant(token, [])
 
-export const supervisedBy = (token: string | null, supervisor: Tool): Garden => plant(token, [supervisor])
+export const supervisedBy = (token: string | null, supervisor: Toolkit): Garden => plant(token, [supervisor])
 
 export const call = (tend: Tend, name: string, input: Json): Promise<Answer> => tend.call(name, input)
 

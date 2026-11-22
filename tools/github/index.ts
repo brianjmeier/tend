@@ -1,13 +1,13 @@
-import { defineTool, doneAll, refused } from "tend"
+import { defineToolkit, doneAll, refused } from "tend"
 
 import { faultWords, isTokenFault, TOKEN } from "./client"
 import { readPulls } from "./pulls"
 
-export default defineTool({
+export default defineToolkit({
   id: "github",
   settings: [],
   secrets: [{ id: TOKEN, label: "GitHub token" }],
-  actions: {
+  tools: {
     pulls: {
       says: "Every open pull request of a GitHub repository with its facts (head, base, mergeable, merge queue, auto-merge, CI, reviews); one that could not be read comes back as a failed item saying why.",
       input: { owner: "string", repo: "string" },

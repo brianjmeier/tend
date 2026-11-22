@@ -39,7 +39,7 @@ const settled = async (daemons: Daemons, held: Held): Promise<Answer | null> => 
 export const admitGateCall: Scenario = {
   name: "admit-gate-call",
   proves:
-    "A tool call goes admit, supervise, call. Nothing is picked: the tool that supervises every Tendy (Safety) judges it, and one it cannot settle by its rules goes to its reviewer, whose verdict lets it through or refuses it. The person is not asked, and the Tendy that made the call never hears from Safety.",
+    "A tool call goes admit, supervise, call. Nothing is picked: the toolkit that supervises every Tendy (Safety) judges it, and one it cannot settle by its rules goes to its reviewer, whose verdict lets it through or refuses it. The person is not asked, and the Tendy that made the call never hears from Safety.",
   needs: [
     "state/state",
     "state/boot",

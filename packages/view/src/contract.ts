@@ -132,7 +132,7 @@ export const dataContract = (name: string, make: () => Data): void => {
       })
     })
 
-    test("a region bound to a source Tend does not own reads a value a tool publishes under that name", () => {
+    test("a region bound to a source Tend does not own reads a value a toolkit publishes under that name", () => {
       const names = new Set(data.published.map((one) => one.name))
       data.tendies.forEach((tendy) =>
         tendy.board.template.regions

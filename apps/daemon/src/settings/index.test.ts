@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 
 import { GARDENER, SettingId, TendyId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
-import { defineRole, defineTool, refusesNothing, type Role, type SettingDecl, type SettingDeclaration, type Tool } from "../../../../packages/tend/src/declare"
-import { actionOf, toolOf } from "../../../../packages/tend/src/ids"
+import { defineRole, defineToolkit, refusesNothing, type Role, type SettingDecl, type SettingDeclaration, type Toolkit } from "../../../../packages/tend/src/declare"
+import { toolOf, toolkitOf } from "../../../../packages/tend/src/ids"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
@@ -28,8 +28,8 @@ const MODEL = id("builder.model")
 const SAFETY = id("builder.safety")
 const DEFAULTS = id("builder.defaults")
 
-const hours = (settings: readonly SettingDeclaration[]): Tool =>
-  defineTool({
+const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
+  defineToolkit({
     id: "hours",
     settings: [
       { id: "hours.zone", label: "Time zone", default: "utc", control: { kind: "select", options: ["utc", "local"] }, refuses: refusesNothing },
@@ -37,7 +37,7 @@ const hours = (settings: readonly SettingDeclaration[]): Tool =>
       ...settings,
     ],
     secrets: [{ id: "hours.token", label: "Hours sign-in" }],
-    actions: { now: { says: "Tells the time", input: {}, onlyReads: true, call: async () => done("now", 0) } },
+    tools: { now: { says: "Tells the time", input: {}, onlyReads: true, call: async () => done("now", 0) } },
     listens: [],
     publishes: {},
     base: false,
@@ -55,14 +55,14 @@ const builder = (): Role =>
     { id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text" }, refuses: refusesNothing },
   ])
 
-const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry => {
-  const byTool = new Map(tools.map((tool) => [tool.id, tool]))
+const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Registry => {
+  const byToolkit = new Map(toolkits.map((toolkit) => [toolkit.id, toolkit]))
   const byRole = new Map(roles.map((one) => [one.id, one]))
   return {
     role: (at) => byRole.get(at) ?? null,
     roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: one.id, slot, pickable: true })),
-    tool: (at) => byTool.get(at) ?? null,
-    action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
+    toolkit: (at) => byToolkit.get(at) ?? null,
+    tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
     listing: () => [],
     supervising: () => [],
   }
@@ -135,16 +135,16 @@ const docText = (writer: Writer): string => JSON.stringify(writer.doc().keys().m
 
 describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
-    const pr = defineTool({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {} })
+    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {} })
     const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" }, refuses: refusesNothing }])
     const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]), [])
-    expect(found).toEqual({ kind: "refused", why: "the tool pr and the role pr both declare pr.base: one id has one declaration" })
+    expect(found).toEqual({ kind: "refused", why: "the toolkit pr and the role pr both declare pr.base: one id has one declaration" })
   })
 
   test("an id outside its owner's name is refused, naming the owner and the id", () => {
-    const sly: Tool = { ...hours([]), settings: [{ id: id("fence.builder"), label: "Fence", default: null, control: { kind: "json" }, refuses: refusesNothing }] }
+    const sly: Toolkit = { ...hours([]), settings: [{ id: id("fence.builder"), label: "Fence", default: null, control: { kind: "json" }, refuses: refusesNothing }] }
     const found = declarationsOf(registryOf([sly], [role(GARDENER, ["hours.now"], [])]), [])
-    expect(found).toEqual({ kind: "refused", why: "the tool hours declares fence.builder, outside its own name: name it hours or hours.<name>" })
+    expect(found).toEqual({ kind: "refused", why: "the toolkit hours declares fence.builder, outside its own name: name it hours or hours.<name>" })
   })
 
   test("Tend's own setting is declared beside the code's, under no owner's name, and code that declares the same id is refused naming both", async () => {
@@ -153,9 +153,9 @@ describe("declarations", () => {
     expect(taken.kind).toBe("declared")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
     expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
-    const gate = defineTool({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {} })
+    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
-    expect(clash).toEqual({ kind: "refused", why: "Tend and the tool gate both declare gate.safety: one id has one declaration" })
+    expect(clash).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
   })
 
   test("an owner's own name and the names under it are declared", () => {

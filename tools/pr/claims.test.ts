@@ -60,7 +60,7 @@ describe("claims", () => {
     expect(doneOf(await claimFor(reviewer, 5)).yours).toBe(true)
   })
 
-  test("a claim ends when its holder ends, through the tool's ended hook", async () => {
+  test("a claim ends when its holder ends, through the toolkit's ended hook", async () => {
     const g = planted(null)
     const fixer = g.wear("fixer")
     const reviewer = g.wear("reviewer")

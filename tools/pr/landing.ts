@@ -45,7 +45,7 @@ const thePerson = (tend: Tend): boolean => tend.caller.kind === "person"
 
 const onPersonsWords = (tend: Tend): boolean => thePerson(tend) || tend.checked().some((allowed) => allowed.words !== null)
 
-const ownCode = (tend: Tend): boolean => tend.caller.kind === "tool" || tend.caller.kind === "supervisor"
+const ownCode = (tend: Tend): boolean => tend.caller.kind === "toolkit" || tend.caller.kind === "supervisor"
 
 const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
 

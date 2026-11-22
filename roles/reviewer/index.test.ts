@@ -4,10 +4,10 @@ import { resolve } from "node:path"
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
 import { RoleId } from "../../packages/protocol/src/index"
 import { refusesNothing } from "../../packages/tend/src/declare"
-import { CallName, toolOf } from "../../packages/tend/src/ids"
+import { CallName, toolkitOf } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import { garden } from "../../packages/tend/src/testing/index"
-import gardenTool from "../../tools/garden/index"
+import gardenToolkit from "../../tools/garden/index"
 import builder from "../builder/index"
 import { APPROVED, CHANGES_WANTED, READY_FOR_REVIEW } from "./outcomes"
 import reviewer from "./index"
@@ -52,9 +52,9 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect(code.roles().find((info) => info.id === REVIEWER)).toMatchObject({ name: "Reviewer", pickable: true })
   })
 
-  test("every call it picks is an action of a real tool", async () => {
+  test("every call it picks is a tool of a real tool", async () => {
     const code = await registry()
-    expect(reviewer.tools.filter((call) => code.action(callOf(call)) === null)).toEqual([])
+    expect(reviewer.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
   })
 
   test("it picks what a review reads, its peers' results, its own result and mail, and nothing else", () => {
@@ -63,7 +63,7 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
 
   test("of the calls that reach GitHub it picks only those that read: no review, reply, comment or push", async () => {
     const code = await registry()
-    const writes = reviewer.tools.filter((call) => GITHUB_TOOLS.includes(toolOf(call)) && code.action(call)?.onlyReads !== true)
+    const writes = reviewer.tools.filter((call) => GITHUB_TOOLS.includes(toolkitOf(call)) && code.tool(call)?.onlyReads !== true)
     expect([writes, reviewer.tools.filter((call) => ["pr.review", "pr.reply", "push.push", "push.squash"].includes(call))]).toEqual([[], []])
   })
 
@@ -88,8 +88,8 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect([[APPROVED, CHANGES_WANTED].every((label) => reviewing().includes(`\`${label}\``)), reviewing().includes(READY_FOR_REVIEW), [READY_FOR_REVIEW, APPROVED, CHANGES_WANTED]]).toEqual([true, false, ["ready for review", "approved", "changes wanted"]])
   })
 
-  test("its own picks only read, yet it starts, renames and ends a Tendy of its own and proposes deleting it, holding the garden tool as every role does", async () => {
-    const g = garden({ tools: [gardenTool], roles: [reviewer, builder] })
+  test("its own picks only read, yet it starts, renames and ends a Tendy of its own and proposes deleting it, holding the garden toolkit as every role does", async () => {
+    const g = garden({ toolkits: [gardenToolkit], roles: [reviewer, builder] })
     const own = g.wear("reviewer")
     const started = await own.call("garden.start", { role: "builder", brief: "write the missing test", place: "inside" })
     const id = started.kind === "done" ? String(started.done.started) : ""

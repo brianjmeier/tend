@@ -8,7 +8,7 @@ import messages from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 
-const planted = () => garden({ tools: [messages], roles: [role("talker", ["messages.mail", "messages.ask", "messages.withdraw"]), role("quiet", [])] })
+const planted = () => garden({ toolkits: [messages], roles: [role("talker", ["messages.mail", "messages.ask", "messages.withdraw"]), role("quiet", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 

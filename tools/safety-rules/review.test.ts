@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineTool, done, ListenerId, type Answer, type GatedCall, type Json, type Ruling, type Tend, type RoleId, type TendyId, type Tool } from "tend"
+import { defineRole, defineToolkit, done, ListenerId, type Answer, type GatedCall, type Json, type Ruling, type Tend, type RoleId, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import safetyRulesTool, { safetyRules } from "./index"
+import safetyRulesToolkit, { safetyRules } from "./index"
 import { CHECKS_PER_REVIEWER, POLL_MS, STANDING_BRIEF, WAIT_MS } from "./review"
 
 const LEFT_OPEN = "No allow, deny or check rule matched."
@@ -12,7 +12,7 @@ const AT = "2026-01-05T09:00:00.000Z"
 const asked = { needsWords: false }
 
 const reviewing = {
-  ...safetyRulesTool,
+  ...safetyRulesToolkit,
   supervises: {
     covers: "owner",
     supervisors: [
@@ -24,16 +24,16 @@ const reviewing = {
     ],
     helpers: ["aide" as RoleId],
   },
-} satisfies Tool
+} satisfies Toolkit
 
 const plain = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], worksIn: { kind: "folder" } })
 
-const shelf = defineTool({
+const shelf = defineToolkit({
   id: "shelf",
   settings: [],
   secrets: [],
-  actions: { put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => done("shelved", input.item) } },
+  tools: { put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => done("shelved", input.item) } },
   listens: [],
   publishes: {},
   base: false,
@@ -45,7 +45,7 @@ type Bench = { readonly g: Garden; readonly planner: Tend; readonly id: TendyId 
 
 const bench = (): Bench => {
   asked.needsWords = false
-  const g = garden({ tools: [reviewing, shelf], roles: [plain("aide", ["safety-rules.verdict"]), plain("planner", ["shelf.put", "safety-rules.review", "safety-rules.verdict"])] })
+  const g = garden({ toolkits: [reviewing, shelf], roles: [plain("aide", ["safety-rules.verdict"]), plain("planner", ["shelf.put", "safety-rules.review", "safety-rules.verdict"])] })
   const planner = g.wear("planner")
   const who = planner.caller.who
   if (who.kind !== "tendy") throw new Error("the planner is a Tendy")
@@ -92,7 +92,7 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const allow = (check: string, words: readonly Json[]): Json => ({ check, verdict: "allow", reason: "it serves the brief", words: [...words] })
 
 describe("a call left to judgment goes to a reviewer, one for each checked Tendy, as mail from Tend", () => {
-  test("the first check starts the reviewer under the checked Tendy, helping the tool, with the standing brief, and mails it the check in Tend's hand", async () => {
+  test("the first check starts the reviewer under the checked Tendy, helping the toolkit, with the standing brief, and mails it the check in Tend's hand", async () => {
     const { g, planner, id } = bench()
     const { reviewer, check } = await checking(g, planner, "cup")
     expect(g.roster.roster().entries.find((one) => one.id === reviewer)).toMatchObject({ role: "aide", parent: id, helping: "safety-rules" })
@@ -280,7 +280,7 @@ describe("the reviewer's verdict", () => {
     const input = { call: "{}", reason: LEFT_OPEN, helper: "aide", needsWords: false }
     const answers = [await planner.call("safety-rules.review", input), await g.press(g.home).call("safety-rules.review", input)]
     expect(answers.map((answer) => [kindOf(answer), why(answer)])).toEqual(
-      Array(2).fill(["denied", "safety-rules.review is a supervisor's: only a supervising tool's own rule hands a call to its reviewer"]),
+      Array(2).fill(["denied", "safety-rules.review is a supervisor's: only a supervising toolkit's own rule hands a call to its reviewer"]),
     )
   })
 })

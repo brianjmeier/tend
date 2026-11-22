@@ -12,7 +12,7 @@ const thought = (asked: string) => ({ kind: "thinking", words: `Reading what was
 const ran = (command: string) => ({ kind: "said", input: { command, description: "Run what the person asked" } }) as const
 const REFUSED = "Tend's gate refused this call: gatekeeper refused it: the gatekeeper keeps kept-out out\n\nNote: refusal 1 since the person last spoke. Do not retry this call or variants to route around the decision; other unrelated calls are still fine."
 
-const GATEKEEPER = `import { defineTool, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
+const GATEKEEPER = `import { defineToolkit, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 
 type Own = Exclude<Gated, { readonly kind: "tool" }>
 
@@ -24,11 +24,11 @@ const judge = async (_tend: Tend, _call: GatedCall, gated: Own): Promise<Ruling>
   return { kind: "allow", reason: "the gatekeeper lets it in", words: null }
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "gatekeeper",
   settings: [],
   secrets: [],
-  actions: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "all but kept-out") } },
+  tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "all but kept-out") } },
   listens: [],
   publishes: {},
   base: false,

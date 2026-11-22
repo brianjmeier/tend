@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { ToolId, type GatedCall, type Roster, type RosterEntry, type Ruling } from "tend"
+import { ToolkitId, type GatedCall, type Roster, type RosterEntry, type Ruling } from "tend"
 
 import { RoleId, TendyId } from "../../packages/protocol/src/index"
 import type { MachineId } from "../../packages/world/src/index"
@@ -23,7 +23,7 @@ const entry = (id: string, name: string, parent: string | null, helping: string 
   machine: "home" as MachineId,
   worktree: null,
   state: { kind: "idle" },
-  helping: helping === null ? null : ToolId.spelled(helping),
+  helping: helping === null ? null : ToolkitId.spelled(helping),
   turns: 0,
   result: null,
 })
@@ -49,7 +49,7 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
   ["the reviewer's native ask", asReviewer(programCall("other", null, "AskUserQuestion")), "reviewer-runs-nothing"],
   ["a native ask", programCall("other", null, "AskUserQuestion"), "native-asks"],
   ["pi's native ask", programCall("other", null, "ask_user"), "native-asks"],
-  ["the pr tool's review request", toolCall("pr.requestReview", { pr: 12, reviewers: ["someone"] }), "reviewers-by-hand"],
+  ["the pr toolkit's review request", toolCall("pr.requestReview", { pr: 12, reviewers: ["someone"] }), "reviewers-by-hand"],
   ["gh pr edit --add-reviewer", command("gh pr edit 12 --add-reviewer someone"), "reviewers-by-hand"],
   ["gh pr edit --repo .. --add-reviewer=", command("gh pr edit 12 --repo acme/app --add-reviewer=someone"), "reviewers-by-hand"],
   ["gh pr create -dr", command("gh pr create -dr someone --title t"), "reviewers-by-hand"],

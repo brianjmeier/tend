@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, ToolId, type Automations, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
-import { defineRole, defineTool, type ListenerDeclaration, type Role, type Supervisor, type Tool } from "../../../../packages/tend/src/declare"
-import { actionOf, ListenerId, toolOf } from "../../../../packages/tend/src/ids"
+import { defineRole, defineToolkit, type ListenerDeclaration, type Role, type Supervisor, type Toolkit } from "../../../../packages/tend/src/declare"
+import { toolOf, ListenerId, toolkitOf } from "../../../../packages/tend/src/ids"
 import { tendyCaller, type Caller, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { openTend, TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeIsolate, fakeLookup, fakeRoster, type FakeIsolate, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
@@ -35,16 +35,16 @@ const named = (id: TendyId, name: string, role: string, parent: TendyId | null, 
 
 const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry => named(id, id, role, parent, localMachine())
 
-const registryOf = (tools: readonly Tool[], roles: readonly Role[]): Registry => {
-  const byTool = new Map(tools.map((tool) => [tool.id, tool]))
+const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Registry => {
+  const byToolkit = new Map(toolkits.map((toolkit) => [toolkit.id, toolkit]))
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
     role: (id) => byRole.get(id) ?? null,
     roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: true })),
-    tool: (id) => byTool.get(id) ?? null,
-    action: (call) => byTool.get(toolOf(call))?.actions[actionOf(call)] ?? null,
+    toolkit: (id) => byToolkit.get(id) ?? null,
+    tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
     listing: () => [],
-    supervising: () => tools.filter((tool) => tool.supervises !== null),
+    supervising: () => toolkits.filter((toolkit) => toolkit.supervises !== null),
   }
 }
 
@@ -53,12 +53,12 @@ const declaring = (id: string, tools: readonly string[], listens: readonly Liste
 
 const picking = (id: string, tools: readonly string[]): Role => declaring(id, tools, [])
 
-const guarding = (supervisors: readonly Supervisor[]): Tool =>
-  defineTool({
+const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
+  defineToolkit({
     id: "guard",
     settings: [],
     secrets: [],
-    actions: { rules: { says: "What the guard rules on.", input: {}, onlyReads: true, call: async () => done("rules", "counting") } },
+    tools: { rules: { says: "What the guard rules on.", input: {}, onlyReads: true, call: async () => done("rules", "counting") } },
     listens: [],
     publishes: {},
     base: false,
@@ -81,12 +81,12 @@ type Tally = {
   read: (tend: Tend) => Promise<Json>
 }
 
-const tally = (version: string, t: Tally, listener: string): Tool =>
-  defineTool({
+const tally = (version: string, t: Tally, listener: string): Toolkit =>
+  defineToolkit({
     id: "tally",
     settings: [],
     secrets: [],
-    actions: { count: { says: "The count so far.", input: {}, onlyReads: true, call: async (tend) => done("count", (await tend.store.get("n")) ?? 0) } },
+    tools: { count: { says: "The count so far.", input: {}, onlyReads: true, call: async (tend) => done("count", (await tend.store.get("n")) ?? 0) } },
     listens: [
       {
         id: listener,
@@ -201,7 +201,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     listened: () => schedule.changed(),
     automations: setup.automations,
     root: setup.root,
-    onMachine: async () => refused("unreachable", "no action runs on another machine in this test"),
+    onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
   })
   const schedule = listeners({
@@ -210,7 +210,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     registry: () => code,
     lookup: fakeLookup(roster),
     hosts: (tendy) => roster.roster().entries.some((entry) => entry.id === tendy && entry.machine !== DEVBOX),
-    hands: { tool: calls.toolHand, tendy: calls.tendyHand },
+    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },
     writer,
     report,
     tell: async (tendy, words) => {
@@ -278,7 +278,7 @@ const partsOn = (d: Daemon, tendy: TendyId): readonly string[] => listenerParts(
 
 const tallyCode = (t: Tally, listener = "look"): Registry => registryOf([tally("v1", t, listener)], [picking(GARDENER, []), picking("stocker", ["tally.count"])])
 
-describe("a tool's listeners and published values, on the daemon's schedule", () => {
+describe("a toolkit's listeners and published values, on the daemon's schedule", () => {
   test("the Gardener picks pantry.take, so pantry restocks a jar each hour and its stocked list follows within a minute", async () => {
     const d = await daemonOf(registryOf([pantry], [gardener]))
     const jars = (): number => {
@@ -304,7 +304,7 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     await d.stop()
   })
 
-  test("each Tendy whose role picks the tool looks as itself, made by the listener, on its own timing, over the tool's one store; a Tendy whose role picks none of it has no look", async () => {
+  test("each Tendy whose role picks the toolkit looks as itself, made by the listener, on its own timing, over the toolkit's one store; a Tendy whose role picks none of it has no look", async () => {
     const t = tallied()
     const ringer = named(FERN, "Fern", "ringer", HOME, localMachine())
     const d = await daemonOf(registryOf([tally("v1", t, "look")], [picking(GARDENER, []), picking("stocker", ["tally.count"]), picking("ringer", ["tally.count"])]))
@@ -323,7 +323,7 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     await d.stop()
   })
 
-  test("a Tendy on another machine whose role picks the tool is not looked for here: its own machine runs its listeners", async () => {
+  test("a Tendy on another machine whose role picks the toolkit is not looked for here: its own machine runs its listeners", async () => {
     const t = tallied()
     const far = named(TendyId.spelled("t-far"), "Far", "stocker", HOME, DEVBOX)
     const d = await wearing(registryOf([tally("v1", t, "look")], [picking(GARDENER, []), picking("stocker", ["tally.count"])]), [far], YOLO)
@@ -333,7 +333,7 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     await d.stop()
   })
 
-  test("a Tendy that takes a role picking nothing of the tool stops looking, and its last look goes in one write", async () => {
+  test("a Tendy that takes a role picking nothing of the toolkit stops looking, and its last look goes in one write", async () => {
     const t = tallied()
     const d = await daemonOf(registryOf([tally("v1", t, "look")], [picking(GARDENER, []), picking("stocker", ["tally.count"]), picking("idler", [])]))
     await stepped(d, MINUTE + MINUTE / 2)
@@ -348,7 +348,7 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     await d.stop()
   })
 
-  test("a last look kept under the old key, one per tool, goes in the write that first keeps the Tendy's own", async () => {
+  test("a last look kept under the old key, one per toolkit, goes in the write that first keeps the Tendy's own", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([entry(HOME, GARDENER, null), stocker])
     const old = partKey(["listeners", "tally", "look"])
@@ -447,7 +447,7 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     await d.stop()
   })
 
-  test("a reload runs the new code at the listener's next look, on its old timing; a listener no longer declared, and a tool no role picks any more, go quiet", async () => {
+  test("a reload runs the new code at the listener's next look, on its old timing; a listener no longer declared, and a toolkit no role picks any more, go quiet", async () => {
     const t = tallied()
     const d = await daemonOf(tallyCode(t))
     await stepped(d, MINUTE + 30_000)
@@ -584,7 +584,7 @@ describe("a tool's listeners and published values, on the daemon's schedule", ()
     await d.stop()
   })
 
-  test("a read still running when its tool goes quiet leaves no value behind", async () => {
+  test("a read still running when its toolkit goes quiet leaves no value behind", async () => {
     const t = tallied()
     t.answer = async () => null
     const d = await daemonOf(tallyCode(t))
@@ -865,7 +865,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     await d.stop()
   })
 
-  test("a tool that supervises judges a listener's call with nothing picked, seeing the Tendy and the listener that made it", async () => {
+  test("a toolkit that supervises judges a listener's call with nothing picked, seeing the Tendy and the listener that made it", async () => {
     const w = watched()
     const heard: { readonly tendy: Hand; readonly madeBy: MadeBy }[] = []
     const outcomes: string[] = []
@@ -892,11 +892,11 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
   })
 })
 
-const bell = defineTool({
+const bell = defineToolkit({
   id: "bell",
   settings: [],
   secrets: [],
-  actions: { ring: { says: "Rings the bell.", input: {}, onlyReads: false, call: async () => done("rung", true) } },
+  tools: { ring: { says: "Rings the bell.", input: {}, onlyReads: false, call: async () => done("rung", true) } },
   listens: [],
   publishes: {},
   base: false,
@@ -906,7 +906,7 @@ const bell = defineTool({
 
 const ringer = named(FERN, "Fern", "ringer", HOME, localMachine())
 
-const twoPickers = (t: Tally, more: readonly Tool[]): Registry => registryOf([tally("v1", t, "look"), bell, ...more], [picking(GARDENER, []), picking("stocker", ["tally.count"]), picking("ringer", ["tally.count", "bell.ring"])])
+const twoPickers = (t: Tally, more: readonly Toolkit[]): Registry => registryOf([tally("v1", t, "look"), bell, ...more], [picking(GARDENER, []), picking("stocker", ["tally.count"]), picking("ringer", ["tally.count", "bell.ring"])])
 
 const asWho = (tend: Tend): string => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind)
 
@@ -963,7 +963,7 @@ describe("a listener while automations are off", () => {
   })
 })
 
-describe("a tool's listener is each picking Tendy's own, judged and told as that Tendy", () => {
+describe("a toolkit's listener is each picking Tendy's own, judged and told as that Tendy", () => {
   test("a call its Tendy's role does not pick is refused, reported naming the Tendy, and told to that Tendy alone, once", async () => {
     const t = tallied()
     const rang: string[] = []
@@ -976,11 +976,11 @@ describe("a tool's listener is each picking Tendy's own, judged and told as that
     const refusal = "the listener tally.look looking as Stocker was refused bell.ring: stocker does not pick bell.ring"
     expect([...rang].sort()).toEqual([...[1, 2, 3].map(() => `${STOCKER} refused`), ...[1, 2, 3].map(() => `${FERN} done`)].sort())
     expect(d.reports).toEqual([refusal, refusal, refusal])
-    expect(d.told).toEqual([{ tendy: STOCKER, words: "The listener tally.look of the tool tally, which your role picks, was refused bell.ring: stocker does not pick bell.ring" }])
+    expect(d.told).toEqual([{ tendy: STOCKER, words: "The listener tally.look of the toolkit tally, which your role picks, was refused bell.ring: stocker does not pick bell.ring" }])
     await d.stop()
   })
 
-  test("a tool that supervises judges a Tendy's look, seeing the listener that made it, and not the look of a Tendy whose own garden chose yolo; a published read in Tend's tool hand is not judged", async () => {
+  test("a toolkit that supervises judges a Tendy's look, seeing the listener that made it, and not the look of a Tendy whose own garden chose yolo; a published read in Tend's tool hand is not judged", async () => {
     const t = tallied()
     const outcomes: string[] = []
     const heard: { readonly tendy: Hand; readonly madeBy: MadeBy }[] = []
@@ -1013,7 +1013,7 @@ describe("a listener a Tendy writes for itself", () => {
   const WHEN = "async (tend) => tend.store.get('ci')"
   const THEN = "async (tend, seen) => tend.store.put('seen', seen)"
   const LISTENER = { id: "ci", every: MINUTE, when: WHEN, then: THEN }
-  const ONLY = "only a Tendy adds a listener, for itself: a tool and a role declare their own in listens"
+  const ONLY = "only a Tendy adds a listener, for itself: a toolkit and a role declare their own in listens"
 
   type Ran = { readonly whens: { readonly who: TendyId | null; readonly madeBy: MadeBy; readonly at: number }[]; readonly thens: Json[] }
 
@@ -1107,8 +1107,8 @@ describe("a listener a Tendy writes for itself", () => {
     const r = ran()
     storing(d, r)
     await own(d, fern).listen(LISTENER)
-    const tool = openTend(d.calls.toolHand(HOME, "tally" as never, { kind: "caller" })).tend
-    const supervisor = openTend(d.calls.supervisorHand({ tool: ToolId.spelled("guard"), owner: FERN, covers: "owner" }, { kind: "caller" })).tend
+    const tool = openTend(d.calls.toolkitHand(HOME, "tally" as never, { kind: "caller" })).tend
+    const supervisor = openTend(d.calls.supervisorHand({ toolkit: ToolkitId.spelled("guard"), owner: FERN, covers: "owner" }, { kind: "caller" })).tend
     expect(own(d, moss).listeners()).toEqual([])
     expect(await own(d, moss).unlisten("ci")).toEqual(refused({ kind: "unknown", closest: [] }, "no listener of yours is called ci"))
     expect([await tool.listen(LISTENER), await supervisor.listen(LISTENER), await tool.unlisten("ci")]).toEqual([refused("denied", ONLY), refused("denied", ONLY), refused("denied", ONLY)])

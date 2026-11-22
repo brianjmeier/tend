@@ -1,10 +1,10 @@
-import { defineTool, findTendy, parsePlace, placeWords, refused } from "tend"
+import { defineToolkit, findTendy, parsePlace, placeWords, refused } from "tend"
 
-export default defineTool({
+export default defineToolkit({
   id: "crew",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     start: {
       says: "Starts a Tendy wearing a role, with a brief: inside the caller's own garden, or beside the caller in the garden it stands in.",
       input: { role: "string", brief: "string", place: "string" },

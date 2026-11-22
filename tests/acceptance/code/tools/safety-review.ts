@@ -1,4 +1,4 @@
-import { defineTool, done, getTendy, refused, sleep, text, valueOf, type Answer, type Gated, type GatedCall, type Json, type Settle, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, getTendy, refused, sleep, text, valueOf, type Answer, type Gated, type GatedCall, type Json, type Settle, type Tend, type TendyId } from "tend"
 
 const WAIT_MS = 40_000
 const POLL_MS = 250
@@ -133,11 +133,11 @@ const reviewed = async (tend: Tend, call: GatedCall, tool: ToolCall): Promise<Se
   return verdictOf(answer.done.settle)
 }
 
-export default defineTool({
+export default defineToolkit({
   id: "safety-review",
   settings: [],
   secrets: [],
-  actions: {
+  tools: {
     review: {
       says: "A supervisor's own: hands a call its rules leave open to its reviewer, as mail from Tend, and waits for the verdict.",
       input: { check: "string", call: "string", input: "string", helper: "string" },
