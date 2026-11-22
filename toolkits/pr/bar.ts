@@ -2,9 +2,10 @@ import type { Json, Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
 import { landBlocks } from "./gates"
+import { pullIn } from "./holder"
 import { short } from "./landing"
 import type { PrRef } from "./reads"
-import { change, decodeRecord, RECORD_PREFIX, type PrRecord } from "./record"
+import { change, decodeRecord, keyOf, RECORD_PREFIX, type PrRecord } from "./record"
 import { rulesRefusal } from "./rules"
 import type { Rulings } from "./rulings"
 
@@ -29,7 +30,14 @@ const lineOf = async (tend: Tend, key: string): Promise<readonly Json[]> => {
   return [{ id: key.slice(RECORD_PREFIX.length), title: read.record.bar.title, end: short(read.record.bar.head), word: BAR_WORDS, tone: "ok" }]
 }
 
+const heldKeys = (tend: Tend): ReadonlySet<string> =>
+  new Set(tend.roster().entries.flatMap((entry) => {
+    const held = entry.result === null ? null : pullIn(entry.result.words)
+    return held === null ? [] : [keyOf(held)]
+  }))
+
 export const landable = async (tend: Tend): Promise<Json> => {
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
+  const held = heldKeys(tend)
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX) && held.has(key)).sort()
   return { from: "pr", items: (await Promise.all(keys.map((key) => lineOf(tend, key)))).flat() }
 }

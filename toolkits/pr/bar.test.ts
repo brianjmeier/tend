@@ -59,6 +59,17 @@ describe("the person is told once at the bar", () => {
     expect([await look(g, pull(1, 1)), await look(g, { ...pull(1, 1), state: "MERGED" })]).toEqual([line(1), NONE])
   })
 
+  test("a pull request whose holder ended is taken off, though nothing read it since", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    await fixer.leaveResult("fixed", `${LINK} at abc1234.`)
+    const listed = await look(g, pull(1, 1))
+    if (fixer.caller.who.kind !== "tendy") throw new Error("the Fixer is not a Tendy")
+    await g.leave(fixer.caller.who.tendy)
+    await g.advance(60_000)
+    expect([listed, g.published(`pr.${LANDABLE}`)]).toEqual([line(1), NONE])
+  })
+
   test("a pull request no Tendy holds is never listed", async () => {
     const g = planted("t0ken")
     await g.wear("fixer").leaveResult("fixed", "abc1234: the lid stays on.")
