@@ -4,6 +4,7 @@ import type { Client } from "../github/client"
 import { tends, type Author, type PrFacts } from "../github/facts"
 import type { Held } from "./holder"
 import { askBot, short } from "./landing"
+import { madeSinceHead } from "./owes"
 import { change, type PrRecord } from "./record"
 
 export const NUDGE_AFTER_MINUTES = ["15", "30", "60"] as const
@@ -26,8 +27,6 @@ const SETTLED: Outcome = { kind: "settled" }
 
 const isBot = (facts: PrFacts, who: Author): boolean => who.bot && !tends(facts, who)
 
-const sincePush = (facts: PrFacts, at: string | null): boolean => at !== null && facts.headAt !== null && Date.parse(at) > Date.parse(facts.headAt)
-
 export const nudgeStop = (facts: PrFacts, record: PrRecord, nudge: string, now: number, afterMs: number): string | null => {
   if (facts.state !== "open") return `it is ${facts.state}`
   if (facts.ci !== "green") return "its checks are not green at the head"
@@ -36,7 +35,7 @@ export const nudgeStop = (facts: PrFacts, record: PrRecord, nudge: string, now: 
   if (review !== null && review.head === facts.head) return "the review bot already reviewed the head"
   const comment = [...facts.comments].reverse().find((one) => isBot(facts, one.by)) ?? null
   if (comment !== null && AT_WORK.test(comment.body)) return "the review bot's last comment says it is at work or has nothing to review"
-  if (record.nudged === facts.head || facts.comments.some((one) => one.body.trim() === nudge && sincePush(facts, one.at))) return "someone asked the review bot since the push"
+  if (record.nudged === facts.head || facts.comments.some((one) => one.body.trim() === nudge && madeSinceHead(facts, one.at))) return "someone asked the review bot since the push"
   return null
 }
 

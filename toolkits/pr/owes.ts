@@ -39,7 +39,7 @@ const awaitsAnswer = (facts: PrFacts, thread: Thread): boolean =>
   !tends(facts, thread.lastBy) &&
   (!thread.openedBy.bot || blocksAsBot(thread))
 
-const madeSinceHead = (facts: PrFacts, at: string | null): boolean => at !== null && facts.headAt !== null && Date.parse(at) > Date.parse(facts.headAt)
+export const madeSinceHead = (facts: PrFacts, at: string | null): boolean => at !== null && facts.headAt !== null && Date.parse(at) > Date.parse(facts.headAt)
 
 const stacked = (facts: PrFacts): boolean => facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch
 
