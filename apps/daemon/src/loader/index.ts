@@ -35,6 +35,20 @@ type Attempt = { readonly kind: "joined"; readonly joined: Joined } | { readonly
 
 const SKIPPED = /^(\.|node_modules$)/
 
+export const codeFilesIn = async (files: World["files"], folder: string): Promise<readonly string[]> => {
+  const found: string[] = []
+  const look = async (path: string): Promise<void> => {
+    const kind = SKIPPED.test(nameOf(path)) ? "skipped" : (await files.kind(path)).kind
+    if (kind === "folder") await walk(path)
+    if (kind === "file" || kind === "symlink") found.push(path)
+  }
+  const walk = async (at: string): Promise<void> => {
+    for (const path of await files.list(at)) await look(path).catch(() => {})
+  }
+  await walk(folder).catch(() => {})
+  return found
+}
+
 const fingerprintOf = async (files: World["files"], folder: string, before: Fingerprint): Promise<Fingerprint> => {
   const found = new Map<string, { readonly stamp: string; readonly hash: bigint | number }>()
   const read = async (path: string): Promise<void> => {
@@ -43,15 +57,7 @@ const fingerprintOf = async (files: World["files"], folder: string, before: Fing
     const was = before.get(path)
     found.set(path, was !== undefined && was.stamp === stamp ? was : { stamp, hash: Bun.hash(await files.read(path)) })
   }
-  const look = async (path: string): Promise<void> => {
-    const kind = SKIPPED.test(nameOf(path)) ? "skipped" : (await files.kind(path)).kind
-    if (kind === "folder") await walk(path)
-    if (kind === "file" || kind === "symlink") await read(path)
-  }
-  const walk = async (at: string): Promise<void> => {
-    for (const path of await files.list(at)) await look(path).catch(() => {})
-  }
-  await walk(folder).catch(() => {})
+  for (const path of await codeFilesIn(files, folder)) await read(path).catch(() => {})
   return found
 }
 

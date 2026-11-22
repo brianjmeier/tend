@@ -81,22 +81,31 @@ const foldersOf = (paths: readonly string[]): readonly string[] => {
   return [...folders]
 }
 
-export const mtreeOf = (system: string, code: readonly string[]): Uint8Array => {
+const linesOf = (code: readonly string[]): readonly string[] => {
   const entries = [...foldersOf(code).map((path) => ({ path, folder: true })), ...code.map((path) => ({ path, folder: false }))].sort((one, other) => (one.path < other.path ? -1 : 1))
-  const lines = [
-    "#mtree",
-    `./${PROGRAM} type=file mode=0755 ${FIXED} contents=${mtreeName(`${system}/${PROGRAM}`)}`,
-    ...entries.map(({ path, folder }) => (folder ? `./${mtreeName(path)} type=dir mode=0755 ${FIXED}` : `./${mtreeName(path)} type=file mode=0644 ${FIXED} contents=${mtreeName(path)}`)),
-  ]
-  return new TextEncoder().encode(`${lines.join("\n")}\n`)
+  return entries.map(({ path, folder }) => (folder ? `./${mtreeName(path)} type=dir mode=0755 ${FIXED}` : `./${mtreeName(path)} type=file mode=0644 ${FIXED} contents=${mtreeName(path)}`))
 }
+
+const treeOf = (lines: readonly string[]): Uint8Array => new TextEncoder().encode(`${["#mtree", ...lines].join("\n")}\n`)
+
+export const mtreeOf = (system: string, code: readonly string[]): Uint8Array => treeOf([`./${PROGRAM} type=file mode=0755 ${FIXED} contents=${mtreeName(`${system}/${PROGRAM}`)}`, ...linesOf(code)])
+
+const TAR = ["--format", "ustar", "--options", "gzip:!timestamp", "-czf"] as const
 
 export const archiveCommand = (at: string, system: string, code: readonly string[]): Command => ({
   program: "tar",
-  args: ["--format", "ustar", "--options", "gzip:!timestamp", "-czf", `${at}/${archiveName(system)}`, "@-"],
+  args: [...TAR, `${at}/${archiveName(system)}`, "@-"],
   cwd: at,
   env: [],
   stdin: mtreeOf(system, code),
+})
+
+export const folderArchiveCommand = (folder: string, code: readonly string[]): Command => ({
+  program: "tar",
+  args: [...TAR, "-", "@-"],
+  cwd: folder,
+  env: [],
+  stdin: treeOf(linesOf(code)),
 })
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
