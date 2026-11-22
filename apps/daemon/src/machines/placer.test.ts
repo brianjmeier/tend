@@ -6,7 +6,7 @@ import { BuildId, type MachineStart } from "../../../../packages/protocol/src/in
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
 import type { FarFile } from "./far-file"
-import { ownPacked } from "./own"
+import { ownPacked, type Own, type OwnPacked } from "./own"
 import { ASK, HELD, PLACE, placer, readShips, SWEEP, wordsOf, type Ships } from "./placer"
 
 const devbox = "devbox" as MachineId
@@ -208,6 +208,7 @@ describe("placing Tend on a machine before it is started", () => {
 
 const OWN_A = encoded("your folder, packed")
 const OWN_B = encoded("your folder, changed and packed again")
+const OWN_C = encoded("your folder, changed once more")
 const OWN_AT = `${FOLDER}/own`
 const DAEMON = [`${FOLDER}/tend-daemon`, "--under", `${HOME}/.local/share/dev.tend`, "--code", `${FOLDER}/code`]
 
@@ -275,6 +276,36 @@ describe("your folder on a machine Home puts its build on", () => {
     expect([await handOwn(b), b.here.processes.ran(), b.far.pipe.landed(devbox).size]).toEqual([{ kind: "done" }, [], 1])
     const again = await readied(b)
     expect(again.kind === "ready" ? again.far.daemon : again).toEqual([...DAEMON, "--own", OWN_AT])
+  })
+
+  test("two hand-offs at once leave the folder as it was packed last, whichever pack ends first", async () => {
+    const far = machine()
+    const files = fakeWorld(FAKE_START).files
+    await files.writeAtomic("/ships/linux-x64.tar.gz", LINUX)
+    const packing: { readonly bytes: Uint8Array; readonly done: (packed: OwnPacked) => void }[] = []
+    const now = { folder: OWN_A, holding: false }
+    const packedOf = (bytes: Uint8Array): OwnPacked => ({ kind: "packed", folder: "/own", bytes, sha256: sha256(bytes), left: [] })
+    const own: Own = () => {
+      const bytes = now.folder
+      if (!now.holding) return Promise.resolve(packedOf(bytes))
+      return new Promise((done) => { packing.push({ bytes, done }) })
+    }
+    const reached = placer({ files, ships: SHIPS, shell: () => far.pipe, lanes: () => () => far.pipe, own, report: () => {} })(devbox, "tend-devbox")
+    const signal = new AbortController().signal
+    await reached.ready(() => {}, signal)
+    now.holding = true
+    now.folder = OWN_B
+    const first = reached.handOwn(signal)
+    now.folder = OWN_C
+    const second = reached.handOwn(signal)
+    let settled = false
+    void Promise.all([first, second]).then(() => { settled = true })
+    for (let tick = 0; tick < 1_000 && !settled; tick += 1) {
+      await Promise.resolve()
+      const last = packing.pop()
+      if (last !== undefined) last.done(packedOf(last.bytes))
+    }
+    expect([settled, far.placed.get(`${OWN_AT}/placed`)]).toEqual([true, `${sha256(OWN_C)}\n`])
   })
 })
 

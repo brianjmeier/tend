@@ -117,6 +117,8 @@ type Asked = { readonly kind: "asked"; readonly home: string; readonly system: s
 
 type Placed = { readonly place: ProgramPlace; readonly far: FarFile; readonly own: string | null }
 
+type OwnPut = { readonly kind: "none" } | { readonly kind: "put"; readonly why: string | null }
+
 type Handing = { readonly folder: string; readonly handedTo: string; readonly sha256: string; readonly bytes: () => Promise<Uint8Array>; readonly what: string }
 
 const ownPlace = (place: ProgramPlace): string => `${place.folder}/own`
@@ -170,18 +172,19 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
     return next
   }
 
-  const putOwn = (place: ProgramPlace, packed: OwnPacked, signal: AbortSignal): Promise<string | null> => {
-    if (packed.kind === "refused") return Promise.resolve(packed.why)
-    if (packed.kind === "none") return Promise.resolve(null)
-    if (packed.left.length > 0) report(`your folder was put on ${machine} without what it links to outside itself`, new Error(leftWords(packed)))
-    return inTurn(() => put(place.program, ownHanding(place, packed), signal))
-  }
+  const putOwn = (place: ProgramPlace, signal: AbortSignal): Promise<OwnPut> =>
+    inTurn(async () => {
+      const packed = await own(signal)
+      if (packed.kind === "none") return { kind: "none" }
+      if (packed.kind === "refused") return { kind: "put", why: packed.why }
+      if (packed.left.length > 0) report(`your folder was put on ${machine} without what it links to outside itself`, new Error(leftWords(packed)))
+      return { kind: "put", why: await put(place.program, ownHanding(place, packed), signal) }
+    })
 
   const placedOwn = async (place: ProgramPlace, signal: AbortSignal): Promise<string | null> => {
-    const packed = await own(signal)
-    if (packed.kind === "none") return null
-    const why = await putOwn(place, packed, signal)
-    if (why !== null) report(`your folder was not put on ${machine}`, new Error(why))
+    const putting = await putOwn(place, signal)
+    if (putting.kind === "none") return null
+    if (putting.why !== null) report(`your folder was not put on ${machine}`, new Error(putting.why))
     return ownPlace(place)
   }
 
@@ -233,8 +236,8 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
     },
     handOwn: async (signal): Promise<Swept> => {
       if (placed === null || placed.own === null) return { kind: "done" }
-      const why = await putOwn(placed.place, await own(signal), signal)
-      return why === null ? { kind: "done" } : refusal(why)
+      const putting = await putOwn(placed.place, signal)
+      return putting.kind === "put" && putting.why !== null ? refusal(putting.why) : { kind: "done" }
     },
   }
 }
