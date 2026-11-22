@@ -19,9 +19,9 @@ describe("your folder, as the settings page says it", () => {
     ])
   })
 
-  test("with no folder named, it says what naming one does; while the machine loads it, it says so with the folder", () => {
+  test("with no folder named it says nothing, the field's own label says what naming one does; while the machine loads it, it says so with the folder", () => {
     expect([read({ kind: "unnamed" }), read({ kind: "loading", folder: FOLDER })]).toEqual([
-      { tone: "quiet", words: "Name a folder that holds toolkits/, roles/ or both, and its toolkits and roles load beside Tend's own.", lines: [] },
+      { tone: "quiet", words: null, lines: [] },
       { tone: "working", words: `Loading ${FOLDER}.`, lines: [] },
     ])
   })
@@ -40,9 +40,9 @@ describe("your folder, as the settings page says it", () => {
     ])
   })
 
-  test("refused, it says the daemon's words whole, what still runs from it when anything does, and what runs from Tend's own folder", () => {
+  test("refused, it says the daemon's words whole, what still runs from it when anything does, and how much of Tend's own runs on", () => {
     const why = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
-    const shipped = { roles: roles("builder", "gardener"), toolkits: toolkits("github", "pr") }
+    const shipped = { roles: roles("builder"), toolkits: toolkits("github", "pr") }
     expect([read({ kind: "refused", folder: FOLDER, why, roles: roles("lighter"), toolkits: toolkits("lamp"), shipped }), read({ kind: "refused", folder: FOLDER, why, roles: [], toolkits: [], shipped })]).toEqual([
       {
         tone: "refused",
@@ -50,17 +50,13 @@ describe("your folder, as the settings page says it", () => {
         lines: [
           { label: "Roles still running from your folder", names: "lighter" },
           { label: "Toolkits still running from your folder", names: "lamp" },
-          { label: "Tend's own roles", names: "builder, gardener" },
-          { label: "Tend's own toolkits", names: "github, pr" },
+          { label: "Still running of Tend's own", names: "1 role and 2 toolkits" },
         ],
       },
       {
         tone: "refused",
         words: `Refused: ${why}`,
-        lines: [
-          { label: "Tend's own roles", names: "builder, gardener" },
-          { label: "Tend's own toolkits", names: "github, pr" },
-        ],
+        lines: [{ label: "Still running of Tend's own", names: "1 role and 2 toolkits" }],
       },
     ])
   })

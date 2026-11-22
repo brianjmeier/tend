@@ -6,7 +6,7 @@ export type YourFolderTone = "quiet" | "working" | "refused"
 
 export type YourFolderLine = { readonly label: string; readonly names: string }
 
-export type YourFolderView = { readonly tone: YourFolderTone; readonly words: string; readonly lines: readonly YourFolderLine[] }
+export type YourFolderView = { readonly tone: YourFolderTone; readonly words: string | null; readonly lines: readonly YourFolderLine[] }
 
 const namesOf = (ids: readonly string[]): string => (ids.length === 0 ? "none" : ids.join(", "))
 
@@ -17,12 +17,16 @@ const linesOf = (names: FolderNames, roles: string, toolkits: string): readonly 
   { label: toolkits, names: namesOf(names.toolkits) },
 ]
 
+const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
+
+const ownStillRunning = (shipped: FolderNames): YourFolderLine => ({ label: "Still running of Tend's own", names: `${counted(shipped.roles.length, "role")} and ${counted(shipped.toolkits.length, "toolkit")}` })
+
 const stillRunning = (names: FolderNames): readonly YourFolderLine[] => (holdsNothing(names) ? [] : linesOf(names, "Roles still running from your folder", "Toolkits still running from your folder"))
 
 const folderView = (folder: YourFolder): YourFolderView => {
-  if (folder.kind === "unnamed") return { tone: "quiet", words: "Name a folder that holds toolkits/, roles/ or both, and its toolkits and roles load beside Tend's own.", lines: [] }
+  if (folder.kind === "unnamed") return { tone: "quiet", words: null, lines: [] }
   if (folder.kind === "loading") return { tone: "working", words: `Loading ${folder.folder}.`, lines: [] }
-  if (folder.kind === "refused") return { tone: "refused", words: `Refused: ${folder.why}`, lines: [...stillRunning(folder), ...linesOf(folder.shipped, "Tend's own roles", "Tend's own toolkits")] }
+  if (folder.kind === "refused") return { tone: "refused", words: `Refused: ${folder.why}`, lines: [...stillRunning(folder), ownStillRunning(folder.shipped)] }
   if (holdsNothing(folder)) return { tone: "quiet", words: "Loaded, and it holds no toolkit or role yet.", lines: [] }
   return { tone: "quiet", words: "Loaded.", lines: linesOf(folder, "Roles from your folder", "Toolkits from your folder") }
 }

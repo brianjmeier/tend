@@ -25,7 +25,7 @@ export const CODE_OWN = SettingId.spelled("code.own")
 
 export const CODE_OWN_SETTING: SettingDecl = {
   id: CODE_OWN,
-  label: "Your folder of toolkits and roles, loaded beside Tend's own",
+  label: "Your folder of toolkits/ and roles/, loaded beside Tend's own",
   default: "",
   control: { kind: "text" },
   refuses: (value) => (typeof value === "string" && value !== "" && !value.startsWith("/") ? `${CODE_OWN} names your folder from the root, like /Users/you/tend-code, and ${value} does not start at /` : null),

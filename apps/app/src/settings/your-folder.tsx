@@ -26,9 +26,9 @@ const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value:
     const ask = async (): Promise<void> => {
       const outcome = outcomeOf(await read())
       if (!live) return
-      if (outcome.kind !== "answer") return setReading({ kind: "refused", why: outcome.why })
-      setReading({ kind: "read", folder: outcome.answer })
-      if (outcome.answer.kind === "loading") timer = timers.setTimeout(() => void ask(), YOUR_FOLDER_EVERY_MS)
+      const heard: YourFolderReading = outcome.kind === "answer" ? { kind: "read", folder: outcome.answer } : { kind: "refused", why: outcome.why }
+      setReading(heard)
+      timer = timers.setTimeout(() => void ask(), YOUR_FOLDER_EVERY_MS)
     }
     void ask()
     return () => {
@@ -40,6 +40,7 @@ const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value:
 }
 
 function Said({ view }: { readonly view: YourFolderView }) {
+  if (view.words === null) return null
   if (view.tone === "quiet") return <p className="m-0 break-words pb-1 text-meta text-muted">{view.words}</p>
   return <Note notice={{ words: view.words, tone: view.tone === "refused" ? "error" : "info" }} />
 }

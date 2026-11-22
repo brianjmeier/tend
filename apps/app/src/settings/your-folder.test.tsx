@@ -15,7 +15,7 @@ import { YOUR_FOLDER_EVERY_MS } from "./your-folder"
 afterEach(cleanup)
 
 const HOME = TendyId.spelled("t-home")
-const LABEL = "Your folder of toolkits and roles, loaded beside Tend's own"
+const LABEL = "Your folder of toolkits/ and roles/, loaded beside Tend's own"
 const FOLDER = "/Users/you/tend-code"
 const OLDER = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
 const SHIPPED = { roles: ["builder", "fixer", "gardener", "reviewer"], toolkits: ["github", "pr", "safety"] }
@@ -101,17 +101,19 @@ const said = async (machine: string, words: string): Promise<HTMLElement> => {
 const linesIn = (machine: string): readonly (readonly string[])[] => [...folderOf(machine).querySelectorAll("[data-your-folder-line]")].map((line) => [...line.children].map((one) => one.textContent ?? ""))
 
 describe("your folder in this machine's settings", () => {
-  test("with no folder named, the field sits with words that say what naming one does", async () => {
+  test("with no folder named, the field sits alone: its label says what naming one does, and nothing is said under it", async () => {
     const shown = daemon("", { mac: [{ kind: "unnamed" }] })
     await opened(shown.client)
-    const folder = await said("mac", "Name a folder that holds toolkits/, roles/ or both, and its toolkits and roles load beside Tend's own.")
-    expect([(within(folder).getByRole("textbox", { name: LABEL }) as HTMLInputElement).value, linesIn("mac")]).toEqual(["", []])
+    await waitFor(() => expect(within(folderOf("mac")).queryByRole("status")).toBeNull())
+    const folder = folderOf("mac")
+    expect([(within(folder).getByRole("textbox", { name: LABEL }) as HTMLInputElement).value, within(folder).queryByRole("alert"), folder.querySelectorAll("p").length, linesIn("mac")]).toEqual(["", null, 0, []])
   })
 
   test("naming a folder writes the setting, says it is loading, and asks again until the machine says the roles and toolkits that came from it", async () => {
     const shown = daemon("", { mac: [{ kind: "unnamed" }, { kind: "loading", folder: FOLDER }, { kind: "current", folder: FOLDER, roles: ["greeter", "lighter"], toolkits: ["lamp"] }] })
     const { clock } = await opened(shown.client)
-    const field = within(await said("mac", "Name a folder")).getByRole("textbox", { name: LABEL })
+    await waitFor(() => expect(within(folderOf("mac")).queryByRole("status")).toBeNull())
+    const field = within(folderOf("mac")).getByRole("textbox", { name: LABEL })
     await act(async () => void fireEvent.change(field, { target: { value: FOLDER } }))
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
     await said("mac", `Loading ${FOLDER}.`)
@@ -121,8 +123,20 @@ describe("your folder in this machine's settings", () => {
       ["Roles from your folder", "greeter, lighter"],
       ["Toolkits from your folder", "lamp"],
     ])
+  })
+
+  test("a page left open learns that the folder became refused: it asks on the beat while it is shown, and no more once it is closed", async () => {
+    const current = { kind: "current", folder: FOLDER, roles: ["lighter"], toolkits: [] }
+    const shown = daemon(FOLDER, { mac: [current, current, { kind: "refused", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: [], shipped: SHIPPED }] })
+    const { view, clock } = await opened(shown.client)
+    await said("mac", "Loaded.")
+    await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
+    await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
+    await said("mac", `Refused: ${OLDER}`)
+    const asked = shown.called("mac")
+    view.unmount()
     await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS * 3))
-    expect([shown.called("mac"), clock.pending()]).toEqual([3, []])
+    expect([asked, shown.called("mac"), clock.pending()]).toEqual([3, 3, []])
   })
 
   test("a folder loaded with nothing in it says so", async () => {
@@ -141,8 +155,7 @@ describe("your folder in this machine's settings", () => {
     expect(linesIn("mac")).toEqual([
       ["Roles still running from your folder", "lighter"],
       ["Toolkits still running from your folder", "lamp"],
-      ["Tend's own roles", "builder, fixer, gardener, reviewer"],
-      ["Tend's own toolkits", "github, pr, safety"],
+      ["Still running of Tend's own", "4 roles and 3 toolkits"],
     ])
   })
 })
