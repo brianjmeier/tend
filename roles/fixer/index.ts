@@ -203,6 +203,7 @@ export default defineRole({
     "pr.progress",
     "pr.edit",
     "pr.attach",
+    "pr.resolveBot",
     "push.push",
     "push.squash",
     "tunnels.tunnel",

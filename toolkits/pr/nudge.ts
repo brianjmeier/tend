@@ -1,10 +1,8 @@
 import { outcomeOf, refusesNothing, words, type Outcome, type SettingDeclaration, type Tend } from "tend"
 
-import type { Client } from "../github/client"
-import { tends, type Author, type PrFacts } from "../github/facts"
+import { loginKey, tends, type Author, type PrFacts } from "../github/facts"
 import type { Held } from "./holder"
-import { askBot, short } from "./landing"
-import { madeSinceHead } from "./owes"
+import { askedSince, short } from "./landing"
 import { change, type PrRecord } from "./record"
 
 export const NUDGE_AFTER_MINUTES = ["15", "30", "60"] as const
@@ -25,7 +23,11 @@ const AT_WORK = /\b(review in progress|reviewing|currently processing|is working
 
 const SETTLED: Outcome = { kind: "settled" }
 
+const RESOLVE_BOT = "pr.resolveBot"
+
 const isBot = (facts: PrFacts, who: Author): boolean => who.bot && !tends(facts, who)
+
+const lastOfEachBot = (facts: PrFacts): readonly string[] => [...new Map(facts.comments.filter((one) => isBot(facts, one.by)).map((one) => [loginKey(one.by.login), one.body])).values()]
 
 export const nudgeStop = (facts: PrFacts, record: PrRecord, nudge: string, now: number, afterMs: number): string | null => {
   if (facts.state !== "open") return `it is ${facts.state}`
@@ -33,9 +35,9 @@ export const nudgeStop = (facts: PrFacts, record: PrRecord, nudge: string, now: 
   if (facts.headAt === null || now - Date.parse(facts.headAt) < afterMs) return "its head is younger than the age that asks again"
   const review = [...facts.reviews].reverse().find((one) => isBot(facts, one.by)) ?? null
   if (review !== null && review.head === facts.head) return "the review bot already reviewed the head"
-  const comment = [...facts.comments].reverse().find((one) => isBot(facts, one.by)) ?? null
-  if (comment !== null && AT_WORK.test(comment.body)) return "the review bot's last comment says it is at work or has nothing to review"
-  if (record.nudged === facts.head || facts.comments.some((one) => one.body.trim() === nudge && madeSinceHead(facts, one.at))) return "someone asked the review bot since the push"
+  if (lastOfEachBot(facts).some((body) => AT_WORK.test(body))) return "a review bot's last comment says it is at work or has nothing to review"
+  if (record.nudged === facts.head || askedSince(facts, nudge)) return "someone asked the review bot since the push"
+  if (record.nudgeRefused === facts.head) return "the ask was refused at this head, and the Tendy it was made for was told"
   return null
 }
 
@@ -46,12 +48,13 @@ const afterMsOf = (tend: Tend): number | null => {
 
 export const refusedLetter = (held: Held, head: string, why: string): string => `The review bot was not asked again on ${held.link} at ${short(head)}: ${why}`
 
-export const nudgeOnClock = async (tend: Tend, github: Client, held: Held, facts: PrFacts, record: PrRecord, nudge: string): Promise<Outcome> => {
+export const nudgeOnClock = async (tend: Tend, held: Held, facts: PrFacts, record: PrRecord, nudge: string): Promise<Outcome> => {
   const afterMs = afterMsOf(tend)
   if (afterMs === null || nudgeStop(facts, record, nudge, tend.world.clock.now(), afterMs) !== null) return SETTLED
-  const asked = await askBot(tend, github, held, facts, record.nudged, nudge)
-  if (asked.kind === "done" || record.nudgeRefused === facts.head || tend.caller.who.kind !== "tendy") return SETTLED
-  const told = await tend.mail(tend.caller.who.tendy, refusedLetter(held, facts.head, asked.why))
+  const asked = await tend.call(RESOLVE_BOT, { owner: held.owner, repo: held.repo, number: held.number })
+  if (asked.kind !== "refused") return outcomeOf(asked)
+  if (asked.refusal.kind.kind === "denied" || tend.caller.who.kind !== "tendy") return SETTLED
+  const told = await tend.mail(tend.caller.who.tendy, refusedLetter(held, facts.head, asked.refusal.why))
   if (told.kind !== "done") return outcomeOf(told)
   await change(tend, held, (now) => ({ record: { ...now, nudgeRefused: facts.head }, value: null }))
   return SETTLED

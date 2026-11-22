@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import type { Json, Tend, TendyId } from "tend"
-import type { Garden } from "tend/testing"
+import { defineRole, type Json, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, head, ok, pull, status, TEND, type Pull } from "../github/fixtures"
-import { allSent, planted } from "./fixtures"
+import github from "../github/index"
+import { allSent, doneOf, ONE, planted } from "./fixtures"
 import pr from "./index"
 import { NUDGE_AFTER_SETTING } from "./nudge"
 import { WATCH_LOOK_MS } from "./watch"
@@ -27,14 +28,22 @@ const ripe = (...changes: readonly Pull[]): Pull =>
 
 type Watched = { readonly g: Garden; readonly tend: Tend; readonly me: TendyId }
 
+const holding = async (g: Garden, role: string): Promise<{ readonly tend: Tend; readonly me: TendyId }> => {
+  const tend = g.wear(role)
+  const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
+  await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+  return { tend, me }
+}
+
 const watched = async (nudge: string): Promise<Watched> => {
   const g = planted("t0ken")
   if (nudge !== "") g.choose("pr.botNudge", nudge)
-  const tend = g.wear("fixer")
-  const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
-  await tend.leaveResult("fixed", `${LINK} at abc1234.`)
-  return { g, tend, me }
+  return { g, ...(await holding(g, "fixer")) }
 }
+
+const READS_ONLY = defineRole({ id: "reader", tools: ["pr.view", "pr.owes"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+
+const lettersTo = (g: Garden, tendy: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === tendy).map((mail) => mail.body)
 
 const look = async (g: Garden, ...shown: readonly Pull[]): Promise<void> => {
   shown.forEach((one) => answer(g.world.http, detailOf(one, { login: TEND })))
@@ -57,7 +66,7 @@ describe("the review bot is asked again on the clock", () => {
   test("a quiet pull request is asked with no event, the clock alone: green at its head, the head old enough, the bot's review older and nobody asking since the push", async () => {
     const { g } = await watched(NUDGE)
     posting(g)
-    await look(g, ripe())
+    await look(g, ripe(), ripe())
     expect(said(g)).toEqual([NUDGE])
   })
 
@@ -65,17 +74,44 @@ describe("the review bot is asked again on the clock", () => {
     const { g } = await watched(NUDGE)
     posting(g)
     posting(g)
+    await look(g, ripe(), ripe())
     await look(g, ripe())
-    await look(g, ripe())
-    await look(g, ripe({ headRefOid: head(1, 2) }))
+    await look(g, ripe({ headRefOid: head(1, 2) }), ripe({ headRefOid: head(1, 2) }))
     expect(said(g)).toEqual([NUDGE, NUDGE])
+  })
+
+  test("the post is the Tendy's own call of pr.resolveBot: a Tendy whose role does not pick it posts nothing and is sent no letter", async () => {
+    const g = garden({ toolkits: [github, pr], roles: [READS_ONLY] })
+    g.choose("github.token", "t0ken")
+    g.choose("pr.botNudge", NUDGE)
+    const { me } = await holding(g, "reader")
+    posting(g)
+    await look(g, ripe(), ripe())
+    expect([said(g), lettersTo(g, me)]).toEqual([[], []])
+  })
+
+  test("two Tendies whose results name one pull request ask once between them", async () => {
+    const { g } = await watched(NUDGE)
+    await holding(g, "fixer")
+    posting(g)
+    posting(g)
+    await look(g, ripe(), ripe(), ripe(), ripe())
+    expect(said(g)).toEqual([NUDGE])
+  })
+
+  test("asked by the tool itself after someone asked since the push, nothing is posted", async () => {
+    const { g, tend } = await watched(NUDGE)
+    posting(g)
+    answer(g.world.http, detailOf(ripe({ comments: { nodes: [{ id: "C2", author: { __typename: "User", login: "kim" }, body: NUDGE, createdAt: "2026-01-05T08:40:00Z" }] } }), { login: TEND }))
+    const asked = doneOf(await tend.call("pr.resolveBot", ONE))
+    expect([asked.posted, said(g)]).toEqual([null, []])
   })
 
   test("each of the five alone stops the post: checks not green, a head too young, the bot's review on this head, its last comment saying it is at work or has nothing to review, and someone asking since the push", async () => {
     const stopped = async (shown: Pull): Promise<readonly string[]> => {
       const { g } = await watched(NUDGE)
       posting(g)
-      await look(g, shown)
+      await look(g, shown, shown)
       return said(g)
     }
     const running: Pull = { commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: { state: "PENDING" } } }] } }
@@ -87,23 +123,29 @@ describe("the review bot is asked again on the clock", () => {
     expect([await stopped(ripe()), ...(await Promise.all([running, young, reviewedHere, working, nothing, asked].map((one) => stopped(ripe(one)))))]).toEqual([[NUDGE], [], [], [], [], [], []])
   })
 
-  test("when the holder's own look read the pull request in the last five minutes, the ask is judged on what it read and GitHub is not read again", async () => {
+  test("another bot's comment after the review bot's does not hide that the review bot is at work", async () => {
+    const { g } = await watched(NUDGE)
+    posting(g)
+    const masked: Pull = {
+      comments: {
+        nodes: [
+          { id: "C2", author: BOT, body: "Review in progress: I am looking at the new commits", createdAt: "2026-01-05T08:40:00Z" },
+          { id: "C3", author: { __typename: "Bot", login: "coverage-bot" }, body: "Coverage is 91%", createdAt: "2026-01-05T08:45:00Z" },
+        ],
+      },
+    }
+    await look(g, ripe(masked), ripe(masked))
+    expect(said(g)).toEqual([])
+  })
+
+  test("the look reads GitHub itself, whatever the holder read moments before", async () => {
     const { g, tend } = await watched(NUDGE)
     posting(g)
     await g.advance(WATCH_LOOK_MS - 60_000)
-    answer(g.world.http, detailOf(ripe(), { login: TEND }))
-    await tend.call("pr.owes", { owner: "o", repo: "r", number: 1 })
-    await look(g)
-    expect([reads(g), said(g)]).toEqual([1, [NUDGE]])
-  })
-
-  test("what the holder read more than five minutes before is not used: the look reads GitHub itself", async () => {
-    const { g, tend } = await watched(NUDGE)
-    posting(g)
     answer(g.world.http, detailOf(ripe({ commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: { state: "PENDING" } } }] } }), { login: TEND }))
     await tend.call("pr.owes", { owner: "o", repo: "r", number: 1 })
-    await look(g, ripe())
-    expect([reads(g), said(g)]).toEqual([2, [NUDGE]])
+    await look(g, ripe(), ripe())
+    expect([reads(g), said(g)]).toEqual([3, [NUDGE]])
   })
 
   test("an older head is ripe at the age the person chose", async () => {
@@ -111,7 +153,8 @@ describe("the review bot is asked again on the clock", () => {
     g.choose("pr.botNudgeAfter", "60")
     posting(g)
     await look(g, ripe())
-    await look(g, ripe({ commits: { nodes: [{ commit: { committedDate: "2026-01-05T07:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] } }))
+    const older = ripe({ commits: { nodes: [{ commit: { committedDate: "2026-01-05T07:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] } })
+    await look(g, older, older)
     expect(said(g)).toEqual([NUDGE])
   })
 
@@ -126,14 +169,17 @@ describe("the review bot is asked again on the clock", () => {
     expect([said(unset.g), reads(g)]).toEqual([[], 0])
   })
 
-  test("a refused post is one letter to the holder for that head, in the refusal's words, and is tried again on the next look", async () => {
-    const { g, me } = await watched(NUDGE)
+  test("a refused post is one letter to the holder for that head, in the refusal's words, and no look tries that head again; the holder's own call still posts", async () => {
+    const { g, tend, me } = await watched(NUDGE)
     g.world.http.respond("POST", COMMENTS, status(403, [], "{}"))
-    g.world.http.respond("POST", COMMENTS, status(403, [], "{}"))
+    await look(g, ripe(), ripe(), ripe())
     await look(g, ripe())
-    await look(g, ripe())
-    const letters = g.record().mails.filter((mail) => mail.to === me).map((mail) => mail.body)
-    expect([said(g).length, letters.length]).toEqual([2, 1])
+    const letters = lettersTo(g, me)
+    expect([said(g).length, letters.length]).toEqual([1, 1])
     expect(letters[0]).toStartWith(`The review bot was not asked again on ${LINK} at ${head(1, 1).slice(0, 7)}: `)
+    posting(g)
+    answer(g.world.http, detailOf(ripe(), { login: TEND }))
+    await tend.call("pr.resolveBot", ONE)
+    expect(said(g).length).toBe(2)
   })
 })
