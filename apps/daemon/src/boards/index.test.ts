@@ -330,7 +330,7 @@ const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     ended: async () => {},
   })
 
-const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<Registry> => {
   const files = memFiles()

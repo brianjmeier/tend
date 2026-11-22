@@ -1180,6 +1180,7 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
+  carries: [],
   worksIn: { kind: "folder" },
 })
 `
@@ -1662,7 +1663,7 @@ export default defineToolkit({
 
 const plainRole = (id: string, tools: readonly string[]): string => `import { defineRole } from "tend"
 
-export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 `
 
 describe("the composed daemon starts a supervisor's helper", () => {
@@ -4159,6 +4160,7 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
+  carries: [],
   worksIn: { kind: "worktree", repository: "keeper.repository" },
 })
 `
@@ -4673,6 +4675,7 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
+  carries: [],
   worksIn: { kind: "folder" },
 })
 `
@@ -5710,6 +5713,7 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
+  carries: [],
   worksIn: { kind: "folder" },
 })
 `
@@ -5882,6 +5886,7 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
+  carries: [],
   worksIn: { kind: "folder" },
 })
 `
@@ -6014,6 +6019,7 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
+  carries: [],
   worksIn: { kind: "folder" },
 })
 `
@@ -7430,6 +7436,7 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
+  carries: [],
   worksIn: { kind: "folder" },
 })
 `

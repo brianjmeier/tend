@@ -7,7 +7,7 @@ import gardenToolkit from "../../toolkits/garden/index"
 import messagesToolkit from "../../toolkits/messages/index"
 import gardener from "./index"
 
-const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 

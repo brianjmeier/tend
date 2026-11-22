@@ -17,7 +17,9 @@ const registryOf = (loaded: Loaded): Registry => {
   return loaded.registry
 }
 
-const bare = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+const carrying = (id: string, tools: readonly string[], carries: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries, worksIn: { kind: "folder" } })
+
+const bare = (id: string, tools: readonly string[]) => carrying(id, tools, [])
 
 const shelf = defineToolkit({
   id: "shelf",
@@ -82,7 +84,7 @@ describe("the registry", () => {
 
   test("a role a supervising toolkit lists as a helper is one a started Tendy cannot wear; one only a role lists still is", async () => {
     const watch = supervisingToolkit("watch", ["aide"])
-    const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: ["lead"], worksIn: { kind: "folder" } })
+    const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: ["lead"], carries: [], worksIn: { kind: "folder" } })
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/watch.ts": { default: watch }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
     expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["lead", true], ["gardener", true]])
@@ -119,6 +121,22 @@ describe("the registry", () => {
   test("refuses a role that picks a tool of a base toolkit, naming the file, the role and the tool", async () => {
     const { files, load } = await planted({ "/code/toolkits/lamp.ts": { default: lamp }, "/code/roles/gardener.ts": { default: bare(GARDENER, ["lamp.light"]) } })
     expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: "/code/roles/gardener.ts: gardener picks lamp.light, and lamp is a base toolkit: every role holds all of it without picking it" })
+  })
+
+  test("a role that carries a toolkit lists every tool of it after its own picks, and the toolkit is picked", async () => {
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/watch.ts": { default: supervisingToolkit("watch", []) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: carrying("keeper", ["watch.rules"], ["shelf"]) } })
+    const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
+    expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.call)).toEqual(["watch.rules", "shelf.peek"].map(CallName.spelled))
+    expect(toolkitsPicked(registry)).toEqual(["watch", "shelf"] as never)
+  })
+
+  test("refuses a role that carries a toolkit no folder holds, or a base toolkit, naming the role's file", async () => {
+    const missing = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: carrying("keeper", [], ["shelve"]) } })
+    const based = await planted({ "/code/toolkits/lamp.ts": { default: lamp }, "/code/roles/gardener.ts": { default: carrying(GARDENER, [], ["lamp"]) } })
+    expect([await loadRegistry(missing.files, missing.load, ["/code"], []), await loadRegistry(based.files, based.load, ["/code"], [])]).toEqual([
+      { kind: "refused", why: "/code/roles/keeper.ts: keeper carries shelve, which no toolkit is: the closest is shelf" },
+      { kind: "refused", why: "/code/roles/gardener.ts: gardener carries lamp, and lamp is a base toolkit: every role holds all of it without carrying it" },
+    ])
   })
 
   test("refuses a code folder with no Gardener", async () => {

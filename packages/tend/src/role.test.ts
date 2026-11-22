@@ -14,6 +14,7 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   secrets: [],
   template: "garden",
   helpers: ["builder"],
+  carries: [],
   worksIn: { kind: "folder" },
   ...change,
 })
@@ -70,6 +71,15 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "github.token" } }))).toThrow("worksIn.repository github.token is none of the role's own repository settings")
     expect(() => defineRole(role({ worksIn: { kind: "desk" } as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree", repository }')
     expect(() => defineRole(role({ worksIn: undefined as never }))).toThrow('role "builder": worksIn must be { kind: "folder" } or { kind: "worktree", repository }')
+  })
+
+  test("a role carries whole toolkits beside the tools it picks, each named once by its id", () => {
+    expect(defineRole(role({ carries: ["hours", "follow-ups"] })).carries).toEqual(["hours", "follow-ups"] as never)
+    expect(() => defineRole(role({ carries: ["hours", "hours"] }))).toThrow('role "builder": carries names hours twice')
+    expect(() => defineRole(role({ carries: ["hours.now"] }))).toThrow('role "builder": carries[0] not a ToolkitId')
+    const { carries: _carries, ...silent } = role({})
+    // @ts-expect-error
+    expect(() => defineRole(silent)).toThrow('role "builder": carries must be a list')
   })
 
   test("a skill must be named in the skill grammar and say something", () => {

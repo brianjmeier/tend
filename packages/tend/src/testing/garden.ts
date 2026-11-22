@@ -42,6 +42,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
+import { byRole, holding, roleHeld, type Code, type Holding } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -104,7 +105,7 @@ export type Recorded = {
 
 type Kept = { -readonly [Key in keyof Recorded]: Recorded[Key][number][] }
 
-export type Garden = RoleBook & {
+export type Garden = RoleBook & Holding & {
   readonly home: TendyId
   readonly clock: ManualClock
   readonly world: FakeWorld
@@ -138,7 +139,7 @@ const HOST: MachineId = parseMachineId("mac") as MachineId
 
 const HOME = TendyId.spelled("t-home")
 
-const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], worksIn: { kind: "folder" } })
+const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const memStore = (): Store => {
   const values = new Map<string, Json>()
@@ -283,7 +284,15 @@ export const garden = (planted: Planted): Garden => {
     return found
   }
 
-  const briefFor = (to: RoleId, brief: string): Answer | null => briefRefusal(calls(), roles.get(to)?.tools ?? [], to, brief)
+  const code: Code = { role: (id) => roles.get(id) ?? null, toolkit: (id) => toolkits.get(id) ?? null }
+  const held = holding([byRole(() => code)])
+  const briefFor = (to: RoleId, brief: string): Answer | null =>
+    briefRefusal(
+      calls(),
+      roleHeld(code, to).tools.map((one) => one.call),
+      to,
+      brief,
+    )
 
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, world: fake.world, store, allowed, toolkit })
 
@@ -487,7 +496,7 @@ export const garden = (planted: Planted): Garden => {
 
   const host: Host = {
     call: async (tend, call, input) => {
-      const admission = admit({ caller: tend.caller, call, input }, roster.roster(), book)
+      const admission = admit({ caller: tend.caller, call, input }, roster.roster(), held)
       if (admission.kind === "refused") return { kind: "refused", refusal: admission.refusal }
       const tool = toolAt(call)
       if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
@@ -723,10 +732,8 @@ export const garden = (planted: Planted): Garden => {
       ),
     )
     const ofPicked = entries.flatMap((entry) =>
-      [...new Set((roles.get(entry.role)?.tools ?? []).map(toolkitOf))].flatMap((id) =>
-        (toolkits.get(id)?.listens ?? []).map((listener) =>
-          listenerUnit(`tool:${entry.id}:${id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${id}.${listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, toolkitStore(id), [], id)),
-        ),
+      held.holds(entry).listens.map(({ toolkit: id, listener }) =>
+        listenerUnit(`tool:${entry.id}:${id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${id}.${listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, toolkitStore(id), [], id)),
       ),
     )
     const ofSources = [...sources].flatMap(([key, source]) => {
@@ -871,5 +878,6 @@ export const garden = (planted: Planted): Garden => {
     },
     record: () => structuredClone(kept),
     ...book,
+    holds: held.holds,
   }
 }

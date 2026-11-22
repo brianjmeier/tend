@@ -12,6 +12,7 @@ import { defineRole, type Role } from "../../../../../packages/tend/src/role"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { startersOf } from "../../../../../packages/tend/src/helpers"
 import { toolOf, ListenerId, toolkitOf } from "../../../../../packages/tend/src/ids"
+import type { Holding } from "../../../../../packages/tend/src/holding"
 import { getTendy, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { writtenBy } from "../written"
@@ -36,10 +37,10 @@ import { conversations } from "../../turns/index"
 import { attached } from "../../attached/index"
 import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
-import { roleBookOf, rosterLookup } from "../ports"
+import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 
-const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], worksIn: { kind: "folder" } })
+const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
@@ -105,11 +106,10 @@ const watchedRole = (role: Role, w: Watching): Role => ({ ...role, listens: role
 
 type Seated = { readonly id: ListenerId; readonly every: number }
 
-const seatsOf = (registry: Registry, entries: readonly RosterEntry[], written: (tendy: TendyId) => readonly Seated[]): readonly Omit<Seat, "since">[] =>
+const seatsOf = (registry: Registry, holding: Holding, entries: readonly RosterEntry[], written: (tendy: TendyId) => readonly Seated[]): readonly Omit<Seat, "since">[] =>
   entries.flatMap((entry) => {
-    const role = registry.role(entry.role)
     const caller = tendyCaller(entry)
-    const worn: readonly Seated[] = role === null ? [] : [...role.listens, ...[...new Set(role.tools.map(toolkitOf))].flatMap((toolkit) => registry.toolkit(toolkit)?.listens ?? [])]
+    const worn: readonly Seated[] = [...(registry.role(entry.role)?.listens ?? []), ...holding.holds(entry).listens.map((one) => one.listener)]
     return [...worn, ...written(entry.id)].map((listener) => ({ listener, caller })).map((one) => ({ key: seatKey(one.listener.id, one.caller), every: one.listener.every, listener: one.listener.id, for: one.caller.who }))
   })
 
@@ -160,6 +160,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
   const taught = fakeIsolate()
   const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
+  const held = codeHolding(() => registry)
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
@@ -225,7 +226,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     machine,
     registry: () => registry,
     lookup,
-    admit: admission(roster.roster, () => roleBookOf(registry)),
+    admit: admission(roster.roster, () => held),
     turns: talks.events,
     safety: () => "reviewing",
     writer,
@@ -261,6 +262,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     world,
     root: roster.root,
     registry: () => registry,
+    holding: held,
     lookup,
     hosts: () => true,
     hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },
@@ -290,7 +292,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const seated = async (): Promise<void> => {
     await settle()
     const since = fake.clock.now()
-    seats = new Map(seatsOf(registry, roster.roster().entries, (tendy) => writtenBy(writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
+    seats = new Map(seatsOf(registry, held, roster.roster().entries, (tendy) => writtenBy(writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
   }
   const looksIn = (from: number, to: number): readonly Looked[] =>
     [...seats.values()]

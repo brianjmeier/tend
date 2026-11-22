@@ -16,8 +16,10 @@ type Verdict = "admitted" | Refusal
 
 type Made = { readonly caller: Caller; readonly answers: { readonly [call: string]: Answer } }
 
-const role = (id: string, tools: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+const carrying = (id: string, tools: readonly string[], carries: readonly string[]): Role =>
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries, worksIn: { kind: "folder" } })
+
+const role = (id: string, tools: readonly string[]): Role => carrying(id, tools, [])
 
 const INPUTS: { readonly [call: string]: Json } = { "shelf.put": { item: "jam" }, "shelf.peek": {}, "shelf.count": {}, "watch.seen": {} }
 
@@ -68,7 +70,7 @@ const planted = () => {
   })
   const g: Garden = garden({
     toolkits: [shelf, watch],
-    roles: [role("builder", ["shelf.put", "shelf.peek"]), role("fixer", ["shelf.count"]), role("lister", ["shelf.put", "shelf.peek", "ghost.haunt"])],
+    roles: [role("builder", ["shelf.put", "shelf.peek"]), role("fixer", ["shelf.count"]), role("lister", ["shelf.put", "shelf.peek", "ghost.haunt"]), carrying("keeper", ["watch.seen"], ["shelf"])],
   })
   const port = admission(
     () => g.roster.roster(),
@@ -204,6 +206,13 @@ describe("listing", () => {
     g.roster.put({ ...entryIn(g, builder), role: RoleId.spelled("fixer") })
     expect(listing(builder, g.roster.roster(), g).tools.map((listed) => listed.call)).toEqual([CallName.spelled("shelf.count")])
     expect(listing(TendyId.spelled("t-never"), g.roster.roster(), g)).toEqual({ tools: [] })
+  })
+
+  test("a role that carries a toolkit is listed every tool of it after its own picks, and admitted to each, though it picks none of them", () => {
+    const { g, port } = planted()
+    const keeper = g.wear("keeper")
+    expect(listing(tendyOf(keeper), g.roster.roster(), g).tools.map((one) => one.call)).toEqual(["watch.seen", "shelf.put", "shelf.peek", "shelf.count"].map(CallName.spelled))
+    expect(["shelf.put", "shelf.count", "watch.seen"].map((call) => ask(port, keeper.caller, call))).toEqual(["admitted", "admitted", "admitted"])
   })
 
   test("admit and listing agree on a direct call with the same roster and book", () => {

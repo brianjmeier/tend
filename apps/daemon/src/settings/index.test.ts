@@ -48,7 +48,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
   })
 
 const role = (name: string, tools: readonly string[], settings: readonly SettingDeclaration[]): Role =>
-  defineRole({ id: name, tools, listens: [], skills: [], settings, secrets: [], template: "blank", helpers: [], worksIn: { kind: "folder" } })
+  defineRole({ id: name, tools, listens: [], skills: [], settings, secrets: [], template: "blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const builder = (): Role =>
   role("builder", ["hours.now"], [

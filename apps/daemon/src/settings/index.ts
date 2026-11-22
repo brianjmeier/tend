@@ -75,7 +75,7 @@ export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]):
     const role = registry.role(info.id)
     return role === null ? [] : [role]
   })
-  const toolkitIds = [...new Set(roles.flatMap((role) => role.tools.map(toolkitOf)))]
+  const toolkitIds = [...new Set(roles.flatMap((role) => [...role.tools.map(toolkitOf), ...role.carries]))]
   const toolkits = toolkitIds.flatMap((id) => {
     const toolkit = registry.toolkit(id)
     return toolkit === null ? [] : [toolkit]

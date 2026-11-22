@@ -15,6 +15,8 @@ export const pickedFromBase = (role: Role, base: readonly CallName[]): readonly 
 
 export const basePickWords = (role: RoleId, call: CallName): string => `${role} picks ${call}, and ${toolkitOf(call)} is a base toolkit: every role holds all of it without picking it`
 
+export const baseCarryWords = (role: RoleId, toolkit: ToolkitId): string => `${role} carries ${toolkit}, and ${toolkit} is a base toolkit: every role holds all of it without carrying it`
+
 export const startersOf = (toolkits: Iterable<Toolkit>, role: RoleId): readonly ToolkitId[] =>
   [...toolkits].filter((one) => one.supervises !== null && one.supervises.helpers.includes(role)).map((one) => one.id).sort()
 

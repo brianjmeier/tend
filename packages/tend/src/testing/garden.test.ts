@@ -10,7 +10,7 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? answer.done[name] ?? null : null)
 
 const role = (id: string, tools: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const hours = defineToolkit({
   id: "hours",

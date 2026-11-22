@@ -27,5 +27,6 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: ["reviewer"],
+  carries: [],
   worksIn: { kind: "folder" },
 })

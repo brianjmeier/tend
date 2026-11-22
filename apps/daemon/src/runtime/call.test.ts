@@ -19,7 +19,7 @@ import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { runtime, UNFINISHED, UNFINISHED_AT_MOST, type Runtime } from "./index"
-import { roleBookOf } from "./ports"
+import { codeHolding } from "./ports"
 import safetyRulesToolkit from "../../../../toolkits/safety-rules/index"
 import { POLL_MS, reviewCall, settleFrom, WAIT_MS } from "../../../../toolkits/safety-rules/review"
 
@@ -186,7 +186,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     },
   }
   const role = (id: string, tools: readonly string[]): Role =>
-    defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+    defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
   const watch = defineToolkit({
     id: "watch",
     settings: [],
@@ -275,7 +275,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     machine: localMachine(),
     registry,
     lookup: fakeLookup(roster),
-    admit: wrap(admission(roster.roster, () => roleBookOf(registry())), c),
+    admit: wrap(admission(roster.roster, () => codeHolding(registry)), c),
     turns: fakeTurnEvents(),
     safety: () => c.safety,
     writer: opened.writer,

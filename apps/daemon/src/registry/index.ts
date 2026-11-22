@@ -1,9 +1,10 @@
-import { GARDENER, isRecord, type FolderNames, type RoleId, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { closest, GARDENER, isRecord, type FolderNames, type RoleId, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
-import { baseCalls, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
+import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
+import { roleHeld, toolsHeld, type Held } from "../../../../packages/tend/src/holding"
 import { toolOf, toolkitOf, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 
@@ -20,7 +21,14 @@ export type Registry = {
   supervising(): readonly Toolkit[]
 }
 
-export const toolkitsPicked = (code: Registry): readonly ToolkitId[] => [...new Set([...code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).map(toolkitOf)), ...code.supervising().map((toolkit) => toolkit.id)])]
+const heldToolkits = (code: Registry, role: RoleId): readonly ToolkitId[] => {
+  const worn = code.role(role)
+  return worn === null ? [] : [...worn.tools.map(toolkitOf), ...worn.carries]
+}
+
+export const toolkitsPicked = (code: Registry): readonly ToolkitId[] => [...new Set([...code.roles().flatMap((info) => heldToolkits(code, info.id)), ...code.supervising().map((toolkit) => toolkit.id)])]
+
+export const listedOf = (held: Held): readonly Listed[] => toolsHeld(held).map(({ call, tool }) => ({ call, target: null, mcp: mcpName(call), says: tool.says, input: expandToJsonSchema(tool.input) }))
 
 export type CameFrom = (folder: string) => FolderNames
 
@@ -145,6 +153,12 @@ const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: read
   return toolkits
 }
 
+const carryRefusal = (toolkits: ReadonlyMap<string, Toolkit>, role: RoleId, id: ToolkitId): readonly string[] => {
+  const carried = toolkits.get(id)
+  if (carried === undefined) return [`${role} carries ${id}, which no toolkit is: the closest is ${closest(id, toolkits.keys()).join(", ")}`]
+  return carried.base ? [baseCarryWords(role, id)] : []
+}
+
 export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[]): Promise<Loaded> => {
   try {
     const layouts: Layout[] = []
@@ -160,6 +174,8 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
     const held = [...found.values()].flatMap(({ path, value }) => pickedFromBase(value, base).map((call) => `${path}: ${basePickWords(value.id, call)}`))
     if (held.length > 0) throw new Refused(held.join("; "))
+    const carried = [...found.values()].flatMap(({ path, value }) => value.carries.flatMap((id) => carryRefusal(toolkits, value.id, id).map((why) => `${path}: ${why}`)))
+    if (carried.length > 0) throw new Refused(carried.join("; "))
     const infos = roleInfos(roles, toolkits)
     const supervising = [...toolkits.values()].filter((toolkit) => toolkit.supervises !== null).sort((a, b) => a.id.localeCompare(b.id))
     const registry: Registry = {
@@ -167,11 +183,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
       roles: () => infos,
       toolkit: (id) => toolkits.get(id) ?? null,
       tool,
-      listing: (id) =>
-        (roles.get(id)?.tools ?? []).map((call) => {
-          const picked = tool(call)!
-          return { call, target: null, mcp: mcpName(call), says: picked.says, input: expandToJsonSchema(picked.input) }
-        }),
+      listing: (id) => listedOf(roleHeld(registry, id)),
       supervising: () => supervising,
     }
     return { kind: "loaded", registry, from: (code) => ({ roles: idsFrom(found, code), toolkits: idsFrom(foundToolkits, code) }) }

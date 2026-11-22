@@ -87,8 +87,12 @@ const MINUTE = 60_000
 
 type Declared = { readonly listens: readonly ListenerDeclaration<unknown>[] }
 
-const helpedBy = (id: string, tools: readonly string[], declared: Declared, helpers: readonly string[]): Role =>
-  defineRole({ id, tools, listens: declared.listens, skills: [], settings: [], secrets: [], template: "garden", helpers, worksIn: { kind: "folder" } })
+const declaredRole = (id: string, tools: readonly string[], declared: Declared, helpers: readonly string[], carries: readonly string[]): Role =>
+  defineRole({ id, tools, listens: declared.listens, skills: [], settings: [], secrets: [], template: "garden", helpers, carries, worksIn: { kind: "folder" } })
+
+const helpedBy = (id: string, tools: readonly string[], declared: Declared, helpers: readonly string[]): Role => declaredRole(id, tools, declared, helpers, [])
+
+const carrying = (id: string, tools: readonly string[], carries: readonly string[]): Role => declaredRole(id, tools, { listens: [] }, [], carries)
 
 const role = (id: string, tools: readonly string[], declared: Declared): Role => helpedBy(id, tools, declared, [])
 
@@ -235,6 +239,27 @@ export const listeners = (make: MakeBench): void => {
       expect(callers).toEqual(expect.arrayContaining([first.caller.who, second.caller.who]))
       expect(callers).toHaveLength(4)
       expect(await first.call("clock.now", {})).toEqual(done("ticks", 4))
+    })
+
+    test("a toolkit a role carries runs its listeners as each Tendy of that role, though the role picks none of its tools, and a toolkit of listeners alone is carried", async () => {
+      const callers: Hand[] = []
+      const humming = toolkit("hum", {}, [
+        {
+          id: "hum",
+          every: MINUTE,
+          when: async () => true,
+          then: async (tend: Tend) => {
+            callers.push(tend.caller.who)
+            return settled
+          },
+        },
+      ])
+      const b = await make([humming], [carrying("carrier", [], ["hum"]), plain("idler", [])])
+      const carrier = await b.wear("carrier")
+      await b.wear("idler")
+      const looks = await b.advance(MINUTE)
+      await b.acted()
+      expect([looks.map((look) => look.for), callers]).toEqual([[carrier.caller.who], [carrier.caller.who]])
     })
 
     test("then runs on every look while when answers something, is handed that answer, and nothing runs on a look that answers null or false", async () => {
@@ -686,6 +711,14 @@ export const roles = (make: MakeBench): void => {
       const builder = await wearOn(bench([]), "builder")
       expect(await builder.call("turn.take", { role: "fixer" })).toEqual(done("role", "fixer"))
       expect([roleOf(builder), await builder.call("turn.fix", {}), kindOf(await builder.call("turn.build", {})), kindOf(await builder.call("turn.take", { role: "builder" }))]).toEqual(["fixer" as RoleId, done("fixed", true), "denied", "denied"])
+    })
+
+    test("a role that carries a toolkit is admitted to every tool of it without picking one, and a Tendy that takes that role is admitted to them on its next call", async () => {
+      const b = await make([turning], [plain("builder", ["turn.take"]), carrying("keeper", [], ["turn"])])
+      const builder = await b.wear("builder")
+      const before = kindOf(await builder.call("turn.fix", {}))
+      expect(await builder.call("turn.take", { role: "keeper" })).toEqual(done("role", "keeper"))
+      expect([before, await builder.call("turn.fix", {}), await builder.call("turn.build", {})]).toEqual(["denied", done("fixed", true), done("built", true)])
     })
 
     test("the role it wears answers done; a supervising toolkit's helper is denied, and one no role is called is unknown; the role stays", async () => {

@@ -16,7 +16,7 @@ import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry } from "../registry/index"
 import { openWriter } from "../state/index"
 import { runtime } from "./index"
-import { roleBookOf } from "./ports"
+import { codeHolding } from "./ports"
 import type { Safety } from "../gate/index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
@@ -40,7 +40,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     machine: localMachine(),
     registry: () => loaded.registry,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => roleBookOf(loaded.registry)),
+    admit: admission(roster.roster, () => codeHolding(() => loaded.registry)),
     turns: fakeTurnEvents(),
     safety: () => safety,
     writer: opened.writer,

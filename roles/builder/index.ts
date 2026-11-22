@@ -210,5 +210,6 @@ export default defineRole({
   secrets: [],
   template: "garden",
   helpers: ["builder"],
+  carries: [],
   worksIn: { kind: "worktree", repository: "builder.repository" },
 })

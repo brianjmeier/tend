@@ -8,7 +8,7 @@ import push from "./index"
 const LEASE = "0123456789abcdef0123456789abcdef01234567"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const planted = () => garden({ toolkits: [push], roles: [role("builder", ["push.push", "push.squash"]), role("reader", [])] })
 

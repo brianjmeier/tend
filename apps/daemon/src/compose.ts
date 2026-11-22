@@ -44,10 +44,10 @@ import { mail } from "./mail/index"
 import { ANYTHING, laddersIn, laddersRefusal, models, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
-import { toolkitsPicked, type Listed, type Registry } from "./registry/index"
+import { listedOf, toolkitsPicked, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
-import { roleBookOf, rosterLookup } from "./runtime/ports"
+import { codeHolding, rosterLookup } from "./runtime/ports"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
@@ -241,6 +241,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
+  const held = codeHolding(registry)
   const declared = declarationsOf(registry(), TEND_SETTINGS)
   if (declared.kind === "refused") return { kind: "refused", why: declared.why }
   let declarations: Declarations = declared.declarations
@@ -272,8 +273,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const toolsOf = async (tendy: TendyId): Promise<readonly Listed[]> => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return []
-    const code = registry()
-    return [...code.listing(entry.role), ...(await proxying.listedFor(code.role(entry.role)?.tools ?? []))]
+    const holds = held.holds(entry)
+    return [...listedOf(holds), ...(await proxying.listedFor(holds.tools.map((one) => one.call)))]
   }
   let upward: Link | null = null
   let started = false
@@ -453,7 +454,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     machine,
     registry,
     lookup,
-    admit: admission(showing.roster, () => roleBookOf(registry())),
+    admit: admission(showing.roster, () => held),
     turns: talks.events,
     safety: (garden) => safetyOf(settings.read(garden, GATE_SAFETY)),
     writer,
@@ -493,7 +494,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
   })
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
   schedule = looking
   loaded.code.watch(() => looking.reload(), loading.signal)
 

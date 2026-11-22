@@ -9,7 +9,7 @@ const CALLS = ["safety-rules.classify", "safety-rules.decisions"]
 const HOME = "/Users/person"
 
 const planted = () => {
-  const builder = defineRole({ id: "builder", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+  const builder = defineRole({ id: "builder", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
   const g = garden({ toolkits: [{ ...safetyRulesToolkit, supervises: null }], roles: [builder] })
   return { g }
 }

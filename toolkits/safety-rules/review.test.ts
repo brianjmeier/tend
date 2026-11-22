@@ -27,7 +27,7 @@ const reviewing = {
 } satisfies Toolkit
 
 const plain = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const shelf = defineToolkit({
   id: "shelf",

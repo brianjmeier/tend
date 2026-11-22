@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 import files from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const planted = () => garden({ toolkits: [files], roles: [role("giver", ["files.give"])] })
 

@@ -66,14 +66,16 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const { settings, secrets } = ownedBy(id, declaration, fault)
     if ("actions" in declaration) fault("actions", "is named tools now: a toolkit holds tools, and each is what an agent calls")
     const names = Object.keys(declaration.tools)
-    if (names.length === 0) fault("tools", "must hold at least one tool")
     const tools = Object.fromEntries(names.map((name) => [name, declaredTool(name, declaration.tools[name as keyof A], fault)]))
     const listens = listensOf(declaration.listens, fault)
     const publishes = publishesOf(declaration.publishes, fault)
     const base = typeof declaration.base === "boolean" ? declaration.base : fault("base", "must be true, for a toolkit every role holds, or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
+    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null) fault("tools", HOLDS_NOTHING)
     return { id, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, base, supervises, ended: fn(declaration.ended, "ended", fault) }
   })
+
+const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value or a supervisor"
 
 const SUPERVISES_WORDS = "must be null, when the toolkit supervises nothing, or { covers, supervisors, helpers }"
 

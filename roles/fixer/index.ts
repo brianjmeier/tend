@@ -237,5 +237,6 @@ export default defineRole({
   secrets: [],
   template: "pull-request",
   helpers: [],
+  carries: [],
   worksIn: { kind: "worktree", repository: "fixer.repository" },
 })

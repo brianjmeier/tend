@@ -20,5 +20,6 @@ export default defineRole({
   secrets: [],
   template: "home",
   helpers: [],
+  carries: [],
   worksIn: { kind: "folder" },
 })

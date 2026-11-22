@@ -1,18 +1,11 @@
-import { expandToJsonSchema } from "../../../../packages/tend/src/tool-schema"
+import { byRole, holding, type Holding } from "../../../../packages/tend/src/holding"
 import { callName, type ToolName, type CallName } from "../../../../packages/tend/src/ids"
-import { ambiguousTendy, findTendy, getTendy, type RoleBook, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { ambiguousTendy, findTendy, getTendy, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { toolkitsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Pulse } from "../serve/pulse"
 
-export const roleBookOf = (registry: Registry): RoleBook => ({
-  role: (id) => registry.role(id),
-  roles: () => registry.roles().map((info) => info.id),
-  input: (call) => {
-    const tool = registry.tool(call)
-    return tool === null ? null : expandToJsonSchema(tool.input)
-  },
-})
+export const codeHolding = (registry: () => Registry): Holding => holding([byRole(registry)])
 
 export const callsPicked = (registry: Registry): readonly CallName[] =>
   toolkitsPicked(registry).flatMap((id) => Object.keys(registry.toolkit(id)?.tools ?? {}).map((tool) => callName(id, tool as ToolName)))

@@ -53,6 +53,7 @@ const planner = defineRole({
   secrets: [],
   template: "garden",
   helpers: [],
+  carries: [],
   worksIn: { kind: "folder" },
 })
 

@@ -1,6 +1,6 @@
 import { isStarterBoardName, RoleId, SkillName, STARTER_BOARD_NAMES, type SettingId, type Skill, type StarterBoardName } from "../../protocol/src/index"
 import { declared, listed, listensOf, once, oneLine, ownedBy, spelledAs, words, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
-import { CallName } from "./ids"
+import { CallName, ToolkitId } from "./ids"
 
 export type WorksIn = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly repository: SettingId }
 
@@ -9,6 +9,7 @@ export type WorksInDeclaration = { readonly kind: "folder" } | { readonly kind: 
 export type Role = {
   readonly id: RoleId
   readonly tools: readonly CallName[]
+  readonly carries: readonly ToolkitId[]
   readonly listens: readonly Listener[]
   readonly skills: readonly Skill[]
   readonly settings: readonly SettingDecl[]
@@ -29,6 +30,7 @@ export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[]> 
   readonly secrets: readonly SecretDeclaration[]
   readonly template: string
   readonly helpers: readonly string[]
+  readonly carries: readonly string[]
   readonly worksIn: WorksInDeclaration
 }
 
@@ -55,6 +57,8 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
     if ("supervisedBy" in declaration) fault("supervisedBy", SUPERVISING_IS_A_TOOLKITS)
     const tools = listed<string>(declaration.tools, "tools", fault).map((tool, index) => spelledAs(CallName, tool, `tools[${index}]`, fault))
     once(tools, "tools", fault)
+    const carries = listed<string>(declaration.carries, "carries", fault).map((toolkit, index) => spelledAs(ToolkitId, toolkit, `carries[${index}]`, fault))
+    once(carries, "carries", fault)
     const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => {
       const name = spelledAs(SkillName, skill.name, `skills[${index}].name`, fault)
       return { name, body: skillFile(name, oneLine(skill.description, `skills[${index}].description`, fault), words(skill.body, `skills[${index}].body`, fault)) }
@@ -66,6 +70,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
     return {
       id,
       tools,
+      carries,
       listens: listensOf(declaration.listens, fault),
       skills,
       settings,

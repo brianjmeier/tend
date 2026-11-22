@@ -40,6 +40,7 @@ import type { PartKey, Writer } from "../state/index"
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
+import { roleHeld } from "../../../../packages/tend/src/holding"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -287,7 +288,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const briefed = (role: RoleId, brief: string): Answer | null => {
     const code = registry()
     const worn = code.role(role)
-    return worn === null ? null : briefRefusal(callsPicked(code), worn.tools, role, brief)
+    return worn === null ? null : briefRefusal(callsPicked(code), roleHeld(code, role).tools.map((one) => one.call), role, brief)
   }
 
   const unheard = (caller: Caller, to: TendyId): Answer | null => {

@@ -1,6 +1,8 @@
-import { closest, type Json, type Refusal, type RoleId, type TendyId } from "../../protocol/src/index"
+import { closest, type Json, type Refusal, type TendyId } from "../../protocol/src/index"
 import { refusal } from "./answers"
+import { toolsHeld, type Holding } from "./holding"
 import { toolkitOf, type CallName } from "./ids"
+import { expandToJsonSchema } from "./tool-schema"
 import {
   ambiguousTendy,
   getTendy,
@@ -12,7 +14,6 @@ import {
   type Admit,
   type Call,
   type Caller,
-  type RoleBook,
   type Roster,
   type RosterEntry,
   type TendyRef,
@@ -24,33 +25,26 @@ export type Reach = { readonly kind: "reached"; readonly entry: RosterEntry } | 
 const notOnRoster = (tendy: TendyId, roster: Roster): Refusal =>
   refusal({ kind: "unknown", closest: closest(tendy, roster.entries.map((entry) => entry.id)) }, `no Tendy ${tendy} is on the roster`)
 
-const picked = (roles: RoleBook, role: RoleId): readonly CallName[] => roles.role(role)?.tools ?? []
-
 const refusedWith = (why: Refusal): { readonly kind: "refused"; readonly refusal: Refusal } => ({ kind: "refused", refusal: why })
 
 const admitted = (caller: Caller): Admission => ({ kind: "admitted", admitted: { caller } })
 
-const byRole = (caller: Caller, role: RoleId, call: CallName, roles: RoleBook): Admission =>
-  picked(roles, role).includes(call) ? admitted(caller) : refusedWith(refusal("denied", `${role} does not pick ${call}`))
+const held = (caller: Caller, entry: RosterEntry, call: CallName, holding: Holding): Admission =>
+  holding.holds(entry).tools.some((one) => one.call === call) ? admitted(caller) : refusedWith(refusal("denied", `${entry.role} does not pick ${call}`))
 
-export const admit = (call: Call, roster: Roster, roles: RoleBook): Admission => {
+export const admit = (call: Call, roster: Roster, holding: Holding): Admission => {
   const claimed = call.caller
   if (claimed.kind === "toolkit" || claimed.kind === "person") return admitted(claimed)
   if (claimed.kind === "supervisor") return toolkitOf(call.call) === claimed.toolkit ? admitted(claimed) : refusedWith(refusal("denied", `a supervisor of ${claimed.toolkit} calls only ${claimed.toolkit}'s own tools, and ${call.call} is not one`))
   const entry = getTendy(roster, claimed.who.tendy)
   if (entry === null) return refusedWith(notOnRoster(claimed.who.tendy, roster))
-  return byRole(tendyCaller(entry), entry.role, call.call, roles)
+  return held(tendyCaller(entry), entry, call.call, holding)
 }
 
-export const listing = (caller: TendyId, roster: Roster, roles: RoleBook): ToolListing => {
+export const listing = (caller: TendyId, roster: Roster, holding: Holding): ToolListing => {
   const entry = getTendy(roster, caller)
-  const calls = entry === null ? [] : picked(roles, entry.role)
-  return {
-    tools: calls.flatMap((call) => {
-      const input = roles.input(call)
-      return input === null ? [] : [{ call, input }]
-    }),
-  }
+  const tools = entry === null ? [] : toolsHeld(holding.holds(entry))
+  return { tools: tools.map((one) => ({ call: one.call, input: expandToJsonSchema(one.tool.input) })) }
 }
 
 export const reachTendy = (caller: TendyId, target: TendyRef, roster: Roster): Reach => {
@@ -67,6 +61,6 @@ export const reachTendy = (caller: TendyId, target: TendyRef, roster: Roster): R
   return refusedWith(refusal({ kind: "unknown", closest: closest(target, reachable.entries.map((entry) => entry.name)) }, `no Tendy is called ${target}`))
 }
 
-export const admission = (roster: () => Roster, roles: () => RoleBook): Admit => ({
-  admit: (call) => admit(call, roster(), roles()),
+export const admission = (roster: () => Roster, holding: () => Holding): Admit => ({
+  admit: (call) => admit(call, roster(), holding()),
 })

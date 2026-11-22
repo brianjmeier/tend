@@ -22,7 +22,7 @@ import type { Safety } from "../gate/index"
 import { runtime, type Runtime } from "../runtime/index"
 import { partKey } from "../runtime/stores"
 import { lookPart, writtenPart } from "../runtime/written"
-import { roleBookOf } from "../runtime/ports"
+import { codeHolding } from "../runtime/ports"
 import { openWriter, type Writer } from "../state/index"
 import { listenerParts, listeners, type Listeners } from "./index"
 
@@ -51,7 +51,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
 }
 
 const declaring = (id: string, tools: readonly string[], listens: readonly ListenerDeclaration<unknown>[]): Role =>
-  defineRole({ id, tools, listens, skills: [], settings: [], secrets: [], template: "blank", helpers: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens, skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const picking = (id: string, tools: readonly string[]): Role => declaring(id, tools, [])
 
@@ -174,7 +174,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     machine: localMachine(),
     registry: () => code,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => roleBookOf(code)),
+    admit: admission(roster.roster, () => codeHolding(() => code)),
     turns: fakeTurnEvents(),
     safety: setup.safety,
     writer: opened.writer,
@@ -210,6 +210,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     world: fake.world,
     root: setup.root,
     registry: () => code,
+    holding: codeHolding(() => code),
     lookup: fakeLookup(roster),
     hosts: (tendy) => roster.roster().entries.some((entry) => entry.id === tendy && entry.machine !== DEVBOX),
     hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },

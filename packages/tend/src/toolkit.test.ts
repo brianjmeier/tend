@@ -29,6 +29,7 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   secrets: [],
   template: "garden",
   helpers: ["builder"],
+  carries: [],
   worksIn: { kind: "folder" },
   ...change,
 })
@@ -127,7 +128,13 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ settings: [week, week] }))).toThrow('toolkit "hours": settings and secrets names hours.week twice')
     const dated = { now: { says: "Now.", input: { when: { type: "date" } } as never, onlyReads: true, call: async () => done("working", true) } }
     expect(() => defineToolkit(toolkit({ tools: dated }))).toThrow('toolkit "hours": tools.now.input')
-    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools must hold at least one tool')
+    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value or a supervisor')
+  })
+
+  test("a toolkit that holds a listener, a published value or a supervisor and no tool loads, for a role to carry", () => {
+    expect(Object.keys(defineToolkit(toolkit({ tools: {}, listens: [greet] })).tools)).toEqual([])
+    expect(defineToolkit(toolkit({ tools: {}, publishes: { hours: { shape: "list", every: 60_000, read: async () => [] } } })).publishes).toHaveLength(1)
+    expect(defineToolkit(toolkit({ tools: {}, supervises: { covers: "owner", supervisors: [judge], helpers: [] } })).supervises?.covers).toBe("owner")
   })
 
   test("a tool's input type is its schema's, so the schema and the type cannot drift", () => {
