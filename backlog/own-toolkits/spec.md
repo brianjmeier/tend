@@ -303,8 +303,13 @@ Garden and throw away."
 34. **One name, and it reaches the lists Tend has today.** "This
     layouts/componetns/ui (we need to decide on the name and just use one)
     can also replace things like the Reviewers list of prs. That layout can
-    be that. The same component maybe is also used by Fixers." The name is
-    not chosen yet.
+    be that. The same component maybe is also used by Fixers."
+35. **The name is component.** Offered as the one word for what sits in a
+    region, whether Tend draws it or a toolkit declares it out of others:
+    "I like that!" "Layout" stays only for how one garden's board is
+    arranged, so locking a layout and saving a component are two nouns.
+    Where rulings 27 to 30 say layout for the thing kept in a toolkit, read
+    component.
 
 Not asked for and not planned: a skill made on the spot, and a model chosen
 per start instead of per role. A brief covers the first for one garden and a
