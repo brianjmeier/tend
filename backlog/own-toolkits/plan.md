@@ -1,10 +1,10 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: twelve modules, forty-two blocks. Built so far: NAME-1,
+what gets built: twelve modules, forty-four blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3 and EX-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
-board can do as him, and Layouts after it.
+board can do as him, and Components after it.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps (true before
@@ -31,7 +31,7 @@ Ruled by Brian on 20, 21 and 22 November.
 | Open tool | A tool declared once with its words and its input and no code. A part fills it. `review.work` and `review.post` are open: a Reviewer calls them the same whoever handed it the work. |
 | Your folder | A folder of `toolkits/` and `roles/` that is yours, loaded beside the one inside the app. |
 | Press | A control Tend draws on a board that names a tool and an input. Pressing it calls the tool with you as the caller. An agent or a page can ask for one; only Tend draws it. |
-| Layout | Where regions sit on a board, kept by name in a toolkit: `pr.pull-request`. A role and a garden pick one by name, as a role picks a tool. A layout placed inside another is how a group of regions is reused. |
+| Component | What sits in a region of a board. Tend ships some that draw themselves: a list, a conversation, a canvas. A toolkit declares others, each a set of regions of other components bound to their data: `pr.pulls`. A role, a garden and another component pick one by name. It is the one word for a piece of a board at any size; "layout" is only how one garden's board is arranged, as in "Lock layout". |
 | Value | A named piece of state a Tendy makes in its garden, with a control you set on the board. Tend gives it no meaning: the code that reads it does. |
 
 "Flow" is not a word here. A way of working that is kept is a toolkit, and
@@ -105,7 +105,7 @@ a flow and toolkit?":
 | The `pr` toolkit | What a pull request owes, and who is woken for it | `toolkits/pr`, `toolkits/github`, `roles/fixer` |
 | The board | Showing what a garden's Tendies hold | `apps/daemon/src/boards`, `packages/view`, `apps/app/src/regions` |
 | Pressing | What a board does as you: a press, a value, a page that asks | `packages/protocol/src/view.ts`, `apps/daemon/src/runtime`, `apps/daemon/src/boards`, `apps/app/src/regions`, `toolkits/safety-rules` |
-| Layouts | Where a layout is kept, and how a role, a garden and another layout pick it | `packages/tend/src/toolkit.ts`, `packages/protocol/src/garden-template.ts`, `apps/daemon/src/boards`, `apps/daemon/src/templates`, `toolkits/board` |
+| Components | What a toolkit declares for a board, and how a role, a garden and another component pick it | `packages/tend/src/toolkit.ts`, `packages/protocol/src/garden-template.ts`, `apps/daemon/src/boards`, `apps/daemon/src/templates`, `apps/daemon/src/listeners`, `packages/view`, `toolkits/board` |
 | Examples | A folder laid out as yours, loaded by tests | `tests/own` |
 | Saving | Turning a session into a toolkit | `roles/builder` |
 
@@ -126,10 +126,10 @@ NAME-1 → NAME-2 → NAME-3
                           ├─ PRESS-4
                           ├─ PRESS-5
                           └─ PRESS-6 (also needs LOAD-3) → EX-6
-   └─ LAY-1 ─┬─ LAY-2 (also needs CARRY-2)
-              └─ LAY-3
+   └─ COMP-1 ─┬─ COMP-2 (also needs CARRY-2)
+               └─ COMP-3 → COMP-4 → EX-7 (also needs PRESS-2)
 EX-2 and EX-3 need EX-1 and CARRY-2.   EX-4 needs LOOP-1.   LOOP-1 needs EX-1.
-EX-5 after EX-2, EX-3, EX-4, EX-6 and PR-2.   SAVE-1 last.
+EX-5 after EX-2, EX-3, EX-4, EX-6, EX-7 and PR-2.   SAVE-1 last.
 ```
 
 Carrying and Handing are one lane: both change what a Tendy is listed and
@@ -545,62 +545,80 @@ review-loop                       started by a call; belongs to the Tendy that c
   `apps/app/src/regions/regions.tsx`. Demo.
 - **Ticket for BOARD-1 and BOARD-2:** OWN-05.
 
-## Layouts
+## Components
 
 Ruled on 22 November, quoted in the spec under "Layouts are yours too". A
-role owns nothing that can be shared: it picks by name. So a layout is kept
-where tools are, in a toolkit, and any role or garden picks it.
-Ticket for LAY-1 to LAY-3: OWN-18.
+role owns nothing that can be shared: it picks by name. So what a board is
+made of is kept where tools are, in a toolkit, and any role, garden or other
+component picks it. Brian chose the word: "I like that!"
+Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
 
-### LAY-1. A toolkit holds layouts, and a role picks one by name
+### COMP-1. A toolkit declares components, and a role picks one by name
 
-- **Changes:** `layouts` is a required field of a toolkit declaration, a
-  record of names, each a list of regions. A role's `template` names one as
-  `<toolkit>.<name>`. The three layouts in the protocol's fixed list (`home`,
-  `garden`, `blank`) become layouts of a shipped toolkit and the list goes.
-  The daemon's store of saved layouts and its two calls go with it: no
-  screen ever used them. If the `pr` lane's board for the Fixer is in the
-  fixed list by then, it becomes a layout of `pr`.
-- **Proves:** a role in `tests/own` starts with a layout from a toolkit in
-  `tests/own`, and two roles name the same one. A layout that binds a source
-  no loaded toolkit publishes, and a role that names a layout nothing
-  declares, are each refused at load, naming the file.
+- **Changes:** `components` is a required field of a toolkit declaration, a
+  record of names, each a list of regions. A role names the component its
+  board starts from as `<toolkit>.<name>`. The three in the protocol's fixed
+  list (`home`, `garden`, `blank`) become components of a shipped toolkit
+  and the list goes. The daemon's store of saved templates and its two calls
+  go with it: no screen ever used them. If the `pr` lane's board for the
+  Fixer is in the fixed list by then, it becomes a component of `pr`.
+- **Proves:** a role in `tests/own` starts with a component from a toolkit
+  in `tests/own`, and two roles name the same one. A component that binds a
+  source no loaded toolkit publishes, and a role that names a component
+  nothing declares, are each refused at load, naming the file.
 - **Keeps:** every shipped role starts with the board it starts with now. A
-  board a garden already locked is untouched: a layout is where a board
-  starts.
+  board a garden already locked is untouched: a component is where a board
+  starts, and the board's own arrangement is the garden's.
 - **Check:** `packages/tend/src/toolkit.test.ts`,
   `apps/daemon/src/registry/index.test.ts`,
   `apps/daemon/src/boards/index.test.ts`.
 
-### LAY-2. A garden says which layout a role starts with
+### COMP-2. A garden says which component a role starts with
 
-- **Changes:** a setting per garden, pairs of a role and a layout, inherited
-  down the gardens as what a role carries is (CARRY-2). The nearest pair
-  wins, and the role's own pick is used when no garden names one.
+- **Changes:** a setting per garden, pairs of a role and a component,
+  inherited down the gardens as what a role carries is (CARRY-2). The
+  nearest pair wins, and the role's own pick is used when no garden names
+  one.
 - **Proves:** with the pair set on a garden, a Builder started there gets
-  that layout and one started elsewhere gets the role's. A pair naming a
-  role or a layout that is not loaded is refused when written, naming it.
-- **Keeps:** with nothing set, every board starts as in LAY-1.
+  that component and one started elsewhere gets the role's. A pair naming a
+  role or a component that is not loaded is refused when written, naming it.
+- **Keeps:** with nothing set, every board starts as in COMP-1.
 - **Check:** `apps/daemon/src/settings/index.test.ts`,
   `apps/daemon/src/boards/index.test.ts`.
-- **Needs:** LAY-1, CARRY-2.
+- **Needs:** COMP-1, CARRY-2.
 
-### LAY-3. A layout placed inside a layout
+### COMP-3. A region shows a component a toolkit declared
 
-- **Changes:** a layout may place another by name at a column and a row; its
-  regions come in at that offset, each id under the placed layout's name.
-  The space it takes is read from its regions. On a board that is live, one
-  edit adds a layout the same way, from the person or as an agent's
-  proposal, kept or dropped as one.
-- **Proves:** two layouts in `tests/own` place the same small layout at
-  different places. One that does not fit the grid, or lands on a region
-  already there, is refused with the words a single region gets. A layout
-  that places itself, straight or through another, is refused at load.
-- **Keeps:** a layout of plain regions reads as in LAY-1. Once on a locked
-  board, the regions are that board's own and move one by one.
+- **Changes:** a region names its component, and that is either one Tend
+  draws or one a toolkit declared. A declared one is drawn inside the
+  region, its own regions on its own grid. It is shown by name, so a change
+  to it in its toolkit reaches every board that shows it. One edit adds one
+  to a live board as one region, from the person or as an agent's proposal.
+- **Proves:** two components in `tests/own` show the same small one in
+  different places. A component that shows itself, straight or through
+  another, is refused at load.
+- **Keeps:** a region of a component Tend draws reads and draws as now.
 - **Check:** `packages/protocol/src/garden-template.test.ts`,
+  `apps/daemon/src/boards/index.test.ts`, `packages/view/src/fill.test.ts`;
+  a test beside `apps/app/src/regions/regions.tsx`. Demo.
+- **Needs:** COMP-1.
+
+### COMP-4. A component and a source take parameters
+
+- **Changes:** a declared component says the parameters it takes, and the
+  region that shows it gives them. A source a toolkit publishes says its
+  parameters too, and is read for the garden whose board shows it, with what
+  that region gave. Today a toolkit's source takes none and is read once for
+  everyone.
+- **Proves:** one component shown by two regions with different parameters
+  shows different rows, and the same component on boards of two gardens
+  reads each garden's own. A parameter not given, or one the component does
+  not take, is refused where the region is written.
+- **Keeps:** a source with no parameters is listed and read on its clock as
+  now, and a source no board shows is not read.
+- **Check:** `apps/daemon/src/listeners/index.test.ts`,
   `apps/daemon/src/boards/index.test.ts`.
-- **Needs:** LAY-1.
+- **Needs:** COMP-3.
 
 ## Pressing
 
@@ -630,7 +648,8 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
 - **Changes:** the app draws a press Tend's own way: the label its drawer
   gave it, and under it the tool's name and the input, written by Tend.
   Inputs the drawer left open are fields drawn from the tool's input schema.
-  A drawn view shows its presses, where today it shows its words only.
+  A drawn view shows its presses, where today it shows its words only, and a
+  row of a list may carry one.
 - **Proves:** a label that says one thing over a call that does another
   shows both. What is typed in a field is the input sent. A refused press
   shows the refusal's words in place.
@@ -696,7 +715,7 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   that made it, and one written on the spot names the Tendy that wrote it.
 - **Keeps:** what a Tendy draws by itself is shown as now.
 - **Ruled:** the board keeps one keeping gesture, "Lock layout", which is
-  this garden's. Keeping a piece of UI or a layout for reuse is "save this"
+  this garden's. Keeping a piece of UI or a component for reuse is "save this"
   (SAVE-1), which writes into a toolkit in your folder. Brian: "yes".
 - **Needs:** PRESS-2, LOAD-3.
 
@@ -759,6 +778,18 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   up the press; your press runs it; Safety rests an allow on that press.
 - **Needs:** EX-1, PRESS-3, PRESS-6.
 
+### EX-7. One list of pull requests, shown by two roles
+
+- **Changes:** in `tests/own`, a component that is a list of pull requests,
+  taking which ones as a parameter, with a press on each row; and two roles
+  whose starting components each show it, one for those waiting on a review
+  and one for those that owe a fix. It is the list Brian named: "can also
+  replace things like the Reviewers list of prs ... The same component maybe
+  is also used by Fixers."
+- **Proves:** both boards draw the one component with their own rows, and a
+  row's press runs its tool as the person.
+- **Needs:** EX-1, COMP-4, PRESS-2.
+
 ### EX-5. The use-case page
 
 - **Changes:** `tests/own/README.md`: for each example and for the reader,
@@ -779,8 +810,8 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   with the examples as its worked cases. `tend/testing` and the SDK's types
   are reachable from your folder. A press or a page that proved itself is
   kept the same way, as a tool that draws it (PRESS-6), and a board you
-  locked as a layout of a toolkit (LAY-1); a tool answers a garden's board
-  as the text of a layout so the Builder does not retype it.
+  locked as a component of a toolkit (COMP-1); a tool answers a garden's
+  board as the text of a component so the Builder does not retype it.
 - **Saving generalises first.** Brian: "there's probably a generalization
   step and guidelines that has to be considered when saving something, we
   should not save hardcoded things." The skill has that step: every name,
@@ -791,7 +822,7 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   values.
 - **Agents that draw know the rule.** The words of the `board` toolkit's
   tools and the skill say: what you draw or propose is this garden's; look
-  for a kept layout or a tool that draws before making a new one; "save
+  for a kept component or a tool that draws before making a new one; "save
   this" is how one is kept, and it is the person's to ask for.
 - **Check:** a test that a toolkit in a scratch folder outside the tree
   type-checks and runs its own test against `tend/testing`.
