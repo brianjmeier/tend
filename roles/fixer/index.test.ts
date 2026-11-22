@@ -119,8 +119,8 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(NOT_PICKED.filter((call) => picked.includes(call))).toEqual([])
   })
 
-  test("it says nothing of who judges it and has no helper", () => {
-    expect([fixer.template, "supervises" in fixer, "supervisedBy" in fixer, fixer.helpers]).toEqual(["garden", false, false, []] as never)
+  test("it says nothing of who judges it, has no helper, and starts on the pull-request board", () => {
+    expect([fixer.template, "supervises" in fixer, "supervisedBy" in fixer, fixer.helpers]).toEqual(["pull-request", false, false, []] as never)
   })
 
   test("it declares two listeners, owed and ready, each looking every 120 s", () => {

@@ -38,6 +38,8 @@ export type FindingVerdict = (typeof FINDING_VERDICTS)[number]
 
 export type Judged = { readonly finding: string; readonly head: string; readonly verdict: FindingVerdict; readonly why: string; readonly by: string; readonly at: number }
 
+export type Bar = { readonly head: string; readonly title: string; readonly at: number }
+
 export type PrRecord = {
   readonly claim: Claim | null
   readonly progress: readonly Progress[]
@@ -47,9 +49,10 @@ export type PrRecord = {
   readonly nudged: string | null
   readonly nudgeRefused: string | null
   readonly verdicts: readonly Judged[]
+  readonly bar: Bar | null
 }
 
-export const EMPTY: PrRecord = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [] }
+export const EMPTY: PrRecord = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], bar: null }
 
 export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, merged: [], noted: null }
 
@@ -95,6 +98,7 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
   nudged: nullable(text),
   nudgeRefused: nullable(text),
   verdicts: list(struct<Judged>({ finding: text, head: text, verdict: words(FINDING_VERDICTS), why: text, by: text, at: whole })),
+  bar: nullable(struct<Bar>({ head: text, title: text, at: whole })),
 })
 
 export type Kept = { readonly kind: "kept"; readonly record: PrRecord } | Refused
@@ -105,7 +109,7 @@ const unreadable = (key: string, why: string): Refused => ({
   why: `what pr keeps under ${key} does not read as this version's record (${why}), so it is left as it is: a newer pr wrote it, or it was changed by hand`,
 })
 
-const ADDED_SINCE_FIRST: Pick<PrRecord, "nudgeRefused" | "verdicts"> = { nudgeRefused: null, verdicts: [] }
+const ADDED_SINCE_FIRST: Pick<PrRecord, "nudgeRefused" | "verdicts" | "bar"> = { nudgeRefused: null, verdicts: [], bar: null }
 
 const withAddedFields = (value: Json): Json => (typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value)
 
@@ -118,7 +122,7 @@ export const decodeRecord = (key: string, value: Json | null): Kept => {
 export const readRecord = async (tend: Pick<Tend, "store">, ref: PrRef): Promise<Kept> => decodeRecord(keyOf(ref), await tend.store.get(keyOf(ref)))
 
 const isEmpty = (kept: PrRecord): boolean =>
-  kept.claim === null && kept.progress.length === 0 && kept.rules === null && kept.gates.length === 0 && kept.held === null && kept.nudged === null && kept.nudgeRefused === null && kept.verdicts.length === 0
+  kept.claim === null && kept.progress.length === 0 && kept.rules === null && kept.gates.length === 0 && kept.held === null && kept.nudged === null && kept.nudgeRefused === null && kept.verdicts.length === 0 && kept.bar === null
 
 export type Changed<T> = { readonly kind: "changed"; readonly record: PrRecord; readonly value: T } | Refused
 

@@ -1,5 +1,6 @@
 import { defineToolkit } from "tend"
 
+import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { NUDGE_AFTER_SETTING } from "./nudge"
@@ -10,13 +11,15 @@ import { readTools } from "./tools/reads"
 import { writeTools } from "./tools/writes"
 import { watching } from "./watch"
 
+const LANDABLE_EVERY_MS = 60_000
+
 export default defineToolkit({
   id: "pr",
   settings: [...SETTINGS, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
   secrets: [],
   tools: { ...readTools, ...writeTools, ...claimTools, ...landingTools },
   listens: [watching],
-  publishes: {},
+  publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable } },
   base: false,
   supervises: null,
   ended: (tend, tendy) => endClaims(tend, tendy),

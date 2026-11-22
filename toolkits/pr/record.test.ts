@@ -54,9 +54,9 @@ describe("the record pr keeps per pull request", () => {
     expect(decodeRecord(KEY, short).kind).toBe("refused")
   })
 
-  test("a record as the build before verdicts wrote it, with no verdicts and no refused nudge, reads as one with none of either", () => {
+  test("a record as the build before verdicts wrote it, with no verdicts, refused nudge or bar, reads as one with none of them", () => {
     const earlier = { claim: { tendy: "t-x", until: 9 }, progress: [], rules: null, gates: [{ name: "preview", check: "deploy", by: "person", at: 3 }], held: null, nudged: "abc1234" }
-    expect(decodeRecord(KEY, earlier)).toEqual({ kind: "kept", record: { ...earlier, nudgeRefused: null, verdicts: [] } })
+    expect(decodeRecord(KEY, earlier)).toEqual({ kind: "kept", record: { ...earlier, nudgeRefused: null, verdicts: [], bar: null } })
   })
 
   test("a record with a rule of a kind this version does not know reads as refused", () => {

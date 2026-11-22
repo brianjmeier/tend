@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test"
+import { resolve } from "node:path"
 
-import { CORE_SOURCES, GARDENER, PROPOSALS_PER_BOARD, shownRegions, starterBoard, TendyId, type GardenBoard, type Json, type Proposer, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { CORE_SOURCES, GARDENER, parseTemplate, PROPOSALS_PER_BOARD, RoleId, shownRegions, starterBoard, TendyId, type GardenBoard, type Json, type Proposer, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
+import { realWorld } from "../../../../packages/world/src/real"
+import { fixture, FIXTURE_NOW } from "../../../../packages/view/src/fake"
+import { fillBoard } from "../../../../packages/view/src/fill"
 import { loadRegistry, type Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
-import { boardKey, boards, catalogueOf, shownBoard, type Boards, type Place } from "./index"
+import { boardKey, boards, catalogueOf, shownBoard, starterOf, type Boards, type Place } from "./index"
 
 const DIR = "/home/someone/tend/state"
 const HOME = TendyId.spelled("t-home")
@@ -350,5 +354,22 @@ describe("the catalogue a region may bind to", () => {
     expect(Object.keys(catalogue).sort()).toEqual([...Object.keys(CORE_SOURCES), "garden.beds", "pantry.stocked"].sort())
     expect(catalogue["pantry.stocked"]).toEqual({ shape: "list", params: [] })
     expect(catalogue["garden.tendy"]).toEqual(CORE_SOURCES["garden.tendy"]!)
+  })
+})
+
+describe("the stock board a Fixer gets", () => {
+  const ROOT = resolve(import.meta.dir, "../../../..")
+  const MAY_MERGE = { from: "pr", items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "every gate and merge rule holds at this head: it may merge", tone: "ok" as const }] }
+
+  test("shows the pull requests at their bar as pr lists them, with nothing set by the person", async () => {
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), ROOT, [])
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const board = starterOf(loaded.registry.role(RoleId.spelled("fixer")))
+    const region = board.template.regions.find((one) => one.source.name === "pr.landable")
+    expect([region?.title, region?.component, parseTemplate(board.template, catalogueOf(loaded.registry)).kind]).toEqual(["May merge", "bound-list", "template"])
+    const data = fixture()
+    const owner = data.tendies[1]!
+    const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, published: [...data.published, { name: "pr.landable", value: MAY_MERGE, at: "2026-11-11T11:29:00.000Z" }] }, FIXTURE_NOW)
+    expect(shown.regions.find((one) => one.region.id === "landable")?.view).toEqual({ shape: "list", view: MAY_MERGE })
   })
 })
