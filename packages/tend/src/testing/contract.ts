@@ -100,7 +100,7 @@ const role = (id: string, tools: readonly string[], declared: Declared): Role =>
 const plain = (id: string, tools: readonly string[]): Role => role(id, tools, { listens: [] })
 
 const toolkit = <const A extends ToolInputs>(id: string, tools: ToolkitDeclaration<A>["tools"], listens: readonly ListenerDeclaration<unknown>[]): Toolkit =>
-  defineToolkit({ id, settings: [], secrets: [], tools, listens, publishes: {}, base: false, supervises: null, ended: async () => {} })
+  defineToolkit({ id, settings: [], secrets: [], tools, listens, publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("the bench wore no Tendy")
@@ -471,6 +471,7 @@ export const published = (make: MakeBench): void => {
         publishes: { items: { shape: "list", every: MINUTE, read: async (tend) => ({ from: "shelf", items: (await tend.store.get("items")) ?? [] }) } },
         base: false,
         supervises: null,
+        parts: {},
         ended: async () => {},
       })
       const b = await make([shelf], [plain("stocker", ["shelf.put"])])
@@ -502,6 +503,7 @@ const supervising = (id: string, covers: Covers, supervisors: readonly Superviso
     publishes: {},
     base: false,
     supervises: { covers, supervisors, helpers },
+    parts: {},
     ended: async () => {},
   })
 
@@ -777,7 +779,7 @@ export const roles = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, ended: async () => {} })
+      const own = defineToolkit({ id: "own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, parts: {}, ended: async () => {} })
       const b = await make([turning, own, supervising("watcher", "owner", [taking], [])], [plain("builder", ["turn.take", "turn.build", "own.nothing"]), plain("fixer", ["turn.fix"])])
       const builder = await b.wear("builder")
       expect(await builder.call("turn.build", {})).toEqual(done("built", true))
@@ -868,7 +870,7 @@ export const results = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a toolkit")) } }, ended: async () => {} })
+      const own = defineToolkit({ id: "own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a toolkit")) } }, parts: {}, ended: async () => {} })
       const b = await make([leaving, own, supervising("watcher", "owner", [leavingOne], [])], [plain("worker", ["work.leave", "work.read", "own.nothing"])])
       const builder = await b.wear("worker")
       expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
@@ -952,7 +954,7 @@ export const naming = (make: MakeNamingBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "hand", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a toolkit")) } }, ended: async () => {} })
+      const own = defineToolkit({ id: "hand", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a toolkit")) } }, parts: {}, ended: async () => {} })
       const b = await make([proposing, own, supervising("watcher", "owner", [naming], [])], [plain("worker", ["own.name", "hand.nothing"])])
       const worker = await b.wear("worker")
       expect(await worker.call("hand.nothing", {})).toEqual(done("nothing", null))
@@ -1305,6 +1307,100 @@ export const gardens = (make: MakeBench): void => {
       const lead = await b.wear("planner")
       const gardener = started(await lead.start("gardener", "Oversee the week's planning.", "inside"))
       expect([getTendy(lead.roster(), gardener)?.role, getTendy(lead.roster(), gardener)?.parent]).toEqual(["gardener" as RoleId, tendyOf(lead)])
+    })
+  })
+}
+
+export const handing = (make: MakeBench): void => {
+  describe("a toolkit hands one of its parts to a Tendy one level below", () => {
+    const started = (answer: Answer): TendyId => field(answer, "started") as TendyId
+    const whoOf = (tend: Tend): string => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.who.kind)
+
+    const crew = (heard: Json[]): Toolkit =>
+      defineToolkit({
+        id: "crew",
+        settings: [],
+        secrets: [],
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: null,
+        ended: async () => {},
+        tools: {
+          start: { says: "Starts a worker holding the parts named.", input: { parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded("worker", "Do the work.", input.parts.split(" ")) },
+          hand: { says: "Hands a part.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, input.part) },
+          back: { says: "Takes a part back.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.takeBack(input.tendy as TendyId, input.part) },
+        },
+        parts: {
+          work: {
+            tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async (tend: Tend, _input: unknown, handedBy: Tend) => done("finished", { holder: whoOf(tend), hander: whoOf(handedBy), madeBy: handedBy.madeBy as Json }) } },
+            listens: [
+              {
+                id: "tick",
+                every: MINUTE,
+                when: async () => true,
+                then: async (tend: Tend, _seen: unknown, handedBy: Tend) => {
+                  heard.push([whoOf(tend), whoOf(handedBy)])
+                  return settled
+                },
+              },
+            ],
+            skills: [],
+          },
+        },
+      })
+
+    const turning = toolkit("turn", { take: { says: "Takes the role named, for the caller.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.takeRole(input.role) } }, [])
+
+    const roles = [plain("lead", ["crew.start", "crew.hand", "crew.back"]), plain("worker", ["turn.take"]), plain("builder", [])]
+
+    test("a part handed with a start is held from the first call: its tool is called crew.finish, gets the holder's Tend and one acting as the hander, whose work is made by crew on the holder's call; a Tendy of the same role it was not handed to is refused", async () => {
+      const b = await make([crew([]), turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("crew.start", { parts: "work" }))
+      const other = await b.wear("worker")
+      const finished = await (await b.tendOf(worker)).call("crew.finish", {})
+      expect([finished, kindOf(await other.call("crew.finish", {}))]).toEqual([done("finished", { holder: worker, hander: tendyOf(lead), madeBy: { kind: "handed", toolkit: "crew", on: worker } }), "denied"])
+    })
+
+    test("a part handed later is held on the Tendy's next call and stops being held when taken back; it is kept through a role change", async () => {
+      const b = await make([crew([]), turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.start("worker", "Do the work.", "inside"))
+      const tend = await b.tendOf(worker)
+      const before = kindOf(await tend.call("crew.finish", {}))
+      const handed = await lead.call("crew.hand", { tendy: worker, part: "work" })
+      const holding = kindOf(await tend.call("crew.finish", {}))
+      await tend.call("turn.take", { role: "builder" })
+      const after = kindOf(await (await b.tendOf(worker)).call("crew.finish", {}))
+      const back = await lead.call("crew.back", { tendy: worker, part: "work" })
+      expect([before, handed, holding, after, back, kindOf(await (await b.tendOf(worker)).call("crew.finish", {}))]).toEqual(["denied", done("handed", "crew.work"), "done", "done", done("takenBack", "crew.work"), "denied"])
+    })
+
+    test("a hand to a Tendy not one level below, a part the toolkit does not have, a part already held, and a hand made by the person are refused, each in words", async () => {
+      const b = await make([crew([]), turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("crew.start", { parts: "work" }))
+      const beside = tendyOf(await b.wear("worker"))
+      const refusals = [
+        await lead.call("crew.hand", { tendy: beside, part: "work" }),
+        await lead.call("crew.hand", { tendy: worker, part: "play" }),
+        await lead.call("crew.hand", { tendy: worker, part: "work" }),
+        await b.press("crew.hand", { tendy: worker, part: "work" }),
+        await lead.call("crew.start", { parts: "play" }),
+      ]
+      expect(refusals.map(kindOf)).toEqual(["denied", "unknown", "invalid", "denied", "unknown"])
+      expect(refusals.map(ownWords).every((words) => words.length > 0)).toBe(true)
+    })
+
+    test("a part's listener runs as the Tendy holding it, with a second Tend acting as the hander, and for no other Tendy", async () => {
+      const heard: Json[] = []
+      const b = await make([crew(heard), turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("crew.start", { parts: "work" }))
+      await b.wear("worker")
+      await b.advance(MINUTE)
+      expect(heard).toEqual([[worker, tendyOf(lead)]])
     })
   })
 }

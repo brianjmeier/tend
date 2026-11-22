@@ -42,13 +42,13 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { byGarden, byRole, carriedRefusal, holding, roleHeld, type Carried, type Code, type Holding } from "../holding"
+import { belowRefusal, byGarden, byHand, byRole, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, listenerOfHeld, partRefusal, roleHeld, toolOfHeld } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { type Toolkit } from "../toolkit"
-import { toolOf, callName, sourceName, toolkitOf, type ToolName, type CallName, type ListenerId, type ToolkitId } from "../ids"
+import { toolOf, callName, sourceName, toolkitOf, type ToolName, type CallName, type ListenerId, type PartName, type ToolkitId } from "../ids"
 import {
   coveredFor,
   gardensAbove,
@@ -71,7 +71,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -289,7 +289,9 @@ export const garden = (planted: Planted): Garden => {
   const code: Code = { role: (id) => roles.get(id) ?? null, toolkit: (id) => toolkits.get(id) ?? null }
   const carried = new Map<TendyId, readonly Carried[]>()
   const carriedOver = (entry: RosterEntry): readonly Carried[] => [entry.id, ...gardensAbove(roster.roster(), entry.id)].flatMap((at) => carried.get(at) ?? [])
-  const held = holding([byRole(() => code), byGarden(() => code, carriedOver)])
+  const handed = new Map<TendyId, readonly Handed[]>()
+  const handedTo = (tendy: TendyId): readonly Handed[] => handed.get(tendy) ?? []
+  const held = holding([byRole(() => code), byGarden(() => code, carriedOver), byHand(() => code, (entry) => handedTo(entry.id))])
   const carryNow = (garden: TendyId, role: string, toolkit: string): Answer => {
     entryOf(garden)
     const pair = { role: role as RoleId, toolkit: toolkit as ToolkitId }
@@ -307,6 +309,36 @@ export const garden = (planted: Planted): Garden => {
     )
 
   const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, world: fake.world, store, allowed, toolkit })
+  const handedHand = (one: Handed, holder: TendyId): Opening => opening(handerCaller(roster.roster(), one), handedBy(one, holder), toolkitStore(one.toolkit), [], one.toolkit)
+  const toolFor = (caller: Caller, call: CallName): Tool | null => {
+    const entry = caller.kind === "tendy" ? getTendy(roster.roster(), caller.who.tendy) : null
+    const one = entry === null ? undefined : held.holds(entry).tools.find((tool) => tool.call === call && tool.handed !== null)
+    return one === undefined || entry === null ? toolAt(call) : toolOfHeld(one, (by) => handedHand(by, entry.id))
+  }
+  const pairOf = (by: Hand, tendy: TendyId): { readonly kind: "pair"; readonly from: RosterEntry; readonly to: RosterEntry } | { readonly kind: "refused"; readonly answer: Answer } => {
+    const from = by.kind === "tendy" ? getTendy(roster.roster(), by.tendy) : null
+    const to = getTendy(roster.roster(), tendy)
+    if (from === null) return { kind: "refused", answer: refused("denied", HANDED_BY_ITS_TOOLKIT) }
+    if (to === null) return { kind: "refused", answer: refused({ kind: "unknown", closest: closest(tendy, roster.roster().entries.map((one) => one.id)) }, `no Tendy ${tendy} is alive`) }
+    return { kind: "pair", from, to }
+  }
+  const handNow = (tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Answer => {
+    const pair = pairOf(tend.caller.who, tendy)
+    if (pair.kind === "refused") return pair.answer
+    const refusing = handRefusal(code, toolkit, part, pair.from, pair.to, handedTo(tendy))
+    if (refusing !== null) return refusing
+    handed.set(tendy, [...handedTo(tendy), { toolkit, part, by: pair.from.id }])
+    return done("handed", `${toolkit}.${part}`)
+  }
+  const takeBackNow = (tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Answer => {
+    const pair = pairOf(tend.caller.who, tendy)
+    if (pair.kind === "refused") return pair.answer
+    const refusing = belowRefusal(pair.from, pair.to)
+    if (refusing !== null) return refusing
+    if (!handedTo(tendy).some((one) => one.toolkit === toolkit && one.part === part)) return refused("invalid", `${pair.to.name} does not hold ${toolkit}'s part ${part}`)
+    handed.set(tendy, handedTo(tendy).filter((one) => one.toolkit !== toolkit || one.part !== part))
+    return done("takenBack", `${toolkit}.${part}`)
+  }
 
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null): TendyId => {
     const n = mint()
@@ -335,7 +367,7 @@ export const garden = (planted: Planted): Garden => {
     return place === "beside" ? caller.garden : (askerOf(caller.who) ?? caller.garden)
   }
 
-  const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Answer => {
+  const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Answer => {
     const by = tend.caller.who
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
     const first = key === null ? undefined : keyed.get(key)
@@ -348,9 +380,13 @@ export const garden = (planted: Planted): Garden => {
     if (helper !== null) return helper
     const briefed = briefFor(role, brief)
     if (briefed !== null) return briefed
+    const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
+    if (missing[0] !== undefined) return missing[0]
     const parent = parentOf(tend.caller, place)
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
     const tendy = plant(role, parent, helping)
+    const hander = tend.caller.who
+    if (handing !== null && hander.kind === "tendy") handed.set(tendy, handing.parts.map((part) => ({ toolkit: handing.toolkit, part, by: hander.tendy })))
     words.brief(tendy, brief)
     const started: Started = { by, tendy, role, brief, place, once }
     kept.starts.push(started)
@@ -379,6 +415,7 @@ export const garden = (planted: Planted): Garden => {
     const entry = entryOf(tendy)
     archive.set(tendy, { entry: { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, endedAt: at(), why, result: entry.result, deletion: null }, helping: entry.helping })
     roster.remove(tendy)
+    handed.delete(tendy)
     forget(tendy)
     kept.ends.push({ tendy, why })
   }
@@ -510,7 +547,7 @@ export const garden = (planted: Planted): Garden => {
     call: async (tend, call, input) => {
       const admission = admit({ caller: tend.caller, call, input }, roster.roster(), held)
       if (admission.kind === "refused") return { kind: "refused", refusal: admission.refusal }
-      const tool = toolAt(call)
+      const tool = toolFor(admission.admitted.caller, call)
       if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
       return supervised(admission.admitted.caller, tend.madeBy, call, tool, input)
     },
@@ -520,7 +557,9 @@ export const garden = (planted: Planted): Garden => {
       kept.ranOn.push({ machine, call, input })
       return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call)), [], toolkitOf(call)), call, tool, input)
     },
-    start: async (tend, role, brief, place, once) => startNow(tend, role, brief, place, once),
+    start: async (tend, role, brief, place, once, handing) => startNow(tend, role, brief, place, once, handing),
+    hand: async (tend, toolkit, tendy, part) => handNow(tend, toolkit, tendy, part),
+    takeBack: async (tend, toolkit, tendy, part) => takeBackNow(tend, toolkit, tendy, part),
     end: async (tend, tendy, why) => {
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)
       if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} stands outside the caller's own garden`)
@@ -744,8 +783,8 @@ export const garden = (planted: Planted): Garden => {
       ),
     )
     const ofPicked = entries.flatMap((entry) =>
-      held.holds(entry).listens.map(({ toolkit: id, listener }) =>
-        listenerUnit(`tool:${entry.id}:${id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${id}.${listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, toolkitStore(id), [], id)),
+      held.holds(entry).listens.map((one) =>
+        listenerUnit(`tool:${entry.id}:${one.toolkit}:${one.listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listenerOfHeld(one, (by) => handedHand(by, entry.id)), `${one.toolkit}.${one.listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: one.listener.id }, toolkitStore(one.toolkit), [], one.toolkit)),
       ),
     )
     const ofSources = [...sources].flatMap(([key, source]) => {

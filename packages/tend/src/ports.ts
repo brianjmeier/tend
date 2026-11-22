@@ -204,7 +204,7 @@ export type Gated =
   | { readonly kind: "tool"; readonly call: CallName; readonly input: Json; readonly onlyReads: boolean }
   | { readonly kind: "program"; readonly tool: string; readonly input: Json; readonly callKind: CallKind; readonly subject: string | null; readonly cwd: string }
 
-export type MadeBy = { readonly kind: "caller" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "written"; readonly listener: ListenerId }
+export type MadeBy = { readonly kind: "caller" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "written"; readonly listener: ListenerId } | { readonly kind: "handed"; readonly toolkit: ToolkitId; readonly on: TendyId }
 
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 

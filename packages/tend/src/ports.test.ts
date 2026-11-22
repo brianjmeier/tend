@@ -70,6 +70,7 @@ const supervising = (id: string, covers: Covers | null): Toolkit =>
     publishes: {},
     base: false,
     supervises: covers === null ? null : { covers, supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "seen", words: null }) }], helpers: [] },
+    parts: {},
     ended: async () => {},
   })
 

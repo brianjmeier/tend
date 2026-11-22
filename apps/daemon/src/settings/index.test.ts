@@ -45,6 +45,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
     publishes: {},
     base: false,
     supervises: null,
+    parts: {},
     ended: async () => {},
   })
 
@@ -139,7 +140,7 @@ const docText = (writer: Writer): string => JSON.stringify(writer.doc().keys().m
 
 describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
-    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {} })
+    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {} })
     const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" }, refuses: refusesNothing }])
     const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]), [])
     expect(found).toEqual({ kind: "refused", why: "the toolkit pr and the role pr both declare pr.base: one id has one declaration" })
@@ -157,7 +158,7 @@ describe("declarations", () => {
     expect(taken.kind).toBe("declared")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
     expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
-    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {} })
+    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
     expect(clash).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
   })

@@ -26,11 +26,12 @@ import { inReach, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type Push, type World } from "../../world/src/index"
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { refusal, refused, type Outcome } from "./answers"
-import { CallName, ListenerId, toolkitOf, type ToolkitId } from "./ids"
+import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
 import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
+import type { Handing } from "./holding"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -70,6 +71,9 @@ export type Tend = {
   onMachine(machine: string, call: string, input: Json): Promise<Answer>
   start(role: string, brief: string, place: Place): Promise<Answer>
   startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
+  startHanded(role: string, brief: string, parts: readonly string[]): Promise<Answer>
+  hand(tendy: TendyId, part: string): Promise<Answer>
+  takeBack(tendy: TendyId, part: string): Promise<Answer>
   end(tendy: TendyId, why: string): Promise<Answer>
   rename(tendy: TendyId, name: string): Promise<Answer>
   proposeDeletion(tendy: TendyId, why: string): Promise<Answer>
@@ -105,7 +109,9 @@ export type Tend = {
 export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
   onMachine(tend: Tend, machine: string, call: CallName, input: Json): Promise<Answer>
-  start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null): Promise<Answer>
+  start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Promise<Answer>
+  hand(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
+  takeBack(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   rename(tend: Tend, tendy: TendyId, name: string): Promise<Answer>
   proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
@@ -158,6 +164,8 @@ const PERSON_LISTENS_TO_NOTHING = "the person keeps no listener: a Tendy adds on
 const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes and squashes, from its own"
 
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy, for itself alone: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
+
+export const HANDED_BY_ITS_TOOLKIT = "a part is handed by its own toolkit's code, as the Tendy that code acts as: a Tendy's agent, the person and a supervisor hand none"
 
 export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none"
 
@@ -232,6 +240,16 @@ export const openTend = (opening: Opening): Opened => {
     if (caller.garden === caller.who.tendy) return Promise.resolve(refused("invalid", HOME_STANDS_IN_NO_GARDEN))
     return verb()
   }
+  const handing = (verb: (own: ToolkitId) => Promise<Answer>): Promise<Answer> => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", HANDED_BY_ITS_TOOLKIT)) : act(() => verb(toolkit)))
+  const partsOf = (parts: readonly string[], verb: (named: readonly PartName[]) => Promise<Answer>): Promise<Answer> => {
+    const named: PartName[] = []
+    for (const part of parts) {
+      const read = PartName.parse(part)
+      if (read.kind !== "id") return Promise.resolve(refused("invalid", idRefusalWords(read.refusal)))
+      named.push(read.id)
+    }
+    return verb(named)
+  }
   const listening = (listener: ListenerText): Promise<Answer> =>
     spelled(ListenerId, listener.id, (id) => {
       const often = Number.isInteger(listener.every) && listener.every > 0
@@ -263,8 +281,11 @@ export const openTend = (opening: Opening): Opened => {
         if (toolkitOf(name) !== toolkit) return Promise.resolve(refused("denied", notItsOwnWords(toolkit, name)))
         return host.onMachine(tend, machine, name, input)
       }),
-    start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null))),
-    startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key))),
+    start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null, null))),
+    startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key, null))),
+    startHanded: (role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", null, { toolkit: own, parts: named })))),
+    hand: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.hand(tend, own, tendy, named))),
+    takeBack: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.takeBack(tend, own, tendy, named))),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     rename: (tendy, name) => act(() => host.rename(tend, tendy, name)),
     proposeDeletion: (tendy, why) => act(() => host.proposeDeletion(tend, tendy, why)),

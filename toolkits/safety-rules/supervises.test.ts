@@ -25,6 +25,7 @@ const pr = defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 

@@ -22,5 +22,6 @@ export default defineToolkit({
   publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable } },
   base: false,
   supervises: null,
+  parts: {},
   ended: (tend, tendy) => endClaims(tend, tendy),
 })

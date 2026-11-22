@@ -38,6 +38,7 @@ const onWords = defineToolkit({
     ],
     helpers: [],
   },
+  parts: {},
   ended: async () => {},
 })
 
@@ -62,6 +63,7 @@ const lander = (heard: Heard) =>
         },
       },
     },
+    parts: {},
     ended: async () => {},
   })
 

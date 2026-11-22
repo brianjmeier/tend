@@ -45,6 +45,7 @@ const planted = () => {
     publishes: {},
     base: false,
     supervises: null,
+    parts: {},
     ended: async (tend) => {
       byTool.push(await callAll(tend, ["shelf.put", "shelf.count"]))
     },
@@ -66,6 +67,7 @@ const planted = () => {
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: [] },
+    parts: {},
     ended: async () => {},
   })
   const g: Garden = garden({
@@ -213,6 +215,26 @@ describe("listing", () => {
     const keeper = g.wear("keeper")
     expect(listing(tendyOf(keeper), g.roster.roster(), g).tools.map((one) => one.call)).toEqual(["watch.seen", "shelf.put", "shelf.peek", "shelf.count"].map(CallName.spelled))
     expect(["shelf.put", "shelf.count", "watch.seen"].map((call) => ask(port, keeper.caller, call))).toEqual(["admitted", "admitted", "admitted"])
+  })
+
+  test("a part handed to a Tendy is listed to it, after its role's picks, as the toolkit's id, a dot and the part's tool, and to no other Tendy of its role", async () => {
+    const crew = defineToolkit({
+      id: "crew",
+      settings: [],
+      secrets: [],
+      tools: { start: { says: "Starts a worker holding the work part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the work.", ["work"]) } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, listens: [], skills: [] } },
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [crew], roles: [role("lead", ["crew.start"]), role("worker", ["crew.start"])] })
+    const started = await g.wear("lead").call("crew.start", {})
+    const worker = (started.kind === "done" ? started.done.started : null) as TendyId
+    const other = g.wear("worker")
+    expect([listing(worker, g.roster.roster(), g).tools.map((one) => one.call), listing(tendyOf(other), g.roster.roster(), g).tools.map((one) => one.call)]).toEqual([["crew.start", "crew.finish"].map(CallName.spelled), [CallName.spelled("crew.start")]])
   })
 
   test("admit and listing agree on a direct call with the same roster and book", () => {

@@ -30,6 +30,7 @@ const shelf = defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 
@@ -45,6 +46,7 @@ const lamp = defineToolkit({
   publishes: {},
   base: true,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 
@@ -58,6 +60,7 @@ const supervisingToolkit = (id: string, helpers: readonly string[]) =>
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [{ id: "all", when: async () => true, then: async () => ({ kind: "allow", reason: "watched", words: null }) }], helpers },
+    parts: {},
     ended: async () => {},
   })
 

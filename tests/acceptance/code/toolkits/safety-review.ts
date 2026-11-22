@@ -168,5 +168,6 @@ export default defineToolkit({
     ],
     helpers: [REVIEWER],
   },
+  parts: {},
   ended: (tend, tendy) => reviewerEnded(tend, tendy),
 })

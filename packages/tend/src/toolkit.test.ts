@@ -14,6 +14,7 @@ const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclar
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
   ...change,
 })
@@ -128,13 +129,30 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ settings: [week, week] }))).toThrow('toolkit "hours": settings and secrets names hours.week twice')
     const dated = { now: { says: "Now.", input: { when: { type: "date" } } as never, onlyReads: true, call: async () => done("working", true) } }
     expect(() => defineToolkit(toolkit({ tools: dated }))).toThrow('toolkit "hours": tools.now.input')
-    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value or a supervisor')
+    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor or a part')
   })
 
   test("a toolkit that holds a listener, a published value or a supervisor and no tool loads, for a role to carry", () => {
     expect(Object.keys(defineToolkit(toolkit({ tools: {}, listens: [greet] })).tools)).toEqual([])
     expect(defineToolkit(toolkit({ tools: {}, publishes: { hours: { shape: "list", every: 60_000, read: async () => [] } } })).publishes).toHaveLength(1)
     expect(defineToolkit(toolkit({ tools: {}, supervises: { covers: "owner", supervisors: [judge], helpers: [] } })).supervises?.covers).toBe("owner")
+  })
+
+  test("a toolkit declares parts, each with tools, listeners and skills for one Tendy to hold, and a toolkit of one part alone loads", () => {
+    const author = {
+      tools: { handIn: { says: "Hands your work in.", input: {}, onlyReads: false, call: async () => done("in", true) } },
+      listens: [{ id: "nudge", every: 60_000, when: async () => true, then: async () => ({ kind: "settled" }) as const }],
+      skills: [{ name: "handing-in", description: "How to hand work in.", body: "Call handIn." }],
+    }
+    const loaded = defineToolkit(toolkit({ tools: {}, settings: [], parts: { author } }))
+    expect([Object.keys(loaded.parts), Object.keys(loaded.parts.author!.tools), loaded.parts.author!.listens.map((one) => one.id), loaded.parts.author!.skills.map((one) => one.name)]).toEqual([["author"], ["handIn"], ["nudge"], ["handing-in"]] as never)
+    expect(() => defineToolkit(toolkit({ parts: { author: { ...author, tools: { now: author.tools.handIn } } } }))).toThrow('toolkit "hours": tools and parts names now twice')
+    expect(() => defineToolkit(toolkit({ listens: [greet], parts: { author: { ...author, listens: [{ ...author.listens[0]!, id: "greet" }] } } }))).toThrow('toolkit "hours": listens and parts names greet twice')
+    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, listens: [], skills: [] } } }))).toThrow('toolkit "hours": parts.author.tools is empty, and the part holds nothing else: it must hold a tool, a listener or a skill')
+    expect(() => defineToolkit(toolkit({ parts: { "two words": author } }))).toThrow('toolkit "hours": parts.two words not a PartName')
+    const { parts: _parts, ...silent } = toolkit({})
+    // @ts-expect-error
+    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": parts must be a record of parts, each { tools, listens, skills }: {} when the toolkit hands none')
   })
 
   test("a tool's input type is its schema's, so the schema and the type cannot drift", () => {
@@ -161,6 +179,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       publishes: {},
       base: false,
       supervises: null,
+      parts: {},
       ended: async () => {},
     })
   })
@@ -189,6 +208,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       publishes: {},
       base: false,
       supervises: null,
+      parts: {},
       ended: async () => {},
     })
   })

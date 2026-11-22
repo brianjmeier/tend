@@ -40,12 +40,16 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     machine: localMachine(),
     registry: () => loaded.registry,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => codeHolding(() => loaded.registry, () => [])),
+    admit: admission(roster.roster, () => codeHolding(() => loaded.registry, () => [], () => [])),
     turns: fakeTurnEvents(),
     safety: () => safety,
     writer: opened.writer,
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report: () => {},
+    holding: codeHolding(() => loaded.registry, () => [], () => []),
+    hand: async () => refused("unreachable", "no part is handed in this test"),
+    takeBack: async () => refused("unreachable", "no part is taken back in this test"),
+    handedTo: () => [],
     start: async (by, parent, role, brief) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
       return done("started", "t-new")

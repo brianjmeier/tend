@@ -71,6 +71,7 @@ const hours = defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async (tend, tendy) => {
     await tend.store.put("ended", { tendy, who: tend.caller.who.kind, garden: tend.caller.garden, role: tend.caller.role })
   },
@@ -91,6 +92,7 @@ const reads = defineToolkit({
   publishes: {},
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "reads-pass", when: readsAllowed, then: allowReads }], helpers: [] },
+  parts: {},
   ended: async () => {},
 })
 
@@ -185,6 +187,7 @@ describe("a toolkit's own tool on a machine it names", () => {
     publishes: {},
     base: false,
     supervises: null,
+    parts: {},
     ended: async () => {},
   })
   const RELAY = ["relay.send", "relay.stray", "relay.kept"]
@@ -284,6 +287,7 @@ describe("settings", () => {
       publishes: {},
       base: false,
       supervises: null,
+      parts: {},
       ended: async () => {},
     })
     const g = garden({ toolkits: [late], roles: [role("reader", ["late.week"])] })
@@ -305,6 +309,7 @@ describe("settings", () => {
       publishes: {},
       base: false,
       supervises: null,
+      parts: {},
       ended: async () => {},
     })
     const g = garden({ toolkits: [notes], roles: [role("reader", ["notes.read"])] })
@@ -325,6 +330,7 @@ describe("settings", () => {
       publishes: {},
       base: false,
       supervises: null,
+      parts: {},
       ended: async () => {},
     })
     const g = garden({ toolkits: [stray], roles: [role("reader", ["stray.read"])] })
@@ -465,6 +471,7 @@ describe("listeners, draws and the repository", () => {
       publishes: {},
       base: false,
       supervises: null,
+      parts: {},
       ended: async () => {},
     })
     const g = garden({ toolkits: [stuck], roles: [role("waiter", ["stuck.kept"])] })
@@ -513,7 +520,7 @@ describe("the role book", () => {
   })
 
   test("every role of the garden holds a base toolkit's tools without picking them, the Gardener too, and a role that picks one is refused", async () => {
-    const lamp = defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, parts: {}, ended: async () => {} })
     const g = garden({ toolkits: [lamp], roles: [role("builder", [])] })
     expect([g.role("builder" as never)?.tools, g.role("gardener" as never)?.tools]).toEqual([["lamp.light"], ["lamp.light"]] as never)
     expect(await g.wear("builder").call("lamp.light", {})).toEqual(done("lit", true))
@@ -549,6 +556,7 @@ describe("the person's press", () => {
     publishes: {},
     base: false,
     supervises: null,
+    parts: {},
     ended: async () => {},
   })
   const refuses = defineToolkit({
@@ -560,6 +568,7 @@ describe("the person's press", () => {
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now" }) }], helpers: [] },
+    parts: {},
     ended: async () => {},
   })
   const pressing = () => garden({ toolkits: [hours, relay, fixtureToolkit], roles: [fixtureRole, role("planner", [...HOURS, "relay.who", "relay.checked"]), role("counter", ["databases.lease"])] })
@@ -677,6 +686,7 @@ describe("a supervisor's helpers", () => {
       ],
       helpers: ["aide"],
     },
+    parts: {},
     ended: async () => {},
   })
   const keeper = defineToolkit({
@@ -688,6 +698,7 @@ describe("a supervisor's helpers", () => {
     publishes: {},
     base: false,
     supervises: null,
+    parts: {},
     ended: async (tend, tendy) => {
       const entries = tend.roster().entries
       const helpers = entries.filter((one) => one.helping !== null)

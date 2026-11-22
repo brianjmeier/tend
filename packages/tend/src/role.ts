@@ -50,6 +50,15 @@ const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fa
 
 const SUPERVISING_IS_A_TOOLKITS = "is a toolkit's to declare, never a role's: a toolkit says what it supervises in its own supervises, and every role holds it"
 
+export const skillsOf = (declared: unknown, fault: Fault): readonly Skill[] => {
+  const skills = listed<SkillDeclaration>(declared, "skills", fault).map((skill, index) => {
+    const name = spelledAs(SkillName, skill.name, `skills[${index}].name`, fault)
+    return { name, body: skillFile(name, oneLine(skill.description, `skills[${index}].description`, fault), words(skill.body, `skills[${index}].body`, fault)) }
+  })
+  once(skills.map((skill) => skill.name), "skills", fault)
+  return skills
+}
+
 export const defineRole = <const Ls extends readonly unknown[]>(declaration: RoleDeclaration<Ls>): Role =>
   declared("role", declaration.id, (fault) => {
     const id = spelledAs(RoleId, declaration.id, "id", fault)
@@ -59,11 +68,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
     once(tools, "tools", fault)
     const carries = listed<string>(declaration.carries, "carries", fault).map((toolkit, index) => spelledAs(ToolkitId, toolkit, `carries[${index}]`, fault))
     once(carries, "carries", fault)
-    const skills = listed<SkillDeclaration>(declaration.skills, "skills", fault).map((skill, index) => {
-      const name = spelledAs(SkillName, skill.name, `skills[${index}].name`, fault)
-      return { name, body: skillFile(name, oneLine(skill.description, `skills[${index}].description`, fault), words(skill.body, `skills[${index}].body`, fault)) }
-    })
-    once(skills.map((skill) => skill.name), "skills", fault)
+    const skills = skillsOf(declaration.skills, fault)
     const { settings, secrets } = ownedBy(id, declaration, fault)
     const helpers = listed<string>(declaration.helpers, "helpers", fault).map((helper, index) => spelledAs(RoleId, helper, `helpers[${index}]`, fault))
     once(helpers, "helpers", fault)

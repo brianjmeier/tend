@@ -18,13 +18,14 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
 
 const LIGHTER = `import { defineRole } from "tend"
 
-export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 `
 
 const OLDER = `import { defineRole } from "tend"

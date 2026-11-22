@@ -57,7 +57,9 @@ import { CredentialName, Effort, resumeToken, type Credential, type Route } from
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
-import type { ListenerId } from "../../../../packages/tend/src/ids"
+import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
+import { skillsHanded, type Handed } from "../../../../packages/tend/src/holding"
+import { handedIn, handedKey, handedWith, handedWithout } from "./handed"
 import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
@@ -104,7 +106,10 @@ export type Tendies = {
   root(): TendyId | null
   homeOn(): string | null
   startHome(machine: string, by: Hand): Promise<Answer>
-  start(start: TendyStart, by: Hand, helping: ToolkitId | null): Promise<Answer>
+  start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
+  hand(tendy: TendyId, handed: Handed): Promise<Answer>
+  takeBack(tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer>
+  handedTo(tendy: TendyId): readonly Handed[]
   say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -231,7 +236,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean }
+type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly handed: readonly Handed[] }
 
 type Index = { readonly ids: readonly TendyId[] }
 
@@ -299,7 +304,7 @@ const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
-export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), ...listenerParts(doc, tendy)]
+export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), ...listenerParts(doc, tendy)]
 
 const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"], (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
@@ -327,7 +332,7 @@ export const roleChangedWords = (changer: RoleChanger, from: RoleId, to: RoleId)
 const changerOf = (tendy: TendyId, by: Hand, madeBy: MadeBy): RoleChanger | null => {
   if (by.kind === "person") return { kind: "person" }
   if (by.kind !== "tendy" || by.tendy !== tendy) return null
-  return madeBy.kind === "caller" ? { kind: "itself" } : { kind: "listener", listener: madeBy.listener }
+  return madeBy.kind === "listener" || madeBy.kind === "written" ? { kind: "listener", listener: madeBy.listener } : { kind: "itself" }
 }
 
 const NOTHING_OFFERED: Offers = { can: { steer: false, compact: false }, commands: [] }
@@ -580,7 +585,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
     launching.set(entry.id, placed)
-    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: role.skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" })
+    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: [...role.skills, ...skillsHanded(registry(), asked.handed)], brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" })
     if (launched.kind === "refused") {
       await releasing(placed)
       launching.delete(entry.id)
@@ -588,7 +593,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const written = launching.get(entry.id)!
     try {
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written]]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], ...(asked.handed.length === 0 ? [] : [[handedKey(entry.id), asked.handed] as const])]))
     } catch (error) {
       await runs.end(entry.id, { kind: "tend" })
       await releasing(placed)
@@ -621,8 +626,25 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
 
-  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null): Promise<Answer> =>
-    started(start, by, { helping, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
+  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer> =>
+    started(start, by, { helping, handed, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
+
+  const hand = async (tendy: TendyId, handed: Handed): Promise<Answer> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    await writer.commit((doc) => handedWith(doc, tendy, handed))
+    touched()
+    return done("handed", `${handed.toolkit}.${handed.part}`)
+  }
+
+  const takeBack = async (tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    if (!handedIn(writer.doc(), tendy).some((one) => one.toolkit === toolkit && one.part === part)) return refused("invalid", `${entry.name} does not hold ${toolkit}'s part ${part}`)
+    await writer.commit((doc) => handedWithout(doc, tendy, { toolkit, part }))
+    touched()
+    return done("takenBack", `${toolkit}.${part}`)
+  }
 
   const homeStarted = async (by: Hand): Promise<Answer> => {
     const runsOn = homeOn()
@@ -700,7 +722,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const launched = await runs.launch({
       tendy: entry.id,
       worktree: entry.worktree,
-      skills: role.skills,
+      skills: [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))],
       brief: entry.brief,
       route: route.routes.on,
       home: route.routes.home,
@@ -815,6 +837,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await runs.end(tendy, by)
       const given = entry.worktree === null ? null : await worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
       await forget(tendy)
+      await writer.commit(() => new Map<PartKey, Json | null>([[handedKey(tendy), null]]))
       const { kind: _live, worktree: _held, turn: _turn, interrupted: _interrupted, id, name, role, parent, startedAt, turns, result, proposedName, ...life } = entry
       await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: given, life: { kind: "kept", why: why.trim(), ...life }, turns, result, proposedName, deletion: null })
     } catch (error) {
@@ -1468,6 +1491,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     homeOn,
     startHome,
     start,
+    hand: (tendy, handed) => inTurn(() => hand(tendy, handed)),
+    takeBack: (tendy, toolkit, part) => inTurn(() => takeBack(tendy, toolkit, part)),
+    handedTo: (tendy) => handedIn(writer.doc(), tendy),
     say,
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,

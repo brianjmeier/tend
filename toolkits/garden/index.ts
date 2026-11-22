@@ -102,5 +102,6 @@ export default defineToolkit({
   publishes: {},
   base: true,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })

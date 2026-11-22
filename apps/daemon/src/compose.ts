@@ -242,7 +242,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
-  const held = codeHolding(registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)))
+  const held = codeHolding(registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const declared = declarationsOf(registry(), TEND_SETTINGS)
   if (declared.kind === "refused") return { kind: "refused", why: declared.why }
   let declarations: Declarations = declared.declarations
@@ -461,7 +461,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     writer,
     worktree: worktreeActs(lookup, repo),
     report,
-    start: async (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine, route: null }, by, helping),
+    holding: held,
+    start: async (by, parent, role, brief, helping, handed) => roster.start({ name: null, role, parent, brief, machine, route: null }, by, helping, handed),
+    hand: (tendy, handed) => roster.hand(tendy, handed),
+    takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
+    handedTo: (tendy) => roster.handedTo(tendy),
     end: async (by, tendy, why) => linkWaited(outcomeIn(await asked("tendies.end", { tendy, why }, by))),
     takeRole: (tendy, role, madeBy) => roster.takeRole({ tendy, role }, { kind: "tendy", tendy }, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
@@ -495,7 +499,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
   })
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
   schedule = looking
   loaded.code.watch(() => looking.reload(), loading.signal)
 
@@ -698,7 +702,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.send", "app", async (input) => doneRead(await commenting.deliver(PERSON, input.letter, input.key))),
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
-      procedure("tendies.start", "app", (input, as) => fencedStart(() => roster.start(input, handOf(as), null))),
+      procedure("tendies.start", "app", (input, as) => fencedStart(() => roster.start(input, handOf(as), null, []))),
       procedure("tendies.startHome", "app", (input, as) => fencedStart(() => roster.startHome(input.machine, handOf(as)))),
       reading("tendies.picks", "app", async (input) => {
         if (input.kind === "tendy") {

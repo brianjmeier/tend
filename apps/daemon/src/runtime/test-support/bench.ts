@@ -119,7 +119,7 @@ const seatsOf = (registry: Registry, holding: Holding, entries: readonly RosterE
 
 const watchedIsolate = (inner: FakeIsolate, w: Watching): Isolate => ({
   run: async (source, tend, args, limitMs) => {
-    const listener = tend.madeBy.kind === "caller" ? ListenerId.spelled("unmade") : tend.madeBy.listener
+    const listener = tend.madeBy.kind === "listener" || tend.madeBy.kind === "written" ? tend.madeBy.listener : ListenerId.spelled("unmade")
     if (args.length === 0) {
       const at = w.now()
       const ran = await inner.run(source, tend, args, limitMs)
@@ -164,7 +164,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
   const taught = fakeIsolate()
   const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
-  const held = codeHolding(() => registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)))
+  const held = codeHolding(() => registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
@@ -250,7 +250,11 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),
     report,
-    start: (by, parent, role, brief, helping) => roster.start({ name: null, role, parent, brief, machine, route: null }, by, helping),
+    holding: held,
+    start: (by, parent, role, brief, helping, handed) => roster.start({ name: null, role, parent, brief, machine, route: null }, by, helping, handed),
+    hand: (tendy, handed) => roster.hand(tendy, handed),
+    takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
+    handedTo: (tendy) => roster.handedTo(tendy),
     end: (by, tendy, why) => roster.end(tendy, by, why),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
@@ -283,7 +287,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     holding: held,
     lookup,
     hosts: () => true,
-    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },
+    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand, handed: calls.handedHand },
     writer,
     report,
     tell: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
@@ -343,7 +347,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   return {
     home,
     wear: async (role) => {
-      const tendy = startedOrThrown(await roster.start({ name: null, role: RoleId.spelled(role), parent: home, brief: "", machine, route: null }, PERSON, null), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await roster.start({ name: null, role: RoleId.spelled(role), parent: home, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },

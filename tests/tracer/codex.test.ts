@@ -34,6 +34,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "own-calls", when: own, then: judge }], helpers: [] },
+  parts: {},
   ended: async () => {},
 })
 `

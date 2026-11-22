@@ -66,6 +66,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors, helpers: [] },
+    parts: {},
     ended: async () => {},
   })
 
@@ -109,6 +110,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
     publishes: { count: { shape: "list", every: MINUTE, read: (tend) => t.read(tend) } },
     base: false,
     supervises: null,
+    parts: {},
     ended: async () => {},
   })
 
@@ -175,12 +177,16 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     machine: localMachine(),
     registry: () => code,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => codeHolding(() => code, () => [])),
+    admit: admission(roster.roster, () => codeHolding(() => code, () => [], () => [])),
     turns: fakeTurnEvents(),
     safety: setup.safety,
     writer: opened.writer,
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report,
+    holding: codeHolding(() => code, () => [], () => []),
+    hand: async () => refused("unreachable", "no part is handed in this test"),
+    takeBack: async () => refused("unreachable", "no part is taken back in this test"),
+    handedTo: () => [],
     start: async () => done("started", "t-none"),
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on the listeners bench"),
@@ -211,10 +217,10 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     world: fake.world,
     root: setup.root,
     registry: () => code,
-    holding: codeHolding(() => code, () => []),
+    holding: codeHolding(() => code, () => [], () => []),
     lookup: fakeLookup(roster),
     hosts: (tendy) => roster.roster().entries.some((entry) => entry.id === tendy && entry.machine !== DEVBOX),
-    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand },
+    hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand, handed: calls.handedHand },
     writer,
     report,
     tell: async (tendy, words) => {
@@ -905,6 +911,7 @@ const bell = defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 

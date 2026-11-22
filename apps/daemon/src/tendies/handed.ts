@@ -1,0 +1,23 @@
+import { decodeWith, list, struct, TendyId as TendyIdCodec, ToolkitId, type TendyId } from "../../../../packages/protocol/src/index"
+import type { Handed } from "../../../../packages/tend/src/holding"
+import { PartName } from "../../../../packages/tend/src/ids"
+import { partKey } from "../runtime/stores"
+import type { Doc, PartKey } from "../state/index"
+
+const handedCodec = list(struct<Handed>({ toolkit: ToolkitId, part: PartName, by: TendyIdCodec }))
+
+export const handedKey = (tendy: TendyId): PartKey => partKey(["handed", tendy])
+
+export const handedIn = (doc: Doc, tendy: TendyId): readonly Handed[] => {
+  const kept = doc.part(handedKey(tendy))
+  if (kept === null) return []
+  const decoded = decodeWith(handedCodec, kept)
+  return decoded.kind === "decoded" ? decoded.value : []
+}
+
+export const handedWith = (doc: Doc, tendy: TendyId, handed: Handed): ReadonlyMap<PartKey, readonly Handed[]> => new Map([[handedKey(tendy), [...handedIn(doc, tendy), handed]]])
+
+export const handedWithout = (doc: Doc, tendy: TendyId, gone: Pick<Handed, "toolkit" | "part">): ReadonlyMap<PartKey, readonly Handed[] | null> => {
+  const left = handedIn(doc, tendy).filter((one) => one.toolkit !== gone.toolkit || one.part !== gone.part)
+  return new Map([[handedKey(tendy), left.length === 0 ? null : left]])
+}

@@ -93,6 +93,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     publishes: {},
     base: false,
     supervises: null,
+    parts: {},
     ended: async (tend) => c.byTool(tend),
   })
   const probe = defineToolkit({
@@ -157,6 +158,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     publishes: {},
     base: false,
     supervises: null,
+    parts: {},
     ended: async () => {},
   })
   const git = defineToolkit({
@@ -171,6 +173,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     publishes: {},
     base: false,
     supervises: null,
+    parts: {},
     ended: async () => {},
   })
   const look: Supervisor = {
@@ -199,6 +202,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     publishes: {},
     base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
+    parts: {},
     ended: async () => {},
   })
   const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash"]
@@ -276,7 +280,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     machine: localMachine(),
     registry,
     lookup: fakeLookup(roster),
-    admit: wrap(admission(roster.roster, () => codeHolding(registry, () => [])), c),
+    admit: wrap(admission(roster.roster, () => codeHolding(registry, () => [], () => [])), c),
     turns: fakeTurnEvents(),
     safety: () => c.safety,
     writer: opened.writer,
@@ -291,6 +295,10 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       },
     },
     report: (what) => reports.push(what),
+    holding: codeHolding(registry, () => [], () => []),
+    hand: async () => refused("unreachable", "no part is handed in this test"),
+    takeBack: async () => refused("unreachable", "no part is taken back in this test"),
+    handedTo: () => [],
     start: async (by, parent, role, brief, helping) => {
       starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)
       const id = TendyId.spelled(`t-started-${starts.length}`)

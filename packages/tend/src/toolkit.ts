@@ -1,9 +1,55 @@
-import { RoleId, SHAPES, type Json, type Shape, type TendyId } from "../../protocol/src/index"
+import { RoleId, SHAPES, type Answer, type Json, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
-import { ListenerId, PublishedName, ToolkitId } from "./ids"
+import { ListenerId, PartName, PublishedName, ToolkitId } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
+import { skillsOf, type SkillDeclaration } from "./role"
 import type { Tend } from "./tend"
 import { declaredTool, type Tool, type ToolDeclaration, type ToolInputs } from "./tool"
+import type { InferToolInput, ToolInputSchema } from "./tool-schema"
+
+export type PartTool<Schema extends ToolInputSchema = ToolInputSchema> = {
+  readonly says: string
+  readonly input: Schema
+  readonly onlyReads: boolean
+  call(tend: Tend, input: InferToolInput<Schema>, handedBy: Tend): Promise<Answer>
+}
+
+export type PartListener<T = unknown> = {
+  readonly id: ListenerId
+  readonly every: number
+  when(tend: Tend, handedBy: Tend): Promise<T | null | false>
+  then(tend: Tend, seen: T, handedBy: Tend): Promise<Outcome>
+}
+
+export type Part = {
+  readonly name: PartName
+  readonly tools: { readonly [name: string]: PartTool }
+  readonly listens: readonly PartListener[]
+  readonly skills: readonly Skill[]
+}
+
+export type PartToolDeclaration<Schema extends ToolInputSchema> = {
+  readonly says: string
+  readonly input: Schema
+  readonly onlyReads: boolean
+  readonly call: (tend: Tend, input: InferToolInput<Schema>, handedBy: Tend) => Promise<Answer>
+}
+
+export type PartListenerDeclaration<T> = {
+  readonly id: string
+  readonly every: number
+  readonly when: (tend: Tend, handedBy: Tend) => Promise<T | null | false>
+  readonly then: (tend: Tend, seen: T, handedBy: Tend) => Promise<Outcome>
+}
+
+export type PartDeclaration<A extends ToolInputs> = {
+  readonly tools: { readonly [Name in keyof A]: PartToolDeclaration<A[Name]> }
+  readonly listens: readonly PartListenerDeclaration<unknown>[]
+  readonly skills: readonly SkillDeclaration[]
+}
+
+export type PartInputs = { readonly [part: string]: ToolInputs }
 
 export type Supervisor<T = unknown> = {
   readonly id: ListenerId
@@ -33,6 +79,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly publishes: readonly Published[]
   readonly base: boolean
   readonly supervises: Supervising | null
+  readonly parts: { readonly [name: string]: Part }
   ended(tend: Tend, tendy: TendyId): Promise<void>
 }
 
@@ -48,7 +95,7 @@ type Supervisors<Ss extends readonly unknown[]> = { readonly [K in keyof Ss]: Su
 
 export type SupervisingDeclaration<Ss extends readonly unknown[]> = { readonly covers: Covers; readonly supervisors: Supervisors<Ss>; readonly helpers: readonly string[] }
 
-export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[]> = {
+export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[], Ps extends PartInputs = PartInputs> = {
   readonly id: string
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
@@ -57,10 +104,11 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly publishes: { readonly [name: string]: PublishDeclaration }
   readonly base: boolean
   readonly supervises: SupervisingDeclaration<Ss> | null
+  readonly parts: { readonly [Part in keyof Ps]: PartDeclaration<Ps[Part]> }
   readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
 }
 
-export const defineToolkit = <const A extends ToolInputs, const Ls extends readonly unknown[], const Ss extends readonly unknown[]>(declaration: ToolkitDeclaration<A, Ls, Ss>): Toolkit<A> =>
+export const defineToolkit = <const A extends ToolInputs, const Ls extends readonly unknown[], const Ss extends readonly unknown[], const Ps extends PartInputs>(declaration: ToolkitDeclaration<A, Ls, Ss, Ps>): Toolkit<A> =>
   declared("toolkit", declaration.id, (fault) => {
     const id = spelledAs(ToolkitId, declaration.id, "id", fault)
     const { settings, secrets } = ownedBy(id, declaration, fault)
@@ -71,11 +119,47 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const publishes = publishesOf(declaration.publishes, fault)
     const base = typeof declaration.base === "boolean" ? declaration.base : fault("base", "must be true, for a toolkit every role holds, or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
-    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null) fault("tools", HOLDS_NOTHING)
-    return { id, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, base, supervises, ended: fn(declaration.ended, "ended", fault) }
+    const parts = partsOf(declaration.parts, fault)
+    once([...names, ...parts.flatMap((part) => Object.keys(part.tools))], "tools and parts", fault)
+    once([...listens, ...parts.flatMap((part) => part.listens)].map((listener) => listener.id), "listens and parts", fault)
+    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && parts.length === 0) fault("tools", HOLDS_NOTHING)
+    return { id, settings, secrets, tools: tools as Toolkit<A>["tools"], listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), ended: fn(declaration.ended, "ended", fault) }
   })
 
-const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value or a supervisor"
+const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor or a part"
+
+const PARTS_WORDS = "must be a record of parts, each { tools, listens, skills }: {} when the toolkit hands none"
+
+const within =
+  (prefix: string, fault: Fault): Fault =>
+  (field, why) =>
+    fault(`${prefix}.${field}`, why)
+
+const partListensOf = (declared: unknown, fault: Fault): readonly PartListener[] => {
+  const listens = listed<PartListenerDeclaration<unknown>>(declared, "listens", fault).map((listener, index): PartListener => {
+    const field = `listens[${index}]`
+    return { id: spelledAs(ListenerId, listener.id, `${field}.id`, fault), every: often(listener.every, `${field}.every`, fault), when: fn(listener.when, `${field}.when`, fault), then: fn(listener.then, `${field}.then`, fault) }
+  })
+  once(listens.map((listener) => listener.id), "listens", fault)
+  return listens
+}
+
+const partOf = (named: string, declared: PartDeclaration<ToolInputs>, outer: Fault): Part => {
+  const name = spelledAs(PartName, named, `parts.${named}`, outer)
+  const fault = within(`parts.${name}`, outer)
+  if (typeof declared !== "object" || declared === null || typeof declared.tools !== "object" || declared.tools === null) return fault("tools", "must be a record of tools: {} when the part holds none")
+  const tools = Object.fromEntries(Object.keys(declared.tools).map((tool) => [tool, declaredTool(tool, declared.tools[tool] as never, fault) as unknown as PartTool]))
+  const listens = partListensOf(declared.listens, fault)
+  const skills = skillsOf(declared.skills, fault)
+  if (Object.keys(tools).length === 0 && listens.length === 0 && skills.length === 0) fault("tools", "is empty, and the part holds nothing else: it must hold a tool, a listener or a skill")
+  return { name, tools, listens, skills }
+}
+
+const partsOf = (declared: unknown, fault: Fault): readonly Part[] => {
+  if (typeof declared !== "object" || declared === null || Array.isArray(declared)) return fault("parts", PARTS_WORDS)
+  const parts = declared as { readonly [name: string]: PartDeclaration<ToolInputs> }
+  return Object.keys(parts).map((name) => partOf(name, parts[name]!, fault))
+}
 
 const SUPERVISES_WORDS = "must be null, when the toolkit supervises nothing, or { covers, supervisors, helpers }"
 

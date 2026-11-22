@@ -1165,6 +1165,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -1397,6 +1398,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -1525,6 +1527,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -1657,6 +1660,7 @@ export default defineToolkit({
     supervisors: [{ id: "keeps", when: async (_tend, call) => actOf(call), then: async (tend, _call, act): Promise<Ruling> => ({ kind: "allow", reason: await acted(tend, act), words: null }) }],
     helpers: ["aide"],
   },
+  parts: {},
   ended: async () => {},
 })
 `
@@ -2316,6 +2320,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -2468,6 +2473,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -3921,6 +3927,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -5698,6 +5705,7 @@ export default defineToolkit({
   publishes: { marks: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("marks")) ?? [] } },
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -5871,6 +5879,7 @@ export default defineToolkit({
   publishes: { beats: { shape: "list", every: 1000, read: async (tend) => (await tend.store.get("beats")) ?? [] } },
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -6004,6 +6013,7 @@ export default defineToolkit({
   },
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -7183,6 +7193,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -8287,6 +8298,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: null,
+  parts: {},
   ended: async () => {},
 })
 `
@@ -8598,6 +8610,7 @@ export default defineToolkit({
   publishes: {},
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "mcpProxy-calls", when: mcpProxyCall, then: judge }], helpers: [] },
+  parts: {},
   ended: async () => {},
 })
 `

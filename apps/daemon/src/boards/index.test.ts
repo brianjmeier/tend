@@ -327,6 +327,7 @@ const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     publishes: Object.fromEntries(Object.entries(publishes).map(([name, shape]) => [name, { shape, every: 60_000, read: async () => null }])),
     base: false,
     supervises: null,
+    parts: {},
     ended: async () => {},
   })
 
