@@ -9,6 +9,7 @@ import { standInSsh } from "../../../../packages/pipe/src/stand-in-ssh"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
+import { ownPacked } from "./own"
 import { placer, type Ships } from "./placer"
 import { shellWord } from "./start"
 
@@ -28,7 +29,12 @@ const shellTo = (alias: string): Pipe => {
   return { ...pipe, hand: (machine, bytes, path, signal) => { handed += 1; return pipe.hand(machine, bytes, path, signal) } }
 }
 
-const placed = (with_: Ships, alias: string) => placer({ files: world.files, ships: with_, shell: shellTo, lanes: () => () => fakePipe() })(devbox, alias)
+const reported: string[] = []
+
+const placedWith = (with_: Ships, alias: string, own: readonly string[]) =>
+  placer({ files: world.files, ships: with_, shell: shellTo, lanes: () => () => fakePipe(), own: ownPacked({ ...world, env: { ...world.env, var: (name) => (name === "PATH" ? "/usr/bin:/bin" : null) } }, () => own), report: (what, error) => { reported.push(`${what}: ${String(error)}`) } })(devbox, alias)
+
+const placed = (with_: Ships, alias: string) => placedWith(with_, alias, [])
 
 const ready = (reached: ReturnType<typeof placed>) => reached.ready(() => {}, new AbortController().signal)
 
@@ -101,6 +107,29 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     await ready(reached)
     expect(await reached.linked(new AbortController().signal)).toEqual({ kind: "done" })
     expect([(await readdir(ROOT())).sort(), await exists(`${ROOT()}/home-1/tend-daemon`)]).toEqual([["daemon.log", "home-1"], true])
+  })
+
+  test("your folder is packed by the real tar, handed and unpacked owner-only into the build's folder with all but the skipped files, and is handed again only once it changes", async () => {
+    const own = `${root}/your code`
+    await mkdir(`${own}/toolkits/greeting`, { recursive: true })
+    await mkdir(`${own}/.git`, { recursive: true })
+    await mkdir(`${own}/node_modules/left`, { recursive: true })
+    await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 1\n")
+    await writeFile(`${own}/toolkits/greeting/it's words.ts`, "export const words = 1\n")
+    await writeFile(`${own}/.git/HEAD`, "ref: main\n")
+    await writeFile(`${own}/node_modules/left/index.js`, "module.exports = 1\n")
+    const at = `${ROOT()}/home-1/own`
+    reported.length = 0
+    handed = 0
+    const reached = placedWith(ships, "tend-sha256sum", [own])
+    const answer = await ready(reached)
+    expect(answer.kind === "ready" ? answer.far.daemon.slice(-2) : answer).toEqual(["--own", at])
+    expect([handed, reported, (await readdir(at, { recursive: true })).sort(), (await readdir(`${ROOT()}/home-1`)).sort()]).toEqual([1, [], ["placed", "toolkits", "toolkits/greeting", "toolkits/greeting/index.ts", "toolkits/greeting/it's words.ts"], ["code", "own", "placed", "tend-daemon"]])
+    expect([await readFile(`${at}/toolkits/greeting/it's words.ts`, "utf8"), await modeOf(`${at}/toolkits/greeting/index.ts`), await modeOf(at)]).toEqual(["export const words = 1\n", 0o600, 0o700])
+    expect([await reached.handOwn(new AbortController().signal), handed]).toEqual([{ kind: "done" }, 1])
+    await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 2\n")
+    expect([await reached.handOwn(new AbortController().signal), handed, await readFile(`${at}/toolkits/greeting/index.ts`, "utf8")]).toEqual([{ kind: "done" }, 2, "export default 2\n"])
+    expect([(await readdir(`${ROOT()}/home-1`)).sort(), reported]).toEqual([["code", "own", "placed", "tend-daemon"], []])
   })
 
   test("this Mac, asked as it is, is refused for want of a macOS archive, naming its system", async () => {

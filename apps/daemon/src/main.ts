@@ -17,6 +17,7 @@ import { BUILD_FLAG, buildOf, HELPER_MODE, runsAgain, type Itself } from "./itse
 import { handedLinkCredential } from "./link/index"
 import { FAR_FLAG, reachOver, readFarFile, shellOver } from "./machines/far-file"
 import type { ThisMachine } from "./machines/here"
+import { OWN_FLAG } from "./machines/own"
 import { readShips, SHIPS_FLAG } from "./machines/placer"
 import { MANIFEST } from "../../pack/src/index"
 import { CREDENTIAL_FLAG, MACHINE_FLAG } from "./machines/start"
@@ -25,16 +26,16 @@ import { fileSecretStore } from "./settings/real"
 import { createDaemonRuntime, DaemonStartupInterrupted } from "./scope/daemon-runtime"
 import { daemonStop, type Ending } from "./scope/stop"
 
-const VALUED = ["--under", "--code", BUILD_FLAG, MACHINE_FLAG, FAR_FLAG, SHIPS_FLAG]
+const VALUED = ["--under", "--code", BUILD_FLAG, MACHINE_FLAG, FAR_FLAG, SHIPS_FLAG, OWN_FLAG]
 
 const usageOf = (itself: Itself): string => {
-  const told = `--under <folder> --code <folder>${itself.kind === "source" ? ` ${BUILD_FLAG} <name>` : ""} [${SHIPS_FLAG} <folder> | ${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG}]`
+  const told = `--under <folder> --code <folder>${itself.kind === "source" ? ` ${BUILD_FLAG} <name>` : ""} [${SHIPS_FLAG} <folder> | ${FAR_FLAG} <file> | ${MACHINE_FLAG} <id> ${CREDENTIAL_FLAG} [${OWN_FLAG} <folder>]]`
   return itself.kind === "source" ? `usage: bun apps/daemon/src/tend-daemon.ts ${told}` : `usage: tend-daemon ${told}`
 }
 
 type Told = { readonly kind: "far"; readonly file: string } | { readonly kind: "ships"; readonly folder: string } | { readonly kind: "not-told" }
 
-type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId }
+type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId; readonly own: readonly string[] }
 
 type Flags = { readonly under: string; readonly code: string; readonly build: BuildId; readonly here: Here }
 
@@ -56,6 +57,7 @@ const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   if ((named === null) !== !handed) return `${MACHINE_FLAG} and ${CREDENTIAL_FLAG} are given together or not at all; ${USAGE}`
   if (named !== null && read.has(FAR_FLAG)) return `${FAR_FLAG} is told to the daemon on the machine you sit at alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
   if (named !== null && read.has(SHIPS_FLAG)) return `${SHIPS_FLAG} is told to the daemon on the machine you sit at alone, never to a daemon started with ${MACHINE_FLAG}; ${USAGE}`
+  if (named === null && read.has(OWN_FLAG)) return `${OWN_FLAG} is told to a daemon started with ${MACHINE_FLAG} alone, by the machine you sit at, which reads your folder from its setting code.own; ${USAGE}`
   if (read.has(SHIPS_FLAG) && read.has(FAR_FLAG)) return `${SHIPS_FLAG} and ${FAR_FLAG} are two ways to say how a linked machine runs Tend: give one; ${USAGE}`
   const build = buildOf(itself, read.get(BUILD_FLAG) ?? null)
   if (build.kind === "refused") return build.why
@@ -69,7 +71,8 @@ const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   }
   const machine = parseMachineId(named)
   if (typeof machine !== "string") return `${MACHINE_FLAG} ${named} is not a machine's name: letters, digits, dots and dashes, at most 64`
-  return { ...flags, here: { kind: "linked", machine } }
+  const own = read.get(OWN_FLAG) ?? ""
+  return { ...flags, here: { kind: "linked", machine, own: own === "" ? [] : [resolve(own)] } }
 }
 
 export const runDaemon = async (args: readonly string[], itself: Itself): Promise<void> => {
@@ -146,7 +149,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
           report(`the daemon with pid ${pid} that holds this folder could not be asked to stop`, error)
         }
       }
-      return { kind: "linked", machine: here.machine, credential, askToStop }
+      return { kind: "linked", machine: here.machine, credential, askToStop, own: here.own }
     }
     const { told } = here
     if (told.kind === "not-told") return { kind: "dialing", far: { kind: "not-told" } }

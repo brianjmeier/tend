@@ -1858,7 +1858,7 @@ const daemonOf = async (made: Awaited<ReturnType<typeof composedAs>>, under: str
 
 const linkedAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => linkedOn(DEVBOX, credential, askToStop)
 
-const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop })
+const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop, own: [] })
 
 const socketPipe = (socket: string): Pipe => ({
   hand: async () => ({ kind: "unreachable" }),

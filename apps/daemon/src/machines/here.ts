@@ -10,6 +10,7 @@ import { MACHINES_LINKED, readLinked } from "./linked"
 import type { FarFile } from "./far-file"
 import { hearing, linking, toldReach, type Reached } from "./linking"
 import type { Listings } from "./listings"
+import { ownPacked } from "./own"
 import { placer, SHIPS_FLAG, type Ships } from "./placer"
 import type { FarCommand } from "./start"
 
@@ -22,7 +23,7 @@ export type Told =
 
 export type ThisMachine =
   | { readonly kind: "dialing"; readonly far: Told }
-  | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void }
+  | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void; readonly own: readonly string[] }
 
 export const machineOf = (here: ThisMachine): MachineId => (here.kind === "dialing" ? DIALING : here.machine)
 
@@ -36,10 +37,12 @@ export type Machines = {
   reaches(): readonly MachineId[]
   press(pressed: MachinePress): Promise<Answer>
   connected(heard: () => void, signal: AbortSignal): void
+  codeReloaded(): void
 }
 
 export type MachinesOptions = {
-  readonly world: Pick<World, "clock" | "ids" | "random" | "files">
+  readonly world: Pick<World, "clock" | "ids" | "random" | "files" | "processes" | "env">
+  readonly own: () => readonly string[]
   readonly report: Report
   readonly life: AbortSignal
   readonly listings: Pick<Listings, "follow" | "keepOnly">
@@ -62,12 +65,12 @@ const shapeRefusal = (value: Json): string | null => {
 
 const ownEntry: MachineEntry = { kind: "here", machine: DIALING }
 
-const reachOf = (far: Exclude<Told, { readonly kind: "not-told" }>, files: World["files"]): ((machine: MachineId, alias: string) => Reached) =>
-  far.kind === "told" ? toldReach(far.reach, far.far) : placer({ files, ships: far.ships, shell: far.shell, lanes: far.lanes })
+const reachOf = (far: Exclude<Told, { readonly kind: "not-told" }>, { world, own, report }: MachinesOptions): ((machine: MachineId, alias: string) => Reached) =>
+  far.kind === "told" ? toldReach(far.reach, far.far) : placer({ files: world.files, ships: far.ships, shell: far.shell, lanes: far.lanes, own: ownPacked(world, own), report })
 
 const told = (far: Exclude<Told, { readonly kind: "not-told" }>, options: MachinesOptions): Machines => {
   const { world, report, life, listings, heard, serves, build, log, touched } = options
-  const linked = linking({ credential: mintLinkCredential(world), serves, reach: reachOf(far, world.files), world, report, life, listings, heard, build, log, touched })
+  const linked = linking({ credential: mintLinkCredential(world), serves, reach: reachOf(far, options), world, report, life, listings, heard, build, log, touched })
   return {
     link: linked.link,
     refusal: shapeRefusal,
@@ -81,6 +84,7 @@ const told = (far: Exclude<Told, { readonly kind: "not-told" }>, options: Machin
     reaches: () => linked.links().map((one) => one.machine as MachineId),
     press: linked.press,
     connected: linked.connected,
+    codeReloaded: linked.codeReloaded,
   }
 }
 
@@ -118,6 +122,7 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">, heard: Hea
     reaches: () => [],
     press: async (pressed) => refused({ kind: "unknown", closest: closest(pressed.machine, []) }, `Tend links no machine ${pressed.machine}: ${UNTOLD}`),
     connected: () => {},
+    codeReloaded: () => {},
   }
 }
 
@@ -145,6 +150,7 @@ const elsewhere = (machine: MachineId, { upward, listings, heard, life, touched,
     reaches: () => [DIALING],
     press: async (pressed) => refused("invalid", `${pressed.machine} is not pressed here: ${away}`),
     connected: connects.connected,
+    codeReloaded: () => {},
   }
 }
 

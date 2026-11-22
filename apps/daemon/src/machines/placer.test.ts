@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { BuildId, type MachineStart } from "../../../../packages/protocol/src/index"
-import { memFiles } from "../../../../packages/world/src/fake"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
 import type { FarFile } from "./far-file"
+import { ownPacked } from "./own"
 import { ASK, HELD, PLACE, placer, readShips, SWEEP, wordsOf, type Ships } from "./placer"
 
 const devbox = "devbox" as MachineId
@@ -58,13 +59,17 @@ const machine = (): Far => {
     const words = wordsGiven(script)
     const body = script.slice(script.indexOf("\n") + 1)
     if (script === ASK) return output(0, `${far.home}\n${far.uname}\n`, "")
-    if (body === HELD) return output(0, far.placed.get(words[0] ?? "") ?? "", "")
+    if (body === HELD) {
+      const [program = "", marker = ""] = words
+      return output(0, far.placed.has(`${program.slice(0, program.lastIndexOf("/"))}/placed`) ? (far.placed.get(marker) ?? "") : "", "")
+    }
     if (body === PLACE) {
       const [archive, wanted, folder] = words
       const handed = pipe.landed(devbox).get(archive ?? "")
       if (far.failsPlacing !== null) return output(1, "", far.failsPlacing)
       if (handed === undefined || sha256(handed) !== wanted) return output(1, "", `the archive handed to ${archive} has sha256 ${handed === undefined ? "none" : sha256(handed)}, where the machine you sit at sent ${wanted}\n`)
-      far.placed.set(`${folder}/tend-daemon`, `${wanted}\n`)
+      for (const marker of [...far.placed.keys()]) if (marker.startsWith(`${folder}/`)) far.placed.delete(marker)
+      far.placed.set(`${folder}/placed`, `${wanted}\n`)
       return output(0, "", "")
     }
     if (body === SWEEP) return output(0, "", "")
@@ -73,21 +78,26 @@ const machine = (): Far => {
   return far
 }
 
-type Bench = { readonly far: Far; readonly reached: ReturnType<ReturnType<typeof placer>>; readonly lanes: FarFile[]; readonly doing: MachineStart[] }
+type Bench = { readonly far: Far; readonly reached: ReturnType<ReturnType<typeof placer>>; readonly lanes: FarFile[]; readonly doing: MachineStart[]; readonly here: FakeWorld; readonly reported: string[]; own: readonly string[] }
 
 const bench = async (): Promise<Bench> => {
   const far = machine()
-  const files = memFiles()
+  const here = fakeWorld(FAKE_START)
+  const files = here.files
   await files.writeAtomic("/ships/linux-x64.tar.gz", LINUX)
   await files.writeAtomic("/ships/macos-arm64.tar.gz", MAC)
+  const reported: string[] = []
   const lanes: FarFile[] = []
   const lanePipe = (told: FarFile) => (alias: string): Pipe => {
     lanes.push(told)
     expect(alias).toBe("tend-devbox")
     return far.pipe
   }
-  const reached = placer({ files, ships: SHIPS, shell: () => far.pipe, lanes: lanePipe })(devbox, "tend-devbox")
-  return { far, reached, lanes, doing: [] }
+  const kept = { own: [] as readonly string[] }
+  const own = ownPacked(here.world, () => kept.own)
+  const report = (what: string, error: unknown): void => { reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }
+  const reached = placer({ files, ships: SHIPS, shell: () => far.pipe, lanes: lanePipe, own, report })(devbox, "tend-devbox")
+  return { far, reached, lanes, doing: [], here, reported, get own() { return kept.own }, set own(folders) { kept.own = folders } }
 }
 
 const readied = async (b: Bench) => b.reached.ready((start) => { b.doing.push(start) }, new AbortController().signal)
@@ -149,10 +159,10 @@ describe("placing Tend on a machine before it is started", () => {
 
   test("a place that already holds the build with the archive's sha256 is sent nothing, and one with another sha256 is placed again", async () => {
     const b = await bench()
-    b.far.placed.set(`${FOLDER}/tend-daemon`, `${sha256(LINUX)}\n`)
+    b.far.placed.set(`${FOLDER}/placed`, `${sha256(LINUX)}\n`)
     const held = await readied(b)
     expect([held.kind, b.far.pipe.landed(devbox).size, b.far.scripts.length]).toEqual(["ready", 0, 2])
-    b.far.placed.set(`${FOLDER}/tend-daemon`, `${"b".repeat(64)}\n`)
+    b.far.placed.set(`${FOLDER}/placed`, `${"b".repeat(64)}\n`)
     await readied(b)
     expect(b.far.pipe.landed(devbox).size).toBe(1)
   })
@@ -193,6 +203,78 @@ describe("placing Tend on a machine before it is started", () => {
     await readied(b)
     expect(await b.reached.linked(new AbortController().signal)).toEqual({ kind: "done" })
     expect(wordsGiven(b.far.scripts.at(-1) ?? "")).toEqual([ROOT, "home-1"])
+  })
+})
+
+const OWN_A = encoded("your folder, packed")
+const OWN_B = encoded("your folder, changed and packed again")
+const OWN_AT = `${FOLDER}/own`
+const DAEMON = [`${FOLDER}/tend-daemon`, "--under", `${HOME}/.local/share/dev.tend`, "--code", `${FOLDER}/code`]
+
+const tarGives = (b: Bench, bytes: Uint8Array): void => b.here.processes.script("tar", { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: bytes, stderr: new Uint8Array() } })
+
+const yours = async (b: Bench): Promise<void> => {
+  for (const path of ["toolkits/greeting/index.ts", "toolkits/greeting/words.ts", "roles/greeter.ts", ".git/HEAD", "node_modules/left/index.js", "toolkits/.draft.ts"]) await b.here.files.writeAtomic(`/own/${path}`, encoded(`// ${path}\n`))
+  b.here.env.set("PATH", "/usr/bin:/bin")
+  b.own = ["/own"]
+}
+
+const handOwn = (b: Bench) => b.reached.handOwn(new AbortController().signal)
+
+describe("your folder on a machine Home puts its build on", () => {
+  test("with no folder of yours, Home sends these three scripts and starts the daemon with these words, and packs nothing", async () => {
+    const b = await bench()
+    const ready = await readied(b)
+    expect(ready.kind === "ready" ? ready.far.daemon : ready).toEqual(DAEMON)
+    expect(b.far.scripts).toEqual([ASK, `${wordsOf([`${FOLDER}/tend-daemon`, `${FOLDER}/placed`])}\n${HELD}`, `${wordsOf([`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER])}\n${PLACE}`])
+    expect([b.here.processes.ran(), await handOwn(b), b.far.scripts.length]).toEqual([[], { kind: "done" }, 3])
+  })
+
+  test("your folder is packed from the files the loader reads, handed after the build as one archive named by its sha256, placed in the build's folder, and the daemon is told it with --own", async () => {
+    const b = await bench()
+    await yours(b)
+    tarGives(b, OWN_A)
+    const ready = await readied(b)
+    expect(ready.kind === "ready" ? ready.far.daemon : ready).toEqual([...DAEMON, "--own", OWN_AT])
+    const [packing] = b.here.processes.ran()
+    const files = decoded(packing?.stdin ?? new Uint8Array()).split("\n").filter((line) => line.includes("type=file")).map((line) => line.split(" ")[0])
+    expect([packing?.program, packing?.args, packing?.cwd, packing?.env, files]).toEqual(["tar", ["--format", "ustar", "--options", "gzip:!timestamp", "-czf", "-", "@-"], "/own", [["PATH", "/usr/bin:/bin"]], ["./roles/greeter.ts", "./toolkits/greeting/index.ts", "./toolkits/greeting/words.ts"]])
+    expect(b.far.scripts.slice(3).map(wordsGiven)).toEqual([[`${FOLDER}/tend-daemon`, `${OWN_AT}/placed`], [`${FOLDER}/own-${sha256(OWN_A)}.tar.gz`, sha256(OWN_A), OWN_AT]])
+    expect([...b.far.pipe.landed(devbox)]).toEqual([[`${FOLDER}.tar.gz`, LINUX], [`${FOLDER}/own-${sha256(OWN_A)}.tar.gz`, OWN_A]])
+    expect([b.far.placed.get(`${OWN_AT}/placed`), b.reported]).toEqual([`${sha256(OWN_A)}\n`, []])
+  })
+
+  test("while the link is up, an unchanged folder is not handed again and a changed one is, into the same place", async () => {
+    const b = await bench()
+    await yours(b)
+    tarGives(b, OWN_A)
+    await readied(b)
+    expect([await handOwn(b), b.far.pipe.landed(devbox).size]).toEqual([{ kind: "done" }, 2])
+    tarGives(b, OWN_B)
+    expect(await handOwn(b)).toEqual({ kind: "done" })
+    expect([b.far.pipe.landed(devbox).get(`${FOLDER}/own-${sha256(OWN_B)}.tar.gz`), b.far.placed.get(`${OWN_AT}/placed`)]).toEqual([OWN_B, `${sha256(OWN_B)}\n`])
+    await readied(b)
+    expect(b.far.pipe.landed(devbox).size).toBe(3)
+  })
+
+  test("a folder that could not be packed is reported and does not stop the link: the daemon is still told the place, and nothing of yours is handed", async () => {
+    const b = await bench()
+    await yours(b)
+    b.here.processes.script("tar", { kind: "ends", output: output(1, "", "tar: cannot read it") })
+    const ready = await readied(b)
+    expect(ready.kind === "ready" ? ready.far.daemon : ready).toEqual([...DAEMON, "--own", OWN_AT])
+    expect([b.reported, [...b.far.pipe.landed(devbox).keys()]]).toEqual([["your folder was not put on devbox: your folder /own was not packed for another machine: tar: cannot read it"], [`${FOLDER}.tar.gz`]])
+    expect(await handOwn(b)).toEqual({ kind: "refused", why: "your folder /own was not packed for another machine: tar: cannot read it" })
+  })
+
+  test("a daemon started before your folder was named is handed nothing of it while it runs, and is told it when it is started again", async () => {
+    const b = await bench()
+    await readied(b)
+    await yours(b)
+    tarGives(b, OWN_A)
+    expect([await handOwn(b), b.here.processes.ran(), b.far.pipe.landed(devbox).size]).toEqual([{ kind: "done" }, [], 1])
+    const again = await readied(b)
+    expect(again.kind === "ready" ? again.far.daemon : again).toEqual([...DAEMON, "--own", OWN_AT])
   })
 })
 

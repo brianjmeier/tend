@@ -24,6 +24,7 @@ export type Reached = {
   ready(doing: (start: MachineStart) => void, signal: AbortSignal): Promise<Ready>
   stopping(signal: AbortSignal): Promise<Stopping>
   linked(signal: AbortSignal): Promise<Swept>
+  handOwn(signal: AbortSignal): Promise<Swept>
 }
 
 export const toldReach = (reach: (alias: string) => Pipe, far: FarCommand) => (_machine: MachineId, alias: string): Reached => ({
@@ -35,6 +36,7 @@ export const toldReach = (reach: (alias: string) => Pipe, far: FarCommand) => (_
     return read.kind === "read" ? { kind: "ready", stopper: { helper: far.helper, state: read.state } } : read
   },
   linked: async () => ({ kind: "done" }),
+  handOwn: async () => ({ kind: "done" }),
 })
 
 export type LinkingOptions = {
@@ -60,6 +62,7 @@ export type Linking = {
   entries(): readonly MachineEntry[]
   press(pressed: MachinePress): Promise<Answer>
   connected(heard: () => void, signal: AbortSignal): void
+  codeReloaded(): void
 }
 
 export const hearing = (): { readonly connected: Linking["connected"]; readonly tell: () => void } => {
@@ -84,6 +87,7 @@ type Kept = {
   mark(stopped: boolean): Promise<void>
   starting: boolean
   readonly heard: Heard
+  readonly handOwn: () => void
   build: BuildId | null
   doing: MachineStart
   replacedFrom: BuildId | null
@@ -142,6 +146,11 @@ export const linking = (options: LinkingOptions): Linking => {
       if (answer.kind === "refused") return refused("invalid", answer.why)
       return done(answer.kind, machine)
     }
+    const handOwn = (): void => {
+      void reached.handOwn(signal).then((handed) => {
+        if (handed.kind === "refused" && !signal.aborted) report(`your folder was not put on ${machine}`, new Error(handed.why))
+      }, (error: unknown) => report(`putting your folder on ${machine} failed`, error))
+    }
     const one: Kept = {
       alias,
       link: added,
@@ -167,6 +176,7 @@ export const linking = (options: LinkingOptions): Linking => {
       },
       starting: false,
       heard: heardOver(machine, added, touched, signal, heard, report, true),
+      handOwn,
       build: null,
       doing: { kind: "steady" },
       replacedFrom: null,
@@ -221,6 +231,7 @@ export const linking = (options: LinkingOptions): Linking => {
       if (read.value === build) {
         one.replacedFrom = null
         sweep()
+        one.handOwn()
         return
       }
       log({ kind: "link", reason: "another build", subject: machine, words: `${machine} runs build ${read.value}, and the machine you sit at runs ${build}` })
@@ -270,5 +281,8 @@ export const linking = (options: LinkingOptions): Linking => {
       return pressOn(machine, pressed.verb, one)
     },
     connected: connects.connected,
+    codeReloaded: () => {
+      for (const one of kept.values()) if (one.build === build && !one.starting) one.handOwn()
+    },
   }
 }
