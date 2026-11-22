@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `toolkits/pr/index.ts:223`, `toolkits/pr/record.ts:43`, `toolkits/github/facts.ts:80`.
 
 ## Comments
+
+- 2026-11-22: built as PR-3. The clock's ask is the Tendy's own call of `pr.resolveBot`, so only a role that picks it posts; the Fixer does. Nothing is posted while `pr.botNudge` is empty.

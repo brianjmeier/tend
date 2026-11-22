@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `packages/tend/src/declare.ts:137`, `toolkits/pr/index.ts:71`, `roles/fixer/index.ts:67`.
 
 ## Comments
+
+- 2026-11-22: the fuller letter is built (PR-6). The start of a Fixer for a holder that ended is still to build.

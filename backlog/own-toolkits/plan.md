@@ -2,9 +2,10 @@
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: fifteen modules, forty-six blocks. Built so far: NAME-1,
-NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3 and EX-1. Rewritten on 22 November around handing, after Brian's rulings of
+NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, EX-1, PR-1, PR-3, PR-4, PR-5 and the
+letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
-board can do as him, and Components after it. On 23 November the whole
+board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
 it found is written into the blocks, and what it left for Brian is under
 "Open with Brian".
@@ -550,6 +551,10 @@ review-loop                       started by a call; belongs to the Tendy that c
   debts; `nothing` moves them aside.
 - **Keeps:** with the setting off, `owes` answers exactly as now.
 - **Check:** `toolkits/pr/owes.test.ts`.
+- **Built on 22 November**, without the setting. `owes` holds the ruling and
+  the record keeps verdicts, but `pr.readFirst` is not declared: with it on
+  and no reader to keep a verdict, every comment stayed unread for good and
+  the holder was never told. PR-2 declares it with the reader.
 
 ### PR-2. The reader
 
@@ -577,6 +582,17 @@ review-loop                       started by a call; belongs to the Tendy that c
 - **Proves:** each of the five conditions alone stops the post; a quiet pull
   request is nudged with no event.
 - **Check:** `toolkits/pr/nudge.test.ts`. **Ticket:** OWN-08.
+- **Built on 22 November.** The listener, `watch`, runs as every Tendy whose
+  own result names a pull request, every 15 minutes, and the age a head must
+  reach is the setting `pr.botNudgeAfter`. The post is that Tendy's own call
+  of `pr.resolveBot`, through admission and Safety: a role that does not
+  pick the tool posts nothing. The Fixer picks it; the Builder and the
+  Reviewer do not. With `pr.botNudge` empty nothing is posted.
+- **Left as it is:** two daemons that each hold a Tendy on one pull request
+  can both post if they look in the same moment; the tool reads GitHub
+  before it posts and stops when the comment is already there. A bot's work
+  is known by phrases in its last comment. A refused post is not tried again
+  at that head by the clock: the Tendy is told once and may call the tool.
 
 ### PR-4. A stacked pull request owes a rebase when its base moves
 
@@ -585,6 +601,9 @@ review-loop                       started by a call; belongs to the Tendy that c
   a rebase, once for that base head.
 - **Check:** `toolkits/github/facts.test.ts`, `toolkits/pr/owes.test.ts`.
 - **Ticket:** OWN-09.
+- **Built on 22 November.** The fact is one more request to GitHub on each
+  read of a stacked pull request. A read that fails leaves it unknown, and
+  unknown owes nothing.
 
 ### PR-5. You are told once at the bar
 
@@ -592,6 +611,13 @@ review-loop                       started by a call; belongs to the Tendy that c
   told once for that head, by code. The block settles how: an ask that
   needs no answer if asks can carry one, a line on the board if not.
 - **Check:** `toolkits/pr/bar.test.ts`. **Ticket:** OWN-10.
+- **Built on 22 November** as a line on the board: an ask cannot carry one
+  that needs no answer. The `pr` toolkit publishes the source `pr.landable`,
+  and a starter board `pull-request`, the Fixer's, shows it under "May
+  merge". A Fixer whose board was kept sees no change. The list is every
+  pull request at its bar that a live Tendy's result names, the same on
+  every Fixer's board. COMP-1 moves that board into the `pr` toolkit as a
+  component.
 
 ### PR-6. A holder that ended, and a fuller letter
 
@@ -600,6 +626,9 @@ review-loop                       started by a call; belongs to the Tendy that c
   failing check's last lines.
 - **Check:** `toolkits/pr/index.test.ts`, `roles/fixer/index.test.ts`.
 - **Ticket:** OWN-11.
+- **The letter is built (22 November):** at most 20 of the lines `pr.logs`
+  gives, up to the last error, and where the whole log is. The start of a
+  Fixer for a holder that ended is the other half, still to build.
 
 ## The board
 

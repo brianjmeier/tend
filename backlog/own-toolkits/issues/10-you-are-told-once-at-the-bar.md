@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `toolkits/pr/index.ts:86`, `toolkits/pr/rules.ts`.
 
 ## Comments
+
+- 2026-11-22: built as PR-5, as a "May merge" list on the Fixer's board; an ask cannot carry a line that needs no answer.

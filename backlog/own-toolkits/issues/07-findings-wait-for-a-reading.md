@@ -17,3 +17,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 ## Comments
 
 - 2026-11-22: the reader's two tools are a part the `pr` toolkit hands to the reader it starts, so the `reader` role holds no tool of its own and no other Tendy is listed them. PR-2 in the plan.
+- 2026-11-22: PR-1 is built without its setting: `pr.readFirst` is declared with the reader, PR-2, since with it on and no reader every comment stayed unread for good.

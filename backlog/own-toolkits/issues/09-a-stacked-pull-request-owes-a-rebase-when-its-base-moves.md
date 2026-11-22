@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `toolkits/pr/owes.ts:42`, `toolkits/github/facts.ts:91`.
 
 ## Comments
+
+- 2026-11-22: built as PR-4.
