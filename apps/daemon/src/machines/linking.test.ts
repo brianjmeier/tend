@@ -413,10 +413,10 @@ describe("the presses on a linked machine", () => {
 })
 
 describe("a machine Home puts its own build on", () => {
-  type Placing = { readonly readied: string[]; readonly swept: string[]; refuses: string | null; held: (() => void) | null; holds: boolean; asked: (() => void) | null; asks: boolean; readonly builds: string[] }
+  type Placing = { readonly readied: string[]; readonly swept: string[]; readonly handed: string[]; refuses: string | null; held: (() => void) | null; holds: boolean; asked: (() => void) | null; asks: boolean; readonly builds: string[] }
 
   const placingOn = (): { readonly b: Bench; readonly seen: Placing } => {
-    const seen: Placing = { readied: [], swept: [], refuses: null, held: null, holds: false, asked: null, asks: false, builds: [] }
+    const seen: Placing = { readied: [], swept: [], handed: [], refuses: null, held: null, holds: false, asked: null, asks: false, builds: [] }
     const at: { bench: Bench | null } = { bench: null }
     const shape: Shape = (reach) => (machine, alias) => ({
       ...toldReach(reach, FAR)(machine, alias),
@@ -433,6 +433,10 @@ describe("a machine Home puts its own build on", () => {
       },
       linked: async () => {
         seen.swept.push(machine)
+        return { kind: "done" }
+      },
+      handOwn: async () => {
+        seen.handed.push(machine)
         return { kind: "done" }
       },
     })
@@ -506,6 +510,28 @@ describe("a machine Home puts its own build on", () => {
     await pass(b.clock, START_PATIENCE_MS)
     expect(seen.readied).toEqual(["devbox", "devbox"])
     expect(reported.splice(0)).toEqual([`the daemon on devbox did not start: ${seen.refuses}`])
+    b.life.abort()
+  })
+
+  test("your folder is handed each time the link to Home's build comes up and each time Home's code reloads while it is up, and never while it is down or runs another build", async () => {
+    const { b, seen } = placingOn()
+    seen.builds.push("far-1", "home-1")
+    await b.machines.follow({ devbox: "tend-devbox" })
+    b.machines.codeReloaded()
+    await pass(b.clock, 4_000)
+    const up = [...seen.handed]
+    b.machines.codeReloaded()
+    await settle()
+    const reloaded = [...seen.handed]
+    b.host("tend-devbox").lanes = false
+    b.host("tend-devbox").pipe.cut(devbox)
+    await settle()
+    b.machines.codeReloaded()
+    await settle()
+    const down = [...seen.handed]
+    b.host("tend-devbox").lanes = true
+    await pass(b.clock, 4_000)
+    expect([up, reloaded, down, seen.handed, String(b.machines.links()[0]?.build)]).toEqual([["devbox"], ["devbox", "devbox"], ["devbox", "devbox"], ["devbox", "devbox", "devbox"], "home-1"])
     b.life.abort()
   })
 
