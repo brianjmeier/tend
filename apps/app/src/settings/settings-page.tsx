@@ -51,9 +51,9 @@ const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] }
 
 const MACHINE: From = { kind: "machine" }
 
-const ELSEWHERE: McpProxyPlace = { kind: "none" }
+type AskedOn = { readonly mcpProxy: McpProxyPlace; readonly yourFolder: YourFolderPlace }
 
-const NO_FOLDER: YourFolderPlace = { kind: "none" }
+const ASKED_NOWHERE: AskedOn = { mcpProxy: { kind: "none" }, yourFolder: { kind: "none" } }
 
 const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
 
@@ -163,19 +163,19 @@ export function SettingsPage({
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
-  const hereMcpProxy = useMemo((): McpProxyPlace => (here === null ? ELSEWHERE : { kind: "here", calls: mcpProxyCalls(client, here) }), [client, here])
-  const folderOn = useMemo(() => {
-    const made = new Map<string, YourFolderPlace>()
-    return (machine: string): YourFolderPlace => {
-      const place = made.get(machine) ?? yourFolderOn(client, machine)
-      made.set(machine, place)
-      return place
+  const askedOn = useMemo(() => {
+    const made = new Map<string, AskedOn>()
+    return (machine: string | null): AskedOn => {
+      if (machine === null) return ASKED_NOWHERE
+      const asked = made.get(machine) ?? { mcpProxy: { kind: "here", calls: mcpProxyCalls(client, machine) }, yourFolder: yourFolderOn(client, machine) }
+      made.set(machine, asked)
+      return asked
     }
   }, [client])
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, mcpProxy: McpProxyPlace, secretsOn: SecretsOn, yourFolder: YourFolderPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, mcpProxy, yourFolder })
-  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, ELSEWHERE, SECRETS_HERE, NO_FOLDER)
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, ...asked })
+  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, ASKED_NOWHERE, SECRETS_HERE)
   const linkedPlace = (machine: Choice<string>): Place => ({
-    ...placeOf(MACHINE, machine.label, homePicks, { kind: "here", calls: mcpProxyCalls(client, machine.value) }, { kind: "away", machine: machine.label }, folderOn(machine.value)),
+    ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }),
     secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
   })
   return (
@@ -221,7 +221,7 @@ export function SettingsPage({
                     Health of every machine
                   </Press>
                 </p>
-                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, hereMcpProxy, SECRETS_HERE, here === null ? NO_FOLDER : folderOn(here))} />
+                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE)} />
                 {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
               </>
             ) : null}
@@ -233,7 +233,7 @@ export function SettingsPage({
                     <LastHeard words={heard} className="" />
                   </p>
                 )}
-                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks, ELSEWHERE, SECRETS_HERE, NO_FOLDER)} />
+                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks, ASKED_NOWHERE, SECRETS_HERE)} />
               </>
             ) : null}
             {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={gardenPlace(section.garden)} /> : null}

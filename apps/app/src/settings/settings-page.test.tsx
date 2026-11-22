@@ -828,7 +828,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     expect([shown.called("settings.listOn")[0], shown.called("accounts.list")[0], shown.called("accounts.add")]).toEqual([{ machine: "devbox" }, { machine: "devbox" }, [{ machine: "devbox", program: "far-pi", name: "night" }]])
   })
 
-  test("a linked machine's MCP servers are its own rows, asked of that machine", async () => {
+  test("a linked machine's MCP servers are its own rows, asked of that machine once however often the app draws the page again", async () => {
     const MCP_PROXY: Declared = { id: "mcpProxy.servers", label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, default: [] }
     const servers = [{ name: "notes", url: "https://notes.example.test/mcp", pinned: [] }]
     const client = fakeClient({
@@ -843,8 +843,15 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
         "mcpProxy.list": () => answered(servers.map((one) => ({ ...one, signedIn: false }))),
       },
     })
-    await openOn(client, "devbox")
-    await waitFor(() => expect(client.calls.filter((call) => call.name === "mcpProxy.list").map((call) => call.input)).toEqual([{ machine: "devbox" }]))
+    const view = await openOn(client, "devbox")
+    const asked = () => client.calls.filter((call) => call.name === "mcpProxy.list").map((call) => call.input)
+    await waitFor(() => expect(asked()).toEqual([{ machine: "devbox" }]))
+    const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
+    const again = (now: number) =>
+      act(async () => void view.rerender(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />))
+    await again(1_000)
+    await again(2_000)
+    expect(asked()).toEqual([{ machine: "devbox" }])
   })
 
   test("a linked machine that does not answer shows waiting, with the reason on hover, and that its settings appear when it answers; nothing else is drawn", async () => {
