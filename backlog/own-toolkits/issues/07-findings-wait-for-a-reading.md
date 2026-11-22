@@ -12,7 +12,7 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: Verdicts are kept on the pull request's record, beside its claim. The Fixer starts the reader beside itself, once, when its pull request has something unread, and the reader's listener mails the reader when there is more. The reader runs on a cheap model by a ladder that serves its role. Tests: a verdict reaches the holder though the reader's input never held its name; told once per head; `nothing` wakes no one; a finding judged after its holder ended.
 
-**Ref**: `tools/pr/owes.ts:42`, `tools/pr/record.ts:35`, `tools/pr/rulings.ts`, `roles/fixer/index.ts:90`, `apps/daemon/src/models/routing.ts:84`.
+**Ref**: `toolkits/pr/owes.ts:42`, `toolkits/pr/record.ts:35`, `toolkits/pr/rulings.ts`, `roles/fixer/index.ts:90`, `apps/daemon/src/models/routing.ts:84`.
 
 ## Comments
 

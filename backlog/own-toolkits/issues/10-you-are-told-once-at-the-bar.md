@@ -12,6 +12,6 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: A listener on the `pr` toolkit over `pr.gates`, keyed by head.
 
-**Ref**: `tools/pr/index.ts:86`, `tools/pr/rules.ts`.
+**Ref**: `toolkits/pr/index.ts:86`, `toolkits/pr/rules.ts`.
 
 ## Comments

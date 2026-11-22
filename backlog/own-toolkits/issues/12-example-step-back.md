@@ -12,7 +12,7 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: Rounds are counted from `reviews[].head`, which the facts hold; a count of re-requests would need a new fact. The advisor is a role with reads only. Tests in a fake garden: nothing at two rounds, one advisor at three, a push refused then allowed, one ask.
 
-**Ref**: `tools/github/facts.ts:69`, `tools/safety-rules/index.ts:133`. Needs OWN-01 and OWN-02.
+**Ref**: `toolkits/github/facts.ts:69`, `toolkits/safety-rules/index.ts:133`. Needs OWN-01 and OWN-02.
 
 ## Comments
 

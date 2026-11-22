@@ -12,6 +12,6 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: The toolkit's `ended` hook and `startOnce`. `pr.logs` already gives a failing check's last 200 lines.
 
-**Ref**: `packages/tend/src/declare.ts:137`, `tools/pr/index.ts:71`, `roles/fixer/index.ts:67`.
+**Ref**: `packages/tend/src/declare.ts:137`, `toolkits/pr/index.ts:71`, `roles/fixer/index.ts:67`.
 
 ## Comments

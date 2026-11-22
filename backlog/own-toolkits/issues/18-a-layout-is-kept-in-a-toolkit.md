@@ -6,7 +6,7 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 # A toolkit declares components, and a role, a garden or another component picks one by name
 
-**Why**: A new garden's layout is a name from a list of three fixed inside Tend, so nobody adds one without changing Tend, and the store of saved layouts in the daemon has no screen that uses it. Brian, 22 November: "Layouts also become user configuration and then we can unify even further?", and of putting a layout in a role: "It not flexible enough. There will be UIs/compoennts/tools that could be shared by many roles."
+**Why**: A new garden's layout is a name from a list of three fixed inside Tend, so nobody adds one without changing Tend, and the store of saved templates in the daemon has no screen that uses it. Brian, 22 November: "Layouts also become user configuration and then we can unify even further?", and of putting a layout in a role: "It not flexible enough. There will be UIs/compoennts/tools that could be shared by many roles."
 
 **What**: A toolkit declares components: what sits in a region of a board, made of regions of other components. A role names the one its board starts from as `<toolkit>.<name>`, a garden's setting can name another for a role, a region can show a declared one, and a component and its source take parameters, so one list of pull requests serves Reviewers and Fixers. The fixed list and the unused store go. A board a garden already locked is untouched.
 

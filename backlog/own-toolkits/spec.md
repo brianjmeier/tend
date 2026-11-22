@@ -36,7 +36,7 @@ exist now". This work builds the last of those, the arrangement that repeats.
 In the code:
 
 - A toolkit is tools, listeners, a supervisor and settings
-  (`packages/tend/src/declare.ts:128`). A toolkit's listener runs once for each
+  (`packages/tend/src/toolkit.ts`). A toolkit's listener runs once for each
   Tendy whose role picks any of its tools, as that Tendy, over the toolkit's
   one store (`apps/daemon/src/listeners/index.ts:119`).
 - A role picks tools one by one (`roles/reviewer/index.ts:17`), and the
@@ -61,11 +61,11 @@ Six seams. Each is a ticket.
 
 | Missing | Why it is needed | Ticket |
 | --- | --- | --- |
-| The daemon reads one folder of code, the one inside the app (`apps/daemon/src/main.ts:28`) | Your toolkits and roles need a folder of your own that survives an update and follows you to a linked machine | OWN-01 |
+| The daemon read one folder of code, the one inside the app, until LOAD-1 to LOAD-3 were built on 22 November | Your toolkits and roles need a folder of your own that survives an update and follows you to a linked machine | OWN-01 |
 | A role's tools are a fixed list in its file; nothing adds a toolkit to it | "Fixers in this garden also carry `follow-ups`" without copying the Fixer | OWN-02 |
 | A tool belongs to a role, wherever its Tendy is started | A Builder that nothing reviews should not have, or be told of, the tool that hands its work in for review | OWN-04 |
 | A way of working is spread over its roles' files, each naming the others | One toolkit that ties the roles together, so no role names another | OWN-04 |
-| No page shows a Tendy's listeners or when one last looked; the times are stored and unread (`apps/daemon/src/listeners/index.ts:60`) | Rules in code are invisible otherwise | OWN-05 |
+| No page shows a Tendy's listeners or when one last looked; only the last look is stored, and nothing reads it (`apps/daemon/src/listeners/index.ts`) | Rules in code are invisible otherwise | OWN-05 |
 | "Turn this into a skill" is the only way to keep a session | The same sentence should give a toolkit with a test | OWN-06 |
 
 ## What the talk got wrong, and what replaced it

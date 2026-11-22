@@ -12,6 +12,6 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: `pr.resolveBot` already posts the comment once per head and keeps `nudged`. The listener is the missing half; its conditions read `PrFacts` and the clock.
 
-**Ref**: `tools/pr/index.ts:223`, `tools/pr/record.ts:43`, `tools/github/facts.ts:80`.
+**Ref**: `toolkits/pr/index.ts:223`, `toolkits/pr/record.ts:43`, `toolkits/github/facts.ts:80`.
 
 ## Comments

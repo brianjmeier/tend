@@ -12,6 +12,6 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: The numbers and the cases are read from the old code on `backup/main-before-gardens` (`examples/stations/brian/stations/backlog/follow-up-queue.ts` and its test). `tickets.file` files; the store keeps what was filed.
 
-**Ref**: `tools/pr/owes.ts:65`, `tools/tickets/index.ts:227`. Needs OWN-01 and OWN-02.
+**Ref**: `toolkits/pr/owes.ts:65`, `toolkits/tickets/index.ts:227`. Needs OWN-01 and OWN-02.
 
 ## Comments

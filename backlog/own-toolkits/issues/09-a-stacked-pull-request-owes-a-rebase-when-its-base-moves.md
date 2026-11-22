@@ -12,6 +12,6 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: A debt beside `conflict:` in `owes`. It needs one new fact from GitHub, how far the head is behind its base; `baseRef` against the default branch says whether it is stacked.
 
-**Ref**: `tools/pr/owes.ts:42`, `tools/github/facts.ts:91`.
+**Ref**: `toolkits/pr/owes.ts:42`, `toolkits/github/facts.ts:91`.
 
 ## Comments

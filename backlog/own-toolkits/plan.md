@@ -1,10 +1,13 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: twelve modules, forty-four blocks. Built so far: NAME-1,
+what gets built: fifteen modules, forty-six blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3 and EX-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
-board can do as him, and Components after it.
+board can do as him, and Components after it. On 23 November the whole
+plan was checked against the code by a reviewer that had not seen it; what
+it found is written into the blocks, and what it left for Brian is under
+"Open with Brian".
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps (true before
@@ -23,7 +26,7 @@ Ruled by Brian on 20, 21 and 22 November.
 | Word | Meaning |
 | --- | --- |
 | Tool | One thing an agent calls: `pr.view`. |
-| Toolkit | What `defineToolkit` makes: tools, listeners, a supervisor, settings, a store, published values, and parts. `pr` is a toolkit. |
+| Toolkit | What `defineToolkit` makes: tools, listeners, a supervisor, settings, a store, the sources it publishes, parts and components. `pr` is a toolkit. |
 | Role | Tools and rules, as now. A role picks tools one by one and may carry whole toolkits. |
 | Carry | A role carries a toolkit when its Tendies get all of that toolkit's tools and its listeners run as them. It is standing: every Tendy of that role in that garden. |
 | Part | Tools, listeners and words a toolkit declares for one Tendy to hold: the author's part of a review, the reviewer's. |
@@ -32,7 +35,14 @@ Ruled by Brian on 20, 21 and 22 November.
 | Your folder | A folder of `toolkits/` and `roles/` that is yours, loaded beside the one inside the app. |
 | Press | A control Tend draws on a board that names a tool and an input. Pressing it calls the tool with you as the caller. An agent or a page can ask for one; only Tend draws it. |
 | Component | What sits in a region of a board. Tend ships some that draw themselves: a list, a conversation, a canvas. A toolkit declares others, each a set of regions of other components bound to their data: `pr.pulls`. A role, a garden and another component pick one by name. It is the one word for a piece of a board at any size; "layout" is only how one garden's board is arranged, as in "Lock layout". |
+| Source | Data a toolkit publishes for a board to show: `pr.landable`. A region binds a component to a source. |
 | Value | A named piece of state a Tendy makes in its garden, with a control you set on the board. Tend gives it no meaning: the code that reads it does. |
+
+Three of these words are already used in the code for something else, and
+the new types are named so the two never meet: the protocol's `Hand` is who
+acts, the state document's part is a kept piece of it, and `COMPONENTS` is
+the list of what Tend draws. "Template" and "starter board" are today's
+names for what COMP-1 turns into components; they are not words after it.
 
 "Flow" is not a word here. A way of working that is kept is a toolkit, and
 `review-loop` is one.
@@ -97,17 +107,20 @@ a flow and toolkit?":
 | Module | What it owns | Where |
 | --- | --- | --- |
 | Names | The words toolkit and tool, in the SDK and on disk | `packages/tend/src`, `toolkits/` |
-| Loading | Finding, building and reloading role and toolkit code | `apps/daemon/src/registry`, `apps/daemon/src/loader`, `apps/daemon/src/main.ts` |
-| Carrying | What a role carries in a garden | `packages/tend/src/admission.ts`, `apps/daemon/src/listeners`, `apps/daemon/src/settings`, `apps/app/src/settings` |
-| Handing | What one Tendy was handed, and by whom | `packages/tend/src/toolkit.ts`, `packages/tend/src/admission.ts`, `apps/daemon/src/tendies`, `apps/daemon/src/runtime`, `apps/daemon/src/listeners` |
-| Loops | The review loop, the Reviewer's open tools, and the check that keeps roles apart | `toolkits/review`, `tests/own/toolkits/review-loop`, `toolkits/pr`, `roles/`, `tooling/check-boundaries.ts` |
-| Machines | Your folder on a linked machine | `apps/daemon/src/machines` |
-| The `pr` toolkit | What a pull request owes, and who is woken for it | `toolkits/pr`, `toolkits/github`, `roles/fixer` |
-| The board | Showing what a garden's Tendies hold | `apps/daemon/src/boards`, `packages/view`, `apps/app/src/regions` |
-| Pressing | What a board does as you: a press, a value, a page that asks | `packages/protocol/src/view.ts`, `apps/daemon/src/runtime`, `apps/daemon/src/boards`, `apps/app/src/regions`, `toolkits/safety-rules` |
-| Components | What a toolkit declares for a board, and how a role, a garden and another component pick it | `packages/tend/src/toolkit.ts`, `packages/protocol/src/garden-template.ts`, `apps/daemon/src/boards`, `apps/daemon/src/templates`, `apps/daemon/src/listeners`, `packages/view`, `toolkits/board` |
-| Examples | A folder laid out as yours, loaded by tests | `tests/own` |
-| Saving | Turning a session into a toolkit | `roles/builder` |
+| Loading | Finding, building and reloading role and toolkit code, and the state of each folder | `apps/daemon/src/registry`, `apps/daemon/src/loader`, `apps/daemon/src/compose.ts` (where the list is asked for), `apps/daemon/src/settings/tend.ts`; for LOAD-4 a reading in `packages/protocol` with its fixtures, `packages/client`, `packages/view`, `apps/app/src/settings` |
+| Machines | Your folder on a linked machine | `apps/daemon/src/machines/placer.ts`, `machines/start.ts`, the flags a far daemon is started with in `apps/daemon/src/main.ts` |
+| Carrying and Handing | The one answer to "what does this Tendy hold": carries, parts, hands, open tools, a parent's role change | `packages/tend/src/{role,toolkit,tool,ports,admission,helpers,work,tend}.ts`, `packages/tend/src/testing/{garden,contract}.ts`; in `apps/daemon/src`: `registry` (`toolkitsPicked`, `listing`), `runtime`, `listeners`, `settings`, `boards` (`catalogueOf`), `tendies` (kept hands, `changerOf`, retiring a run), `runs`, `turns`, `asks`, `serve/mcp.ts`, `mcp-proxy`, `machines/listings.ts`, `compose.ts` (`toolsOf`, `roles.words`); `packages/programs`; `packages/protocol/src/tendies.ts`; `toolkits/garden`, `toolkits/tendy`; `apps/app/src/spawn`, `apps/app/src/settings` |
+| Loops | The review loop, the Reviewer's open tools, and the check that keeps roles apart | `toolkits/review`, `tests/own/toolkits/review-loop`, `toolkits/pr`, `roles/`, `roles/reviewer/outcomes.ts` (removed), `tooling/check-boundaries.ts` |
+| The `pr` toolkit | What a pull request owes, and who is woken for it | `toolkits/pr`, `toolkits/github`, `roles/fixer`; it meets Loops in `toolkits/pr` and `roles/fixer` (LOOP-1, LOOP-2, PR-2) |
+| The board | Showing what a garden's Tendies hold | `apps/daemon/src/boards`, `apps/daemon/src/listeners` (when a listener last acted and failed is not kept today), `packages/protocol/src/garden-template.ts`, `packages/view/src/fill.ts`, `apps/daemon/src/machines/listings.ts`, `apps/app/src/regions` |
+| Components | What a toolkit declares for a board, and how a role, a garden and another component pick it | `packages/tend/src/{toolkit,role,index}.ts`, `packages/tend/src/testing/garden.ts`; `packages/protocol/src/{garden-template,garden-board,garden-starter-boards,view,procedures,index}.ts` with its fixtures; in `apps/daemon/src`: `boards`, `registry`, `settings`, `listeners`, `tendies`, `templates` (removed), `machines/listings.ts`, `compose.ts`; `packages/view/src/{fill,fake}.ts`; `apps/app/src/{regions,board}`; `toolkits/board`; every role file; `tests/acceptance/{modules,wired}.ts` |
+| Pressing | A press, who made it, and its record as your word | `packages/protocol/src/{view,ids,procedures}.ts` with its fixtures; in `apps/daemon/src`: `runtime`, `gate`, `draws` (a press is matched to what was drawn), `tendies` (what the person said and pressed), `machines/far.ts`, `compose.ts`; `packages/tend/src/ports.ts`; `toolkits/safety-rules`; `packages/client`, `packages/view`, `apps/app/src/regions` |
+| Drawing | What made a drawing, an agent's tool to draw, and UI kept in a toolkit | `toolkits/board`, `apps/daemon/src/draws`, `apps/daemon/src/runtime`, `packages/tend/src/tend.ts` |
+| Values | State a Tendy makes in its garden and you set from the board | a shipped toolkit `toolkits/values`, held by every role; `apps/daemon/src/machines` for a garden on another machine |
+| Pages | A page that runs scripts, and the two things it can do outside itself | `apps/app/src/regions`, `apps/app/src/shell-bridge.ts`, `native/shell` (the window's content policy, and a way to test a page in WebKit that does not exist yet) |
+| Examples | A folder laid out as yours, loaded by tests | `tests/own`, `tests/acceptance/scenarios` |
+| Saving | Turning a session into a toolkit | `roles/builder`, `toolkits/board`, `apps/pack` and `apps/daemon/src/loader/real.ts` (the SDK and `tend/testing` reachable from your folder) |
+| Documents | The words, where the product's own documents say them | `AGENTS.md`, `backlog/gardens/README.md`, `README.md` |
 
 ## Order
 
@@ -121,24 +134,43 @@ NAME-1 → NAME-2 → NAME-3
    ├─ CARRY-1 → CARRY-2 → HAND-1 → HAND-2 → HAND-3 → HAND-4
    │               │                                    └─ LOOP-1 → LOOP-2 → LOOP-3
    │               └─ CARRY-3,  BOARD-1 → BOARD-2 (BOARD-1 also needs HAND-1)
-   └─ PR-1,  PR-3,  PR-4,  PR-5,  PR-6        (PR-2 needs PR-1 and HAND-1)
-   └─ PRESS-1 → PRESS-2 ─┬─ PRESS-3
-                          ├─ PRESS-4
-                          ├─ PRESS-5
-                          └─ PRESS-6 (also needs LOAD-3) → EX-6
-   └─ COMP-1 ─┬─ COMP-2 (also needs CARRY-2)
-               └─ COMP-3 → COMP-4 → EX-7 (also needs PRESS-2)
-EX-2 and EX-3 need EX-1 and CARRY-2.   EX-4 needs LOOP-1.   LOOP-1 needs EX-1.
-EX-5 after EX-2, EX-3, EX-4, EX-6, EX-7 and PR-2.   SAVE-1 last.
+   ├─ PR-1,  PR-3,  PR-4,  PR-5,  PR-6        (PR-2 needs PR-1 and HAND-1)
+   ├─ COMP-1 ─┬─ COMP-2 (also needs CARRY-2)
+   │           └─ COMP-3 → COMP-4
+   └─ PRESS-1 → DRAW-1 → PRESS-2 ─┬─ PRESS-3
+                                   ├─ VAL-1
+                                   ├─ PAGE-1
+                                   └─ DRAW-2 (also needs LOAD-3)
+EX-2 needs EX-1, CARRY-2 and HAND-1.   EX-3 needs EX-1 and CARRY-2.
+EX-4 needs LOOP-1.   LOOP-1 needs EX-1.   EX-6 needs PRESS-3 and DRAW-2.
+EX-7 needs COMP-4 and PRESS-2.
+EX-5 after EX-2, EX-3, EX-4, EX-6, EX-7 and PR-2.   SAVE-1 and DOC-1 last.
 ```
 
 Carrying and Handing are one lane: both change what a Tendy is listed and
 which listeners run as it, and the one function that answers that is
 written once.
 
-Blocks in different lanes touch different files, with one known meeting
-point: `apps/daemon/src/compose.ts`, which LOAD-3, CARRY-1, HAND-1,
-BOARD-1 and PRESS-1 each change by a few lines.
+**Where lanes meet.** Four blocks add a required field to a declaration, and
+each one touches every `defineToolkit` (118 calls in 47 files) or every
+`defineRole` (83 calls in 49 files), the acceptance code and `tests/own`
+included: CARRY-1 (`carries` on a role), HAND-1 (`parts` on a toolkit),
+HAND-3 (an open tool in `tool.ts`), COMP-1 (`components` on a toolkit, and a
+role's `template` naming a component). They also all change what
+`apps/daemon/src/registry` checks at load. So they land one after another,
+never side by side: Components starts after Carrying and Handing is on
+`main`. PRESS-1 and HAND-1 both change the one function in
+`apps/daemon/src/runtime` every call goes through. `apps/daemon/src/compose.ts`
+is changed by LOAD-3, CARRY-1, HAND-1, BOARD-1, COMP-1 and PRESS-1. LOOP-1,
+LOOP-2 and PR-2 change `toolkits/pr` and `roles/fixer`, which the `pr` lane
+changes too.
+
+**Your folder across an update.** A folder written before a field existed
+no longer loads once the app is updated: the whole folder is refused and
+the shipped code runs on (LOAD-2). Each block that adds a field proves the
+refusal's words say which file lacks it and what to write (`parts: {}`).
+Those words are on screen only once LOAD-4 is in, so LOAD-4 lands before
+any of the four.
 
 ---
 
@@ -250,7 +282,8 @@ BOARD-1 and PRESS-1 each change by a few lines.
 ### LOAD-3. The daemon is told where your folder is
 
 - **Changes:** a setting of this machine, `code.own`, a folder path.
-  `main.ts` hands it to the loader. Changing it reloads.
+  `compose.ts` asks for it on every beat and hands the list to the loader.
+  Changing it reloads.
 - **Proves:** with the setting naming a folder that holds a toolkit, a
   running daemon lists that toolkit's tools to a role that picks them.
 - **Keeps:** with the setting empty, nothing is read outside the app.
@@ -299,6 +332,17 @@ BOARD-1 and PRESS-1 each change by a few lines.
 - **Proves:** a role that carries a toolkit is admitted to all its tools and
   runs its listeners, with no tool of it named in the role's `tools`. A
   toolkit with listeners and no tools can be carried.
+- **Every reader asks the one function.** A role's `tools` are read in about
+  ten places today, and each must ask it: admission
+  (`packages/tend/src/admission.ts`), `toolkitsPicked` and `listing` in the
+  registry (which feed the listeners, the board's catalogue, the ended hooks
+  and what an agent is listed), `toolsOf` and `roles.words` in `compose.ts`,
+  `roleBookOf` in the runtime, the settings (a toolkit that is only carried
+  must still have its settings declared), the brief check in `work.ts`, the
+  fake garden and the bench. A toolkit every role holds (`base: true`, as
+  `garden` is) goes through the same function.
+- **Also changes:** `defineToolkit` refuses a toolkit with no tools today;
+  it now refuses one that holds nothing at all.
 - **Keeps:** a role with an empty `carries` behaves as now.
 - **Check:** `packages/tend/src/admission.test.ts`; the `listeners` and
   `roles` suites of `packages/tend/src/testing/contract.ts`, which run on
@@ -341,6 +385,12 @@ BOARD-1 and PRESS-1 each change by a few lines.
   and ends with the Tendy.
 - **Proves:** code in a handed tool can act as the Tendy that called it or
   as the Tendy that handed the part, and what it does says which.
+- **A hand reaches the agent by retiring its run.** No program learns of a
+  changed tool list in the middle of a session today: the daemon's own door
+  says the list never changes (`apps/daemon/src/serve/mcp.ts`), and what an
+  agent is told is written once, at launch (`apps/daemon/src/runs`). A role
+  change works because it ends the run and starts the next turn fresh, and a
+  hand or a take-back does the same.
 - **Keeps:** a toolkit with no parts loads and runs as now.
 - **Check:** `packages/tend/src/toolkit.test.ts`,
   `packages/tend/src/admission.test.ts`; a `handing` suite in
@@ -358,8 +408,9 @@ BOARD-1 and PRESS-1 each change by a few lines.
   conversation, its worktree and what it was handed.
 - **Keeps:** a Tendy takes a role for itself, and the person changes any,
   as now.
-- **Check:** `apps/daemon/src/tendies/index.test.ts`; the `roles` suite of
-  the contract.
+- **Check:** `apps/daemon/src/tendies/index.test.ts`; in the contract,
+  beside "a Tendy takes a role for itself" and "a Tendy tends its own
+  garden, one level down".
 - **Ticket:** OWN-04.
 
 ### HAND-3. An open tool is declared once and filled by a part
@@ -375,8 +426,12 @@ BOARD-1 and PRESS-1 each change by a few lines.
   the Spawn dialog. Two parts that fill one open tool for one Tendy are
   refused at the hand. A filling whose input differs from the open tool's
   does not compile and does not load.
+- **Where the call runs:** an open tool's call runs the code of the part
+  that fills it, over that part's toolkit's store, not the store of the
+  toolkit that declared the tool open. Safety's rules for the tool are
+  found by the open tool's name.
 - **Check:** `packages/tend/src/toolkit.test.ts`; the `handing` suite of the
-  contract.
+  contract; the Spawn dialog reads `pickable` from the registry.
 - **Needs:** HAND-1. **Ticket:** OWN-04.
 
 ### HAND-4. A call that is owed, and trouble shown where it is
@@ -392,8 +447,12 @@ BOARD-1 and PRESS-1 each change by a few lines.
   When the nearest Tendy has ended, the question is the next nearest's; a
   toolkit whose Tendies have all ended shows one row on its owner's board
   and wakes nobody.
-- **Keeps:** the Builder's "your turn ended with no result" letter is this
-  reminder, moved, for any part that names an owed call.
+- **Also changes:** an ask is refused today unless a Tendy raises it
+  (`apps/daemon/src/asks`); code raises this one as that Tendy's own. A
+  turn's end is read from `apps/daemon/src/turns`.
+- **Keeps:** the Builder's listener that mails a Reviewer whose turn ended
+  with no result is this reminder, moved, for any part that names an owed
+  call.
 - **Check:** the `handing` suite of the contract;
   `apps/daemon/src/asks` beside its tests.
 - **Needs:** HAND-1. **Ticket:** OWN-04.
@@ -402,9 +461,10 @@ BOARD-1 and PRESS-1 each change by a few lines.
 
 ### LOOP-1. The review loop is a toolkit that hands
 
-The loop is three listeners in two stock roles today, looking every thirty
-seconds at results (`roles/builder/index.ts:201`, `:202`,
-`roles/fixer/index.ts:191`), and the Reviewer's brief names the Builder.
+The loop is three listeners in two stock roles today: the Builder's two look
+every thirty seconds at results and the Fixer's `ready` every two minutes
+(`roles/builder/index.ts`, `roles/fixer/index.ts`), and the Reviewer's brief
+names the Builder.
 
 ```text
 review-loop                       started by a call; belongs to the Tendy that called
@@ -433,6 +493,18 @@ review-loop                       started by a call; belongs to the Tendy that c
   loop is listed no `handIn` and nothing reviews it.
 - **Proves:** the head of the garden takes one turn, the one that starts
   the loop.
+- **Two loops never cross by their keys.** A toolkit's store is one for the
+  whole daemon, so everything the loop keeps is kept under the Tendy that
+  started it.
+- **The Reviewer cannot write to the Builder.** The check in LOOP-3 reads
+  files, and a Reviewer can still see the Tendy beside it (`garden.peers` is
+  every role's) and holds `messages.mail`. The stock Reviewer loses
+  `messages.mail`.
+- **Tendies in flight.** A Builder in the middle of a review, and a Fixer
+  waiting for green, on a build from before this block are reviewed and
+  readied by nothing after it. The install note below covers new work; for
+  work in flight, the block says in its hand-back what each such Tendy needs
+  to be told, and nothing is installed until Brian has read it.
 - **Keeps:** the eight acceptance scenarios pass; they use their own roles.
 - **Check:** `tests/own/toolkits/review-loop/index.test.ts`, holding every
   case of today's `roles/builder/index.test.ts` and the Fixer's `ready`
@@ -485,8 +557,10 @@ review-loop                       started by a call; belongs to the Tendy that c
   `unread` (the next finding: who wrote it, where, their words) and `judge`
   (a verdict and one sentence). A role, `reader`, with no tools of its own.
   When a Fixer's pull request has something unread, the `pr` toolkit's
-  code, as that Fixer, starts one reader and hands it the part, once; the
-  part's listener mails the reader when there is more.
+  code, as that Fixer, starts one reader inside the Fixer's own garden and
+  hands it the part, once; the part's listener mails the reader when there
+  is more. Inside, not beside: a Tendy started beside the Fixer is a child
+  of the garden the Fixer stands in, so the Fixer could not hand to it.
 - **Proves:** a verdict reaches the Fixer that holds the pull request though
   nothing the reader was shown held a Tendy's name. `nothing` wakes no one.
   The same finding is told once per head. A verdict outside the three is
@@ -535,7 +609,11 @@ review-loop                       started by a call; belongs to the Tendy that c
   it holds and why (its role's file, which garden's setting, or handed by
   which Tendy as which part), and each listener with when it last looked,
   last acted and last failed.
-- **Check:** `apps/daemon/src/boards/index.test.ts`.
+- **Also changes:** only a listener's last look is kept today; when it last
+  acted and last failed are kept from this block on. A garden on another
+  machine is answered by the daemon that hosts it, through the listing.
+- **Check:** `apps/daemon/src/boards/index.test.ts`,
+  `apps/daemon/src/listeners/index.test.ts`.
 - **Needs:** CARRY-2, HAND-1.
 
 ### BOARD-2. The region
@@ -558,10 +636,19 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
 - **Changes:** `components` is a required field of a toolkit declaration, a
   record of names, each a list of regions. A role names the component its
   board starts from as `<toolkit>.<name>`. The three in the protocol's fixed
-  list (`home`, `garden`, `blank`) become components of a shipped toolkit
-  and the list goes. The daemon's store of saved templates and its two calls
-  go with it: no screen ever used them. If the `pr` lane's board for the
-  Fixer is in the fixed list by then, it becomes a component of `pr`.
+  list (`home`, `garden`, `blank`) and the daemon's two more (`agent`,
+  `code-tendy`) become components of a shipped toolkit and both lists go.
+  The daemon's store of saved templates and its two calls go with it: no
+  screen ever used them. The board the `pr` lane gave the Fixer becomes a
+  component of `pr`. The wire already has a view that places a component by
+  id and one that shows a board, both unused: this block uses them or
+  removes them.
+- **Kept by an installed build:** a board a garden locked reads as it did,
+  whatever its regions name. A region whose component is no longer loaded,
+  because its toolkit went or your folder is refused, is shown as that one
+  region in trouble; today one such region makes the whole board fall back
+  to its start and refuse every change. Saved templates left in the state
+  document are removed on first start.
 - **Proves:** a role in `tests/own` starts with a component from a toolkit
   in `tests/own`, and two roles name the same one. A component that binds a
   source no loaded toolkit publishes, and a role that names a component
@@ -571,7 +658,9 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
   starts, and the board's own arrangement is the garden's.
 - **Check:** `packages/tend/src/toolkit.test.ts`,
   `apps/daemon/src/registry/index.test.ts`,
-  `apps/daemon/src/boards/index.test.ts`.
+  `apps/daemon/src/boards/index.test.ts`, with a case on a board kept in
+  the shape `main` has today; `tests/acceptance`.
+- **Needs:** HAND-4 on `main`, since both change the toolkit declaration.
 
 ### COMP-2. A garden says which component a role starts with
 
@@ -579,8 +668,12 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
   inherited down the gardens as what a role carries is (CARRY-2). The
   nearest pair wins, and the role's own pick is used when no garden names
   one.
-- **Proves:** with the pair set on a garden, a Builder started there gets
-  that component and one started elsewhere gets the role's. A pair naming a
+- **Whose boards change:** a board nobody locked is not kept; it is read
+  from its start each time it is shown. So the pair changes the board of
+  every Tendy of that role in that garden whose board was never locked, the
+  ones already running included, and a locked board is untouched.
+- **Proves:** with the pair set on a garden, a Builder there shows that
+  component and one elsewhere shows the role's. A pair naming a
   role or a component that is not loaded is refused when written, naming it.
 - **Keeps:** with nothing set, every board starts as in COMP-1.
 - **Check:** `apps/daemon/src/settings/index.test.ts`,
@@ -608,16 +701,22 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
 - **Changes:** a declared component says the parameters it takes, and the
   region that shows it gives them. A source a toolkit publishes says its
   parameters too, and is read for the garden whose board shows it, with what
-  that region gave. Today a toolkit's source takes none and is read once for
-  everyone.
+  that region gave. Today a source of Tend's own can take parameters
+  (`garden.drawing` does) and a toolkit's cannot, and a toolkit's source is
+  read once for everyone, on its clock, whether or not a board shows it.
+- **Another machine:** a toolkit's sources do not cross the link today, so a
+  garden on another machine shows this machine's reading. From this block
+  the daemon that hosts a garden reads its sources, and the listing carries
+  them.
 - **Proves:** one component shown by two regions with different parameters
   shows different rows, and the same component on boards of two gardens
   reads each garden's own. A parameter not given, or one the component does
   not take, is refused where the region is written.
 - **Keeps:** a source with no parameters is listed and read on its clock as
-  now, and a source no board shows is not read.
+  now.
 - **Check:** `apps/daemon/src/listeners/index.test.ts`,
-  `apps/daemon/src/boards/index.test.ts`.
+  `apps/daemon/src/boards/index.test.ts`,
+  `apps/daemon/src/machines/listings.test.ts`.
 - **Needs:** COMP-3.
 
 ## Pressing
@@ -626,22 +725,37 @@ Ruled on 22 November, quoted in the spec under "The board acts as you". One
 rule holds all of it: an agent can draw anything, and only Tend draws the
 thing you press. Nothing here names a use: a merge hold, a plan approval and
 a code example sent back are each a toolkit in your folder using these.
-Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
+Ticket for PRESS-1 to PRESS-3, DRAW-1, DRAW-2, VAL-1, PAGE-1 and EX-6:
+OWN-17.
 
-### PRESS-1. A press calls a tool as you
+### PRESS-1. A press calls a tool as you, and only your click makes one
 
-- **Changes:** the app's `boards.press` is answered. A press names a tool
-  and an input, and the tool runs with the person as its caller, in the
-  garden of that board. The `action` id a press carries today becomes the
-  tool's name, and nothing else is called an action. The call is kept with
-  the label pressed, the tool, the input and the Tendy that drew it.
-- **Proves:** a supervisor judging the call is handed a person as the
-  caller. A tool that refuses every caller but the person runs from a press
-  and is refused from an agent's call. A press naming a tool that is not
-  loaded is refused in words.
-- **Keeps:** a Tendy's own call is made and judged as now.
+- **Changes:** the app's `boards.press` is answered. A press names the
+  region it was drawn in, and the daemon runs it only if that region holds
+  that press now: the tool, and the input its drawer fixed. The tool runs
+  with the person as its caller, in the garden of that board. The `action`
+  id a press carries today becomes the tool's name; a kept drawing that
+  says `action` still reads. The call is kept with the label pressed, the
+  tool, the input and the Tendy that drew it, on the machine that hosts
+  that board's Tendy.
+- **What exists:** the runtime can already make a call as the person, and
+  only tests reach it. A person's call skips the gate in four places today:
+  the runtime runs it straight, the checker allows every caller that is not
+  a Tendy, the gate does not queue it, and Safety refuses to review a check
+  that is not a Tendy's. Supervisors are found by Tendy.
+- **Proves:** a tool that refuses every caller but the person runs from a
+  press and is refused from an agent's call. A press that names a region
+  holding no such press, a tool that is not loaded, or an input other than
+  the one drawn, is refused in words. A press sent by another machine is
+  believed only as the relay of a window's call. A press on a tool that
+  hands words to a Tendy reaches it as from the person.
+- **Keeps:** a Tendy's own call is made and judged as now, and every
+  contract case that calls as the person answers as now.
+- **Open with Brian:** who judges a press, and how far the credential the
+  window uses is kept from an agent. Both are under "Open with Brian".
 - **Check:** the contract suites on the fake garden and the real daemon; one
-  case through the socket in `apps/daemon/src/compose.test.ts`.
+  case through the socket in `apps/daemon/src/compose.test.ts`;
+  `apps/daemon/src/machines/far.test.ts`.
 
 ### PRESS-2. The board draws a press, and says what it runs
 
@@ -654,14 +768,16 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   shows both. What is typed in a field is the input sent. A refused press
   shows the refusal's words in place.
 - **Keeps:** a view of words draws as now.
-- **Check:** a test beside `apps/app/src/regions/regions.tsx`. Demo.
-- **Needs:** PRESS-1.
+- **Check:** `packages/view/src/fill.test.ts`; a test beside
+  `apps/app/src/regions/regions.tsx`. Demo.
+- **Needs:** PRESS-1, DRAW-1.
 
 ### PRESS-3. A press is your word
 
 - **Changes:** Safety is handed your presses beside the lines you typed. An
   allow may rest on a press and cite it, and Tend checks that the press was
-  made, on that Tendy's board or one above it, for that tool and input.
+  made, on that Tendy's board or one above it, for that tool and input. A
+  press clears the count of refusals as a typed line does.
 - **Proves:** an allow citing a real press stands. One citing a press never
   made, or made for another tool or input, is refused, as a quote never
   typed is today.
@@ -669,55 +785,97 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
 - **Check:** `toolkits/safety-rules`, and the gate's own test.
 - **Needs:** PRESS-1.
 
-### PRESS-4. A value a Tendy makes and you set
+## Drawing
 
-- **Changes:** a Tendy makes a named value in its garden, with a label and a
-  control: a toggle, a choice or words. It shows on a board as a press you
-  set. Any code running in that garden or below reads it: a tool, a
-  listener, a supervisor, a listener an agent wrote.
+### DRAW-1. An agent draws a view, and a drawing says what made it
+
+- **Changes:** the `board` toolkit gets a tool that draws a view into a
+  region of the caller's own board; today an agent can put up a page and
+  propose regions, and no tool of its draws a view. A toolkit's own code may
+  draw too, which the runtime refuses today. What is kept for a drawing
+  gains what made it: a Tendy on the spot, or a toolkit's code. The words of
+  the tools that draw and propose say the rule Brian gave: what you draw is
+  this garden's; look for a kept component or a tool that draws before
+  making a new one; keeping one is the person's to ask for.
+- **Proves:** a Tendy draws a view holding a press into its region and the
+  board shows it; the drawing names that Tendy. A drawing kept before this
+  block reads, with its maker unknown.
+- **Keeps:** a page put up with `board.page` is kept and shown as now.
+- **Check:** `toolkits/board/index.test.ts`,
+  `apps/daemon/src/draws/index.test.ts`; one contract case.
+- **Needs:** PRESS-1.
+
+### DRAW-2. Kept UI is a tool that draws
+
+- **Changes:** a tool draws a view or puts up a page from its toolkit's own
+  folder, so UI kept for reuse is a file in a toolkit beside the tool it
+  presses, and reaches every garden and linked machine as the toolkit does.
+- **Proves:** a tool in `tests/own` draws a press; two Tendies in two
+  gardens call it and show the same thing; the drawing names the toolkit
+  that made it.
+- **Keeps:** what a Tendy draws by itself is shown as now.
+- **Ruled:** the board keeps one keeping gesture, "Lock layout", which is
+  this garden's. Keeping a piece of UI or a component for reuse is "save
+  this" (SAVE-1), which writes into a toolkit in your folder. Brian: "yes".
+- **Check:** a test in `tests/own`; `apps/daemon/src/draws/index.test.ts`.
+- **Needs:** PRESS-2, LOAD-3.
+
+## Values
+
+### VAL-1. A value a Tendy makes and you set
+
+- **Changes:** a shipped toolkit, `values`, that every role holds, with
+  three tools: make a named value in the caller's garden with a label, a
+  control (a toggle, a choice or words) and who may set it; set it; read it.
+  It needs nothing new in Tend's core: the value is kept in the toolkit's
+  store under its garden, it shows on a board as a press on `values.set`
+  drawn with its control, and any code reads it by calling `values.read`: a
+  tool, a listener, a supervisor, a listener an agent wrote. A garden reads
+  the values of the gardens above it.
 - **Proves:** in `tests/own`, a toolkit's supervisor refuses a call while a
   value is on and lets it through once you set it off, and a listener a
-  Tendy wrote reads the same value. The value ends with its garden.
+  Tendy wrote reads the same value. Set by a caller its maker did not name,
+  it is refused. The value ends with its garden.
 - **Keeps:** a setting declared in code is listed, written and read as now.
 - **Ruled:** who may set a value has no one answer. Brian: "it will depend
   on the context of the component". So whoever makes a value says it: you
   alone, or you and the Tendy that made it. It is stated every time and has
   no default.
-- **Check:** the contract suites; a test in `tests/own`.
+- **Another machine:** a value is kept by the daemon that hosts its garden.
+  A garden below it on another machine reads it across the link.
+- **Check:** `toolkits/values/index.test.ts`; the contract suites; a test in
+  `tests/own`.
 - **Needs:** PRESS-2.
 
-### PRESS-5. A page with scripts asks, and only Tend's press acts
+## Pages
+
+### PAGE-1. A page with scripts asks, and only Tend's press acts
 
 - **Changes:** an HTML page may run its own scripts, in a sealed frame with
   no network. It can do two things outside itself: ask for a press, which
   Tend draws outside the frame as in PRESS-2, and tell its own Tendy
   something, which arrives marked as from the page.
-- **First:** a proof in WebKit, in the app's own window, that the frame
-  reaches neither the daemon, nor the window's bridge, nor the page around
-  it. If it can reach any of them this block stops and goes back to Brian.
+- **Sealed means all of these:** the frame is allowed scripts and nothing
+  else (not its parent's origin, popups, forms or moving the window); Tend's
+  policy for the page comes before anything the page wrote; the window's own
+  policy stops a frame from loading the app's page inside itself, which it
+  allows today; every message is checked against the frame it came from,
+  since all such frames share one origin; and nothing in a frame reaches the
+  bridge that carries your credential (`apps/app/src/shell-bridge.ts`).
+- **First:** a way to load a page in the app's own WebKit window under test,
+  which the tree does not have (`bun run test:shell` runs Rust tests and
+  loads no page), and with it a proof of each line above. If the frame can
+  reach any of them this block stops and goes back to Brian.
 - **Proves:** a click made by script inside the frame runs nothing. A call
   the page asked for runs only after your press on Tend's control. What a
   page tells its Tendy never reads as your words.
 - **Keeps:** a page without scripts is shown as now.
-- **Ruled cost:** acting as you from a page takes a second click.
-- **Check:** `bun run test:shell` for the frame; a test beside
+- **Ruled cost:** acting as you from a page takes a second click. The
+  sealed frame is how the plan builds Brian's "auth layer"; the shape is the
+  plan's, not his.
+- **Check:** the new WebKit test; a test beside
   `apps/app/src/regions/regions.tsx`. Demo.
 - **Needs:** PRESS-2.
-
-### PRESS-6. Kept UI is a tool that draws
-
-- **Changes:** a drawing records what made it: a Tendy on the spot, or a
-  toolkit's code. A tool draws a view or puts up a page from its toolkit's
-  own folder, so UI kept for reuse is a file in a toolkit beside the tool it
-  presses, and reaches every garden and linked machine as the toolkit does.
-- **Proves:** a tool in `tests/own` draws a press; two Tendies in two
-  gardens call it and show the same thing; the drawing names the toolkit
-  that made it, and one written on the spot names the Tendy that wrote it.
-- **Keeps:** what a Tendy draws by itself is shown as now.
-- **Ruled:** the board keeps one keeping gesture, "Lock layout", which is
-  this garden's. Keeping a piece of UI or a component for reuse is "save this"
-  (SAVE-1), which writes into a toolkit in your folder. Brian: "yes".
-- **Needs:** PRESS-2, LOAD-3.
 
 ## Examples
 
@@ -735,14 +893,15 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
 
 - **Changes:** `tests/own/toolkits/step-back` and `tests/own/roles/advisor`.
   As the Fixer, a listener counts the heads that drew a blocking review; at
-  the setting's number it starts an advisor beside it, once, and hands it
+  the setting's number it starts an advisor inside its own garden, once
+  (inside, so the hand is one level down), and hands it
   the part whose one tool takes its proposal. A supervisor refuses that
   Fixer's pushes with words until the proposal is in. The proposal is put
   to the person as the Fixer's question: here, later, or wider.
 - **Proves:** nothing at two rounds; one advisor at three; a push refused,
   then allowed; one ask; a Tendy that does not carry it is never refused.
 - **Check:** `tests/own/toolkits/step-back/index.test.ts`.
-- **Needs:** EX-1, CARRY-2. **Ticket:** OWN-12.
+- **Needs:** EX-1, CARRY-2, HAND-1. **Ticket:** OWN-12.
 
 ### EX-3. Follow-ups
 
@@ -776,7 +935,8 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   approval Brian named, kept as an example and in no shipped code.
 - **Proves:** an agent that calls the first tool is refused and told to put
   up the press; your press runs it; Safety rests an allow on that press.
-- **Needs:** EX-1, PRESS-3, PRESS-6.
+- **Check:** `tests/own/toolkits/approval/index.test.ts`.
+- **Needs:** EX-1, PRESS-3, DRAW-2.
 
 ### EX-7. One list of pull requests, shown by two roles
 
@@ -788,6 +948,7 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   is also used by Fixers."
 - **Proves:** both boards draw the one component with their own rows, and a
   row's press runs its tool as the person.
+- **Check:** `tests/own/toolkits/pulls/index.test.ts`.
 - **Needs:** EX-1, COMP-4, PRESS-2.
 
 ### EX-5. The use-case page
@@ -808,25 +969,65 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   says what stays prose and what becomes a listener, a supervisor, a tool or
   a part handed to a Tendy,
   with the examples as its worked cases. `tend/testing` and the SDK's types
-  are reachable from your folder. A press or a page that proved itself is
-  kept the same way, as a tool that draws it (PRESS-6), and a board you
+  become reachable from your folder: today `tend` resolves only inside the
+  daemon's own build, so the packed app ships them and the real build finds
+  them. A press or a page that proved itself is
+  kept the same way, as a tool that draws it (DRAW-2), and a board you
   locked as a component of a toolkit (COMP-1); a tool answers a garden's
   board as the text of a component so the Builder does not retype it.
 - **Saving generalises first.** Brian: "there's probably a generalization
   step and guidelines that has to be considered when saving something, we
   should not save hardcoded things." The skill has that step: every name,
   repository, pull request, path, person and number that belongs to the one
-  garden it came from becomes a tool's input, a setting or a value, and what
+  garden it came from becomes a tool's input, a setting or a value (a value
+  made on the spot is saved as a setting its toolkit declares), and what
   cannot be turned into one is named to the person and not saved. The test
   the skill writes runs the saved thing in a second garden with other
   values.
-- **Agents that draw know the rule.** The words of the `board` toolkit's
-  tools and the skill say: what you draw or propose is this garden's; look
-  for a kept component or a tool that draws before making a new one; "save
-  this" is how one is kept, and it is the person's to ask for.
+- **Agents that draw know the rule** from DRAW-1 on, in the words of the
+  tools that draw; this skill says how keeping is done.
 - **Check:** a test that a toolkit in a scratch folder outside the tree
   type-checks and runs its own test against `tend/testing`.
 - **Needs:** EX-5. **Ticket:** OWN-06.
+
+## Documents
+
+### DOC-1. The product's own documents say the words
+
+- **Changes:** `backlog/gardens/README.md` gains toolkit, tool, part, hand,
+  carry, press, component, source and value in its words, and its rules for
+  how work moves say what was ruled since: a parent changes the role of a
+  Tendy one level down (it says "never another Tendy's"), and a way of
+  working ships as a toolkit that hands (it says "as a role's code").
+  `AGENTS.md` says what a toolkit holds.
+- **Check:** read by Brian.
+- **Needs:** the blocks it describes.
+
+## Open with Brian
+
+- **Who judges a press.** A person's call is judged by nobody today.
+  Brian: "Safety's supervisor should know that is me". The plan's lean: a
+  toolkit's supervisors are handed a press with the person as its caller and
+  may refuse it, so a hold you set stops your own merge press too; Safety's
+  reviewer is not asked about a press, since it reviews what agents do.
+- **How strong a press is.** The window proves it is you with a credential
+  kept in a file under the app's data folder, which any program of your
+  user can read, a Tendy's shell included. PRESS-1 makes a press match what
+  was drawn and stops another machine from speaking as you. What is left: an
+  agent that reads that file can press what an agent drew. The plan's lean:
+  a rule Safety never lets go of refuses a Tendy reading that file, and with
+  Safety off a press is as strong as everything else the app does for you.
+
+## Known gaps that are not blocks yet
+
+- An update of the app that ships a toolkit or role under an id your folder
+  already uses refuses your whole folder.
+- A Tendy restored from the archive comes back without what it was handed,
+  and its open tools are unfilled.
+- A garden's setting, or a hand, that names a toolkit or component later
+  removed is checked only when it is written.
+- A component, toolkit or part removed while live gardens use it: COMP-1
+  covers a region; nothing covers a handed part.
 
 ## What the plan changed in the tickets
 
