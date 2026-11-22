@@ -2,7 +2,7 @@
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: eleven modules, thirty-two blocks. Built so far: NAME-1,
-NAME-2 and NAME-3. Rewritten on 22 November around handing, after Brian's rulings of
+NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3 and EX-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day.
 
 A block is one piece that can be built, checked and merged alone. Each says
@@ -209,6 +209,8 @@ BOARD-1 each change by a few lines.
 - **Keeps:** one folder alone loads exactly as now, the `gardener` rule
   included.
 - **Check:** `apps/daemon/src/registry/index.test.ts`.
+- **Built on 22 November.** The folders are a list in a fixed order, the
+  shipped folder first. The `gardener` rule is judged over the joined set.
 
 ### LOAD-2. A broken folder of yours never stops the shipped code
 
@@ -220,6 +222,18 @@ BOARD-1 each change by a few lines.
   code running, as now.
 - **Check:** `apps/daemon/src/loader/index.test.ts`; one case on real files
   in `apps/daemon/src/loader/real.test.ts`.
+- **Built on 22 November.** `Code.state()` is one value with a line per
+  folder, each current or refused with its words. A refused folder of yours
+  keeps the code that ran while the list of folders is unchanged; a first
+  load or a changed list takes what joins. A folder the setting stops
+  naming leaves, also while the shipped folder is refused. Each folder
+  builds into a place of its own under `builds/`, named by a hash of its
+  path; a place whose folder is no longer named is not swept.
+- **A limit kept on purpose:** while your folder is refused, a change to the
+  shipped folder is not served until yours is fixed, and the shipped
+  folder's line still reads current. It shows only while developing Tend
+  itself, since an update of the installed app restarts the daemon. While
+  the shipped folder is refused, your folder is not judged again.
 
 ### LOAD-3. The daemon is told where your folder is
 
@@ -230,6 +244,17 @@ BOARD-1 each change by a few lines.
 - **Keeps:** with the setting empty, nothing is read outside the app.
 - **Check:** `tests/tracer`, one test on the real daemon over a scratch
   home.
+- **Built on 22 November.** The setting is text, empty or a path from the
+  root, listed under this machine and written only through the app. It is
+  read from the state document on every beat (`chosenHere` in
+  `apps/daemon/src/settings/index.ts`), so a change reloads without a
+  restart; MACH-1 reads it the same way. "Nothing is read outside the app"
+  is proved in `apps/daemon/src/loader/index.test.ts`, with files that
+  record every path touched. A folder named that holds neither `toolkits/`
+  nor `roles/` is refused and not walked on the beat. Not done: a path
+  ending in `/` counts as another folder, and naming the shipped folder
+  itself is refused as a duplicate of every id.
+- **For LOAD-4:** the app has no call yet that reads `Code.state()`.
 
 ### LOAD-4. Settings shows your folder and what came from it
 
@@ -516,6 +541,9 @@ review-loop                       started by a call; belongs to the Tendy that c
   the real loader beside the shipped folder.
 - **Proves:** the tree's own tests load it the way a daemon would.
 - **Needs:** LOAD-2.
+- **Built on 22 November.** It holds one small toolkit, `greeting`, and one
+  role, `greeter`; `tests/own/index.test.ts` loads it, and
+  `tests/tracer/own-folder.test.ts` loads it in a compiled daemon.
 
 ### EX-2. Step back
 
