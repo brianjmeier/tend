@@ -439,7 +439,7 @@ const keptReview = struct<Review>({
 
 const severity = words<Severity>(["P1", "P2", "P3"])
 
-export const keptFacts: Decoder<PrFacts> = struct<PrFacts>({
+const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   id: text,
   number: whole,
   title: text,
@@ -470,3 +470,9 @@ export const keptFacts: Decoder<PrFacts> = struct<PrFacts>({
   comments: list(struct<Comment>({ id: text, by: keptAuthor, body: text, at: nullable(text) })),
   threads: list(struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor })),
 })
+
+const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase"> = { behindBase: null }
+
+export const keptFacts: Decoder<PrFacts> = {
+  decode: (value, where, refuse) => keptWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),
+}

@@ -231,4 +231,10 @@ describe("facts kept as github.pulls answers them", () => {
     expect(decodeWith(keptFacts, missing).kind).toBe("refused")
     expect(decodeWith(keptFacts, { ...facts, approved: true }).kind).toBe("refused")
   })
+
+  test("facts as the build before behindBase kept them read with how far behind unknown", () => {
+    const facts = handFacts({ behindBase: 4 })
+    const { behindBase: _dropped, ...earlier } = facts
+    expect(decodeWith(keptFacts, earlier)).toEqual({ kind: "decoded", value: { ...facts, behindBase: null } })
+  })
 })
