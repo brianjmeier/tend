@@ -17,3 +17,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 ## Comments
 
 - 2026-11-22: the SDK half (NAME-1) is built on `brian/toolkit-names`: `defineToolkit`, `tools`, and `tool.ts` / `toolkit.ts` / `role.ts` as modules of their own. The folder half (NAME-2, `tools/` to `toolkits/`) is not built.
+- 2026-11-22: the folder half (NAME-2) is built: `toolkits/` at the root, and a code folder still named `tools/` is refused by name. `defineTool` for a tool declared on its own is NAME-3, ruled the same day and not built.

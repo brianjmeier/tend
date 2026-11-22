@@ -135,6 +135,11 @@ change by a few lines.
 - **Check:** `bun run test`; `bun run build`, whose app holds
   `code/toolkits`; a registry test that a folder with `tools/` and no
   `toolkits/` is refused with words that name the new folder.
+- **Built on 22 November.** `tests/acceptance/code/tools` moved with it. A
+  code folder holding both `toolkits/` and a `tools/` of its own is read
+  from `toolkits/`. Checked: types and the three checks clean; every test,
+  6,114 pass, none fail, 9 todo, in 372 files; a real build whose app holds
+  `code/toolkits`.
 - **Ticket:** OWN-16.
 
 ### NAME-3. A tool is declared on its own
