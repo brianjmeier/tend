@@ -26,9 +26,9 @@ export type TreeCheck =
   | { readonly kind: "missing"; readonly why: string }
   | { readonly kind: "checked"; readonly files: number; readonly violations: readonly string[] }
 
-const FOLDERS = ["apps", "packages", "native", "roles", "tools", "tests"]
+const FOLDERS = ["apps", "packages", "native", "roles", "toolkits", "tests"]
 const APART = ["apps/site"]
-const TREE = "apps/, packages/, native/, roles/, tools/ and tests/"
+const TREE = "apps/, packages/, native/, roles/, toolkits/ and tests/"
 const ROOT_SETTINGS = "tsconfig.json"
 const OLD_WORD = "station"
 const SAYS_OLD_WORD = /station/i

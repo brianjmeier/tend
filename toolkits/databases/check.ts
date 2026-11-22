@@ -133,7 +133,7 @@ const check = async (given: string, recipePath: string | null): Promise<number> 
 if (import.meta.main) {
   const given = process.argv[2]
   if (given === undefined) {
-    console.error("usage: bun tools/databases/check.ts <folder that holds a supabase/ folder> [recipe.json]")
+    console.error("usage: bun toolkits/databases/check.ts <folder that holds a supabase/ folder> [recipe.json]")
     process.exit(2)
   }
   process.exit(await check(given, process.argv[3] ?? null))

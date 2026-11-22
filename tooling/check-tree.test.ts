@@ -6,7 +6,7 @@ import { checkTree, nodeTreeFiles, type TreeEntry, type TreeFiles } from "./chec
 const ROOT = "/repo"
 const PACKAGE = JSON.stringify({ dependencies: { effect: "3.19.4", "@base-ui/react": "^1.8.0" }, devDependencies: { typescript: "^5.0.0" } })
 const TSCONFIG = JSON.stringify({ compilerOptions: { paths: { tend: ["./packages/tend/src/index.ts"], "tend/*": ["./packages/tend/src/*.ts"] } }, include: ["packages/**/*.ts", "tooling/**/*.ts"] })
-const TREE = "apps/, packages/, native/, roles/, tools/ and tests/"
+const TREE = "apps/, packages/, native/, roles/, toolkits/ and tests/"
 
 const memory = (files: Record<string, string>, links: readonly string[] = []): TreeFiles => {
   const paths = new Map(Object.entries({ "package.json": PACKAGE, ...files }).map(([path, text]) => [resolve(ROOT, path), text]))

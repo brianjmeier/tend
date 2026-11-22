@@ -6,9 +6,9 @@ import { realWorld } from "../../../packages/world/src/real"
 import { archiveCommand, mtreeOf } from "./index"
 
 const PATH = "/usr/bin:/bin"
-const CODE = ["code/roles/builder/index.ts", "code/tools/it's here.ts"]
+const CODE = ["code/roles/builder/index.ts", "code/toolkits/it's here.ts"]
 const WRITTEN_LATER = new Date(Date.UTC(2031, 0, 2, 3, 4, 5))
-const FOLDERS = ["linux-x64", "code", "code/roles", "code/roles/builder", "code/tools"]
+const FOLDERS = ["linux-x64", "code", "code/roles", "code/roles/builder", "code/toolkits"]
 
 let root = ""
 
@@ -56,8 +56,8 @@ describe("the system tar makes an archive from the mtree", () => {
       ["drwxr-xr-x", "root", "./code/roles/"],
       ["drwxr-xr-x", "root", "./code/roles/builder/"],
       ["-rw-r--r--", "root", "./code/roles/builder/index.ts"],
-      ["drwxr-xr-x", "root", "./code/tools/"],
-      ["-rw-r--r--", "root", "./code/tools/it's here.ts"],
+      ["drwxr-xr-x", "root", "./code/toolkits/"],
+      ["-rw-r--r--", "root", "./code/toolkits/it's here.ts"],
     ])
     expect(listed).toContain("1970")
     expect(new TextDecoder().decode(mtreeOf("linux-x64", CODE)).startsWith("#mtree\n")).toBe(true)

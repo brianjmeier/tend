@@ -1,15 +1,15 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: ten modules, twenty-eight blocks. Built so far: NAME-1.
+what gets built: ten modules, twenty-nine blocks. Built so far: NAME-1 and
+NAME-2.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps (true before
 and still true after), and the check that shows both. A check for new
 behaviour is written first and seen to fail.
 
-Paths are written as they are today. After NAME-2, `tools/` reads
-`toolkits/`.
+Paths are written as they are now: the folder is `toolkits/`.
 
 Every block also runs `bun run check-types` and `bun run check-deps`. A block
 that changes what the window shows carries a demo before it leaves draft.
@@ -51,27 +51,21 @@ Ruled by Brian on 20 and 21 November.
   in the app that no role carries, is not taken. The known cost: your copy
   is a second one, about a hundred lines, and can drift from the example.
 
-## Yours to rule
-
-**Can a tool be declared on its own?** Today a tool exists only inline in
-`defineToolkit({ tools: { view: {...} } })`, so `tools/pr/index.ts` holds
-every `pr` tool in one object. With `defineTool({ says, input, onlyReads,
-call })` giving a `Tool`, each tool can live in its own file with its input
-typed, and a toolkit lists them. It would reuse the name NAME-1 freed, now
-meaning what every other harness means by it. My lean: yes, as its own
-block after NAME-2, with `pr` as its first user. Nothing else waits on it.
+- A tool can be declared on its own (22 November, Brian: "yes"), with
+  `defineTool`, the name NAME-1 freed. It is NAME-3, with `pr` as its first
+  user.
 
 ## The modules
 
 | Module | What it owns | Where |
 | --- | --- | --- |
-| Names | The word toolkit, in the SDK and on disk | `packages/tend/src`, `tools/` |
+| Names | The word toolkit, in the SDK and on disk | `packages/tend/src`, `toolkits/` |
 | Loading | Finding, building and reloading role and toolkit code | `apps/daemon/src/registry`, `apps/daemon/src/loader`, `apps/daemon/src/main.ts` |
 | Carrying | What a role carries in a garden | `packages/tend/src/admission.ts`, `apps/daemon/src/listeners`, `apps/daemon/src/settings`, `apps/app/src/settings` |
 | Outcomes | The results a role may leave | `packages/tend/src/role.ts`, `packages/tend/src/tend.ts`, `roles/` |
 | Flows | The table, and the review loop leaving the stock roles as one | `packages/tend/src`, `roles/builder`, `roles/fixer`, `tests/own` |
 | Machines | Your folder on a linked machine | `apps/daemon/src/machines` |
-| The `pr` toolkit | What a pull request owes, and who is woken for it | `tools/pr`, `tools/github`, `roles/fixer` |
+| The `pr` toolkit | What a pull request owes, and who is woken for it | `toolkits/pr`, `toolkits/github`, `roles/fixer` |
 | The board | Showing what a garden carries | `apps/daemon/src/boards`, `packages/view`, `apps/app/src/regions` |
 | Examples | A folder laid out as yours, loaded by tests | `tests/own` |
 | Saving | Turning a session into a toolkit | `roles/builder` |
@@ -82,7 +76,7 @@ Names goes first and alone, because it touches every toolkit. After it, each
 module is a lane that can be built by its own agent. An arrow means "needs".
 
 ```text
-NAME-1 → NAME-2
+NAME-1 → NAME-2 → NAME-3
             ├─ LOAD-1 → LOAD-2 → LOAD-3 → LOAD-4 ─┬─ MACH-1
             │                                      └─ EX-1 → EX-2, EX-3
             ├─ CARRY-1 → CARRY-2 → CARRY-3 ────────── (EX-2, EX-3 need CARRY-2)
@@ -141,6 +135,23 @@ change by a few lines.
 - **Check:** `bun run test`; `bun run build`, whose app holds
   `code/toolkits`; a registry test that a folder with `tools/` and no
   `toolkits/` is refused with words that name the new folder.
+- **Ticket:** OWN-16.
+
+### NAME-3. A tool is declared on its own
+
+- **Changes:** `defineTool({ says, input, onlyReads, call })` gives a
+  `Tool`, checked where it is declared, with its input typed from its
+  schema. A toolkit names it by the key it holds it under, so the name an
+  agent calls is still `pr.view`. The `pr` toolkit's tools move out of its
+  one object into files by what they do.
+- **Proves:** a tool declared in a file of its own has a typed input and is
+  refused there when its schema or its words are wrong. A toolkit holds it
+  under a name and lists it exactly as it lists one written inline.
+- **Keeps:** a tool written inline in a toolkit loads as now. Every `pr`
+  tool keeps its name, its words and its input.
+- **Check:** `packages/tend/src/tool.test.ts`; `toolkits/pr/index.test.ts`
+  unchanged and passing; a test that the `pr` toolkit lists the same tools
+  with the same words and inputs as before the move.
 - **Ticket:** OWN-16.
 
 ## Loading
@@ -249,7 +260,7 @@ change by a few lines.
   outcomes.
 - **Proves:** a Fixer whose turn ends with no result is told once.
 - **Keeps:** the Reviewer is reminded once, as the Builder's test says now.
-- **Check:** `tools/tendy/index.test.ts`; `roles/builder/index.test.ts`.
+- **Check:** `toolkits/tendy/index.test.ts`; `roles/builder/index.test.ts`.
 - **Ticket for OUT-1 and OUT-2:** OWN-03. This answers the open question
   "what a required end state looks like".
 
@@ -311,7 +322,7 @@ The loop is three listeners in two stock roles today:
   the pull request's record. `needs-change` and `needs-answer` make them
   debts; `nothing` moves them aside.
 - **Keeps:** with the setting off, `owes` answers exactly as now.
-- **Check:** `tools/pr/owes.test.ts`.
+- **Check:** `toolkits/pr/owes.test.ts`.
 
 ### PR-2. The reader
 
@@ -335,14 +346,14 @@ The loop is three listeners in two stock roles today:
   asked since the push. A refusal is one letter to the holder.
 - **Proves:** each of the five conditions alone stops the post; a quiet pull
   request is nudged with no event.
-- **Check:** `tools/pr/nudge.test.ts`. **Ticket:** OWN-08.
+- **Check:** `toolkits/pr/nudge.test.ts`. **Ticket:** OWN-08.
 
 ### PR-4. A stacked pull request owes a rebase when its base moves
 
 - **Changes:** a new fact, how far the head is behind its base. A pull
   request whose base is not the default branch, and that is behind it, owes
   a rebase, once for that base head.
-- **Check:** `tools/github/facts.test.ts`, `tools/pr/owes.test.ts`.
+- **Check:** `toolkits/github/facts.test.ts`, `toolkits/pr/owes.test.ts`.
 - **Ticket:** OWN-09.
 
 ### PR-5. You are told once at the bar
@@ -350,14 +361,14 @@ The loop is three listeners in two stock roles today:
 - **Changes:** when every merge rule and gate holds at a head, the person is
   told once for that head, by code. The block settles how: an ask that
   needs no answer if asks can carry one, a line on the board if not.
-- **Check:** `tools/pr/bar.test.ts`. **Ticket:** OWN-10.
+- **Check:** `toolkits/pr/bar.test.ts`. **Ticket:** OWN-10.
 
 ### PR-6. A holder that ended, and a fuller letter
 
 - **Changes:** when a Tendy holding an open pull request ends, one Fixer is
   started for it, once. A debt's letter carries the head, the link and a
   failing check's last lines.
-- **Check:** `tools/pr/index.test.ts`, `roles/fixer/index.test.ts`.
+- **Check:** `toolkits/pr/index.test.ts`, `roles/fixer/index.test.ts`.
 - **Ticket:** OWN-11.
 
 ## The board

@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 
-import { KEEPS_OFF, KEPT_OFF } from "../code/tools/safety-review"
+import { KEEPS_OFF, KEPT_OFF } from "../code/toolkits/safety-review"
 import type { Answer, TendyId, TranscriptRow } from "../../../packages/protocol/src/index"
 import type { Daemon, Daemons } from "../harness"
 import type { Scenario } from "../scenario"

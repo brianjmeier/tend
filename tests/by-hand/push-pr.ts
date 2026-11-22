@@ -10,10 +10,10 @@ import { parseRemote, type Remote, type Worktree } from "../../packages/repo/src
 import { gitRepo } from "../../packages/repo/src/real"
 import { localMachine, parseBranch, type Branch, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
-import github from "../../tools/github/index"
-import { TOKEN } from "../../tools/github/client"
-import pr from "../../tools/pr/index"
-import push from "../../tools/push/index"
+import github from "../../toolkits/github/index"
+import { TOKEN } from "../../toolkits/github/client"
+import pr from "../../toolkits/pr/index"
+import push from "../../toolkits/push/index"
 
 const TOKEN_VARIABLE = "TEND_CHECK_GITHUB_TOKEN"
 

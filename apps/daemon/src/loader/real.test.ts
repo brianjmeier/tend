@@ -17,7 +17,7 @@ afterAll(async () => {
 const scratch = async (): Promise<string> => {
   const folder = await mkdtemp(join(tmpdir(), "tend-loader-"))
   folders.push(folder)
-  await mkdir(join(folder, "code/tools"), { recursive: true })
+  await mkdir(join(folder, "code/toolkits"), { recursive: true })
   await mkdir(join(folder, "code/lib"), { recursive: true })
   return folder
 }
@@ -43,7 +43,7 @@ const helper = (says: string): string => `export const says = ${JSON.stringify(s
 type Shelf = { readonly default: { readonly id: string; readonly tools: { readonly count: { readonly says: string } } }; readonly marker: unknown }
 
 const built = async (build: ReturnType<typeof realBuild>, entry: string): Promise<Shelf> => {
-  const answer = await build(entry.slice(0, entry.indexOf("/tools/")), [entry], never)
+  const answer = await build(entry.slice(0, entry.indexOf("/toolkits/")), [entry], never)
   if (answer.kind === "refused") throw new Error(answer.why)
   return answer.modules.get(entry) as Shelf
 }
@@ -54,7 +54,7 @@ const filesIn = async (folder: string): Promise<readonly string[]> =>
 describe("the real build", () => {
   test("a changed helper reloads the tool that imports it, under the same id", async () => {
     const root = await scratch()
-    const entry = join(root, "code/tools/shelf.ts")
+    const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     const build = realBuild(join(root, "builds"), SDK)
@@ -66,7 +66,7 @@ describe("the real build", () => {
 
   test("the tend a built tool imports is the daemon's own copy, so its values pass the daemon's checks", async () => {
     const root = await scratch()
-    const entry = join(root, "code/tools/shelf.ts")
+    const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     const shelf = await built(realBuild(join(root, "builds"), SDK), entry)
@@ -75,7 +75,7 @@ describe("the real build", () => {
 
   test("tend is what the running program holds, not a file: a toolkit built in a folder with no path to packages/tend gets the values it is handed, and its output names no file of the SDK", async () => {
     const root = await scratch()
-    const entry = join(root, "code/tools/shelf.ts")
+    const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     const held = { ...sdk, defineToolkit: (tool: unknown) => ({ ...(tool as object), heldBy: "the running program" }) }
@@ -88,7 +88,7 @@ describe("the real build", () => {
 
   test("a specifier under tend that the program does not hold is refused at the build, naming it", async () => {
     const root = await scratch()
-    const entry = join(root, "code/tools/shelf.ts")
+    const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, `${TOOL}export { garden } from "tend/testing"\n`)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     const answer = await realBuild(join(root, "builds"), SDK)(join(root, "code"), [entry], never)
@@ -97,17 +97,17 @@ describe("the real build", () => {
 
   test("a tool in a folder of its own is built from its index.ts with the files beside it, and answered under that path", async () => {
     const root = await scratch()
-    const entry = join(root, "code/tools/shelf/index.ts")
-    await mkdir(join(root, "code/tools/shelf"), { recursive: true })
+    const entry = join(root, "code/toolkits/shelf/index.ts")
+    await mkdir(join(root, "code/toolkits/shelf"), { recursive: true })
     await writeFile(entry, TOOL.replace("../lib/says", "./says"))
-    await writeFile(join(root, "code/tools/shelf/says.ts"), helper("Counts the folder's items."))
+    await writeFile(join(root, "code/toolkits/shelf/says.ts"), helper("Counts the folder's items."))
     const shelf = await built(realBuild(join(root, "builds"), SDK), entry)
     expect([shelf.default.id, shelf.default.tools.count.says]).toEqual(["shelf", "Counts the folder's items."])
   })
 
   test("keeps only the last build's output", async () => {
     const root = await scratch()
-    const entry = join(root, "code/tools/shelf.ts")
+    const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, TOOL)
     const build = realBuild(join(root, "builds"), SDK)
     for (const says of ["One.", "Two.", "Three."]) {
@@ -121,7 +121,7 @@ describe("the real build", () => {
 
   test("a syntax error is refused naming the file it is in", async () => {
     const root = await scratch()
-    const entry = join(root, "code/tools/shelf.ts")
+    const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, TOOL)
     await writeFile(join(root, "code/lib/says.ts"), "export const says = ")
     const answer = await realBuild(join(root, "builds"), SDK)(join(root, "code"), [entry], never)

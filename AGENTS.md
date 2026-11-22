@@ -36,10 +36,11 @@ paths with that prefix.
 - `apps/helper` runs on a linked machine. `apps/pack`, `apps/install` and
   `apps/channel` build, install and update the app.
 - `packages/` is shared code: `protocol` (the wire), `world` (clock, ids,
-  files, processes, network), `tend` (the SDK: `defineRole`, `defineTool`),
+  files, processes, network), `tend` (the SDK: `defineRole`, `defineToolkit`),
   `programs` (one adapter per agent program), `pipe`, `repo`, `client`,
   `view`.
-- `roles/` and `tools/` are the roles and tools that ship with Tend.
+- `roles/` and `toolkits/` are the roles and toolkits that ship with Tend. A
+  toolkit holds tools: a tool is one thing an agent calls.
 - `tests/acceptance` is the finish line of `rebuild.md`.
 - `tooling/` holds the three checks behind `bun run check-deps`.
 - `apps/site` is the landing page. It deploys on its own from `main`.
@@ -50,9 +51,9 @@ paths with that prefix.
 
 ## Architecture
 
-- One long-lived per-user TypeScript daemon owns the state, the role and tool
+- One long-lived per-user TypeScript daemon owns the state, the role and toolkit
   code, the streams, and real resource lifecycles.
-- Code in `apps/`, `packages/`, `native/`, `roles/`, `tools/` and `tests/`
+- Code in `apps/`, `packages/`, `native/`, `roles/`, `toolkits/` and `tests/`
   imports nothing from outside those folders, and no file there says
   "station". `bun run check-tree` is the gate. `apps/site` stands apart from
   both rules.
@@ -75,7 +76,7 @@ paths with that prefix.
   directory descriptors while traversing native outputs.
 - The Tauri window is limited to the window, notifications, updates, and the
   bridge to the daemon's socket.
-- Role-specific behavior belongs in role and tool code, never Tend core.
+- Role-specific behavior belongs in role and toolkit code, never Tend core.
 - Agents do the work; role code makes the flow work. If code can decide it,
   code decides it. An agent never picks, finds or remembers who receives its
   output or where the next step runs: it hands work to a role, and the code

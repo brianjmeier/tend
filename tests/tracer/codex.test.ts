@@ -89,9 +89,9 @@ const ran = async (): Promise<Seen> => {
   const code = `${root}/code`
   const socket = installUnder(under).socket
   await cp(CODE, code, { recursive: true })
-  await rm(`${code}/tools/safety-review.ts`)
+  await rm(`${code}/toolkits/safety-review.ts`)
   await rm(`${code}/roles/safety-reviewer.ts`)
-  await writeFile(`${code}/tools/gatekeeper.ts`, GATEKEEPER)
+  await writeFile(`${code}/toolkits/gatekeeper.ts`, GATEKEEPER)
   for (const [kind, standIn] of [["codex", CODEX_STAND_IN], ["pi", PI_STAND_IN]] as const) {
     await writeFile(`${root}/${kind}`, launcher(kind, standIn, root))
     await chmod(`${root}/${kind}`, 0o755)

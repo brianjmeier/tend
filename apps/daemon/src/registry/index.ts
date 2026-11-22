@@ -39,7 +39,7 @@ const listed = async (files: Files, folder: string): Promise<readonly string[]> 
   try {
     return await files.list(folder)
   } catch (error) {
-    if (error instanceof FileError && error.kind === "missing") throw new Refused(`${folder} does not exist: the code folder holds tools/ and roles/`)
+    if (error instanceof FileError && error.kind === "missing") throw new Refused(`${folder} does not exist: the code folder holds toolkits/ and roles/`)
     throw error
   }
 }
@@ -57,7 +57,14 @@ const sources = async (files: Files, folder: string): Promise<readonly string[]>
   return found.filter((path) => path !== null)
 }
 
-export const entries = async (files: Files, code: string): Promise<readonly string[]> => [...(await sources(files, `${code}/tools`)), ...(await sources(files, `${code}/roles`))]
+const toolkitsOf = async (files: Files, code: string): Promise<string> => {
+  const folder = `${code}/toolkits`
+  const before = `${code}/tools`
+  if ((await files.kind(folder)).kind === "missing" && (await files.kind(before)).kind === "folder") throw new Refused(`${before} is named toolkits now: rename the folder to ${folder}`)
+  return folder
+}
+
+export const entries = async (files: Files, code: string): Promise<readonly string[]> => [...(await sources(files, await toolkitsOf(files, code))), ...(await sources(files, `${code}/roles`))]
 
 type Found<T> = { readonly path: string; readonly value: T }
 
@@ -97,7 +104,7 @@ const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: read
 
 export const loadRegistry = async (files: Files, load: Load, code: string, provided: readonly Toolkit[]): Promise<Loaded> => {
   try {
-    const toolkits = withProvided(await loaded(files, load, `${code}/tools`, "toolkit", isToolkit), provided)
+    const toolkits = withProvided(await loaded(files, load, await toolkitsOf(files, code), "toolkit", isToolkit), provided)
     const found = await loaded(files, load, `${code}/roles`, "role", isRole)
     const base = baseCalls(toolkits.values())
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))

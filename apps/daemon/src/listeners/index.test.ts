@@ -16,7 +16,7 @@ import { fakeIsolate, fakeLookup, fakeRoster, type FakeIsolate, type FakeRoster 
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { localMachine, type MachineId } from "../../../../packages/world/src/index"
 import gardener from "../../../../tests/acceptance/code/roles/gardener"
-import pantry from "../../../../tests/acceptance/code/tools/pantry"
+import pantry from "../../../../tests/acceptance/code/toolkits/pantry"
 import type { Registry } from "../registry/index"
 import type { Safety } from "../gate/index"
 import { runtime, type Runtime } from "../runtime/index"

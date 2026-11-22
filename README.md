@@ -48,7 +48,7 @@ role's code, and Tend core has never heard of them.
 | `apps/helper` | What runs on a linked machine |
 | `apps/pack`, `install`, `channel` | Build, install and update |
 | `packages` | The wire, the world (clock, files, processes, network), the SDK, one adapter per agent program |
-| `roles`, `tools` | The roles and tools that ship with Tend |
+| `roles`, `toolkits` | The roles and toolkits that ship with Tend |
 | `tests/acceptance` | The finish line of the plan |
 | `tooling` | The three checks behind `bun run check-deps` |
 | `apps/site` | The landing page |

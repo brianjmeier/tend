@@ -64,7 +64,7 @@ const madeRemote = async (root: string): Promise<string> => {
 
 const entriesOf = async (code: string): Promise<readonly string[]> => {
   const found: string[] = []
-  for (const folder of ["roles", "tools"]) {
+  for (const folder of ["roles", "toolkits"]) {
     for (const name of (await readdir(`${code}/${folder}`)).sort()) {
       if (name.endsWith(".ts") && !name.endsWith(".test.ts")) found.push(`${folder}/${name.slice(0, -3)}`)
       if (await exists(`${code}/${folder}/${name}/index.ts`)) found.push(`${folder}/${name}/index`)

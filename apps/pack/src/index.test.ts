@@ -28,9 +28,9 @@ const benched = async (porcelain: string): Promise<FakeWorld> => {
   await scriptedDigest(bench, REPO, BUN)
   await bench.files.writeAtomic(`${REPO}/roles/builder/index.ts`, encoded("export default 1\n"))
   await bench.files.writeAtomic(`${REPO}/roles/builder/index.test.ts`, encoded("test\n"))
-  await bench.files.writeAtomic(`${REPO}/tools/shelf.ts`, encoded("export default 2\n"))
-  await bench.files.writeAtomic(`${REPO}/tools/shelf.test.ts`, encoded("test\n"))
-  await bench.files.writeAtomic(`${REPO}/tools/pr/fixtures.ts`, encoded("export const one = 1\n"))
+  await bench.files.writeAtomic(`${REPO}/toolkits/shelf.ts`, encoded("export default 2\n"))
+  await bench.files.writeAtomic(`${REPO}/toolkits/shelf.test.ts`, encoded("test\n"))
+  await bench.files.writeAtomic(`${REPO}/toolkits/pr/fixtures.ts`, encoded("export const one = 1\n"))
   return bench
 }
 
@@ -84,17 +84,17 @@ describe("the build command's plan", () => {
         ],
         copies: [
           { from: `${REPO}/roles/builder/index.ts`, to: `${OUT}/${NAME}/code/roles/builder/index.ts` },
-          { from: `${REPO}/tools/pr/fixtures.ts`, to: `${OUT}/${NAME}/code/tools/pr/fixtures.ts` },
-          { from: `${REPO}/tools/shelf.ts`, to: `${OUT}/${NAME}/code/tools/shelf.ts` },
+          { from: `${REPO}/toolkits/pr/fixtures.ts`, to: `${OUT}/${NAME}/code/toolkits/pr/fixtures.ts` },
+          { from: `${REPO}/toolkits/shelf.ts`, to: `${OUT}/${NAME}/code/toolkits/shelf.ts` },
         ],
       },
     })
   })
 
   test("a tree with changes in its source is refused, naming them and --dirty, and nothing runs but git", async () => {
-    const bench = await benched(" M apps/daemon/src/main.ts\n?? tools/new.ts\n")
+    const bench = await benched(" M apps/daemon/src/main.ts\n?? toolkits/new.ts\n")
     const answer = await pack(compiling(bench, null), ASKED)
-    expect(answer).toEqual({ kind: "refused", why: "The source has changes not committed (apps/daemon/src/main.ts, tools/new.ts): commit them, or build with --dirty" })
+    expect(answer).toEqual({ kind: "refused", why: "The source has changes not committed (apps/daemon/src/main.ts, toolkits/new.ts): commit them, or build with --dirty" })
     expect(bench.processes.ran().map((one) => one.program)).toEqual(["git"])
     expect(await bench.files.kind(OUT)).toEqual({ kind: "missing" })
   })
@@ -119,8 +119,8 @@ describe("what the build command writes", () => {
     const at = `${OUT}/${NAME}`
     const files = [
       ["code/roles/builder/index.ts", encoded("export default 1\n")],
-      ["code/tools/pr/fixtures.ts", encoded("export const one = 1\n")],
-      ["code/tools/shelf.ts", encoded("export default 2\n")],
+      ["code/toolkits/pr/fixtures.ts", encoded("export const one = 1\n")],
+      ["code/toolkits/shelf.ts", encoded("export default 2\n")],
       ["linux-x64/tend-daemon", compiled("linux-x64")],
       ["macos-arm64/tend-daemon", compiled("macos-arm64")],
     ] as const
@@ -131,8 +131,8 @@ describe("what the build command writes", () => {
     const manifest = { build: BuildId.spelled(NAME), files: files.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })), archives }
     expect(answer).toEqual({ kind: "packed", at, manifest, failed: [] })
     expect(JSON.parse(new TextDecoder().decode(await bench.files.read(`${at}/manifest.json`)))).toEqual(manifest)
-    expect(await bench.files.read(`${at}/code/tools/shelf.ts`)).toEqual(encoded("export default 2\n"))
-    expect(await bench.files.kind(`${at}/code/tools/shelf.test.ts`)).toEqual({ kind: "missing" })
+    expect(await bench.files.read(`${at}/code/toolkits/shelf.ts`)).toEqual(encoded("export default 2\n"))
+    expect(await bench.files.kind(`${at}/code/toolkits/shelf.test.ts`)).toEqual({ kind: "missing" })
   })
 
   test("each system's archive is made by the system tar from the build folder, reading an mtree of the program and the code folder with every owner, time and mode fixed, and gzip told to write no time", async () => {
@@ -147,16 +147,16 @@ describe("what the build command writes", () => {
       "./code/roles type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
       "./code/roles/builder type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
       "./code/roles/builder/index.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/roles/builder/index.ts",
-      "./code/tools type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/tools/pr type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
-      "./code/tools/pr/fixtures.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/tools/pr/fixtures.ts",
-      "./code/tools/shelf.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/tools/shelf.ts",
+      "./code/toolkits type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/toolkits/pr type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/toolkits/pr/fixtures.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/toolkits/pr/fixtures.ts",
+      "./code/toolkits/shelf.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/toolkits/shelf.ts",
       "",
     ].join("\n"))
   })
 
   test("an mtree name holding anything but letters, digits and ._/+- is written as octal escapes, so a space or a quote cannot split it", () => {
-    expect(new TextDecoder().decode(mtreeOf("linux-x64", ["code/tools/it's here.ts"]))).toContain("./code/tools/it\\047s\\040here.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/tools/it\\047s\\040here.ts")
+    expect(new TextDecoder().decode(mtreeOf("linux-x64", ["code/toolkits/it's here.ts"]))).toContain("./code/toolkits/it\\047s\\040here.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/toolkits/it\\047s\\040here.ts")
   })
 
   test("an archive tar cannot make is named with tar's words, and only the archives made are listed", async () => {
@@ -173,15 +173,15 @@ describe("what the build command writes", () => {
     const answer = await pack(compiling(bench, "linux-x64"), ASKED)
     expect(answer.kind === "packed" ? [answer.failed, answer.manifest.files.map((one) => one.path)] : answer).toEqual([
       [{ folder: "linux-x64", why: "could not fetch the linux-x64 runtime" }],
-      ["code/roles/builder/index.ts", "code/tools/pr/fixtures.ts", "code/tools/shelf.ts", "macos-arm64/tend-daemon"],
+      ["code/roles/builder/index.ts", "code/toolkits/pr/fixtures.ts", "code/toolkits/shelf.ts", "macos-arm64/tend-daemon"],
     ])
   })
 
   test("a build built again starts from an empty folder: nothing of the last one is left in it", async () => {
     const bench = await benched("")
-    await bench.files.writeAtomic(`${OUT}/${NAME}/code/tools/gone.ts`, encoded("export default 3\n"))
+    await bench.files.writeAtomic(`${OUT}/${NAME}/code/toolkits/gone.ts`, encoded("export default 3\n"))
     await pack(compiling(bench, null), ASKED)
-    expect(await bench.files.kind(`${OUT}/${NAME}/code/tools/gone.ts`)).toEqual({ kind: "missing" })
+    expect(await bench.files.kind(`${OUT}/${NAME}/code/toolkits/gone.ts`)).toEqual({ kind: "missing" })
   })
 })
 

@@ -8,7 +8,7 @@ export const MODULES = {
   link: ["serve", "helper", "link", "machines", "phone-gateway"],
   gardens: ["gardens", "boards", "settings", "templates", "comments", "workflows"],
   app: ["tokens", "view-model", "catalogue", "board", "face", "shell", "regions", "asks", "transcript", "composer", "palette", "settings"],
-  tools: ["github", "pr", "tickets", "databases", "tunnels", "push", "safety-rules", "messages", "board", "tendy"],
+  toolkits: ["github", "pr", "tickets", "databases", "tunnels", "push", "safety-rules", "messages", "board", "tendy"],
   roles: ["builder", "fixer", "reviewer", "plan", "spec-writer", "safety-reviewer", "upkeep", "gardener"],
 } as const
 

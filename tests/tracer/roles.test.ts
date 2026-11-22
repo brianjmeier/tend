@@ -193,7 +193,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     await rm(root, { recursive: true, force: true })
   })
 
-  test("every tool in tools/ and the five roles load together", () => {
+  test("every toolkit in toolkits/ and the five roles load together", () => {
     expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "reviewer", "safety-reviewer", "gardener"], true])
   })
 

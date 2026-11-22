@@ -59,7 +59,7 @@ const supervisingToolkit = (id: string, helpers: readonly string[]) =>
 
 const planted = async (modules: Readonly<Record<string, unknown>>) => {
   const files = memFiles()
-  await files.createDirAll("/code/tools")
+  await files.createDirAll("/code/toolkits")
   await files.createDirAll("/code/roles")
   for (const path of Object.keys(modules)) await files.writeAtomic(path, new Uint8Array())
   return { files, load: async (path: string) => modules[path] }
@@ -81,13 +81,13 @@ describe("the registry", () => {
   test("a role a supervising toolkit lists as a helper is one a started Tendy cannot wear; one only a role lists still is", async () => {
     const watch = supervisingToolkit("watch", ["aide"])
     const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: ["lead"], worksIn: { kind: "folder" } })
-    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/tools/watch.ts": { default: watch }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/watch.ts": { default: watch }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
     const registry = registryOf(await loadRegistry(files, load, "/code", []))
     expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["lead", true], ["gardener", true]])
   })
 
   test("a role is named by its id's words, the first one capitalized", async () => {
-    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/shelf-keeper.ts": { default: bare("shelf-keeper", []) } })
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/shelf-keeper.ts": { default: bare("shelf-keeper", []) } })
     const registry = registryOf(await loadRegistry(files, load, "/code", []))
     expect(registry.roles().map((role) => role.name)).toEqual(["Shelf keeper", "Gardener"])
   })
@@ -107,7 +107,7 @@ describe("the registry", () => {
   })
 
   test("every role holds every tool of a base toolkit without picking it, after its own picks, and lists them", async () => {
-    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/tools/lamp.ts": { default: lamp }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: bare("keeper", ["shelf.peek"]) } })
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/lamp.ts": { default: lamp }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: bare("keeper", ["shelf.peek"]) } })
     const registry = registryOf(await loadRegistry(files, load, "/code", []))
     expect([registry.role(RoleId.spelled(GARDENER))?.tools, registry.role(RoleId.spelled("keeper"))?.tools]).toEqual([["lamp.dim", "lamp.light"], ["shelf.peek", "lamp.dim", "lamp.light"]] as never)
     expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.mcp)).toEqual(["shelf_peek", "lamp_dim", "lamp_light"])
@@ -115,17 +115,17 @@ describe("the registry", () => {
   })
 
   test("refuses a role that picks a tool of a base toolkit, naming the file, the role and the tool", async () => {
-    const { files, load } = await planted({ "/code/tools/lamp.ts": { default: lamp }, "/code/roles/gardener.ts": { default: bare(GARDENER, ["lamp.light"]) } })
+    const { files, load } = await planted({ "/code/toolkits/lamp.ts": { default: lamp }, "/code/roles/gardener.ts": { default: bare(GARDENER, ["lamp.light"]) } })
     expect(await loadRegistry(files, load, "/code", [])).toEqual({ kind: "refused", why: "/code/roles/gardener.ts: gardener picks lamp.light, and lamp is a base toolkit: every role holds all of it without picking it" })
   })
 
   test("refuses a code folder with no Gardener", async () => {
-    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/builder.ts": { default: bare("builder", ["shelf.peek"]) } })
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/builder.ts": { default: bare("builder", ["shelf.peek"]) } })
     expect(await loadRegistry(files, load, "/code", [])).toEqual({ kind: "refused", why: `/code/roles holds no ${GARDENER}: Home's Tendy wears it` })
   })
 
   test("refuses a role that picks a call no tool has, and a file that holds no role", async () => {
-    const picking = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare("gardener", ["shelf.nope"]) } })
+    const picking = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare("gardener", ["shelf.nope"]) } })
     const empty = await planted({ "/code/roles/gardener.ts": { default: { id: "gardener" } } })
     expect([await loadRegistry(picking.files, picking.load, "/code", []), await loadRegistry(empty.files, empty.load, "/code", [])]).toEqual([
       { kind: "refused", why: "/code/roles/gardener.ts: gardener picks shelf.nope, which no toolkit has" },
@@ -134,7 +134,7 @@ describe("the registry", () => {
   })
 
   test("holds every toolkit that supervises, by id, whichever role picks it or none; a toolkit that supervises nothing is not among them", async () => {
-    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/tools/watch.ts": { default: supervisingToolkit("watch", []) }, "/code/tools/audit.ts": { default: supervisingToolkit("audit", []) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/watch.ts": { default: supervisingToolkit("watch", []) }, "/code/toolkits/audit.ts": { default: supervisingToolkit("audit", []) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
     const registry = registryOf(await loadRegistry(files, load, "/code", []))
     expect(registry.supervising().map((toolkit) => toolkit.id)).toEqual(["audit", "watch"] as never)
     expect(toolkitsPicked(registry)).toEqual(["audit", "watch"] as never)
@@ -142,23 +142,23 @@ describe("the registry", () => {
 
   test("refuses a toolkit file whose tool does not say what it supervises", async () => {
     const { supervises: _, ...silent } = shelf
-    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: silent }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
-    expect(await loadRegistry(files, load, "/code", [])).toEqual({ kind: "refused", why: "/code/tools/shelf.ts does not default-export a toolkit made by defineToolkit" })
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: silent }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    expect(await loadRegistry(files, load, "/code", [])).toEqual({ kind: "refused", why: "/code/toolkits/shelf.ts does not default-export a toolkit made by defineToolkit" })
   })
 
   test("a tool in a folder of its own is read from its index.ts, and the files beside it are not tools", async () => {
     const gardener = bare("gardener", ["shelf.peek"])
-    const { files, load } = await planted({ "/code/tools/shelf/index.ts": { default: shelf }, "/code/tools/shelf/items.ts": {}, "/code/tools/shelf/index.test.ts": {}, "/code/roles/gardener.ts": { default: gardener } })
-    await files.writeAtomic("/code/tools/notes.md", new Uint8Array())
+    const { files, load } = await planted({ "/code/toolkits/shelf/index.ts": { default: shelf }, "/code/toolkits/shelf/items.ts": {}, "/code/toolkits/shelf/index.test.ts": {}, "/code/roles/gardener.ts": { default: gardener } })
+    await files.writeAtomic("/code/toolkits/notes.md", new Uint8Array())
 
     const registry = registryOf(await loadRegistry(files, load, "/code", []))
 
     expect(registry.listing(RoleId.spelled("gardener")).map((listed) => listed.call)).toEqual([CallName.spelled("shelf.peek")])
-    expect(await entries(files, "/code")).toEqual(["/code/tools/shelf/index.ts", "/code/roles/gardener.ts"])
+    expect(await entries(files, "/code")).toEqual(["/code/toolkits/shelf/index.ts", "/code/roles/gardener.ts"])
   })
 
   test("a base toolkit the daemon provides is held and listed by every role, after its own picks, and its tool is found by call name", async () => {
-    const { files, load } = await planted({ "/code/tools/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: bare("keeper", ["shelf.peek"]) } })
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: bare("keeper", ["shelf.peek"]) } })
     const registry = registryOf(await loadRegistry(files, load, "/code", [lamp]))
     expect([registry.role(RoleId.spelled(GARDENER))?.tools, registry.role(RoleId.spelled("keeper"))?.tools]).toEqual([["lamp.dim", "lamp.light"], ["shelf.peek", "lamp.dim", "lamp.light"]] as never)
     expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.mcp)).toEqual(["shelf_peek", "lamp_dim", "lamp_light"])
@@ -166,11 +166,24 @@ describe("the registry", () => {
   })
 
   test("refuses a code folder whose tool has the id of one the daemon provides, naming both", async () => {
-    const { files, load } = await planted({ "/code/tools/lamp.ts": { default: { ...shelf, id: "lamp" } }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
-    expect(await loadRegistry(files, load, "/code", [lamp])).toEqual({ kind: "refused", why: "/code/tools/lamp.ts is the toolkit lamp, and the daemon provides a toolkit lamp of its own: rename the one in /code/tools/lamp.ts" })
+    const { files, load } = await planted({ "/code/toolkits/lamp.ts": { default: { ...shelf, id: "lamp" } }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    expect(await loadRegistry(files, load, "/code", [lamp])).toEqual({ kind: "refused", why: "/code/toolkits/lamp.ts is the toolkit lamp, and the daemon provides a toolkit lamp of its own: rename the one in /code/toolkits/lamp.ts" })
+  })
+
+  test("refuses a code folder that still keeps its toolkits in tools/, naming the folder's new name", async () => {
+    const files = memFiles()
+    await files.writeAtomic("/code/tools/shelf.ts", new Uint8Array())
+    await files.writeAtomic("/code/roles/gardener.ts", new Uint8Array())
+    const why = "/code/tools is named toolkits now: rename the folder to /code/toolkits"
+    expect([await loadRegistry(files, async () => ({ default: shelf }), "/code", []), await entries(files, "/code").catch((error: Error) => error.message)]).toEqual([{ kind: "refused", why }, why])
+  })
+
+  test("a code folder that holds both toolkits/ and a tools/ of its own is read from toolkits/", async () => {
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/tools/notes.ts": {}, "/code/roles/gardener.ts": { default: bare(GARDENER, ["shelf.peek"]) } })
+    expect(registryOf(await loadRegistry(files, load, "/code", [])).listing(RoleId.spelled(GARDENER)).map((listed) => listed.call)).toEqual([CallName.spelled("shelf.peek")])
   })
 
   test("refuses a code folder that is not there", async () => {
-    expect(await loadRegistry(memFiles(), async () => null, "/nowhere", [])).toEqual({ kind: "refused", why: "/nowhere/tools does not exist: the code folder holds tools/ and roles/" })
+    expect(await loadRegistry(memFiles(), async () => null, "/nowhere", [])).toEqual({ kind: "refused", why: "/nowhere/toolkits does not exist: the code folder holds toolkits/ and roles/" })
   })
 })

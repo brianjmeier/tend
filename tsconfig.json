@@ -27,8 +27,8 @@
     "packages/**/*.tsx",
     "roles/**/*.ts",
     "roles/**/*.tsx",
-    "tools/**/*.ts",
-    "tools/**/*.tsx",
+    "toolkits/**/*.ts",
+    "toolkits/**/*.tsx",
     "tests/**/*.ts",
     "tests/**/*.tsx",
     "tooling/**/*.ts"

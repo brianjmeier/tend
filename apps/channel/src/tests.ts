@@ -9,7 +9,7 @@ export type Receipt = { readonly digest: string; readonly commit: string; readon
 
 export const RECEIPTS = ".cache/gardens/receipts"
 
-const DAEMON_TESTS = ["packages", "apps/daemon", "apps/helper", "tests", "roles", "tools", "apps/pack", "apps/install", "apps/desktop", "apps/channel"] as const
+const DAEMON_TESTS = ["packages", "apps/daemon", "apps/helper", "tests", "roles", "toolkits", "apps/pack", "apps/install", "apps/desktop", "apps/channel"] as const
 
 const APP_TESTS = ["apps/app", "packages/view", "packages/client"] as const
 

@@ -92,7 +92,7 @@ type Planted = { readonly files: Files; readonly clock: ManualClock; readonly bu
 const planted = async (extra: Readonly<Record<string, string>>, provided: readonly Toolkit[]): Promise<Planted> => {
   const fake = fakeWorld(FAKE_START)
   const files = fake.files
-  await write(files, "/code/tools/shelf.ts", toolkitFile("shelf", ["peek", "count"], null))
+  await write(files, "/code/toolkits/shelf.ts", toolkitFile("shelf", ["peek", "count"], null))
   await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
   await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek"]))
   for (const [path, text] of Object.entries(extra)) await write(files, path, text)
@@ -146,12 +146,12 @@ describe("the loader", () => {
     await breakWith("/code/roles/builder.ts", "{ not code")
     await breakWith("/code/roles/builder.ts", roleFile("builder", ["shelf.nope"]))
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek"]))
-    await breakWith("/code/tools/again.ts", toolkitFile("shelf", ["peek"], null))
-    await files.remove("/code/tools/again.ts")
+    await breakWith("/code/toolkits/again.ts", toolkitFile("shelf", ["peek"], null))
+    await files.remove("/code/toolkits/again.ts")
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
     await beat(clock)
     stop.abort()
-    expect(refusals.map((why) => why.split(":")[0])).toEqual(["/code/roles/builder.ts", "/code/roles/builder.ts", "/code/tools/again.ts and /code/tools/shelf.ts are both the toolkit shelf"])
+    expect(refusals.map((why) => why.split(":")[0])).toEqual(["/code/roles/builder.ts", "/code/roles/builder.ts", "/code/toolkits/again.ts and /code/toolkits/shelf.ts are both the toolkit shelf"])
     expect([builderCalls(code.now()), code.state().kind]).toEqual([["shelf.count"], "current"])
   })
 
@@ -187,7 +187,7 @@ describe("the loader", () => {
     const fake = fakeWorld(FAKE_START)
     const reads: string[] = []
     const files: Files = { ...fake.files, read: (path) => { reads.push(path); return fake.files.read(path) } }
-    await write(files, "/code/tools/shelf.ts", toolkitFile("shelf", ["peek"], null))
+    await write(files, "/code/toolkits/shelf.ts", toolkitFile("shelf", ["peek"], null))
     await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
     await write(files, "/code/notes/long.md", "notes")
     const stop = new AbortController()
@@ -204,7 +204,7 @@ describe("the loader", () => {
   test("editing only a helper a toolkit imports reloads the tool under the same id and call names", async () => {
     const { files, clock, code, stop } = await planted({
       "/code/lib/says.txt": "Counts the shelf.",
-      "/code/tools/shelf.ts": toolkitFile("shelf", ["peek", "count"], "/code/lib/says.txt"),
+      "/code/toolkits/shelf.ts": toolkitFile("shelf", ["peek", "count"], "/code/lib/says.txt"),
     }, [])
     await write(files, "/code/lib/says.txt", "Counts every item on the shelf.")
     await beat(clock)

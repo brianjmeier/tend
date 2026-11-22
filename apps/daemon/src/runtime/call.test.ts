@@ -20,8 +20,8 @@ import { openWriter, type Writer } from "../state/index"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { runtime, UNFINISHED, UNFINISHED_AT_MOST, type Runtime } from "./index"
 import { roleBookOf } from "./ports"
-import safetyRulesToolkit from "../../../../tools/safety-rules/index"
-import { POLL_MS, reviewCall, settleFrom, WAIT_MS } from "../../../../tools/safety-rules/review"
+import safetyRulesToolkit from "../../../../toolkits/safety-rules/index"
+import { POLL_MS, reviewCall, settleFrom, WAIT_MS } from "../../../../toolkits/safety-rules/review"
 
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")

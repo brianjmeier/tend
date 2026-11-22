@@ -330,7 +330,7 @@ const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tool
 
 const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<Registry> => {
   const files = memFiles()
-  await files.createDirAll("/code/tools")
+  await files.createDirAll("/code/toolkits")
   await files.createDirAll("/code/roles")
   for (const path of Object.keys(modules)) await files.writeAtomic(path, new Uint8Array())
   const loaded = await loadRegistry(files, async (path) => modules[path], "/code", [])
@@ -341,9 +341,9 @@ const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<R
 describe("the catalogue a region may bind to", () => {
   test("holds the core garden sources and what the tools some loaded role picks publish, not a toolkit no role picks; a toolkit's source never stands over a core one", async () => {
     const registry = await registryOf({
-      "/code/tools/pantry.ts": { default: toolkitWith("pantry", { stocked: "list" }) },
-      "/code/tools/attic.ts": { default: toolkitWith("attic", { boxes: "list" }) },
-      "/code/tools/garden.ts": { default: toolkitWith("garden", { tendy: "list", beds: "list" }) },
+      "/code/toolkits/pantry.ts": { default: toolkitWith("pantry", { stocked: "list" }) },
+      "/code/toolkits/attic.ts": { default: toolkitWith("attic", { boxes: "list" }) },
+      "/code/toolkits/garden.ts": { default: toolkitWith("garden", { tendy: "list", beds: "list" }) },
       "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["pantry.look", "garden.look"]) },
     })
     const catalogue = catalogueOf(registry)

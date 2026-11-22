@@ -40,9 +40,9 @@ const TARGETS = [
   { folder: "linux-x64", target: "bun-linux-x64" },
 ] as const
 
-const CODE_FOLDERS = ["roles", "tools"] as const
+const CODE_FOLDERS = ["roles", "toolkits"] as const
 
-export const SOURCE_FOLDERS = ["apps", "packages", "native", "roles", "tools", "tests"] as const
+export const SOURCE_FOLDERS = ["apps", "packages", "native", "roles", "toolkits", "tests"] as const
 
 const HANDED_ON = ["PATH", "HOME", "TMPDIR"] as const
 

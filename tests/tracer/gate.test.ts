@@ -52,9 +52,9 @@ const gated = async (root: string): Promise<Seen> => {
   const socket = installUnder(under).socket
   const program = `${root}/program`
   await cp(CODE, code, { recursive: true })
-  await rm(`${code}/tools/safety-review.ts`)
+  await rm(`${code}/toolkits/safety-review.ts`)
   await rm(`${code}/roles/safety-reviewer.ts`)
-  await writeFile(`${code}/tools/gatekeeper.ts`, GATEKEEPER)
+  await writeFile(`${code}/toolkits/gatekeeper.ts`, GATEKEEPER)
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
