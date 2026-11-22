@@ -1,0 +1,120 @@
+import { describe, expect, test } from "bun:test"
+import type { Json, Tend, TendyId } from "tend"
+import type { Garden } from "tend/testing"
+
+import { answer, detailOf, head, ok, pull, status, TEND, type Pull } from "../github/fixtures"
+import { allSent, planted } from "./fixtures"
+import pr from "./index"
+import { NUDGE_AFTER_SETTING } from "./nudge"
+import { WATCH_LOOK_MS } from "./watch"
+
+const LINK = "https://github.com/o/r/pull/1"
+const COMMENTS = "https://api.github.com/repos/o/r/issues/1/comments"
+const NUDGE = "@review-bot please resolve the threads you opened"
+const PUSHED = "2026-01-05T08:30:00Z"
+const BOT = { __typename: "Bot", login: "review-bot" }
+
+const ripe = (...changes: readonly Pull[]): Pull =>
+  Object.assign(
+    {
+      ...pull(1, 1),
+      commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: { state: "SUCCESS" } } }] },
+      reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [{ id: "RB", author: BOT, authorAssociation: "NONE", state: "COMMENTED", body: "3 nitpicks", commit: { oid: head(1, 0) } }] },
+      comments: { nodes: [{ id: "C1", author: BOT, body: "Summary of the change", createdAt: "2026-01-04T08:00:00Z" }] },
+    },
+    ...changes,
+  )
+
+type Watched = { readonly g: Garden; readonly tend: Tend; readonly me: TendyId }
+
+const watched = async (nudge: string): Promise<Watched> => {
+  const g = planted("t0ken")
+  if (nudge !== "") g.choose("pr.botNudge", nudge)
+  const tend = g.wear("fixer")
+  const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
+  await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+  return { g, tend, me }
+}
+
+const look = async (g: Garden, ...shown: readonly Pull[]): Promise<void> => {
+  shown.forEach((one) => answer(g.world.http, detailOf(one, { login: TEND })))
+  await g.advance(WATCH_LOOK_MS)
+  await g.acted()
+}
+
+const said = (g: Garden): readonly string[] => allSent(g).filter((sent) => sent.method === "POST" && sent.url === COMMENTS).map((sent) => String((sent.body as { readonly body: Json }).body))
+
+const reads = (g: Garden): number => allSent(g).filter((sent) => sent.url.endsWith("/graphql")).length
+
+const posting = (g: Garden): void => g.world.http.respond("POST", COMMENTS, ok({ id: 9, html_url: `${LINK}#issuecomment-9` }))
+
+describe("the review bot is asked again on the clock", () => {
+  test("pr looks every 15 minutes and declares the age a head must reach as a setting, 15 minutes unless the person chooses another", () => {
+    expect(WATCH_LOOK_MS).toBe(15 * 60_000)
+    expect([pr.settings.some((one) => one.id === NUDGE_AFTER_SETTING.id), NUDGE_AFTER_SETTING.default, NUDGE_AFTER_SETTING.control]).toEqual([true, "15", { kind: "select", options: ["15", "30", "60"] }])
+  })
+
+  test("a quiet pull request is asked with no event, the clock alone: green at its head, the head old enough, the bot's review older and nobody asking since the push", async () => {
+    const { g } = await watched(NUDGE)
+    posting(g)
+    await look(g, ripe())
+    expect(said(g)).toEqual([NUDGE])
+  })
+
+  test("it is asked once per head: the next looks post nothing, and a new head is asked again", async () => {
+    const { g } = await watched(NUDGE)
+    posting(g)
+    posting(g)
+    await look(g, ripe())
+    await look(g, ripe())
+    await look(g, ripe({ headRefOid: head(1, 2) }))
+    expect(said(g)).toEqual([NUDGE, NUDGE])
+  })
+
+  test("each of the five alone stops the post: checks not green, a head too young, the bot's review on this head, its last comment saying it is at work or has nothing to review, and someone asking since the push", async () => {
+    const stopped = async (shown: Pull): Promise<readonly string[]> => {
+      const { g } = await watched(NUDGE)
+      posting(g)
+      await look(g, shown)
+      return said(g)
+    }
+    const running: Pull = { commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: { state: "PENDING" } } }] } }
+    const young: Pull = { commits: { nodes: [{ commit: { committedDate: "2026-01-05T09:05:00Z", statusCheckRollup: { state: "SUCCESS" } } }] } }
+    const reviewedHere: Pull = { reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [{ id: "RB", author: BOT, authorAssociation: "NONE", state: "COMMENTED", body: "", commit: { oid: head(1, 1) } }] } }
+    const working: Pull = { comments: { nodes: [{ id: "C2", author: BOT, body: "Review in progress: I am looking at the new commits", createdAt: "2026-01-05T08:40:00Z" }] } }
+    const nothing: Pull = { comments: { nodes: [{ id: "C2", author: BOT, body: "No new changes to review since the last pass.", createdAt: "2026-01-05T08:40:00Z" }] } }
+    const asked: Pull = { comments: { nodes: [{ id: "C2", author: { __typename: "User", login: "kim" }, body: NUDGE, createdAt: "2026-01-05T08:40:00Z" }] } }
+    expect([await stopped(ripe()), ...(await Promise.all([running, young, reviewedHere, working, nothing, asked].map((one) => stopped(ripe(one)))))]).toEqual([[NUDGE], [], [], [], [], [], []])
+  })
+
+  test("an older head is ripe at the age the person chose", async () => {
+    const { g } = await watched(NUDGE)
+    g.choose("pr.botNudgeAfter", "60")
+    posting(g)
+    await look(g, ripe())
+    await look(g, ripe({ commits: { nodes: [{ commit: { committedDate: "2026-01-05T07:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] } }))
+    expect(said(g)).toEqual([NUDGE])
+  })
+
+  test("with no nudge set nothing is posted, and with no pull request named in the Tendy's own result GitHub is not read", async () => {
+    const unset = await watched("")
+    posting(unset.g)
+    await look(unset.g, ripe())
+    const g = planted("t0ken")
+    g.choose("pr.botNudge", NUDGE)
+    await g.wear("fixer").leaveResult("fixed", "abc1234: the lid stays on.")
+    await look(g, ripe())
+    expect([said(unset.g), reads(g)]).toEqual([[], 0])
+  })
+
+  test("a refused post is one letter to the holder for that head, in the refusal's words, and is tried again on the next look", async () => {
+    const { g, me } = await watched(NUDGE)
+    g.world.http.respond("POST", COMMENTS, status(403, [], "{}"))
+    g.world.http.respond("POST", COMMENTS, status(403, [], "{}"))
+    await look(g, ripe())
+    await look(g, ripe())
+    const letters = g.record().mails.filter((mail) => mail.to === me).map((mail) => mail.body)
+    expect([said(g).length, letters.length]).toEqual([2, 1])
+    expect(letters[0]).toStartWith(`The review bot was not asked again on ${LINK} at ${head(1, 1).slice(0, 7)}: `)
+  })
+})

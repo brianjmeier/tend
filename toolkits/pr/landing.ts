@@ -65,7 +65,7 @@ export const namesOf =
     return entryOf(tend, hand)?.name ?? `a Tendy that has ended (${hand.slice(TENDY.length)})`
   }
 
-const short = (head: string): string => head.slice(0, 7)
+export const short = (head: string): string => head.slice(0, 7)
 
 type Judging = { readonly kind: "judging"; readonly rulings: Rulings; readonly record: PrRecord } | Refused
 
@@ -321,7 +321,7 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrot
   if (refusal !== null) return denied(refusal)
   const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the merge")
-  const forgot = await change(tend, ref, (now) => ({ record: { ...now, rules: null, gates: [], held: null, nudged: null, verdicts: [] }, value: null }))
+  const forgot = await change(tend, ref, (now) => ({ record: { ...now, rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [] }, value: null }))
   return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what held it was not forgotten: ${forgot.why}`] } : {}) })
 }
 
@@ -378,22 +378,25 @@ export const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "Th
 
 const nudgesOf = (facts: PrFacts, nudge: string): number => facts.comments.filter((comment) => tends(facts, comment.by) && comment.body.trim() === nudge).length
 
+export const askBot = async (tend: Tend, github: Client, ref: PrRef, before: PrFacts, nudged: string | null, body: string): Promise<Wrote> => {
+  const head = before.head
+  if (nudged === head) return wrote({ posted: null, done: `#${ref.number}: the review bot was already asked at ${short(head)}; nothing was posted` })
+  const sent = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body }))
+  if (sent.kind === "fault") {
+    const after = await fresh(github, ref)
+    if (after.kind !== "found" || nudgesOf(after.facts, body) <= nudgesOf(before, body)) return wroteRefusal(sent.fault, ref, "the comment asking the review bot")
+  }
+  const changed = await change(tend, ref, (record) => ({ record: { ...record, nudged: head }, value: null }))
+  if (changed.kind === "refused") return changed
+  return wrote({ posted: sent.kind === "read" ? urlOf(sent.value) : null, done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}` })
+}
+
 export const resolveBot = async (tend: Tend, ref: PrRef, nudge: string): Promise<Wrote> => {
   if (blank(nudge)) return invalid(`${BOT_NUDGE} is empty: no comment asks the review bot to resolve its threads; the person sets it in settings`)
-  const body = nudge.trim()
   const github = client(tend)
   const before = await fresh(github, ref)
   if (before.kind !== "found") return before
   const kept = await readRecord(tend, ref)
   if (kept.kind === "refused") return kept
-  const head = before.facts.head
-  if (kept.record.nudged === head) return wrote({ posted: null, done: `#${ref.number}: the review bot was already asked at ${short(head)}; nothing was posted` })
-  const sent = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body }))
-  if (sent.kind === "fault") {
-    const after = await fresh(github, ref)
-    if (after.kind !== "found" || nudgesOf(after.facts, body) <= nudgesOf(before.facts, body)) return wroteRefusal(sent.fault, ref, "the comment asking the review bot")
-  }
-  const changed = await change(tend, ref, (record) => ({ record: { ...record, nudged: head }, value: null }))
-  if (changed.kind === "refused") return changed
-  return wrote({ posted: sent.kind === "read" ? urlOf(sent.value) : null, done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}` })
+  return askBot(tend, github, ref, before.facts, kept.record.nudged, nudge.trim())
 }

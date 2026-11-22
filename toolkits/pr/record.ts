@@ -45,10 +45,11 @@ export type PrRecord = {
   readonly gates: readonly NamedGate[]
   readonly held: number | null
   readonly nudged: string | null
+  readonly nudgeRefused: string | null
   readonly verdicts: readonly Judged[]
 }
 
-export const EMPTY: PrRecord = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null, verdicts: [] }
+export const EMPTY: PrRecord = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [] }
 
 export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, merged: [], noted: null }
 
@@ -92,6 +93,7 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
   gates: list(struct<NamedGate>({ name: text, check: text, by: text, at: whole })),
   held: nullable(whole),
   nudged: nullable(text),
+  nudgeRefused: nullable(text),
   verdicts: list(struct<Judged>({ finding: text, head: text, verdict: words(FINDING_VERDICTS), why: text, by: text, at: whole })),
 })
 
@@ -112,7 +114,7 @@ export const decodeRecord = (key: string, value: Json | null): Kept => {
 export const readRecord = async (tend: Pick<Tend, "store">, ref: PrRef): Promise<Kept> => decodeRecord(keyOf(ref), await tend.store.get(keyOf(ref)))
 
 const isEmpty = (kept: PrRecord): boolean =>
-  kept.claim === null && kept.progress.length === 0 && kept.rules === null && kept.gates.length === 0 && kept.held === null && kept.nudged === null && kept.verdicts.length === 0
+  kept.claim === null && kept.progress.length === 0 && kept.rules === null && kept.gates.length === 0 && kept.held === null && kept.nudged === null && kept.nudgeRefused === null && kept.verdicts.length === 0
 
 export type Changed<T> = { readonly kind: "changed"; readonly record: PrRecord; readonly value: T } | Refused
 
