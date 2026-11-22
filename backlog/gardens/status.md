@@ -1,6 +1,6 @@
 # The rebuild: status
 
-Updated 20 November 2026, 13:12. The whole move is
+Updated 21 November 2026. The whole move is
 on `main`: `brian/gardens`
 ([#560](https://github.com/brianjmeier/tend/pull/560)) was merged on
 20 November, as you asked, and the station app and the Rust version
@@ -11,11 +11,14 @@ left `main` with it. Both are whole on the branch
 installed beside the daily app, which was not touched, and is ready
 for your QA tonight. Nothing on this Mac was changed for it.
 
-`next/` has moved to the root, on the branch `brian/gardens-root`,
-in draft [#561](https://github.com/brianjmeier/tend/pull/561). It is
-not on `main`: that merge is yours. The same branch takes "next"
-out of the commands and the cache folders. Entries below that were
-written before either still write `next/` and `install:next`.
+`next/` is at the root on `main`:
+[#561](https://github.com/brianjmeier/tend/pull/561) was merged on
+21 November on your word ("you can merge it right away"), by a
+fast-forward push, so its seven commits keep their hashes. The same
+merge takes "next" out of the commands and the cache folders. Entries
+below that were written before either still write `next/` and
+`install:next`. The installed 0.1.1 was built before the move and
+still prints the old names.
 
 | Was | Is |
 |---|---|
@@ -86,8 +89,9 @@ built, and most of boot.
   - **Not done:** no workflow on GitHub runs the checks. The
     boundary check still carries rules for folders that are gone;
     they match nothing.
-- **`next/` is at the root** (20 November, your "yes"), in draft
-  [#561](https://github.com/brianjmeier/tend/pull/561), not merged.
+- **`next/` is at the root** (20 November, your "yes"), merged to
+  `main` on 21 November as
+  [#561](https://github.com/brianjmeier/tend/pull/561).
   The same files, one folder up: `apps`, `packages`, `native`,
   `roles`, `tools`, `tests`.
   - **Checked on the moved tree:** the types and the three checks
@@ -1804,7 +1808,7 @@ After that:
 
 - A new Home daemon taking over from a running one.
 - Delete the old tree and the Rust port, and move `next/` to the
-  root.
+  root. Both done: #560 on 20 November, #561 on 21 November.
 
 ## Calls I made that you may want to overrule
 

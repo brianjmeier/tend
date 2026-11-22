@@ -38,12 +38,27 @@ Ruled by Brian on 20 and 21 November.
   the root cannot do for another Tendy.
 - The package is a toolkit. A tool is the callable.
 
+- The review loop is not part of the stock Builder (21 November). Brian:
+  "the review loop is mine, personal." He ended with "Should be part of the
+  stock builder role", which I read as a question whose answer is no; the
+  plan is written on that reading. The stock Builder is a stage: it builds,
+  leaves `ready for review` and stops.
+
 ## Still yours to rule
 
-**Does the stock Builder keep its own hand-off to review?** It gates two
-blocks, FLOW-2 and EX-4, and nothing else. The plan is written on my lean:
-take it out, so the stock Builder is a stage any flow can use. If you rule
-"leave it in", FLOW-2 is dropped and EX-4 uses a copy of the Builder.
+**What does a fresh Tend do with a Builder that says `ready for review`?**
+It decides one thing: where the loop's code lives once it is out of the
+Builder. It gates FLOW-2 only.
+
+| | A fresh Tend | Your Tend | The loop's code |
+| --- | --- | --- | --- |
+| **An example only** (my lean) | Shows the result and starts nothing | Your folder holds the loop; your gardens carry it | `tests/own/toolkits/review-loop`, loaded by tests, in no app |
+| **Shipped, carried by nobody** | Starts nothing until a garden's settings carry it | One setting at Home; no copy to keep | `toolkits/review-loop`, inside the app |
+
+The lean follows your word "personal": three rounds, the same Reviewer, and
+a Builder that becomes a Fixer are choices of yours, not of Tend's. Its cost
+is a second copy of about a hundred lines, yours, that will drift from the
+example. The plan below is written on the lean.
 
 ## The modules
 
@@ -53,7 +68,7 @@ take it out, so the stock Builder is a stage any flow can use. If you rule
 | Loading | Finding, building and reloading role and toolkit code | `apps/daemon/src/registry`, `apps/daemon/src/loader`, `apps/daemon/src/main.ts` |
 | Carrying | What a role carries in a garden | `packages/tend/src/admission.ts`, `apps/daemon/src/listeners`, `apps/daemon/src/settings`, `apps/app/src/settings` |
 | Outcomes | The results a role may leave | `packages/tend/src/declare.ts`, `packages/tend/src/tend.ts`, `roles/` |
-| Flows | The table, and the stock review loop written as one | `packages/tend/src`, `roles/builder`, `roles/gardener` |
+| Flows | The table, and the review loop leaving the stock roles as one | `packages/tend/src`, `roles/builder`, `roles/fixer`, `tests/own` |
 | Machines | Your folder on a linked machine | `apps/daemon/src/machines` |
 | The `pr` toolkit | What a pull request owes, and who is woken for it | `tools/pr`, `tools/github`, `roles/fixer` |
 | The board | Showing what a garden carries | `apps/daemon/src/boards`, `packages/view`, `apps/app/src/regions` |
@@ -75,6 +90,9 @@ NAME-1 → NAME-2
             └─ PR-1 → PR-2,  PR-3,  PR-4,  PR-5,  PR-6
 EX-5 after EX-2, EX-3, EX-4 and PR-2.   SAVE-1 last.
 ```
+
+FLOW-2 also needs EX-1 and CARRY-2, since the loop lands in the example
+folder and is carried by a garden's settings.
 
 Blocks in different lanes touch different files, with one known meeting
 point: `apps/daemon/src/compose.ts`, which LOAD-3, CARRY-1 and BOARD-1 each
@@ -234,21 +252,37 @@ change by a few lines.
   case on the real daemon.
 - **Needs:** OUT-1, CARRY-1. **Ticket:** OWN-04.
 
-### FLOW-2. The stock review loop is a flow
+### FLOW-2. The review loop leaves the stock roles
 
-- **Changes:** a stock toolkit, `review-loop`, holds what the Builder's two
-  listeners do today (`roles/builder/index.ts:200`): a Builder that leaves
-  `ready for review` gets a Reviewer; a changed Builder is sent back to the
-  same Reviewer; the rounds are capped; a quiet Reviewer is chased; the
-  result is mailed back to that Builder. It is about a hundred lines moving,
-  not two rows. The Gardener, the Builder and the Fixer carry
-  it, so whoever a Builder stands under routes it. The Builder's file keeps
-  one listener: on its own approval it takes the Fixer's role.
-- **Keeps:** a Builder alone under Home is reviewed and becomes a Fixer as
-  now. The eight acceptance scenarios pass.
-- **Check:** `roles/builder/index.test.ts` rewritten at the garden's level;
+The loop is three listeners in two stock roles today:
+
+| Where today | What it does |
+| --- | --- |
+| Builder, `review` (`roles/builder/index.ts:201`) | Starts a Reviewer beside a Builder that leaves `ready for review`; sends a changed Builder back to the same Reviewer; stops after three rounds |
+| Builder, `review-back` (`:202`) | Chases a Reviewer that ended with no result; mails the result back; on `approved` keeps the approval and takes the Fixer's role |
+| Fixer, `ready` (`roles/fixer/index.ts:191`) | Marks the pull request ready once that kept approval names it |
+
+- **Changes:** all three move into one toolkit,
+  `tests/own/toolkits/review-loop`, with their tests. It is about a hundred
+  lines moving, not two rows. A garden's root carries it and routes the
+  Builders standing in its garden. The Builder and the Fixer carry it too,
+  by the garden's `roles.carry`, for the two things only the Tendy itself
+  does: taking the Fixer's role, and marking its own pull request ready.
+  The stock Builder's file keeps no listener; the stock Fixer keeps `owed`.
+- **Proves:** with the toolkit carried, every case of today's
+  `roles/builder/index.test.ts` and the Fixer's `ready` cases pass at the
+  garden's level. Without it, a Builder that leaves `ready for review`
+  starts nothing and takes no role.
+- **Keeps:** the eight acceptance scenarios pass; they use their own roles
+  (`tests/acceptance/code/roles`), which have no listeners.
+- **Check:** `tests/own/toolkits/review-loop/index.test.ts`;
+  `roles/builder/index.test.ts`; `roles/fixer/index.test.ts`;
   `tests/acceptance`.
-- **Needs:** FLOW-1, and your ruling.
+- **Not installed on your Mac before your folder carries the loop.** The
+  installed 0.1.1 reviews a Builder's work from the Builder's own file. An
+  install with this block and no loop in your folder stops that with no
+  message.
+- **Needs:** FLOW-1, EX-1, CARRY-2. **Ticket:** OWN-04.
 
 ## The `pr` toolkit
 
@@ -362,8 +396,8 @@ change by a few lines.
 
 - **Changes:** `tests/own/roles/project-lead`, `tests/own/roles/planner` and
   `tests/own/toolkits/project-flow`. The lead carries the flow: a planner
-  that leaves `plan approved` gets one Builder per ticket; a Builder that
-  leaves `ready for review` gets a Reviewer; the result goes back to it.
+  that leaves `plan approved` gets one Builder per ticket. The lead carries
+  `review-loop` beside it, unchanged, for the review of each Builder.
 - **Proves:** three tickets give three Builders, once each, however often
   the listener looks. A Builder under the lead is routed by the lead's flow
   and not by Home's.
@@ -401,6 +435,8 @@ change by a few lines.
 - OWN-04: a declared outcome that nothing reads is shown on the board
   (BOARD-1), not refused at load. Whether an outcome is read depends on the
   garden, which the loader does not know.
+- OWN-04 and OWN-14, 21 November: the review loop is out of the stock
+  Builder and Fixer (FLOW-2), and the project garden carries it as it is.
 - OWN-07: the Fixer starts the reader; nothing stores who holds a pull
   request.
 - OWN-09 needs one new fact from GitHub.

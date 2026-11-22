@@ -48,9 +48,10 @@ In the code:
   model by a garden's settings alone.
 - `tend/testing` gives a whole fake garden to test a toolkit or a role in
   (`packages/tend/src/testing/garden.ts`).
-- The stock review loop is already listeners: the Builder's start a Reviewer
-  and turn the approved Builder into a Fixer (`roles/builder/index.ts:106`,
-  `:152`); the Fixer's tell it what its pull request owes
+- The review loop that ships today is already listeners, inside two stock
+  roles: the Builder's start a Reviewer and turn the approved Builder into
+  a Fixer (`roles/builder/index.ts:106`, `:152`); the Fixer's mark the
+  approved pull request ready and tell it what the pull request owes
   (`roles/fixer/index.ts:190`).
 
 ## What is missing
@@ -115,7 +116,7 @@ The pull-request watcher skill
 (`brian-setup/pi/agent/skills/pr-watcher/SKILL.md` in the setup repository)
 gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
 
-## Ruled on 20 November
+## Ruled on 20 and 21 November
 
 1. **Where your folder is.** A setting of this machine that names a folder,
    empty until you set it; the installer never writes it; a linked machine
@@ -134,24 +135,35 @@ gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
 4. **The package is a toolkit, and a tool is the callable** (21 November).
    Brian, of "toolkit": "love it". The rename is the first thing built.
 
+5. **The review loop is not part of the stock Builder** (21 November).
+   Today the Builder's file starts a Reviewer when the Builder leaves
+   `ready for review`, sends changes back, stops after three rounds, and
+   turns the approved Builder into a Fixer; the Fixer's file then marks the
+   pull request ready. Brian: "where is review-loop now? I'm confused. Is
+   just part of the builder? That's weird, because the review loop is mine,
+   personal. Should be part of the stock builder role." I read the last
+   sentence as a question whose answer is no. The stock Builder becomes a
+   stage any flow can use, which is what makes "should not be the only way
+   a garden is allowed to work" true for the stock roles and not only for
+   copies.
+
 ## Yours to rule
 
-**Does the stock Builder keep its own hand-off to review?** Today the
-Builder's file starts a Reviewer when the Builder leaves `ready for review`.
-With a flow on the garden's root, that makes two things routing the same
-Builder: its own listener and the root's table.
+**What does a fresh Tend do with a Builder that says `ready for review`?**
+Once the loop is out of the Builder, its code lives in one of two places.
 
-- **Take it out of the Builder.** The stock review loop becomes a flow the
-  Gardener carries, and the Builder is a plain stage any flow can use. Every
-  garden behaves as today, and a project garden swaps the flow by carrying a
-  different one. It changes two stock roles and their tests.
-- **Leave it in.** A different flow then needs a copy of the Builder in your
-  folder with the hand-off removed.
+- **An example only.** The loop is a toolkit in the example folder the
+  tests load, and in your folder. A fresh Tend shows a Builder's result and
+  starts nothing. Yours carries the loop from your folder.
+- **Shipped, carried by nobody.** The loop is a toolkit inside the app that
+  no role carries. One setting on a garden turns it on. You keep no copy,
+  and Tend ships a way of working that is yours.
 
-My lean, changed by ruling on the root above: take it out. It is what makes
-"should not be the only way a garden is allowed to work" true for the stock
-roles and not only for copies. The Builder keeps one listener, its own
-change into the Fixer on approval.
+My lean: an example only, from your word "personal". Its cost is a second
+copy of about a hundred lines that is yours to keep. Either way, the block
+that takes the loop out of the Builder is not installed on your Mac before
+your gardens carry the loop, or your Builders stop being reviewed with no
+message.
 
 ## Order
 
