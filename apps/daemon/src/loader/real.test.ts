@@ -133,6 +133,28 @@ describe("the real build", () => {
     expect(answer.kind === "refused" ? answer.why.includes("/code/lib/says.ts:") : answer.kind).toBe(true)
   })
 
+  test("your folder written before parts and carries: the refusal names each file and what to write in it", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })\n`)
+    await mkdir(join(root, "old/roles"), { recursive: true })
+    await writeFile(join(root, "old/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })\n`)
+    await mkdir(join(root, "older/toolkits"), { recursive: true })
+    await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: false, supervises: null, ended: async () => {} })\n`)
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), () => [join(root, "code"), join(root, "old"), join(root, "older")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error("the shipped code did not load")
+    const refused = loaded.code.state().folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))
+    expect(refused).toEqual([
+      `${join(root, "old/roles/counter.ts")}: role "counter": carries must be a list of the toolkits the role carries whole: [] when it carries none`,
+      `${join(root, "older/toolkits/lamp.ts")}: toolkit "lamp": parts must be a record of parts, each { tools, fills, listens, skills }: {} when the toolkit hands none`,
+    ])
+  })
+
   test("your folder beside the shipped one: broken, the shipped code loads and the refusal names the file and line; built, each folder keeps its own output", async () => {
     const root = await scratch()
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)

@@ -79,7 +79,7 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ carries: ["hours.now"] }))).toThrow('role "builder": carries[0] not a ToolkitId')
     const { carries: _carries, ...silent } = role({})
     // @ts-expect-error
-    expect(() => defineRole(silent)).toThrow('role "builder": carries must be a list')
+    expect(() => defineRole(silent)).toThrow('role "builder": carries must be a list of the toolkits the role carries whole: [] when it carries none')
   })
 
   test("a skill must be named in the skill grammar and say something", () => {
