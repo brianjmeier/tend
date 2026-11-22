@@ -362,7 +362,7 @@ describe("the stock board a Fixer gets", () => {
   const MAY_MERGE = { from: "pr", items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "every gate and merge rule holds at this head: it may merge", tone: "ok" as const }] }
 
   test("shows the pull requests at their bar as pr lists them, with nothing set by the person", async () => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), ROOT, [])
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const board = starterOf(loaded.registry.role(RoleId.spelled("fixer")))
     const region = board.template.regions.find((one) => one.source.name === "pr.landable")
