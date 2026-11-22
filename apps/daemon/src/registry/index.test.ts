@@ -126,14 +126,14 @@ describe("the registry", () => {
     expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: `/code/roles holds no ${GARDENER}: Home's Tendy wears it` })
   })
 
-  test("refuses a role that picks a call no tool has, a file that holds no role, and a role without a field every role has, naming the file and the fields", async () => {
+  test("refuses a role that picks a call no tool has, and a file whose default export is not a role made by defineRole", async () => {
     const picking = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare("gardener", ["shelf.nope"]) } })
     const empty = await planted({ "/code/roles/gardener.ts": { default: "hello" } })
     const older = await planted({ "/code/roles/gardener.ts": { default: { id: "gardener" } } })
     expect([await loadRegistry(picking.files, picking.load, ["/code"], []), await loadRegistry(empty.files, empty.load, ["/code"], []), await loadRegistry(older.files, older.load, ["/code"], [])]).toEqual([
       { kind: "refused", why: "/code/roles/gardener.ts: gardener picks shelf.nope, which no toolkit has" },
       { kind: "refused", why: "/code/roles/gardener.ts does not default-export a role made by defineRole" },
-      { kind: "refused", why: "/code/roles/gardener.ts: the role gardener has no tools or listens, which every role in this Tend has" },
+      { kind: "refused", why: "/code/roles/gardener.ts does not default-export a role made by defineRole" },
     ])
   })
 
@@ -147,7 +147,7 @@ describe("the registry", () => {
   test("refuses a toolkit file whose tool does not say what it supervises", async () => {
     const { supervises: _, ...silent } = shelf
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: silent }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
-    expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: "/code/toolkits/shelf.ts: the toolkit shelf has no supervises, which every toolkit in this Tend has" })
+    expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: "/code/toolkits/shelf.ts does not default-export a toolkit made by defineToolkit" })
   })
 
   test("a tool in a folder of its own is read from its index.ts, and the files beside it are not tools", async () => {

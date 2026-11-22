@@ -41,7 +41,7 @@ describe("your folder, as the settings page says it", () => {
   })
 
   test("refused, it says the daemon's words whole, what still runs from it when anything does, and what runs from Tend's own folder", () => {
-    const why = `${FOLDER}/roles/older.ts: the role older has no listens, which every role in this Tend has`
+    const why = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
     const shipped = { roles: roles("builder", "gardener"), toolkits: toolkits("github", "pr") }
     expect([read({ kind: "refused", folder: FOLDER, why, roles: roles("lighter"), toolkits: toolkits("lamp"), shipped }), read({ kind: "refused", folder: FOLDER, why, roles: [], toolkits: [], shipped })]).toEqual([
       {

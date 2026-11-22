@@ -31,23 +31,15 @@ export const mcpName = (call: CallName): string => call.replaceAll(".", "_")
 const CODE = /\.ts$/
 const TEST = /\.test\.ts$/
 
-type Field = readonly [string, (value: unknown) => boolean]
+type Shape<T> = { readonly what: "toolkit" | "role"; readonly maker: string; readonly is: (value: unknown) => value is T }
 
-type Shape = { readonly what: "toolkit" | "role"; readonly maker: string; readonly fields: readonly Field[] }
-
-const present = (value: unknown): boolean => value !== undefined
-
-const TOOLKIT: Shape = { what: "toolkit", maker: "defineToolkit", fields: [["tools", isRecord], ["listens", Array.isArray], ["supervises", present]] }
-
-const ROLE: Shape = { what: "role", maker: "defineRole", fields: [["tools", Array.isArray], ["listens", Array.isArray]] }
-
-const missingOf = (value: Readonly<Record<string, unknown>>, shape: Shape): readonly string[] => shape.fields.filter(([name, holds]) => !holds(value[name])).map(([name]) => name)
-
-const shapeRefusal = (path: string, value: unknown, shape: Shape): string | null => {
-  if (!isRecord(value) || typeof value.id !== "string") return `${path} does not default-export a ${shape.what} made by ${shape.maker}`
-  const missing = missingOf(value, shape)
-  return missing.length === 0 ? null : `${path}: the ${shape.what} ${value.id} has no ${missing.join(" or ")}, which every ${shape.what} in this Tend has`
+const TOOLKIT: Shape<Toolkit> = {
+  what: "toolkit",
+  maker: "defineToolkit",
+  is: (value): value is Toolkit => isRecord(value) && typeof value.id === "string" && isRecord(value.tools) && Array.isArray(value.listens) && "supervises" in value,
 }
+
+const ROLE: Shape<Role> = { what: "role", maker: "defineRole", is: (value): value is Role => isRecord(value) && typeof value.id === "string" && Array.isArray(value.tools) && Array.isArray(value.listens) }
 
 class Refused extends Error {}
 
@@ -110,18 +102,16 @@ type Found<T> = { readonly code: string; readonly path: string; readonly value: 
 
 type Held = { readonly code: string; readonly at: string | null }
 
-const loaded = async <T extends { readonly id: string }>(files: Files, load: Load, folders: readonly Held[], shape: Shape): Promise<Map<string, Found<T>>> => {
+const loaded = async <T extends { readonly id: string }>(files: Files, load: Load, folders: readonly Held[], shape: Shape<T>): Promise<Map<string, Found<T>>> => {
   const found = new Map<string, Found<T>>()
   for (const { code, at } of folders) {
     for (const path of await sourcesIn(files, at)) {
       const module = await load(path)
       const value = isRecord(module) ? module.default : null
-      const refusal = shapeRefusal(path, value, shape)
-      if (refusal !== null) throw new Refused(refusal)
-      const made = value as T
-      const earlier = found.get(made.id)
-      if (earlier !== undefined) throw new Refused(`${earlier.path} and ${path} are both the ${shape.what} ${made.id}`)
-      found.set(made.id, { code, path, value: made })
+      if (!shape.is(value)) throw new Refused(`${path} does not default-export a ${shape.what} made by ${shape.maker}`)
+      const earlier = found.get(value.id)
+      if (earlier !== undefined) throw new Refused(`${earlier.path} and ${path} are both the ${shape.what} ${value.id}`)
+      found.set(value.id, { code, path, value })
     }
   }
   return found
@@ -159,9 +149,9 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
   try {
     const layouts: Layout[] = []
     for (const folder of foldersOf(folders)) layouts.push(await layoutOf(files, folder))
-    const foundToolkits = await loaded<Toolkit>(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.toolkits })), TOOLKIT)
+    const foundToolkits = await loaded(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.toolkits })), TOOLKIT)
     const toolkits = withProvided(foundToolkits, provided)
-    const found = await loaded<Role>(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles })), ROLE)
+    const found = await loaded(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles })), ROLE)
     const base = baseCalls(toolkits.values())
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))
     if (!roles.has(GARDENER)) throw new Refused(noGardener(layouts))

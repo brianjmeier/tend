@@ -17,7 +17,7 @@ afterEach(cleanup)
 const HOME = TendyId.spelled("t-home")
 const LABEL = "Your folder of toolkits and roles, loaded beside Tend's own"
 const FOLDER = "/Users/you/tend-code"
-const OLDER = `${FOLDER}/roles/older.ts: the role older has no listens, which every role in this Tend has`
+const OLDER = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
 const SHIPPED = { roles: ["builder", "fixer", "gardener", "reviewer"], toolkits: ["github", "pr", "safety"] }
 
 type Answers = { readonly [machine: string]: readonly unknown[] }

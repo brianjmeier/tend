@@ -27,7 +27,8 @@ const LIGHTER = `import { defineRole } from "tend"
 export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 `
 
-const OLDER = `export default { id: "older", tools: [] }
+const OLDER = `import { defineRole } from "tend"
+export default defineRole({ id: "older", tools: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 `
 
 const READS = 200
@@ -146,6 +147,6 @@ describe("the tracer: the daemon is told where your folder is", () => {
 
   test("a file written for an older Tend, lacking a field every role has, refuses your folder in words naming the file and the field; what ran from it and the shipped folder still runs", () => {
     const refused = seen.yoursRefused as { readonly kind: string; readonly why: string; readonly roles: readonly string[]; readonly toolkits: readonly string[]; readonly shipped: { readonly roles: readonly string[] } }
-    expect([refused.kind, refused.why, refused.roles, refused.toolkits, refused.shipped.roles.includes("builder")]).toEqual(["refused", `${root}/own/roles/older.ts: the role older has no listens, which every role in this Tend has`, ["lighter"], ["lamp"], true])
+    expect([refused.kind, refused.why, refused.roles, refused.toolkits, refused.shipped.roles.includes("builder")]).toEqual(["refused", `${root}/own/roles/older.ts: role "older": listens must be a list`, ["lighter"], ["lamp"], true])
   })
 })
