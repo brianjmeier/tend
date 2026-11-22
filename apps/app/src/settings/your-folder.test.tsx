@@ -62,18 +62,33 @@ const daemon = (named: string, answers: Answers) => {
 
 const opened = async (client: ReturnType<typeof daemon>["client"]) => {
   const clock = manualClock(0)
-  const machines = [
-    { value: "mac", label: "This machine" },
-    { value: "devbox", label: "devbox" },
-  ]
-  const view = await act(async () =>
-    render(
-      <TimersContext.Provider value={clock}>
-        <SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={machines} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
-      </TimersContext.Provider>,
-    ),
+  const page = (now: number) => (
+    <TimersContext.Provider value={clock}>
+      <SettingsPage
+        first="machine"
+        client={client}
+        here="mac"
+        home={HOME}
+        gardens={[]}
+        appearance={RESTING_APPEARANCE}
+        heard={null}
+        secrets={{ given: "given", notGiven: "not given" }}
+        machines={[
+          { value: "mac", label: "This machine" },
+          { value: "devbox", label: "devbox" },
+        ]}
+        daemons={new Map()}
+        roles={[]}
+        now={now}
+        viewer={TEST_VIEWER}
+        onHealth={() => {}}
+        updates={null}
+      />
+    </TimersContext.Provider>
   )
-  return { view, clock }
+  const view = await act(async () => render(page(0)))
+  const ticked = (now: number) => act(async () => void view.rerender(page(now)))
+  return { view, clock, ticked }
 }
 
 const folderOf = (machine: string): HTMLElement => document.querySelector(`[data-your-folder="${machine}"]`) as HTMLElement
@@ -147,5 +162,15 @@ describe("your folder on a linked machine", () => {
       1,
       0,
     ])
+  })
+
+  test("the page drawn again, as each tick of the app draws it, asks no machine again", async () => {
+    const shown = daemon(FOLDER, { mac: [{ kind: "unnamed" }], devbox: [{ kind: "current", folder: FOLDER, roles: ["lighter"], toolkits: [] }] })
+    const { view, ticked } = await opened(shown.client)
+    await act(async () => void fireEvent.click(within(view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
+    await said("devbox", "lighter")
+    await ticked(1_000)
+    await ticked(2_000)
+    expect(shown.called("devbox")).toBe(1)
   })
 })

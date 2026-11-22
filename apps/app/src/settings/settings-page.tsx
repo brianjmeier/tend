@@ -164,12 +164,18 @@ export function SettingsPage({
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
   const hereMcpProxy = useMemo((): McpProxyPlace => (here === null ? ELSEWHERE : { kind: "here", calls: mcpProxyCalls(client, here) }), [client, here])
-  const hereFolder = useMemo((): YourFolderPlace => (here === null ? NO_FOLDER : yourFolderOn(client, here)), [client, here])
-  const linkedFolders = useMemo(() => new Map(machines.map((machine) => [machine.value, yourFolderOn(client, machine.value)])), [client, machines])
+  const folderOn = useMemo(() => {
+    const made = new Map<string, YourFolderPlace>()
+    return (machine: string): YourFolderPlace => {
+      const place = made.get(machine) ?? yourFolderOn(client, machine)
+      made.set(machine, place)
+      return place
+    }
+  }, [client])
   const placeOf = (from: From, name: string, picks: ReadMachinePicks, mcpProxy: McpProxyPlace, secretsOn: SecretsOn, yourFolder: YourFolderPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, mcpProxy, yourFolder })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, ELSEWHERE, SECRETS_HERE, NO_FOLDER)
   const linkedPlace = (machine: Choice<string>): Place => ({
-    ...placeOf(MACHINE, machine.label, homePicks, { kind: "here", calls: mcpProxyCalls(client, machine.value) }, { kind: "away", machine: machine.label }, linkedFolders.get(machine.value) ?? NO_FOLDER),
+    ...placeOf(MACHINE, machine.label, homePicks, { kind: "here", calls: mcpProxyCalls(client, machine.value) }, { kind: "away", machine: machine.label }, folderOn(machine.value)),
     secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
   })
   return (
@@ -215,7 +221,7 @@ export function SettingsPage({
                     Health of every machine
                   </Press>
                 </p>
-                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, hereMcpProxy, SECRETS_HERE, hereFolder)} />
+                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, hereMcpProxy, SECRETS_HERE, here === null ? NO_FOLDER : folderOn(here))} />
                 {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
               </>
             ) : null}
