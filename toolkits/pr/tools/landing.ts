@@ -1,10 +1,8 @@
-import { defineTool, refused, refusesNothing, text, type SettingDeclaration, type Tend } from "tend"
+import { defineTool, refused, text, type Tend } from "tend"
 
 import { autoMerge, BOT_NUDGE, draft, keep, liftGate, merge, MERGE_HOWS, mergeRules, ready, resolveBot, ruleMet, setGate } from "../landing"
 import { RULE_KINDS } from "../rules"
 import { answered, PR, refOf } from "./answers"
-
-export const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text" }, refuses: refusesNothing }
 
 const nudgeOf = (tend: Tend): string | null => {
   const read = tend.setting(BOT_NUDGE, text)

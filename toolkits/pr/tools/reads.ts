@@ -1,10 +1,22 @@
-import { defineTool, doneAll } from "tend"
+import { defineTool, doneAll, type Answer, type Tend } from "tend"
 
+import { client } from "../../github/client"
 import { gates } from "../gates"
 import { standing } from "../landing"
 import { owes } from "../owes"
-import { diff, find, logs, notOpen } from "../reads"
-import { judged, PR, refOf, refusing } from "./answers"
+import { diff, find, fresh, logs, notOpen, type Found } from "../reads"
+import { readRecord, type PrRecord } from "../record"
+import { rulingsOf, type Rulings } from "../rulings"
+import { PR, refOf, refusing } from "./answers"
+
+const judged = async (tend: Tend, ref: { readonly owner: string; readonly repo: string; readonly number: number }, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord) => Answer): Promise<Answer> => {
+  const read = rulingsOf(tend)
+  if (read.kind === "refused") return { kind: "refused", refusal: read.refusal }
+  const kept = await readRecord(tend, ref)
+  if (kept.kind === "refused") return refusing(kept)
+  const found = await fresh(client(tend), ref)
+  return found.kind === "found" ? judge(found, read.rulings, kept.record) : refusing(found)
+}
 
 export const readTools = {
   find: defineTool({

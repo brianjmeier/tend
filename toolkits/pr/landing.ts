@@ -1,4 +1,4 @@
-import { decodeWith, flag, stampOf as stamp, type Json, type Tend } from "tend"
+import { decodeWith, flag, refusesNothing, stampOf as stamp, type Json, type SettingDeclaration, type Tend } from "tend"
 
 import { client, type Client, type Read } from "../github/client"
 import { keptFacts, shape, tends, type PrFacts } from "../github/facts"
@@ -373,6 +373,8 @@ export const autoMerge = async (tend: Tend, ref: PrRef, on: boolean): Promise<Wr
 }
 
 export const BOT_NUDGE = "pr.botNudge"
+
+export const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text" }, refuses: refusesNothing }
 
 const nudgesOf = (facts: PrFacts, nudge: string): number => facts.comments.filter((comment) => tends(facts, comment.by) && comment.body.trim() === nudge).length
 

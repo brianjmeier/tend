@@ -194,7 +194,8 @@ BOARD-1 each change by a few lines.
 - **Built on 22 November.** `toolkits/pr/index.ts` went from 244 lines to
   20; its tools are in `toolkits/pr/tools/` as `reads`, `writes`, `claims`
   and `landing`. What the toolkit lists was compared before and after the
-  move: names, order, words and inputs are the same, byte for byte.
+  move: names, words and inputs are the same, byte for byte. `release`
+  now sits beside `claim`, which no role's list or agent sees.
 - **Ticket:** OWN-16.
 
 ## Loading
