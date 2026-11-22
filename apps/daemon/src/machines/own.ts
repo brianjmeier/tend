@@ -1,24 +1,36 @@
 import { folderArchiveCommand } from "../../../pack/src/index"
-import { handedOn, outputWords, succeeded, thrownWords, type World } from "../../../../packages/world/src/index"
+import { handedOn, outputWords, succeeded, thrownWords, type Files, type World } from "../../../../packages/world/src/index"
 import { codeFilesIn } from "../loader/index"
 
 export const OWN_FLAG = "--own"
 
 export type OwnPacked =
   | { readonly kind: "none" }
-  | { readonly kind: "packed"; readonly folder: string; readonly bytes: Uint8Array; readonly sha256: string }
+  | { readonly kind: "packed"; readonly folder: string; readonly bytes: Uint8Array; readonly sha256: string; readonly left: readonly string[] }
   | { readonly kind: "refused"; readonly folder: string; readonly why: string }
 
 export type Own = (signal: AbortSignal) => Promise<OwnPacked>
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
+const inside = async (files: Files, root: string, path: string): Promise<boolean> => {
+  if ((await files.kind(path)).kind !== "symlink") return true
+  const to = await files.canonicalize(path).catch(() => null)
+  return to !== null && to.startsWith(`${root}/`) && (await files.kind(to)).kind === "file"
+}
+
 const packed = async (world: Pick<World, "files" | "processes" | "env">, folder: string, signal: AbortSignal): Promise<OwnPacked> => {
-  const code = (await codeFilesIn(world.files, folder)).map((path) => path.slice(folder.length + 1))
+  const root = await world.files.canonicalize(folder)
+  const code: string[] = []
+  const left: string[] = []
+  for (const path of await codeFilesIn(world.files, folder)) ((await inside(world.files, root, path)) ? code : left).push(path.slice(folder.length + 1))
   const output = await world.processes.run({ ...folderArchiveCommand(folder, code), env: handedOn(world.env, ["PATH"]) }, signal)
   if (!succeeded(output)) return { kind: "refused", folder, why: `your folder ${folder} was not packed for another machine: ${outputWords(output)}` }
-  return { kind: "packed", folder, bytes: output.stdout, sha256: sha256Of(output.stdout) }
+  return { kind: "packed", folder, bytes: output.stdout, sha256: sha256Of(output.stdout), left: left.sort() }
 }
+
+export const leftWords = (packed: Extract<OwnPacked, { readonly kind: "packed" }>): string =>
+  `your folder ${packed.folder} links to ${packed.left.join(", ")} outside itself, and only what is inside it is handed to another machine`
 
 export const ownPacked = (world: Pick<World, "files" | "processes" | "env">, folders: () => readonly string[]): Own => async (signal) => {
   const [folder] = folders()

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, link, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 
 import { archiveCommand } from "../../../pack/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
@@ -130,6 +130,33 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 2\n")
     expect([await reached.handOwn(new AbortController().signal), handed, await readFile(`${at}/toolkits/greeting/index.ts`, "utf8")]).toEqual([{ kind: "done" }, 2, "export default 2\n"])
     expect([(await readdir(`${ROOT()}/home-1`)).sort(), reported]).toEqual([["code", "own", "placed", "tend-daemon"], []])
+  })
+
+  test("only what is inside your folder travels: a link to a file or a folder outside it is left out and named, a link to a file inside it travels as that file, and no dot name or node_modules at any depth travels", async () => {
+    const own = `${root}/yours, linked`
+    const outside = `${root}/outside`
+    await mkdir(`${own}/toolkits/greeting/sub/.hidden`, { recursive: true })
+    await mkdir(`${own}/toolkits/greeting/node_modules/left`, { recursive: true })
+    await mkdir(`${outside}/folder`, { recursive: true })
+    await writeFile(`${outside}/key`, "a key from the home folder\n")
+    await writeFile(`${outside}/folder/index.ts`, "export default 'outside'\n")
+    await writeFile(`${own}/.env`, "TOKEN=1\n")
+    await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 1\n")
+    await writeFile(`${own}/toolkits/greeting/sub/.secret`, "s\n")
+    await writeFile(`${own}/toolkits/greeting/sub/.hidden/index.ts`, "s\n")
+    await writeFile(`${own}/toolkits/greeting/node_modules/left/index.js`, "n\n")
+    await writeFile(`${own}/toolkits/greeting/-a 'b' $(c);\nd.ts`, "odd\n")
+    await symlink(`${outside}/key`, `${own}/toolkits/greeting/key.ts`)
+    await symlink(`${outside}/folder`, `${own}/toolkits/greeting/folder`)
+    await symlink("index.ts", `${own}/toolkits/greeting/same.ts`)
+    await link(`${own}/toolkits/greeting/index.ts`, `${own}/toolkits/greeting/hard.ts`)
+    const at = `${ROOT()}/home-1/own`
+    reported.length = 0
+    const answer = await ready(placedWith(ships, "tend-sha256sum", [own]))
+    expect(answer.kind === "ready" ? answer.far.daemon.slice(-2) : answer).toEqual(["--own", at])
+    expect((await readdir(at, { recursive: true })).sort()).toEqual(["placed", "toolkits", "toolkits/greeting", "toolkits/greeting/-a 'b' $(c);\nd.ts", "toolkits/greeting/hard.ts", "toolkits/greeting/index.ts", "toolkits/greeting/same.ts"])
+    expect([await readFile(`${at}/toolkits/greeting/same.ts`, "utf8"), await readFile(`${at}/toolkits/greeting/hard.ts`, "utf8"), await readFile(`${at}/toolkits/greeting/-a 'b' $(c);\nd.ts`, "utf8")]).toEqual(["export default 1\n", "export default 1\n", "odd\n"])
+    expect(reported).toEqual([`your folder was put on devbox without what it links to outside itself: Error: your folder ${own} links to toolkits/greeting/folder, toolkits/greeting/key.ts outside itself, and only what is inside it is handed to another machine`])
   })
 
   test("this Mac, asked as it is, is refused for want of a macOS archive, naming its system", async () => {

@@ -6,7 +6,7 @@ import type { Files, MachineId, Output } from "../../../../packages/world/src/in
 import type { Report } from "../scope/task"
 import type { FarFile } from "./far-file"
 import type { Reached, Swept } from "./linking"
-import { OWN_FLAG, type Own, type OwnPacked } from "./own"
+import { leftWords, OWN_FLAG, type Own, type OwnPacked } from "./own"
 import { shellWord } from "./start"
 
 export const SHIPS_FLAG = "--ships"
@@ -173,6 +173,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
   const putOwn = (place: ProgramPlace, packed: OwnPacked, signal: AbortSignal): Promise<string | null> => {
     if (packed.kind === "refused") return Promise.resolve(packed.why)
     if (packed.kind === "none") return Promise.resolve(null)
+    if (packed.left.length > 0) report(`your folder was put on ${machine} without what it links to outside itself`, new Error(leftWords(packed)))
     return inTurn(() => put(place.program, ownHanding(place, packed), signal))
   }
 
