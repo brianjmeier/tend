@@ -81,6 +81,8 @@ const layoutOf = async (files: Files, folder: Folder): Promise<Layout> => {
   return layout
 }
 
+export const holdsCode = async (files: Files, path: string): Promise<boolean> => (await there(files, `${path}/toolkits`)) !== null || (await there(files, `${path}/roles`)) !== null
+
 const sourcesIn = async (files: Files, folder: string | null): Promise<readonly string[]> => (folder === null ? [] : sources(files, folder))
 
 export const entries = async (files: Files, folder: Folder): Promise<readonly string[]> => {

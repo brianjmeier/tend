@@ -1,7 +1,7 @@
 import type { At } from "../../../../packages/protocol/src/index"
 import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packages/world/src/index"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
-import { entries, foldersOf, loadRegistry, type Folder, type Registry } from "../registry/index"
+import { entries, foldersOf, holdsCode, loadRegistry, type Folder, type Registry } from "../registry/index"
 
 export type FolderState = { readonly folder: Folder; readonly kind: "current" } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
 
@@ -51,9 +51,22 @@ const fingerprintOf = async (files: World["files"], folder: string, before: Fing
 
 const same = (one: Fingerprint, other: Fingerprint): boolean => one.size === other.size && [...one].every(([path, { hash }]) => other.get(path)?.hash === hash)
 
+const unwalked = async (files: World["files"], path: string): Promise<Fingerprint> => {
+  const kind = await files.kind(path).then(
+    (found) => found.kind,
+    () => "unread",
+  )
+  return new Map([[path, { stamp: kind, hash: Bun.hash(kind) }]])
+}
+
+const watched = async (files: World["files"], folder: Folder, before: Fingerprint): Promise<Fingerprint> => {
+  const walked = folder.kind === "shipped" || (await holdsCode(files, folder.path).catch(() => false))
+  return walked ? fingerprintOf(files, folder.path, before) : unwalked(files, folder.path)
+}
+
 const fingerprintIn = async (files: World["files"], folders: readonly string[], before: Fingerprint): Promise<Fingerprint> => {
   const found = new Map<string, { readonly stamp: string; readonly hash: bigint | number }>()
-  for (const folder of folders) for (const [path, one] of await fingerprintOf(files, folder, before)) found.set(path, one)
+  for (const folder of foldersOf(folders)) for (const [path, one] of await watched(files, folder, before)) found.set(path, one)
   return found
 }
 

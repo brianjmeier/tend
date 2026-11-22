@@ -422,4 +422,29 @@ describe("the loader asks which folders on every beat", () => {
     stop.abort()
     expect([broken, roleIds(loaded.code), heard.length, shapeOf(loaded.code.state())]).toEqual([["lighter", "gardener"], ["gardener"], 1, [["shipped", "/code", "refused"]]])
   })
+
+  test("a folder named that holds neither toolkits/ nor roles/ is refused, and nothing under it is listed or read on the beats", async () => {
+    const { fake } = await sown()
+    await write(fake.files, "/big/photos/2019/one.raw", "a lot")
+    const touched: string[] = []
+    const files = recorded(fake.files, touched)
+    const stop = new AbortController()
+    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(files).build, () => ["/code", "/big"], [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    for (let beats = 0; beats < 3; beats += 1) await beat(fake.clock)
+    stop.abort()
+    expect([refusalsIn(loaded.code.state()), touched.filter((path) => path.startsWith("/big/photos"))]).toEqual([["/big holds neither toolkits/ nor roles/: your folder holds one of them or both"], []])
+  })
+
+  test("a folder named that is not there, then made with nothing in it, says what it lacks on the next beat", async () => {
+    const { fake } = await sown()
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => ["/code", "/later"], [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const before = refusalsIn(loaded.code.state())
+    await fake.files.createDirAll("/later")
+    await beat(fake.clock)
+    stop.abort()
+    expect([before, refusalsIn(loaded.code.state())]).toEqual([["/later does not exist: your folder holds toolkits/, roles/ or both"], ["/later holds neither toolkits/ nor roles/: your folder holds one of them or both"]])
+  })
 })
