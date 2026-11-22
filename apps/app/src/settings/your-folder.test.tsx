@@ -116,7 +116,7 @@ describe("your folder in this machine's settings", () => {
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
     await said("mac", `Loading ${FOLDER}.`)
     await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
-    await said("mac", "Loaded beside Tend's own.")
+    await said("mac", "Loaded.")
     expect(linesIn("mac")).toEqual([
       ["Roles from your folder", "greeter, lighter"],
       ["Toolkits from your folder", "lamp"],
@@ -137,7 +137,7 @@ describe("your folder in this machine's settings", () => {
     await opened(shown.client)
     const folder = await said("mac", OLDER)
     const alert = within(folder).getByRole("alert")
-    expect([alert.textContent, alert.className.includes("truncate"), alert.getAttribute("title")]).toEqual([OLDER, false, null])
+    expect([alert.textContent, alert.className.includes("truncate"), alert.getAttribute("title")]).toEqual([`Refused: ${OLDER}`, false, null])
     expect(linesIn("mac")).toEqual([
       ["Roles still running from your folder", "lighter"],
       ["Toolkits still running from your folder", "lamp"],
@@ -153,7 +153,7 @@ describe("your folder on a linked machine", () => {
     const { view } = await opened(shown.client)
     const macBefore = shown.called("mac")
     await act(async () => void fireEvent.click(within(view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
-    await said("devbox", "Loaded beside Tend's own.")
+    await said("devbox", "Loaded.")
     expect([linesIn("devbox"), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
       [
         ["Roles from your folder", "lighter"],

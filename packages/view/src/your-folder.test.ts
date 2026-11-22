@@ -14,7 +14,7 @@ const toolkits = (...ids: string[]) => ids.map((id) => ToolkitId.spelled(id))
 describe("your folder, as the settings page says it", () => {
   test("before the machine answers, the page says it is asking; a refused reading is said in the machine's words", () => {
     expect([yourFolderView({ kind: "reading" }), yourFolderView({ kind: "refused", why: "this read waits for the link to devbox" })]).toEqual([
-      { tone: "working", words: "Asking what came from your folder.", lines: [] },
+      { tone: "working", words: "Asking about your folder.", lines: [] },
       { tone: "refused", words: "this read waits for the link to devbox", lines: [] },
     ])
   })
@@ -30,7 +30,7 @@ describe("your folder, as the settings page says it", () => {
     expect([read({ kind: "current", folder: FOLDER, roles: roles("greeter", "lighter"), toolkits: [] }), read({ kind: "current", folder: FOLDER, roles: [], toolkits: [] })]).toEqual([
       {
         tone: "quiet",
-        words: "Loaded beside Tend's own.",
+        words: "Loaded.",
         lines: [
           { label: "Roles from your folder", names: "greeter, lighter" },
           { label: "Toolkits from your folder", names: "none" },
@@ -46,7 +46,7 @@ describe("your folder, as the settings page says it", () => {
     expect([read({ kind: "refused", folder: FOLDER, why, roles: roles("lighter"), toolkits: toolkits("lamp"), shipped }), read({ kind: "refused", folder: FOLDER, why, roles: [], toolkits: [], shipped })]).toEqual([
       {
         tone: "refused",
-        words: why,
+        words: `Refused: ${why}`,
         lines: [
           { label: "Roles still running from your folder", names: "lighter" },
           { label: "Toolkits still running from your folder", names: "lamp" },
@@ -56,7 +56,7 @@ describe("your folder, as the settings page says it", () => {
       },
       {
         tone: "refused",
-        words: why,
+        words: `Refused: ${why}`,
         lines: [
           { label: "Tend's own roles", names: "builder, gardener" },
           { label: "Tend's own toolkits", names: "github, pr" },

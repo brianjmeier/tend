@@ -22,13 +22,13 @@ const stillRunning = (names: FolderNames): readonly YourFolderLine[] => (holdsNo
 const folderView = (folder: YourFolder): YourFolderView => {
   if (folder.kind === "unnamed") return { tone: "quiet", words: "Name a folder that holds toolkits/, roles/ or both, and its toolkits and roles load beside Tend's own.", lines: [] }
   if (folder.kind === "loading") return { tone: "working", words: `Loading ${folder.folder}.`, lines: [] }
-  if (folder.kind === "refused") return { tone: "refused", words: folder.why, lines: [...stillRunning(folder), ...linesOf(folder.shipped, "Tend's own roles", "Tend's own toolkits")] }
+  if (folder.kind === "refused") return { tone: "refused", words: `Refused: ${folder.why}`, lines: [...stillRunning(folder), ...linesOf(folder.shipped, "Tend's own roles", "Tend's own toolkits")] }
   if (holdsNothing(folder)) return { tone: "quiet", words: "Loaded, and it holds no toolkit or role yet.", lines: [] }
-  return { tone: "quiet", words: "Loaded beside Tend's own.", lines: linesOf(folder, "Roles from your folder", "Toolkits from your folder") }
+  return { tone: "quiet", words: "Loaded.", lines: linesOf(folder, "Roles from your folder", "Toolkits from your folder") }
 }
 
 export const yourFolderView = (reading: YourFolderReading): YourFolderView => {
-  if (reading.kind === "reading") return { tone: "working", words: "Asking what came from your folder.", lines: [] }
+  if (reading.kind === "reading") return { tone: "working", words: "Asking about your folder.", lines: [] }
   if (reading.kind === "refused") return { tone: "refused", words: reading.why, lines: [] }
   return folderView(reading.folder)
 }
