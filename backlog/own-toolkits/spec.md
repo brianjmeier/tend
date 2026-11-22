@@ -271,7 +271,7 @@ Garden and throw away."
     button is new, but once I'm happy with that is saved and the agent does
     not have to reinvent it. That is not changing the layout, is something
     you will reuse more widely".
-26. **Open: how keeping UI reads beside locking a layout.** "The new concept
+26. **How keeping UI reads beside locking a layout** (settled by 27 and 31). "The new concept
     is exactly that Saving UI and Locking in Layout are not the same, but
     maybe too similar for a new user. Let's think about that".
 
@@ -290,6 +290,21 @@ Garden and throw away."
 30. **A group of regions is reusable too.** Asked whether he meant something
     below a whole layout: "I think that will be useful". Built as a layout
     placed inside a layout, so it is no second concept.
+
+31. **The board keeps one keeping gesture.** "Lock layout" is this
+    garden's; keeping anything for reuse is "save this". "Yes and the agent
+    proposing those should be aware of this on the prompt/skill."
+32. **Saving generalises.** "There's probably a generalization step and
+    guidelines that has to be considered when saving something, we should
+    not save hardcoded things."
+33. **Who sets a value depends on what it is for.** "I don't know if there's
+    a generic answer, it will depend on the context of the component,
+    right?" So its maker says, each time.
+34. **One name, and it reaches the lists Tend has today.** "This
+    layouts/componetns/ui (we need to decide on the name and just use one)
+    can also replace things like the Reviewers list of prs. That layout can
+    be that. The same component maybe is also used by Fixers." The name is
+    not chosen yet.
 
 Not asked for and not planned: a skill made on the spot, and a model chosen
 per start instead of per role. A brief covers the first for one garden and a

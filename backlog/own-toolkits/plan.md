@@ -660,8 +660,10 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   value is on and lets it through once you set it off, and a listener a
   Tendy wrote reads the same value. The value ends with its garden.
 - **Keeps:** a setting declared in code is listed, written and read as now.
-- **Open:** whether the Tendy that made a value may also set it, or you
-  alone.
+- **Ruled:** who may set a value has no one answer. Brian: "it will depend
+  on the context of the component". So whoever makes a value says it: you
+  alone, or you and the Tendy that made it. It is stated every time and has
+  no default.
 - **Check:** the contract suites; a test in `tests/own`.
 - **Needs:** PRESS-2.
 
@@ -693,9 +695,9 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   gardens call it and show the same thing; the drawing names the toolkit
   that made it, and one written on the spot names the Tendy that wrote it.
 - **Keeps:** what a Tendy draws by itself is shown as now.
-- **Not ruled, the plan's lean:** the board keeps one keeping gesture, "Lock
-  layout", which is this garden's. Keeping a piece of UI or a layout for
-  reuse is "save this" (SAVE-1), which writes into a toolkit in your folder.
+- **Ruled:** the board keeps one keeping gesture, "Lock layout", which is
+  this garden's. Keeping a piece of UI or a layout for reuse is "save this"
+  (SAVE-1), which writes into a toolkit in your folder. Brian: "yes".
 - **Needs:** PRESS-2, LOAD-3.
 
 ## Examples
@@ -779,6 +781,18 @@ Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
   kept the same way, as a tool that draws it (PRESS-6), and a board you
   locked as a layout of a toolkit (LAY-1); a tool answers a garden's board
   as the text of a layout so the Builder does not retype it.
+- **Saving generalises first.** Brian: "there's probably a generalization
+  step and guidelines that has to be considered when saving something, we
+  should not save hardcoded things." The skill has that step: every name,
+  repository, pull request, path, person and number that belongs to the one
+  garden it came from becomes a tool's input, a setting or a value, and what
+  cannot be turned into one is named to the person and not saved. The test
+  the skill writes runs the saved thing in a second garden with other
+  values.
+- **Agents that draw know the rule.** The words of the `board` toolkit's
+  tools and the skill say: what you draw or propose is this garden's; look
+  for a kept layout or a tool that draws before making a new one; "save
+  this" is how one is kept, and it is the person's to ask for.
 - **Check:** a test that a toolkit in a scratch folder outside the tree
   type-checks and runs its own test against `tend/testing`.
 - **Needs:** EX-5. **Ticket:** OWN-06.
