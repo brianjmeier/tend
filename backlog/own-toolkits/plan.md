@@ -1,9 +1,10 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: eleven modules, thirty-two blocks. Built so far: NAME-1,
+what gets built: eleven modules, thirty-nine blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3 and EX-1. Rewritten on 22 November around handing, after Brian's rulings of
-that day.
+that day. Pressing was added the same evening, from his rulings on what a
+board can do as him.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps (true before
@@ -29,6 +30,8 @@ Ruled by Brian on 20, 21 and 22 November.
 | Hand | A toolkit's code hands a part to one Tendy, one level below the Tendy it acts as. That Tendy alone is listed the part's tools, runs its listeners and reads its words. It is per Tendy and can be taken back. |
 | Open tool | A tool declared once with its words and its input and no code. A part fills it. `review.work` and `review.post` are open: a Reviewer calls them the same whoever handed it the work. |
 | Your folder | A folder of `toolkits/` and `roles/` that is yours, loaded beside the one inside the app. |
+| Press | A control Tend draws on a board that names a tool and an input. Pressing it calls the tool with you as the caller. An agent or a page can ask for one; only Tend draws it. |
+| Value | A named piece of state a Tendy makes in its garden, with a control you set on the board. Tend gives it no meaning: the code that reads it does. |
 
 "Flow" is not a word here. A way of working that is kept is a toolkit, and
 `review-loop` is one.
@@ -100,6 +103,7 @@ a flow and toolkit?":
 | Machines | Your folder on a linked machine | `apps/daemon/src/machines` |
 | The `pr` toolkit | What a pull request owes, and who is woken for it | `toolkits/pr`, `toolkits/github`, `roles/fixer` |
 | The board | Showing what a garden's Tendies hold | `apps/daemon/src/boards`, `packages/view`, `apps/app/src/regions` |
+| Pressing | What a board does as you: a press, a value, a page that asks | `packages/protocol/src/view.ts`, `apps/daemon/src/runtime`, `apps/daemon/src/boards`, `apps/app/src/regions`, `toolkits/safety-rules` |
 | Examples | A folder laid out as yours, loaded by tests | `tests/own` |
 | Saving | Turning a session into a toolkit | `roles/builder` |
 
@@ -116,8 +120,12 @@ NAME-1 → NAME-2 → NAME-3
    │               │                                    └─ LOOP-1 → LOOP-2 → LOOP-3
    │               └─ CARRY-3,  BOARD-1 → BOARD-2 (BOARD-1 also needs HAND-1)
    └─ PR-1,  PR-3,  PR-4,  PR-5,  PR-6        (PR-2 needs PR-1 and HAND-1)
+   └─ PRESS-1 → PRESS-2 ─┬─ PRESS-3
+                          ├─ PRESS-4
+                          ├─ PRESS-5
+                          └─ PRESS-6 (also needs LOAD-3) → EX-6
 EX-2 and EX-3 need EX-1 and CARRY-2.   EX-4 needs LOOP-1.   LOOP-1 needs EX-1.
-EX-5 after EX-2, EX-3, EX-4 and PR-2.   SAVE-1 last.
+EX-5 after EX-2, EX-3, EX-4, EX-6 and PR-2.   SAVE-1 last.
 ```
 
 Carrying and Handing are one lane: both change what a Tendy is listed and
@@ -125,8 +133,8 @@ which listeners run as it, and the one function that answers that is
 written once.
 
 Blocks in different lanes touch different files, with one known meeting
-point: `apps/daemon/src/compose.ts`, which LOAD-3, CARRY-1, HAND-1 and
-BOARD-1 each change by a few lines.
+point: `apps/daemon/src/compose.ts`, which LOAD-3, CARRY-1, HAND-1,
+BOARD-1 and PRESS-1 each change by a few lines.
 
 ---
 
@@ -533,6 +541,102 @@ review-loop                       started by a call; belongs to the Tendy that c
   `apps/app/src/regions/regions.tsx`. Demo.
 - **Ticket for BOARD-1 and BOARD-2:** OWN-05.
 
+## Pressing
+
+Ruled on 22 November, quoted in the spec under "The board acts as you". One
+rule holds all of it: an agent can draw anything, and only Tend draws the
+thing you press. Nothing here names a use: a merge hold, a plan approval and
+a code example sent back are each a toolkit in your folder using these.
+Ticket for PRESS-1 to PRESS-6 and EX-6: OWN-17.
+
+### PRESS-1. A press calls a tool as you
+
+- **Changes:** the app's `boards.press` is answered. A press names a tool
+  and an input, and the tool runs with the person as its caller, in the
+  garden of that board. The `action` id a press carries today becomes the
+  tool's name, and nothing else is called an action. The call is kept with
+  the label pressed, the tool, the input and the Tendy that drew it.
+- **Proves:** a supervisor judging the call is handed a person as the
+  caller. A tool that refuses every caller but the person runs from a press
+  and is refused from an agent's call. A press naming a tool that is not
+  loaded is refused in words.
+- **Keeps:** a Tendy's own call is made and judged as now.
+- **Check:** the contract suites on the fake garden and the real daemon; one
+  case through the socket in `apps/daemon/src/compose.test.ts`.
+
+### PRESS-2. The board draws a press, and says what it runs
+
+- **Changes:** the app draws a press Tend's own way: the label its drawer
+  gave it, and under it the tool's name and the input, written by Tend.
+  Inputs the drawer left open are fields drawn from the tool's input schema.
+  A drawn view shows its presses, where today it shows its words only.
+- **Proves:** a label that says one thing over a call that does another
+  shows both. What is typed in a field is the input sent. A refused press
+  shows the refusal's words in place.
+- **Keeps:** a view of words draws as now.
+- **Check:** a test beside `apps/app/src/regions/regions.tsx`. Demo.
+- **Needs:** PRESS-1.
+
+### PRESS-3. A press is your word
+
+- **Changes:** Safety is handed your presses beside the lines you typed. An
+  allow may rest on a press and cite it, and Tend checks that the press was
+  made, on that Tendy's board or one above it, for that tool and input.
+- **Proves:** an allow citing a real press stands. One citing a press never
+  made, or made for another tool or input, is refused, as a quote never
+  typed is today.
+- **Keeps:** an allow citing a typed line is checked as now.
+- **Check:** `toolkits/safety-rules`, and the gate's own test.
+- **Needs:** PRESS-1.
+
+### PRESS-4. A value a Tendy makes and you set
+
+- **Changes:** a Tendy makes a named value in its garden, with a label and a
+  control: a toggle, a choice or words. It shows on a board as a press you
+  set. Any code running in that garden or below reads it: a tool, a
+  listener, a supervisor, a listener an agent wrote.
+- **Proves:** in `tests/own`, a toolkit's supervisor refuses a call while a
+  value is on and lets it through once you set it off, and a listener a
+  Tendy wrote reads the same value. The value ends with its garden.
+- **Keeps:** a setting declared in code is listed, written and read as now.
+- **Open:** whether the Tendy that made a value may also set it, or you
+  alone.
+- **Check:** the contract suites; a test in `tests/own`.
+- **Needs:** PRESS-2.
+
+### PRESS-5. A page with scripts asks, and only Tend's press acts
+
+- **Changes:** an HTML page may run its own scripts, in a sealed frame with
+  no network. It can do two things outside itself: ask for a press, which
+  Tend draws outside the frame as in PRESS-2, and tell its own Tendy
+  something, which arrives marked as from the page.
+- **First:** a proof in WebKit, in the app's own window, that the frame
+  reaches neither the daemon, nor the window's bridge, nor the page around
+  it. If it can reach any of them this block stops and goes back to Brian.
+- **Proves:** a click made by script inside the frame runs nothing. A call
+  the page asked for runs only after your press on Tend's control. What a
+  page tells its Tendy never reads as your words.
+- **Keeps:** a page without scripts is shown as now.
+- **Ruled cost:** acting as you from a page takes a second click.
+- **Check:** `bun run test:shell` for the frame; a test beside
+  `apps/app/src/regions/regions.tsx`. Demo.
+- **Needs:** PRESS-2.
+
+### PRESS-6. Kept UI is a tool that draws
+
+- **Changes:** a drawing records what made it: a Tendy on the spot, or a
+  toolkit's code. A tool draws a view or puts up a page from its toolkit's
+  own folder, so UI kept for reuse is a file in a toolkit beside the tool it
+  presses, and reaches every garden and linked machine as the toolkit does.
+- **Proves:** a tool in `tests/own` draws a press; two Tendies in two
+  gardens call it and show the same thing; the drawing names the toolkit
+  that made it, and one written on the spot names the Tendy that wrote it.
+- **Keeps:** what a Tendy draws by itself is shown as now.
+- **Open, not ruled:** what you press or say to keep a new piece of UI, and
+  how that reads beside "Lock layout". Brian: "Saving UI and Locking in
+  Layout are not the same, but maybe too similar for a new user."
+- **Needs:** PRESS-2, LOAD-3.
+
 ## Examples
 
 ### EX-1. A folder laid out as yours, loaded by tests
@@ -583,6 +687,15 @@ review-loop                       started by a call; belongs to the Tendy that c
   in `tests/acceptance`.
 - **Needs:** EX-1, LOOP-1. **Ticket:** OWN-14.
 
+### EX-6. Only you approve
+
+- **Changes:** in `tests/own`, a toolkit with a tool that refuses every
+  caller but the person, and a tool that draws its press. It is the plan
+  approval Brian named, kept as an example and in no shipped code.
+- **Proves:** an agent that calls the first tool is refused and told to put
+  up the press; your press runs it; Safety rests an allow on that press.
+- **Needs:** EX-1, PRESS-3, PRESS-6.
+
 ### EX-5. The use-case page
 
 - **Changes:** `tests/own/README.md`: for each example and for the reader,
@@ -601,7 +714,8 @@ review-loop                       started by a call; belongs to the Tendy that c
   says what stays prose and what becomes a listener, a supervisor, a tool or
   a part handed to a Tendy,
   with the examples as its worked cases. `tend/testing` and the SDK's types
-  are reachable from your folder.
+  are reachable from your folder. A press or a page that proved itself is
+  kept the same way, as a tool that draws it (PRESS-6).
 - **Check:** a test that a toolkit in a scratch folder outside the tree
   type-checks and runs its own test against `tend/testing`.
 - **Needs:** EX-5. **Ticket:** OWN-06.

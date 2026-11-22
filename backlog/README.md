@@ -1331,7 +1331,7 @@ Tend and its stations move to Rust. Charter and plan: [rust-rewrite/README.md](r
 
 ## Your own toolkits
 
-Keeping a way of working that worked, as toolkits and roles a person owns. Why: [own-toolkits/spec.md](own-toolkits/spec.md). What gets built, in blocks per module: [own-toolkits/plan.md](own-toolkits/plan.md). Written 20 and 21 November 2026; nothing is built.
+Keeping a way of working that worked, as toolkits and roles a person owns. Why: [own-toolkits/spec.md](own-toolkits/spec.md). What gets built, in blocks per module: [own-toolkits/plan.md](own-toolkits/plan.md). Written 20 to 22 November 2026; what is built so far is listed at the top of the plan.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
@@ -1351,3 +1351,4 @@ Keeping a way of working that worked, as toolkits and roles a person owns. Why: 
 | [OWN-14 — Example: a project garden, from plan to babysit, as one toolkit](own-toolkits/issues/14-example-a-project-garden.md) | task | needs-triage |
 | [OWN-15 — The examples are documented as use cases, in code the tests load](own-toolkits/issues/15-the-examples-are-the-use-cases.md) | task | needs-triage |
 | [OWN-16 — The package is a toolkit, and a tool is what an agent calls](own-toolkits/issues/16-the-word-is-toolkit.md) | task | needs-triage |
+| [OWN-17 — A board acts as you: a press runs a tool, and Tend knows it was you](own-toolkits/issues/17-a-board-acts-as-you.md) | task | needs-triage |

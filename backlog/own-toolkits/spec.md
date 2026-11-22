@@ -1,8 +1,8 @@
 # Your own toolkits: keeping a way of working that worked
 
 Written 20 November 2026 from a talk with Brian that day, and changed by his
-rulings of 22 November, which are at the end and win where an earlier part
-disagrees. The rename is built; nothing else is. "Saved workflows" was his working name for it, in quotes. The blocks
+rulings of 22 November, which are at the end, in two sections, and win where
+an earlier part disagrees. What is built so far is listed at the top of the plan. "Saved workflows" was his working name for it, in quotes. The blocks
 it is built in are in [`plan.md`](plan.md).
 
 A word changed on 21 November. What the SDK makes with `defineTool` is a
@@ -222,6 +222,62 @@ gave them:
     be better. We should never wake a parent agent just to tell me to go
     talk to its child or make the parent a messenger between me and the
     child."
+
+## Ruled on 22 November: the board acts as you
+
+Later the same day, from a look at what three of Brian's sessions on the
+devbox do that Tend cannot. He asked for no feature from that list: "We dont
+need to implement the specific, we need to make sure we have expressive
+enough tools." And: "I want to make sure we stay flexible so we don't
+hardcode my workflow anywhere, as it changes a lot. This things should be
+equally simple to reuse as to just be built on the spot for a particular
+Garden and throw away."
+
+19. **No way to loosen a shipped rule is built.** He had told a session it
+    could ignore Tend's merge rules: "I just said that because the merge
+    rules were not working properly. If this were tend we would just fix
+    them instead of ignoring them."
+20. **State is generic, made on the spot, and set by him in the UI.** "A
+    toggle on the ui that the Gardener asks to lock is the lock for the
+    whole project, but the feature is not 'the lock for the project' the
+    feature is 'we can use generic state created by the gardener on the
+    spot, on another project that same hold toggle can mean 'we dont run
+    previews for this project' or 'we have a particular reviewer prompt for
+    this one' whatever."
+21. **A board can act, and what it does is known to be him.** "It has to be
+    able to send tool calls, send context to the agent, trigger flows, all
+    really generic and, important, should be know data that it was me.
+    Safety's supervisor should know that is me, if 'only I can do that'
+    having a button to do so is a way." His example, and only an example:
+    approving a grisha plan from the board instead of the terminal. "This is
+    not asking for this particular solutions, these are examples that I
+    expect to be buildable on the spot on the board and maybe turned into a
+    saved layout."
+22. **Tend shows the tool and the input under the label an agent wrote.**
+    Agreed.
+23. **A press is his word.** "If the agent puts an 'approve plan' button and
+    I press it, that counts as my word to approve the plan." Since the call
+    is shown with the label, the word covers that call.
+24. **Rich UI and an auth layer, both.** "We should really work on making
+    those forms varsitile or (and this is a big or) finding a way to let the
+    agent write react and still keep an auth layer so the agent can't
+    impersonate me." How: an agent's page may run scripts in a sealed frame,
+    and only a press Tend draws outside it acts as him. He accepted the
+    second click that costs.
+25. **UI that proved itself is kept for reuse, and that is not layout.**
+    "There could be flows that usually generate the same ui over and over
+    again, so we should have another way to save that just like we do
+    toolkits. So the first time the agent creates a grisha approve plan
+    button is new, but once I'm happy with that is saved and the agent does
+    not have to reinvent it. That is not changing the layout, is something
+    you will reuse more widely".
+26. **Open: how keeping UI reads beside locking a layout.** "The new concept
+    is exactly that Saving UI and Locking in Layout are not the same, but
+    maybe too similar for a new user. Let's think about that".
+
+Not asked for and not planned: a skill made on the spot, and a model chosen
+per start instead of per role. A brief covers the first for one garden and a
+second role covers the other.
 
 How these are built, in three words the plan defines: a toolkit declares
 **parts**, its code **hands** a part to one Tendy, and an **open tool** is
