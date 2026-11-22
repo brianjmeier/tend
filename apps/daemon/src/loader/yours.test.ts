@@ -1,0 +1,41 @@
+import { describe, expect, test } from "bun:test"
+
+import { RoleId, ToolkitId, type FolderNames } from "../../../../packages/protocol/src/index"
+import type { CodeState, FolderLine } from "./index"
+import { yoursOf } from "./yours"
+
+const SINCE = "2026-11-22T10:00:00.000Z"
+
+const NOTHING: FolderNames = { roles: [], toolkits: [] }
+
+const LIGHTER: FolderNames = { roles: [RoleId.spelled("lighter")], toolkits: [ToolkitId.spelled("lamp")] }
+
+const shipped: FolderLine = { folder: { kind: "shipped", path: "/code" }, kind: "current", holds: { roles: [RoleId.spelled("gardener")], toolkits: [] } }
+
+const stateOf = (kind: CodeState["kind"], folders: readonly FolderLine[]): CodeState => ({ kind, since: SINCE as never, folders: [shipped, ...folders] })
+
+describe("your folder, read from what the daemon was asked and what its loader holds", () => {
+  test("with no folder asked for, it is unnamed, whatever the loader still holds", () => {
+    expect(yoursOf(["/code"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }]))).toEqual({ kind: "unnamed" })
+  })
+
+  test("a folder asked for that the loader has not read yet, or while it builds, is loading", () => {
+    expect([yoursOf(["/code", "/mine"], stateOf("current", [])), yoursOf(["/code", "/other"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }])), yoursOf(["/code", "/mine"], stateOf("building", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }]))]).toEqual([
+      { kind: "loading", folder: "/mine" },
+      { kind: "loading", folder: "/other" },
+      { kind: "loading", folder: "/mine" },
+    ])
+  })
+
+  test("a folder the loader holds is current with what came from it, empty or not", () => {
+    expect([yoursOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }])), yoursOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: NOTHING }]))]).toEqual([
+      { kind: "current", folder: "/mine", roles: ["lighter"], toolkits: ["lamp"] },
+      { kind: "current", folder: "/mine", roles: [], toolkits: [] },
+    ] as never)
+  })
+
+  test("a folder the loader refused is refused with its words whole, what still runs from it, and what runs from the shipped folder", () => {
+    const why = "/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has"
+    expect(yoursOf(["/code", "/mine"], stateOf("refused", [{ folder: { kind: "yours", path: "/mine" }, kind: "refused", why, holds: LIGHTER }]))).toEqual({ kind: "refused", folder: "/mine", why, roles: ["lighter"], toolkits: ["lamp"], shipped: { roles: ["gardener"], toolkits: [] } } as never)
+  })
+})

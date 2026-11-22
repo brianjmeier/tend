@@ -480,6 +480,9 @@
     "machine": "mac",
     "server": "notes"
   },
+  "code.yours": {
+    "machine": "mac"
+  },
   "settings.listOn": {
     "machine": "devbox"
   },

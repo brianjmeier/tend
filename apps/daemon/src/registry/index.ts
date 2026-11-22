@@ -1,4 +1,4 @@
-import { GARDENER, isRecord, type RoleId, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, isRecord, type FolderNames, type RoleId, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -22,16 +22,32 @@ export type Registry = {
 
 export const toolkitsPicked = (code: Registry): readonly ToolkitId[] => [...new Set([...code.roles().flatMap((info) => (code.role(info.id)?.tools ?? []).map(toolkitOf)), ...code.supervising().map((toolkit) => toolkit.id)])]
 
-export type Loaded = { readonly kind: "loaded"; readonly registry: Registry } | { readonly kind: "refused"; readonly why: string }
+export type CameFrom = (folder: string) => FolderNames
+
+export type Loaded = { readonly kind: "loaded"; readonly registry: Registry; readonly from: CameFrom } | { readonly kind: "refused"; readonly why: string }
 
 export const mcpName = (call: CallName): string => call.replaceAll(".", "_")
 
 const CODE = /\.ts$/
 const TEST = /\.test\.ts$/
 
-const isToolkit = (value: unknown): value is Toolkit => isRecord(value) && typeof value.id === "string" && isRecord(value.tools) && Array.isArray(value.listens) && "supervises" in value
+type Field = readonly [string, (value: unknown) => boolean]
 
-const isRole = (value: unknown): value is Role => isRecord(value) && typeof value.id === "string" && Array.isArray(value.tools) && Array.isArray(value.listens)
+type Shape = { readonly what: "toolkit" | "role"; readonly maker: string; readonly fields: readonly Field[] }
+
+const present = (value: unknown): boolean => value !== undefined
+
+const TOOLKIT: Shape = { what: "toolkit", maker: "defineToolkit", fields: [["tools", isRecord], ["listens", Array.isArray], ["supervises", present]] }
+
+const ROLE: Shape = { what: "role", maker: "defineRole", fields: [["tools", Array.isArray], ["listens", Array.isArray]] }
+
+const missingOf = (value: Readonly<Record<string, unknown>>, shape: Shape): readonly string[] => shape.fields.filter(([name, holds]) => !holds(value[name])).map(([name]) => name)
+
+const shapeRefusal = (path: string, value: unknown, shape: Shape): string | null => {
+  if (!isRecord(value) || typeof value.id !== "string") return `${path} does not default-export a ${shape.what} made by ${shape.maker}`
+  const missing = missingOf(value, shape)
+  return missing.length === 0 ? null : `${path}: the ${shape.what} ${value.id} has no ${missing.join(" or ")}, which every ${shape.what} in this Tend has`
+}
 
 class Refused extends Error {}
 
@@ -61,7 +77,7 @@ export type Folder = { readonly kind: "shipped" | "yours"; readonly path: string
 
 export const foldersOf = (paths: readonly string[]): readonly Folder[] => paths.map((path, at) => ({ kind: at === 0 ? "shipped" : "yours", path }))
 
-type Layout = { readonly toolkits: string | null; readonly roles: string | null }
+type Layout = { readonly code: string; readonly toolkits: string | null; readonly roles: string | null }
 
 const toolkitsOf = async (files: Files, code: string): Promise<string> => {
   const folder = `${code}/toolkits`
@@ -74,9 +90,9 @@ const there = async (files: Files, folder: string): Promise<string | null> => ((
 
 const layoutOf = async (files: Files, folder: Folder): Promise<Layout> => {
   const toolkits = await toolkitsOf(files, folder.path)
-  if (folder.kind === "shipped") return { toolkits, roles: `${folder.path}/roles` }
+  if (folder.kind === "shipped") return { code: folder.path, toolkits, roles: `${folder.path}/roles` }
   if ((await files.kind(folder.path)).kind === "missing") throw new Refused(`${folder.path} does not exist: your folder holds toolkits/, roles/ or both`)
-  const layout = { toolkits: await there(files, toolkits), roles: await there(files, `${folder.path}/roles`) }
+  const layout = { code: folder.path, toolkits: await there(files, toolkits), roles: await there(files, `${folder.path}/roles`) }
   if (layout.toolkits === null && layout.roles === null) throw new Refused(`${folder.path} holds neither toolkits/ nor roles/: your folder holds one of them or both`)
   return layout
 }
@@ -90,18 +106,22 @@ export const entries = async (files: Files, folder: Folder): Promise<readonly st
   return [...(await sourcesIn(files, layout.toolkits)), ...(await sourcesIn(files, layout.roles))]
 }
 
-type Found<T> = { readonly path: string; readonly value: T }
+type Found<T> = { readonly code: string; readonly path: string; readonly value: T }
 
-const loaded = async <T extends { readonly id: string }>(files: Files, load: Load, folders: readonly (string | null)[], what: string, is: (value: unknown) => value is T): Promise<Map<string, Found<T>>> => {
+type Held = { readonly code: string; readonly at: string | null }
+
+const loaded = async <T extends { readonly id: string }>(files: Files, load: Load, folders: readonly Held[], shape: Shape): Promise<Map<string, Found<T>>> => {
   const found = new Map<string, Found<T>>()
-  for (const folder of folders) {
-    for (const path of await sourcesIn(files, folder)) {
+  for (const { code, at } of folders) {
+    for (const path of await sourcesIn(files, at)) {
       const module = await load(path)
       const value = isRecord(module) ? module.default : null
-      if (!is(value)) throw new Refused(`${path} does not default-export a ${what} made by define${what === "toolkit" ? "Toolkit" : "Role"}`)
-      const earlier = found.get(value.id)
-      if (earlier !== undefined) throw new Refused(`${earlier.path} and ${path} are both the ${what} ${value.id}`)
-      found.set(value.id, { path, value })
+      const refusal = shapeRefusal(path, value, shape)
+      if (refusal !== null) throw new Refused(refusal)
+      const made = value as T
+      const earlier = found.get(made.id)
+      if (earlier !== undefined) throw new Refused(`${earlier.path} and ${path} are both the ${shape.what} ${made.id}`)
+      found.set(made.id, { code, path, value: made })
     }
   }
   return found
@@ -111,6 +131,8 @@ const noGardener = (layouts: readonly Layout[]): string => {
   const folders = layouts.flatMap((layout) => (layout.roles === null ? [] : [layout.roles]))
   return `${folders.join(" and ")} ${folders.length === 1 ? "holds" : "hold"} no ${GARDENER}: Home's Tendy wears it`
 }
+
+const idsFrom = <T extends { readonly id: string }>(found: ReadonlyMap<string, Found<T>>, code: string): readonly T["id"][] => [...found.values()].filter((one) => one.code === code).map((one) => one.value.id).sort()
 
 const valuesOf = <T>(found: ReadonlyMap<string, Found<T>>): Map<string, T> => new Map([...found].map(([id, one]) => [id, one.value]))
 
@@ -137,8 +159,9 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
   try {
     const layouts: Layout[] = []
     for (const folder of foldersOf(folders)) layouts.push(await layoutOf(files, folder))
-    const toolkits = withProvided(await loaded(files, load, layouts.map((layout) => layout.toolkits), "toolkit", isToolkit), provided)
-    const found = await loaded(files, load, layouts.map((layout) => layout.roles), "role", isRole)
+    const foundToolkits = await loaded<Toolkit>(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.toolkits })), TOOLKIT)
+    const toolkits = withProvided(foundToolkits, provided)
+    const found = await loaded<Role>(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles })), ROLE)
     const base = baseCalls(toolkits.values())
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))
     if (!roles.has(GARDENER)) throw new Refused(noGardener(layouts))
@@ -161,7 +184,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
         }),
       supervising: () => supervising,
     }
-    return { kind: "loaded", registry }
+    return { kind: "loaded", registry, from: (code) => ({ roles: idsFrom(found, code), toolkits: idsFrom(foundToolkits, code) }) }
   } catch (error) {
     if (error instanceof Refused) return { kind: "refused", why: error.message }
     throw error

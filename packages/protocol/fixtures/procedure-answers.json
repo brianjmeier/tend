@@ -1018,6 +1018,16 @@
       "signedOut": "notes"
     }
   },
+  "code.yours": {
+    "kind": "current",
+    "folder": "/Users/you/tend-code",
+    "roles": [
+      "lighter"
+    ],
+    "toolkits": [
+      "lamp"
+    ]
+  },
   "settings.listOn": [
     {
       "setting": {

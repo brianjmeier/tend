@@ -287,6 +287,22 @@ describe("the loader over your folder beside the shipped one", () => {
     expect([lighterCalls(code.now()), heard.length, shapeOf(code.state()), refusalsIn(code.state())]).toEqual([["lamp.on", "shelf.peek"], 0, [["shipped", "/code", "current"], ["yours", "/mine", "refused"]], ["/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has"]])
   })
 
+  test("each folder's line says what runs from it: its roles and toolkits when current, what still runs from it after a broken edit, and nothing when refused from the start", async () => {
+    const holdsOf = (state: CodeState) => state.folders.map((folder) => [folder.folder.path, folder.holds])
+    const empty = await planted({ "/mine/toolkits/lamp.ts": "{ not code" }, [], BOTH)
+    const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER }, [], BOTH)
+    empty.stop.abort()
+    const loaded = holdsOf(code.state())
+    await write(files, "/mine/roles/lighter.ts", roleFile("lighter", ["lamp.off"]))
+    await beat(clock)
+    stop.abort()
+    expect([holdsOf(empty.code.state()), loaded, holdsOf(code.state())]).toEqual([
+      [["/code", { roles: ["builder", "gardener"], toolkits: ["shelf"] }], ["/mine", { roles: [], toolkits: [] }]],
+      [["/code", { roles: ["builder", "gardener"], toolkits: ["shelf"] }], ["/mine", { roles: ["lighter"], toolkits: ["lamp"] }]],
+      [["/code", { roles: ["builder", "gardener"], toolkits: ["shelf"] }], ["/mine", { roles: ["lighter"], toolkits: ["lamp"] }]],
+    ] as never)
+  })
+
   test("a refused change to the shipped folder keeps the last good code running, yours in it, and says so for the shipped folder", async () => {
     const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER }, [], BOTH)
     await write(files, "/code/roles/builder.ts", "{ not code")

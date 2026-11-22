@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { GARDENER, RoleId } from "../../../../packages/protocol/src/index"
-import { CallName } from "../../../../packages/tend/src/ids"
+import { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineRole, defineToolkit, done } from "../../../../packages/tend/src/index"
 import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -126,12 +126,14 @@ describe("the registry", () => {
     expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: `/code/roles holds no ${GARDENER}: Home's Tendy wears it` })
   })
 
-  test("refuses a role that picks a call no tool has, and a file that holds no role", async () => {
+  test("refuses a role that picks a call no tool has, a file that holds no role, and a role without a field every role has, naming the file and the fields", async () => {
     const picking = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare("gardener", ["shelf.nope"]) } })
-    const empty = await planted({ "/code/roles/gardener.ts": { default: { id: "gardener" } } })
-    expect([await loadRegistry(picking.files, picking.load, ["/code"], []), await loadRegistry(empty.files, empty.load, ["/code"], [])]).toEqual([
+    const empty = await planted({ "/code/roles/gardener.ts": { default: "hello" } })
+    const older = await planted({ "/code/roles/gardener.ts": { default: { id: "gardener" } } })
+    expect([await loadRegistry(picking.files, picking.load, ["/code"], []), await loadRegistry(empty.files, empty.load, ["/code"], []), await loadRegistry(older.files, older.load, ["/code"], [])]).toEqual([
       { kind: "refused", why: "/code/roles/gardener.ts: gardener picks shelf.nope, which no toolkit has" },
       { kind: "refused", why: "/code/roles/gardener.ts does not default-export a role made by defineRole" },
+      { kind: "refused", why: "/code/roles/gardener.ts: the role gardener has no tools or listens, which every role in this Tend has" },
     ])
   })
 
@@ -145,7 +147,7 @@ describe("the registry", () => {
   test("refuses a toolkit file whose tool does not say what it supervises", async () => {
     const { supervises: _, ...silent } = shelf
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: silent }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
-    expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: "/code/toolkits/shelf.ts does not default-export a toolkit made by defineToolkit" })
+    expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: "/code/toolkits/shelf.ts: the toolkit shelf has no supervises, which every toolkit in this Tend has" })
   })
 
   test("a tool in a folder of its own is read from its index.ts, and the files beside it are not tools", async () => {
@@ -201,6 +203,17 @@ describe("the registry over several folders", () => {
     expect(registry.listing(RoleId.spelled("keeper")).map((one) => one.call)).toEqual(["shelf.peek", "lamp.light"] as never)
     expect(await registry.tool(CallName.spelled("lamp.light"))?.call({} as never, {})).toEqual(done("lit", true))
     expect([await entries(files, SHIPPED), await entries(files, { kind: "yours", path: "/mine" })]).toEqual([["/code/toolkits/shelf.ts", "/code/roles/gardener.ts"], ["/mine/toolkits/lamp.ts", "/mine/roles/keeper.ts"]])
+  })
+
+  test("what came from each folder is its roles and toolkits by id, and a toolkit the daemon provides came from none", async () => {
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/mine/toolkits/lamp.ts": { default: lit }, "/mine/toolkits/clock/index.ts": { default: { ...shelf, id: ToolkitId.spelled("clock") } }, "/mine/roles/keeper.ts": { default: keeper } })
+    const loaded = await loadRegistry(files, load, ["/code", "/mine"], [{ ...shelf, id: ToolkitId.spelled("proxy") }])
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    expect([loaded.from("/code"), loaded.from("/mine"), loaded.from("/elsewhere")]).toEqual([
+      { roles: [GARDENER], toolkits: ["shelf"] },
+      { roles: ["keeper"], toolkits: ["clock", "lamp"] },
+      { roles: [], toolkits: [] },
+    ] as never)
   })
 
   test("a folder of yours may hold only toolkits/ or only roles/", async () => {

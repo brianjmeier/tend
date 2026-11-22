@@ -13,6 +13,7 @@ import { machineLink, machinePress, machineReports, memoryFloor, programFound, p
 import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
 import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn } from "./accounts"
+import { yourFolder, yourFolderOn } from "./your-folder"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, recentModel, type Picked, type PicksOf, type PinnedOn } from "./picks"
@@ -304,6 +305,7 @@ export const PROCEDURES = {
   "mcpProxy.signIn.begin": procedure(mcpProxyServerOn, mcpProxySignInStarted, itsMachine, unkept),
   "mcpProxy.signIn.complete": procedure(mcpProxyLanding, answer, itsMachine, unkept),
   "mcpProxy.signOut": procedure(mcpProxyServerOn, answer, itsMachine, unkept),
+  "code.yours": procedure(yourFolderOn, yourFolder, itsMachine, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),
   "boards.filter": procedure(boardOf, nullable(filter), itsBoard, unkept),

@@ -308,6 +308,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "mcpProxy.signIn.begin": machine("mac"),
   "mcpProxy.signIn.complete": machine("mac"),
   "mcpProxy.signOut": machine("mac"),
+  "code.yours": machine("mac"),
   "memory.configure": machine("mac"),
   "boards.saveFilter": ROOT,
   "boards.filter": tendy("t-quiet-heron"),

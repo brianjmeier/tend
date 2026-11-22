@@ -1,11 +1,17 @@
-import type { At } from "../../../../packages/protocol/src/index"
+import type { At, FolderNames } from "../../../../packages/protocol/src/index"
 import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packages/world/src/index"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
-import { entries, foldersOf, holdsCode, loadRegistry, type Folder, type Registry } from "../registry/index"
+import { entries, foldersOf, holdsCode, loadRegistry, type CameFrom, type Folder, type Registry } from "../registry/index"
 
 export type FolderState = { readonly folder: Folder; readonly kind: "current" } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
 
-export type CodeState = { readonly kind: "current" | "building" | "refused"; readonly since: At; readonly folders: readonly FolderState[] }
+export type FolderLine = FolderState & { readonly holds: FolderNames }
+
+export type CodeState = { readonly kind: "current" | "building" | "refused"; readonly since: At; readonly folders: readonly FolderLine[] }
+
+type Kept = { readonly kind: CodeState["kind"]; readonly since: At; readonly folders: readonly FolderState[] }
+
+type Served = { readonly registry: Registry; readonly from: CameFrom }
 
 export type Code = {
   now(): Registry
@@ -23,7 +29,7 @@ export const BEAT_MS = 1_000
 
 type Fingerprint = ReadonlyMap<string, { readonly stamp: string; readonly hash: bigint | number }>
 
-type Joined = { readonly registry: Registry; readonly alone: Registry; readonly folders: readonly FolderState[] }
+type Joined = { readonly served: Served; readonly alone: Served; readonly folders: readonly FolderState[] }
 
 type Attempt = { readonly kind: "joined"; readonly joined: Joined } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "cancelled" }
 
@@ -78,14 +84,14 @@ const builtIn = async (files: World["files"], build: Build, folder: Folder, sign
   }
 }
 
-type Joining = { readonly kind: "loaded"; readonly registry: Registry; readonly modules: ReadonlyMap<string, unknown> } | { readonly kind: "refused"; readonly why: string }
+type Joining = { readonly kind: "loaded"; readonly served: Served; readonly modules: ReadonlyMap<string, unknown> } | { readonly kind: "refused"; readonly why: string }
 
 const joinedWith = async (files: World["files"], before: ReadonlyMap<string, unknown>, built: Built, folders: readonly string[], provided: readonly Toolkit[]): Promise<Joining> => {
   if (built.kind === "refused") return built
   const modules = new Map([...before, ...built.modules])
   try {
     const loaded = await loadRegistry(files, async (path) => modules.get(path) ?? null, folders, provided)
-    return loaded.kind === "refused" ? loaded : { kind: "loaded", registry: loaded.registry, modules }
+    return loaded.kind === "refused" ? loaded : { kind: "loaded", served: { registry: loaded.registry, from: loaded.from }, modules }
   } catch (error) {
     return { kind: "refused", why: thrownWords(error) }
   }
@@ -101,7 +107,7 @@ const attempt = async (files: World["files"], build: Build, paths: readonly stri
   if (shipped === undefined) return { kind: "refused", why: "the daemon was given no code folder" }
   let joined = await joinedWith(files, new Map(), shipped.built, [shipped.folder.path], provided)
   if (joined.kind === "refused") return joined
-  const alone = joined.registry
+  const alone = joined.served
   const joinedPaths = [shipped.folder.path]
   const folders: FolderState[] = [{ folder: shipped.folder, kind: "current" }]
   for (const { folder, built } of yours) {
@@ -113,7 +119,7 @@ const attempt = async (files: World["files"], build: Build, paths: readonly stri
       folders.push({ folder, kind: "current" })
     }
   }
-  return { kind: "joined", joined: { registry: joined.registry, alone, folders } }
+  return { kind: "joined", joined: { served: joined.served, alone, folders } }
 }
 
 const kindOf = (folders: readonly FolderState[]): "current" | "refused" => (folders.every((folder) => folder.kind === "current") ? "current" : "refused")
@@ -132,17 +138,17 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
   const first = await attempt(world.files, build, asked, provided, signal)
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }
   if (first.kind === "refused") return first
-  let current = first.joined.registry
+  let current = first.joined.served
   let alone = first.joined.alone
   let running = asked
   let folders = first.joined.folders
-  let state: CodeState = { kind: kindOf(folders), since: nowAt(world.clock), folders }
+  let state: Kept = { kind: kindOf(folders), since: nowAt(world.clock), folders }
   const hearing = new Set<(registry: Registry) => void>()
 
-  const serve = (registry: Registry, paths: readonly string[]): void => {
-    current = registry
+  const serve = (served: Served, paths: readonly string[]): void => {
+    current = served
     running = paths
-    for (const heard of [...hearing]) heard(current)
+    for (const heard of [...hearing]) heard(current.registry)
   }
 
   const rebuild = async (paths: readonly string[]): Promise<void> => {
@@ -159,7 +165,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     state = { kind: kindOf(folders), since: nowAt(world.clock), folders }
     if (state.kind === "refused" && sameList(paths, running)) return
     alone = next.joined.alone
-    serve(next.joined.registry, paths)
+    serve(next.joined.served, paths)
   }
 
   const beat = (): Promise<boolean> => sleep(world.clock, BEAT_MS, signal).then(
@@ -185,8 +191,8 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
   return {
     kind: "loaded",
     code: {
-      now: () => current,
-      state: () => state,
+      now: () => current.registry,
+      state: () => ({ ...state, folders: state.folders.map((line): FolderLine => ({ ...line, holds: current.from(line.folder.path) })) }),
       watch: (heard, until) => {
         if (until.aborted) return
         hearing.add(heard)

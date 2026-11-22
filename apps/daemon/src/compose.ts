@@ -23,6 +23,7 @@ import { isolate, type IsolateCommand } from "./isolate/index"
 import { listeners, type Listeners } from "./listeners/index"
 import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
 import { loadCode, type Build } from "./loader/index"
+import { yoursOf } from "./loader/yours"
 import { appliedOn } from "./machines/applied"
 import { callerOf, farServed, onceStarted, serveFar, ticksOf, type Procedure } from "./machines/far"
 import { endedRefusal } from "./machines/forwarded"
@@ -235,7 +236,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await steps.next("the code")
   const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
   const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
-  const loaded = await loadCode(world, build, () => [code, ...ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))], [mcpProxyToolkit(proxying)], loading.signal)
+  const codeAsked = (): readonly string[] => [code, ...ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))]
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
   const declared = declarationsOf(registry(), TEND_SETTINGS)
@@ -663,6 +665,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("mcpProxy.signIn.begin", "app", async (input) => mcpProxyRead(await proxying.beginSignIn(input.server))),
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
+      procedure("code.yours", "app", async () => yoursOf(codeAsked(), loaded.code.state())),
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),

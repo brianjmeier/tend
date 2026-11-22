@@ -27,9 +27,16 @@ const LIGHTER = `import { defineRole } from "tend"
 export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
 `
 
+const OLDER = `export default { id: "older", tools: [] }
+`
+
 const READS = 200
 
 type Seen = {
+  readonly yoursBefore: unknown
+  readonly yoursAfter: unknown
+  readonly yoursRefused: unknown
+  readonly yoursCleared: unknown
   readonly before: readonly string[]
   readonly written: Sent
   readonly after: readonly string[]
@@ -68,9 +75,22 @@ const told = async (root: string): Promise<Seen> => {
       return ids
     }
 
+    const yours = async (): Promise<unknown> => (await send("POST", "/v1/rpc/code.yours", app, { machine: "local" })).body
+    const yoursOnceIt = async (hold: (read: unknown) => boolean): Promise<unknown> => {
+      let read = await yours()
+      for (let reads = 0; reads < READS && !hold(read); reads += 1) {
+        await Bun.sleep(25)
+        read = await yours()
+      }
+      return read
+    }
+    const kindOf = (read: unknown): string => (read as { readonly kind: string }).kind
+
     const before = await roles()
+    const yoursBefore = await yours()
     const written = await send("POST", "/v1/rpc/settings.writeHere", app, { id: "code.own", path: [], value: own })
     const after = await rolesOnceThey((ids) => ids.includes("lighter"))
+    const yoursAfter = await yoursOnceIt((read) => kindOf(read) !== "loading")
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("lighter"), parent: home.id, name: null, brief: "", machine: "local", route: null })).body as Answer
     const started = startedBy(answer)
@@ -79,12 +99,15 @@ const told = async (root: string): Promise<Seen> => {
     await until(tokenFile, () => stat(tokenFile).then(() => true, () => false), (there) => there)
     const token = await readFile(tokenFile, "utf8")
     const called = await send("POST", "/v1/rpc/tools.call", token, { call: "lamp.lit", input: {} })
+    await writeFile(`${own}/roles/older.ts`, OLDER)
+    const yoursRefused = await yoursOnceIt((read) => kindOf(read) === "refused")
     await send("POST", "/v1/rpc/settings.writeHere", app, { id: "code.own", path: [], value: null })
     const cleared = await rolesOnceThey((ids) => !ids.includes("lighter"))
+    const yoursCleared = await yours()
 
     daemon.kill("SIGTERM")
     await daemon.exited
-    return { before, written, after, called, cleared }
+    return { yoursBefore, yoursAfter, yoursRefused, yoursCleared, before, written, after, called, cleared }
   } finally {
     daemon.kill("SIGKILL")
   }
@@ -115,5 +138,14 @@ describe("the tracer: the daemon is told where your folder is", () => {
 
   test("cleared again, your folder's role is gone and the shipped ones stay", () => {
     expect([seen.cleared.includes("lighter"), seen.cleared.includes("builder")]).toEqual([false, true])
+  })
+
+  test("the machine answers what came from your folder: nothing named, then its role and toolkit by name, then nothing named again", () => {
+    expect([seen.yoursBefore, seen.yoursAfter, seen.yoursCleared]).toEqual([{ kind: "unnamed" }, { kind: "current", folder: `${root}/own`, roles: ["lighter"], toolkits: ["lamp"] }, { kind: "unnamed" }])
+  })
+
+  test("a file written for an older Tend, lacking a field every role has, refuses your folder in words naming the file and the field; what ran from it and the shipped folder still runs", () => {
+    const refused = seen.yoursRefused as { readonly kind: string; readonly why: string; readonly roles: readonly string[]; readonly toolkits: readonly string[]; readonly shipped: { readonly roles: readonly string[] } }
+    expect([refused.kind, refused.why, refused.roles, refused.toolkits, refused.shipped.roles.includes("builder")]).toEqual(["refused", `${root}/own/roles/older.ts: the role older has no listens, which every role in this Tend has`, ["lighter"], ["lamp"], true])
   })
 })
