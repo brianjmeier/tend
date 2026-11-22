@@ -167,13 +167,13 @@ describe("the fixing skill's words", () => {
     expect(said()).toContain("A round with nothing to change leaves the head exactly as it is")
   })
 
-  test("a rebase or force-push only for a conflict or a rebase GitHub refused, never because the branch is behind", () => {
-    expect(said()).toContain("Rebase or force-push only for a conflict or a rebase GitHub refused, never because the branch is behind its base.")
+  test("a rebase or force-push only for a conflict, a stacked base that moved or a rebase GitHub refused, never because the branch is behind the default branch", () => {
+    expect(said()).toContain("Rebase or force-push only for a conflict, a stacked base that moved, or a rebase GitHub refused, never because the branch is behind the default branch.")
   })
 
-  test("a conflicting draft gets the rebase-only pass: rebase, resolve, run what the rebase touched, push; no review or CI fixes; it stays a draft", () => {
+  test("a conflicting draft, or one whose stacked base moved, gets the rebase-only pass: rebase, resolve, run what the rebase touched, push; no review or CI fixes; it stays a draft", () => {
     const words = said()
-    expect(words).toContain("When the pull request is a draft and conflicts with its base, the round is a rebase-only pass: rebase it onto its base, resolve the conflicts, run the tests and typechecks the rebase touched, and push.")
+    expect(words).toContain("When the pull request is a draft and conflicts with its base, or its stacked base moved, the round is a rebase-only pass: rebase it onto its base, resolve the conflicts, run the tests and typechecks the rebase touched, and push.")
     expect(words).toContain("Fix no review finding and no failing check, and do not mark it ready: it stays a draft.")
   })
 

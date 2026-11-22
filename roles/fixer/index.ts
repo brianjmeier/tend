@@ -2,7 +2,7 @@ import { decodeWith, defineRole, dict, flag, getTendy, json, list, outcomeOf, re
 
 import { REVIEW_APPROVED } from "../reviewer/outcomes"
 
-const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, or a rebase GitHub refused. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed.
+const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, a stacked base that moved, or a rebase GitHub refused. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed.
 
 Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
 
@@ -10,11 +10,11 @@ Answer each finding where it was made, with \`pr.reply\`, saying what you change
 
 A round with nothing to change leaves the head exactly as it is: no rebase, squash, amend or push.
 
-Rebase or force-push only for a conflict or a rebase GitHub refused, never because the branch is behind its base.
+Rebase or force-push only for a conflict, a stacked base that moved, or a rebase GitHub refused, never because the branch is behind the default branch.
 
 ## A conflicting draft
 
-When the pull request is a draft and conflicts with its base, the round is a rebase-only pass: rebase it onto its base, resolve the conflicts, run the tests and typechecks the rebase touched, and push. Fix no review finding and no failing check, and do not mark it ready: it stays a draft.
+When the pull request is a draft and conflicts with its base, or its stacked base moved, the round is a rebase-only pass: rebase it onto its base, resolve the conflicts, run the tests and typechecks the rebase touched, and push. Fix no review finding and no failing check, and do not mark it ready: it stays a draft.
 
 ## The adr label
 

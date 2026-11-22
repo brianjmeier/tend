@@ -80,6 +80,10 @@ export const pull = (n: number, version: number): Pull => ({
   reviewThreads: { nodes: [{ id: `T${n}`, isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "ana" }, body: "why a loop?", pullRequestReview: { state: "COMMENTED" } }] }, latest: { nodes: [{ author: { __typename: "User", login: "ana" } }] } }] },
 })
 
+export const compareUrl = (base: string, at: string): string => `https://api.github.com/repos/o/r/compare/${base}...${at}`
+
+export const compared = (behind: number): Answered => ok({ status: behind === 0 ? "ahead" : "diverged", ahead_by: 1, behind_by: behind, total_commits: 1 })
+
 export const detailOf = (shown: Json, viewer: Json): Answered =>
   ok({
     data: {
@@ -156,6 +160,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   baseRef: "main",
   baseHead: "c".repeat(40),
   defaultBranch: "main",
+  behindBase: null,
   state: "open",
   draft: false,
   mergeable: "MERGEABLE",

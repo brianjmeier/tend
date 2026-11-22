@@ -41,8 +41,16 @@ const awaitsAnswer = (facts: PrFacts, thread: Thread): boolean =>
 
 const madeSinceHead = (facts: PrFacts, at: string | null): boolean => at !== null && facts.headAt !== null && Date.parse(at) > Date.parse(facts.headAt)
 
+const stacked = (facts: PrFacts): boolean => facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch
+
+const rebase = (facts: PrFacts): readonly Debt[] => {
+  if (facts.mergeable === "CONFLICTING") return [{ owes: "rebase", to: facts.baseRef, id: `conflict:${facts.baseHead}`, why: `it conflicts with ${facts.baseRef}` }]
+  if (stacked(facts) && facts.behindBase !== null && facts.behindBase > 0) return [{ owes: "rebase", to: facts.baseRef, id: `behind:${facts.baseHead}`, why: `its base ${facts.baseRef} moved ${facts.behindBase} commits ahead of it` }]
+  return []
+}
+
 const always = (facts: PrFacts): readonly Debt[] => [
-  ...(facts.mergeable === "CONFLICTING" ? [{ owes: "rebase" as const, to: facts.baseRef, id: `conflict:${facts.baseHead}`, why: `it conflicts with ${facts.baseRef}` }] : []),
+  ...rebase(facts),
   ...(facts.ci === "red" ? [{ owes: "fix" as const, to: "CI", id: `ci:${facts.head}`, why: "CI fails at the head" }] : []),
   ...latestOpinions(facts)
     .filter((review) => review.state === "CHANGES_REQUESTED" && review.head === facts.head)

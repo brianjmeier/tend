@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { decodeWith, type Json } from "tend"
 
-import { answer, detail, detailOf, handFacts, head, itemsOf, listPage, ok, older, pageBefore, planted, pull, pulls, startOf, TEND, type Answered, type Pull } from "./fixtures"
+import { answer, compareUrl, compared, detail, detailOf, handFacts, head, itemsOf, listPage, ok, older, pageBefore, planted, pull, pulls, startOf, status, TEND, type Answered, type Pull } from "./fixtures"
 import { dismissalOf, dismissedByPerson, keptFacts, type PrFacts } from "./facts"
 
 
@@ -99,6 +99,31 @@ describe("a pull request whose base is not the default branch", () => {
     const { facts, sent } = await read([detail(1, 1)], [])
     expect(facts.ci).toBe("green")
     expect(sent.length).toBe(2)
+  })
+})
+
+describe("how far the head is behind its base", () => {
+  const behind = async (shown: Pull, compare: Answered | null): Promise<{ readonly behindBase: number | null; readonly compares: readonly string[] }> => {
+    const g = planted("t0ken")
+    answer(g.world.http, listPage([[1, 1]]))
+    answer(g.world.http, detailOf(shown, { login: TEND }))
+    g.world.http.respond("GET", `https://api.github.com/repos/o/r/commits/${head(1, 1)}/check-runs?per_page=100&page=1`, ok({ total_count: 0, check_runs: [] }))
+    if (compare !== null) g.world.http.respond("GET", compareUrl(head(0, 1), head(1, 1)), compare)
+    const [first] = itemsOf(await pulls(g.wear("lander")))
+    if (first?.item !== "read") throw new Error(`the pull request was not read: ${JSON.stringify(first)}`)
+    return { behindBase: first.facts.behindBase, compares: g.world.http.sent().filter((request) => request.url.includes("/compare/")).map((request) => request.url) }
+  }
+
+  test("a stacked pull request reads it from GitHub's compare of its base head and its head", async () => {
+    expect(await behind(stacked({ state: "SUCCESS" }), compared(3))).toEqual({ behindBase: 3, compares: [compareUrl(head(0, 1), head(1, 1))] })
+  })
+
+  test("a pull request on the default branch does not read it, and it is unknown", async () => {
+    expect(await behind(pull(1, 1), compared(3))).toEqual({ behindBase: null, compares: [] })
+  })
+
+  test("a compare GitHub fails or answers in another shape leaves it unknown, and the rest is read", async () => {
+    expect([(await behind(stacked({ state: "SUCCESS" }), status(502, [], ""))).behindBase, (await behind(stacked({ state: "SUCCESS" }), ok({ status: "diverged" }))).behindBase]).toEqual([null, null])
   })
 })
 

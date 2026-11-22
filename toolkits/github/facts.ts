@@ -91,6 +91,7 @@ export type PrFacts = {
   readonly baseRef: string
   readonly baseHead: string
   readonly defaultBranch: string | null
+  readonly behindBase: number | null
   readonly state: PullState
   readonly draft: boolean
   readonly mergeable: Mergeable
@@ -331,6 +332,8 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   reviewThreads: nodes(thread),
 })
 
+export const compared: Decoder<number> = { decode: (value, where, refuse) => shape<{ readonly behind_by: number }>({ behind_by: whole }).decode(value, where, refuse).behind_by }
+
 export const restRuns: Decoder<{ readonly total: number | null; readonly runs: readonly Check[] }> = {
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly total_count: number | null; readonly check_runs: readonly { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at: string | null }[] }>({
@@ -384,7 +387,7 @@ export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly pa
   return { ci: worst([...latest.values()].map(ciOfCheck)), passed }
 }
 
-export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null): PrFacts => {
+export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null, behindBase: number | null): PrFacts => {
   const { ci, passed } = ciOf(raw.commits.rollup)
   const dismissals = raw.timelineItems?.nodes.filter((one): one is Dismissal => one !== null) ?? []
   return {
@@ -402,6 +405,7 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     baseRef: raw.baseRefName,
     baseHead: raw.baseRefOid,
     defaultBranch,
+    behindBase,
     state: PULL_STATES[raw.state],
     draft: raw.isDraft,
     mergeable: raw.mergeable,
@@ -450,6 +454,7 @@ export const keptFacts: Decoder<PrFacts> = struct<PrFacts>({
   baseRef: text,
   baseHead: text,
   defaultBranch: nullable(text),
+  behindBase: nullable(whole),
   state: words<PullState>(["open", "closed", "merged"]),
   draft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),

@@ -3,6 +3,7 @@ import { decodeWith, flag, json, list, stampOf as stamp, text, whole, type Decod
 import { client, faultWords, type Client, type Fault, type Read } from "./client"
 import {
   absentOr,
+  compared,
   DETAIL_QUERY,
   dismissal,
   factsOf,
@@ -90,6 +91,14 @@ const checkRuns = async (github: Client, query: Query, head: string, page: numbe
   return checkRuns(github, query, head, page + 1, runs)
 }
 
+const behindOf = async (github: Client, query: Query, base: string, head: string): Promise<number | null> => {
+  const path = `/repos/${encodeURIComponent(query.owner)}/${encodeURIComponent(query.repo)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`
+  const read = await github.rest("GET", path, null)
+  if (read.kind === "fault") return null
+  const behind = decodeWith(compared, read.value)
+  return behind.kind === "decoded" ? behind.value : null
+}
+
 type DetailAnswer = { readonly viewer: { readonly login: string } | null; readonly repository: { readonly defaultBranchRef: { readonly name: string } | null; readonly pullRequest: RawPull | null } }
 
 const detailAnswer = shape<DetailAnswer>({
@@ -114,8 +123,9 @@ export const pull = async (github: Client, query: Query, number: number): Promis
   const runs = stacked ? await checkRuns(github, query, raw.headRefOid, 1, []) : null
   if (runs !== null && runs.kind === "fault") return runs
   const commits = runs === null ? raw.commits : { ...raw.commits, rollup: withRuns(raw.commits.rollup, runs.value.runs, runs.value.whole) }
+  const behind = stacked ? await behindOf(github, query, raw.baseRefOid, raw.headRefOid) : null
   const whole = { ...raw, reviews: reviews.value, timelineItems: dismissals === null ? null : dismissals.value, commits }
-  return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null, defaultBranch) }
+  return { kind: "read", value: factsOf(whole, answer.value.viewer?.login ?? null, defaultBranch, behind) }
 }
 
 const detailWithin = async (tend: Tend, github: Client, query: Query, number: number, by: number): Promise<Read<PrFacts | null>> => {

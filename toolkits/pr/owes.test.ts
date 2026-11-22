@@ -200,3 +200,25 @@ describe("what a pull request owes when its findings are read first", () => {
     expect([unreadIds(handFacts({ ...feedback, state: "merged" }), []), unreadIds(handFacts({ ...feedback, state: "closed" }), [])]).toEqual([[], []])
   })
 })
+
+describe("a stacked pull request whose base moved", () => {
+  const stacked: Partial<PrFacts> = { baseRef: "robin/base", draft: true, behindBase: 2 }
+
+  test("owes a rebase onto its base, named for the base's head, once that head is ahead of it", () => {
+    const owed = owes(handFacts(stacked), DEFAULT_RULINGS, [])
+    if (owed.kind !== "owed") throw new Error("nothing was owed")
+    expect(owed.debts).toEqual([{ owes: "rebase", to: "robin/base", id: `behind:${"c".repeat(40)}`, why: "its base robin/base moved 2 commits ahead of it" }])
+  })
+
+  test("owes nothing while its base has not moved or how far is unknown, and a pull request on the default branch owes no rebase for being behind", () => {
+    expect([owes(handFacts({ ...stacked, behindBase: 0 }), DEFAULT_RULINGS, []).kind, owes(handFacts({ ...stacked, behindBase: null }), DEFAULT_RULINGS, []).kind, owes(handFacts({ behindBase: 4 }), DEFAULT_RULINGS, []).kind]).toEqual(["nothing", "nothing", "nothing"])
+  })
+
+  test("a stacked pull request that conflicts owes the one rebase for its conflict", () => {
+    expect(ids(owes(handFacts({ ...stacked, mergeable: "CONFLICTING" }), DEFAULT_RULINGS, []))).toEqual([`conflict:${"c".repeat(40)}`])
+  })
+
+  test("a base whose default branch is unknown is not counted as stacked", () => {
+    expect(owes(handFacts({ ...stacked, defaultBranch: null }), DEFAULT_RULINGS, []).kind).toBe("nothing")
+  })
+})
