@@ -1,7 +1,7 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: ten modules, twenty-eight blocks. Nothing here is built yet.
+what gets built: ten modules, twenty-eight blocks. Built so far: NAME-1.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps (true before
@@ -51,7 +51,15 @@ Ruled by Brian on 20 and 21 November.
   in the app that no role carries, is not taken. The known cost: your copy
   is a second one, about a hundred lines, and can drift from the example.
 
-Nothing is open.
+## Yours to rule
+
+**Can a tool be declared on its own?** Today a tool exists only inline in
+`defineToolkit({ tools: { view: {...} } })`, so `tools/pr/index.ts` holds
+every `pr` tool in one object. With `defineTool({ says, input, onlyReads,
+call })` giving a `Tool`, each tool can live in its own file with its input
+typed, and a toolkit lists them. It would reuse the name NAME-1 freed, now
+meaning what every other harness means by it. My lean: yes, as its own
+block after NAME-2, with `pr` as its first user. Nothing else waits on it.
 
 ## The modules
 
@@ -60,7 +68,7 @@ Nothing is open.
 | Names | The word toolkit, in the SDK and on disk | `packages/tend/src`, `tools/` |
 | Loading | Finding, building and reloading role and toolkit code | `apps/daemon/src/registry`, `apps/daemon/src/loader`, `apps/daemon/src/main.ts` |
 | Carrying | What a role carries in a garden | `packages/tend/src/admission.ts`, `apps/daemon/src/listeners`, `apps/daemon/src/settings`, `apps/app/src/settings` |
-| Outcomes | The results a role may leave | `packages/tend/src/declare.ts`, `packages/tend/src/tend.ts`, `roles/` |
+| Outcomes | The results a role may leave | `packages/tend/src/role.ts`, `packages/tend/src/tend.ts`, `roles/` |
 | Flows | The table, and the review loop leaving the stock roles as one | `packages/tend/src`, `roles/builder`, `roles/fixer`, `tests/own` |
 | Machines | Your folder on a linked machine | `apps/daemon/src/machines` |
 | The `pr` toolkit | What a pull request owes, and who is woken for it | `tools/pr`, `tools/github`, `roles/fixer` |
@@ -103,8 +111,25 @@ change by a few lines.
   list is unchanged: it already lists tools.
 - **Keeps:** every tool an agent sees keeps its name and its words. The
   whole suite passes with no test's meaning changed.
-- **Check:** `bun run test`; a test in `packages/tend/src/declare.test.ts`
+- **Check:** `bun run test`; a test in `packages/tend/src/toolkit.test.ts`
   that `defineToolkit` refuses the old field by name.
+- **Built on 22 November**, in two commits on `brian/toolkit-names`.
+  - The rename went further than the SDK's surface: every name in the
+    daemon, the fake garden and the tests that holds a toolkit says so
+    (`ToolkitId`, `toolkitOf`, `Registry.toolkit`), and what was an action
+    is a tool (`Tool`, `ToolName`, `toolOf`, `Registry.tool`). A caller that
+    is a toolkit's own hand has the kind `toolkit`.
+  - Stored spellings are unchanged: the listeners' state stays under
+    `tools`, and the record of unfinished ended hooks keeps its `tool`
+    field. A test caught the first of these moving.
+  - `declare.ts` is cut by concept, on Brian's question "shouldn't toolkit
+    and tool be different modules and types?": `tool.ts`, `toolkit.ts`,
+    `role.ts`, with `declare.ts` holding only what the three share.
+  - Renamed for what they hold: `apps/daemon/src/mcp-proxy/toolkit.ts`,
+    `packages/tend/src/testing/fixture-toolkit.ts`, the scenario
+    `home-toolkit-on-a-schedule`, and `tool-schema.ts`.
+  - Checked: types and the three checks clean; every test, 6,112 pass, none
+    fail, 9 todo, in 372 files; a real build.
 
 ### NAME-2. The folder is `toolkits/`
 

@@ -12,6 +12,8 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 **How**: Two blocks, NAME-1 and NAME-2 in the plan. It goes first, before your own folder exists, so nothing of yours is written against the old name.
 
-**Ref**: `packages/tend/src/declare.ts:128`, `apps/daemon/src/registry/index.ts:58`, `apps/pack/src/index.ts`, `tooling/check-tree.ts`, `AGENTS.md`.
+**Ref**: `packages/tend/src/toolkit.ts:51`, `apps/daemon/src/registry/index.ts:58`, `apps/pack/src/index.ts`, `tooling/check-tree.ts`, `AGENTS.md`.
 
 ## Comments
+
+- 2026-11-22: the SDK half (NAME-1) is built on `brian/toolkit-names`: `defineToolkit`, `tools`, and `tool.ts` / `toolkit.ts` / `role.ts` as modules of their own. The folder half (NAME-2, `tools/` to `toolkits/`) is not built.
