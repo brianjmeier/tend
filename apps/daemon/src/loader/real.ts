@@ -46,8 +46,9 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
   return async (root, entries, signal) => {
     if (entries.length === 0) return { kind: "built", modules: new Map() }
     Reflect.set(globalThis, Symbol.for(HELD), sdk)
-    await mkdir(outdir, { recursive: true, mode: 0o700 })
-    const into = await realpath(outdir)
+    const placed = join(outdir, Bun.hash(root).toString(36))
+    await mkdir(placed, { recursive: true, mode: 0o700 })
+    const into = await realpath(placed)
     const built = await Bun.build({ entrypoints: [...entries], root, outdir: into, naming: "[dir]/[name]-[hash].[ext]", target: "bun", format: "esm", plugins: [plugin], throw: false })
     if (!built.success) return { kind: "refused", why: built.logs.map(messageOf).join("; ") }
     if (signal.aborted) return { kind: "refused", why: "the build was cancelled" }

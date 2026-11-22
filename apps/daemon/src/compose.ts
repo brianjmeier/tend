@@ -234,7 +234,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await steps.next("the code")
   const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
   const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
-  const loaded = await loadCode(world, build, code, [mcpProxyToolkit(proxying)], loading.signal)
+  const loaded = await loadCode(world, build, [code], [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
   const declared = declarationsOf(registry(), TEND_SETTINGS)

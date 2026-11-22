@@ -1,12 +1,11 @@
 import type { At } from "../../../../packages/protocol/src/index"
 import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packages/world/src/index"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
-import { entries, loadRegistry, type Registry } from "../registry/index"
+import { entries, foldersOf, loadRegistry, type Folder, type Registry } from "../registry/index"
 
-export type CodeState =
-  | { readonly kind: "current"; readonly since: At }
-  | { readonly kind: "building"; readonly since: At }
-  | { readonly kind: "refused"; readonly why: string; readonly since: At }
+export type FolderState = { readonly folder: Folder; readonly kind: "current" } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
+
+export type CodeState = { readonly kind: "current" | "building" | "refused"; readonly since: At; readonly folders: readonly FolderState[] }
 
 export type Code = {
   now(): Registry
@@ -14,11 +13,9 @@ export type Code = {
   watch(heard: (registry: Registry) => void, signal: AbortSignal): void
 }
 
-export type Build = (
-  code: string,
-  entries: readonly string[],
-  signal: AbortSignal,
-) => Promise<{ readonly kind: "built"; readonly modules: ReadonlyMap<string, unknown> } | { readonly kind: "refused"; readonly why: string }>
+type Built = { readonly kind: "built"; readonly modules: ReadonlyMap<string, unknown> } | { readonly kind: "refused"; readonly why: string }
+
+export type Build = (code: string, entries: readonly string[], signal: AbortSignal) => Promise<Built>
 
 export type Loaded = { readonly kind: "loaded"; readonly code: Code } | { readonly kind: "refused"; readonly why: string }
 
@@ -26,7 +23,9 @@ export const BEAT_MS = 1_000
 
 type Fingerprint = ReadonlyMap<string, { readonly stamp: string; readonly hash: bigint | number }>
 
-type Attempt = { readonly kind: "loaded"; readonly registry: Registry } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "cancelled" }
+type Joined = { readonly registry: Registry; readonly folders: readonly FolderState[] }
+
+type Attempt = { readonly kind: "joined"; readonly joined: Joined } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "cancelled" }
 
 const SKIPPED = /^(\.|node_modules$)/
 
@@ -52,36 +51,88 @@ const fingerprintOf = async (files: World["files"], folder: string, before: Fing
 
 const same = (one: Fingerprint, other: Fingerprint): boolean => one.size === other.size && [...one].every(([path, { hash }]) => other.get(path)?.hash === hash)
 
-const attempt = async (world: Pick<World, "files" | "clock">, build: Build, code: string, provided: readonly Toolkit[], signal: AbortSignal): Promise<Attempt> => {
+const fingerprintIn = async (files: World["files"], folders: readonly string[], before: Fingerprint): Promise<Fingerprint> => {
+  const found = new Map<string, { readonly stamp: string; readonly hash: bigint | number }>()
+  for (const folder of folders) for (const [path, one] of await fingerprintOf(files, folder, before)) found.set(path, one)
+  return found
+}
+
+const builtIn = async (files: World["files"], build: Build, folder: Folder, signal: AbortSignal): Promise<Built> => {
   try {
-    const built = await build(code, await entries(world.files, { kind: "shipped", path: code }), signal)
-    if (signal.aborted) return { kind: "cancelled" }
-    if (built.kind === "refused") return built
-    return await loadRegistry(world.files, async (path) => built.modules.get(path) ?? null, [code], provided)
+    return await build(folder.path, await entries(files, folder), signal)
   } catch (error) {
     return { kind: "refused", why: thrownWords(error) }
   }
 }
 
-export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, code: string, provided: readonly Toolkit[], signal: AbortSignal): Promise<Loaded> => {
-  let seen = await fingerprintOf(world.files, code, new Map())
-  const first = await attempt(world, build, code, provided, signal)
+type Joining = { readonly kind: "loaded"; readonly registry: Registry; readonly modules: ReadonlyMap<string, unknown> } | { readonly kind: "refused"; readonly why: string }
+
+const joinedWith = async (files: World["files"], before: ReadonlyMap<string, unknown>, built: Built, folders: readonly string[], provided: readonly Toolkit[]): Promise<Joining> => {
+  if (built.kind === "refused") return built
+  const modules = new Map([...before, ...built.modules])
+  try {
+    const loaded = await loadRegistry(files, async (path) => modules.get(path) ?? null, folders, provided)
+    return loaded.kind === "refused" ? loaded : { kind: "loaded", registry: loaded.registry, modules }
+  } catch (error) {
+    return { kind: "refused", why: thrownWords(error) }
+  }
+}
+
+const attempt = async (files: World["files"], build: Build, paths: readonly string[], provided: readonly Toolkit[], signal: AbortSignal): Promise<Attempt> => {
+  const builds: { readonly folder: Folder; readonly built: Built }[] = []
+  for (const folder of foldersOf(paths)) {
+    builds.push({ folder, built: await builtIn(files, build, folder, signal) })
+    if (signal.aborted) return { kind: "cancelled" }
+  }
+  const [shipped, ...yours] = builds
+  if (shipped === undefined) return { kind: "refused", why: "the daemon was given no code folder" }
+  let joined = await joinedWith(files, new Map(), shipped.built, [shipped.folder.path], provided)
+  if (joined.kind === "refused") return joined
+  const joinedPaths = [shipped.folder.path]
+  const folders: FolderState[] = [{ folder: shipped.folder, kind: "current" }]
+  for (const { folder, built } of yours) {
+    const tried = await joinedWith(files, joined.modules, built, [...joinedPaths, folder.path], provided)
+    if (tried.kind === "refused") folders.push({ folder, kind: "refused", why: tried.why })
+    if (tried.kind === "loaded") {
+      joined = tried
+      joinedPaths.push(folder.path)
+      folders.push({ folder, kind: "current" })
+    }
+  }
+  return { kind: "joined", joined: { registry: joined.registry, folders } }
+}
+
+const kindOf = (folders: readonly FolderState[]): "current" | "refused" => (folders.every((folder) => folder.kind === "current") ? "current" : "refused")
+
+const shippedRefused = (before: readonly FolderState[], paths: readonly string[], why: string): readonly FolderState[] =>
+  foldersOf(paths).map((folder): FolderState => {
+    if (folder.kind === "shipped") return { folder, kind: "refused", why }
+    return before.find((one) => one.folder.path === folder.path) ?? { folder, kind: "refused", why: `${folder.path} is joined once the shipped code builds` }
+  })
+
+export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, paths: readonly string[], provided: readonly Toolkit[], signal: AbortSignal): Promise<Loaded> => {
+  let seen = await fingerprintIn(world.files, paths, new Map())
+  const first = await attempt(world.files, build, paths, provided, signal)
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }
   if (first.kind === "refused") return first
-  let current = first.registry
-  let state: CodeState = { kind: "current", since: nowAt(world.clock) }
+  let current = first.joined.registry
+  let folders = first.joined.folders
+  let state: CodeState = { kind: kindOf(folders), since: nowAt(world.clock), folders }
   const hearing = new Set<(registry: Registry) => void>()
 
   const rebuild = async (): Promise<void> => {
-    state = { kind: "building", since: nowAt(world.clock) }
-    const next = await attempt(world, build, code, provided, signal)
+    state = { kind: "building", since: nowAt(world.clock), folders }
+    const next = await attempt(world.files, build, paths, provided, signal)
     if (next.kind === "cancelled") return
     if (next.kind === "refused") {
-      state = { kind: "refused", why: next.why, since: nowAt(world.clock) }
+      folders = shippedRefused(folders, paths, next.why)
+      state = { kind: "refused", since: nowAt(world.clock), folders }
       return
     }
-    current = next.registry
-    state = { kind: "current", since: nowAt(world.clock) }
+    folders = next.joined.folders
+    state = { kind: kindOf(folders), since: nowAt(world.clock), folders }
+    if (state.kind === "refused") return
+    current = next.joined.registry
     for (const heard of [...hearing]) heard(current)
   }
 
@@ -92,14 +143,15 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
 
   const beats = async (): Promise<void> => {
     while (await beat()) {
-      const now = await fingerprintOf(world.files, code, seen)
+      const now = await fingerprintIn(world.files, paths, seen)
       const changed = !same(now, seen)
       seen = now
       if (!signal.aborted && changed) await rebuild()
     }
   }
   void beats().catch((error: unknown) => {
-    state = { kind: "refused", why: `the loader stopped: ${thrownWords(error)}`, since: nowAt(world.clock) }
+    folders = folders.map(({ folder }): FolderState => ({ folder, kind: "refused", why: `the loader stopped: ${thrownWords(error)}` }))
+    state = { kind: "refused", since: nowAt(world.clock), folders }
   })
 
   return {

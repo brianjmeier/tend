@@ -3,7 +3,11 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
+import { RoleId } from "../../../../packages/protocol/src/index"
 import * as sdk from "../../../../packages/tend/src/index"
+import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
+import { realWorld } from "../../../../packages/world/src/real"
+import { loadCode } from "./index"
 import { realBuild } from "./real"
 
 const SDK = { tend: sdk }
@@ -126,5 +130,27 @@ describe("the real build", () => {
     await writeFile(join(root, "code/lib/says.ts"), "export const says = ")
     const answer = await realBuild(join(root, "builds"), SDK)(join(root, "code"), [entry], never)
     expect(answer.kind === "refused" ? answer.why.includes("/code/lib/says.ts:") : answer.kind).toBe(true)
+  })
+
+  test("your folder beside the shipped one: broken, the shipped code loads and the refusal names the file and line; built, each folder keeps its own output", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })\n`)
+    await mkdir(join(root, "mine/roles"), { recursive: true })
+    await writeFile(join(root, "mine/roles/counter.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "counter", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })\n`)
+    await writeFile(join(root, "mine/roles/broken.ts"), "export default defineRole({ id: \n")
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const broken = await loadCode(world, realBuild(join(root, "builds"), SDK), [join(root, "code"), join(root, "mine")], [], stop.signal)
+    await rm(join(root, "mine/roles/broken.ts"))
+    const built = await loadCode(world, realBuild(join(root, "builds"), SDK), [join(root, "code"), join(root, "mine")], [], stop.signal)
+    stop.abort()
+    if (broken.kind === "refused" || built.kind === "refused") throw new Error("the shipped code did not load")
+    const refused = broken.code.state().folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))
+    expect([broken.code.now().roles().map((role) => role.id), refused.length, refused[0]?.includes(`${join(root, "mine/roles/broken.ts")}:`)]).toEqual([["gardener"], 1, true] as never)
+    expect([built.code.state().kind, built.code.now().listing(RoleId.spelled("counter")).map((one) => one.call)]).toEqual(["current", ["shelf.count"]] as never)
+    expect(await filesIn(join(root, "builds"))).toEqual([expect.stringMatching(/^counter-/), expect.stringMatching(/^gardener-/), expect.stringMatching(/^shelf-/)])
   })
 })

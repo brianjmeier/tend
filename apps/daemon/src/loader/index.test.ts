@@ -10,7 +10,7 @@ import { fakeWorld, FAKE_START, type ManualClock } from "../../../../packages/wo
 import type { Files } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry, type Registry } from "../registry/index"
-import { BEAT_MS, loadCode, type Build, type Code } from "./index"
+import { BEAT_MS, loadCode, type Build, type Code, type CodeState } from "./index"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
@@ -89,7 +89,7 @@ const write = (files: Files, path: string, text: string): Promise<void> => files
 
 type Planted = { readonly files: Files; readonly clock: ManualClock; readonly builds: Builds; readonly code: Code; readonly stop: AbortController }
 
-const planted = async (extra: Readonly<Record<string, string>>, provided: readonly Toolkit[]): Promise<Planted> => {
+const planted = async (extra: Readonly<Record<string, string>>, provided: readonly Toolkit[], folders: readonly string[]): Promise<Planted> => {
   const fake = fakeWorld(FAKE_START)
   const files = fake.files
   await write(files, "/code/toolkits/shelf.ts", toolkitFile("shelf", ["peek", "count"], null))
@@ -98,7 +98,7 @@ const planted = async (extra: Readonly<Record<string, string>>, provided: readon
   for (const [path, text] of Object.entries(extra)) await write(files, path, text)
   const builds = fakeBuild(files)
   const stop = new AbortController()
-  const loaded = await loadCode({ files, clock: fake.clock }, builds.build, "/code", provided, stop.signal)
+  const loaded = await loadCode({ files, clock: fake.clock }, builds.build, folders, provided, stop.signal)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return { files, clock: fake.clock, builds, code: loaded.code, stop }
 }
@@ -108,13 +108,17 @@ const beat = async (clock: ManualClock): Promise<void> => {
   await drain()
 }
 
+const refusalsIn = (state: CodeState): readonly string[] => state.folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))
+
+const shapeOf = (state: CodeState): readonly (readonly string[])[] => state.folders.map((folder) => [folder.folder.kind, folder.folder.path, folder.kind])
+
 const builderCalls = (registry: Registry): readonly string[] => registry.listing(RoleId.spelled("builder")).map((one) => one.call)
 
 describe("the loader", () => {
   test("starts with the registry loadRegistry answers for the same code", async () => {
     const stop = new AbortController()
     const world = realWorld()
-    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), ACCEPTANCE, [], stop.signal)
+    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), [ACCEPTANCE], [], stop.signal)
     stop.abort()
     const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [])
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")
@@ -123,7 +127,7 @@ describe("the loader", () => {
   })
 
   test("a role edited to pick one more call is served after the next beat, heard once, and current", async () => {
-    const { files, clock, code, stop } = await planted({}, [])
+    const { files, clock, code, stop } = await planted({}, [], ["/code"])
     const heard: Registry[] = []
     code.watch((registry) => heard.push(registry), stop.signal)
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.peek", "shelf.count"]))
@@ -134,13 +138,12 @@ describe("the loader", () => {
   })
 
   test("a broken edit keeps the last good registry and says which file; the next good edit swaps in and clears it", async () => {
-    const { files, clock, code, stop } = await planted({}, [])
+    const { files, clock, code, stop } = await planted({}, [], ["/code"])
     const refusals: string[] = []
     const breakWith = async (path: string, text: string): Promise<void> => {
       await write(files, path, text)
       await beat(clock)
-      const state = code.state()
-      refusals.push(state.kind === "refused" ? state.why : state.kind)
+      refusals.push(...refusalsIn(code.state()))
       expect(builderCalls(code.now())).toEqual(["shelf.peek"])
     }
     await breakWith("/code/roles/builder.ts", "{ not code")
@@ -156,7 +159,7 @@ describe("the loader", () => {
   })
 
   test("reads building while a build runs; changes made meanwhile end in one more build of the latest content, never two at once", async () => {
-    const { files, clock, builds, code, stop } = await planted({}, [])
+    const { files, clock, builds, code, stop } = await planted({}, [], ["/code"])
     const release = builds.hold()
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
     await beat(clock)
@@ -177,7 +180,7 @@ describe("the loader", () => {
   })
 
   test("a hundred beats with no change build nothing and stay current", async () => {
-    const { clock, builds, code, stop } = await planted({}, [])
+    const { clock, builds, code, stop } = await planted({}, [], ["/code"])
     for (let beats = 0; beats < 100; beats += 1) await beat(clock)
     stop.abort()
     expect([builds.seen.length, code.state().kind]).toEqual([1, "current"])
@@ -191,7 +194,7 @@ describe("the loader", () => {
     await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
     await write(files, "/code/notes/long.md", "notes")
     const stop = new AbortController()
-    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(fake.files).build, "/code", [], stop.signal)
+    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(fake.files).build, ["/code"], [], stop.signal)
     reads.length = 0
     for (let beats = 0; beats < 10; beats += 1) await beat(fake.clock)
     const quiet = [...reads]
@@ -205,7 +208,7 @@ describe("the loader", () => {
     const { files, clock, code, stop } = await planted({
       "/code/lib/says.txt": "Counts the shelf.",
       "/code/toolkits/shelf.ts": toolkitFile("shelf", ["peek", "count"], "/code/lib/says.txt"),
-    }, [])
+    }, [], ["/code"])
     await write(files, "/code/lib/says.txt", "Counts every item on the shelf.")
     await beat(clock)
     stop.abort()
@@ -217,7 +220,7 @@ describe("the loader", () => {
 
   test("a toolkit the daemon provides is held after a reload as before it", async () => {
     const lamp = defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, ended: async () => {} })
-    const { files, clock, code, stop } = await planted({}, [lamp])
+    const { files, clock, code, stop } = await planted({}, [lamp], ["/code"])
     const before = builderCalls(code.now())
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
     await beat(clock)
@@ -226,7 +229,7 @@ describe("the loader", () => {
   })
 
   test("aborting ends the loader within a beat: no timer left armed, the running build is cancelled and swaps nothing in", async () => {
-    const { files, clock, builds, code, stop } = await planted({}, [])
+    const { files, clock, builds, code, stop } = await planted({}, [], ["/code"])
     const release = builds.hold()
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))
     await beat(clock)
@@ -239,10 +242,74 @@ describe("the loader", () => {
   })
 
   test("stopping between beats leaves no timer armed", async () => {
-    const { clock, stop } = await planted({}, [])
+    const { clock, stop } = await planted({}, [], ["/code"])
     const armed = clock.pending()
     stop.abort()
     await drain()
     expect([armed, clock.pending()]).toEqual([[BEAT_MS], []])
+  })
+})
+
+describe("the loader over your folder beside the shipped one", () => {
+  const BOTH = ["/code", "/mine"]
+  const LAMP = toolkitFile("lamp", ["on"], null)
+  const LIGHTER = roleFile("lighter", ["lamp.on", "shelf.peek"])
+  const lighterCalls = (registry: Registry): readonly string[] => registry.listing(RoleId.spelled("lighter")).map((one) => one.call)
+
+  test("your folder refused at the start, by a broken file or by an id the shipped folder holds, still loads the shipped code, and the refusal is kept in words for your folder alone", async () => {
+    const broken = await planted({ "/mine/toolkits/lamp.ts": "{ not code" }, [], BOTH)
+    const clash = await planted({ "/mine/toolkits/shelf.ts": toolkitFile("shelf", ["peek"], null) }, [], BOTH)
+    broken.stop.abort()
+    clash.stop.abort()
+    expect([builderCalls(broken.code.now()), builderCalls(clash.code.now())]).toEqual([["shelf.peek"], ["shelf.peek"]])
+    expect([broken.code.state().kind, shapeOf(broken.code.state())]).toEqual(["refused", [["shipped", "/code", "current"], ["yours", "/mine", "refused"]]])
+    expect([refusalsIn(broken.code.state()).map((why) => why.split(":")[0]), refusalsIn(clash.code.state())]).toEqual([["/mine/toolkits/lamp.ts"], ["/code/toolkits/shelf.ts and /mine/toolkits/shelf.ts are both the toolkit shelf"]])
+  })
+
+  test("a later fix in your folder loads after the next beat, with no restart, heard once, and every folder is current", async () => {
+    const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": "{ not code" }, [], BOTH)
+    const heard: Registry[] = []
+    code.watch((registry) => heard.push(registry), stop.signal)
+    await write(files, "/mine/toolkits/lamp.ts", LAMP)
+    await write(files, "/mine/roles/lighter.ts", LIGHTER)
+    await beat(clock)
+    stop.abort()
+    expect([lighterCalls(code.now()), builderCalls(code.now()), heard.length, code.state().kind, shapeOf(code.state())]).toEqual([["lamp.on", "shelf.peek"], ["shelf.peek"], 1, "current", [["shipped", "/code", "current"], ["yours", "/mine", "current"]]])
+  })
+
+  test("a broken edit in your folder keeps the code that ran, yours in it, and says so for your folder alone", async () => {
+    const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER }, [], BOTH)
+    const heard: Registry[] = []
+    code.watch((registry) => heard.push(registry), stop.signal)
+    await write(files, "/mine/roles/lighter.ts", roleFile("lighter", ["lamp.off"]))
+    await beat(clock)
+    stop.abort()
+    expect([lighterCalls(code.now()), heard.length, shapeOf(code.state()), refusalsIn(code.state())]).toEqual([["lamp.on", "shelf.peek"], 0, [["shipped", "/code", "current"], ["yours", "/mine", "refused"]], ["/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has"]])
+  })
+
+  test("a refused change to the shipped folder keeps the last good code running, yours in it, and says so for the shipped folder", async () => {
+    const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER }, [], BOTH)
+    await write(files, "/code/roles/builder.ts", "{ not code")
+    await beat(clock)
+    stop.abort()
+    expect([builderCalls(code.now()), lighterCalls(code.now()), shapeOf(code.state())]).toEqual([["shelf.peek"], ["lamp.on", "shelf.peek"], [["shipped", "/code", "refused"], ["yours", "/mine", "current"]]])
+    expect(refusalsIn(code.state()).map((why) => why.split(":")[0])).toEqual(["/code/roles/builder.ts"])
+  })
+
+  test("the shipped folder refused at the start refuses the load, naming its file", async () => {
+    const fake = fakeWorld(FAKE_START)
+    await write(fake.files, "/code/toolkits/shelf.ts", "{ not code")
+    await write(fake.files, "/code/roles/gardener.ts", roleFile("gardener", []))
+    await write(fake.files, "/mine/toolkits/lamp.ts", LAMP)
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, BOTH, [], stop.signal)
+    stop.abort()
+    expect(loaded.kind === "refused" ? loaded.why.split(":")[0] : loaded.kind).toBe("/code/toolkits/shelf.ts")
+  })
+
+  test("each folder is built on its own, the shipped one first", async () => {
+    const { builds, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP }, [], BOTH)
+    stop.abort()
+    expect(builds.seen.map((texts) => texts.length)).toEqual([3, 1])
   })
 })
