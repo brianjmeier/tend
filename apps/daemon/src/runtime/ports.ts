@@ -1,11 +1,11 @@
-import { byRole, holding, type Holding } from "../../../../packages/tend/src/holding"
+import { byGarden, byRole, holding, type Carried, type Holding } from "../../../../packages/tend/src/holding"
 import { callName, type ToolName, type CallName } from "../../../../packages/tend/src/ids"
-import { ambiguousTendy, findTendy, getTendy, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { ambiguousTendy, findTendy, getTendy, type Roster, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { toolkitsPicked, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Pulse } from "../serve/pulse"
 
-export const codeHolding = (registry: () => Registry): Holding => holding([byRole(registry)])
+export const codeHolding = (registry: () => Registry, carried: (entry: RosterEntry) => readonly Carried[]): Holding => holding([byRole(registry), byGarden(registry, carried)])
 
 export const callsPicked = (registry: Registry): readonly CallName[] =>
   toolkitsPicked(registry).flatMap((id) => Object.keys(registry.toolkit(id)?.tools ?? {}).map((tool) => callName(id, tool as ToolName)))

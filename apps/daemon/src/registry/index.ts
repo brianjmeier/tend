@@ -16,6 +16,7 @@ export type Registry = {
   role(id: RoleId): Role | null
   roles(): readonly RoleInfo[]
   toolkit(id: ToolkitId): Toolkit | null
+  toolkits(): readonly Toolkit[]
   tool(call: CallName): Tool | null
   listing(role: RoleId): readonly Listed[]
   supervising(): readonly Toolkit[]
@@ -182,6 +183,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
       role: (id) => roles.get(id) ?? null,
       roles: () => infos,
       toolkit: (id) => toolkits.get(id) ?? null,
+      toolkits: () => [...toolkits.values()].sort((a, b) => a.id.localeCompare(b.id)),
       tool,
       listing: (id) => listedOf(roleHeld(registry, id)),
       supervising: () => supervising,

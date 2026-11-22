@@ -54,7 +54,7 @@ import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, t
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, AUTOMATIONS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, safetyOf, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, AUTOMATIONS, automationsOf, carriedIn, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, ROLES_CARRY, ROLES_CARRY_SETTING, safetyOf, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -120,6 +120,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing },
   { id: PROGRAMS, label: "Programs", default: [], control: { kind: "list", titledBy: "name", starts: NEW_PROGRAM }, refuses: programsRefusal },
   { id: MODELS_LADDERS, label: "Models", default: [], control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, refuses: laddersRefusal },
+  ROLES_CARRY_SETTING,
   { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_CHOICES }, refuses: refusesNothing },
   LINKED_SETTING,
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: ["light", "dark", "system"] }, refuses: refusesNothing },
@@ -241,7 +242,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
-  const held = codeHolding(registry)
+  const held = codeHolding(registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)))
   const declared = declarationsOf(registry(), TEND_SETTINGS)
   if (declared.kind === "refused") return { kind: "refused", why: declared.why }
   let declarations: Declarations = declared.declarations

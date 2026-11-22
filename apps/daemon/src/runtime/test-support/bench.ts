@@ -13,7 +13,7 @@ import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { startersOf } from "../../../../../packages/tend/src/helpers"
 import { toolOf, ListenerId, toolkitOf } from "../../../../../packages/tend/src/ids"
 import type { Holding } from "../../../../../packages/tend/src/holding"
-import { getTendy, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
+import { gardensAbove, getTendy, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
@@ -39,6 +39,9 @@ import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
 import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
+import { fakeSecretStore } from "../../settings/fake"
+import { declarationsOf, settingsOn } from "../../settings/index"
+import { carriedIn, gardenWrite, ROLES_CARRY, ROLES_CARRY_SETTING } from "../../settings/tend"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
@@ -55,6 +58,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
     role: (id) => byRole.get(id) ?? null,
     roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 })),
     toolkit: (id) => byToolkit.get(id) ?? null,
+    toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
     listing: () => [],
     supervising: () => toolkits.filter((toolkit) => toolkit.supervises !== null),
@@ -160,7 +164,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
   const taught = fakeIsolate()
   const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
-  const held = codeHolding(() => registry)
+  const held = codeHolding(() => registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)))
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
@@ -221,6 +225,20 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"
+  const declared = declarationsOf(registry, [ROLES_CARRY_SETTING])
+  if (declared.kind === "refused") throw new Error(declared.why)
+  const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: changes.touch })
+  if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
+  const settings = settingsOpening.settings
+  const writeSetting = gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: roster.root })
+  const ownPairs = new Map<TendyId, readonly Json[]>()
+  const carry = async (garden: TendyId, role: string, toolkit: string): Promise<Answer> => {
+    const pairs = [...(ownPairs.get(garden) ?? []), { role, toolkit }]
+    const written = await writeSetting(garden, ROLES_CARRY, [], pairs)
+    if (written.kind === "done") ownPairs.set(garden, pairs)
+    await seated()
+    return written
+  }
   const calls = runtime({
     world,
     machine,
@@ -348,6 +366,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     proposedName: (tendy) => roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
     comment: (letter, key) => commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
+    carry,
     endTurn: async (tendy) => {
       const turnsOf = (): number => getTendy(roster.roster(), tendy)?.turns ?? 0
       const before = turnsOf()

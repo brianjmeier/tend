@@ -10,6 +10,7 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { fakeSecretStore } from "./fake"
+import { carriedIn, gardenWrite, ROLES_CARRY, ROLES_CARRY_SETTING } from "./tend"
 import { declarationsOf, settingsOn, type Declarations, type GardenValue, type SecretStore, type Settings, type SettingsOptions } from "./index"
 
 const DIR = "/bench/state"
@@ -64,6 +65,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
     role: (at) => byRole.get(at) ?? null,
     roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: one.id, slot, pickable: true })),
     toolkit: (at) => byToolkit.get(at) ?? null,
+    toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
     listing: () => [],
     supervising: () => [],
@@ -760,5 +762,43 @@ describe("a list grows down the gardens", () => {
     expect(listing(settings, LOCAL, NOTES)?.items).toEqual(expected)
     expect(chosen(settings, LOCAL, NOTES)).toEqual(expected.map((one) => one.value))
     expect(settings.listing([LOCAL])).toEqual([{ garden: LOCAL, values: expect.arrayContaining([{ id: NOTES, value: expected.map((one) => one.value), from: at(LOCAL), items: expected }]) }])
+  })
+})
+
+describe("what a garden's roles carry", () => {
+  const carrier = (): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" } })
+
+  test("a toolkit a role carries declares its settings, though no role picks a tool of it", () => {
+    const found = declarationsOf(registryOf([hours([])], [role(GARDENER, [], []), carrier()]), [])
+    expect(found.kind).toBe("declared")
+  })
+
+  const carrying = async () => {
+    const fake = fakeWorld(FAKE_START)
+    const registry = registryOf([hours([])], [role(GARDENER, [], []), builder()])
+    const found = declarationsOf(registry, [ROLES_CARRY_SETTING])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await settingsWith(await writerOn(fake), fakeSecretStore(), () => found.declarations, ALL_HERE)
+    return { settings, write: gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: () => HOME }) }
+  }
+
+  test("pairs of a role and a toolkit are kept per garden, read down the gardens and adding up, and a garden beside reads none of another's", async () => {
+    const { settings, write } = await carrying()
+    expect(kindOf(await write(HOME, ROLES_CARRY, [], [{ role: GARDENER, toolkit: "hours" }]))).toBe("done")
+    expect(kindOf(await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hours" }]))).toBe("done")
+    const pairs = (at: TendyId): readonly string[] => carriedIn(settings.read(at, ROLES_CARRY)).map((pair) => `${pair.role} ${pair.toolkit}`)
+    expect([pairs(INNER), pairs(OUTER), pairs(HOME), pairs(TendyId.spelled("t-beside"))]).toEqual([["builder hours", "gardener hours"], ["builder hours", "gardener hours"], ["gardener hours"], ["gardener hours"]])
+  })
+
+  test("a pair naming a role or a toolkit that is not loaded is refused when written, naming it, and nothing is written", async () => {
+    const { settings, write } = await carrying()
+    const roleless = await write(OUTER, ROLES_CARRY, [], [{ role: "fixer", toolkit: "hours" }])
+    const toolless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hour" }])
+    const shapeless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder" }])
+    expect([roleless, toolless].map((answer) => (answer.kind === "refused" ? answer.refusal.why : ""))).toEqual([
+      'roles.carry cannot take that value: no role is called "fixer" to carry hours: the closest are gardener, builder',
+      'roles.carry cannot take that value: builder cannot carry "hour": no toolkit is called that, and the closest are hours',
+    ])
+    expect([kindOf(shapeless), settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["refused invalid", null])
   })
 })

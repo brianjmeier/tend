@@ -1,8 +1,10 @@
-import { SettingId, writeAt, type Answer, type Automations, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
+import { carriedRefusal, type Carried } from "../../../../packages/tend/src/holding"
+import { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
 import { laddersIn, unlistedRefusal } from "../models/index"
@@ -32,6 +34,37 @@ export const CODE_OWN_SETTING: SettingDecl = {
 }
 
 export const ownFoldersOf = (chosen: Json | null): readonly string[] => (typeof chosen === "string" && chosen !== "" ? [chosen] : [])
+
+export const ROLES_CARRY = SettingId.spelled("roles.carry")
+
+const PAIR_WORDS = "each pair names a role and a toolkit it carries, as { role, toolkit }"
+
+const pairOf = (item: Json): Carried | null => {
+  if (!isRecord(item) || typeof item.role !== "string" || typeof item.toolkit !== "string") return null
+  const role = RoleId.parse(item.role)
+  const toolkit = ToolkitId.parse(item.toolkit)
+  return role.kind === "id" && toolkit.kind === "id" ? { role: role.id, toolkit: toolkit.id } : null
+}
+
+export const carriedPairsRefusal = (value: Json): string | null => {
+  if (!Array.isArray(value)) return `${ROLES_CARRY} is a list of pairs: ${PAIR_WORDS}`
+  const bad = value.findIndex((item) => pairOf(item) === null)
+  return bad === -1 ? null : `pair ${bad + 1} is not one: ${PAIR_WORDS}`
+}
+
+export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: "Roles carry", default: [], control: { kind: "list", titledBy: "role", starts: { role: "", toolkit: "" } }, refuses: carriedPairsRefusal }
+
+export const carriedIn = (value: SettingValue | null): readonly Carried[] => {
+  const read = valueOf(value)
+  return Array.isArray(read) ? read.flatMap((item) => pairOf(item) ?? []) : []
+}
+
+const carriedWritten = (registry: Registry, whole: Json | null): string | null => {
+  const roles = registry.roles().map((info) => info.id)
+  const toolkits = registry.toolkits().map((toolkit) => toolkit.id)
+  const refusals = carriedIn({ chosen: whole, default: [] }).flatMap((pair) => carriedRefusal(roles, toolkits, pair) ?? [])
+  return refusals[0] ?? null
+}
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 
@@ -70,6 +103,10 @@ export const gardenWrite =
     if (repositoriesOf(registry()).includes(id)) {
       const refusing = repositoryRefusal(id, writtenValue(settings.read(garden, id), path, value))
       if (refusing !== null) return refused("invalid", refusing)
+    }
+    if (id === ROLES_CARRY) {
+      const refusing = carriedWritten(registry(), writtenValue(settings.read(garden, id), path, value))
+      if (refusing !== null) return refused("invalid", `${id} cannot take that value: ${refusing}`)
     }
     if (id === MODELS_LADDERS) {
       const whole = writtenValue(settings.read(garden, id), path, value)

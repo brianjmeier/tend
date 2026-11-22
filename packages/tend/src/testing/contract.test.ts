@@ -12,6 +12,7 @@ const benchOf = (g: Garden): Bench => ({
   teach: g.isolate.teach,
   asks: () => g.record().asks,
   endTurn: g.endTurn,
+  carry: async (garden, role, toolkit) => g.carry(garden, role, toolkit),
 })
 
 const fake: MakeBench = (toolkits, roles): Bench => benchOf(garden({ toolkits, roles }))

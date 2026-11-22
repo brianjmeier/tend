@@ -50,6 +50,7 @@ export type Bench = {
   teach(source: string, runs: Taught): void
   asks(): readonly Ask[]
   endTurn(tendy: TendyId): void | Promise<void>
+  carry(garden: TendyId, role: string, toolkit: string): Promise<Answer>
 }
 
 export type ProposingBench = {
@@ -260,6 +261,34 @@ export const listeners = (make: MakeBench): void => {
       const looks = await b.advance(MINUTE)
       await b.acted()
       expect([looks.map((look) => look.for), callers]).toEqual([[carrier.caller.who], [carrier.caller.who]])
+    })
+
+    test("a garden's setting makes a role carry a toolkit there: the Tendy at the garden's head and those standing in it run its listener, a Tendy in a garden beside does not, and a pair naming no toolkit is refused", async () => {
+      const callers: Hand[] = []
+      const humming = toolkit("hum", {}, [
+        {
+          id: "hum",
+          every: MINUTE,
+          when: async () => true,
+          then: async (tend: Tend) => {
+            callers.push(tend.caller.who)
+            return settled
+          },
+        },
+      ])
+      const b = await make([humming], [plain("planner", []), plain("fixer", [])])
+      const lead = await b.wear("planner")
+      const beside = await b.wear("planner")
+      const inside = field(await lead.start("fixer", "Fix it.", "inside"), "started") as TendyId
+      const elsewhere = field(await beside.start("fixer", "Fix it.", "inside"), "started") as TendyId
+      const pairs = [await b.carry(tendyOf(lead), "fixer", "hum"), await b.carry(tendyOf(lead), "planner", "hum")]
+      const refused = await b.carry(tendyOf(lead), "fixer", "humm")
+      const looks = await b.advance(MINUTE)
+      await b.acted()
+      const ran = looks.map((look) => look.for)
+      expect([pairs.map(kindOf), kindOf(refused)]).toEqual([["done", "done"], "invalid"])
+      expect(ran).toEqual(expect.arrayContaining([{ kind: "tendy", tendy: inside }, lead.caller.who]))
+      expect([ran.length, callers.length, ran.some((who) => who.kind === "tendy" && (who.tendy === elsewhere || who.tendy === tendyOf(beside)))]).toEqual([2, 2, false])
     })
 
     test("then runs on every look while when answers something, is handed that answer, and nothing runs on a look that answers null or false", async () => {

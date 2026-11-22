@@ -1,4 +1,4 @@
-import type { RoleId } from "../../protocol/src/index"
+import { closest, type RoleId } from "../../protocol/src/index"
 import type { Listener } from "./declare"
 import { callName, toolkitOf, toolOf, type CallName, type ToolkitId, type ToolName } from "./ids"
 import type { RosterEntry } from "./ports"
@@ -71,3 +71,21 @@ const joined = (helds: readonly Held[]): Held => ({
 
 export const holding = (sources: readonly Source[]): Holding => ({ holds: (entry) => joined(sources.map((source) => source(entry))) })
 
+export type Carried = { readonly role: RoleId; readonly toolkit: ToolkitId }
+
+export const byGarden =
+  (code: () => Code, carried: (entry: RosterEntry) => readonly Carried[]): Source =>
+  (entry) =>
+    heldOf(
+      code(),
+      [],
+      carried(entry)
+        .filter((pair) => pair.role === entry.role)
+        .map((pair) => pair.toolkit),
+    )
+
+export const carriedRefusal = (roles: readonly RoleId[], toolkits: readonly ToolkitId[], pair: Carried): string | null => {
+  if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to carry ${pair.toolkit}: the closest are ${closest(pair.role, roles).join(", ")}`
+  if (!toolkits.includes(pair.toolkit)) return `${pair.role} cannot carry ${JSON.stringify(pair.toolkit)}: no toolkit is called that, and the closest are ${closest(pair.toolkit, toolkits).join(", ")}`
+  return null
+}

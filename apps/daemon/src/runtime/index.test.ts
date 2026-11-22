@@ -40,7 +40,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     machine: localMachine(),
     registry: () => loaded.registry,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => codeHolding(() => loaded.registry)),
+    admit: admission(roster.roster, () => codeHolding(() => loaded.registry, () => [])),
     turns: fakeTurnEvents(),
     safety: () => safety,
     writer: opened.writer,

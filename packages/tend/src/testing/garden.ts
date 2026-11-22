@@ -42,7 +42,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { byRole, holding, roleHeld, type Code, type Holding } from "../holding"
+import { byGarden, byRole, carriedRefusal, holding, roleHeld, type Carried, type Code, type Holding } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -51,6 +51,7 @@ import { type Toolkit } from "../toolkit"
 import { toolOf, callName, sourceName, toolkitOf, type ToolName, type CallName, type ListenerId, type ToolkitId } from "../ids"
 import {
   coveredFor,
+  gardensAbove,
   getTendy,
   personCaller,
   seenBy,
@@ -128,6 +129,7 @@ export type Garden = RoleBook & Holding & {
   leave(tendy: TendyId): Promise<void>
   endTurn(tendy: TendyId): void
   restart(): void
+  carry(garden: TendyId, role: string, toolkit: string): Answer
   swap(declaration: { readonly kind: "toolkit"; readonly toolkit: Toolkit } | { readonly kind: "role"; readonly role: Role }): void
   record(): Recorded
 }
@@ -285,7 +287,17 @@ export const garden = (planted: Planted): Garden => {
   }
 
   const code: Code = { role: (id) => roles.get(id) ?? null, toolkit: (id) => toolkits.get(id) ?? null }
-  const held = holding([byRole(() => code)])
+  const carried = new Map<TendyId, readonly Carried[]>()
+  const carriedOver = (entry: RosterEntry): readonly Carried[] => [entry.id, ...gardensAbove(roster.roster(), entry.id)].flatMap((at) => carried.get(at) ?? [])
+  const held = holding([byRole(() => code), byGarden(() => code, carriedOver)])
+  const carryNow = (garden: TendyId, role: string, toolkit: string): Answer => {
+    entryOf(garden)
+    const pair = { role: role as RoleId, toolkit: toolkit as ToolkitId }
+    const refusing = carriedRefusal([...roles.keys()], [...toolkits.keys()], pair)
+    if (refusing !== null) return refused("invalid", `roles.carry cannot take that value: ${refusing}`)
+    carried.set(garden, [...(carried.get(garden) ?? []), pair])
+    return done("written", "roles.carry")
+  }
   const briefFor = (to: RoleId, brief: string): Answer | null =>
     briefRefusal(
       calls(),
@@ -879,5 +891,6 @@ export const garden = (planted: Planted): Garden => {
     record: () => structuredClone(kept),
     ...book,
     holds: held.holds,
+    carry: carryNow,
   }
 }
