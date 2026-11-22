@@ -10,7 +10,7 @@ import { MACHINES_LINKED, readLinked } from "./linked"
 import type { FarFile } from "./far-file"
 import { hearing, linking, toldReach, type Reached } from "./linking"
 import type { Listings } from "./listings"
-import { ownPacked } from "./own"
+import type { Own } from "./own"
 import { placer, SHIPS_FLAG, type Ships } from "./placer"
 import type { FarCommand } from "./start"
 
@@ -41,8 +41,8 @@ export type Machines = {
 }
 
 export type MachinesOptions = {
-  readonly world: Pick<World, "clock" | "ids" | "random" | "files" | "processes" | "env">
-  readonly own: () => readonly string[]
+  readonly world: Pick<World, "clock" | "ids" | "random" | "files">
+  readonly own: Own
   readonly report: Report
   readonly life: AbortSignal
   readonly listings: Pick<Listings, "follow" | "keepOnly">
@@ -66,7 +66,7 @@ const shapeRefusal = (value: Json): string | null => {
 const ownEntry: MachineEntry = { kind: "here", machine: DIALING }
 
 const reachOf = (far: Exclude<Told, { readonly kind: "not-told" }>, { world, own, report }: MachinesOptions): ((machine: MachineId, alias: string) => Reached) =>
-  far.kind === "told" ? toldReach(far.reach, far.far) : placer({ files: world.files, ships: far.ships, shell: far.shell, lanes: far.lanes, own: ownPacked(world, own), report })
+  far.kind === "told" ? toldReach(far.reach, far.far) : placer({ files: world.files, ships: far.ships, shell: far.shell, lanes: far.lanes, own, report })
 
 const told = (far: Exclude<Told, { readonly kind: "not-told" }>, options: MachinesOptions): Machines => {
   const { world, report, life, listings, heard, serves, build, log, touched } = options

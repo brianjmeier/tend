@@ -33,6 +33,7 @@ import { askedAgain, forPeers, route, type RouteOptions } from "./machines/route
 import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
+import { ownPacked } from "./machines/own"
 import { FAR_BUILD } from "./machines/linking"
 import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
 import type { LiveNext } from "./turns/live"
@@ -285,7 +286,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const instance = world.ids.mint()
   const listedAt = (): ListedAt => ({ instance, revision: changes.sequence() })
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
-  const machines = machinesHere(here, { world, own, report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
+  const machines = machinesHere(here, { world, own: ownPacked(world, own), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const laddersFor = (garden: TendyId): readonly Ladder[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
   const standing = (tendy: TendyId): TendyId => {
