@@ -61,13 +61,12 @@ describe("the rulings, as a set", () => {
     expect([gates(handFacts({ labels: ["adr"] }), relabelled).lands, gates(handFacts({ labels: ["decision"] }), relabelled).lands]).toEqual([true, false])
   })
 
-  test("every ruling is a declared setting with a label, its default and a control that can write it", () => {
+  test("every ruling the person can set is a declared setting with a label, its default and a control that can write it; reading first is not one while nothing reads", () => {
     expect(SETTINGS.map((one) => [one.id, one.default, one.control.kind])).toEqual([
       ["pr.followUpsOnceApproved", true, "toggle"],
       ["pr.landNeedsApproval", true, "toggle"],
       ["pr.stackedStayDrafts", true, "toggle"],
       ["pr.adrLabel", "adr", "text"],
-      ["pr.readFirst", false, "toggle"],
     ])
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true)
   })

@@ -56,7 +56,7 @@ export const readTools = {
     },
   }),
   owes: defineTool({
-    says: "What a pull request owes now, read fresh from GitHub: each debt is a fix, an answer or a rebase, to whom, and why; comments and threads an approval moved aside come back as follow-ups. While pr.readFirst is on, comments and threads not yet read at the head come back as unread instead of owed.",
+    says: "What a pull request owes now, read fresh from GitHub: each debt is a fix, an answer or a rebase, to whom, and why; comments and threads an approval moved aside come back as follow-ups.",
     input: PR,
     onlyReads: true,
     call: (tend, input) =>
