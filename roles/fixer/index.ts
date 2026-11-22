@@ -1,4 +1,4 @@
-import { decodeWith, defineRole, dict, flag, getTendy, json, list, outcomeOf, refusal, refusesNothing, struct, text, valueOf, type Got, type Json, type Outcome, type Tend } from "tend"
+import { decodeWith, defineRole, dict, flag, getTendy, json, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
 
 import { REVIEW_APPROVED } from "../reviewer/outcomes"
 
@@ -30,6 +30,8 @@ const DELEGATING = `Start a Tendy with \`garden.start\` for each piece of work t
 - When a brief passes on words the person typed to you, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.`
 
 export const OWED_LOOK_MS = 120_000
+
+export const LETTER_LOG_LINES = 20
 
 export const TOLD_AT_MOST = 200
 
@@ -64,7 +66,41 @@ const pullRequestIn = (words: string): PullRequest | null => {
   return found === null ? null : { link: found[0], owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
 }
 
-const owedLetter = (link: string, debts: readonly Debt[]): string => [`Your pull request ${link} owes:`, ...debts.map((one) => `- ${one.owes}, owed to ${one.to}: ${one.why}`)].join("\n")
+type CheckLog = { readonly check: string; readonly conclusion: string; readonly url: string; readonly log: string | null; readonly fromLine: number; readonly toLine: number; readonly ofLines: number; readonly cut: string | null }
+
+const checkLog = struct<CheckLog>({ check: text, conclusion: text, url: text, log: nullable(text), fromLine: whole, toLine: whole, ofLines: whole, cut: nullable(text) })
+
+const short = (head: string): string => head.slice(0, 7)
+
+const logLines = (one: CheckLog): readonly string[] => {
+  if (one.log === null) return [`  ${one.check} (${one.conclusion}): ${one.cut ?? `read it at ${one.url}`}`]
+  const shown = one.log.split("\n").slice(-LETTER_LOG_LINES)
+  return [`  ${one.check} (${one.conclusion}), lines ${one.toLine - shown.length + 1} to ${one.toLine} of its log; the whole log is at ${one.url}:`, ...shown.map((line) => `    ${line}`)]
+}
+
+const unreadLine = (got: Exclude<Got<unknown>, { readonly kind: "value" }>): string => `  its logs were not read: ${got.kind === "refused" ? got.refusal.why : "pr.logs waits to be let through"}`
+
+const checkLines = async (tend: Tend, pull: PullRequest, head: string): Promise<readonly string[]> => {
+  const read = await tend.call("pr.logs", { owner: pull.owner, repo: pull.repo, number: pull.number })
+  const at = valueOf(read, "head", text)
+  if (at.kind !== "value") return [unreadLine(at)]
+  if (at.value !== head) return [`  its logs were not read: the head moved to ${short(at.value)} since`]
+  const checks = valueOf(read, "checks", list(checkLog))
+  if (checks.kind !== "value") return [unreadLine(checks)]
+  if (checks.value.length === 0) return ["  no failing check run at the head has a log GitHub keeps"]
+  return checks.value.flatMap(logLines)
+}
+
+const debtLines = async (tend: Tend, pull: PullRequest, head: string, one: Debt): Promise<readonly string[]> => {
+  const line = `- ${one.owes}, owed to ${one.to}: ${one.why}`
+  return one.id.startsWith("ci:") ? [line, ...(await checkLines(tend, pull, head))] : [line]
+}
+
+const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[]): Promise<string> => {
+  const lines: string[] = [`Your pull request ${pull.link} at ${short(head)} owes:`]
+  for (const one of debts) lines.push(...(await debtLines(tend, pull, head, one)))
+  return lines.join("\n")
+}
 
 const toldEntry = (pull: PullRequest, one: Debt): string => `${pull.link} ${one.id}`
 
@@ -92,12 +128,14 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   const asked = await tend.call("pr.owes", { owner: pull.owner, repo: pull.repo, number: pull.number })
   const owed = valueOf(asked, "owed", json)
   if (owed.kind !== "value") return outcomeOf(owed)
+  const head = valueOf(asked, "head", text)
+  if (head.kind !== "value") return outcomeOf(head)
   const debts = debtsOf(owed.value)
   if (debts.kind !== "value") return outcomeOf(debts)
   const told = await toldOf(tend)
   const untold = debts.value.filter((one) => !told.includes(toldEntry(pull, one)))
   if (untold.length === 0) return SETTLED
-  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: owedLetter(pull.link, untold) })
+  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: await owedLetter(tend, pull, head.value, untold) })
   if (mailed.kind !== "done") return outcomeOf(mailed)
   await tend.store.put(TOLD, [...told, ...untold.map((one) => toldEntry(pull, one))].slice(-TOLD_AT_MOST))
   return SETTLED

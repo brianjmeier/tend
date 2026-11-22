@@ -7028,7 +7028,7 @@ describe("the review loop, written as the Builder's own listeners, through the d
   }, 60_000)
 
   const OWED_LOOK_MS = 120_000
-  const OWES = `Your pull request ${PR_LINK} owes:`
+  const OWES = `Your pull request ${PR_LINK} at ${PR_HEAD.slice(0, 7)} owes:`
   const CI_FAILS = `${OWES}\n- fix, owed to CI: CI fails at the head`
   const THREAD_WAITS = `${OWES}\n- answer, owed to @ana: @ana's thread is unresolved`
 
