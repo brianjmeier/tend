@@ -1332,6 +1332,15 @@ export const gardens = (make: MakeBench): void => {
       expect([refusals, stays, await child.changeRole(grandchild, "doer"), roleIn(grandchild)]).toEqual([["denied", "denied", "unknown"], "planner" as RoleId, done("role", "doer"), "doer" as RoleId])
     })
 
+    test("one level below is inside only for a role change too: a Tendy changes the role of one it started inside itself, and one it started beside itself is refused, keeping its role", async () => {
+      const b = await make([], [plain("planner", []), plain("doer", [])])
+      const lead = await b.wear("planner")
+      const inside = field(await lead.start("planner", "Plan.", "inside"), "started") as TendyId
+      const beside = field(await lead.start("planner", "Plan.", "beside"), "started") as TendyId
+      const answers = [await lead.changeRole(inside, "doer"), await lead.changeRole(beside, "doer")]
+      expect([answers[0], kindOf(answers[1]!), getTendy(lead.roster(), beside)?.role]).toEqual([done("role", "doer"), "denied", "planner" as RoleId])
+    })
+
     test("toolkit code acting as a Tendy changes the role of one below it; the person's hand through a tool changes none", async () => {
       const change = toolkit("re", { change: { says: "Changes the role of a Tendy below.", input: { tendy: "string", role: "string" }, onlyReads: false, call: async (tend, input) => tend.changeRole(input.tendy as TendyId, input.role) } }, [])
       const b = await make([change], [plain("planner", ["re.change"]), plain("doer", [])])
@@ -1437,6 +1446,15 @@ export const handing = (make: MakeBench): void => {
       const after = kindOf(await (await b.tendOf(worker)).call("crew.finish", {}))
       const back = await lead.call("crew.back", { tendy: worker, part: "work" })
       expect([before, handed, holding, after, back, kindOf(await (await b.tendOf(worker)).call("crew.finish", {}))]).toEqual(["denied", done("handed", "crew.work"), "done", "done", done("takenBack", "crew.work"), "denied"])
+    })
+
+    test("one level below is inside only: a Tendy the hander started inside itself takes a hand, and one it started beside itself is refused it, though the hander started both", async () => {
+      const b = await make([crew([]), turning], roles)
+      const lead = await b.wear("lead")
+      const inside = started(await lead.start("worker", "Do the work.", "inside"))
+      const beside = started(await lead.start("worker", "Do the work.", "beside"))
+      const answers = [await lead.call("crew.hand", { tendy: inside, part: "work" }), await lead.call("crew.hand", { tendy: beside, part: "work" })]
+      expect([answers[0], kindOf(answers[1]!), kindOf(await (await b.tendOf(beside)).call("crew.finish", {}))]).toEqual([done("handed", "crew.work"), "denied", "denied"])
     })
 
     test("a hand to a Tendy not one level below, a part the toolkit does not have, a part already held, and a hand made by the person are refused, each in words", async () => {
