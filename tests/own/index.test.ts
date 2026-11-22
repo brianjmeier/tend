@@ -1,0 +1,45 @@
+import { afterAll, describe, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+import { RoleId } from "../../packages/protocol/src/index"
+import { CallName } from "../../packages/tend/src/ids"
+import * as sdk from "../../packages/tend/src/index"
+import { fakeWorld, FAKE_START } from "../../packages/world/src/fake"
+import { realWorld } from "../../packages/world/src/real"
+import { loadCode, type Code } from "../../apps/daemon/src/loader/index"
+import { realBuild } from "../../apps/daemon/src/loader/real"
+
+const SHIPPED = resolve(import.meta.dir, "../..")
+const OWN = import.meta.dir
+const scratches: string[] = []
+
+afterAll(async () => {
+  await Promise.all(scratches.map((folder) => rm(folder, { recursive: true, force: true })))
+})
+
+const loaded = async (): Promise<Code> => {
+  const builds = await mkdtemp(join(tmpdir(), "tend-own-"))
+  scratches.push(builds)
+  const stop = new AbortController()
+  const answer = await loadCode({ files: realWorld().files, clock: fakeWorld(FAKE_START).clock }, realBuild(builds, { tend: sdk }), () => [SHIPPED, OWN], [], stop.signal)
+  stop.abort()
+  if (answer.kind === "refused") throw new Error(answer.why)
+  return answer.code
+}
+
+describe("tests/own, a folder laid out as yours, loaded the way a daemon loads it", () => {
+  test("built by the real loader beside the shipped folder, both folders are current", async () => {
+    const code = await loaded()
+    expect([code.state().kind, code.state().folders.map((folder): readonly string[] => [folder.folder.kind, folder.folder.path, folder.kind])]).toEqual(["current", [["shipped", SHIPPED, "current"], ["yours", OWN, "current"]]])
+  }, 30_000)
+
+  test("its role is listed among the shipped ones and holds a tool of its own toolkit beside a shipped one, and that tool answers", async () => {
+    const code = await loaded()
+    const registry = code.now()
+    expect([registry.roles().some((role) => role.id === "greeter"), registry.roles().some((role) => role.id === "builder")]).toEqual([true, true])
+    expect(registry.listing(RoleId.spelled("greeter")).slice(0, 2).map((one) => one.call)).toEqual([CallName.spelled("greeting.greet"), CallName.spelled("messages.mail")])
+    expect(await registry.tool(CallName.spelled("greeting.greet"))?.call({} as never, { name: "Ada" })).toEqual(sdk.done("greeting", "Hello, Ada."))
+  }, 30_000)
+})
