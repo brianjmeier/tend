@@ -11,6 +11,7 @@ import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
 import { answer, detailOf, GRAPHQL, head, ok, pull, startOf, status, TEND, type Answered } from "../../toolkits/github/fixtures"
 import { graphqlOk, missingPull } from "../../toolkits/pr/fixtures"
+import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
 import messagesToolkit from "../../toolkits/messages/index"
 import gardenToolkit from "../../toolkits/garden/index"
@@ -357,6 +358,13 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     refusing.calls = []
     await look([failing(), failing()])
     expect([whileRefused, letters()]).toEqual([[0, null], [CI_LETTER]])
+  })
+
+  test("over 20 minutes the pr toolkit's watch looks as the Fixer too, and reads what the Fixer's own look read: GitHub is asked once per owed look and the debt is told once", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    const seen = await look(Array.from({ length: 10 }, () => failing()))
+    expect([WATCH_LOOK_MS < 10 * OWED_LOOK_MS, seen.length, asked().length, letters()]).toEqual([true, 10, 10, [CI_LETTER]])
   })
 
   test("the ids it told are kept in the Fixer's own store under fixer.told, at most the 200 latest", async () => {

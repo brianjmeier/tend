@@ -87,6 +87,25 @@ describe("the review bot is asked again on the clock", () => {
     expect([await stopped(ripe()), ...(await Promise.all([running, young, reviewedHere, working, nothing, asked].map((one) => stopped(ripe(one)))))]).toEqual([[NUDGE], [], [], [], [], [], []])
   })
 
+  test("when the holder's own look read the pull request in the last five minutes, the ask is judged on what it read and GitHub is not read again", async () => {
+    const { g, tend } = await watched(NUDGE)
+    posting(g)
+    await g.advance(WATCH_LOOK_MS - 60_000)
+    answer(g.world.http, detailOf(ripe(), { login: TEND }))
+    await tend.call("pr.owes", { owner: "o", repo: "r", number: 1 })
+    await look(g)
+    expect([reads(g), said(g)]).toEqual([1, [NUDGE]])
+  })
+
+  test("what the holder read more than five minutes before is not used: the look reads GitHub itself", async () => {
+    const { g, tend } = await watched(NUDGE)
+    posting(g)
+    answer(g.world.http, detailOf(ripe({ commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: { state: "PENDING" } } }] } }), { login: TEND }))
+    await tend.call("pr.owes", { owner: "o", repo: "r", number: 1 })
+    await look(g, ripe())
+    expect([reads(g), said(g)]).toEqual([2, [NUDGE]])
+  })
+
   test("an older head is ripe at the age the person chose", async () => {
     const { g } = await watched(NUDGE)
     g.choose("pr.botNudgeAfter", "60")

@@ -7,6 +7,7 @@ import { owes, unread } from "../owes"
 import { diff, find, fresh, logs, notOpen, type Found } from "../reads"
 import { readRecord, type PrRecord } from "../record"
 import { rulingsOf, type Rulings } from "../rulings"
+import { keepSeen } from "../seen"
 import { PR, refOf, refusing } from "./answers"
 
 const judged = async (tend: Tend, ref: { readonly owner: string; readonly repo: string; readonly number: number }, judge: (found: Extract<Found, { readonly kind: "found" }>, rulings: Rulings, record: PrRecord) => Answer): Promise<Answer> => {
@@ -15,7 +16,9 @@ const judged = async (tend: Tend, ref: { readonly owner: string; readonly repo: 
   const kept = await readRecord(tend, ref)
   if (kept.kind === "refused") return refusing(kept)
   const found = await fresh(client(tend), ref)
-  return found.kind === "found" ? judge(found, read.rulings, kept.record) : refusing(found)
+  if (found.kind !== "found") return refusing(found)
+  await keepSeen(tend, ref, found.facts)
+  return judge(found, read.rulings, kept.record)
 }
 
 export const readTools = {

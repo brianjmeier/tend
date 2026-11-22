@@ -1,11 +1,12 @@
 import { refusal, text, type ListenerDeclaration, type Outcome, type Tend } from "tend"
 
-import { client } from "../github/client"
+import { client, type Client } from "../github/client"
 import { heldBy, type Held } from "./holder"
 import { BOT_NUDGE } from "./landing"
 import { nudgeOnClock } from "./nudge"
-import { fresh } from "./reads"
+import { fresh, type Found } from "./reads"
 import { readRecord } from "./record"
+import { seenLately } from "./seen"
 
 export const WATCH_LOOK_MS = 15 * 60_000
 
@@ -16,9 +17,14 @@ const nudgeOf = (tend: Tend): string => {
   return read.kind === "value" ? read.value.trim() : ""
 }
 
+const factsOf = async (tend: Tend, github: Client, held: Held): Promise<Found> => {
+  const lately = await seenLately(tend, held)
+  return lately === null ? fresh(github, held) : { kind: "found", facts: lately }
+}
+
 const watch = async (tend: Tend, held: Held): Promise<Outcome> => {
   const github = client(tend)
-  const found = await fresh(github, held)
+  const found = await factsOf(tend, github, held)
   if (found.kind !== "found") return { kind: "failed", refusal: refusal(found.refusing, found.why) }
   const kept = await readRecord(tend, held)
   if (kept.kind === "refused") return { kind: "failed", refusal: refusal(kept.refusing, kept.why) }
