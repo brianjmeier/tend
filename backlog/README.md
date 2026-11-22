@@ -1352,3 +1352,4 @@ Keeping a way of working that worked, as toolkits and roles a person owns. Why: 
 | [OWN-15 — The examples are documented as use cases, in code the tests load](own-toolkits/issues/15-the-examples-are-the-use-cases.md) | task | needs-triage |
 | [OWN-16 — The package is a toolkit, and a tool is what an agent calls](own-toolkits/issues/16-the-word-is-toolkit.md) | task | needs-triage |
 | [OWN-17 — A board acts as you: a press runs a tool, and Tend knows it was you](own-toolkits/issues/17-a-board-acts-as-you.md) | task | needs-triage |
+| [OWN-18 — A layout is kept in a toolkit, and a role, a garden or another layout picks it by name](own-toolkits/issues/18-a-layout-is-kept-in-a-toolkit.md) | task | needs-triage |

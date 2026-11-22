@@ -275,6 +275,22 @@ Garden and throw away."
     is exactly that Saving UI and Locking in Layout are not the same, but
     maybe too similar for a new user. Let's think about that".
 
+## Ruled on 22 November: layouts are yours too
+
+27. **Saving and locking become one idea.** After ruling 26: "what if we
+    make them the same. Layouts also become user configuration and then we
+    can unify even further?" So what happens in a garden stays in that
+    garden until it is saved, and saving writes into your folder: a layout,
+    a piece of UI, a listener, a value.
+28. **A layout is not a role's.** The first answer put it in the role's
+    file. "I dont love that. It not flexible enough. There will be
+    UIs/compoennts/tools that could be shared by many roles." A layout is
+    kept in a toolkit and picked by name, as a tool is.
+29. **A garden says which layout a role starts with.** "Yes".
+30. **A group of regions is reusable too.** Asked whether he meant something
+    below a whole layout: "I think that will be useful". Built as a layout
+    placed inside a layout, so it is no second concept.
+
 Not asked for and not planned: a skill made on the spot, and a model chosen
 per start instead of per role. A brief covers the first for one garden and a
 second role covers the other.
