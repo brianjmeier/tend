@@ -1,0 +1,151 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import { SettingId, TendyId, type ListedSetting } from "../../../../packages/protocol/src/index"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { TEST_VIEWER } from "../../test-support/picker"
+import { SettingsPage } from "./settings-page"
+import { YOUR_FOLDER_EVERY_MS } from "./your-folder"
+
+afterEach(cleanup)
+
+const HOME = TendyId.spelled("t-home")
+const LABEL = "Your folder of toolkits and roles, loaded beside Tend's own"
+const FOLDER = "/Users/you/tend-code"
+const OLDER = `${FOLDER}/roles/older.ts: the role older has no listens, which every role in this Tend has`
+const SHIPPED = { roles: ["builder", "fixer", "gardener", "reviewer"], toolkits: ["github", "pr", "safety"] }
+
+type Answers = { readonly [machine: string]: readonly unknown[] }
+
+const daemon = (named: string, answers: Answers) => {
+  let own = named
+  const asked = new Map<string, number>()
+  const listedOn = (): ListedSetting[] => [
+    {
+      setting: { id: SettingId.spelled("code.own"), path: [], label: LABEL, control: { kind: "text" }, value: own },
+      chosen: own !== "",
+      from: own === "" ? { kind: "default" } : { kind: "machine" },
+      above: { kind: "default" },
+      default: "",
+      items: null,
+    },
+  ]
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered([]),
+      "settings.listHere": () => answered(listedOn()),
+      "settings.listOn": () => answered(listedOn()),
+      "accounts.list": () => answered([]),
+      "settings.writeHere": (choice) => {
+        own = typeof choice.value === "string" ? choice.value : ""
+        return answered({ kind: "done", done: { written: choice.id } })
+      },
+      "code.yours": ({ machine }) => {
+        const each = answers[machine] ?? []
+        const at = asked.get(machine) ?? 0
+        asked.set(machine, at + 1)
+        return answered(each[Math.min(at, each.length - 1)])
+      },
+    },
+  })
+  const called = (machine: string) => client.calls.filter((call) => call.name === "code.yours" && (call.input as { machine: string }).machine === machine).length
+  return { client, called }
+}
+
+const opened = async (client: ReturnType<typeof daemon>["client"]) => {
+  const clock = manualClock(0)
+  const machines = [
+    { value: "mac", label: "This machine" },
+    { value: "devbox", label: "devbox" },
+  ]
+  const view = await act(async () =>
+    render(
+      <TimersContext.Provider value={clock}>
+        <SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={machines} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
+      </TimersContext.Provider>,
+    ),
+  )
+  return { view, clock }
+}
+
+const folderOf = (machine: string): HTMLElement => document.querySelector(`[data-your-folder="${machine}"]`) as HTMLElement
+
+const said = async (machine: string, words: string): Promise<HTMLElement> => {
+  await waitFor(() => expect(folderOf(machine)?.textContent).toContain(words))
+  return folderOf(machine)
+}
+
+const linesIn = (machine: string): readonly (readonly string[])[] => [...folderOf(machine).querySelectorAll("[data-your-folder-line]")].map((line) => [...line.children].map((one) => one.textContent ?? ""))
+
+describe("your folder in this machine's settings", () => {
+  test("with no folder named, the field sits with words that say what naming one does", async () => {
+    const shown = daemon("", { mac: [{ kind: "unnamed" }] })
+    await opened(shown.client)
+    const folder = await said("mac", "Name a folder that holds toolkits/, roles/ or both, and its toolkits and roles load beside Tend's own.")
+    expect([(within(folder).getByRole("textbox", { name: LABEL }) as HTMLInputElement).value, linesIn("mac")]).toEqual(["", []])
+  })
+
+  test("naming a folder writes the setting, says it is loading, and asks again until the machine says the roles and toolkits that came from it", async () => {
+    const shown = daemon("", { mac: [{ kind: "unnamed" }, { kind: "loading", folder: FOLDER }, { kind: "current", folder: FOLDER, roles: ["greeter", "lighter"], toolkits: ["lamp"] }] })
+    const { clock } = await opened(shown.client)
+    const field = within(await said("mac", "Name a folder")).getByRole("textbox", { name: LABEL })
+    await act(async () => void fireEvent.change(field, { target: { value: FOLDER } }))
+    await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
+    await said("mac", `Loading ${FOLDER}.`)
+    await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
+    await said("mac", "Loaded beside Tend's own.")
+    expect(linesIn("mac")).toEqual([
+      ["Roles from your folder", "greeter, lighter"],
+      ["Toolkits from your folder", "lamp"],
+    ])
+    await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS * 3))
+    expect([shown.called("mac"), clock.pending()]).toEqual([3, []])
+  })
+
+  test("a folder loaded with nothing in it says so", async () => {
+    const shown = daemon(FOLDER, { mac: [{ kind: "current", folder: FOLDER, roles: [], toolkits: [] }] })
+    await opened(shown.client)
+    await said("mac", "Loaded, and it holds no toolkit or role yet.")
+    expect(linesIn("mac")).toEqual([])
+  })
+
+  test("a refused folder says the daemon's words whole, in sight, and what still runs from it and from Tend's own folder", async () => {
+    const shown = daemon(FOLDER, { mac: [{ kind: "refused", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: ["lamp"], shipped: SHIPPED }] })
+    await opened(shown.client)
+    const folder = await said("mac", OLDER)
+    const alert = within(folder).getByRole("alert")
+    expect([alert.textContent, alert.className.includes("truncate"), alert.getAttribute("title")]).toEqual([OLDER, false, null])
+    expect(linesIn("mac")).toEqual([
+      ["Roles still running from your folder", "lighter"],
+      ["Toolkits still running from your folder", "lamp"],
+      ["Tend's own roles", "builder, fixer, gardener, reviewer"],
+      ["Tend's own toolkits", "github, pr, safety"],
+    ])
+  })
+})
+
+describe("your folder on a linked machine", () => {
+  test("its section asks that machine and says its folder in its own words", async () => {
+    const shown = daemon(FOLDER, { mac: [{ kind: "unnamed" }], devbox: [{ kind: "current", folder: FOLDER, roles: ["lighter"], toolkits: [] }] })
+    const { view } = await opened(shown.client)
+    const macBefore = shown.called("mac")
+    await act(async () => void fireEvent.click(within(view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
+    await said("devbox", "Loaded beside Tend's own.")
+    expect([linesIn("devbox"), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
+      [
+        ["Roles from your folder", "lighter"],
+        ["Toolkits from your folder", "none"],
+      ],
+      1,
+      0,
+    ])
+  })
+})

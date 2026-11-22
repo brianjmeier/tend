@@ -19,6 +19,7 @@ import { MODELS_RELEASE, releaseWords } from "./release"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
+import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
 import type { DeclaredState, Listing } from "./use-declared"
 import { MARK, ROW, SECTION_BODY } from "./row"
 
@@ -43,6 +44,7 @@ export type Place = {
   readonly recents: Recents
   readonly readPicks: ReadMachinePicks
   readonly mcpProxy: McpProxyPlace
+  readonly yourFolder: YourFolderPlace
 }
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
@@ -212,6 +214,12 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} />
   if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
   if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} starts={control.starts} state={state} place={place} />
+  if (listed.setting.id === YOUR_FOLDER && place.yourFolder.kind === "here")
+    return (
+      <YourFolderRows place={place.yourFolder} value={listed.setting.value}>
+        <SettingRow listed={listed} state={state} place={place} words={AS_WRITTEN} />
+      </YourFolderRows>
+    )
   return <SettingRow listed={listed} state={state} place={place} words={listed.setting.id === MODELS_RELEASE ? releaseWords : AS_WRITTEN} />
 }
 
