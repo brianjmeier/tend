@@ -310,6 +310,17 @@ Garden and throw away."
     arranged, so locking a layout and saving a component are two nouns.
     Where rulings 27 to 30 say layout for the thing kept in a toolkit, read
     component.
+36. **A toolkit's supervisors judge a press; Safety's reviewer does not.**
+    A review of the plan found that a call from the person is judged by
+    nobody. Offered: a toolkit's supervisors hear a press with the person as
+    its caller and may refuse it, so a hold he set also stops his own merge
+    press, and Safety's reviewer is not asked, since it reviews what agents
+    do. Brian: "agree with both leans".
+37. **A press is as strong as the app, and Safety keeps an agent off its
+    credential.** The same review found that the window proves it is him
+    with a file any program of his user can read. Offered: a Safety rule
+    that never lets a Tendy read that file, and with Safety off a press is
+    as strong as everything else the app does for him. Same answer.
 
 Not asked for and not planned: a skill made on the spot, and a model chosen
 per start instead of per role. A brief covers the first for one garden and a

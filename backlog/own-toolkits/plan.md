@@ -7,8 +7,8 @@ letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings o
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
-it found is written into the blocks, and what it left for Brian is under
-"Open with Brian".
+it found is written into the blocks, and the two questions it left for
+Brian he ruled the same day: they are under "Ruled after the review".
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps (true before
@@ -780,8 +780,18 @@ OWN-17.
   hands words to a Tendy reaches it as from the person.
 - **Keeps:** a Tendy's own call is made and judged as now, and every
   contract case that calls as the person answers as now.
-- **Open with Brian:** who judges a press, and how far the credential the
-  window uses is kept from an agent. Both are under "Open with Brian".
+- **Who judges it (ruled):** a toolkit's supervisors that cover that
+  garden are handed the press with the person as its caller, and one that
+  refuses stops it, in its own words. Safety's reviewer is not asked: it
+  reviews what agents do.
+- **Proves:** a supervisor that refuses merges while a hold is set refuses
+  the person's own merge press, and the press shows its words. A press no
+  supervisor refuses runs with no reviewer started and nothing queued.
+- **The credential (ruled):** Safety's rules refuse a Tendy's read of the
+  file the window proves itself with, by a rule no words of the person
+  loosen, in the shell and in every tool that reads a path.
+- **Proves:** a Tendy's command that reads, copies or links that file is
+  refused, and an allow citing the person's words does not let it through.
 - **Check:** the contract suites on the fake garden and the real daemon; one
   case through the socket in `apps/daemon/src/compose.test.ts`;
   `apps/daemon/src/machines/far.test.ts`.
@@ -1032,20 +1042,22 @@ OWN-17.
 - **Check:** read by Brian.
 - **Needs:** the blocks it describes.
 
-## Open with Brian
+## Ruled after the review
 
-- **Who judges a press.** A person's call is judged by nobody today.
-  Brian: "Safety's supervisor should know that is me". The plan's lean: a
-  toolkit's supervisors are handed a press with the person as its caller and
-  may refuse it, so a hold you set stops your own merge press too; Safety's
+Brian, 22 November, on both: "agree with both leans". They are rulings 36
+and 37 in the spec, and PRESS-1 builds them.
+
+- **Who judges a press.** A person's call was judged by nobody. A toolkit's
+  supervisors are handed a press with the person as its caller and may
+  refuse it, so a hold you set stops your own merge press too. Safety's
   reviewer is not asked about a press, since it reviews what agents do.
 - **How strong a press is.** The window proves it is you with a credential
   kept in a file under the app's data folder, which any program of your
   user can read, a Tendy's shell included. PRESS-1 makes a press match what
-  was drawn and stops another machine from speaking as you. What is left: an
-  agent that reads that file can press what an agent drew. The plan's lean:
-  a rule Safety never lets go of refuses a Tendy reading that file, and with
-  Safety off a press is as strong as everything else the app does for you.
+  was drawn and stops another machine from speaking as you. What was left,
+  an agent reading that file to press what an agent drew, is closed by a
+  rule Safety never lets go of. With Safety off, a press is as strong as
+  everything else the app does for you, and no stronger.
 
 ## Known gaps that are not blocks yet
 
