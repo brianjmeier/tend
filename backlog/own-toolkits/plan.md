@@ -44,21 +44,14 @@ Ruled by Brian on 20 and 21 November.
   plan is written on that reading. The stock Builder is a stage: it builds,
   leaves `ready for review` and stops.
 
-## Still yours to rule
+- The loop's code is an example only (21 November, Brian: "yes lean"). It
+  lives in `tests/own/toolkits/review-loop`, loaded by tests and in no app,
+  and in your folder, which your gardens carry it from. A fresh Tend shows a
+  Builder's result and starts nothing. The other choice, a toolkit shipped
+  in the app that no role carries, is not taken. The known cost: your copy
+  is a second one, about a hundred lines, and can drift from the example.
 
-**What does a fresh Tend do with a Builder that says `ready for review`?**
-It decides one thing: where the loop's code lives once it is out of the
-Builder. It gates FLOW-2 only.
-
-| | A fresh Tend | Your Tend | The loop's code |
-| --- | --- | --- | --- |
-| **An example only** (my lean) | Shows the result and starts nothing | Your folder holds the loop; your gardens carry it | `tests/own/toolkits/review-loop`, loaded by tests, in no app |
-| **Shipped, carried by nobody** | Starts nothing until a garden's settings carry it | One setting at Home; no copy to keep | `toolkits/review-loop`, inside the app |
-
-The lean follows your word "personal": three rounds, the same Reviewer, and
-a Builder that becomes a Fixer are choices of yours, not of Tend's. Its cost
-is a second copy of about a hundred lines, yours, that will drift from the
-example. The plan below is written on the lean.
+Nothing is open.
 
 ## The modules
 

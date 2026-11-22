@@ -147,23 +147,17 @@ gave three more pieces of stock work, each mechanical: OWN-08 to OWN-11.
    a garden is allowed to work" true for the stock roles and not only for
    copies.
 
-## Yours to rule
+6. **The loop's code is an example only** (21 November). It is a toolkit in
+   the example folder the tests load, and in your folder. A fresh Tend
+   shows a Builder's result and starts nothing; yours carries the loop from
+   your folder. Brian: "yes lean". Not taken: a toolkit shipped inside the
+   app that no role carries until a garden's settings turn it on. The cost
+   accepted: your copy is a second one, about a hundred lines, and can
+   drift from the example.
 
-**What does a fresh Tend do with a Builder that says `ready for review`?**
-Once the loop is out of the Builder, its code lives in one of two places.
-
-- **An example only.** The loop is a toolkit in the example folder the
-  tests load, and in your folder. A fresh Tend shows a Builder's result and
-  starts nothing. Yours carries the loop from your folder.
-- **Shipped, carried by nobody.** The loop is a toolkit inside the app that
-  no role carries. One setting on a garden turns it on. You keep no copy,
-  and Tend ships a way of working that is yours.
-
-My lean: an example only, from your word "personal". Its cost is a second
-copy of about a hundred lines that is yours to keep. Either way, the block
-that takes the loop out of the Builder is not installed on your Mac before
-your gardens carry the loop, or your Builders stop being reviewed with no
-message.
+One thing follows for your Mac: the block that takes the loop out of the
+Builder is not installed before your gardens carry the loop, or your
+Builders stop being reviewed with no message.
 
 ## Order
 
