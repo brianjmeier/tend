@@ -23,7 +23,7 @@ export const BEAT_MS = 1_000
 
 type Fingerprint = ReadonlyMap<string, { readonly stamp: string; readonly hash: bigint | number }>
 
-type Joined = { readonly registry: Registry; readonly folders: readonly FolderState[] }
+type Joined = { readonly registry: Registry; readonly alone: Registry; readonly folders: readonly FolderState[] }
 
 type Attempt = { readonly kind: "joined"; readonly joined: Joined } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "cancelled" }
 
@@ -88,6 +88,7 @@ const attempt = async (files: World["files"], build: Build, paths: readonly stri
   if (shipped === undefined) return { kind: "refused", why: "the daemon was given no code folder" }
   let joined = await joinedWith(files, new Map(), shipped.built, [shipped.folder.path], provided)
   if (joined.kind === "refused") return joined
+  const alone = joined.registry
   const joinedPaths = [shipped.folder.path]
   const folders: FolderState[] = [{ folder: shipped.folder, kind: "current" }]
   for (const { folder, built } of yours) {
@@ -99,7 +100,7 @@ const attempt = async (files: World["files"], build: Build, paths: readonly stri
       folders.push({ folder, kind: "current" })
     }
   }
-  return { kind: "joined", joined: { registry: joined.registry, folders } }
+  return { kind: "joined", joined: { registry: joined.registry, alone, folders } }
 }
 
 const kindOf = (folders: readonly FolderState[]): "current" | "refused" => (folders.every((folder) => folder.kind === "current") ? "current" : "refused")
@@ -119,10 +120,17 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }
   if (first.kind === "refused") return first
   let current = first.joined.registry
+  let alone = first.joined.alone
   let running = asked
   let folders = first.joined.folders
   let state: CodeState = { kind: kindOf(folders), since: nowAt(world.clock), folders }
   const hearing = new Set<(registry: Registry) => void>()
+
+  const serve = (registry: Registry, paths: readonly string[]): void => {
+    current = registry
+    running = paths
+    for (const heard of [...hearing]) heard(current)
+  }
 
   const rebuild = async (paths: readonly string[]): Promise<void> => {
     state = { kind: "building", since: nowAt(world.clock), folders }
@@ -131,14 +139,14 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     if (next.kind === "refused") {
       folders = shippedRefused(folders, paths, next.why)
       state = { kind: "refused", since: nowAt(world.clock), folders }
+      if (!running.every((path) => paths.includes(path))) serve(alone, running.slice(0, 1))
       return
     }
     folders = next.joined.folders
     state = { kind: kindOf(folders), since: nowAt(world.clock), folders }
     if (state.kind === "refused" && sameList(paths, running)) return
-    current = next.joined.registry
-    running = paths
-    for (const heard of [...hearing]) heard(current)
+    alone = next.joined.alone
+    serve(next.joined.registry, paths)
   }
 
   const beat = (): Promise<boolean> => sleep(world.clock, BEAT_MS, signal).then(

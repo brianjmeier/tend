@@ -405,4 +405,21 @@ describe("the loader asks which folders on every beat", () => {
     stop.abort()
     expect([before, loaded.code.state().kind, shapeOf(loaded.code.state())]).toEqual(["refused", "current", [["shipped", "/code", "current"]]])
   })
+
+  test("taken off the list while the shipped folder is refused, your folder's roles are gone and the shipped code that ran is kept", async () => {
+    const { fake, asked } = await sown()
+    asked.folders = ["/code", "/mine"]
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => asked.folders, [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const heard: Registry[] = []
+    loaded.code.watch((registry) => heard.push(registry), stop.signal)
+    await write(fake.files, "/code/roles/gardener.ts", "{ not code")
+    await beat(fake.clock)
+    const broken = roleIds(loaded.code)
+    asked.folders = ["/code"]
+    await beat(fake.clock)
+    stop.abort()
+    expect([broken, roleIds(loaded.code), heard.length, shapeOf(loaded.code.state())]).toEqual([["lighter", "gardener"], ["gardener"], 1, [["shipped", "/code", "refused"]]])
+  })
 })
