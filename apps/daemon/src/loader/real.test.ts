@@ -143,9 +143,9 @@ describe("the real build", () => {
     await writeFile(join(root, "mine/roles/broken.ts"), "export default defineRole({ id: \n")
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
     const stop = new AbortController()
-    const broken = await loadCode(world, realBuild(join(root, "builds"), SDK), [join(root, "code"), join(root, "mine")], [], stop.signal)
+    const broken = await loadCode(world, realBuild(join(root, "builds"), SDK), () => [join(root, "code"), join(root, "mine")], [], stop.signal)
     await rm(join(root, "mine/roles/broken.ts"))
-    const built = await loadCode(world, realBuild(join(root, "builds"), SDK), [join(root, "code"), join(root, "mine")], [], stop.signal)
+    const built = await loadCode(world, realBuild(join(root, "builds"), SDK), () => [join(root, "code"), join(root, "mine")], [], stop.signal)
     stop.abort()
     if (broken.kind === "refused" || built.kind === "refused") throw new Error("the shipped code did not load")
     const refused = broken.code.state().folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))

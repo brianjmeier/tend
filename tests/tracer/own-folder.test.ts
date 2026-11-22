@@ -1,0 +1,119 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+
+import { lines } from "../../packages/programs/src/lines"
+import { RoleId, startedBy, type Answer, type RoleInfo, type TendyLine } from "../../packages/protocol/src/index"
+import { installUnder } from "../../packages/world/src/install"
+import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting } from "./daemon"
+
+const LAMP = `import { defineToolkit, done } from "tend"
+
+export default defineToolkit({
+  id: "lamp",
+  settings: [],
+  secrets: [],
+  tools: { lit: { says: "Says whether the lamp is lit.", input: {}, onlyReads: true, call: async () => done("lit", true) } },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  ended: async () => {},
+})
+`
+
+const LIGHTER = `import { defineRole } from "tend"
+
+export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+`
+
+const READS = 200
+
+type Seen = {
+  readonly before: readonly string[]
+  readonly written: Sent
+  readonly after: readonly string[]
+  readonly called: Sent
+  readonly cleared: readonly string[]
+}
+
+const told = async (root: string): Promise<Seen> => {
+  const under = `${root}/u`
+  const code = `${root}/code`
+  const own = `${root}/own`
+  const socket = installUnder(under).socket
+  const program = `${root}/program`
+  await cp(CODE, code, { recursive: true })
+  await mkdir(`${own}/toolkits`, { recursive: true })
+  await mkdir(`${own}/roles`, { recursive: true })
+  await writeFile(`${own}/toolkits/lamp.ts`, LAMP)
+  await writeFile(`${own}/roles/lighter.ts`, LIGHTER)
+  await writeFile(program, PROGRAM)
+  await chmod(program, 0o755)
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  try {
+    const first = await lines(daemon.stdout).next()
+    if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
+    const send = sender(socket)
+    const app = await readFile(`${under}/credentials/app`, "utf8")
+    await programmed(socket, app, standingIn(program, ["local"]))
+    const { until } = await waiting(socket, app, AbortSignal.timeout(25_000))
+    const roles = async (): Promise<readonly string[]> => ((await send("POST", "/v1/rpc/roles.list", app, {})).body as readonly RoleInfo[]).map((role) => role.id)
+    const rolesOnceThey = async (hold: (ids: readonly string[]) => boolean): Promise<readonly string[]> => {
+      let ids = await roles()
+      for (let reads = 0; reads < READS && !hold(ids); reads += 1) {
+        await Bun.sleep(25)
+        ids = await roles()
+      }
+      return ids
+    }
+
+    const before = await roles()
+    const written = await send("POST", "/v1/rpc/settings.writeHere", app, { id: "code.own", path: [], value: own })
+    const after = await rolesOnceThey((ids) => ids.includes("lighter"))
+    const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
+    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("lighter"), parent: home.id, name: null, brief: "", machine: "local", route: null })).body as Answer
+    const started = startedBy(answer)
+    if (started === null) throw new Error(`tendies.start did not start a lighter: ${JSON.stringify(answer)}`)
+    const tokenFile = `${under}/work/${started}/token`
+    await until(tokenFile, () => stat(tokenFile).then(() => true, () => false), (there) => there)
+    const token = await readFile(tokenFile, "utf8")
+    const called = await send("POST", "/v1/rpc/tools.call", token, { call: "lamp.lit", input: {} })
+    await send("POST", "/v1/rpc/settings.writeHere", app, { id: "code.own", path: [], value: null })
+    const cleared = await rolesOnceThey((ids) => !ids.includes("lighter"))
+
+    daemon.kill("SIGTERM")
+    await daemon.exited
+    return { before, written, after, called, cleared }
+  } finally {
+    daemon.kill("SIGKILL")
+  }
+}
+
+describe("the tracer: the daemon is told where your folder is", () => {
+  let root = ""
+  let seen: Seen
+
+  beforeAll(async () => {
+    root = await mkdtemp(`${tmpdir()}/tend-own-`)
+    seen = await told(root)
+  }, 30_000)
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  test("with code.own empty, the roles are the shipped ones alone", () => {
+    expect([seen.before.includes("builder"), seen.before.includes("lighter")]).toEqual([true, false])
+  })
+
+  test("once code.own names your folder, the running daemon lists its role, and a Tendy of it calls its toolkit's tool, with no restart", () => {
+    expect(seen.written).toMatchObject({ status: 200, body: { kind: "done" } })
+    expect([seen.after.includes("lighter"), seen.after.includes("builder")]).toEqual([true, true])
+    expect(seen.called).toEqual({ status: 200, body: { kind: "done", done: { lit: true } } })
+  })
+
+  test("cleared again, your folder's role is gone and the shipped ones stay", () => {
+    expect([seen.cleared.includes("lighter"), seen.cleared.includes("builder")]).toEqual([false, true])
+  })
+})

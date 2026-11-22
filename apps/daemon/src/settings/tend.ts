@@ -2,6 +2,7 @@ import { SettingId, writeAt, type Answer, type Automations, type Json, type Tend
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
+import type { SettingDecl } from "../../../../packages/tend/src/declare"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
 import { laddersIn, unlistedRefusal } from "../models/index"
@@ -19,6 +20,18 @@ export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 export const APPEARANCE = SettingId.spelled("appearance")
 
 export const MODELS_RELEASE = SettingId.spelled("models.release")
+
+export const CODE_OWN = SettingId.spelled("code.own")
+
+export const CODE_OWN_SETTING: SettingDecl = {
+  id: CODE_OWN,
+  label: "Your folder of toolkits and roles, loaded beside Tend's own",
+  default: "",
+  control: { kind: "text" },
+  refuses: (value) => (typeof value === "string" && value !== "" && !value.startsWith("/") ? `${CODE_OWN} names your folder from the root, like /Users/you/tend-code, and ${value} does not start at /` : null),
+}
+
+export const ownFoldersOf = (chosen: Json | null): readonly string[] => (typeof chosen === "string" && chosen !== "" ? [chosen] : [])
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 

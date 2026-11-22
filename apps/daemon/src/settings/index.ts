@@ -111,6 +111,11 @@ const GIVEN_PART = partKey(["settings", "secrets"])
 
 const choicesIn = (value: Json | null): Choices => (isRecord(value) ? (value as Choices) : {})
 
+export const chosenHere = (doc: Pick<Doc, "part">, id: SettingId): Json | null => {
+  const choices = choicesIn(doc.part(MACHINE_PART))
+  return Object.hasOwn(choices, id) ? choices[id]! : null
+}
+
 const givenIn = (value: Json | null): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [])
 
 

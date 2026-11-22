@@ -98,7 +98,7 @@ const planted = async (extra: Readonly<Record<string, string>>, provided: readon
   for (const [path, text] of Object.entries(extra)) await write(files, path, text)
   const builds = fakeBuild(files)
   const stop = new AbortController()
-  const loaded = await loadCode({ files, clock: fake.clock }, builds.build, folders, provided, stop.signal)
+  const loaded = await loadCode({ files, clock: fake.clock }, builds.build, () => folders, provided, stop.signal)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return { files, clock: fake.clock, builds, code: loaded.code, stop }
 }
@@ -118,7 +118,7 @@ describe("the loader", () => {
   test("starts with the registry loadRegistry answers for the same code", async () => {
     const stop = new AbortController()
     const world = realWorld()
-    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), [ACCEPTANCE], [], stop.signal)
+    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), () => [ACCEPTANCE], [], stop.signal)
     stop.abort()
     const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [])
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")
@@ -194,7 +194,7 @@ describe("the loader", () => {
     await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
     await write(files, "/code/notes/long.md", "notes")
     const stop = new AbortController()
-    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(fake.files).build, ["/code"], [], stop.signal)
+    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(fake.files).build, () => ["/code"], [], stop.signal)
     reads.length = 0
     for (let beats = 0; beats < 10; beats += 1) await beat(fake.clock)
     const quiet = [...reads]
@@ -302,7 +302,7 @@ describe("the loader over your folder beside the shipped one", () => {
     await write(fake.files, "/code/roles/gardener.ts", roleFile("gardener", []))
     await write(fake.files, "/mine/toolkits/lamp.ts", LAMP)
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, BOTH, [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => BOTH, [], stop.signal)
     stop.abort()
     expect(loaded.kind === "refused" ? loaded.why.split(":")[0] : loaded.kind).toBe("/code/toolkits/shelf.ts")
   })
@@ -311,5 +311,85 @@ describe("the loader over your folder beside the shipped one", () => {
     const { builds, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP }, [], BOTH)
     stop.abort()
     expect(builds.seen.map((texts) => texts.length)).toEqual([3, 1])
+  })
+})
+
+describe("the loader asks which folders on every beat", () => {
+  const LAMP = toolkitFile("lamp", ["on"], null)
+  const LIGHTER = roleFile("lighter", ["lamp.on"])
+  const roleIds = (code: Code): readonly string[] => code.now().roles().map((role) => role.id)
+
+  const recorded = (files: Files, touched: string[]): Files =>
+    new Proxy(files, {
+      get: (target, name) => {
+        const value: unknown = Reflect.get(target, name)
+        if (typeof value !== "function") return value
+        return (...args: unknown[]) => {
+          if (typeof args[0] === "string") touched.push(args[0])
+          return Reflect.apply(value, target, args)
+        }
+      },
+    })
+
+  const sown = async (): Promise<{ readonly fake: ReturnType<typeof fakeWorld>; readonly asked: { folders: readonly string[] } }> => {
+    const fake = fakeWorld(FAKE_START)
+    await write(fake.files, "/code/toolkits/shelf.ts", toolkitFile("shelf", ["peek"], null))
+    await write(fake.files, "/code/roles/gardener.ts", roleFile("gardener", []))
+    await write(fake.files, "/mine/toolkits/lamp.ts", LAMP)
+    await write(fake.files, "/mine/roles/lighter.ts", LIGHTER)
+    await write(fake.files, "/other/roles/broken.ts", "{ not code")
+    return { fake, asked: { folders: ["/code"] } }
+  }
+
+  test("a folder added to the list is joined on the next beat and heard; taken off it again, its roles are gone", async () => {
+    const { fake, asked } = await sown()
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => asked.folders, [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const heard: Registry[] = []
+    loaded.code.watch((registry) => heard.push(registry), stop.signal)
+    const alone = roleIds(loaded.code)
+    asked.folders = ["/code", "/mine"]
+    await beat(fake.clock)
+    const joined = [roleIds(loaded.code), shapeOf(loaded.code.state())]
+    asked.folders = ["/code"]
+    await beat(fake.clock)
+    stop.abort()
+    expect([alone, joined, roleIds(loaded.code), heard.length, shapeOf(loaded.code.state())]).toEqual([["gardener"], [["lighter", "gardener"], [["shipped", "/code", "current"], ["yours", "/mine", "current"]]], ["gardener"], 2, [["shipped", "/code", "current"]]])
+  })
+
+  test("asked for the shipped folder alone, the loader touches no path outside it, through the start and many beats", async () => {
+    const { fake } = await sown()
+    const touched: string[] = []
+    const files = recorded(fake.files, touched)
+    const stop = new AbortController()
+    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(files).build, () => ["/code"], [], stop.signal)
+    for (let beats = 0; beats < 10; beats += 1) await beat(fake.clock)
+    stop.abort()
+    expect([loaded.kind, touched.length > 0, touched.filter((path) => path !== "/code" && !path.startsWith("/code/"))]).toEqual(["loaded", true, []])
+  })
+
+  test("a list changed to a folder that is refused takes what joins, not the code that ran before, and names the new folder", async () => {
+    const { fake, asked } = await sown()
+    asked.folders = ["/code", "/mine"]
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => asked.folders, [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    asked.folders = ["/code", "/other"]
+    await beat(fake.clock)
+    stop.abort()
+    expect([roleIds(loaded.code), shapeOf(loaded.code.state()), refusalsIn(loaded.code.state()).map((why) => why.split(":")[0])]).toEqual([["gardener"], [["shipped", "/code", "current"], ["yours", "/other", "refused"]], ["/other/roles/broken.ts"]])
+  })
+
+  test("a folder named that is not there yet is refused, and joined on the beat after it appears", async () => {
+    const { fake } = await sown()
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => ["/code", "/later"], [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const before = refusalsIn(loaded.code.state())
+    await write(fake.files, "/later/roles/lighter.ts", roleFile("later", ["shelf.peek"]))
+    await beat(fake.clock)
+    stop.abort()
+    expect([before, roleIds(loaded.code), loaded.code.state().kind]).toEqual([["/later does not exist: your folder holds toolkits/, roles/ or both"], ["later", "gardener"], "current"])
   })
 })

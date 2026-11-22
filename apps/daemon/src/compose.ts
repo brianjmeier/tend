@@ -51,8 +51,8 @@ import { ownTask, type Report } from "./scope/task"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
-import { declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, AUTOMATIONS, automationsOf, gardenWrite, GATE_SAFETY, MODELS_LADDERS, MODELS_RELEASE, PROGRAMS, safetyOf, valueOf, writtenValue } from "./settings/tend"
+import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
+import { APPEARANCE, AUTOMATIONS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, safetyOf, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -122,6 +122,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   LINKED_SETTING,
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: ["light", "dark", "system"] }, refuses: refusesNothing },
   { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: { kind: "list", titledBy: "name", starts: NEW_MCP_PROXY_SERVER }, refuses: (value) => mcpProxyServersRefusal(value, []) },
+  CODE_OWN_SETTING,
 ]
 
 const aboveOf = (roster: Roster, garden: TendyId): readonly TendyId[] => {
@@ -234,7 +235,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await steps.next("the code")
   const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
   const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
-  const loaded = await loadCode(world, build, [code], [mcpProxyToolkit(proxying)], loading.signal)
+  const loaded = await loadCode(world, build, () => [code, ...ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))], [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
   const declared = declarationsOf(registry(), TEND_SETTINGS)
@@ -372,7 +373,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       machines: machines.entries(),
       automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),
     })
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(showing.roster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(showing.roster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   } })
