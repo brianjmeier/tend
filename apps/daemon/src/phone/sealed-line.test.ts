@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test"
 
-import { BuildId, type Health } from "../../../../packages/protocol/src/index"
+import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/index"
 import { base64UrlOf } from "../../../../packages/protocol/src/keys"
 import { proveMessage } from "../../../../packages/protocol/src/phone"
 import { daemonSeal, phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
+import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { KeyPair, Serve } from "../../../../packages/world/src/index"
@@ -20,9 +21,9 @@ const RELAY = "https://relay.test"
 const APP = "the-app-credential"
 const FOLDER = "/daemon/phone"
 const DATA: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [], automations: [], deletions: [] }
-const HEALTH: Health = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
+const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 
-const frontDoor = (health: Health, calls: string[]): Serve =>
+const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
   serve({
     held: (_name, work) => work(),
     holds: async () => ({ kind: "whole", status: 403, headers: [], body: new Uint8Array() }),
@@ -56,7 +57,7 @@ type Answering = {
   device(): Promise<KeyPair>
 }
 
-const answering = async (health: Health): Promise<Answering> => {
+const answering = async (health: DaemonHealth): Promise<Answering> => {
   const fake = fakeWorld(FAKE_START)
   const { crypto } = fake.world
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto })
@@ -99,7 +100,7 @@ test("a daemon answers its health to a phone on a sealed line through the relay"
   const side = await answering(HEALTH)
   const client = await side.phone(await side.fingerprint())
   const answered = await client.request("GET", "/v1/health", null)
-  expect([answered.status, answered.ended, jsonOf(answered.body)]).toEqual([200, "end", HEALTH])
+  expect([answered.status, answered.ended, jsonOf(answered.body)]).toEqual([200, "end", { ...HEALTH, wire: WIRE_MARK }])
   side.owner.stop()
 })
 
@@ -133,11 +134,11 @@ test("a frame the phone sent once and sends again breaks the line", async () => 
 })
 
 test("an answer larger than one sealed frame reaches the phone whole, in pieces, within the relay's bounds", async () => {
-  const large: Health = { ...HEALTH, instance: "i".repeat(9 * 1024 * 1024) }
+  const large: DaemonHealth = { ...HEALTH, instance: "i".repeat(9 * 1024 * 1024) }
   const side = await answering(large)
   const client = await side.phone(await side.fingerprint())
   const answered = await client.request("GET", "/v1/health", null)
-  expect([answered.status, answered.ended, (jsonOf(answered.body) as Health).instance.length]).toEqual([200, "end", large.instance.length])
+  expect([answered.status, answered.ended, (jsonOf(answered.body) as DaemonHealth).instance.length]).toEqual([200, "end", large.instance.length])
   side.owner.stop()
 })
 

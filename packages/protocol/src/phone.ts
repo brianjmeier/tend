@@ -1,6 +1,7 @@
 import { at, decodeWith, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
 import { isRouteId, isRouteNonce, ROUTE_PIPE_BACKLOG_BOUND } from "./relay"
 import { encodePlainChunk, encodePlainControl, SEAL_FINGERPRINT, SEAL_FRAME_BOUND, SEAL_MARK_BYTES } from "./seal"
+import type { ProcedureName } from "./procedures"
 
 export const LINE_CHUNK_HEADER_BYTES = 5
 export const LINE_PIECE_BYTES = 1024 * 1024
@@ -15,6 +16,26 @@ export const PAIRING_CODE = /^[A-Z2-7]{8}$/
 export const DEVICE_NAME_WORDS = "a phone's name holds no control or direction characters: name the phone again in letters, digits and spaces"
 
 export type LineMethod = "GET" | "POST"
+
+export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
+  "tendies.list",
+  "tendies.state",
+  "tendies.transcript",
+  "tendies.whole",
+  "tendies.draft",
+  "tendies.sent",
+  "asks.list",
+  "tendies.say",
+  "tendies.steer",
+  "tendies.keepDraft",
+  "asks.answer",
+  "asks.dismiss",
+])
+
+export const PHONE_STREAMS: readonly (readonly [LineMethod, string])[] = [
+  ["GET", "/v1/data/stream"],
+  ["POST", "/v1/live"],
+]
 
 export type DeviceKey = { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string }
 

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { BuildId, type Health } from "../../../../packages/protocol/src/index"
+import { BuildId, type DaemonHealth } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, RELAY_IN_THE_CLEAR, RELAY_WORDS, relayRefusal, type Phone } from "./index"
@@ -10,7 +10,7 @@ import { eventually } from "./test-support/waits"
 
 const RELAY = "https://relay.test"
 const FOLDER = "/daemon/state/phone"
-const HEALTH: Health = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
+const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 
 const healthOnly: Serve = async () => ({ kind: "whole", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify(HEALTH)) })
 

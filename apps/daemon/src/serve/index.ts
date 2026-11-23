@@ -1,4 +1,5 @@
-import { decodeWith, HEALTH_PATH, liveAsk, PROCEDURES, type AnswerOf, type Hand, type Health, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, HEALTH_PATH, liveAsk, PROCEDURES, type AnswerOf, type DaemonHealth, type Hand, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -56,32 +57,14 @@ export const doorOf = (handlers: readonly Handler[], name: string, caller: Calle
   return handler === undefined ? { kind: "closed", why: closedWhy(name, named) } : { kind: "open", handler }
 }
 
-export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
-  "tendies.list",
-  "tendies.state",
-  "tendies.transcript",
-  "tendies.whole",
-  "tendies.draft",
-  "tendies.sent",
-  "asks.list",
-  "tendies.say",
-  "tendies.steer",
-  "tendies.keepDraft",
-  "asks.answer",
-  "asks.dismiss",
-])
-
-export const PHONE_STREAMS: readonly (readonly [string, string])[] = [
-  ["GET", "/v1/data/stream"],
-  ["POST", "/v1/live"],
-]
+export { PHONE_CALLS, PHONE_STREAMS } from "../../../../packages/protocol/src/phone"
 
 export type LiveFollow =
   | { readonly kind: "follows"; readonly lines: AsyncIterable<LiveLine> }
   | { readonly kind: "refused"; readonly error: "unknown" | "gone" | "machine"; readonly why: string }
 
 export type ServeOptions = {
-  readonly health: Health
+  readonly health: DaemonHealth
   readonly app: string
   readonly holder: (credential: string) => TendyId | null
   readonly procedures: readonly Handler[]
@@ -205,7 +188,7 @@ export const serve = (options: ServeOptions): Serve => {
 
   return async (arrived) => {
     const { method, path } = arrived
-    if (method === "GET" && path === HEALTH_PATH) return whole(200, health)
+    if (method === "GET" && path === HEALTH_PATH) return whole(200, { ...health, wire: WIRE_MARK })
     if (isHoldPath(path)) return options.holds(arrived, callerOf(arrived)?.kind === "app")
     if (method === "POST" && path.startsWith(RPC)) return rpc(arrived, path.slice(RPC.length))
     if (method === "GET" && path === "/v1/data/stream") return stream(arrived)

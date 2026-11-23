@@ -1,0 +1,29 @@
+[
+  {
+    "kind": "challenge",
+    "nonce": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+  },
+  {
+    "kind": "admitted",
+    "device": "abcdefghijklmnopqrstuvwxyz234567",
+    "name": "iPhone"
+  },
+  {
+    "kind": "denied",
+    "why": "that pairing code is spent: start pairing again in the daemon's settings"
+  },
+  {
+    "kind": "answer",
+    "id": 1,
+    "status": 200
+  },
+  {
+    "kind": "end",
+    "id": 1
+  },
+  {
+    "kind": "cut",
+    "id": 2,
+    "why": "the daemon could not answer that"
+  }
+]

@@ -47,9 +47,11 @@ export const newerBuild = (candidate: BuildId, than: BuildId): boolean => newerV
 
 export const HEALTH_PATH = "/v1/health"
 
-export type Health = { readonly status: "ready"; readonly instance: string; readonly build: BuildId; readonly startedAt: At }
+export type Health = { readonly status: "ready"; readonly instance: string; readonly build: BuildId; readonly startedAt: At; readonly wire: string }
 
-export const health = struct<Health>({ status: words(["ready"]), instance: text, build: BuildId, startedAt: at })
+export type DaemonHealth = Omit<Health, "wire">
+
+export const health = struct<Health>({ status: words(["ready"]), instance: text, build: BuildId, startedAt: at, wire: text })
 
 export type PhaseLength = { readonly name: string; readonly ms: number }
 

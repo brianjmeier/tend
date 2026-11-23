@@ -8,6 +8,8 @@ import { boardFilter, filter } from "./filters"
 import { archivedLine, roleInfo, skill, tendyLine } from "./tendies"
 import { daemonReport, health } from "./health"
 import { landing, usageLimitNote } from "./landing"
+import { liveLine } from "./live"
+import { lineAsk, lineTold } from "./phone"
 import { machineLink, machineReports, memoryFloor, storageLine } from "./machines"
 import { PROCEDURES, type ProcedureName } from "./procedures"
 import { listedSetting, settingChoice } from "./settings"
@@ -52,6 +54,9 @@ const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["cursor", cursor],
   ["transcript-page", transcriptPage],
   ["person-line", personLine],
+  ["live-line", liveLine],
+  ["line-ask", lineAsk],
+  ["line-told", lineTold],
 ] as never
 
 const sentAgain = <T>(decoder: Decoder<T>, value: unknown): unknown => {

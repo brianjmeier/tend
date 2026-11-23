@@ -1,0 +1,42 @@
+[
+  {
+    "kind": "request",
+    "id": 1,
+    "method": "GET",
+    "path": "/v1/health",
+    "bytes": 0
+  },
+  {
+    "kind": "request",
+    "id": 2,
+    "method": "POST",
+    "path": "/v1/rpc/tendies.list",
+    "bytes": 2
+  },
+  {
+    "kind": "abort",
+    "id": 2
+  },
+  {
+    "kind": "pair",
+    "code": "ABCD2345",
+    "key": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+      "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+    },
+    "name": "iPhone",
+    "signature": "MEUCIQDx"
+  },
+  {
+    "kind": "prove",
+    "key": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+      "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+    },
+    "signature": "MEUCIQDx"
+  }
+]

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { BuildId, TendyId, type Json, type LiveAsk, type LiveLine, type WorkState } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
+import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Served } from "../../../../packages/world/src/index"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read } from "./index"
@@ -153,7 +154,7 @@ describe("the table's doors", () => {
 describe("the door", () => {
   test("answers health to anyone, naming its build and when it began to listen, and nothing at a route it does not serve", async () => {
     const { door } = made()
-    expect([read(await door(arrived("GET", "/v1/health", null, ""))), read(await door(arrived("GET", "/v1/nothing", APP, ""))).status]).toEqual([{ status: 200, body: { status: "ready", instance: "instance-1", build: "next-7", startedAt: "2026-11-16T09:00:00.000Z" } }, 404])
+    expect([read(await door(arrived("GET", "/v1/health", null, ""))), read(await door(arrived("GET", "/v1/nothing", APP, ""))).status]).toEqual([{ status: 200, body: { status: "ready", instance: "instance-1", build: "next-7", startedAt: "2026-11-16T09:00:00.000Z", wire: WIRE_MARK } }, 404])
   })
 
   test("refuses a call with no credential or one it did not draw, and a Tendy's credential on the app's procedures", async () => {
