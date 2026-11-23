@@ -1,4 +1,4 @@
-import type { PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
+import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
 import { ageOf } from "./age"
 import { qrCodeOf, type QrCode } from "./qr"
 
@@ -20,6 +20,7 @@ export type PhoneView = {
   readonly setting: PhoneSwitch | null
   readonly canPair: boolean
   readonly pairing: PhonePairingView | null
+  readonly ended: string | null
   readonly devices: readonly PhoneDeviceView[]
 }
 
@@ -54,17 +55,24 @@ const pairingView = (shown: PhoneShown, now: number): PhonePairingView | null =>
   return { code: pairing.code, link: pairing.link, scan: qr === null ? { kind: "too-long" } : { kind: "code", qr }, ends: `The code works for ${left} more minute${left === 1 ? "" : "s"}.` }
 }
 
+const endedWords = (ended: CodeEnded): string => {
+  if (ended.kind === "used") return `The last code paired ${ended.device}.`
+  if (ended.kind === "spent") return `Someone tried the last code ${ended.tries} times without the right letters, so it stopped working and they were not let in.`
+  return "The last code ran out of time before a phone used it."
+}
+
 const deviceView = (device: PhoneDevice, now: number): PhoneDeviceView => ({ id: device.id, name: device.name, seen: `Last seen ${ago(device.seen, now)}`, paired: `Paired ${ago(device.paired, now)}` })
 
 export const phoneView = (reading: PhoneReading, now: number): PhoneView => {
-  if (reading.kind === "reading") return { tone: "working", words: "Asking about the phone.", setting: null, canPair: false, pairing: null, devices: [] }
-  if (reading.kind === "refused") return { tone: "refused", words: reading.why, setting: null, canPair: false, pairing: null, devices: [] }
+  if (reading.kind === "reading") return { tone: "working", words: "Asking about the phone.", setting: null, canPair: false, pairing: null, ended: null, devices: [] }
+  if (reading.kind === "refused") return { tone: "refused", words: reading.why, setting: null, canPair: false, pairing: null, ended: null, devices: [] }
   const { shown } = reading
   return {
     ...lineWords(shown.line, shown.devices.length),
     setting: { on: shown.on, relay: shown.relay },
     canPair: shown.line.kind === "up",
     pairing: pairingView(shown, now),
+    ended: shown.line.kind === "up" && shown.ended !== null ? endedWords(shown.ended) : null,
     devices: shown.devices.map((device) => deviceView(device, now)),
   }
 }

@@ -1,5 +1,5 @@
 import { at, decodeWith, list, struct, text, type At } from "../../../../packages/protocol/src/decode"
-import { deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
+import { deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, type CodeEnded, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { FileError, nowAt, type World } from "../../../../packages/world/src/index"
 
@@ -21,6 +21,7 @@ export type Devices = {
   list(): readonly Device[]
   start(): Code
   live(): Code | null
+  ended(): CodeEnded | null
   pair(code: string, key: DeviceKey, name: string): Promise<Paired>
   known(key: DeviceKey): Promise<Device | null>
   holds(id: string): boolean
@@ -29,7 +30,7 @@ export type Devices = {
   forgetAll(): Promise<void>
 }
 
-type Live = { readonly code: string; readonly ends: number; tries: number; spent: boolean }
+type Live = { readonly code: string; readonly ends: number; tries: number; spent: boolean; usedBy: string | null }
 
 const NO_CODE = "there is no pairing code now: start pairing again in the daemon's settings"
 
@@ -110,22 +111,29 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
   return {
     list: () => kept,
     start: () => {
-      live = { code: drawn(), ends: world.clock.now() + PAIRING_MS, tries: 0, spent: false }
+      live = { code: drawn(), ends: world.clock.now() + PAIRING_MS, tries: 0, spent: false, usedBy: null }
       return { code: live.code, ends: live.ends }
     },
     live: () => {
       const now = current()
       return now === null ? null : { code: now.code, ends: now.ends }
     },
+    ended: () => {
+      if (live === null) return null
+      if (live.usedBy !== null) return { kind: "used", device: live.usedBy }
+      if (live.spent) return { kind: "spent", tries: live.tries }
+      return world.clock.now() >= live.ends ? { kind: "expired" } : null
+    },
     pair: async (code, key, name) => {
       const unnamed = deviceNameRefusal(name)
       if (unnamed !== null) return { kind: "refused", why: unnamed }
-      const why = tried(code)
-      if (why !== null) return { kind: "refused", why }
       const id = await deviceIdOf(world, key)
       if (id === null) return { kind: "refused", why: "the phone's key is not a P-256 key" }
+      const why = tried(code)
+      if (why !== null) return { kind: "refused", why }
       const at = stamp()
       const paired: Device = { id, name: namedApart(id, name), paired: at, seen: at, key }
+      if (live !== null) live.usedBy = paired.name
       kept = [...kept.filter((one) => one.id !== id), paired]
       await write()
       return { kind: "paired", device: paired }

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
-import type { PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
+import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
 import { phoneView } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
 const LINK = "tend-gardens://pair?relay=http%3A%2F%2F127.0.0.1%3A8787&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
 
-const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null })
+const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null, ended: null })
 
 const DEVICE: PhoneDevice = { id: "devicefingerprintabcdefghijklmno", name: "Brian's phone", paired: "2026-11-21T10:00:00.000Z", seen: "2026-11-23T09:57:00.000Z" }
 
@@ -47,8 +47,8 @@ describe("the phone, as a machine's settings say it", () => {
 
   test("before the machine answers it says it is asking, a refusal is said in the machine's words, and neither offers the switch", () => {
     expect([phoneView({ kind: "reading" }, NOW), phoneView({ kind: "refused", why: "this read waits for the link to devbox" }, NOW)]).toEqual([
-      { tone: "working", words: "Asking about the phone.", setting: null, canPair: false, pairing: null, devices: [] },
-      { tone: "refused", words: "this read waits for the link to devbox", setting: null, canPair: false, pairing: null, devices: [] },
+      { tone: "working", words: "Asking about the phone.", setting: null, canPair: false, pairing: null, ended: null, devices: [] },
+      { tone: "refused", words: "this read waits for the link to devbox", setting: null, canPair: false, pairing: null, ended: null, devices: [] },
     ])
   })
 
@@ -73,6 +73,16 @@ describe("the phone, as a machine's settings say it", () => {
     const ended = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing: { ...pairing, ends: "2026-11-23T09:59:59.000Z" } } }, NOW).pairing
     const down = phoneView({ kind: "read", shown: { ...shown({ kind: "dialling", attempt: 2, why: "dropped" }), pairing } }, NOW).pairing
     expect([live?.code, live?.link, live?.ends, live?.scan.kind, live?.scan.kind === "code" ? live.scan.qr.version : null, ended, down]).toEqual(["ABCD2345", LINK, "The code works for 10 more minutes.", "code", 8, null, null])
+  })
+
+  test("a code that ended says how where the code was: used by a named phone, tried five times and not let in, or out of time; with the line down it says nothing", () => {
+    const endedAs = (ended: CodeEnded, line: PhoneLine = { kind: "up" }): string | null => phoneView({ kind: "read", shown: { ...shown(line), ended } }, NOW).ended
+    expect([endedAs({ kind: "used", device: "iPhone 2" }), endedAs({ kind: "spent", tries: 5 }), endedAs({ kind: "expired" }), endedAs({ kind: "expired" }, { kind: "dialling", attempt: 2, why: "dropped" })]).toEqual([
+      "The last code paired iPhone 2.",
+      "Someone tried the last code 5 times without the right letters, so it stopped working and they were not let in.",
+      "The last code ran out of time before a phone used it.",
+      null,
+    ])
   })
 
   test("a link too long for a code to scan still comes as a link to copy", () => {

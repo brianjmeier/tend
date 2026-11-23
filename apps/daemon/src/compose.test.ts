@@ -390,7 +390,7 @@ describe("the composed daemon, over its socket", () => {
     ])
     const shown = await rpc(daemon, "phone.state", daemon.app, { machine: "local" })
     await daemon.stop()
-    expect([asked.map((answer) => answer.status), shown.status, shown.body]).toEqual([[401, 401, 401, 401, 401], 200, { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null }])
+    expect([asked.map((answer) => answer.status), shown.status, shown.body]).toEqual([[401, 401, 401, 401, 401], 200, { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null }])
   })
 
   test("off, a daemon dials no relay; turned on with a relay's address, it claims its route, and a phone paired from the app calls as the app on a sealed line", async () => {

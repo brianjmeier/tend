@@ -142,8 +142,11 @@ export const phoneDevice = struct<PhoneDevice>({ id: text, name: text, paired: a
 export type Pairing = { readonly code: string; readonly link: string; readonly ends: At }
 export const pairing = struct<Pairing>({ code: text, link: text, ends: at })
 
-export type PhoneShown = { readonly on: boolean; readonly relay: string; readonly line: PhoneLine; readonly devices: readonly PhoneDevice[]; readonly pairing: Pairing | null }
-export const phoneShown = struct<PhoneShown>({ on: flag, relay: text, line: phoneLine, devices: list(phoneDevice), pairing: nullable(pairing) })
+export type CodeEnded = { readonly kind: "used"; readonly device: string } | { readonly kind: "spent"; readonly tries: number } | { readonly kind: "expired" }
+export const codeEnded = union<CodeEnded>({ used: { device: text }, spent: { tries: whole }, expired: {} })
+
+export type PhoneShown = { readonly on: boolean; readonly relay: string; readonly line: PhoneLine; readonly devices: readonly PhoneDevice[]; readonly pairing: Pairing | null; readonly ended: CodeEnded | null }
+export const phoneShown = struct<PhoneShown>({ on: flag, relay: text, line: phoneLine, devices: list(phoneDevice), pairing: nullable(pairing), ended: nullable(codeEnded) })
 
 const readJson = (said: string): unknown => {
   try {

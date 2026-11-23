@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { DEVICE_NAME_WORDS, type DeviceKey } from "../../../../packages/protocol/src/phone"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Files, World } from "../../../../packages/world/src/index"
-import { devices, SEEN_EVERY_MS } from "./devices"
+import { devices, PAIRING_MS, PAIRING_TRIES, SEEN_EVERY_MS } from "./devices"
 
 const FOLDER = "/daemon/phone"
 
@@ -73,4 +73,23 @@ test("a name with control or direction characters is refused in words, and the c
   const refused = await Promise.all(["iPhone‮enod", "iPhone\nAdmin", "iPhone​"].map((name) => store.pair(code, key, name)))
   const after = await store.pair(code, key, "iPhone")
   expect([refused.map((one) => (one.kind === "refused" ? one.why : one.kind)), after.kind]).toEqual([[DEVICE_NAME_WORDS, DEVICE_NAME_WORDS, DEVICE_NAME_WORDS], "paired"])
+})
+
+test("the last code keeps how it ended: used by a named phone, spent by wrong tries, or out of time, until a new code is made", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const store = await devices(fake.world, FOLDER)
+  const key = await keyOf(fake)
+  const before = store.ended()
+  const { code } = store.start()
+  const live = store.ended()
+  await store.pair(code, key, "iPhone")
+  const used = store.ended()
+  store.start()
+  for (let at = 0; at < PAIRING_TRIES; at += 1) await store.pair("AAAAAAAA", key, "iPhone")
+  const spent = store.ended()
+  store.start()
+  fake.clock.advance(PAIRING_MS)
+  const expired = store.ended()
+  store.start()
+  expect([before, live, used, spent, expired, store.ended()]).toEqual([null, null, { kind: "used", device: "iPhone" }, { kind: "spent", tries: PAIRING_TRIES }, { kind: "expired" }, null])
 })

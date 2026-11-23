@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { refusal } from "../../../../packages/client/src/index"
 import type { Answer, Json } from "../../../../packages/protocol/src/index"
-import type { PhoneDevice, PhoneLine, PhoneShown } from "../../../../packages/protocol/src/phone"
+import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../../../packages/protocol/src/phone"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { PhoneSection, type Copy, type PhoneCalls } from "./phone-section"
@@ -19,7 +19,7 @@ const PHONE: PhoneDevice = { id: "devicefingerprintabcdefghijklmno", name: "Bria
 const done = (said: string): Answer => ({ kind: "done", done: { [said]: true } as never })
 
 const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy) => {
-  let shown: PhoneShown = { on: line.kind !== "off", relay: "http://127.0.0.1:8787", line, devices, pairing: null }
+  let shown: PhoneShown = { on: line.kind !== "off", relay: "http://127.0.0.1:8787", line, devices, pairing: null, ended: null }
   const sent: string[] = []
   const calls: PhoneCalls = {
     state: async () => shown,
@@ -97,6 +97,29 @@ describe("the phone under a machine in settings", () => {
       within(pairing).getByText("Copied the link.").textContent,
       view.getByRole("button", { name: "A new pairing code" }).textContent,
     ]).toEqual([["pair"], "8", "ABCD2345", LINK, "The code works for 10 more minutes.", LINK, "Copied the link.", "A new pairing code"])
+  })
+
+  test("a code that ended says how where the code was, and the press beside it makes a new one", async () => {
+    const { calls, sent } = keptPhone({ kind: "up" }, [], CLIPBOARD)
+    let ended: CodeEnded | null = { kind: "spent", tries: 5 }
+    const endedCalls: PhoneCalls = {
+      ...calls,
+      state: async () => ({ ...((await calls.state()) as PhoneShown), ended }),
+      pair: async () => {
+        ended = null
+        return calls.pair()
+      },
+    }
+    const view = await shownWith(endedCalls)
+    const place = view.container.querySelector("[data-phone-ended]") as HTMLElement
+    const before = [within(place).getByText("Someone tried the last code 5 times without the right letters, so it stopped working and they were not let in.").textContent, view.queryAllByRole("button", { name: /pair/i }).length]
+    await press(within(place).getByRole("button", { name: "A new pairing code" }))
+    expect([before, sent, view.container.querySelector("[data-phone-ended]"), view.container.querySelector("[data-phone-code]")?.textContent]).toEqual([
+      ["Someone tried the last code 5 times without the right letters, so it stopped working and they were not let in.", 1],
+      ["pair"],
+      null,
+      "ABCD2345",
+    ])
   })
 
   test("with no clipboard handed in, the link is still there to select, and no copy is offered", async () => {

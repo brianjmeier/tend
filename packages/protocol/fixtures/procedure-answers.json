@@ -1067,7 +1067,8 @@
       "code": "ABCDEFGH",
       "link": "tend-gardens://pair?relay=https%3A%2F%2Frelay.example&route=abcdefghijklmnopqrstuvwxyz&code=ABCDEFGH&seal=abcdefghijklmnopqrstuvwxyz234567",
       "ends": "2026-11-23T09:10:00.000Z"
-    }
+    },
+    "ended": null
   },
   "phone.pair": {
     "code": "ABCDEFGH",

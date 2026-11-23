@@ -64,8 +64,8 @@ test("what the phone shows keeps the setting as written, and a change of words a
   await one.turn(phoneTurnOf("on", "https://relay.example/path"))
   const wrong = await one.shown()
   expect([off, wrong, told, fake.lines.dialed()]).toEqual([
-    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null },
-    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null },
+    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null, ended: null },
+    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null, ended: null },
     2,
     [],
   ])

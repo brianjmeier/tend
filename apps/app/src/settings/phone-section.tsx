@@ -253,14 +253,24 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
       )}
       {view.canPair ? (
         <div className="flex flex-wrap items-center gap-2 py-2">
-          <Press kind="primary" icon="plus" onClick={() => void pair()}>
-            {view.pairing === null ? "Pair a phone" : "A new pairing code"}
-          </Press>
+          {view.ended === null ? (
+            <Press kind="primary" icon="plus" onClick={() => void pair()}>
+              {view.pairing === null ? "Pair a phone" : "A new pairing code"}
+            </Press>
+          ) : null}
           {view.devices.length === 0 ? null : <Rekey act={act} rekey={calls.rekey} />}
         </div>
       ) : null}
       <Note notice={why === null ? null : { words: why, tone: "error" }} />
       {view.pairing === null ? null : <PairingShown pairing={view.pairing} copy={calls.copy} />}
+      {view.pairing === null && view.ended !== null ? (
+        <div data-phone-ended="" className="flex flex-col items-start gap-2 py-2">
+          <p className="m-0 break-words text-meta text-ink">{view.ended}</p>
+          <Press kind="primary" icon="plus" onClick={() => void pair()}>
+            A new pairing code
+          </Press>
+        </div>
+      ) : null}
       {devices.map((device) => (
         <Device key={device.id} device={device} act={act} />
       ))}
