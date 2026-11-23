@@ -2,7 +2,7 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-PHONE-1 to PHONE-5, and the layout half of PHONE-7.
+PHONE-1 to PHONE-5, the layout half of PHONE-7, and PHONE-8 for iOS.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps, and the check
@@ -313,6 +313,50 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
 - **Old:** `native/tend-shell` (`mobile.rs`, the iOS and Android
   settings), `apps/mobile/build-ios-sim.sh`. Not `env.sh`, which commits a
   team's id.
+- **Built on 23 November, for iOS,** ahead of the page's pairing screen
+  (PHONE-7), to the decisions F4, F12, F30 and F31. Android follows.
+  - **One crate, two builds.** `native/shell` builds the Mac's window and
+    the phone app. The phone app has no daemon, no bridge to a socket and
+    no updater. Its page may ask the shell two things and nothing else:
+    `shell_kind`, which answers `"phone"`, and `opened_link`, which
+    answers the `tend-gardens://` link the app was opened with, once, or
+    nothing. A newer link replaces a waiting one; a link of another
+    scheme, or one over 4096 bytes, is never kept. Each build lists only
+    its own commands.
+  - **No dependency was added.** An opened link comes from Tauri's own
+    event. The crate also builds as a static library now, which Tauri's
+    iOS build needs; the Mac app is unchanged.
+  - **The app:** "Tend Gardens", `dev.tend.gardens`, iPhone and iPad, the
+    link scheme `tend-gardens`, Tend's leaf as its icon. Out of the app
+    only WebSockets go: `wss:` anywhere, `ws:` to this device alone.
+  - **Three commands,** in the new `apps/phone`:
+    `bun run build:phone-sim` builds the page and the app and prints
+    where the app is; `bun run start:phone-sim iphone` (or `ipad`) makes
+    the simulator device if it is missing, starts it, installs and starts
+    the app; `bun run open:phone-sim iphone '<link>'` opens a link in it.
+    The devices are Tend Gardens' own, "Tend Gardens iPhone" and "Tend
+    Gardens iPad"; no other device is touched and none is erased.
+  - **The build refuses, in words,** an app that is not the one meant: a
+    wrong id or name; no `tend-gardens` link; not built for both iPhone
+    and iPad; an iPad that cannot turn; anything under App Transport
+    Security but local networking; any permission asked for (the camera
+    among them); running in the background; an Apple team named in the
+    project (refused before the build, so no keychain is reached) or in
+    the signature.
+  - **Seen:** the app starts on both devices and draws the page's "The
+    daemon is not reachable" state, since the page on `main` does not yet
+    know it is on a phone. A made-up pairing link reaches iOS, which asks
+    "Open in 'Tend Gardens'?".
+  - **Not seen yet:** the link reaching the page in the running app (the
+    Rust tests prove the hand-off; the tap on "Open" is made in PHONE-9),
+    and a start through a link while the app is not running.
+  - **Left:** the app says version 1.0.0, not the Mac's. A start that
+    fails closes the app with nothing on screen. A link the page follows
+    out of the app does nothing on the phone.
+  - **Android will need:** `cdylib` among the crate's kinds; its own
+    project, settings and link scheme; its own rule for the page's
+    address, which Android serves from another one; the phone's
+    permissions opened to it; an emulator start in `apps/phone`.
 - **Needs:** PHONE-7. **Ticket:** PHN-04.
 
 ### PHONE-9. End to end in the simulator

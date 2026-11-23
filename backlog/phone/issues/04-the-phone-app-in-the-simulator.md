@@ -15,3 +15,5 @@ Spec: [The phone and the iPad reach Tend Gardens](../spec.md), built by [the pla
 **Ref**: `native/shell`; `native/tend-shell`, `apps/mobile` on `backup/main-before-gardens`.
 
 ## Comments
+
+- 2026-11-23: PHONE-8 is built for iOS, reviewed by an agent that did not build it, fixed, and on `main`: one command builds the phone app, another starts it in an iPhone or iPad simulator of Tend Gardens' own, and no dependency was added. Left: the page's pairing screen (PHONE-7), the run end to end (PHONE-9), and Android.

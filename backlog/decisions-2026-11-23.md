@@ -154,6 +154,10 @@ is named, so you know how late it can still change cheaply.
 | F30 | The phone app asks its shell two things only: whether it is the phone app, and the pairing link it was opened with. The seal, the keys and what is kept are the page's. | A shell that holds the keys or the line, as the old one did. | F9: the page is the same page everywhere, and a thin shell is little to keep in step for iOS and Android. The cost: the keys sit in the web view's own storage, not the phone's keychain. | Add a command to the shell; the page's storage is behind one interface. |
 | F31 | One shell builds the Mac's window and the phone app, and the phone app's id is the Mac app's, `dev.tend.gardens`. | A second shell; an id ending in `.phone`. | One set of settings to keep. The daily Tend's phone app has another id and is left alone. Signing for a real device (PHONE-12) is where an id is hard to change. | Cheap until PHONE-12. |
 | F32 | The client over the relay (PHONE-6, with the rest of PHONE-7) and the phone shell (PHONE-8) are built at the same time, against the seam of F30 written into both briefs. | PHONE-8 after PHONE-7, as the plan orders them. | The shell's unknown is the toolchain, not the page, and it is the long pole to the simulator. | None needed. |
+| F33 | The phone app's build refuses a wrong app in words: any exception to App Transport Security but local networking, any permission, background running, an iPad that cannot turn, an Apple team in the project or the signature. | Checking the three things the plan named. | The review found builds that would pass and should not: plain HTTP allowed to listed domains, and a team that would sign with your identity from the keychain. | One function, `infoRefusals`, and one check of the project. |
+| F34 | A pairing link is not trusted. With no pairing kept, a link pairs at once and the screen names the relay it paired through. With one kept, a link never replaces it by itself: the app says one arrived and offers "Pair with this instead". | Pairing with whatever link arrives. | Any web page or app can ask iOS to open a `tend-gardens://` link, so a link could swap your Mac for someone's relay and daemon. | One screen. |
+| F35 | The shell is on `main` before the page knows it is on a phone, so the app today shows "The daemon is not reachable". | Holding the shell until the pairing screen lands. | Nothing ships the phone app, and PHONE-9 needs both. | None needed. |
+| W10 | Tend Gardens 0.1.2 is published from the install checkout and pushed, with the tag `gardens-v0.1.2`. Your app takes it when you press "Refresh to install" in its Settings: with the app already in Applications an install only publishes, and I cannot press in the app. | Removing the app and installing it afresh, which needs no press. | Removing your app to save one press is the wrong trade. | Say so and I do it that way. |
 
 ## Still yours, and not taken
 
@@ -166,6 +170,17 @@ each is reached:
 - Anything on the devbox beyond what you allowed: linking it from Tend
   Gardens, starting a Tendy there, handing it your folder.
 - Installing over, or touching, the daily Tend.
+- **One press, waiting now:** in Tend Gardens, Settings, "Refresh to
+  install", to take 0.1.2. I opened the app in the background so it would
+  fetch the update.
+- **How I test the installed app and link the devbox.** I cannot click in
+  the app: macOS gives this session no control of other apps. Two ways,
+  and it is yours to pick: let me speak to the installed daemon as the
+  window does, by reading its credential under
+  `~/Library/Application Support/dev.tend`, which I have kept out of
+  bounds; or give the terminal Accessibility access in System Settings, so
+  I can press in the window. Until then the test of the installed app and
+  the devbox link wait, and everything else carries on.
 - Keeping the window's credential where only the app can read it (a
   Keychain item for the signed app, or the daemon checking who connects).
   It uses the app's signing identity. Until then a Tendy set on reading it
