@@ -163,6 +163,22 @@ test("a paired phone calls a procedure on its list as the app, is refused one of
   side.owner.stop()
 })
 
+test("a request aborted while its body comes gives back what it held: more than 8 MiB of bodies aborted in turn, and one more body is still taken", async () => {
+  const side = await answering(HEALTH)
+  const { client } = await paired(side)
+  const piece = 2 * 1024 * 1024
+  const healthy: number[] = []
+  for (const id of [11, 12, 13, 14, 15]) {
+    client.sendAsk({ kind: "request", id, method: "POST", path: "/v1/rpc/tendies.list", bytes: 2 * piece })
+    client.sendPieces(id, new Uint8Array(piece))
+    client.sendAsk({ kind: "abort", id })
+    healthy.push((await client.request("GET", "/v1/health", null)).status)
+  }
+  const listed = await client.request("POST", "/v1/rpc/tendies.list", {})
+  expect([healthy, listed.status]).toEqual([[200, 200, 200, 200, 200], 200])
+  side.owner.stop()
+})
+
 test("a pairing code pairs once: a second phone with the same code is refused in words", async () => {
   const side = await answering(HEALTH)
   const fingerprint = await side.fingerprint()

@@ -266,6 +266,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     else if (asked.kind === "prove") await prove(asked)
     else {
       flights.get(asked.id)?.abort()
+      held -= filling.get(asked.id)?.have ?? 0
       filling.delete(asked.id)
     }
   }

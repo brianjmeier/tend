@@ -1,5 +1,5 @@
 import { base64UrlOf } from "../../../../../packages/protocol/src/keys"
-import { lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineTold } from "../../../../../packages/protocol/src/phone"
+import { lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineAsk, type LineTold } from "../../../../../packages/protocol/src/phone"
 import { ackBatcher, encodePipeAck } from "../../../../../packages/protocol/src/relay"
 import { phoneHello, readSealed, type Seal } from "../../../../../packages/protocol/src/seal"
 import type { Cryptography, KeyPair, Line, Lines } from "../../../../../packages/world/src/index"
@@ -14,6 +14,9 @@ export type SealedClient = {
   request(method: "GET" | "POST", path: string, body: unknown): Promise<Answered>
   firstLines(method: "GET" | "POST", path: string, body: unknown, count: number): Promise<readonly string[]>
   sendRaw(sealed: Uint8Array): void
+  sendAsk(ask: LineAsk): void
+  sendPieces(id: number, bytes: Uint8Array): void
+  settled(): Promise<void>
   sentFrames(): readonly Uint8Array[]
   readonly closed: Promise<{ readonly code: number; readonly reason: string }>
   close(): void
@@ -114,6 +117,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     waiting.set(id, one)
     sendSealed(lineControl({ kind: "request", id, method, path, bytes: bytes.length }))
     for (const piece of linePieces(id, bytes)) sendSealed(piece)
+    if (gone) void Promise.resolve().then(heard)
     return one
   }
 
@@ -152,6 +156,11 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     sendRaw: (sealed) => {
       line?.send(sealed)
     },
+    sendAsk: (ask) => sendSealed(lineControl(ask)),
+    sendPieces: (id, bytes) => {
+      for (const piece of linePieces(id, bytes)) sendSealed(piece)
+    },
+    settled: () => sending,
     sentFrames: () => [...frames],
     closed: closed.promise,
     close: () => line?.close(1000, "the phone is done"),
