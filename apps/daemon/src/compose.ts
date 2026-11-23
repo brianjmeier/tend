@@ -668,8 +668,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
       procedure("code.yours", "app", async () => yoursOf(codeAsked(), loaded.code.state())),
       reading("folders.list", "app", async (input) => {
-        const entries = roster.roster().entries
-        const known = () => knownFoldersOf([...settings.listedHere(), ...entries.flatMap((entry) => settings.listed(entry.id))], entries.map((entry) => entry.worktree))
+        const known = () => knownFoldersOf({ machine, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)
         return read.kind === "listed" ? answered(read.listing) : { kind: "refused", error: "invalid", why: read.why }
       }),

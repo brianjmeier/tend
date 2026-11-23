@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { SettingId, type Control, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
+import { SettingId, type Control, type Json, type ListedSetting, type TendyId } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
-import { FileError, type Files } from "../../../../packages/world/src/index"
+import { FileError, type Files, type MachineId } from "../../../../packages/world/src/index"
 import { foldersUnder, knownFoldersOf, type FolderReading } from "./index"
 
 const HOME = "/Users/you"
@@ -66,15 +66,31 @@ describe("the folders directly under a path, read by the daemon of the machine a
 
 describe("the folders Tend knows on a machine", () => {
   const listed = (id: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label: id, control, value }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "", items: null })
+  const mac = "mac" as MachineId
+  const devbox = "devbox" as MachineId
 
   test("are the folders its settings name and the worktrees its Tendies work in, each once, never a repository's address or a setting of another kind", () => {
-    const settings = [
-      listed("code.own", { kind: "folder", remote: false }, `${HOME}/tend-code`),
-      listed("databases.folder", { kind: "folder", remote: false }, ""),
-      listed("builder.repository", { kind: "folder", remote: true }, `${HOME}/code/tend`),
-      listed("fixer.repository", { kind: "folder", remote: true }, "git@github.com:you/shelf.git"),
-      listed("pr.botNudge", { kind: "text" }, "/not/a/folder"),
+    const here = [listed("code.own", { kind: "folder", remote: false }, `${HOME}/tend-code`), listed("databases.folder", { kind: "folder", remote: false }, ""), listed("pr.botNudge", { kind: "text" }, "/not/a/folder")]
+    const inGarden = [listed("builder.repository", { kind: "folder", remote: true }, `${HOME}/code/tend`), listed("fixer.repository", { kind: "folder", remote: true }, "git@github.com:you/shelf.git")]
+    const entries = [
+      { id: "t-shelf" as TendyId, machine: mac, worktree: null },
+      { id: "t-quiet-heron" as TendyId, machine: mac, worktree: `${HOME}/code/tend` },
+      { id: "t-calm-otter" as TendyId, machine: mac, worktree: "/worktrees/t-calm-otter" },
     ]
-    expect(knownFoldersOf(settings, [`${HOME}/code/tend`, null, "/worktrees/t-quiet-heron"])).toEqual([`${HOME}/code/tend`, `${HOME}/tend-code`, "/worktrees/t-quiet-heron"])
+    expect(knownFoldersOf({ machine: mac, entries, here, listed: () => inGarden })).toEqual([`${HOME}/code/tend`, `${HOME}/tend-code`, "/worktrees/t-calm-otter"])
+  })
+
+  test("leave out the worktrees and the gardens' folders of Tendies another machine keeps", () => {
+    const entries = [
+      { id: "t-shelf" as TendyId, machine: mac, worktree: `${HOME}/wt/shelf` },
+      { id: "t-far-garden" as TendyId, machine: devbox, worktree: null },
+      { id: "t-far-heron" as TendyId, machine: devbox, worktree: "/home/you/wt/heron" },
+    ]
+    const gardens: Readonly<Record<string, readonly ListedSetting[]>> = {
+      "t-shelf": [listed("builder.repository", { kind: "folder", remote: true }, `${HOME}/code/shelf`)],
+      "t-far-garden": [listed("builder.repository", { kind: "folder", remote: true }, "/home/you/code/far")],
+      "t-far-heron": [],
+    }
+    expect(knownFoldersOf({ machine: mac, entries, here: [], listed: (garden) => gardens[garden] ?? [] })).toEqual([`${HOME}/code/shelf`, `${HOME}/wt/shelf`])
   })
 })

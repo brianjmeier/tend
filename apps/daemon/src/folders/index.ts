@@ -1,5 +1,6 @@
-import { folderPathOf, type FolderListing, type ListedSetting } from "../../../../packages/protocol/src/index"
-import { nameOf, thrownWords, type Files } from "../../../../packages/world/src/index"
+import { folderPathOf, type FolderListing, type ListedSetting, type TendyId } from "../../../../packages/protocol/src/index"
+import type { RosterEntry } from "../../../../packages/tend/src/ports"
+import { nameOf, thrownWords, type Files, type MachineId } from "../../../../packages/world/src/index"
 
 export type FolderReading = {
   readonly files: Pick<Files, "list" | "kind" | "canonicalize">
@@ -46,7 +47,15 @@ const namedFolder = (listed: ListedSetting): readonly string[] => {
   return control.kind === "folder" && typeof value === "string" && value.startsWith("/") ? [value] : []
 }
 
-export const knownFoldersOf = (settings: readonly ListedSetting[], worktrees: readonly (string | null)[]): readonly string[] => {
-  const known = [...settings.flatMap(namedFolder), ...worktrees.flatMap((one) => (one === null ? [] : [one]))]
+export type Knowing = {
+  readonly machine: MachineId
+  readonly entries: readonly Pick<RosterEntry, "id" | "machine" | "worktree">[]
+  readonly here: readonly ListedSetting[]
+  readonly listed: (garden: TendyId) => readonly ListedSetting[]
+}
+
+export const knownFoldersOf = ({ machine, entries, here, listed }: Knowing): readonly string[] => {
+  const kept = entries.filter((entry) => entry.machine === machine)
+  const known = [...[...here, ...kept.flatMap((entry) => listed(entry.id))].flatMap(namedFolder), ...kept.flatMap((entry) => (entry.worktree === null ? [] : [entry.worktree]))]
   return [...new Set(known)].sort()
 }
