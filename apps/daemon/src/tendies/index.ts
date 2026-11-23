@@ -25,6 +25,7 @@ import {
   whole,
   type Adopting,
   type Answer,
+  type Pressed,
   type ArchivedLine,
   type AskId,
   type At,
@@ -60,6 +61,7 @@ import { helperStartWords, startersOf } from "../../../../packages/tend/src/help
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
 import { openPickWords, openPicksOf, owedByHanded, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
 import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
+import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
 import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
@@ -113,6 +115,8 @@ export type Tendies = {
   handedTo(tendy: TendyId): readonly Handed[]
   missed(tendy: TendyId): readonly Missed[]
   keepMissed(tendy: TendyId, missed: readonly Missed[]): Promise<void>
+  pressed(tendy: TendyId): readonly Pressed[]
+  keepPressed(tendy: TendyId, pressed: Pressed): Promise<Answer | null>
   say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -307,7 +311,7 @@ const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
-export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), ...listenerParts(doc, tendy)]
+export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), pressedKey(tendy), ...listenerParts(doc, tendy)]
 
 const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"], (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
@@ -649,6 +653,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const keepMissed = async (tendy: TendyId, missed: readonly Missed[]): Promise<void> => {
     if (!isLive(live(tendy)) || ending.has(tendy)) return
     await writer.commit(() => missedWith(tendy, missed))
+  }
+
+  const keepPressed = async (tendy: TendyId, pressed: Pressed): Promise<Answer | null> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return entry
+    await writer.commit((doc) => pressedWith(doc, tendy, pressed))
+    return null
   }
 
   const takeBack = async (tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer> => {
@@ -1527,6 +1538,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     handedTo: (tendy) => handedIn(writer.doc(), tendy),
     missed: (tendy) => missedIn(writer.doc(), tendy),
     keepMissed,
+    pressed: (tendy) => pressedIn(writer.doc(), tendy),
+    keepPressed,
     say,
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,

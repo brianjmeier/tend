@@ -29,6 +29,7 @@ import {
   type Letter,
   type PageBody,
   type PageId,
+  type Pressed,
   type RegionId,
   type RoleId,
   type Setting,
@@ -48,11 +49,12 @@ import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { type Toolkit } from "../toolkit"
-import { toolOf, callName, sourceName, toolkitOf, type ToolName, type CallName, type ListenerId, type PartName, type ToolkitId } from "../ids"
+import { toolOf, callName, sourceName, toolkitOf, CallName, type ToolName, type ListenerId, type PartName, type ToolkitId } from "../ids"
 import {
   coveredFor,
   gardensAbove,
   getTendy,
+  judgedAs,
   personCaller,
   seenBy,
   standsIn,
@@ -76,6 +78,7 @@ import { briefRefusal, type ListenerSource } from "../work"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
+import { heldPress, notLoadedWords, type Sent } from "../press"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly region: RegionId; readonly view: View }
@@ -90,6 +93,7 @@ export type Listened = { readonly by: TendyId; readonly listener: ListenerSource
 export type RanOn = { readonly machine: string; readonly call: CallName; readonly input: Json }
 export type Gave = { readonly by: Hand; readonly path: string; readonly label: string | null }
 export type Noted = { readonly tendy: TendyId; readonly words: string }
+export type PressedOn = { readonly garden: TendyId; readonly pressed: Pressed }
 
 export type Recorded = {
   readonly asks: readonly Ask[]
@@ -105,6 +109,7 @@ export type Recorded = {
   readonly ranOn: readonly RanOn[]
   readonly gives: readonly Gave[]
   readonly notes: readonly Noted[]
+  readonly presses: readonly PressedOn[]
 }
 
 type Kept = { -readonly [Key in keyof Recorded]: Recorded[Key][number][] }
@@ -119,6 +124,7 @@ export type Garden = RoleBook & Holding & {
   wear(role: string): Tend
   tendOf(tendy: TendyId): Tend
   press(garden: TendyId): Tend
+  pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   board(tendy: TendyId): GardenBoard
   proposedName(tendy: TendyId): string | null
   advance(ms: number): Promise<readonly Looked[]>
@@ -183,6 +189,7 @@ const emptyRecord = (): Kept => ({
   ranOn: [],
   gives: [],
   notes: [],
+  presses: [],
 })
 
 const unique = <T extends { readonly id: string }>(what: string, declared: readonly T[]): Map<T["id"], T> => {
@@ -556,11 +563,11 @@ export const garden = (planted: Planted): Garden => {
   const release = (held: Held): Promise<Answer> => runTool(opening(held.caller, held.madeBy, toolkitStore(held.toolkit), held.allowed, held.toolkit), held.call, held.tool, held.input)
 
   const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, found: ToolFound, input: Json): Promise<Answer> => {
-    const who = caller.who
     const check = `check-${mint()}` as CheckId
     const held: Held = { check, call, tool: found.tool, toolkit: found.toolkit, input, caller, madeBy, allowed: [] }
-    if (who.kind !== "tendy") return release(held)
-    const over = supervisorsOver(roster.roster(), supervising(), who.tendy)
+    const subject = judgedAs(caller, madeBy)
+    if (subject === null) return release(held)
+    const over = supervisorsOver(roster.roster(), supervising(), subject)
     if (over.length === 0) return release(held)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: found.tool.onlyReads }, at: at(), madeBy }
     const weighed = weigh(await hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit), [], one.toolkit)))
@@ -652,6 +659,10 @@ export const garden = (planted: Planted): Garden => {
     mail: async (tend, to, body) => {
       const refusing = roster.live(to)
       if (refusing !== null) return { kind: "refused", refusal: refusing }
+      if (tend.caller.kind === "person") {
+        words.say(to, { line: body, answered: null, at: at() })
+        return done("said", to)
+      }
       const supervisor = supervisorOf(tend, to)
       const ownHelper = getTendy(roster.roster(), to)?.helping === supervisor
       if (supervisor !== null && !ownHelper) return refused("denied", unheardWords(roster.roster(), supervisor, to))
@@ -779,6 +790,20 @@ export const garden = (planted: Planted): Garden => {
   const press = (garden: TendyId): Tend => {
     entryOf(garden)
     return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(), [], null)).tend
+  }
+
+  const drawnIn = (tendy: TendyId, region: RegionId): View | null => kept.draws.filter((one) => one.by.kind === "tendy" && one.by.tendy === tendy && one.region === region).at(-1)?.view ?? null
+
+  const pressOn = async (tendy: TendyId, sent: Sent): Promise<Answer> => {
+    const entry = entryOf(tendy)
+    const view = drawnIn(tendy, sent.region)
+    const held = heldPress(entry.name, view === null ? null : { view, drawnBy: { kind: "tendy", tendy } }, sent)
+    if (held.kind === "refused") return held.answer
+    const parsed = CallName.parse(held.press.tool)
+    if (parsed.kind === "refused" || toolAt(parsed.id) === null) return refused({ kind: "unknown", closest: [] }, notLoadedWords(held.press.label, held.press.tool))
+    const pressed: Pressed = { label: held.press.label, tool: held.press.tool, input: held.press.input, region: sent.region, drawnBy: held.drawnBy, at: at() }
+    kept.presses.push({ garden: tendy, pressed })
+    return openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(), [], null)).tend.call(held.press.tool, held.press.input)
   }
 
   const listenerUnit = (key: string, from: number, listener: Listener, named: string, on: Opening): Unit => ({
@@ -938,6 +963,7 @@ export const garden = (planted: Planted): Garden => {
     },
     tendOf,
     press,
+    pressOn,
     board: boardOf,
     proposedName: (tendy) => proposals.get(tendy) ?? null,
     advance,

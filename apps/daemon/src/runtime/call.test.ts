@@ -342,6 +342,12 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`draw ${tendy} ${region} ${view.kind}`)
       return done("drawn", region)
     },
+    pressHeld: () => ({ kind: "refused", answer: refused("unreachable", "no board is pressed in this test") }),
+    keepPressed: async () => null,
+    say: async (to, words) => {
+      c.events.push(`said ${to} ${words}`)
+      return done("said", to)
+    },
     page: async (tendy, region, page, body) => {
       c.events.push(`page ${tendy} ${region} ${page} ${body.kind}`)
       return done("drawn", page)

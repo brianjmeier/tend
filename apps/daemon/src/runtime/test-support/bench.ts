@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, pickedReply, ProgramName, RoleId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, pickedReply, ProgramName, RoleId, SayId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -17,7 +17,7 @@ import { gardensAbove, getTendy, tendyCaller, type Caller, type Isolate, type Ro
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
-import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakeProposingBench, NamingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
+import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakePressingBench, MakeProposingBench, NamingBench, PressingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
@@ -144,7 +144,7 @@ const settle = async (): Promise<void> => {
 
 type Letter = { readonly from: Hand; readonly to: TendyId; readonly body: string; readonly key: string | null }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench
+type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench
 
 const stops: (() => Promise<void>)[] = []
 
@@ -281,7 +281,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
-    draw: async () => refused("unreachable", "no board is drawn on the daemon's bench"),
+    draw: (tendy, region, view) => drawing.draw(tendy, region, view),
+    pressHeld: (tendy, sent) => drawing.press(tendy, sent),
+    keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
+    say: (to, words) => roster.say({ tendy: to, words, id: SayId.spelled(`press-${world.ids.mint()}`), goes: "after", files: [] }, []),
     page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     comments: commenting,
@@ -392,6 +395,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     teach: taught.teach,
     asks: () => up.asks.open(),
     press: (call, input) => up.calls.press(up.home, call, input, null),
+    pressOn: (tendy, sent) => up.calls.pressOn({ kind: "tendy", tendy }, sent, null),
+    pressed: async (tendy) => up.roster.pressed(tendy),
     board: (tendy) => shownBoard(up.writer.doc(), tendy, starter(tendy)),
     proposedName: (tendy) => up.roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
     comment: (letter, key) => up.commenting.deliver(PERSON, letter, key),
@@ -431,3 +436,5 @@ export const namingDaemon: MakeNamingBench = (toolkits, roles) => daemon(toolkit
 export const proposingDaemon: MakeProposingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const commentingDaemon: MakeCommentingBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const pressingDaemon: MakePressingBench = (toolkits, roles) => daemon(toolkits, roles)

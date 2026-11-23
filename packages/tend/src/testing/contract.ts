@@ -29,7 +29,8 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { PageId, type GardenBoard, type Letter } from "../../../protocol/src/index"
+import { PageId, RegionId, type GardenBoard, type Letter, type Pressed, type View } from "../../../protocol/src/index"
+import type { Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
@@ -66,6 +67,15 @@ export type ProposingBench = {
   press(call: string, input: Json): Promise<Answer>
   board(tendy: TendyId): GardenBoard
 }
+
+export type PressingBench = {
+  readonly home: TendyId
+  wear(role: string): Tend | Promise<Tend>
+  pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
+  pressed(tendy: TendyId): Promise<readonly Pressed[]>
+}
+
+export type MakePressingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<PressingBench>
 
 export type CommentingBench = {
   wear(role: string): Tend | Promise<Tend>
@@ -1720,6 +1730,156 @@ export const handing = (make: MakeBench): void => {
       await b.wear("worker")
       await b.advance(MINUTE)
       expect(heard).toEqual([[worker, tendyOf(lead)]])
+    })
+  })
+}
+
+const ONLY_THE_PERSON = "only the person opens the vault, with their own press"
+
+const HELD = "merges are held in this garden"
+
+const unstamped = (kept: readonly Pressed[]): readonly Omit<Pressed, "at">[] => kept.map(({ at: _at, ...rest }) => rest)
+
+const refusedSaying = (answer: Answer, words: string): readonly [string, boolean] => [kindOf(answer), answer.kind === "refused" && answer.refusal.why.includes(words)]
+
+export const pressing = (make: MakePressingBench): void => {
+  describe("a press on a Tendy's board calls a tool as the person", () => {
+    const CANVAS = RegionId.spelled("canvas")
+    const front = { door: "front" }
+    const drawnOpen = (tool: string, input: Json): View => ({ kind: "stack", items: [{ kind: "prose", markdown: "The vault" }, { kind: "press", label: "Open the vault", tool, input, glyph: null }] })
+    const vault = toolkit(
+      "vault",
+      {
+        open: {
+          says: "Opens the vault, for the person alone.",
+          input: { door: "string" },
+          onlyReads: false,
+          call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", { door: input.door, garden: tend.caller.garden, label: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.label : null }) : refused("denied", ONLY_THE_PERSON)),
+        },
+      },
+      [],
+    )
+    const vaulted = () => make([vault], [plain("keeper", ["vault.open"])])
+
+    test("a tool that refuses every caller but the person runs from a press on what a Tendy drew, as the person in that Tendy's garden, and is refused from the Tendy's own call", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      expect(kindOf(await keeper.draw(CANVAS, drawnOpen("vault.open", front)))).toBe("done")
+      expect(await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })).toEqual(done("opened", { door: "front", garden: own, label: "Open the vault" }))
+      expect(await keeper.call("vault.open", front)).toEqual(refused("denied", ONLY_THE_PERSON))
+    })
+
+    test("a press is kept on that Tendy with the label pressed, the tool, the input, the region and the Tendy that drew it", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, drawnOpen("vault.open", front))
+      await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })
+      expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open the vault", tool: "vault.open", input: front, region: CANVAS, drawnBy: { kind: "tendy", tendy: own } }])
+      expect(await b.pressed(b.home)).toEqual([])
+    })
+
+    test("a press for a region that holds no such press now, or for another tool or input than the one drawn, is refused in words, runs nothing and is not kept", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      const before = await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })
+      await keeper.draw(CANVAS, drawnOpen("vault.open", front))
+      const answers = [
+        before,
+        await b.pressOn(own, { region: CANVAS, at: 1, tool: "vault.open", input: front }),
+        await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.close", input: front }),
+        await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: { door: "back" } }),
+      ]
+      expect(answers.map((answer, at) => refusedSaying(answer, ["nothing drawn in canvas now", "none at 1", "calls vault.open now, not vault.close", "the input is not the one drawn"][at]!))).toEqual([
+        ["invalid", true],
+        ["invalid", true],
+        ["invalid", true],
+        ["invalid", true],
+      ])
+      expect(await b.pressed(own)).toEqual([])
+    })
+
+    test("a press whose region was drawn again since is refused, and the press drawn now runs", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, drawnOpen("vault.open", front))
+      await keeper.draw(CANVAS, drawnOpen("vault.open", { door: "back" }))
+      expect(refusedSaying(await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front }), "the input is not the one drawn")).toEqual(["invalid", true])
+      expect(await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: { door: "back" } })).toEqual(done("opened", { door: "back", garden: own, label: "Open the vault" }))
+    })
+
+    test("a press on a tool that is not loaded is refused in words, and is not kept", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, drawnOpen("ghost.open", front))
+      expect(refusedSaying(await b.pressOn(own, { region: CANVAS, at: 0, tool: "ghost.open", input: front }), "no tool ghost.open is loaded here")).toEqual(["unknown", true])
+      expect(await b.pressed(own)).toEqual([])
+    })
+
+    test("a supervisor that refuses merges while a hold is set refuses the person's own press in its words; heard with the person as the caller, it lets one through once the hold is lifted, and nobody else is started", async () => {
+      const heard: Json[] = []
+      const merges = defineToolkit({
+        id: "merges",
+        settings: [],
+        secrets: [],
+        tools: {
+          merge: { says: "Merges.", input: {}, onlyReads: false, call: async (tend) => done("merged", tend.caller.kind) },
+          hold: { says: "Holds or lifts merges.", input: { held: "boolean" }, onlyReads: false, call: async (tend, input) => done("held", (await tend.store.put("held", input.held)).kind) },
+        },
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: {
+          covers: "owner",
+          supervisors: [
+            {
+              id: "hold",
+              when: async (_tend: Tend, call) => (call.gated.kind === "tool" && call.gated.call === "merges.merge" ? call : null),
+              then: async (tend: Tend, call): Promise<Ruling> => {
+                heard.push([call.caller.kind, call.caller.garden, call.madeBy.kind])
+                return (await tend.store.get("held")) === true ? { kind: "refuse", reason: HELD } : { kind: "allow", reason: "no hold is set", words: null }
+              },
+            },
+          ],
+          helpers: [],
+        },
+        parts: {},
+        ended: async () => {},
+      })
+      const b = await make([merges], [plain("fixer", ["merges.hold"])])
+      const fixer = await b.wear("fixer")
+      const own = tendyOf(fixer)
+      await fixer.draw(CANVAS, { kind: "press", label: "Merge", tool: "merges.merge", input: {}, glyph: null })
+      const merge = { region: CANVAS, at: 0, tool: "merges.merge", input: {} }
+      const tendies = fixer.roster().entries.length
+      await fixer.call("merges.hold", { held: true })
+      const whileHeld = await b.pressOn(own, merge)
+      await fixer.call("merges.hold", { held: false })
+      const lifted = await b.pressOn(own, merge)
+      expect([whileHeld, lifted]).toEqual([refused("denied", `merges refused merges.merge: ${HELD}`), done("merged", "person")])
+      expect([heard, fixer.roster().entries.length]).toEqual([
+        [
+          ["person", own, "pressed"],
+          ["person", own, "pressed"],
+        ],
+        tendies,
+      ])
+    })
+
+    test("a press on a tool that hands words to a Tendy reaches it as the person's own line", async () => {
+      const notes = toolkit("notes", { send: { says: "Hands words to a Tendy.", input: { to: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as TendyId, input.words) } }, [])
+      const b = await make([notes], [plain("writer", [])])
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      const send = { to: own, words: "ship it on Friday" }
+      await writer.draw(CANVAS, { kind: "press", label: "Tell it", tool: "notes.send", input: send, glyph: null })
+      expect(kindOf(await b.pressOn(own, { region: CANVAS, at: 0, tool: "notes.send", input: send }))).toBe("done")
+      const told = await writer.told(own)
+      expect(told.kind === "told" ? told.told.said.map((line) => line.line) : told).toEqual(["ship it on Friday"])
     })
   })
 }

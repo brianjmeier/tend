@@ -601,7 +601,7 @@ describe("the person's press", () => {
     expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", []))
   })
 
-  test("what the person starts, mails, draws and pages is kept as by the person, in the garden pressed on", async () => {
+  test("what the person starts, draws and pages is kept as by the person, in the garden pressed on, and what they hand a Tendy is their own line to it", async () => {
     const g = pressing()
     const person = g.press(g.home)
     const tendy = await startedBy(person, "planner", "Plan the week.")
@@ -611,8 +611,10 @@ describe("the person's press", () => {
     await person.draw("main", { kind: "prose", markdown: "Nine to six." })
     await person.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
     const record = g.record()
-    const hands = [record.starts[0]!.by, record.mails[0]!.by, record.draws[0]!.by, record.pages[0]!.by]
-    expect(hands).toEqual(Array(4).fill({ kind: "person" }))
+    const hands = [record.starts[0]!.by, record.draws[0]!.by, record.pages[0]!.by]
+    expect(hands).toEqual(Array(3).fill({ kind: "person" }))
+    const told = await person.told(tendy)
+    expect([record.mails, told.kind === "told" ? told.told.said.map((line) => line.line) : told]).toEqual([[], ["skip Friday"]])
   })
 
   test("the person ends what they started and nothing a Tendy started", async () => {

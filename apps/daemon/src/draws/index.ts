@@ -1,5 +1,6 @@
 import { decodeWith, list, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
+import { heldPress, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
 import { shownBoard, type Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -28,6 +29,7 @@ export type Draws = {
   drawn(): readonly Drawn[]
   pages(): readonly DrawnPage[]
   read(tendy: TendyId, page: PageId): PageHeld
+  press(tendy: TendyId, sent: Sent): PressHeld
 }
 
 export type PageHeld = { readonly kind: "held"; readonly read: PageRead } | { readonly kind: "refused"; readonly refusal: Refusal }
@@ -183,6 +185,16 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
     },
     drawn: () => sent().flatMap(({ tendy, part }) => part.draws.map((one) => ({ by: tendy, region: one.region, view: one.view }))),
     pages: () => sent().flatMap(({ tendy, part }) => part.pages.map((one) => ({ tendy, page: one.page, format: one.body.kind, revision: one.revision }))),
+    press: (tendy, given) => {
+      const placed = place(tendy)
+      if (placed.kind === "unknown") return { kind: "refused", answer: refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept here, so it has no board to press on`) }
+      if (placed.kind === "ended") return { kind: "refused", answer: refused("gone", `${placed.name} has ended, so its board holds no press`) }
+      const fill = sent()
+        .filter((one) => one.tendy === tendy)
+        .flatMap((one) => one.part.draws)
+        .find((one) => one.region === given.region)
+      return heldPress(placed.name, fill === undefined ? null : { view: fill.view, drawnBy: { kind: "tendy", tendy } }, given)
+    },
     read: (tendy, page) => {
       const placed = place(tendy)
       if (placed.kind === "unknown") return { kind: "refused", refusal: refusal({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is listed here`) }

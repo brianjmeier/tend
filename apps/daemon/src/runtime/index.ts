@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, isRecord, list, RoleId, startedBy, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type RegionId, type SettingId, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, isRecord, list, RoleId, startedBy, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type Pressed, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -7,6 +7,7 @@ import { CallName, toolkitOf, type ListenerId, type PartName, type ToolkitId } f
 import {
   coveredFor,
   getTendy,
+  judgedAs,
   personCaller,
   seenBy,
   standsIn,
@@ -43,6 +44,7 @@ import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src
 import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
+import { notLoadedWords, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -78,6 +80,9 @@ export type RuntimeOptions = {
   readonly withdraw: (by: Hand, ask: AskId, why: string) => Promise<Answer>
   readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
   readonly draw: (tendy: TendyId, region: RegionId, view: View) => Promise<Answer>
+  readonly pressHeld: (tendy: TendyId, sent: Sent) => PressHeld
+  readonly keepPressed: (tendy: TendyId, pressed: Pressed) => Promise<Answer | null>
+  readonly say: (to: TendyId, words: string) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
@@ -97,6 +102,7 @@ export type LiveCall = { readonly check: CheckId; readonly caller: Caller; reado
 export type Runtime = {
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
+  pressOn(board: Subject, sent: Sent, signal: AbortSignal | null): Promise<Answer>
   run(call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   judge(tendy: TendyId, gated: Gated, signal: AbortSignal | null): Promise<GateAnswer>
   live(): readonly LiveCall[]
@@ -163,7 +169,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, automations, root, onMachine, give, owing } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, keepPressed, say, page, propose, comments, held, listened, automations, root, onMachine, give, owing } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -186,9 +192,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const checker: Checker = {
     check: async (gated) => {
-      const who = gated.caller.who
-      if (who.kind !== "tendy") return { kind: "allowed", allowed: [] }
-      const subject = who.tendy
+      const subject = judgedAs(gated.caller, gated.madeBy)
+      if (subject === null) return { kind: "allowed", allowed: [] }
       const code = registry()
       const over = supervisorsOver(lookup.now(), code.supervising(), subject)
       const heard = await hear(over, gated, (toolkit) => code.toolkit(toolkit)?.supervises?.supervisors ?? [], (one) => supervisorHand(one, { kind: "caller" }))
@@ -251,8 +256,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (found === null && isOpen(code, call)) return refused("denied", unfilledWords(call))
     if (found === null) return refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`)
     const { tool, toolkit } = found
-    if (caller.kind === "person") return runTool(opening(caller, madeBy, toolkitStore(toolkit), [], toolkit), call, tool, input, signal)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy }
+    if (caller.kind === "person") {
+      const heard = await checker.check(gated)
+      if (heard.kind === "refused") return heard.by === null ? refused("denied", `${call} was refused: ${heard.reason}`) : refusedBy(heard.by, call, heard.reason)
+      return runTool(opening(caller, madeBy, toolkitStore(toolkit), heard.allowed, toolkit), call, tool, input, signal)
+    }
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
       throw error
@@ -433,7 +442,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     trouble: async (tend, toolkit, tendies, trouble) => asTendy(tend.caller, refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT), (owner) => owing.trouble(owner, toolkit, tendies, trouble)),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
-    mail: async (tend, to, body) => unheard(tend.caller, to) ?? mail(tend.caller.who, to, body),
+    mail: async (tend, to, body) => (tend.caller.kind === "person" ? say(to, body) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body))),
     draw: async (tend, region, view) => asTendy(tend.caller, NOT_ITS_TENDY, (tendy) => draw(tendy, region, view)),
     page: async (tend, region, id, body) => asTendy(tend.caller, NOT_ITS_TENDY, (tendy) => page(tendy, region, id, body)),
     propose: async (tend, edit) => asTendy(tend.caller, refused("denied", PROPOSED_BY_ITS_TENDY), (tendy) => propose(tendy, edit)),
@@ -451,6 +460,24 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),
+  }
+
+  const boardOf = (board: Subject): TendyId | null => {
+    if (board.kind === "tendy") return board.tendy
+    return board.kind === "home" ? root() : null
+  }
+
+  const pressOn = async (board: Subject, sent: Sent, from: AbortSignal | null): Promise<Answer> => {
+    const tendy = boardOf(board)
+    if (tendy === null) return refused("invalid", `a press is made on a Tendy's board, and the ${board.kind} board ${board.kind === "home" ? "has no Home known to this daemon yet" : "holds none"}`)
+    const held = pressHeld(tendy, sent)
+    if (held.kind === "refused") return held.answer
+    const { label, tool, input } = held.press
+    const parsed = CallName.parse(tool)
+    if (parsed.kind === "refused" || registry().tool(parsed.id) === null) return refused({ kind: "unknown", closest: [] }, notLoadedWords(label, tool))
+    const pressed: Pressed = { label, tool, input, region: sent.region, drawnBy: held.drawnBy, at: nowAt(world.clock) }
+    const unkept = await keepPressed(tendy, pressed)
+    return unkept ?? called(personCaller(tendy), tool, input, { kind: "pressed", pressed }, from)
   }
 
   const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {
@@ -559,6 +586,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (getTendy(roster, garden) === null) return Promise.resolve(refused({ kind: "unknown", closest: closest(garden, roster.entries.map((entry) => entry.id)) }, `no garden ${garden} is on the roster`))
       return called(personCaller(garden), call, input, { kind: "caller" }, signal)
     },
+    pressOn,
     run: ownRun,
     judge: judgeOwn,
     live: () => [...live.values()].map((one) => one.line),

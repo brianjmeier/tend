@@ -1,4 +1,4 @@
-import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Refusal, type RoleId, type Telling, type TendyId, type TendyResult, type ToolkitId, type WorkState } from "../../protocol/src/index"
+import { type Answer, type At, type CheckId, type Deletion, type Hand, type Json, type Pressed, type Refusal, type RoleId, type Telling, type TendyId, type TendyResult, type ToolkitId, type WorkState } from "../../protocol/src/index"
 import type { MachineId } from "../../world/src/index"
 import type { ToolJsonSchema } from "./tool-schema"
 import type { Role } from "./role"
@@ -204,7 +204,17 @@ export type Gated =
   | { readonly kind: "tool"; readonly call: CallName; readonly input: Json; readonly onlyReads: boolean }
   | { readonly kind: "program"; readonly tool: string; readonly input: Json; readonly callKind: CallKind; readonly subject: string | null; readonly cwd: string }
 
-export type MadeBy = { readonly kind: "caller" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "written"; readonly listener: ListenerId } | { readonly kind: "handed"; readonly toolkit: ToolkitId; readonly on: TendyId }
+export type MadeBy =
+  | { readonly kind: "caller" }
+  | { readonly kind: "listener"; readonly listener: ListenerId }
+  | { readonly kind: "written"; readonly listener: ListenerId }
+  | { readonly kind: "handed"; readonly toolkit: ToolkitId; readonly on: TendyId }
+  | { readonly kind: "pressed"; readonly pressed: Pressed }
+
+export const judgedAs = (caller: Caller, madeBy: MadeBy): TendyId | null => {
+  if (caller.kind === "tendy") return caller.who.tendy
+  return caller.kind === "person" && madeBy.kind === "pressed" ? caller.garden : null
+}
 
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 
@@ -242,7 +252,7 @@ export type CallHash = string & { readonly [CALL_HASH]: true }
 
 export type Repeat = { readonly listener: ListenerId; readonly allowed: CallHash }
 
-const canonical = (value: Json): Json => {
+export const canonical = (value: Json): Json => {
   if (Array.isArray(value)) return value.map(canonical)
   if (value === null || typeof value !== "object") return value
   const fields = value as { readonly [key: string]: Json }

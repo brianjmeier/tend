@@ -596,6 +596,46 @@ export default defineToolkit({
   })
 })
 
+const PRESSER = `import { defineToolkit, done } from "tend"
+
+export default defineToolkit({
+  id: "presser",
+  settings: [],
+  secrets: [],
+  tools: {
+    draw: { says: "Draws a press on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "press", label: "Who pressed", tool: "presser.who", input: { note: "jam" }, glyph: null }) },
+    who: { says: "Answers who called it.", input: { note: "string" }, onlyReads: true, call: async (tend, input) => done("caller", { kind: tend.caller.kind, note: input.note }) },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  ended: async () => {},
+})
+`
+
+describe("a press the window sends over the socket", () => {
+  test("runs the tool a Builder drew, with the input it drew, as the person, though the Builder's role does not pick it; another input is refused in words, and a Tendy's credential is refused the door", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/toolkits/presser.ts`, PRESSER)
+    const role = `${code}/roles/builder.ts`
+    await writeFile(role, (await readFile(role, "utf8")).replace(`"shelf.put"]`, `"shelf.put", "presser.draw"]`))
+    const daemon = await startedOn(helperStandIn(realWorld()), code, (under) => realBuild(`${under}/builds`, SDK), NONE, "yolo")
+    const tendy = await startBuilder(daemon)
+    await until(async () => daemon.program.launches().length, (launched) => launched > 0)
+    const token = tendyToken(daemon, 0)
+    await rpc(daemon, "tools.call", token, { call: "presser.draw", input: {} })
+    const press = (input: Json) => ({ board: { kind: "tendy", tendy }, region: "canvas", at: 0, tool: "presser.who", input })
+    const pressed = await rpcAnswer(daemon, "boards.press", daemon.app, press({ note: "jam" }))
+    const other = await rpcAnswer(daemon, "boards.press", daemon.app, press({ note: "poison" }))
+    const asTendy = await rpc(daemon, "boards.press", token, press({ note: "jam" }))
+    await daemon.stop()
+    expect([pressed, other.kind === "refused" ? [other.refusal.kind, other.refusal.why.endsWith("the input is not the one drawn")] : other, asTendy.status]).toEqual([done("caller", { kind: "person", note: "jam" }), [{ kind: "invalid" }, true], 401])
+  }, 60_000)
+})
+
 describe("the composed daemon, while its code changes", () => {
   test("a Builder started before a reload is still there wearing builder, and lists and calls the new code on its next call", async () => {
     const code = await scratch()
