@@ -201,8 +201,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.wearable).toEqual(["builder", "fixer", "reviewer", "gardener"])
   })
 
-  test("settings list builder.repository, a text left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
-    expect(seen.repository).toMatchObject({ setting: { label: "The repository each Builder works in, in a worktree of its own", control: { kind: "text" }, value: "" }, default: "" })
+  test("settings list builder.repository, a folder or a repository's address left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
+    expect(seen.repository).toMatchObject({ setting: { label: "The repository each Builder works in, in a worktree of its own", control: { kind: "folder", remote: true }, value: "" }, default: "" })
     expect(["github.token", "tickets.linear.token"].filter((id) => !seen.settings.includes(id))).toEqual([])
   })
 
