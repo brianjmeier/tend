@@ -1,0 +1,248 @@
+import { expect, test } from "bun:test"
+
+import { forgetPairing, memoryKeep, pairFrom, type Pairing } from "../../../../packages/client/src/pairing"
+import { LADDER_MS, relayClient, type RelayClient } from "../../../../packages/client/src/relay"
+import { isRefused } from "../../../../packages/client/src/index"
+import { BuildId, TendyId, type DaemonHealth, type LiveLine } from "../../../../packages/protocol/src/index"
+import { readPairingLink, pairingLinkOf } from "../../../../packages/protocol/src/phone"
+import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
+import type { Data } from "../../../../packages/view/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
+import { procedure, serve } from "../serve/index"
+import { pulse, type Pulse } from "../serve/pulse"
+import { PAIRING_MS, PAIRING_TRIES } from "./devices"
+import { phone, phoneTurnOf, type Phone } from "./index"
+import { relayInProcess } from "./test-support/relay"
+
+const RELAY = "https://relay.test"
+const APP = "the-app-credential"
+const FOLDER = "/daemon/phone"
+const EMPTY: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [], automations: [], deletions: [] }
+const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("0.1.1+client-test"), startedAt: "2026-11-23T09:00:00.000Z" }
+const OURS = { wire: WIRE_MARK, version: "0.1.1" }
+const STAND: LiveLine = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }
+
+const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+const until = async (read: () => boolean): Promise<void> => {
+  for (let at = 0; at < 4_000 && !read(); at += 1) await turn()
+  expect(read()).toBe(true)
+}
+
+type Side = {
+  readonly fake: FakeWorld
+  readonly owner: Phone
+  readonly calls: string[]
+  readonly pulse: Pulse
+  show(data: Data): void
+  release(): void
+  link(): Promise<string>
+  client(pairing: Pairing, ours?: typeof OURS): RelayClient
+}
+
+const sideOf = async (): Promise<Side> => {
+  const fake = fakeWorld(FAKE_START)
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  const calls: string[] = []
+  const beat = pulse()
+  const held = Promise.withResolvers<void>()
+  let shown = EMPTY
+  const front = serve({
+    held: (_name, work) => work(),
+    holds: async () => ({ kind: "whole", status: 403, headers: [], body: new Uint8Array() }),
+    health: HEALTH,
+    app: APP,
+    holder: () => null,
+    procedures: [
+      procedure("tendies.list", "app", async () => {
+        calls.push("tendies.list")
+        return []
+      }),
+      procedure("asks.list", "app", async () => {
+        calls.push("asks.list")
+        await held.promise
+        return []
+      }),
+    ],
+    mcp: { list: async () => [], call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no tools" } }) as never },
+    data: () => shown,
+    live: () => ({
+      kind: "follows",
+      lines: (async function* () {
+        yield STAND
+      })(),
+    }),
+    pulse: beat,
+    closing: new AbortController().signal,
+  })
+  const owner = phone({ world: fake.world, folder: FOLDER, serve: front, app: APP, changed: () => {}, report: () => {} })
+  await owner.turn(phoneTurnOf("on", RELAY))
+  await until(() => owner.state().kind === "up")
+  return {
+    fake,
+    owner,
+    calls,
+    pulse: beat,
+    show: (data) => {
+      shown = data
+      beat.touch()
+    },
+    release: () => held.resolve(),
+    link: async () => {
+      const started = await owner.pair()
+      if (started.kind !== "read") throw new Error("pairing did not start")
+      return started.answer.link
+    },
+    client: (pairing, ours = OURS) => relayClient(pairing, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours),
+  }
+}
+
+const reach = (side: Side) => ({ lines: side.fake.lines, crypto: side.fake.world.crypto, clock: side.fake.clock })
+
+const paired = async (side: Side): Promise<Pairing> => {
+  const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, memoryKeep(), () => {})
+  if (outcome.kind !== "paired") throw new Error(`the phone did not pair: ${JSON.stringify(outcome)}`)
+  return outcome.pairing
+}
+
+test("a phone pairs from the link the daemon's settings show, keeps the pairing, and then calls, reads the data stream and follows a Tendy through the relay", async () => {
+  const side = await sideOf()
+  const keep = memoryKeep()
+  const steps: string[] = []
+  const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, keep, (step) => steps.push(step))
+  if (outcome.kind !== "paired") throw new Error(JSON.stringify(outcome))
+  const client = side.client(outcome.pairing)
+  const listed = await client.call("tendies.list", {})
+  const seen: Data[] = []
+  const stop = new AbortController()
+  const reading = client.data(stop.signal, (data) => seen.push(data))
+  await until(() => seen.length === 1)
+  const followed: LiveLine[] = []
+  await client.live({ tendy: TendyId.spelled("t-moss"), since: null }, stop.signal, (line) => {
+    followed.push(line)
+    stop.abort()
+  })
+  await reading
+  expect([steps, outcome.pairing.name, keep.text() === null, listed, side.calls, seen, followed]).toEqual([["dialling", "sealing", "proving"], "iPhone", false, [], ["tendies.list"], [EMPTY], [STAND]])
+  expect((await side.owner.devices()).map((one) => one.name)).toEqual(["iPhone"])
+  forgetPairing(keep)
+  expect(keep.text()).toBeNull()
+  client.stop()
+  side.owner.stop()
+})
+
+test("a pairing code is refused in the daemon's words when it is spent, wrong or out of time, and nothing is kept", async () => {
+  const side = await sideOf()
+  const link = await side.link()
+  const keep = memoryKeep()
+  const first = await pairFrom(link, "iPhone", reach(side), OURS, keep, () => {})
+  keep.clear()
+  const spent = await pairFrom(link, "iPad", reach(side), OURS, keep, () => {})
+  const read = readPairingLink(await side.link())!
+  const wrong = await pairFrom(pairingLinkOf({ ...read, code: read.code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA" }), "iPad", reach(side), OURS, keep, () => {})
+  const late = await side.link()
+  side.fake.clock.hold(PAIRING_MS)
+  const timedOut = await pairFrom(late, "iPad", reach(side), OURS, keep, () => {})
+  expect([first.kind, spent, wrong.kind, timedOut, keep.text()]).toEqual([
+    "paired",
+    { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" },
+    "denied",
+    { kind: "denied", why: "there is no pairing code now: start pairing again in the daemon's settings" },
+    null,
+  ])
+  expect(PAIRING_TRIES).toBeGreaterThan(1)
+  side.owner.stop()
+})
+
+test("a line cut mid-stream is dialled again; the data stream read again starts whole with what changed meanwhile, and a line of changes asks from where it was", async () => {
+  const side = await sideOf()
+  const client = side.client(await paired(side))
+  const seen: Data[] = []
+  const first = client.data(new AbortController().signal, (data) => seen.push(data))
+  await until(() => seen.length === 1)
+  side.fake.lines.drop()
+  expect(await first.then(() => "ended", () => "failed")).toBe("failed")
+  side.show(fixture())
+  for (let rung = 0; rung < 4 && client.state().kind !== "up"; rung += 1) {
+    side.fake.clock.advance(LADDER_MS[0]!)
+    await until(() => side.owner.state().kind === "up" && client.state().kind !== "dialling" && client.state().kind !== "sealing" && client.state().kind !== "proving")
+  }
+  expect(client.state().kind).toBe("up")
+  const after: Data[] = []
+  const stop = new AbortController()
+  const second = client.data(stop.signal, (data) => after.push(data))
+  await until(() => after.length === 1)
+  stop.abort()
+  await second
+  expect(after).toEqual([fixture()])
+  client.stop()
+  side.owner.stop()
+})
+
+test("a call in flight when the line is cut answers unreachable, and the daemon ran it once", async () => {
+  const side = await sideOf()
+  const client = side.client(await paired(side))
+  await until(() => client.state().kind === "up")
+  const pending = client.call("asks.list", {})
+  await until(() => side.calls.includes("asks.list"))
+  side.fake.lines.drop()
+  const answer = await pending
+  side.release()
+  for (let rung = 0; rung < 4 && client.state().kind !== "up"; rung += 1) {
+    side.fake.clock.advance(LADDER_MS[0]!)
+    await until(() => ["up", "waiting"].includes(client.state().kind))
+  }
+  expect([isRefused(answer) ? answer.kind : "answered", client.state().kind, side.calls.filter((name) => name === "asks.list")]).toEqual(["unreachable", "up", ["asks.list"]])
+  client.stop()
+  side.owner.stop()
+})
+
+test("a revoked phone's line ends; the next line's proof is refused in the daemon's words, and the phone stops dialling", async () => {
+  const side = await sideOf()
+  const client = side.client(await paired(side))
+  await until(() => client.state().kind === "up")
+  const [device] = await side.owner.devices()
+  await side.owner.revoke(device!.id)
+  await until(() => client.state().kind === "waiting")
+  side.fake.clock.advance(LADDER_MS[0]!)
+  await until(() => client.state().kind === "unpaired")
+  expect(client.state()).toEqual({ kind: "unpaired", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
+  const answer = await client.call("tendies.list", {})
+  expect(isRefused(answer) ? answer.kind : "answered").toBe("unreachable")
+  side.owner.stop()
+})
+
+test("a daemon on another wire is outdated before the phone proves anything, in which side is behind", async () => {
+  const side = await sideOf()
+  const pairing = await paired(side)
+  const behind = side.client(pairing, { wire: "aaaaaaaaaaaaa", version: "0.1.0" })
+  const ahead = side.client(pairing, { wire: "aaaaaaaaaaaaa", version: "0.2.0" })
+  await until(() => behind.state().kind === "outdated" && ahead.state().kind === "outdated")
+  expect([behind.state(), ahead.state()]).toEqual([
+    { kind: "outdated", met: { kind: "differs", behind: "phone", ours: "0.1.0", theirs: "0.1.1" } },
+    { kind: "outdated", met: { kind: "differs", behind: "daemon", ours: "0.2.0", theirs: "0.1.1" } },
+  ])
+  side.owner.stop()
+})
+
+test("a relay that is not there is said as such, and the phone waits on the ladder", async () => {
+  const side = await sideOf()
+  const pairing = await paired(side)
+  const client = side.client({ ...pairing, relay: "https://nowhere.test" })
+  await until(() => client.state().kind === "waiting")
+  expect(client.state()).toMatchObject({ kind: "waiting", down: { kind: "no-relay" }, attempt: 1 })
+  client.stop()
+  side.owner.stop()
+})
+
+test("the relay there and the daemon not is said as the daemon away", async () => {
+  const side = await sideOf()
+  const pairing = await paired(side)
+  side.owner.stop()
+  await until(() => side.fake.lines.open() === 0)
+  const client = side.client(pairing)
+  await until(() => client.state().kind === "waiting")
+  expect(client.state()).toMatchObject({ kind: "waiting", down: { kind: "away" } })
+  client.stop()
+})
