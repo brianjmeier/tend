@@ -16,3 +16,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 ## Comments
 - 2026-11-22: LOAD-4 is built. The settings page shows your folder beside its setting, for this machine and each linked one: what came from it by name, or the refusal's words whole. It reads `code.yours` and asks again each second while shown. The path is still typed; OWN-19 makes it a picker. Demo: `~/OWN-01-work/video/out/your-folder-settings.mp4`.
+- 2026-11-23: MACH-1 is built: a linked machine receives your folder when its link comes up and on each reload, with no restart there, and its settings show what was handed. A hand-off that fails shows on the machine's row and in health. Not yet run against a real machine.

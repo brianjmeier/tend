@@ -2,7 +2,7 @@
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
-NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, PICK-1, PICK-2, CARRY-1,
+NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, CARRY-1,
 CARRY-2, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5 and the
 letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
@@ -342,9 +342,43 @@ any of the four.
   archive named by its content, and the far daemon is started with it.
 - **Proves:** a Tendy on the far machine can call a tool from your folder. A
   change in the folder is handed again; an unchanged folder is not.
-- **Keeps:** a link with no folder of yours is placed exactly as now.
+- **Keeps:** a linked machine with no folder of yours runs Tend's own code
+  alone, as now.
 - **Check:** `apps/daemon/src/machines/placer.test.ts`; the two-daemon
   acceptance scenario with a toolkit from `tests/own`.
+- **Built on 23 November.** Where the build differs from the lines above:
+  - **The far daemon is always started the same way,** told one place to
+    look for a folder of yours (`--own <build>/own`), whether or not you
+    have named one. So naming a folder, changing it, or un-naming it
+    reaches a linked machine with no restart of anything there.
+  - **Each hand-off is unpacked into a folder of its own,** and one small
+    file says which folder is current and the sha256 of what it holds. It
+    is swapped by one rename, so the far side never reads half a folder.
+    The folder before is kept until the next hand-off, so a build that was
+    reading it is not cut. A build that overlapped a hand-off is thrown
+    away and built again.
+  - **When it is handed:** when the link to a machine comes up, and on each
+    reload of Home's code while it is up. An unchanged folder is not sent.
+    With no folder named, a reload asks nothing of the machine.
+  - **A link out of your folder is never handed.** A link that points
+    outside the folder is left out, and the far side is told nothing of
+    where it pointed.
+  - **A hand-off that fails** is shown on that machine's row in words and
+    is one health report. The row clears on the next hand-off that works.
+  - **On the linked machine,** settings shows the folder as what was
+    handed and from where, with no field: the folder is named on the
+    machine you sit at. A write of `code.own` there is refused in those
+    words.
+  - **Build output is cleaned.** A build removes the output of every
+    folder that is no longer there, so a linked machine does not keep one
+    more bundle per hand-off.
+  - **Known limit:** during several hand-offs in a row, the folder of the
+    code still running can be gone from disk before the next build lands.
+    Nothing reads from it once the code is loaded. A toolkit that reads
+    files beside itself while it runs would need the far daemon to say
+    which folder it runs.
+  - **Not proved:** nothing ran on a real machine. The far side is proved
+    on two daemons on one machine and on the controlled files.
 - **Needs:** LOAD-3. **Ticket:** OWN-01.
 
 ## Picking
