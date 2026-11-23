@@ -77,6 +77,21 @@ fixed. Not on `main` yet.
 | R5 | `board.draw` is a Tendy's tool only, and a drawn view has a bound on how deep it nests. | Any caller; no bound. | A linked machine could draw on Home's board as "made by the board toolkit". A view nested thousands deep sits near the limit where the daemon and the app read it. | Two checks in `toolkits/board`. |
 | R6 | PRESS-1 lands before the app can press anything. PRESS-2 (the app draws a press) does not land until R2 is on `main`. | Holding PRESS-1 until PRESS-2 and PRESS-3 exist. | The review checked both halves: the app never calls a press and shows drawn views as words only, and no shipped role can draw one. So nothing can click a press today. | None needed. |
 
+## The review loop (LOOP-1 to LOOP-3)
+
+Built, reviewed by an agent that did not build it, and being fixed. It
+stays off `main` until after the install (W7).
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| L1 | A Reviewer's verdict on a pull request is posted on GitHub as a comment that says the verdict, never as an approval or a request for changes. | Posting it as an approval, as first built. | Tend has one GitHub token, yours. An approval posted with it is your approval to GitHub's branch protection and to your colleagues, given by an agent. GitHub also refuses to approve one's own pull request, which is every pull request a Builder opens. Tend's own merge rules never counted it. | One word in `toolkits/pr/reviewing.ts`, if you want a Tendy's reading to count as yours. |
+| L2 | A Reviewer is started on a pull request only of the repository its garden works in. | Any pull request the token can reach. | Otherwise a Tendy could post as you anywhere you have access. | One check. |
+| L3 | The loop's letters and role changes reach a Tendy as from Tend, naming no Tendy. | As from the head of the garden, as first built. | A Builder that answers a letter "from the head" wakes the head, and your ruling is that the head takes one turn and forgets. | Contained where a toolkit's code sends a letter. |
+| L4 | A review is for the work the Reviewer read. A verdict on work that changed since is refused, and the Reviewer reads again. | Applying the verdict to whatever is newest. | A Builder that hands in twice would get the second, unread work approved and its pull request marked ready. | None. |
+| L5 | A hand-in names its pull request in a field of its own, or says there is none. Approved work with no pull request tells you once that it was approved. | Reading the first link out of the Builder's words; saying nothing. | A hand-in that mentions another pull request first got that one marked ready. | None. |
+| L6 | The Reviewer keeps `garden.peers` and can start a Tendy beside itself, as every role can. | Taking those from the Reviewer too. | The plan says `garden.peers` stays; only its mail was to go. A Tendy it starts could write to the Builder, so the wall is against a careless Reviewer, not a determined one. | A ruling of yours; then one line in the role. |
+| L7 | A Reviewer's read of the work goes to Safety's reviewer, as every read does. | Passing it by rule. | Your ruling of 15 October: no read skips the checker. It costs one more model call per review. | One line in `toolkits/safety-rules/judging.ts`. |
+
 ## The phone and the iPad
 
 You were asked these eight on 23 November and answered "continue until you
