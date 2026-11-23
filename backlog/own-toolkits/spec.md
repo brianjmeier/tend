@@ -321,6 +321,15 @@ Garden and throw away."
     with a file any program of his user can read. Offered: a Safety rule
     that never lets a Tendy read that file, and with Safety off a press is
     as strong as everything else the app does for him. Same answer.
+    **What the rule does and does not do (found 23 November, by the
+    review of PRESS-1).** Safety refuses a Tendy's command or tool that
+    names that file, however the path is spelled out. It reads the text of
+    a call, so a Tendy that builds the path (a variable, an interpreter,
+    `find`, a link made first, an archive of a folder above it) is not
+    stopped by it. Until the credential is kept where only the app can
+    read it, a Tendy set on pressing as him can. Pressing adds no reach
+    the credential did not already give: whoever holds it can already say
+    anything as him.
 38. **Settings are picked, not typed.** Shown the settings page with his
     folder as a typed path and the linked machines as a box of JSON: "those
     text fields are uglyy. Can't we have better ui ux for choosing machines

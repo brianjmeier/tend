@@ -1306,14 +1306,25 @@ and 37 in the spec, and PRESS-1 builds them.
   kept in a file under the app's data folder, which any program of your
   user can read, a Tendy's shell included. PRESS-1 makes a press match what
   was drawn and stops another machine from speaking as you. What was left,
-  an agent reading that file to press what an agent drew, is closed by a
-  rule Safety never lets go of. With Safety off, a press is as strong as
-  everything else the app does for you, and no stronger.
+  an agent reading that file to press what an agent drew, is narrowed by a
+  rule Safety never lets go of, and not closed: the rule reads the text of
+  a call, so it stops a Tendy that names the file and not one that builds
+  its path (a variable, an interpreter, `find`, a link made first, an
+  archive of a folder above it). Closing it means keeping the credential
+  where only the app can read it, which is under "Known gaps". With Safety
+  off, a press is as strong as everything else the app does for you, and
+  no stronger.
 
 ## Known gaps that are not blocks yet
 
 - An update of the app that ships a toolkit or role under an id your folder
   already uses refuses your whole folder.
+- The window's credential is a file any program of your user can read, a
+  Tendy's shell included. Safety's rule stops a Tendy that names it, not
+  one set on reading it. The fix that needs no sandbox: keep it in a
+  Keychain item only the signed app may read, or have the daemon check
+  the signature of whoever connects as the window. Both use the app's
+  signing identity, so it is Brian's to start.
 - A Tendy restored from the archive comes back without what it was handed,
   and its open tools are unfilled.
 - A garden's setting, or a hand, that names a toolkit or component later

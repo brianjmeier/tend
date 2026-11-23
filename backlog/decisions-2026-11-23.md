@@ -59,6 +59,20 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 | H11 | The turns counted for an owed call are cleared when its part is taken back. | Keeping them until the next counted turn. | A part handed again would have started one miss in, and raised the question where a reminder was due. | One line in the take-back. |
 | H10 | Going back to an earlier message is still refused for a moment while a turn is closing. I made the test wait; I did not change the product. | Making the daemon wait out the close. | It is how `main` behaves, and changing it is a product choice. | Small: wait instead of refuse. |
 
+## Pressing and drawing (PRESS-1, DRAW-1)
+
+Built, reviewed for security by an agent that did not build it, and being
+fixed. Not on `main` yet.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| R1 | The plan and the spec now say what Safety's rule on the window's credential really does: it stops a Tendy that names the file, not one that builds its path. | Leaving "closed by a rule Safety never lets go of", as the plan said. | The review tried fourteen ordinary ways around it (a variable, `find`, a one-line script, a link, an archive) and none was caught. The plan should not promise more than the code does. Pressing adds no reach the credential did not already give. | The real fix is under "Still yours". |
+| R2 | A line that reached a Tendy through a press is kept as pressed, and Safety accepts only typed lines as your words until PRESS-3 builds the citation of a press. | Letting a pressed line count as typed, as first built. | A Tendy could draw a press labelled "Approve" over words of its own choosing, and one click would make them a line Safety lets a later call cite. | One union on a kept line; PRESS-3 replaces the refusal with its own check. |
+| R3 | A press is judged by a toolkit's supervisors even in a garden whose Safety lets every call through. | A press obeying that setting. | Your ruling 36: a hold you set stops your own press. Safety's setting is about what agents do. | One line in the runtime. |
+| R4 | The window sends the label it drew with a press, and a press whose label was redrawn is refused. The record of a press says how it ended, and is written once it has. | Matching the tool and input only; a record written before a supervisor judged. | What is kept as your word should be what you saw and what happened. A refused press must not read like one that ran. | Contained in the press's check and its record. |
+| R5 | `board.draw` is a Tendy's tool only, and a drawn view has a bound on how deep it nests. | Any caller; no bound. | A linked machine could draw on Home's board as "made by the board toolkit". A view nested thousands deep sits near the limit where the daemon and the app read it. | Two checks in `toolkits/board`. |
+| R6 | PRESS-1 lands before the app can press anything. PRESS-2 (the app draws a press) does not land until R2 is on `main`. | Holding PRESS-1 until PRESS-2 and PRESS-3 exist. | The review checked both halves: the app never calls a press and shows drawn views as words only, and no shipped role can draw one. So nothing can click a press today. | None needed. |
+
 ## The phone and the iPad
 
 You were asked these eight on 23 November and answered "continue until you
@@ -97,3 +111,8 @@ each is reached:
 - Anything on the devbox beyond what you allowed: linking it from Tend
   Gardens, starting a Tendy there, handing it your folder.
 - Installing over, or touching, the daily Tend.
+- Keeping the window's credential where only the app can read it (a
+  Keychain item for the signed app, or the daemon checking who connects).
+  It uses the app's signing identity. Until then a Tendy set on reading it
+  can, and then speak as you; Safety's rule stops only one that names the
+  file. This was true before pressing and is not made worse by it.
