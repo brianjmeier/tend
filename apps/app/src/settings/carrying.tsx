@@ -43,7 +43,7 @@ function Line({ line, role, onRemove }: { readonly line: CarryLine; readonly rol
   return (
     <div data-carried={line.toolkit}>
       <div className={cx(ROW, "flex-wrap pl-[24px]")}>
-        <span className="min-w-[140px] flex-1 break-words">{line.name}</span>
+        <span className="min-w-[180px] flex-1 break-words">{line.name}</span>
         <span className="break-words text-meta text-muted">{line.words}</span>
         {removes === null ? null : (
           <button type="button" aria-label={`Remove ${line.name} from ${role}`} className={pressClass("ghost")} onClick={() => onRemove(removes)}>
