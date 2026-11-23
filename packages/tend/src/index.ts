@@ -56,7 +56,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { closest, COMPONENTS, onWords, decodeWith, decodedOr, dict, flag, isRecord, json, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
+export { closest, COMPONENTS, onWords, decodeWith, decodedOr, dict, flag, isRecord, json, kindRefusal, list, nullable, real, struct, text, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,

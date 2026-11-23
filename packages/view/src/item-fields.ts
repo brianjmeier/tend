@@ -118,6 +118,15 @@ export const momentShownOf = (value: Json, timeZone: string): string => {
   return Number.isNaN(ms) ? "" : new Date(wallClockOf(ms, timeZone)).toISOString().slice(0, 16)
 }
 
+const WALL_CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
+
+export const momentNoteOf = (value: Json): string | null => {
+  if (value === null || value === "" || isZonedMoment(value)) return null
+  const kept = typeof value === "string" ? value : JSON.stringify(value)
+  if (typeof value === "string" && WALL_CLOCK.test(value)) return `This was kept as ${kept} with no time zone: choose the time again.`
+  return `This was kept as ${kept}, which is not a date and a time: choose the time again.`
+}
+
 export const momentOf = (local: string, timeZone: string): string => {
   const read = LOCAL.exec(local)
   if (read === null) return ""

@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import type { FieldControl, Json, RoleId, SelectOption } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
-import { machinePicksOf, momentOf, momentShownOf, rolePicksOf, type Picks } from "../../../../packages/view/src/item-fields"
+import { machinePicksOf, momentNoteOf, momentOf, momentShownOf, rolePicksOf, type Picks } from "../../../../packages/view/src/item-fields"
 import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
 import { cx } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
@@ -71,7 +71,13 @@ export function PickNotes({ notes }: { readonly notes: readonly string[] }) {
 }
 
 function MomentField({ label, value, timeZone, onChoose }: { readonly label: string; readonly value: Json; readonly timeZone: string; readonly onChoose: (value: string) => void }) {
-  return <input type="datetime-local" aria-label={label} className={FIELD} value={momentShownOf(value, timeZone)} onChange={(event) => onChoose(momentOf(event.currentTarget.value, timeZone))} />
+  const note = momentNoteOf(value)
+  return (
+    <>
+      <input type="datetime-local" aria-label={label} className={FIELD} value={momentShownOf(value, timeZone)} onChange={(event) => onChoose(momentOf(event.currentTarget.value, timeZone))} />
+      <PickNotes notes={note === null ? [] : [note]} />
+    </>
+  )
 }
 
 export type Drawing = { readonly label: string; readonly control: FieldControl; readonly value: Json; readonly place: FieldPlace; readonly onChoose: (value: Json) => void }

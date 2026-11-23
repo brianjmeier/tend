@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { RoleId, type ItemField } from "../../protocol/src/index"
-import { executableOffersOf, fieldsApplyingOf, itemWith, machinePicksOf, momentOf, momentShownOf, programKindPicksOf, rolePicksOf, toolPicksOf } from "./item-fields"
+import { executableOffersOf, fieldsApplyingOf, itemWith, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, rolePicksOf, toolPicksOf } from "./item-fields"
 
 const MACHINES = [
   { value: "local", label: "This machine" },
@@ -139,5 +139,12 @@ describe("a moment", () => {
 
   test("kept with no zone is shown empty, never as a time the daemon would read differently", () => {
     expect(momentShownOf("2027-01-31T17:00:00", "Europe/Madrid")).toBe("")
+  })
+
+  test("kept with no zone, or as no time at all, says what was kept and that the time is to be chosen again; one that names its zone, or none chosen yet, says nothing", () => {
+    expect(momentNoteOf("2027-01-31T17:00:00")).toBe("This was kept as 2027-01-31T17:00:00 with no time zone: choose the time again.")
+    expect(momentNoteOf("soon")).toBe("This was kept as soon, which is not a date and a time: choose the time again.")
+    expect(momentNoteOf(7)).toBe("This was kept as 7, which is not a date and a time: choose the time again.")
+    expect([momentNoteOf("2027-01-31T17:00:00Z"), momentNoteOf(""), momentNoteOf(null)]).toEqual([null, null, null])
   })
 })

@@ -178,6 +178,18 @@ describe("a list's item is drawn from the fields the list declares", () => {
     expect([within(entry()).getByRole("button", { name: "Machine" }).textContent, within(entry()).getByRole("button", { name: "Role" }).textContent]).toEqual(["devbox", "Fixer"])
   })
 
+  test("an until kept with no zone says on its field what was kept and that it is to be chosen again, until a time is chosen", async () => {
+    const kept = { name: "dawn", where: { machine: "local" }, who: null, until: "2027-01-31T17:00:00" }
+    const { saved } = shown([kept])
+    await press(within(document.body).getByRole("button", { name: "dawn" }))
+    const until = entry().querySelector('[data-field="until"]') as HTMLElement
+    expect([(within(until).getByLabelText("Until") as HTMLInputElement).value, within(until).getByRole("status").textContent]).toEqual(["", "This was kept as 2027-01-31T17:00:00 with no time zone: choose the time again."])
+    fireEvent.change(within(until).getByLabelText("Until"), { target: { value: "2027-01-31T18:00" } })
+    expect(within(until).queryByRole("status")).toBeNull()
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    expect(saved).toEqual([[{ ...kept, until: "2027-01-31T17:00:00.000Z" }]])
+  })
+
   test("the title of a row wraps and is never cut", async () => {
     shown([{ name: "a shift whose name is long enough to wrap onto a second line", where: { machine: "local" }, who: null, until: "" }])
     expect((document.querySelector("li button") as HTMLElement).className.includes("truncate")).toBe(false)
