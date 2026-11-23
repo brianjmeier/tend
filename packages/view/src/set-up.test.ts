@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import type { MachineEntry, MachineLink } from "../../protocol/src/index"
-import { FIXTURE_NOW } from "./fake"
-import { ALL_LINKED, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen } from "./set-up"
+import { FIXTURE_NOW, fixture } from "./fake"
+import { ALL_LINKED, homeElsewhereShown, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen } from "./set-up"
 
 const DOWN: MachineLink["link"] = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
 
@@ -103,5 +103,14 @@ describe("the linked machines, as rows, read the same way the first screen reads
       "Tendies on devbox are no longer reached from here.",
       "Tend keeps running on devbox itself: stop its daemon in devbox's section first to end it there.",
     ])
+  })
+})
+
+describe("a garden read where Home cannot be started", () => {
+  test("with no Home yet it says Home is started on the Mac, and how; with Home there it says nothing, so the garden opens", () => {
+    const noHome = { ...fixture(), tendies: [], machines: [{ kind: "here" as const, machine: "local" }] }
+    const unheard = { ...fixture(), tendies: [], machines: [] }
+    const shown = { title: "Home is not started on the Mac yet", words: "Start it there: open Tend Gardens on the Mac and press “Start Home here”. This phone opens the garden by itself once Home is there." }
+    expect([homeElsewhereShown(noHome), homeElsewhereShown(unheard), homeElsewhereShown(fixture())]).toEqual([shown, shown, null])
   })
 })

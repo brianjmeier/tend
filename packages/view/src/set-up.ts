@@ -11,6 +11,11 @@ export const homeKnownOf = (data: Data): HomeKnown => {
   return dialing ? { kind: "place" } : { kind: "unheard" }
 }
 
+export type HomeElsewhere = { readonly title: string; readonly words: string }
+
+export const homeElsewhereShown = (data: Data): HomeElsewhere | null =>
+  homeOf(data) === null ? { title: "Home is not started on the Mac yet", words: "Start it there: open Tend Gardens on the Mac and press “Start Home here”. This phone opens the garden by itself once Home is there." } : null
+
 export type HostsRead = { readonly kind: "reading" } | { readonly kind: "read"; readonly hosts: SshHosts } | { readonly kind: "refused"; readonly why: string }
 
 export type ProgramsRead = { readonly kind: "reading" } | { readonly kind: "read"; readonly found: readonly ProgramFound[] } | { readonly kind: "refused"; readonly why: string }

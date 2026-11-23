@@ -13,6 +13,7 @@ export const OFFERS = {
   readSettings: ["settings.list", "settings.listHere", "settings.write", "settings.writeHere"],
   linkMachines: ["machines.links", "machines.press"],
   openTerminals: ["terminals.open"],
+  setUpHome: ["tendies.startHome", "machines.hosts", "machines.programs"],
 } as const satisfies Readonly<Record<string, readonly ProcedureName[]>>
 
 export type Offer = keyof typeof OFFERS
