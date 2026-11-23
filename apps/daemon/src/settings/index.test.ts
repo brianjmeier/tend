@@ -839,7 +839,7 @@ describe("what a garden's roles carry", () => {
     const shapeless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder" }])
     expect([roleless, toolless].map((answer) => (answer.kind === "refused" ? answer.refusal.why : ""))).toEqual([
       'roles.carry cannot take that value: no role is called "fixer" to carry hours: the closest are gardener, builder',
-      'roles.carry cannot take that value: no toolkit called "hour" is loaded, and the closest that is are hours',
+      'roles.carry cannot take that value: no toolkit called "hour" is loaded, and the loaded ones closest to it are hours',
     ])
     expect([kindOf(shapeless), settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["refused invalid", null])
   })
@@ -877,6 +877,29 @@ describe("what each role carries in a garden, and where each comes from", () => 
       ["night-owl", "hours", OUTER, "role"],
       [GARDENER, "hours", HOME, null],
     ])
+  })
+
+  test("a pair this garden already keeps stays when what it names is no longer loaded, so the rest of the garden's list is still written; a new pair naming what is not loaded is still refused", async () => {
+    const found = declarationsOf(then, [ROLES_CARRY_SETTING])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
+    let loaded = then
+    const write = gardenWrite({ settings, registry: () => loaded, programsIn: () => [], root: () => HOME })
+    const stale = [{ role: "builder", toolkit: "dusk" }, { role: "builder", toolkit: "tally" }, { role: "night-owl", toolkit: "hours" }]
+    const first = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hours" }, ...stale])
+    await write(HOME, ROLES_CARRY, [], [{ role: GARDENER, toolkit: "dusk" }])
+    loaded = now
+    const removed = await write(OUTER, ROLES_CARRY, [], stale)
+    const added = await write(OUTER, ROLES_CARRY, [], [...stale, { role: GARDENER, toolkit: "hours" }])
+    const fromAbove = await write(OUTER, ROLES_CARRY, [], [...stale, { role: GARDENER, toolkit: "dusk" }])
+    const unknown = await write(OUTER, ROLES_CARRY, [], [...stale, { role: "builder", toolkit: "dawn" }])
+    const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
+    expect([first, removed, added].map(kindOf)).toEqual(["done", "done", "done"])
+    expect([why(fromAbove), why(unknown)]).toEqual([
+      'roles.carry cannot take that value: no toolkit called "dusk" is loaded, and the loaded ones closest to it are hours',
+      'roles.carry cannot take that value: no toolkit called "dawn" is loaded, and the loaded ones closest to it are hours',
+    ])
+    expect(carriedIn(settings.read(OUTER, ROLES_CARRY)).map((pair) => `${pair.role} ${pair.toolkit}`)).toEqual(["builder dusk", "builder tally", "night-owl hours", "gardener hours", "gardener dusk"])
   })
 
   test("a toolkit every role holds is refused when written, in words that say so, and nothing is written", async () => {

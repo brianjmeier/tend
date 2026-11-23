@@ -69,11 +69,16 @@ export const carriedIn = (value: SettingValue | null): readonly Carried[] => {
   return Array.isArray(read) ? read.flatMap((item) => pairOf(item) ?? []) : []
 }
 
-const carriedWritten = (registry: Registry, whole: Json | null): string | null => {
+const samePair = (one: Carried, other: Carried): boolean => one.role === other.role && one.toolkit === other.toolkit
+
+const carriedWritten = (registry: Registry, kept: readonly Carried[], whole: Json | null): string | null => {
   const roles = registry.roles().map((info) => info.id)
-  const refusals = carriedIn({ chosen: whole, default: [] }).flatMap((pair) => carriedRefusal(roles, registry.toolkits(), pair) ?? [])
-  return refusals[0] ?? null
+  const added = carriedIn({ chosen: whole, default: [] }).filter((pair) => !kept.some((one) => samePair(one, pair)))
+  return added.flatMap((pair) => carriedRefusal(roles, registry.toolkits(), pair) ?? [])[0] ?? null
 }
+
+const keptAt = (settings: Pick<Settings, "items">, garden: TendyId): readonly Carried[] =>
+  settings.items(garden, ROLES_CARRY).flatMap((item) => (item.from.kind === "chosen" && item.from.at === garden ? (pairOf(item.value) ?? []) : []))
 
 const keptOf = (listed: readonly ListedSetting[]): readonly KeptCarry[] =>
   (listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? []).flatMap((item) => {
@@ -117,7 +122,7 @@ export const repositoryRefusal = (id: SettingId, value: Json | null): string | n
 }
 
 export type GardenWriteOptions = {
-  readonly settings: Pick<Settings, "read" | "write">
+  readonly settings: Pick<Settings, "read" | "items" | "write">
   readonly registry: () => Registry
   readonly programsIn: (garden: TendyId) => readonly ProgramEntry[]
   readonly root: () => TendyId | null
@@ -132,7 +137,7 @@ export const gardenWrite =
       if (refusing !== null) return refused("invalid", refusing)
     }
     if (id === ROLES_CARRY) {
-      const refusing = carriedWritten(registry(), writtenValue(settings.read(garden, id), path, value))
+      const refusing = carriedWritten(registry(), keptAt(settings, garden), writtenValue(settings.read(garden, id), path, value))
       if (refusing !== null) return refused("invalid", `${id} cannot take that value: ${refusing}`)
     }
     if (id === MODELS_LADDERS) {

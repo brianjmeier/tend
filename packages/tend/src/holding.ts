@@ -99,7 +99,7 @@ const byGarden =
 export const carriedRefusal = (roles: readonly RoleId[], toolkits: readonly Toolkit[], pair: Carried): string | null => {
   if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to carry ${pair.toolkit}: the closest are ${closest(pair.role, roles).join(", ")}`
   const toolkit = toolkits.find((one) => one.id === pair.toolkit)
-  if (toolkit === undefined) return `no toolkit called ${JSON.stringify(pair.toolkit)} is loaded, and the closest that is are ${closest(pair.toolkit, toolkits.map((one) => one.id)).join(", ")}`
+  if (toolkit === undefined) return `no toolkit called ${JSON.stringify(pair.toolkit)} is loaded, and the loaded ones closest to it are ${closest(pair.toolkit, toolkits.filter(carriable).map((one) => one.id)).join(", ")}`
   return toolkit.base ? `every role holds ${toolkit.id} already, so a garden does not add it to ${pair.role}` : null
 }
 
