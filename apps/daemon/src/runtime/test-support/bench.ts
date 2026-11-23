@@ -281,7 +281,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
-    draw: (tendy, region, view) => drawing.draw(tendy, region, view),
+    draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),
     pressHeld: (tendy, sent) => drawing.press(tendy, sent),
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
     say: (to, words) => roster.say({ tendy: to, words, id: SayId.spelled(`press-${world.ids.mint()}`), goes: "after", files: [] }, []),
@@ -322,7 +322,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await scopes.dispose()
     await writer.close()
   }
-  return { roster, home, talks, asks, calls, looking, writer, held, writeSetting, commenting, send, stop }
+  return { roster, home, talks, asks, calls, looking, writer, held, writeSetting, commenting, drawing, send, stop }
   }
   let up = await boot()
   stops.push(() => up.stop())
@@ -397,6 +397,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     press: (call, input) => up.calls.press(up.home, call, input, null),
     pressOn: (tendy, sent) => up.calls.pressOn({ kind: "tendy", tendy }, sent, null),
     pressed: async (tendy) => up.roster.pressed(tendy),
+    drawnOn: async (tendy) => up.drawing.drawn().filter((one) => one.by === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })),
     board: (tendy) => shownBoard(up.writer.doc(), tendy, starter(tendy)),
     proposedName: (tendy) => up.roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
     comment: (letter, key) => up.commenting.deliver(PERSON, letter, key),

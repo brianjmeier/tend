@@ -58,7 +58,7 @@ contract.comments(commenting)
 
 const pressingFake: MakePressingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
-  return { home: g.home, wear: g.wear, pressOn: g.pressOn, pressed: async (tendy) => g.record().presses.filter((one) => one.garden === tendy).map((one) => one.pressed) }
+  return { home: g.home, wear: g.wear, pressOn: g.pressOn, pressed: async (tendy) => g.record().presses.filter((one) => one.garden === tendy).map((one) => one.pressed), drawnOn: async (tendy) => g.record().draws.filter((one) => one.on === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })) }
 }
 
 contract.pressing(pressingFake)

@@ -21,6 +21,8 @@ import {
   TendyId,
   thread,
   view,
+  madeOrUnknown,
+  maker,
   waitingCall,
   whole,
   workState,
@@ -107,7 +109,7 @@ export const tendy = struct<Tendy>({
   board: gardenBoard,
 })
 
-export const drawn = struct<Drawn>({ by: TendyId, region: RegionId, view })
+export const drawn = madeOrUnknown(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker }))
 
 export const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 

@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, isRecord, list, RoleId, startedBy, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type PageBody, type PageId, type Pressed, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, isRecord, list, RoleId, startedBy, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type Maker, type PageBody, type PageId, type Pressed, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -79,7 +79,7 @@ export type RuntimeOptions = {
   readonly ask: (by: Hand, ask: Ask) => Promise<Answer>
   readonly withdraw: (by: Hand, ask: AskId, why: string) => Promise<Answer>
   readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
-  readonly draw: (tendy: TendyId, region: RegionId, view: View) => Promise<Answer>
+  readonly draw: (tendy: TendyId, region: RegionId, view: View, made: Maker) => Promise<Answer>
   readonly pressHeld: (tendy: TendyId, sent: Sent) => PressHeld
   readonly keepPressed: (tendy: TendyId, pressed: Pressed) => Promise<Answer | null>
   readonly say: (to: TendyId, words: string) => Promise<Answer>
@@ -150,7 +150,7 @@ const nobodyRuled = (over: readonly Over[], name: string): string => {
   return `${toolkits.join(", ")} ${toolkits.length === 1 ? "supervises" : "supervise"} ${name}, but ${toolkits.length === 1 ? "rules" : "rule"} on nothing its program runs by itself, so nobody judged this`
 }
 
-const NOT_ITS_TENDY = refused("denied", "a board is filled by its Tendy, in its own hand: the person, a supervisor and a toolkit's own hand fill none")
+const NOT_ITS_TENDY = refused("denied", "a board is filled by its Tendy, in its own hand, and drawn on by a toolkit's own code for its garden: the person and a supervisor fill none, and only a Tendy puts up a page")
 
 const cancelled = (signal: AbortSignal): Answer => refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
 
@@ -443,7 +443,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => (tend.caller.kind === "person" ? say(to, body) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body))),
-    draw: async (tend, region, view) => asTendy(tend.caller, NOT_ITS_TENDY, (tendy) => draw(tendy, region, view)),
+    draw: async (tend, toolkit, region, view) => {
+      const caller = tend.caller
+      if (caller.kind === "toolkit" && toolkit !== null) return draw(caller.garden, region, view, { kind: "toolkit", toolkit })
+      return asTendy(caller, NOT_ITS_TENDY, (tendy) => draw(tendy, region, view, { kind: "tendy", tendy }))
+    },
     page: async (tend, region, id, body) => asTendy(tend.caller, NOT_ITS_TENDY, (tendy) => page(tendy, region, id, body)),
     propose: async (tend, edit) => asTendy(tend.caller, refused("denied", PROPOSED_BY_ITS_TENDY), (tendy) => propose(tendy, edit)),
     reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),

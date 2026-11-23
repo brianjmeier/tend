@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { lockedBoard, PageId, RegionId, starterBoard, TendyId, type Answer, type GardenBoard, type Json, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
+import { lockedBoard, PageId, RegionId, starterBoard, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, type Place } from "../boards/index"
@@ -19,6 +19,8 @@ const NOTES = PageId.spelled("notes")
 const LATER = PageId.spelled("later")
 
 const md = (markdown: string): PageBody => ({ kind: "markdown", markdown })
+const byTendy = (tendy: TendyId): Maker => ({ kind: "tendy", tendy })
+const NOTES_KIT: Maker = { kind: "toolkit", toolkit: ToolkitId.spelled("notes") }
 const prose = (markdown: string): View => ({ kind: "prose", markdown })
 
 const region = (id: string, row: number, source: string): Region => ({
@@ -93,7 +95,7 @@ describe("what a Tendy puts on its board is kept", () => {
     const bench = await opened()
     const answer = await bench.draws.page(FERN, CANVAS, NOTES, md("# Plan"))
     expect(answer).toEqual(doneAll({ drawn: NOTES, region: CANVAS }))
-    expect(bench.draws.drawn()).toEqual([{ by: FERN, region: CANVAS, view: { kind: "page", tendy: FERN, page: NOTES } }])
+    expect(bench.draws.drawn()).toEqual([{ by: FERN, region: CANVAS, view: { kind: "page", tendy: FERN, page: NOTES }, made: byTendy(FERN) }])
     expect(bench.draws.pages()).toEqual([{ tendy: FERN, page: NOTES, format: "markdown", revision: 1 }])
     expect(bench.draws.read(FERN, NOTES)).toEqual({ kind: "held", read: { revision: 1, body: md("# Plan") } })
     expect(bench.touches()).toBe(1)
@@ -101,10 +103,10 @@ describe("what a Tendy puts on its board is kept", () => {
 
   test("a draw makes the region's draw that view, and a new one replaces the last", async () => {
     const bench = await opened()
-    const first = await bench.draws.draw(FERN, CANVAS, prose("one"))
-    await bench.draws.draw(FERN, CANVAS, prose("two"))
+    const first = await bench.draws.draw(FERN, CANVAS, prose("one"), byTendy(FERN))
+    await bench.draws.draw(FERN, CANVAS, prose("two"), byTendy(FERN))
     expect(first).toEqual(done("drawn", CANVAS))
-    expect(bench.draws.drawn()).toEqual([{ by: FERN, region: CANVAS, view: prose("two") }])
+    expect(bench.draws.drawn()).toEqual([{ by: FERN, region: CANVAS, view: prose("two"), made: byTendy(FERN) }])
   })
 
   test("the same page with a new body replaces it, and the same page with the same body writes nothing and moves nothing", async () => {
@@ -113,7 +115,7 @@ describe("what a Tendy puts on its board is kept", () => {
     await bench.draws.page(FERN, CANVAS, NOTES, md("second"))
     const revision = bench.writer.doc().revision
     const again = await bench.draws.page(FERN, CANVAS, NOTES, md("second"))
-    await bench.draws.draw(FERN, CANVAS, { kind: "page", tendy: FERN, page: NOTES })
+    await bench.draws.draw(FERN, CANVAS, { kind: "page", tendy: FERN, page: NOTES }, byTendy(FERN))
     expect(bench.draws.pages()).toEqual([{ tendy: FERN, page: NOTES, format: "markdown", revision: 2 }])
     expect(bench.draws.read(FERN, NOTES)).toEqual({ kind: "held", read: { revision: 2, body: md("second") } })
     expect([again.kind, bench.writer.doc().revision, bench.touches()]).toEqual(["done", revision, 2])
@@ -122,8 +124,8 @@ describe("what a Tendy puts on its board is kept", () => {
   test("a page no region points to any more is dropped in the same write, whether the region is refilled with a view or another page", async () => {
     const bench = await keptTwoCanvases()
     await bench.draws.page(FERN, CANVAS, NOTES, md("notes"))
-    await bench.draws.draw(FERN, PLAN, { kind: "page", tendy: FERN, page: NOTES })
-    await bench.draws.draw(FERN, CANVAS, prose("over"))
+    await bench.draws.draw(FERN, PLAN, { kind: "page", tendy: FERN, page: NOTES }, byTendy(FERN))
+    await bench.draws.draw(FERN, CANVAS, prose("over"), byTendy(FERN))
     const shared = bench.draws.pages().map((one) => one.page)
     const revision = bench.writer.doc().revision
     await bench.draws.page(FERN, PLAN, LATER, md("later"))
@@ -147,7 +149,7 @@ describe("what a Tendy puts on its board is kept", () => {
     const bench = await opened()
     await bench.draws.page(FERN, CANVAS, NOTES, md("kept"))
     const again = await bench.restart()
-    expect(again.draws.drawn()).toEqual([{ by: FERN, region: CANVAS, view: { kind: "page", tendy: FERN, page: NOTES } }])
+    expect(again.draws.drawn()).toEqual([{ by: FERN, region: CANVAS, view: { kind: "page", tendy: FERN, page: NOTES }, made: byTendy(FERN) }])
     expect(again.draws.pages()).toEqual([{ tendy: FERN, page: NOTES, format: "markdown", revision: 1 }])
     expect(again.draws.read(FERN, NOTES)).toEqual({ kind: "held", read: { revision: 1, body: md("kept") } })
   })
@@ -195,7 +197,7 @@ describe("a page's revision", () => {
     const bench = await opened()
     await bench.draws.page(FERN, CANVAS, NOTES, md("same"))
     await bench.draws.page(FERN, CANVAS, NOTES, md("same, again"))
-    await bench.draws.draw(FERN, CANVAS, prose("over it"))
+    await bench.draws.draw(FERN, CANVAS, prose("over it"), byTendy(FERN))
     const dropped = bench.draws.pages()
     await bench.draws.page(FERN, CANVAS, NOTES, md("same, again"))
     expect(dropped).toEqual([])
@@ -237,7 +239,7 @@ describe("one page's words are read by its Tendy and its id", () => {
     await keepBoard(bench, FERN, boardOf([region("plan", 1, "garden.drawing")]))
     const offBoard = bench.draws.read(FERN, NOTES)
     await keepBoard(bench, FERN, starterBoard("garden"))
-    await bench.draws.draw(FERN, CANVAS, prose("over"))
+    await bench.draws.draw(FERN, CANVAS, prose("over"), byTendy(FERN))
     const drawnOver = bench.draws.read(FERN, NOTES)
     const words = 'fern does not show a page "notes" now'
     expect([never, offBoard, drawnOver]).toEqual([0, 1, 2].map(() => ({ kind: "refused", refusal: { kind: { kind: "unknown", closest: [] }, why: words } })))
@@ -266,14 +268,14 @@ describe("only a region left to its Tendy is filled", () => {
   test("a region bound to garden.drawing is filled as the canvas is", async () => {
     const bench = await opened()
     await keepBoard(bench, FERN, boardOf([region("plan", 1, "garden.drawing")]))
-    const answer = await bench.draws.draw(FERN, PLAN, prose("drawn"))
+    const answer = await bench.draws.draw(FERN, PLAN, prose("drawn"), byTendy(FERN))
     expect([answer.kind, bench.draws.drawn().map((one) => one.region)]).toEqual(["done", [PLAN]])
   })
 
   test("a region not on the board, or bound to something else, is refused naming the regions the Tendy can fill", async () => {
     const bench = await opened()
     const missing = await bench.draws.page(FERN, PLAN, NOTES, md("x"))
-    const other = await bench.draws.draw(FERN, ASKS, prose("x"))
+    const other = await bench.draws.draw(FERN, ASKS, prose("x"), byTendy(FERN))
     expect(why(missing)).toBe(`fern's board has no region "plan" left to fern to fill: fern can fill canvas`)
     expect(why(other)).toBe(`fern's board has no region "asks" left to fern to fill: fern can fill canvas`)
     expect([partOf(bench, FERN), bench.touches()]).toEqual([null, 0])
@@ -289,7 +291,7 @@ describe("only a region left to its Tendy is filled", () => {
     const bench = await opened()
     const board: GardenBoard = { template: { id: "drawn", regions: [] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: region("canvas", 1, "garden.canvas") } }] }
     await keepBoard(bench, FERN, board)
-    expect(why(await bench.draws.draw(FERN, CANVAS, prose("x")))).toBe(`fern's board leaves no region to fern to fill, so "canvas" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`)
+    expect(why(await bench.draws.draw(FERN, CANVAS, prose("x"), byTendy(FERN)))).toBe(`fern's board leaves no region to fern to fill, so "canvas" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`)
   })
 
   test("a layout that removes the region stops sending its draw and page; the kept draw stays, and is sent again once the region is back", async () => {
@@ -325,8 +327,8 @@ describe("the limits", () => {
   test("a view of 131,072 characters as JSON is kept, and one more is refused", async () => {
     const bench = await opened()
     const sized = (chars: number): View => prose("x".repeat(chars - JSON.stringify(prose("")).length))
-    const at = await bench.draws.draw(FERN, CANVAS, sized(VIEW_CHARS))
-    const over = await bench.draws.draw(FERN, CANVAS, sized(VIEW_CHARS + 1))
+    const at = await bench.draws.draw(FERN, CANVAS, sized(VIEW_CHARS), byTendy(FERN))
+    const over = await bench.draws.draw(FERN, CANVAS, sized(VIEW_CHARS + 1), byTendy(FERN))
     expect(at.kind).toBe("done")
     expect(why(over)).toBe(`the view for canvas has 131073 characters as JSON, and a view holds at most 131072: split it across regions, or into pages`)
   })
@@ -346,10 +348,38 @@ describe("the limits", () => {
   })
 })
 
+describe("a drawing says what made it", () => {
+  const pressing = (tool: string): View => ({ kind: "stack", items: [{ kind: "prose", markdown: "ready" }, { kind: "press", label: "Ship", tool, input: {}, glyph: null }] })
+  const sent = { region: CANVAS, at: 0, tool: "pr.merge", input: {} }
+
+  test("a Tendy's draw and page name that Tendy, and a toolkit's code drawing on its garden's board names the toolkit, and stays so after a restart", async () => {
+    const bench = await opened()
+    await bench.draws.draw(FERN, CANVAS, prose("fern's"), byTendy(FERN))
+    await bench.draws.draw(MOSS, CANVAS, prose("the notes toolkit's"), NOTES_KIT)
+    const again = await bench.restart()
+    expect(again.draws.drawn().map((one) => [one.by, one.made])).toEqual([[FERN, byTendy(FERN)], [MOSS, NOTES_KIT]])
+  })
+
+  test("a press is held as drawn by what made the drawing it is in", async () => {
+    const bench = await opened()
+    await bench.draws.draw(FERN, CANVAS, pressing("pr.merge"), byTendy(FERN))
+    await bench.draws.draw(MOSS, CANVAS, pressing("pr.merge"), NOTES_KIT)
+    const held = [bench.draws.press(FERN, sent), bench.draws.press(MOSS, sent)]
+    expect(held.map((one) => (one.kind === "held" ? one.drawnBy : one.answer))).toEqual([byTendy(FERN), NOTES_KIT])
+  })
+
+  test("a drawing kept before drawings named their maker reads, with its maker unknown, and so does a press in it", async () => {
+    const bench = await opened()
+    await bench.writer.commit(() => new Map([[drawsKey(FERN), { revision: 0, draws: [{ region: "canvas", view: pressing("pr.merge") }], pages: [] }]]))
+    const held = bench.draws.press(FERN, sent)
+    expect([bench.draws.drawn(), held.kind === "held" ? held.drawnBy : held.answer]).toEqual([[{ by: FERN, region: CANVAS, view: pressing("pr.merge"), made: { kind: "unknown" } }], { kind: "unknown" }])
+  })
+})
+
 describe("only what decodes is kept", () => {
   test("a view is kept as the protocol reads it: an entry it cannot read is kept as unknown", async () => {
     const bench = await opened()
-    await bench.draws.draw(FERN, CANVAS, { kind: "heading", text: "no level" } as unknown as View)
+    await bench.draws.draw(FERN, CANVAS, { kind: "heading", text: "no level" } as unknown as View, byTendy(FERN))
     expect(bench.draws.drawn()[0]!.view).toEqual({ kind: "unknown", value: { kind: "heading", text: "no level" } })
   })
 

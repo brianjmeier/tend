@@ -29,7 +29,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { PageId, RegionId, type GardenBoard, type Letter, type Pressed, type View } from "../../../protocol/src/index"
+import { PageId, RegionId, type GardenBoard, type Letter, type Maker, type Pressed, type View } from "../../../protocol/src/index"
 import type { Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
@@ -73,7 +73,10 @@ export type PressingBench = {
   wear(role: string): Tend | Promise<Tend>
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   pressed(tendy: TendyId): Promise<readonly Pressed[]>
+  drawnOn(tendy: TendyId): Promise<readonly DrawnOn[]>
 }
+
+export type DrawnOn = { readonly region: RegionId; readonly view: View; readonly made: Maker }
 
 export type MakePressingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<PressingBench>
 
@@ -1768,6 +1771,17 @@ export const pressing = (make: MakePressingBench): void => {
       expect(kindOf(await keeper.draw(CANVAS, drawnOpen("vault.open", front)))).toBe("done")
       expect(await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })).toEqual(done("opened", { door: "front", garden: own, label: "Open the vault" }))
       expect(await keeper.call("vault.open", front)).toEqual(refused("denied", ONLY_THE_PERSON))
+    })
+
+    test("a Tendy draws a press: the board's reading shows the drawing naming that Tendy, and the press runs from it, kept as drawn by that Tendy", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, drawnOpen("vault.open", front))
+      const shown = await b.drawnOn(own)
+      const answer = await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })
+      const kept = await b.pressed(own)
+      expect([shown, kindOf(answer), kept.map((one) => one.drawnBy)]).toEqual([[{ region: CANVAS, view: drawnOpen("vault.open", front), made: { kind: "tendy", tendy: own } }], "done", [{ kind: "tendy", tendy: own }]])
     })
 
     test("a press is kept on that Tendy with the label pressed, the tool, the input, the region and the Tendy that drew it", async () => {

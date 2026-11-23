@@ -21,6 +21,7 @@ import {
   type TendyId,
   type TendyLine,
   type Thread,
+  type Maker,
   type View,
   type WaitingCall,
   type WorkState,
@@ -33,7 +34,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly board: GardenBoard
 }
 
-export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View }
+export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 
 export type DrawnPage = { readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number }
 

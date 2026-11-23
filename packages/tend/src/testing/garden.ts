@@ -27,6 +27,7 @@ import {
   type HeldPage,
   type Json,
   type Letter,
+  type Maker,
   type PageBody,
   type PageId,
   type Pressed,
@@ -78,10 +79,10 @@ import { briefRefusal, type ListenerSource } from "../work"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { heldPress, notLoadedWords, type Sent } from "../press"
+import { heldPress, notLoadedWords, type Sent, type Shown } from "../press"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
-export type Drawn = { readonly by: Hand; readonly region: RegionId; readonly view: View }
+export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
 export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null }
@@ -223,6 +224,14 @@ const settledSoon = async (work: Promise<void>): Promise<void> => {
 }
 
 const AUTOMATIONS = SettingId.spelled("automations")
+
+const drawnOnBoardOf = (caller: Caller): TendyId => (caller.kind === "tendy" && caller.who.kind === "tendy" ? caller.who.tendy : caller.garden)
+
+const makerOf = (caller: Caller, toolkit: ToolkitId | null): Maker => {
+  if (caller.kind === "tendy" && caller.who.kind === "tendy") return { kind: "tendy", tendy: caller.who.tendy }
+  if (caller.kind === "toolkit" && toolkit !== null) return { kind: "toolkit", toolkit }
+  return { kind: "unknown" }
+}
 
 export const garden = (planted: Planted): Garden => {
   const fake = fakeWorld(FAKE_START)
@@ -669,8 +678,8 @@ export const garden = (planted: Planted): Garden => {
       kept.mails.push({ by: tend.caller.who, to, body })
       return done("mailed", to)
     },
-    draw: async (tend, region, view) => {
-      kept.draws.push({ by: tend.caller.who, region, view })
+    draw: async (tend, toolkit, region, view) => {
+      kept.draws.push({ by: tend.caller.who, on: drawnOnBoardOf(tend.caller), region, view, made: makerOf(tend.caller, toolkit) })
       return done("drawn", region)
     },
     page: async (tend, region, page, body) => {
@@ -792,12 +801,14 @@ export const garden = (planted: Planted): Garden => {
     return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(), [], null)).tend
   }
 
-  const drawnIn = (tendy: TendyId, region: RegionId): View | null => kept.draws.filter((one) => one.by.kind === "tendy" && one.by.tendy === tendy && one.region === region).at(-1)?.view ?? null
+  const drawnIn = (tendy: TendyId, region: RegionId): Shown => {
+    const last = kept.draws.filter((one) => one.on === tendy && one.region === region).at(-1)
+    return last === undefined ? null : { view: last.view, drawnBy: last.made }
+  }
 
   const pressOn = async (tendy: TendyId, sent: Sent): Promise<Answer> => {
     const entry = entryOf(tendy)
-    const view = drawnIn(tendy, sent.region)
-    const held = heldPress(entry.name, view === null ? null : { view, drawnBy: { kind: "tendy", tendy } }, sent)
+    const held = heldPress(entry.name, drawnIn(tendy, sent.region), sent)
     if (held.kind === "refused") return held.answer
     const parsed = CallName.parse(held.press.tool)
     if (parsed.kind === "refused" || toolAt(parsed.id) === null) return refused({ kind: "unknown", closest: [] }, notLoadedWords(held.press.label, held.press.tool))

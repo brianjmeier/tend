@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, GARDENER, PageId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, PageId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -28,6 +28,12 @@ const BUILDER = TendyId.spelled("t-builder")
 const DIR = "/bench/state"
 const WORKTREE = "/work/builder"
 const PERSON = { kind: "person" } as const
+
+const makerWords = (made: Maker): string => {
+  if (made.kind === "tendy") return made.tendy
+  if (made.kind === "toolkit") return made.toolkit
+  return "unknown"
+}
 
 type Control = {
   readonly events: string[]
@@ -338,8 +344,8 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       asked.push(`${handWords(by)} closed ${ask}: ${why} (${elsewhere})`)
       return done("closed", ask)
     },
-    draw: async (tendy, region, view) => {
-      c.events.push(`draw ${tendy} ${region} ${view.kind}`)
+    draw: async (tendy, region, view, made) => {
+      c.events.push(`draw ${tendy} ${region} ${view.kind} by ${makerWords(made)}`)
       return done("drawn", region)
     },
     pressHeld: () => ({ kind: "refused", answer: refused("unreachable", "no board is pressed in this test") }),
@@ -1016,13 +1022,19 @@ describe("a Tendy proposes a change to its own board", () => {
 })
 
 describe("a Tendy fills its own board", () => {
-  const FILLED_BY_TENDY = "a board is filled by its Tendy, in its own hand: the person, a supervisor and a toolkit's own hand fill none"
+  const FILLED_BY_TENDY = "a board is filled by its Tendy, in its own hand, and drawn on by a toolkit's own code for its garden: the person and a supervisor fill none, and only a Tendy puts up a page"
 
   test("a Tendy's page and draw reach the draws with the Tendy and the region", async () => {
     const b = await bench(asIs)
     const paged = await call(b, "probe.page", { region: "canvas", page: "notes" })
     const drawn = await call(b, "probe.draw", { region: "canvas" })
-    expect([paged, drawn, b.c.events]).toEqual([done("drawn", "notes"), done("drawn", "canvas"), [`page ${BUILDER} canvas notes markdown`, `draw ${BUILDER} canvas prose`]])
+    expect([paged, drawn, b.c.events]).toEqual([done("drawn", "notes"), done("drawn", "canvas"), [`page ${BUILDER} canvas notes markdown`, `draw ${BUILDER} canvas prose by ${BUILDER}`]])
+  })
+
+  test("a toolkit's own code draws a view on its garden's board, named as that toolkit", async () => {
+    const b = await bench(asIs)
+    const drawn = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.draw")), { kind: "caller" }), (tend) => tend.draw("canvas", { kind: "prose", markdown: "x" }))
+    expect([drawn, b.c.events]).toEqual([done("drawn", "canvas"), [`draw ${BUILDER} canvas prose by probe`]])
   })
 
   test("the person's press, a toolkit's own hand and a supervisor are refused, and nothing reaches the draws", async () => {

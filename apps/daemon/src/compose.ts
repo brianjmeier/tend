@@ -487,7 +487,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     ask: (by, ask) => asks.raise(by, ask),
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
-    draw: (tendy, region, view) => drawing.draw(tendy, region, view),
+    draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),
     pressHeld: (tendy, sent) => drawing.press(tendy, sent),
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
     say: async (to, words) => linkWaited(outcomeIn(await asked("tendies.say", { tendy: to, words, id: SayId.spelled(`press-${world.ids.mint()}`), goes: "after", files: [] }, PERSON))),

@@ -129,7 +129,7 @@ export type Host = {
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
-  draw(tend: Tend, region: RegionId, view: View): Promise<Answer>
+  draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   propose(tend: Tend, edit: BoardEdit): Promise<Answer>
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
@@ -310,7 +310,7 @@ export const openTend = (opening: Opening): Opened => {
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),
-    draw: (region, view) => spelled(RegionId, region, (id) => host.draw(tend, id, view)),
+    draw: (region, view) => spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view)),
     page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, id, pageId, body))),
     propose: (edit) => {
       if (caller.kind !== "tendy") return Promise.resolve(refused("denied", PROPOSED_BY_ITS_TENDY))

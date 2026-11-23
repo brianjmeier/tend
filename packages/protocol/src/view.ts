@@ -1,6 +1,6 @@
 import { at, decodeWith, dict, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import type { SourceBinding } from "./garden-template"
-import { AskId, BoardId, ComponentId, PageId, RegionId, TendyId } from "./ids"
+import { AskId, BoardId, ComponentId, PageId, RegionId, TendyId, ToolkitId } from "./ids"
 import { settingFields, type Setting } from "./settings"
 import { workState, type WorkState } from "./state"
 
@@ -20,9 +20,15 @@ const keptAsAction = (value: unknown): unknown => {
 
 export const press: Decoder<Press> = { decode: (value, where, refuse) => pressStruct.decode(keptAsAction(value), where, refuse) }
 
-export type Maker = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "unknown" }
+export type Maker = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "toolkit"; readonly toolkit: ToolkitId } | { readonly kind: "unknown" }
 
-export const maker = union<Maker>({ tendy: { tendy: TendyId }, unknown: {} })
+export const maker = union<Maker>({ tendy: { tendy: TendyId }, toolkit: { toolkit: ToolkitId }, unknown: {} })
+
+const UNKNOWN_MAKER: Maker = { kind: "unknown" }
+
+export const madeOrUnknown = <T>(codec: Decoder<T>): Decoder<T> => ({
+  decode: (value, where, refuse) => codec.decode(isRecord(value) && !Object.hasOwn(value, "made") ? { ...value, made: UNKNOWN_MAKER } : value, where, refuse),
+})
 
 export type Pressed = { readonly label: string; readonly tool: string; readonly input: Json; readonly region: RegionId; readonly drawnBy: Maker; readonly at: At }
 
@@ -121,6 +127,14 @@ export const decodeView = (value: unknown): View => {
 }
 
 export const view: Decoder<View> = { decode: (value) => decodeView(value) }
+
+const within = (drawn: View): readonly View[] => {
+  if (drawn.kind === "stack" || drawn.kind === "row" || drawn.kind === "card" || drawn.kind === "list") return drawn.items
+  if (drawn.kind === "grid") return [...drawn.columns.flatMap((column) => column.beside), ...drawn.rows.flatMap((row) => [...row.beside, ...row.cells])]
+  return []
+}
+
+export const unreadIn = (drawn: View): readonly Json[] => (drawn.kind === "unknown" ? [drawn.value] : within(drawn).flatMap(unreadIn))
 
 const rowPresses = (row: GridRow): readonly Press[] => [...row.beside.flatMap(pressesOf), ...row.cells.flatMap(pressesOf), ...(row.press === null ? [] : [row.press]), ...row.menu]
 

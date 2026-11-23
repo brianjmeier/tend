@@ -283,7 +283,7 @@ describe("what a Tendy drew on its board", () => {
   const NOTES = PageId.spelled("rounding-notes")
   const CANVAS = RegionId.spelled("canvas")
   const PLAN = RegionId.spelled("plan")
-  const paged = (by: TendyId, region: RegionId, page: PageId): Drawn => ({ by, region, view: { kind: "page", tendy: by, page } })
+  const paged = (by: TendyId, region: RegionId, page: PageId): Drawn => ({ by, region, view: { kind: "page", tendy: by, page }, made: { kind: "tendy", tendy: by } })
   const words: View = { kind: "stack", items: [{ kind: "heading", text: "Slices", level: 2 }] }
   const drawnOn = (drawn: readonly Drawn[], pages: Data["pages"]): Data => ({ ...data, drawn, pages })
 
@@ -295,7 +295,7 @@ describe("what a Tendy drew on its board", () => {
   })
 
   test("a canvas and a drawing region show their owner's draw and nobody else's", () => {
-    const others = drawnOn([paged(REED, CANVAS, NOTES), { by: REED, region: PLAN, view: words }], [{ tendy: REED, page: NOTES, format: "html", revision: 1 }])
+    const others = drawnOn([paged(REED, CANVAS, NOTES), { by: REED, region: PLAN, view: words, made: { kind: "tendy", tendy: REED } }], [{ tendy: REED, page: NOTES, format: "html", revision: 1 }])
     const moss = filled(others, opened(MOSS))
     expect(viewOf(moss, "canvas", "canvas").drawn).toBeNull()
     expect(pairedOf(moss, "plan").view).toBeNull()
@@ -315,7 +315,7 @@ describe("what a Tendy drew on its board", () => {
   })
 
   test("a view drawn on the canvas is shown as that view, with who drew it", () => {
-    const moss = filled(drawnOn([{ by: MOSS, region: CANVAS, view: words }], []), opened(MOSS))
+    const moss = filled(drawnOn([{ by: MOSS, region: CANVAS, view: words, made: { kind: "tendy", tendy: MOSS } }], []), opened(MOSS))
     expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "moss", drawing: { kind: "view", view: words } })
   })
 })

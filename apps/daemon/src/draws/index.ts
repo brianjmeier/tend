@@ -1,4 +1,4 @@
-import { decodeWith, list, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { decodeWith, list, madeOrUnknown, maker, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import { heldPress, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
@@ -24,7 +24,7 @@ export type DrawsOptions = {
 }
 
 export type Draws = {
-  draw(tendy: TendyId, region: RegionId, view: View): Promise<Answer>
+  draw(tendy: TendyId, region: RegionId, view: View, made: Maker): Promise<Answer>
   page(tendy: TendyId, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   drawn(): readonly Drawn[]
   pages(): readonly DrawnPage[]
@@ -34,7 +34,7 @@ export type Draws = {
 
 export type PageHeld = { readonly kind: "held"; readonly read: PageRead } | { readonly kind: "refused"; readonly refusal: Refusal }
 
-type Fill = { readonly region: RegionId; readonly view: View }
+type Fill = { readonly region: RegionId; readonly view: View; readonly made: Maker }
 
 type Kept = { readonly page: PageId; readonly body: PageBody; readonly revision: number }
 
@@ -44,7 +44,7 @@ type Held = { readonly kind: "kept"; readonly part: Part } | { readonly kind: "u
 
 type Change = (part: Part) => Part | Answer
 
-const partCodec: Decoder<Part> = struct<Part>({ revision: whole, draws: list(struct<Fill>({ region: RegionId, view: viewCodec })), pages: list(struct<Kept>({ page: PageId, body: pageBody, revision: whole })) })
+const partCodec: Decoder<Part> = struct<Part>({ revision: whole, draws: list(madeOrUnknown(struct<Fill>({ region: RegionId, view: viewCodec, made: maker }))), pages: list(struct<Kept>({ page: PageId, body: pageBody, revision: whole })) })
 
 const EMPTY: Part = { revision: 0, draws: [], pages: [] }
 
@@ -165,9 +165,9 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
   }
 
   return {
-    draw: async (tendy, region, drawn) => {
+    draw: async (tendy, region, drawn, made) => {
       const view = decodeView(drawn)
-      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view }) }, done("drawn", region))
+      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made }) }, done("drawn", region))
     },
     page: async (tendy, region, page, given) => {
       const read = decodeWith(pageBody, given)
@@ -179,11 +179,11 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
       return fill(
         tendy,
         region,
-        (part) => ({ ...written(part, page, body), draws: filled(part, { region, view }) }),
+        (part) => ({ ...written(part, page, body), draws: filled(part, { region, view, made: { kind: "tendy", tendy } }) }),
         doneAll({ drawn: page, region }),
       )
     },
-    drawn: () => sent().flatMap(({ tendy, part }) => part.draws.map((one) => ({ by: tendy, region: one.region, view: one.view }))),
+    drawn: () => sent().flatMap(({ tendy, part }) => part.draws.map((one) => ({ by: tendy, region: one.region, view: one.view, made: one.made }))),
     pages: () => sent().flatMap(({ tendy, part }) => part.pages.map((one) => ({ tendy, page: one.page, format: one.body.kind, revision: one.revision }))),
     press: (tendy, given) => {
       const placed = place(tendy)
@@ -193,7 +193,7 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
         .filter((one) => one.tendy === tendy)
         .flatMap((one) => one.part.draws)
         .find((one) => one.region === given.region)
-      return heldPress(placed.name, fill === undefined ? null : { view: fill.view, drawnBy: { kind: "tendy", tendy } }, given)
+      return heldPress(placed.name, fill === undefined ? null : { view: fill.view, drawnBy: fill.made }, given)
     },
     read: (tendy, page) => {
       const placed = place(tendy)

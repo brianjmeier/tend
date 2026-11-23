@@ -3757,7 +3757,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const read = await pageAt(pair.home, far)
     await pair.stop()
     expect(page.kind).toBe("done")
-    expect([data.pages, data.drawn]).toEqual([[{ tendy: far, page: PLAN, format: "markdown", revision: 1 }], [{ by: far, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: far, page: PLAN } }]])
+    expect([data.pages, data.drawn]).toEqual([[{ tendy: far, page: PLAN, format: "markdown", revision: 1 }], [{ by: far, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: far, page: PLAN }, made: { kind: "tendy", tendy: far } }]])
     expect(read).toEqual(PAGE_READ)
   })
 
@@ -3773,7 +3773,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
     await pair.stop()
     expect([drawn.kind, proposed.kind, waiting, locked.body]).toEqual(["done", "done", 1, { kind: "changed" }])
-    expect(shownDrawn).toEqual([{ by: far, region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" } }])
+    expect(shownDrawn).toEqual([{ by: far, region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "tendy", tendy: far } }])
     expect(shown).toEqual(["canvas", "conversation"])
     expect(parts.map((held) => [partKey(["boards", far]), partKey(["draws", far])].map((key) => held.includes(key)))).toEqual([[false, false], [true, true]])
   })
@@ -3923,7 +3923,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const data = await dataUntil(pair.far(), (seen) => seen.pages.length > 0)
     const read = await rpc(pair.far(), "boards.page", pair.far().app, { tendy: near, page: PLAN })
     await pair.stop()
-    expect([data.pages, data.drawn]).toEqual([[{ tendy: near, page: PLAN, format: "markdown", revision: 1 }], [{ by: near, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: near, page: PLAN } }]])
+    expect([data.pages, data.drawn]).toEqual([[{ tendy: near, page: PLAN, format: "markdown", revision: 1 }], [{ by: near, region: RegionId.spelled("canvas"), view: { kind: "page", tendy: near, page: PLAN }, made: { kind: "tendy", tendy: near } }]])
     expect(read.body).toEqual(PAGE_READ)
     const named = [...data.tendies.map((one) => one.id), ...data.asks.map((one) => one.from), ...data.drawn.map((one) => one.by), ...data.pages.map((one) => one.tendy), ...data.threads.map((one) => one.tendy)]
     expect([named.includes(root), data.tendies.filter((one) => one.parent === null).map((one) => one.id)]).toEqual([true, [root]])
