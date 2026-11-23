@@ -102,11 +102,12 @@ export const carriedRefusal = (roles: readonly RoleId[], toolkits: readonly Tool
   return null
 }
 
-const partHeld = (code: Code, handed: Handed): Held => {
+const partHeld = (code: Code, handed: Handed, role: RoleId): Held => {
   const part = code.toolkit(handed.toolkit)?.parts[handed.part]
   if (part === undefined) return NOTHING_HELD
+  const picks = code.role(role)?.tools ?? []
   const own = Object.keys(part.tools).map((name): HeldTool => ({ call: callName(handed.toolkit, name as ToolName), tool: part.tools[name]!, handed }))
-  const filled = Object.keys(part.fills).map((key): HeldTool => {
+  const filled = Object.keys(part.fills).filter((key) => picks.includes(key as CallName)).map((key): HeldTool => {
     const call = key as CallName
     const fill = part.fills[key]!
     const open = code.toolkit(toolkitOf(call))?.opens[toolOf(call)] ?? fill
@@ -124,7 +125,7 @@ const byHand =
   (code: () => Code, handedTo: (entry: RosterEntry) => readonly Handed[]): Source =>
   (entry) => {
     const now = code()
-    return joined(handedTo(entry).map((handed) => partHeld(now, handed)))
+    return joined(handedTo(entry).map((handed) => partHeld(now, handed, entry.role)))
   }
 
 export const holding = (code: () => Code, carried: (entry: RosterEntry) => readonly Carried[], handedTo: (entry: RosterEntry) => readonly Handed[]): Holding => {
@@ -134,7 +135,7 @@ export const holding = (code: () => Code, carried: (entry: RosterEntry) => reado
     holds: (entry) => joined(sources.map((source) => source(entry))),
     starting: (role, under, handed) => {
       const now = code()
-      return joined([roleHeld(now, role), under === null ? NOTHING_HELD : garden({ ...under, role }), ...handed.map((one) => partHeld(now, one))])
+      return joined([roleHeld(now, role), under === null ? NOTHING_HELD : garden({ ...under, role }), ...handed.map((one) => partHeld(now, one, role))])
     },
   }
 }

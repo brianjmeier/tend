@@ -260,6 +260,27 @@ describe("listing", () => {
     expect([listing(reviewer, g.roster.roster(), g).tools.map((one) => one.call), held.map((one) => [one.call, one.tool?.says ?? null])]).toEqual([[CallName.spelled("crew.review")], [[CallName.spelled("crew.review"), "Reviews the work."]]])
   })
 
+  test("a part's fill of an open tool its Tendy's role does not pick gives that Tendy nothing: the open tool is neither listed nor admitted", async () => {
+    const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
+    const desk = defineToolkit({
+      id: "desk",
+      settings: [],
+      secrets: [],
+      tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Work.", ["stamp"]) } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: { stamp: { tools: {}, fills: { "crew.review": fill(REVIEW, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } },
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [crew, desk], roles: [role("lead", ["desk.start"]), role("worker", [])] })
+    const started = await g.wear("lead").call("desk.start", {})
+    const worker = (started.kind === "done" ? started.done.started : null) as TendyId
+    const tend = g.tendOf(worker)
+    expect([listing(worker, g.roster.roster(), g).tools.map((one) => one.call), admit({ caller: tend.caller, call: CallName.spelled("crew.review"), input: {} }, g.roster.roster(), g).kind]).toEqual([[], "refused"])
+  })
+
   test("admit and listing agree on a direct call with the same roster and book", () => {
     const { g } = planted()
     const builder = g.wear("builder")

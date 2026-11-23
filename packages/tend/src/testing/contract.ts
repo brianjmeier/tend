@@ -1560,6 +1560,14 @@ export const handing = (make: MakeBench): void => {
       expect([byStamp, byWork, await lead.call("desk.seen", {}), await lead.call("crew.seen", {})]).toEqual([done("stamped", "the shelf"), done("reviewed", { change: "the jar", hander: tendyOf(lead) }), done("seen", "the shelf"), done("seen", null)])
     })
 
+    test("a part that fills an open tool the Tendy's role does not pick gives it no such call: a worker handed desk's stamp is refused crew.review", async () => {
+      const b = await make([crew([]), desk, turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.start("worker", "Do the work.", "inside"))
+      const handed = await lead.call("desk.hand", { tendy: worker })
+      expect([handed, kindOf(await (await b.tendOf(worker)).call("crew.review", { change: "the shelf" })), await lead.call("desk.seen", {})]).toEqual([done("handed", "desk.stamp"), "denied", done("seen", null)])
+    })
+
     test("Safety's rules see a filled open tool by the open tool's name, whichever part fills it", async () => {
       const seen: Json[] = []
       const watching: SupervisorDeclaration<unknown> = {
