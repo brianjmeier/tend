@@ -1,0 +1,75 @@
+import { expect, test } from "bun:test"
+
+import type { RelayState } from "../../client/src/relay"
+import { lineShown, outdatedWords, pairingShown, PAIRING_STEPS } from "./phone-line"
+
+const AT = 1_000_000
+
+test("the pairing screen says what to do on the Mac and with the camera, step by step", () => {
+  expect(PAIRING_STEPS).toEqual(["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", "Point this phone's camera at the code the Mac shows, and open the link it finds."])
+})
+
+test("while pairing, each step is said; each way it can end is said with what to do next", () => {
+  const met = { kind: "differs", behind: "phone", ours: "0.1.1", theirs: "0.1.4" } as const
+  expect([
+    pairingShown({ kind: "working", step: "dialling" }),
+    pairingShown({ kind: "working", step: "sealing" }),
+    pairingShown({ kind: "working", step: "proving" }),
+    pairingShown({ kind: "ended", ended: { kind: "not-a-link" } }),
+    pairingShown({ kind: "ended", ended: { kind: "name", why: "a phone's name holds no control characters" } }),
+    pairingShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" } }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay", why: "nothing answers" } } }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "away" } } }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "outdated", met } } }),
+  ]).toEqual([
+    { tone: "working", words: "Reaching the relay." },
+    { tone: "working", words: "Opening a sealed line to the Mac." },
+    { tone: "working", words: "Pairing with the Mac." },
+    { tone: "refused", words: "That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone." },
+    { tone: "refused", words: "This phone's name was refused: a phone's name holds no control characters." },
+    { tone: "refused", words: "The Mac refused the pairing: that pairing code is spent: start pairing again in the daemon's settings." },
+    { tone: "refused", words: "The relay cannot be reached (nothing answers). Check this phone is online, then open the link again." },
+    { tone: "refused", words: "The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, then open the link again." },
+    { tone: "refused", words: outdatedWords(met) },
+  ])
+})
+
+test("the outdated sentence says which side is behind and what to do, or that neither can be told", () => {
+  expect([
+    outdatedWords({ kind: "differs", behind: "phone", ours: "0.1.1", theirs: "0.1.4" }),
+    outdatedWords({ kind: "differs", behind: "daemon", ours: "0.1.4", theirs: "0.1.1" }),
+    outdatedWords({ kind: "differs", behind: "unknown", ours: "0.1.4", theirs: "demo" }),
+  ]).toEqual([
+    "This phone's app (0.1.1) is older than Tend on the Mac (0.1.4): install the phone's app again from the same Tend as the Mac.",
+    "Tend on the Mac (0.1.1) is older than this phone's app (0.1.4): update Tend on the Mac, then try again.",
+    "This phone's app (0.1.4) and Tend on the Mac (demo) speak different wires: install both from the same Tend.",
+  ])
+})
+
+test("a line that is up shows nothing; one that is down says why, what the app is doing about it, and the one press that fits", () => {
+  const waiting = (down: Extract<RelayState, { readonly kind: "waiting" }>["down"]) => lineShown({ kind: "waiting", down, attempt: 2, again: AT + 8_000 }, AT)
+  expect(lineShown({ kind: "up" }, AT)).toBeNull()
+  expect(lineShown({ kind: "dialling", attempt: 1 }, AT)).toBeNull()
+  expect([
+    waiting({ kind: "no-relay", why: "nothing answers wss://relay.example" }),
+    waiting({ kind: "away" }),
+    waiting({ kind: "dropped", why: "the line closed with code 1006" }),
+    waiting({ kind: "refused", why: "this phone's pairing was revoked" }),
+    lineShown({ kind: "sealing", attempt: 3 }, AT),
+    lineShown({ kind: "unpaired", why: "this phone is not paired with this daemon: pair it in the daemon's settings" }, AT),
+    lineShown({ kind: "outdated", met: { kind: "differs", behind: "daemon", ours: "0.1.4", theirs: "0.1.1" } }, AT),
+  ]).toEqual([
+    { title: "The relay cannot be reached", words: "nothing answers wss://relay.example", doing: "Dialling again in 8 seconds.", press: "try" },
+    { title: "The Mac is not on the relay", words: "The relay answers, but Tend on the Mac is not there: it may be asleep or stopped, or have the phone turned off.", doing: "Dialling again in 8 seconds.", press: "try" },
+    { title: "The line to the Mac dropped", words: "the line closed with code 1006", doing: "Dialling again in 8 seconds.", press: "try" },
+    { title: "The line to the Mac was refused", words: "this phone's pairing was revoked", doing: "Dialling again in 8 seconds.", press: "try" },
+    { title: "Reaching the Mac again", words: "The line to the Mac is being opened again.", doing: "Try 3.", press: null },
+    { title: "This phone is not paired any more", words: "this phone is not paired with this daemon: pair it in the daemon's settings", doing: null, press: "pair" },
+    { title: "This phone and the Mac speak different versions", words: "Tend on the Mac (0.1.1) is older than this phone's app (0.1.4): update Tend on the Mac, then try again.", doing: null, press: "try" },
+  ])
+})
+
+test("the time before the next dial is said in whole seconds and never below one", () => {
+  const shown = (left: number) => lineShown({ kind: "waiting", down: { kind: "away" }, attempt: 1, again: AT + left }, AT)?.doing
+  expect([shown(1_000), shown(1_500), shown(0), shown(-400), shown(30_000)]).toEqual(["Dialling again in 1 second.", "Dialling again in 2 seconds.", "Dialling again now.", "Dialling again now.", "Dialling again in 30 seconds."])
+})

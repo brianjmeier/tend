@@ -1,0 +1,74 @@
+import type { Paired, PairStep } from "../../client/src/pairing"
+import type { RelayState } from "../../client/src/relay"
+import type { Differs, Down } from "../../client/src/sealed"
+
+export const PAIRING_STEPS: readonly string[] = ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", "Point this phone's camera at the code the Mac shows, and open the link it finds."]
+
+export type PairingTone = "working" | "refused"
+
+export type Pairing = { readonly kind: "working"; readonly step: PairStep } | { readonly kind: "ended"; readonly ended: Exclude<Paired, { readonly kind: "paired" }> }
+
+export type PairingShown = { readonly tone: PairingTone; readonly words: string }
+
+const STEP_WORDS: Readonly<Record<PairStep, string>> = {
+  dialling: "Reaching the relay.",
+  sealing: "Opening a sealed line to the Mac.",
+  proving: "Pairing with the Mac.",
+}
+
+const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`)
+
+export const outdatedWords = (met: Differs): string => {
+  if (met.behind === "phone") return `This phone's app (${met.ours}) is older than Tend on the Mac (${met.theirs}): install the phone's app again from the same Tend as the Mac.`
+  if (met.behind === "daemon") return `Tend on the Mac (${met.theirs}) is older than this phone's app (${met.ours}): update Tend on the Mac, then try again.`
+  return `This phone's app (${met.ours}) and Tend on the Mac (${met.theirs}) speak different wires: install both from the same Tend.`
+}
+
+const AGAIN = "then open the link again."
+
+const downWords = (down: Down): string => {
+  if (down.kind === "no-relay") return `The relay cannot be reached (${down.why}). Check this phone is online, ${AGAIN}`
+  if (down.kind === "away") return `The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, ${AGAIN}`
+  if (down.kind === "outdated") return outdatedWords(down.met)
+  if (down.kind === "unpaired") return sentence(`The Mac refused this phone: ${down.why}`)
+  return `The line to the Mac closed before pairing (${down.why}). On the Mac, press “Pair a phone” again, ${AGAIN}`
+}
+
+const endedWords = (ended: Extract<Pairing, { readonly kind: "ended" }>["ended"]): string => {
+  if (ended.kind === "not-a-link") return "That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone."
+  if (ended.kind === "name") return sentence(`This phone's name was refused: ${ended.why}`)
+  if (ended.kind === "denied") return sentence(`The Mac refused the pairing: ${ended.why}`)
+  return downWords(ended.down)
+}
+
+export const pairingShown = (pairing: Pairing): PairingShown => (pairing.kind === "working" ? { tone: "working", words: STEP_WORDS[pairing.step] } : { tone: "refused", words: endedWords(pairing.ended) })
+
+export type LinePress = "try" | "pair"
+
+export type LineShown = { readonly title: string; readonly words: string; readonly doing: string | null; readonly press: LinePress | null }
+
+const secondsWords = (left: number): string => {
+  const seconds = Math.ceil(left / 1_000)
+  if (seconds <= 0) return "Dialling again now."
+  return `Dialling again in ${seconds} second${seconds === 1 ? "" : "s"}.`
+}
+
+type Waiting = Extract<RelayState, { readonly kind: "waiting" }>
+
+const waitingShown = (state: Waiting, now: number): LineShown => {
+  const doing = secondsWords(state.again - now)
+  const { down } = state
+  if (down.kind === "no-relay") return { title: "The relay cannot be reached", words: down.why, doing, press: "try" }
+  if (down.kind === "away") return { title: "The Mac is not on the relay", words: "The relay answers, but Tend on the Mac is not there: it may be asleep or stopped, or have the phone turned off.", doing, press: "try" }
+  if (down.kind === "dropped") return { title: "The line to the Mac dropped", words: down.why, doing, press: "try" }
+  return { title: "The line to the Mac was refused", words: down.why, doing, press: "try" }
+}
+
+export const lineShown = (state: RelayState, now: number): LineShown | null => {
+  if (state.kind === "up" || state.kind === "stopped") return null
+  if (state.kind === "waiting") return waitingShown(state, now)
+  if (state.kind === "unpaired") return { title: "This phone is not paired any more", words: state.why, doing: null, press: "pair" }
+  if (state.kind === "outdated") return { title: "This phone and the Mac speak different versions", words: outdatedWords(state.met), doing: null, press: "try" }
+  if (state.attempt <= 1) return null
+  return { title: "Reaching the Mac again", words: "The line to the Mac is being opened again.", doing: `Try ${state.attempt}.`, press: null }
+}
