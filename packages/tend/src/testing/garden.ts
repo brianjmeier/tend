@@ -144,7 +144,7 @@ export type Garden = RoleBook & Holding & {
   leave(tendy: TendyId): Promise<void>
   endTurn(tendy: TendyId): void
   restart(): void
-  breakOnce(what: Breakable): void
+  breakOnce(what: Breakable, after: number): void
   carry(garden: TendyId, role: string, toolkit: string): Answer
   swap(declaration: { readonly kind: "toolkit"; readonly toolkit: Toolkit } | { readonly kind: "role"; readonly role: Role }): void
   record(): Recorded
@@ -272,8 +272,14 @@ export const garden = (planted: Planted): Garden => {
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
-  const broken = new Set<Breakable>()
-  const brokeOnce = (what: Breakable): boolean => broken.delete(what)
+  const broken = new Map<Breakable, number>()
+  const brokeOnce = (what: Breakable): boolean => {
+    const left = broken.get(what)
+    if (left === undefined) return false
+    if (left > 0) broken.set(what, left - 1)
+    else broken.delete(what)
+    return left === 0
+  }
   const chosen = new Map<SettingId, Json>([[AUTOMATIONS, "on"]])
   const openAsks = new Map<AskId, Hand>()
   const sources = new Map<string, Listened>()
@@ -1035,8 +1041,8 @@ export const garden = (planted: Planted): Garden => {
       running.clear()
       made.clear()
     },
-    breakOnce: (what) => {
-      broken.add(what)
+    breakOnce: (what, after) => {
+      broken.set(what, after)
     },
     swap: (declaration) => {
       if (declaration.kind === "toolkit") {

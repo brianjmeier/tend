@@ -150,6 +150,36 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     expect([reviewers().length, mailsTo(reviewerOf(0)), changedLetter.includes(entry(built)!.name), await work(reviewerOf(0))]).toEqual([1, [changedLetter], false, { work: `${LINK} at def5678: the lid stays.`, round: 2 }] as never)
   })
 
+  test("two hand-ins in the same moment start one Reviewer, which reads the later work", async () => {
+    const { start, reviewers, reviewerOf, handIn, work } = loopGarden()
+    const built = await start("Build the shelf.")
+    const answers = await Promise.all([handIn(built, WORK), handIn(built, `${LINK} at def5678: the lid stays.`)])
+    expect([answers.map((one) => one.kind), reviewers().length, await work(reviewerOf(0))]).toEqual([["done", "done"], 1, { work: `${LINK} at def5678: the lid stays.`, round: 2 }] as never)
+  })
+
+  test("a Reviewer started whose keep failed, as a restart between the two would leave it, is taken up by the next hand-in and not doubled", async () => {
+    const { g, start, reviewers, reviewerOf, handIn, work, mailsTo } = loopGarden()
+    const built = await start("Build the shelf.")
+    g.breakOnce("keep", 1)
+    const lost = await handIn(built, WORK)
+    const orphans = reviewers().length
+    const again = await handIn(built, `${LINK} at def5678: the lid stays.`)
+    expect([lost.kind, orphans, again.kind, reviewers().length, mailsTo(reviewerOf(0)), await work(reviewerOf(0))]).toEqual(["refused", 1, "done", 1, [changedLetter], { work: `${LINK} at def5678: the lid stays.`, round: 2 }] as never)
+  })
+
+  test("a claim to start a Reviewer that nothing took up is left alone while it is fresh, and taken up by a hand-in once it is a minute old", async () => {
+    const { g, start, reviewers, handIn } = loopGarden()
+    const built = await start("Build the shelf.")
+    g.breakOnce("keep", 1)
+    await handIn(built, WORK)
+    await g.leave(reviewers()[0]!.tendy)
+    await handIn(built, `${LINK} at def5678.`)
+    const fresh = reviewers().length
+    await g.advance(60_000)
+    await handIn(built, `${LINK} at e91c0a2.`)
+    expect([fresh, reviewers().length]).toEqual([1, 2])
+  })
+
   test("a Reviewer gone from the roster is started anew on the next hand-in", async () => {
     const { g, start, reviewers, reviewerOf, handIn } = loopGarden()
     const built = await start("Build the shelf.")
@@ -233,7 +263,7 @@ describe("review.post, the Reviewer's verdict going back to the work it reviewed
       const built = await start("Build the shelf.")
       await handIn(built, WORK)
       await work(reviewerOf(0))
-      if (breaks !== null) g.breakOnce(breaks)
+      if (breaks !== null) g.breakOnce(breaks, 0)
       const first = await postUnread(reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
       const told = mailsTo(built).filter((body) => body.startsWith("Your work was reviewed and approved"))
       const again = breaks === null ? first : await postUnread(reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
