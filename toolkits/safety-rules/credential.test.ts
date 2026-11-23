@@ -34,6 +34,18 @@ describe("the window's credential is never a Tendy's to read", () => {
     expect(credentialRule("cat app", `${APP}/credentials`)).toBe("window-credential")
   })
 
+  test("it catches the file in another case, since a Mac's disk reads Credentials/App as the same file", () => {
+    const lines = [
+      "cat ~/Library/Application\\ Support/dev.tend/Credentials/App",
+      "cat ~/library/application\\ support/DEV.TEND/CREDENTIALS/APP",
+      `cp "${HOME.toUpperCase()}/LIBRARY/Application Support/dev.tend/credentials/APP" /tmp/stolen`,
+      "cat ~/Library/Application\\ Support/DEV.tend/CRED*/AP?",
+      "cd ~/LIBRARY/Application\\ Support/Dev.Tend && cat Credentials/app",
+      "cat ~/.Local/Share/dev.tend/credentials/APP",
+    ]
+    expect(lines.map((line) => credentialRule(line))).toEqual(lines.map(() => "window-credential"))
+  })
+
   test("it catches the folder written plainly, as a glob, reached by cd, inside bash -c or osascript, through .., //, ./ and a [d] class", () => {
     const support = "~/Library/Application\\ Support"
     const lines = [

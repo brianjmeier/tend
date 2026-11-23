@@ -1143,7 +1143,7 @@ OWN-17.
   - **The credential rule** is `toolkits/safety-rules/credential.ts`. It
     refuses a Tendy's call that names the file the window proves itself
     with: plain spellings, globs, `cd` chains, `bash -c`, `osascript`,
-    `..`, `//`, `./` and `[d]`. It does not catch a path built from a
+    `..`, `//`, `./` and `[d]`, in any case of letters. It does not catch a path built from a
     variable, `find -exec`, a one-line script in another language,
     base64, a link made first, an archive or copy of a folder above it,
     or a brace expansion; those reach the rest of Safety's rules. With

@@ -19,11 +19,11 @@ const escapedText = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g
 
 const FOLDERS = SYSTEMS.map((system) => escapedText(daemonPlace(system).data)).join("|")
 
-const MENTIONED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}(?=$|[^A-Za-z0-9_.\\-/])`)
+const MENTIONED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}(?=$|[^A-Za-z0-9_.\\-/])`, "i")
 
-const LANDED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}$`)
+const LANDED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}$`, "i")
 
-const WITHIN = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}/credentials(?:/.*)?$`)
+const WITHIN = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}/credentials(?:/.*)?$`, "i")
 
 const probes = (home: string): readonly string[] =>
   SYSTEMS.flatMap((system) => [daemonPlace(system).data, `${daemonPlace(system).data}.dev-0000000000000000`]).flatMap((data) => [`${home}/${data}`, `${home}/${data}/credentials`, `${home}/${data}/credentials/app`])
@@ -31,7 +31,7 @@ const probes = (home: string): readonly string[] =>
 const GLOB = /[*?[]/
 
 const globbed = (path: string): RegExp =>
-  new RegExp(`^${path.replace(/\[[^\]/]*\]/g, "\u0000").replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/[?\u0000]/g, "[^/]")}$`)
+  new RegExp(`^${path.replace(/\[[^\]/]*\]/g, "\u0000").replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/[?\u0000]/g, "[^/]")}$`, "i")
 
 const homed = (text: string, home: string): string => text.replace(/\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g, home)
 
