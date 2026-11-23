@@ -1,9 +1,10 @@
-import { decodeWith, defineTool, doneAll, fill, nullable, refused, struct, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
+import { decodeWith, defineTool, doneAll, fill, nullable, refused, struct, succeeded, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { post, work, type Verdict } from "../review/index"
 import { diff, fresh } from "./reads"
 import { review } from "./review"
+import { passedEnv } from "./writes"
 import { answered, PR, refOf as refOfInput, refusing } from "./tools/answers"
 import type { PrRef } from "./reads"
 
@@ -11,7 +12,37 @@ export const REVIEW_BRIEF = "Review the pull request you are handed. Read it wit
 
 export const HEAD_MOVED = "the pull request's head moved since you read it, or you have not read it, so this review is not posted: read it with `review.work`, then post your review of it with `review.post`"
 
-const ON_GITHUB: { readonly [V in Verdict]: "approve" | "request-changes" } = { approve: "approve", "ask for changes": "request-changes" }
+export const UNCHOSEN = "reviewer.repository is not chosen, so this garden has no repository whose pull requests a Reviewer reviews: choose it in Settings, then start the Reviewer again"
+
+export const notThisGarden = (asked: string, mine: string): string => `${asked} is not this garden's repository, ${mine}, the one reviewer.repository names: a Reviewer started here reviews only its pull requests`
+
+const VERDICT_LINE: { readonly [V in Verdict]: string } = { approve: "Verdict: approve", "ask for changes": "Verdict: changes asked" }
+
+const GITHUB_REPOSITORY = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
+
+const repositoryIn = (address: string): string | null => {
+  const found = GITHUB_REPOSITORY.exec(address.trim())
+  return found === null ? null : `${found[1]}/${found[2]}`
+}
+
+const chosenRepository = (tend: Tend): string => {
+  const read = tend.setting("reviewer.repository", text)
+  return read.kind === "value" ? read.value.trim() : ""
+}
+
+const originOf = async (tend: Tend, folder: string): Promise<string | null> => {
+  const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env: passedEnv(tend), stdin: new Uint8Array() }, tend.signal)
+  return succeeded(output) ? repositoryIn(new TextDecoder().decode(output.stdout)) : null
+}
+
+const gardenRepository = async (tend: Tend): Promise<{ readonly kind: "mine"; readonly name: string } | Answer> => {
+  const chosen = chosenRepository(tend)
+  if (chosen === "") return refused("invalid", UNCHOSEN)
+  const name = repositoryIn(chosen) ?? (await originOf(tend, chosen))
+  return name === null ? refused("invalid", `reviewer.repository is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another in Settings`) : { kind: "mine", name }
+}
+
+const isMine = (found: { readonly kind: "mine"; readonly name: string } | Answer): found is { readonly kind: "mine"; readonly name: string } => found.kind === "mine"
 
 type Handed = PrRef & { readonly shown: string | null }
 
@@ -59,7 +90,7 @@ const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly w
   const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return refusing(found)
   if (kept.pull.shown !== found.facts.head) return refused("invalid", HEAD_MOVED)
-  return answered(await review(tend, ref, ON_GITHUB[input.verdict], input.words, []))
+  return answered(await review(tend, ref, "comment", `${VERDICT_LINE[input.verdict]}\n\n${input.words}`, [], kept.pull.shown))
 }
 
 export const startReviewer = defineTool({
@@ -69,6 +100,10 @@ export const startReviewer = defineTool({
   call: async (tend, input) => {
     const head = whoOf(tend)
     if (head === null) return NOT_A_TENDY
+    const mine = await gardenRepository(tend)
+    if (!isMine(mine)) return mine
+    const asked = `${input.owner}/${input.repo}`
+    if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
     const started = await tend.startHanded("reviewer", REVIEW_BRIEF, ["reviewer"])
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started

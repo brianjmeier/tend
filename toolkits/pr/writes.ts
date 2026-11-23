@@ -156,6 +156,12 @@ const IMAGES = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]
 const VIDEOS = [".mp4", ".mov", ".webm"]
 const PASSED = ["PATH", "HOME"]
 
+export const passedEnv = (tend: Tend): readonly (readonly [string, string])[] =>
+  PASSED.flatMap((name) => {
+    const value = tend.world.env.var(name)
+    return value === null ? [] : [[name, value] as const]
+  })
+
 const kindOf = (file: string): "image" | "video" | null => {
   const extension = extname(file).toLowerCase()
   if (IMAGES.includes(extension)) return "image"
@@ -208,10 +214,7 @@ export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], t
   const escaped = files.filter((_, at) => !real[at]!.startsWith(`${root}/`))
   if (escaped.length > 0) return invalid(`pr.attach reads files only inside your workspace; ${escaped.join(", ")} leads outside it, through a link. Copy the file into your workspace and attach the copy.`)
   const title = caption === null || blank(caption) ? [] : ["--title", caption]
-  const env = [...PASSED.flatMap((name) => {
-    const value = tend.world.env.var(name)
-    return value === null ? [] : [[name, value] as const]
-  }), ["GH_TOKEN", token.value] as const]
+  const env = [...passedEnv(tend), ["GH_TOKEN", token.value] as const]
   const output = await tend.world.processes.run({ program: "gh", args: ["attach", "--repo", `${ref.owner}/${ref.repo}`, "--json", ...title, String(ref.number), ...(real as string[])], cwd: root, env, stdin: new Uint8Array() }, tend.signal)
   const decoder = new TextDecoder()
   const stdout = decoder.decode(output.stdout).trim()

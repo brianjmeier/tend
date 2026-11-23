@@ -40,7 +40,7 @@ export const writeTools = {
       comments: { type: "array", optional: true, items: { type: "object", properties: { path: "string", line: "number", body: "string" } } },
     },
     onlyReads: false,
-    call: async (tend, input) => answered(await review(tend, refOf(input), input.verdict, input.body ?? null, input.comments ?? [])),
+    call: async (tend, input) => answered(await review(tend, refOf(input), input.verdict, input.body ?? null, input.comments ?? [], null)),
   }),
   close: defineTool({
     says: "Close a pull request without merging it, posting a comment as it closes when one is given.",
