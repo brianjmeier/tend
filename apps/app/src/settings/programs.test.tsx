@@ -204,6 +204,16 @@ describe("Settings › Programs", () => {
     expect(within(programRow("claude")).getByRole("alert").textContent).toBe("the program spare's executable opt is not an absolute path")
   })
 
+  test("Add a program opens with the cursor in its name, and Escape closes it with focus back on Add a program", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    await adding(shown)
+    expect(document.activeElement).toBe(within(form()).getByRole("textbox", { name: "Name" }))
+    await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
+    expect(form()).toBeNull()
+    expect(document.activeElement).toBe(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
+    expect(shown.writes()).toEqual([])
+  })
+
   test("Remove writes the programs without that one", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
     await opened(shown.client)

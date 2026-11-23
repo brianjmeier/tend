@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
@@ -163,6 +163,11 @@ const withTexts = (item: Json, fields: readonly ItemField[], texts: ReadonlyMap<
   return { kind: "parsed", value: whole }
 }
 
+const firstField = (group: HTMLElement): HTMLElement | null =>
+  [...group.querySelectorAll<HTMLElement>("[data-field] input, [data-field] textarea, [data-field] button, [data-field] [role=radio], [data-field] [role=switch]")].find((one) => one.tabIndex >= 0 && one.getAttribute("type") !== "hidden") ?? null
+
+const isTyped = (target: EventTarget): boolean => target instanceof HTMLInputElement && target.type === "text"
+
 export type ItemEntryProps = {
   readonly label: string
   readonly fields: readonly ItemField[]
@@ -176,6 +181,10 @@ export function ItemEntry({ label, fields, start, offers, onSave, onCancel }: It
   const [item, setItem] = useState<Json>(start)
   const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
   const [notice, setNotice] = useState<Notice | null>(null)
+  const group = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (group.current !== null) firstField(group.current)?.focus()
+  }, [])
   const programs = useReadings(machinesAsked(fields, item), offers.programsOn)
   const tools = useReadings(serversAsked(fields, item), offers.toolsOf)
   const save = async (): Promise<void> => {
@@ -184,8 +193,18 @@ export function ItemEntry({ label, fields, start, offers, onSave, onCancel }: It
     setNotice(null)
     setNotice(await onSave(whole.value))
   }
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return
+    if (event.key === "Escape") {
+      event.preventDefault()
+      return onCancel()
+    }
+    if (event.key !== "Enter" || !isTyped(event.target)) return
+    event.preventDefault()
+    void save()
+  }
   return (
-    <div role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 pl-3">
+    <div ref={group} role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
       {fieldsApplyingOf(fields, item).map((field) => (
         <div key={spot(field.path)} data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
           <span className="w-[88px] break-words">{field.label}</span>

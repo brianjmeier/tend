@@ -174,6 +174,20 @@ describe("MCP servers in this machine's settings", () => {
     expect(within(entry()).getByText("notes does not list it now")).toBeDefined()
   })
 
+  test("Escape closes a server's form and focus goes back to that server's Edit; Add a server gets it back after a cancel", async () => {
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }])
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("boards")).not.toBeNull())
+    await press(within(serverRow("boards")).getByRole("button", { name: "Edit" }))
+    expect(entry().contains(document.activeElement)).toBe(true)
+    await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" }))
+    expect(entry()).toBeNull()
+    expect(document.activeElement).toBe(within(serverRow("boards")).getByRole("button", { name: "Edit" }))
+    await press(within(document.querySelector("[data-mcp-proxy-servers]") as HTMLElement).getByRole("button", { name: "Add a server" }))
+    await press(within(entry()).getByRole("button", { name: "Cancel" }))
+    expect(document.activeElement).toBe(within(document.querySelector("[data-mcp-proxy-servers]") as HTMLElement).getByRole("button", { name: "Add a server" }))
+  })
+
   test("every press in the rows carries a glyph", async () => {
     const shown = daemon([NOTES])
     shown.signed.add("notes")

@@ -113,6 +113,71 @@ describe("a list's item is drawn from the fields the list declares", () => {
     expect(within(menu).getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Pi"])
   })
 
+  test("opening the form puts the cursor in its first field, Enter there saves, and focus goes back to Add", async () => {
+    const { saved } = shown([])
+    const add = within(document.body).getByRole("button", { name: "Add" })
+    await press(add)
+    expect(document.activeElement).toBe(within(entry()).getByRole("textbox", { name: "Name" }))
+    fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), { target: { value: "night" } })
+    await act(async () => void fireEvent.keyDown(within(entry()).getByRole("textbox", { name: "Name" }), { key: "Enter" }))
+    await waitFor(() => expect(entry()).toBeNull())
+    expect(saved).toEqual([[{ ...STARTS, name: "night" }]])
+    expect(document.activeElement).toBe(within(document.body).getByRole("button", { name: "Add" }))
+  })
+
+  test("Escape inside an open menu closes only the menu; Escape in the form closes it, sends nothing, and focus goes back to the row that opened it", async () => {
+    const kept = { name: "dawn", where: { machine: "local" }, who: null, until: "" }
+    const { saved } = shown([kept, { ...kept, name: "dusk" }])
+    await press(within(document.body).getByRole("button", { name: "dusk" }))
+    await press(within(entry()).getByRole("button", { name: "Machine" }))
+    const menu = await waitFor(() => document.querySelector('[aria-label="Machine"][role="menu"]') as HTMLElement)
+    await act(async () => void fireEvent.keyDown(within(menu).getAllByRole("menuitem")[0]!, { key: "Escape" }))
+    await waitFor(() => expect(document.querySelector('[aria-label="Machine"][role="menu"]')).toBeNull())
+    expect(entry()).not.toBeNull()
+    await act(async () => void fireEvent.keyDown(within(entry()).getByRole("textbox", { name: "Name" }), { key: "Escape" }))
+    expect(entry()).toBeNull()
+    expect(saved).toEqual([])
+    expect(document.activeElement).toBe(within(document.body).getByRole("button", { name: "dusk" }))
+  })
+
+  test("Enter on a picker saves nothing, and Cancel closes the form with focus back on Add", async () => {
+    const { saved } = shown([])
+    await press(within(document.body).getByRole("button", { name: "Add" }))
+    await act(async () => void fireEvent.keyDown(within(entry()).getByRole("button", { name: "Machine" }), { key: "Enter" }))
+    expect(saved).toEqual([])
+    await press(within(entry()).getByRole("button", { name: "Cancel" }))
+    expect(entry()).toBeNull()
+    expect(document.activeElement).toBe(within(document.body).getByRole("button", { name: "Add" }))
+  })
+
+  test("every picker in the form is reached by Tab and worked by keys alone: a menu opens on ArrowDown and chooses on Enter, a choice of few moves on the arrows", async () => {
+    const fields: readonly ItemField[] = [
+      { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+      { path: ["shift"], label: "Shift", control: { kind: "select", options: [{ value: "day", words: "By day" }, { value: "night", words: "By night" }] }, when: null },
+      { path: ["where", "machine"], label: "Machine", control: { kind: "machine" }, when: null },
+      { path: ["who"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
+      { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
+      { path: ["on"], label: "Turned on", control: { kind: "toggle" }, when: null },
+    ]
+    render(<ListRows label="Shifts" titledBy="name" starts={{ name: "", shift: "day", where: { machine: "" }, who: null, until: "", on: false }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => "chosen here"} write={() => {}} save={async () => null} />)
+    await press(within(document.body).getByRole("button", { name: "Add" }))
+    const reached = [...entry().querySelectorAll("[data-field]")].map((field) => [field.getAttribute("data-field"), [...field.querySelectorAll<HTMLElement>("input, button, textarea, [role=radio], [role=switch]")].some((one) => one.tabIndex >= 0 && one.getAttribute("type") !== "hidden")])
+    expect(reached).toEqual([["name", true], ["shift", true], ["where.machine", true], ["who", true], ["until", true], ["on", true]])
+    await act(async () => void fireEvent.keyDown(within(entry()).getByRole("radio", { name: "By day" }), { key: "ArrowRight" }))
+    expect(within(entry()).getByRole("radio", { name: "By night" }).getAttribute("aria-checked")).toBe("true")
+    const byKeys = async (label: string, downs: number): Promise<void> => {
+      await act(async () => void fireEvent.keyDown(within(entry()).getByRole("button", { name: label }), { key: "ArrowDown" }))
+      const menu = await waitFor(() => document.querySelector(`[aria-label="${label}"][role="menu"]`) as HTMLElement)
+      await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true))
+      for (const _ of Array.from({ length: downs })) await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" }))
+      await act(async () => void fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" }))
+      await waitFor(() => expect(document.querySelector(`[aria-label="${label}"][role="menu"]`)).toBeNull())
+    }
+    await byKeys("Machine", 1)
+    await byKeys("Role", 1)
+    expect([within(entry()).getByRole("button", { name: "Machine" }).textContent, within(entry()).getByRole("button", { name: "Role" }).textContent]).toEqual(["devbox", "Fixer"])
+  })
+
   test("the title of a row wraps and is never cut", async () => {
     shown([{ name: "a shift whose name is long enough to wrap onto a second line", where: { machine: "local" }, who: null, until: "" }])
     expect((document.querySelector("li button") as HTMLElement).className.includes("truncate")).toBe(false)

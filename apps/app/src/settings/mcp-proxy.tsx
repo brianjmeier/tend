@@ -10,6 +10,7 @@ import { noticeOf, outcomeOf } from "../outcome"
 import type { DeclaredState } from "./use-declared"
 import type { Place } from "./declared"
 import { ItemEntry, offersOf, toolsRead } from "./item-entry"
+import { Opener, useFocusBack } from "./focus-back"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
 import { useMcpProxyRows } from "./use-mcp-proxy-rows"
@@ -125,9 +126,11 @@ function ServerRow({ row, busy, onSignIn, onSignOut, onEdit, onRemove }: { reado
           Sign out
         </Press>
       ) : null}
-      <Press kind="ghost" icon="pencil" onClick={onEdit}>
-        Edit
-      </Press>
+      <Opener name={`server:${row.name}`}>
+        <Press kind="ghost" icon="pencil" onClick={onEdit}>
+          Edit
+        </Press>
+      </Opener>
       <IconButton name="trash" label={`Remove ${row.name}`} size={13} box={24} className="" onClick={onRemove} />
     </div>
   )
@@ -136,6 +139,11 @@ function ServerRow({ row, busy, onSignIn, onSignOut, onEdit, onRemove }: { reado
 export function McpProxyRows({ listed, state, calls, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly calls: McpProxyCalls; readonly place: Place }) {
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [opened, setOpened] = useState<Opened>(CLOSED)
+  const { root, backTo } = useFocusBack()
+  const close = (): void => {
+    backTo(opened.kind === "editing" ? `server:${opened.server}` : "add")
+    setOpened(CLOSED)
+  }
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const setting = listed.setting
@@ -175,19 +183,21 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
   }
   const saved = async (next: readonly Json[]): Promise<Notice | null> => {
     const told = await state.save(setting, next)
-    if (told === null) setOpened(CLOSED)
+    if (told === null) close()
     return told
   }
   const entry = (label: string, start: Json, onSave: (server: Json) => Promise<Notice | null>) =>
-    control.kind === "list" ? <ItemEntry label={label} fields={control.fields} start={start} offers={offers} onSave={onSave} onCancel={() => setOpened(CLOSED)} /> : null
+    control.kind === "list" ? <ItemEntry label={label} fields={control.fields} start={start} offers={offers} onSave={onSave} onCancel={close} /> : null
   return (
-    <div data-setting={setting.id} data-mcp-proxy-servers={calls.machine}>
+    <div ref={root} data-setting={setting.id} data-mcp-proxy-servers={calls.machine}>
       <div className={ROW}>
         <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
         {opened.kind === "adding" ? null : (
-          <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
-            Add a server
-          </Press>
+          <Opener name="add">
+            <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
+              Add a server
+            </Press>
+          </Opener>
         )}
       </div>
       {rows.kind === "refused" ? (
