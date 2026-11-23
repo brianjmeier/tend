@@ -60,6 +60,11 @@ const ran = async (root: string): Promise<Seen> => {
     const twice = await until("the answer to the second words", rows, answeredAt("second wind"))
     const point = twice.find((one) => one.row.kind === "person" && one.row.words === "second wind")
     if (point === undefined) throw new Error(`no row holds the second words: ${JSON.stringify(twice)}`)
+    const state = async (): Promise<string> => {
+      const all = await call("tendies.list", {})
+      return (isRefused(all) ? [] : (all as readonly TendyLine[])).find((tendy) => tendy.id === builder)?.state.kind ?? "gone"
+    }
+    await until("the Builder at rest after its second answer", state, (kind) => kind === "idle")
     const before = await launch()
     const back = await call("tendies.goBack", { tendy: builder, row: point.n })
     const after = await until("the Builder launched again", launch, (seen) => seen.pid !== "" && seen.pid !== before.pid)

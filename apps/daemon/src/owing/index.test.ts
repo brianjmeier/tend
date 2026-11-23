@@ -48,6 +48,7 @@ const bench = () => {
   const handed = new Map<Tendy, readonly Handed[]>()
   const kept = new Map<Tendy, readonly Missed[]>()
   const told: string[] = []
+  const writes: (readonly Missed[])[] = []
   const code = { role: (id: RoleId) => (id === worker.id ? worker : null), toolkit: (id: ToolkitId) => (id === chore.id ? chore : null) }
   const open = () =>
     owing({
@@ -58,6 +59,7 @@ const bench = () => {
       handedTo: (tendy) => handed.get(tendy) ?? [],
       missed: (tendy) => kept.get(tendy) ?? [],
       keepMissed: async (tendy, missed) => {
+        writes.push(missed)
         kept.set(tendy, missed)
       },
       remind: async (tendy, words) => {
@@ -89,6 +91,7 @@ const bench = () => {
   return {
     handed,
     told,
+    writes,
     made: (call: CallName) => owed.made(WORKER, call),
     turn,
     stop,
@@ -131,6 +134,22 @@ describe("a call a Tendy's work owes", () => {
     await b.turn(ENDED_BY_ITSELF)
     await b.stop()
     expect(b.told).toEqual([])
+  })
+
+  test("the count is written only when a turn changes it: not after a turn that made the call with nothing counted, once after a turn that missed it, once more when the call clears it", async () => {
+    const b = bench()
+    b.handed.set(WORKER, [JOB])
+    await b.turn({ kind: "started" })
+    b.made(FINISH)
+    await b.turn(ENDED_BY_ITSELF)
+    const afterMade = [...b.writes]
+    await b.turn({ kind: "started" }, ENDED_BY_ITSELF)
+    const afterMissed = [...b.writes]
+    await b.turn({ kind: "started" })
+    b.made(FINISH)
+    await b.turn(ENDED_BY_ITSELF)
+    await b.stop()
+    expect([afterMade, afterMissed, b.writes]).toEqual([[], [[{ call: FINISH, missed: 1 }]], [[{ call: FINISH, missed: 1 }], []]])
   })
 
   test("the turns counted are kept, not held in memory: reminded once, a restart, and the next such turn raises the question; asked, a restart, and a further such turn raises nothing", async () => {

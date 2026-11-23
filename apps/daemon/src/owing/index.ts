@@ -27,6 +27,9 @@ export type Owing = {
   follow(signal: AbortSignal): Promise<void>
 }
 
+const sameMissed = (one: readonly Missed[], other: readonly Missed[]): boolean =>
+  one.length === other.length && one.every((each, at) => each.call === other[at]?.call && each.missed === other[at]?.missed)
+
 export const owing = ({ world, turns, roster, holding, handedTo, missed, keepMissed, remind, raise, note, report }: OwingOptions): Owing => {
   const made = new Map<TendyId, readonly string[]>()
   const began = new Map<TendyId, readonly CallName[]>()
@@ -49,9 +52,10 @@ export const owing = ({ world, turns, roster, holding, handedTo, missed, keepMis
     }
     if (event.of !== "work" || event.how !== "itself" || owedAtStart === undefined) return
     const held = holding.holds(entry).owes
-    const after = owedAfter(entry, held.filter((call) => owedAtStart.includes(call)), held, made.get(tendy) ?? [], missed(tendy), world.clock.now())
+    const was = missed(tendy)
+    const after = owedAfter(entry, held.filter((call) => owedAtStart.includes(call)), held, made.get(tendy) ?? [], was, world.clock.now())
     made.delete(tendy)
-    await keepMissed(tendy, after.missed)
+    if (!sameMissed(was, after.missed)) await keepMissed(tendy, after.missed)
     for (const due of after.due) {
       told(due)
         .then((answer) => {
