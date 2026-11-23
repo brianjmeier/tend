@@ -19,11 +19,13 @@ import {
   type View,
   type WaitingCall,
   type Json,
+  pressesOf,
   type MachineEntry,
   type MachineLink,
   type ProgramFound,
 } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES } from "./fake"
+import { piecesOf } from "./press"
 import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 
@@ -219,7 +221,7 @@ describe("the board filled for a Tendy", () => {
     expect(conversation.tendy).toBe(MOSS)
     expect(ids(conversation.started)).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
     expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", drawing: { kind: "view", view: data.drawn[0]!.view } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
   test("a row says who it is, where it grows, what it last said, how long ago, and its state", () => {
@@ -314,9 +316,63 @@ describe("what a Tendy drew on its board", () => {
     expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", drawing: { kind: "unheld", page: NOTES } })
   })
 
-  test("a view drawn on the canvas is shown as that view, with who drew it", () => {
+  test("a view drawn on the canvas is shown as its words, with who drew it, and a view of words draws as words only", () => {
     const moss = filled(drawnOn([{ by: MOSS, region: CANVAS, view: words, made: { kind: "tendy", tendy: MOSS } }], []), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "moss", drawing: { kind: "view", view: words } })
+    expect(viewOf(moss, "canvas", "canvas").drawn).toEqual({ by: "moss", drawing: { kind: "view", pieces: [{ kind: "words", words: "Slices" }], on: { board: opened(MOSS), region: CANVAS } } })
+  })
+
+  const press = (label: string, tool: string, input: Json, open: readonly string[]): View => ({ kind: "press", label, tool, input, open, glyph: null })
+  const drawnHere = (view: View) => {
+    const moss = filled(drawnOn([{ by: MOSS, region: PLAN, view, made: { kind: "tendy", tendy: MOSS } }], []), opened(MOSS))
+    const drawing = viewOf(moss, "plan", "drawing").drawing
+    if (drawing.kind !== "view") throw new Error(`a view was drawn, and the region shows a ${drawing.kind}`)
+    return drawing
+  }
+
+  test("a drawn view shows its words and its presses in the order drawn, each press its drawer's label over the tool and the input Tend writes, sent on that board and region", () => {
+    const drawing = drawnHere({ kind: "stack", items: [{ kind: "prose", markdown: "Ready to land." }, press("Approve", "pr.merge", { pr: 42 }, [])] })
+    expect(drawing).toEqual({
+      kind: "view",
+      pieces: [
+        { kind: "words", words: "Ready to land." },
+        { kind: "press", press: { at: 0, label: "Approve", glyph: null, tool: "pr.merge", input: { pr: 42 }, sends: { kind: "short", words: '{"pr":42}' }, open: [] } },
+      ],
+      on: { board: opened(MOSS), region: PLAN },
+    })
+  })
+
+  test("a press that sends nothing says only its tool, and one whose drawer left fields open names them", () => {
+    const drawing = drawnHere({ kind: "row", items: [press("Ping", "pr.ping", {}, []), press("Merge", "pr.merge", { pr: 42 }, ["method"])] })
+    expect(drawing.pieces.map((piece) => (piece.kind === "press" ? [piece.press.sends, piece.press.open] : piece))).toEqual([
+      [{ kind: "nothing" }, []],
+      [{ kind: "short", words: '{"pr":42}' }, ["method"]],
+    ])
+  })
+
+  test("a long input is shown cut where it says so, with the whole input kept to show on asking", () => {
+    const body = "x".repeat(200)
+    const sends = drawnHere(press("Say", "pr.comment", { pr: 42, body }, [])).pieces.flatMap((piece) => (piece.kind === "press" ? [piece.press.sends] : []))
+    expect(sends).toEqual([{ kind: "long", start: `${JSON.stringify({ pr: 42, body }).slice(0, 79)}…`, whole: JSON.stringify({ pr: 42, body }, null, 2) }])
+  })
+
+  test("a grid's rows show their header and cells, a row's own press, its menu, and presses in its cells, each numbered as the board numbers its presses", () => {
+    const row = (name: string) => ({ header: name, beside: [], cells: [{ kind: "word", words: `${name} is green`, tone: "calm" } as View, press(`Rerun ${name}`, "ci.rerun", { pr: name }, [])], press: { label: `Merge ${name}`, tool: "pr.merge", input: { pr: name }, open: [], glyph: null }, menu: [{ label: `Close ${name}`, tool: "pr.close", input: { pr: name }, open: [], glyph: "trash" as const }] })
+    const grid: View = { kind: "grid", columns: [{ label: "PR", beside: [] }, { label: "Checks", beside: [press("Rerun all", "ci.rerunAll", {}, [])] }], rows: [row("a"), row("b")] }
+    const drawn: View = { kind: "stack", items: [press("First", "t.first", {}, []), grid] }
+    const pieces = drawnHere(drawn).pieces
+    const numbered = pieces.flatMap((piece) => {
+      if (piece.kind === "press") return [[piece.press.at, piece.press.label]]
+      if (piece.kind === "words") return []
+      return [...piece.heads.flatMap((head) => head.presses), ...piece.lines.flatMap((line) => [...line.presses, ...(line.press === null ? [] : [line.press]), ...line.menu])].map((one) => [one.at, one.label])
+    })
+    expect(numbered).toEqual(pressesOf(drawn).map((one, at) => [at, one.label]))
+    const shownGrid = pieces[1]!
+    expect(shownGrid.kind === "grid" ? [shownGrid.heads.map((head) => head.label), shownGrid.lines.map((line) => [line.header, line.cells])] : shownGrid).toEqual([["PR", "Checks"], [["a", ["a is green", ""]], ["b", ["b is green", ""]]]])
+  })
+
+  test("a row of a list may carry a press, numbered among the view's presses", () => {
+    const listed: View = { kind: "list", items: [{ kind: "row", items: [{ kind: "word", words: "PAY-12", tone: "calm" }, press("Open", "items.open", { item: "PAY-12" }, [])] }] }
+    expect(drawnHere(listed).pieces.map((piece) => (piece.kind === "press" ? `${piece.press.at}:${piece.press.label}` : piece.kind === "words" ? piece.words : piece.kind))).toEqual(["PAY-12", "0:Open"])
   })
 })
 

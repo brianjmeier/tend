@@ -26,6 +26,9 @@ import {
   type WaitingCall,
   type WorkState,
 } from "../../protocol/src/index"
+import type { Piece, PressedOn } from "./press"
+
+export { openFieldsOf, piecesOf, sentOf, SHORT_INPUT, type GridHead, type GridLine, type OpenField, type OpenFields, type Piece, type PressedOn, type PressShown, type Sendable, type Sends, type Typed } from "./press"
 
 export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly line: string
@@ -185,7 +188,7 @@ export type ListItem = { readonly id: string; readonly title: string; readonly e
 export type ListView = { readonly from: string; readonly items: readonly ListItem[] }
 
 export type Drawing =
-  | { readonly kind: "view"; readonly view: View }
+  | { readonly kind: "view"; readonly pieces: readonly Piece[]; readonly on: PressedOn }
   | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number }
   | { readonly kind: "unheld"; readonly page: PageId }
 

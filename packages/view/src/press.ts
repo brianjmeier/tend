@@ -1,0 +1,134 @@
+import type { GridRow, InputField, Json, Press, PressGlyph, RegionId, Subject, View } from "../../protocol/src/index"
+
+export const SHORT_INPUT = 80
+
+export type Sends = { readonly kind: "nothing" } | { readonly kind: "short"; readonly words: string } | { readonly kind: "long"; readonly start: string; readonly whole: string }
+
+export type PressShown = {
+  readonly at: number
+  readonly label: string
+  readonly glyph: PressGlyph | null
+  readonly tool: string
+  readonly input: Json
+  readonly sends: Sends
+  readonly open: readonly string[]
+}
+
+export type GridHead = { readonly label: string; readonly presses: readonly PressShown[] }
+
+export type GridLine = { readonly header: string; readonly cells: readonly string[]; readonly presses: readonly PressShown[]; readonly press: PressShown | null; readonly menu: readonly PressShown[] }
+
+export type Piece = { readonly kind: "words"; readonly words: string } | { readonly kind: "press"; readonly press: PressShown } | { readonly kind: "grid"; readonly heads: readonly GridHead[]; readonly lines: readonly GridLine[] }
+
+export type PressedOn = { readonly board: Subject; readonly region: RegionId }
+
+const isEmpty = (input: Json): boolean => input === null || (typeof input === "object" && Object.keys(input).length === 0)
+
+const sendsOf = (input: Json): Sends => {
+  if (isEmpty(input)) return { kind: "nothing" }
+  const words = JSON.stringify(input)
+  if (words.length <= SHORT_INPUT) return { kind: "short", words }
+  return { kind: "long", start: `${words.slice(0, SHORT_INPUT - 1)}…`, whole: JSON.stringify(input, null, 2) }
+}
+
+type Counter = { next: number }
+
+const shown = (press: Press, counter: Counter): PressShown => {
+  const at = counter.next
+  counter.next += 1
+  return { at, label: press.label, glyph: press.glyph, tool: press.tool, input: press.input, sends: sendsOf(press.input), open: press.open }
+}
+
+const wordsIn = (pieces: readonly Piece[]): string =>
+  pieces
+    .flatMap((piece) => (piece.kind === "words" ? [piece.words] : []))
+    .join(" ")
+
+const pressesIn = (pieces: readonly Piece[]): readonly PressShown[] => pieces.flatMap((piece) => (piece.kind === "press" ? [piece.press] : []))
+
+const lineOf = (row: GridRow, counter: Counter): GridLine => {
+  const beside = row.beside.flatMap((view) => walk(view, counter))
+  const cells = row.cells.map((view) => walk(view, counter))
+  const press = row.press === null ? null : shown(row.press, counter)
+  const menu = row.menu.map((one) => shown(one, counter))
+  return { header: row.header, cells: cells.map(wordsIn), presses: [...pressesIn(beside), ...cells.flatMap(pressesIn)], press, menu }
+}
+
+const walk = (view: View, counter: Counter): readonly Piece[] => {
+  if (view.kind === "press") return [{ kind: "press", press: shown(view, counter) }]
+  if (view.kind === "stack" || view.kind === "row" || view.kind === "card" || view.kind === "list") return view.items.flatMap((item) => walk(item, counter))
+  if (view.kind === "grid") {
+    const heads = view.columns.map((column) => ({ label: column.label, presses: pressesIn(column.beside.flatMap((one) => walk(one, counter))) }))
+    return [{ kind: "grid", heads, lines: view.rows.map((row) => lineOf(row, counter)) }]
+  }
+  if (view.kind === "heading") return [{ kind: "words", words: view.text }]
+  if (view.kind === "prose") return [{ kind: "words", words: view.markdown }]
+  if (view.kind === "word") return [{ kind: "words", words: view.words }]
+  if (view.kind === "note") return [{ kind: "words", words: view.text }]
+  if (view.kind === "opens") return [{ kind: "words", words: view.label }]
+  return []
+}
+
+export const piecesOf = (view: View): readonly Piece[] => walk(view, { next: 0 })
+
+export type OpenField = { readonly kind: "field"; readonly field: InputField } | { readonly kind: "untaken"; readonly name: string }
+
+export type OpenFields = { readonly kind: "unloaded"; readonly words: string } | { readonly kind: "fields"; readonly fields: readonly OpenField[] }
+
+export const openFieldsOf = (press: PressShown, taken: readonly InputField[] | null): OpenFields => {
+  if (taken === null) return { kind: "unloaded", words: `No tool ${press.tool} is loaded where this board runs, so this press cannot be filled in.` }
+  return {
+    kind: "fields",
+    fields: press.open.map((name): OpenField => {
+      const field = taken.find((one) => one.name === name)
+      return field === undefined ? { kind: "untaken", name } : { kind: "field", field }
+    }),
+  }
+}
+
+export type Typed = Readonly<Record<string, string | boolean>>
+
+export type Sendable = { readonly kind: "ready"; readonly input: Json } | { readonly kind: "unready"; readonly words: string }
+
+type Read = { readonly kind: "value"; readonly value: Json } | { readonly kind: "none" } | { readonly kind: "unready"; readonly words: string }
+
+const parsedJson = (name: string, text: string): Read => {
+  try {
+    return { kind: "value", value: JSON.parse(text) as Json }
+  } catch {
+    return { kind: "unready", words: `${name} takes JSON, and what is typed in it is not JSON.` }
+  }
+}
+
+const textRead = (field: InputField, typed: string): Read => {
+  const text = typed.trim()
+  if (field.takes.kind === "number") return Number.isFinite(Number(text)) ? { kind: "value", value: Number(text) } : { kind: "unready", words: `${field.name} takes a number.` }
+  if (field.takes.kind === "json") return parsedJson(field.name, text)
+  if (field.takes.kind === "choice") {
+    const picked = field.takes.of.find((member) => String(member) === typed)
+    return picked === undefined ? { kind: "unready", words: `Pick one for ${field.name}.` } : { kind: "value", value: picked }
+  }
+  return { kind: "value", value: typed }
+}
+
+const readOf = (field: InputField, typed: string | boolean | undefined): Read => {
+  if (field.takes.kind === "toggle") return { kind: "value", value: typed === true }
+  const text = typeof typed === "string" ? typed : ""
+  if (text.trim() !== "") return textRead(field, text)
+  if (!field.required) return { kind: "none" }
+  return { kind: "unready", words: field.takes.kind === "choice" ? `Pick one for ${field.name}.` : `Fill in ${field.name}.` }
+}
+
+const fixedOf = (input: Json): { readonly [field: string]: Json } => (typeof input === "object" && input !== null && !Array.isArray(input) ? (input as { readonly [field: string]: Json }) : {})
+
+export const sentOf = (press: PressShown, fields: OpenFields, typed: Typed): Sendable => {
+  if (press.open.length === 0) return { kind: "ready", input: press.input }
+  if (fields.kind === "unloaded") return { kind: "unready", words: fields.words }
+  const untaken = fields.fields.find((one) => one.kind === "untaken")
+  if (untaken !== undefined) return { kind: "unready", words: `${press.tool} takes no field ${untaken.name}, so this press cannot be sent.` }
+  const reads = fields.fields.flatMap((one) => (one.kind === "field" ? [[one.field.name, readOf(one.field, typed[one.field.name])] as const] : []))
+  const unready = reads.find(([, read]) => read.kind === "unready")
+  if (unready !== undefined && unready[1].kind === "unready") return { kind: "unready", words: unready[1].words }
+  const filled = Object.fromEntries(reads.flatMap(([name, read]) => (read.kind === "value" ? [[name, read.value]] : [])))
+  return { kind: "ready", input: { ...fixedOf(press.input), ...filled } }
+}

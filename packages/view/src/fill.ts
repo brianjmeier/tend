@@ -6,6 +6,7 @@ import {
   list,
   nullable,
   regionOf,
+  RegionId,
   shownRegions,
   struct,
   text,
@@ -61,6 +62,7 @@ import {
   type WaitingLine,
 } from "./index"
 import { ageOf } from "./age"
+import { piecesOf } from "./press"
 import { askViewOf, askWhoOf } from "./asks"
 import { heardWords, machineWords } from "./machines"
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
@@ -208,15 +210,15 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     said: lineOf(owner),
   }
 
-  const drawingOf = (view: View): Drawing => {
-    if (view.kind !== "page") return { kind: "view", view }
+  const drawingOf = (view: View, region: Region): Drawing => {
+    if (view.kind !== "page") return { kind: "view", pieces: piecesOf(view), on: { board: subject, region: RegionId.spelled(region.id) } }
     const held = data.pages.find((page) => page.tendy === view.tendy && page.page === view.page)
     return held === undefined ? { kind: "unheld", page: view.page } : { kind: "page", tendy: view.tendy, page: view.page, format: held.format, revision: held.revision }
   }
 
   const drawnOn = (region: Region): DrawingView | null => {
     const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
-    return drawn === undefined ? null : { by: owner.name, drawing: drawingOf(drawn.view) }
+    return drawn === undefined ? null : { by: owner.name, drawing: drawingOf(drawn.view, region) }
   }
 
   const core = (region: Region): SourceView | null => {
