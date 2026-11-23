@@ -54,10 +54,16 @@ describe("what a linked machine's row says Tend is doing there", () => {
   ]
 
   test("each state decodes in a row, and a row without one is refused", () => {
-    const rows = STARTS.map((start) => ({ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: null, build: null, start }))
+    const rows = STARTS.map((start) => ({ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: null, build: null, start, ownHandOff: { kind: "clear" } }))
     expect(rows.map((row) => decodeWith(machineLink, row).kind)).toEqual(STARTS.map(() => "decoded"))
-    expect(decodeWith(machineLink, { machine: "devbox", link: { kind: "connected" }, seen: null, build: null }).kind).toBe("refused")
-    expect(decodeWith(machineLink, { machine: "devbox", link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" } }).kind).toBe("refused")
+    expect(decodeWith(machineLink, { machine: "devbox", link: { kind: "connected" }, seen: null, build: null, ownHandOff: { kind: "clear" } }).kind).toBe("refused")
+    expect(decodeWith(machineLink, { machine: "devbox", link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" }, ownHandOff: { kind: "clear" } }).kind).toBe("refused")
+  })
+
+  test("the row carries how the last hand-off of your folder went: clear, or failed in its own words, and a row without it is refused", () => {
+    const row = (ownHandOff: unknown) => decodeWith(machineLink, { machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" }, ownHandOff })
+    expect([row({ kind: "clear" }).kind, row({ kind: "failed", why: "your folder /own could not be put on devbox: devbox is out of reach" }), row({ kind: "failed" }).kind]).toEqual(["decoded", { kind: "decoded", value: expect.objectContaining({ ownHandOff: { kind: "failed", why: "your folder /own could not be put on devbox: devbox is out of reach" } }) }, "refused"])
+    expect(decodeWith(machineLink, { machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" } }).kind).toBe("refused")
   })
 
   test("each state but steady is said in words naming the machine", () => {

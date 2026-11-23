@@ -1,4 +1,4 @@
-import { BuildId, closest, decodeWith, type Answer, type Hand, type Json, type MachineEntry, type MachineLink, type MachinePress, type MachineStart, type MachineVerb } from "../../../../packages/protocol/src/index"
+import { BuildId, closest, decodeWith, type Answer, type Hand, type Json, type MachineEntry, type MachineLink, type MachinePress, type MachineStart, type MachineVerb, type OwnHandOff } from "../../../../packages/protocol/src/index"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { nowAt, type MachineId, type World } from "../../../../packages/world/src/index"
@@ -25,6 +25,7 @@ export type Reached = {
   stopping(signal: AbortSignal): Promise<Stopping>
   linked(signal: AbortSignal): Promise<Swept>
   handOwn(signal: AbortSignal): Promise<Swept>
+  ownHandOff(): OwnHandOff
 }
 
 export const toldReach = (reach: (alias: string) => Pipe, far: FarCommand) => (_machine: MachineId, alias: string): Reached => ({
@@ -37,6 +38,7 @@ export const toldReach = (reach: (alias: string) => Pipe, far: FarCommand) => (_
   },
   linked: async () => ({ kind: "done" }),
   handOwn: async () => ({ kind: "done" }),
+  ownHandOff: () => ({ kind: "clear" }),
 })
 
 export type LinkingOptions = {
@@ -88,6 +90,7 @@ type Kept = {
   starting: boolean
   readonly heard: Heard
   readonly handOwn: () => void
+  readonly ownHandOff: () => OwnHandOff
   build: BuildId | null
   doing: MachineStart
   replacedFrom: BuildId | null
@@ -147,9 +150,7 @@ export const linking = (options: LinkingOptions): Linking => {
       return done(answer.kind, machine)
     }
     const handOwn = (): void => {
-      void reached.handOwn(signal).then((handed) => {
-        if (handed.kind === "refused" && !signal.aborted) report(`your folder was not put on ${machine}`, new Error(handed.why))
-      }, (error: unknown) => report(`putting your folder on ${machine} failed`, error))
+      void reached.handOwn(signal).catch((error: unknown) => report(`putting your folder on ${machine} failed`, error))
     }
     const one: Kept = {
       alias,
@@ -177,6 +178,7 @@ export const linking = (options: LinkingOptions): Linking => {
       starting: false,
       heard: heardOver(machine, added, touched, signal, heard, report, true),
       handOwn,
+      ownHandOff: () => reached.ownHandOff(),
       build: null,
       doing: { kind: "steady" },
       replacedFrom: null,
@@ -272,7 +274,7 @@ export const linking = (options: LinkingOptions): Linking => {
       return next
     },
     link: (machine) => links.get(machine),
-    links: () => [...kept].map(([machine, one]) => ({ machine, host: one.alias, link: wireLink(one.link.state()), seen: one.heard.seen(), build: one.build, start: one.doing })),
+    links: () => [...kept].map(([machine, one]) => ({ machine, host: one.alias, link: wireLink(one.link.state()), seen: one.heard.seen(), build: one.build, start: one.doing, ownHandOff: one.ownHandOff() })),
     entries: () => [...kept.values()].map((one) => one.heard.entry()),
     press: async (pressed) => {
       const machine = pressed.machine as MachineId

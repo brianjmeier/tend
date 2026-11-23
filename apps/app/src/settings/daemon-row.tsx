@@ -9,12 +9,13 @@ import { Press, type PressKind } from "../kit/primitives"
 import { noticeOf } from "../outcome"
 import { stoppedWords } from "../reach/away"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
+import { Note } from "./note"
 import { ROW } from "./row"
 import { useMachineLink } from "./use-machine-link"
 
 export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
 
-export type DaemonView = { readonly words: string; readonly presses: readonly DaemonPress[] }
+export type DaemonView = { readonly words: string; readonly presses: readonly DaemonPress[]; readonly ownHandOff: string | null }
 
 export type AtWork = { readonly continues: readonly string[]; readonly waits: readonly string[] }
 
@@ -24,7 +25,7 @@ const RUNNING: readonly DaemonPress[] = ["stop", "restart"]
 
 const STARTING = new Set(["asking", "placing", "starting"])
 
-export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, now: number, viewer: ViewerClock): DaemonView => {
+const stateView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, now: number, viewer: ViewerClock): Omit<DaemonView, "ownHandOff"> => {
   const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
   const offered = (presses: readonly DaemonPress[]): readonly DaemonPress[] => (link === null ? [] : presses)
   const start = link?.start ?? null
@@ -41,6 +42,11 @@ export const daemonView = (machine: string, entry: MachineEntry | null, link: Ma
   if (build === null) return { words: "Running", presses: offered(RUNNING) }
   return { words: since === null ? `Running Tend ${build}` : `Running Tend ${build}, connected since ${at(since)}`, presses: offered(RUNNING) }
 }
+
+export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, now: number, viewer: ViewerClock): DaemonView => ({
+  ...stateView(machine, entry, link, now, viewer),
+  ownHandOff: link?.ownHandOff.kind === "failed" ? link.ownHandOff.why : null,
+})
 
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
@@ -114,6 +120,7 @@ export function DaemonRow({ client, machine, name, entry, atWork, now, viewer }:
           </Press>
         ))}
       </div>
+      <Note notice={view.ownHandOff === null ? null : { words: view.ownHandOff, tone: "error" }} />
       {refusal === null ? null : (
         <p role="alert" className="m-0 py-1 text-meta text-red">
           {refusal}

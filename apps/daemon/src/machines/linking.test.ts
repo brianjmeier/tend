@@ -6,7 +6,7 @@ import { BuildId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
-import type { At } from "../../../../packages/protocol/src/index"
+import type { At, OwnHandOff } from "../../../../packages/protocol/src/index"
 import { TAKE_OVER_MS } from "./take-over"
 import { LISTS_NOTHING, mintLinkCredential, serveLink, servingNothing, type LinkCredential, type Served } from "../link/index"
 import type { Entry } from "../diagnostics/index"
@@ -161,7 +161,7 @@ describe("linking follows Home's machines.linked", () => {
     expect(host("tend-devbox").scripts[0]?.split("\n")[0]).not.toContain(credential.line())
     await pass(clock, 2_000)
     expect(machines.link(devbox)?.state().kind).toBe("connected")
-    expect(machines.links()).toEqual([{ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString(), build: BuildId.spelled("far-1"), start: { kind: "steady" } }])
+    expect(machines.links()).toEqual([{ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString(), build: BuildId.spelled("far-1"), start: { kind: "steady" }, ownHandOff: { kind: "clear" } }])
     life.abort()
   })
 
@@ -232,7 +232,7 @@ describe("what machines.links answers for a link", () => {
     const { machines, host, life } = bench()
     host("tend-devbox").serving = false
     await machines.follow({ devbox: "tend-devbox" })
-    expect(machines.links()).toEqual([{ machine: "devbox", host: "tend-devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "starting" } }])
+    expect(machines.links()).toEqual([{ machine: "devbox", host: "tend-devbox", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "starting" }, ownHandOff: { kind: "clear" } }])
     await settle()
     expect(machines.links()[0]?.link.kind).toBe("down")
     life.abort()
@@ -413,10 +413,10 @@ describe("the presses on a linked machine", () => {
 })
 
 describe("a machine Home puts its own build on", () => {
-  type Placing = { readonly readied: string[]; readonly swept: string[]; readonly handed: string[]; refuses: string | null; held: (() => void) | null; holds: boolean; asked: (() => void) | null; asks: boolean; readonly builds: string[] }
+  type Placing = { readonly readied: string[]; readonly swept: string[]; readonly handed: string[]; refuses: string | null; held: (() => void) | null; holds: boolean; asked: (() => void) | null; asks: boolean; readonly builds: string[]; handOff: OwnHandOff }
 
   const placingOn = (): { readonly b: Bench; readonly seen: Placing } => {
-    const seen: Placing = { readied: [], swept: [], handed: [], refuses: null, held: null, holds: false, asked: null, asks: false, builds: [] }
+    const seen: Placing = { readied: [], swept: [], handed: [], refuses: null, held: null, holds: false, asked: null, asks: false, builds: [], handOff: { kind: "clear" } }
     const at: { bench: Bench | null } = { bench: null }
     const shape: Shape = (reach) => (machine, alias) => ({
       ...toldReach(reach, FAR)(machine, alias),
@@ -437,8 +437,9 @@ describe("a machine Home puts its own build on", () => {
       },
       handOwn: async () => {
         seen.handed.push(machine)
-        return { kind: "done" }
+        return seen.handOff.kind === "failed" ? { kind: "refused", why: seen.handOff.why } : { kind: "done" }
       },
+      ownHandOff: () => seen.handOff,
     })
     const b = benchOf(shape, NOT_STOPPED)
     at.bench = b
@@ -532,6 +533,23 @@ describe("a machine Home puts its own build on", () => {
     b.host("tend-devbox").lanes = true
     await pass(b.clock, 4_000)
     expect([up, reloaded, down, seen.handed, String(b.machines.links()[0]?.build)]).toEqual([["devbox"], ["devbox", "devbox"], ["devbox", "devbox"], ["devbox", "devbox", "devbox"], "home-1"])
+    b.life.abort()
+  })
+
+  test("how the last hand-off of your folder went is on the link's row, and a hand-off that fails is not reported besides", async () => {
+    const { b, seen } = placingOn()
+    seen.builds.push("home-1")
+    await b.machines.follow({ devbox: "tend-devbox" })
+    await pass(b.clock, 2_000)
+    const clear = b.machines.links()[0]?.ownHandOff
+    seen.handOff = { kind: "failed", why: "your folder /own could not be put on devbox: devbox could not be reached" }
+    b.machines.codeReloaded()
+    await settle()
+    const failed = b.machines.links()[0]?.ownHandOff
+    seen.handOff = { kind: "clear" }
+    b.machines.codeReloaded()
+    await settle()
+    expect([clear, failed, b.machines.links()[0]?.ownHandOff, reported]).toEqual([{ kind: "clear" }, { kind: "failed", why: "your folder /own could not be put on devbox: devbox could not be reached" }, { kind: "clear" }, []])
     b.life.abort()
   })
 

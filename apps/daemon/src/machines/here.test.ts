@@ -83,7 +83,7 @@ describe("Home started with neither --ships nor --far", () => {
     const named = b.machines.links()
     await b.machines.start({})
     expect([b.reported, b.reached, b.machines.links(), b.machines.reaches()]).toEqual([["machines.linked as it stands is not followed: machines.linked names devbox, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none"], [], [], []])
-    expect(named).toEqual([{ machine: "devbox", host: "devbox-host", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "nothingToPlace" } }])
+    expect(named).toEqual([{ machine: "devbox", host: "devbox-host", link: { kind: "down", since: new Date(FAKE_START).toISOString() }, seen: null, build: null, start: { kind: "nothingToPlace" }, ownHandOff: { kind: "clear" } }])
     expect((await b.machines.press({ machine: "devbox", verb: "reconnect" })).kind).toBe("refused")
   })
 })

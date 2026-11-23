@@ -117,7 +117,7 @@ const untold = (report: Report, listings: Pick<Listings, "keepOnly">, heard: Hea
       const why = untoldRefusal(value)
       if (why !== null) report(AT_START, new Error(why))
     },
-    links: () => [...named].map(([machine, { host, since }]) => ({ machine, host, link: { kind: "down", since }, seen: null, build: null, start: { kind: "nothingToPlace" } })),
+    links: () => [...named].map(([machine, { host, since }]) => ({ machine, host, link: { kind: "down", since }, seen: null, build: null, start: { kind: "nothingToPlace" }, ownHandOff: { kind: "clear" } })),
     entries: () => [ownEntry],
     reaches: () => [],
     press: async (pressed) => refused({ kind: "unknown", closest: closest(pressed.machine, []) }, `Tend links no machine ${pressed.machine}: ${UNTOLD}`),

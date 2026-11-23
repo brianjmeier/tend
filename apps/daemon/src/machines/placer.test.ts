@@ -90,7 +90,7 @@ const machine = (): Far => {
   return far
 }
 
-type Bench = { readonly far: Far; readonly reached: ReturnType<ReturnType<typeof placer>>; readonly lanes: FarFile[]; readonly doing: MachineStart[]; readonly here: FakeWorld; readonly reported: string[]; own: readonly string[] }
+type Bench = { readonly far: Far; readonly reached: ReturnType<ReturnType<typeof placer>>; readonly lanes: FarFile[]; readonly doing: MachineStart[]; readonly here: FakeWorld; readonly reported: string[]; own: readonly string[]; readonly hands: { refuses: string | null } }
 
 const bench = async (): Promise<Bench> => {
   const far = machine()
@@ -108,8 +108,10 @@ const bench = async (): Promise<Bench> => {
   const kept = { own: [] as readonly string[] }
   const own = ownPacked(here.world, () => kept.own)
   const report = (what: string, error: unknown): void => { reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }
-  const reached = placer({ files, ships: SHIPS, shell: () => far.pipe, lanes: lanePipe, own, report })(devbox, "tend-devbox")
-  return { far, reached, lanes, doing: [], here, reported, get own() { return kept.own }, set own(folders) { kept.own = folders } }
+  const hands: { refuses: string | null } = { refuses: null }
+  const shell = (): Pipe => ({ ...far.pipe, hand: (to, bytes, path, signal) => (hands.refuses === null ? far.pipe.hand(to, bytes, path, signal) : Promise.resolve({ kind: "refused", why: hands.refuses })) })
+  const reached = placer({ files, ships: SHIPS, shell, lanes: lanePipe, own, report })(devbox, "tend-devbox")
+  return { far, reached, lanes, doing: [], here, reported, hands, get own() { return kept.own }, set own(folders) { kept.own = folders } }
 }
 
 const readied = async (b: Bench) => b.reached.ready((start) => { b.doing.push(start) }, new AbortController().signal)
@@ -270,14 +272,35 @@ describe("your folder on a machine Home puts its build on", () => {
     expect(b.far.pipe.landed(devbox).size).toBe(3)
   })
 
-  test("a folder that could not be packed is reported and does not stop the link: the daemon is still told the place, and nothing of yours is handed", async () => {
+  test("a folder that could not be packed does not stop the link: the daemon is still told the place, nothing of yours is handed, and the link says why in the pack's own words", async () => {
     const b = await bench()
     await yours(b)
     b.here.processes.script("tar", { kind: "ends", output: output(1, "", "tar: cannot read it") })
     const ready = await readied(b)
     expect(ready.kind === "ready" ? ready.far.daemon : ready).toEqual(DAEMON)
-    expect([b.reported, [...b.far.pipe.landed(devbox).keys()]]).toEqual([["your folder was not put on devbox: your folder /own was not packed for another machine: tar: cannot read it"], [`${FOLDER}.tar.gz`]])
+    expect([b.reached.ownHandOff(), b.reported, [...b.far.pipe.landed(devbox).keys()]]).toEqual([{ kind: "failed", why: "your folder /own was not packed for another machine: tar: cannot read it" }, [], [`${FOLDER}.tar.gz`]])
     expect(await handOwn(b)).toEqual({ kind: "refused", why: "your folder /own was not packed for another machine: tar: cannot read it" })
+  })
+
+  test("a send of your folder that fails is how the last hand-off went, in its own words whole, until the next hand-off that works clears it", async () => {
+    const b = await bench()
+    await readied(b)
+    const before = b.reached.ownHandOff()
+    await yours(b)
+    tarGives(b, OWN_A)
+    b.hands.refuses = "the bulk lane to devbox closed while the archive was on its way"
+    const failed = [await handOwn(b), b.reached.ownHandOff()]
+    b.hands.refuses = null
+    tarGives(b, OWN_A)
+    expect([before, ...failed, await handOwn(b), b.reached.ownHandOff(), b.far.placed.get(`${OWN_AT}/handed`), b.reported]).toEqual([
+      { kind: "clear" },
+      { kind: "refused", why: "your folder /own could not be put on devbox: the bulk lane to devbox closed while the archive was on its way" },
+      { kind: "failed", why: "your folder /own could not be put on devbox: the bulk lane to devbox closed while the archive was on its way" },
+      { kind: "done" },
+      { kind: "clear" },
+      `a\n${sha256(OWN_A)}\n/own\n`,
+      [],
+    ])
   })
 
   test("a folder named while the daemon runs is handed to it with no start, and once it is un-named what was handed is taken off, again with no start", async () => {

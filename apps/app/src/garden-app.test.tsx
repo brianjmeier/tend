@@ -947,7 +947,7 @@ describe("the garden shell on the daemon's data", () => {
     const placeRows = () => [...document.querySelectorAll("[data-place]")].map((row) => [row.getAttribute("data-place"), row.querySelector('[role="radio"]')!.getAttribute("aria-label")])
     const rowOf = (machine: string): HTMLElement => body().getByRole("radio", { name: machine }).closest("[data-place]") as HTMLElement
     const hostsAre = (hosts: readonly string[], notes: readonly string[] = []): Script => ({ "machines.hosts": () => answered({ hosts, notes }) })
-    const linkOf = (machine: string, link: unknown, start: unknown) => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start })
+    const linkOf = (machine: string, link: unknown, start: unknown) => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
     const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: {}, items: null }]) })
     const DONE = () => answered({ kind: "done", done: {} })
 

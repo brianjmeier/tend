@@ -3,10 +3,14 @@ import { openMenu } from "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
+import type { ReactElement } from "react"
+
 import type { Client } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
 import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ListItem, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { manualClock } from "../../../../packages/world/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
+import { TimersContext } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { keptAppearance } from "./appearance"
 import type { SecretWords } from "../../../../packages/view/src/fill"
@@ -789,9 +793,12 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     return { client, called: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }
   }
 
+  const clock = manualClock(0)
+  const timed = (page: ReactElement) => <TimersContext.Provider value={clock}>{page}</TimersContext.Provider>
+
   const openOn = async (client: Client, section: string) => {
     const view = await act(async () =>
-      render(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />),
+      render(timed(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />)),
     )
     await press(view.getByRole("button", { name: section }))
     return view
@@ -848,7 +855,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(asked()).toEqual([{ machine: "devbox" }]))
     const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
     const again = (now: number) =>
-      act(async () => void view.rerender(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />))
+      act(async () => void view.rerender(timed(<SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />)))
     await again(1_000)
     await again(2_000)
     expect(asked()).toEqual([{ machine: "devbox" }])

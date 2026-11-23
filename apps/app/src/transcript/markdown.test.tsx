@@ -85,7 +85,7 @@ describe("markdown links", () => {
 })
 
 describe("file links in a reply (from chat-markdown-links.ts, chat-markdown-inline.tsx and machine-file-links.ts)", () => {
-  const linkTo = (machine: string, host: string): MachineLink => ({ machine, host, link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" } })
+  const linkTo = (machine: string, host: string): MachineLink => ({ machine, host, link: { kind: "connected" }, seen: null, build: null, start: { kind: "steady" }, ownHandOff: { kind: "clear" } })
   const LINKED = [linkTo("devbox", "devbox-host"), linkTo("studio", "devbox")]
 
   type Filed = { readonly view: ReturnType<typeof render>; readonly asked: MachineFile[]; readonly said: Notice[]; readonly opened: string[]; readonly read: { count: number } }

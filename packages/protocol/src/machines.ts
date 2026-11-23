@@ -25,9 +25,13 @@ export const machineStartWords = (machine: string, start: MachineStart): string 
   return null
 }
 
-export type MachineLink = { readonly machine: string; readonly host: string; readonly link: LinkState; readonly seen: At | null; readonly build: BuildId | null; readonly start: MachineStart }
+export type OwnHandOff = { readonly kind: "clear" } | { readonly kind: "failed"; readonly why: string }
 
-export const machineLink = struct<MachineLink>({ machine: text, host: text, link: linkState, seen: nullable(at), build: nullable(BuildId), start: machineStart })
+export const ownHandOff = union<OwnHandOff>({ clear: {}, failed: { why: text } })
+
+export type MachineLink = { readonly machine: string; readonly host: string; readonly link: LinkState; readonly seen: At | null; readonly build: BuildId | null; readonly start: MachineStart; readonly ownHandOff: OwnHandOff }
+
+export const machineLink = struct<MachineLink>({ machine: text, host: text, link: linkState, seen: nullable(at), build: nullable(BuildId), start: machineStart, ownHandOff })
 
 export type MachineReach =
   | { readonly kind: "trying" }

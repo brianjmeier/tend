@@ -9,6 +9,10 @@
     "build": "devbox-build.3",
     "start": {
       "kind": "steady"
+    },
+    "ownHandOff": {
+      "kind": "failed",
+      "why": "your folder /Users/ada/tend could not be put on devbox: devbox is out of reach"
     }
   },
   {
@@ -22,6 +26,9 @@
     "start": {
       "kind": "failed",
       "why": "build-box is signed out"
+    },
+    "ownHandOff": {
+      "kind": "clear"
     }
   },
   {
@@ -36,6 +43,9 @@
     "start": {
       "kind": "placing",
       "build": "home-build.3"
+    },
+    "ownHandOff": {
+      "kind": "clear"
     }
   },
   {
@@ -49,6 +59,9 @@
     "build": null,
     "start": {
       "kind": "nothingToPlace"
+    },
+    "ownHandOff": {
+      "kind": "clear"
     }
   },
   {
@@ -61,6 +74,9 @@
     "build": null,
     "start": {
       "kind": "starting"
+    },
+    "ownHandOff": {
+      "kind": "clear"
     }
   },
   {
@@ -74,6 +90,9 @@
     "build": null,
     "start": {
       "kind": "asking"
+    },
+    "ownHandOff": {
+      "kind": "clear"
     }
   }
 ]

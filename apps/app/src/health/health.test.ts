@@ -23,7 +23,7 @@ const STARTED: ReportedGroup = { kind: "start", reason: "started", subject: "the
 
 const HERE: MachineEntry = { kind: "here", machine: "local" }
 const DEVBOX: MachineEntry = { kind: "connected", machine: "devbox" }
-const linkOf = (machine: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start })
+const linkOf = (machine: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
 const read = (value: DaemonReport): Reading => ({ kind: "read", report: value })
 
 describe("the health page's words", () => {
