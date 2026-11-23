@@ -15,7 +15,7 @@ import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone } from "./inde
 import { relayInProcess } from "./test-support/relay"
 import { sealedClient, type SealedClient } from "./test-support/phone"
 
-const RELAY = "http://relay.test"
+const RELAY = "https://relay.test"
 const APP = "the-app-credential"
 const FOLDER = "/daemon/phone"
 const DATA: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [], automations: [], deletions: [] }

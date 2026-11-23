@@ -3,11 +3,11 @@ import { expect, test } from "bun:test"
 import { BuildId, type Health } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
-import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayRefusal, type Phone } from "./index"
+import { fingerprintOf, phone, phoneKeys, phoneTurnOf, RELAY_IN_THE_CLEAR, RELAY_WORDS, relayRefusal, type Phone } from "./index"
 import { relayInProcess } from "./test-support/relay"
 import { sealedClient } from "./test-support/phone"
 
-const RELAY = "http://relay.test"
+const RELAY = "https://relay.test"
 const FOLDER = "/daemon/state/phone"
 const HEALTH: Health = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 
@@ -65,7 +65,7 @@ test("what the phone shows keeps the setting as written, and a change of words a
   const wrong = await one.shown()
   expect([off, wrong, told, fake.lines.dialed()]).toEqual([
     { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null },
-    { on: true, relay: "https://relay.example/path", line: { kind: "no-relay" }, devices: [], pairing: null },
+    { on: true, relay: "https://relay.example/path", line: { kind: "unusable-relay", why: RELAY_WORDS }, devices: [], pairing: null },
     2,
     [],
   ])
@@ -73,6 +73,20 @@ test("what the phone shows keeps the setting as written, and a change of words a
 
 test("a relay's address is an http or https origin, or none", () => {
   expect(["", "https://relay.example", "http://127.0.0.1:8787", "https://relay.example/path", "ftp://relay.example", "relay.example", 3].map((value) => relayRefusal(value) === null)).toEqual([true, true, true, false, false, false, false])
+})
+
+test("plain http is taken only for a relay on this machine, and anywhere else is refused in words that say why and what to write", () => {
+  expect(["http://127.0.0.1:8787", "http://[::1]:8787", "http://localhost:8787", "http://relay.example", "http://10.0.0.5:8787", "http://127.0.0.2"].map(relayRefusal)).toEqual([null, null, null, RELAY_IN_THE_CLEAR, RELAY_IN_THE_CLEAR, RELAY_IN_THE_CLEAR])
+})
+
+test("a plain http relay elsewhere kept from before still reads, the phone says it is not dialled and why, and nothing is dialled", async () => {
+  const fake = fakeWorld(FAKE_START)
+  relayInProcess(fake.lines, "http://relay.example", { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  const one = phoneOn(fake)
+  await one.turn(phoneTurnOf("on", "http://relay.example"))
+  fake.clock.advance(120_000)
+  const shown = await one.shown()
+  expect([shown.relay, shown.line, fake.lines.dialed()]).toEqual(["http://relay.example", { kind: "unusable-relay", why: RELAY_IN_THE_CLEAR }, []])
 })
 
 test("keys it cannot read leave the phone saying why it could not start, and once they are fixed the next change of the setting brings it up", async () => {
@@ -94,7 +108,7 @@ test("keys it cannot read leave the phone saying why it could not start, and onc
 test("a write of the phone's keys that fails leaves the phone saying so, and a later change of the relay is followed again", async () => {
   const fake = fakeWorld(FAKE_START)
   relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
-  relayInProcess(fake.lines, "http://other.test", { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  relayInProcess(fake.lines, "https://other.test", { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
   let failing = true
   const files: Files = {
     ...fake.files,
@@ -107,7 +121,7 @@ test("a write of the phone's keys that fails leaves the phone saying so, and a l
   await one.turn(phoneTurnOf("on", RELAY))
   const failed = one.state()
   failing = false
-  await one.turn(phoneTurnOf("on", "http://other.test"))
+  await one.turn(phoneTurnOf("on", "https://other.test"))
   await eventually(() => one.state().kind, "up")
   expect(failed).toEqual({ kind: "failed", why: `${FOLDER}/keys.json: the disk is full` })
 })

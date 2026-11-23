@@ -21,6 +21,7 @@ describe("the phone, as a machine's settings say it", () => {
     expect([
       said(shown({ kind: "off" }, [], false)),
       said(shown({ kind: "no-relay" })),
+      said(shown({ kind: "unusable-relay", why: "plain http would carry the line in the clear" })),
       said(shown({ kind: "dialling", attempt: 1, why: null })),
       said(shown({ kind: "dialling", attempt: 3, why: "the relay did not answer" })),
       said(shown({ kind: "refused", why: "this route is not this key's" })),
@@ -32,6 +33,7 @@ describe("the phone, as a machine's settings say it", () => {
     ]).toEqual([
       ["quiet", "The phone is off."],
       ["quiet", "No relay's address is set, so there is nothing to scan yet."],
+      ["refused", "The relay's address is kept but not dialled: plain http would carry the line in the clear"],
       ["working", "Dialling the relay."],
       ["working", "Dialling the relay again, try 3: the relay did not answer"],
       ["refused", "The relay refused this daemon: this route is not this key's"],

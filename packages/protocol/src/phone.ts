@@ -118,6 +118,7 @@ export const deviceOn = struct<DeviceOn>({ machine: text, device: text })
 export type PhoneLine =
   | { readonly kind: "off" }
   | { readonly kind: "no-relay" }
+  | { readonly kind: "unusable-relay"; readonly why: string }
   | { readonly kind: "dialling"; readonly attempt: number; readonly why: string | null }
   | { readonly kind: "refused"; readonly why: string }
   | { readonly kind: "taken" }
@@ -127,6 +128,7 @@ export type PhoneLine =
 export const phoneLine = union<PhoneLine>({
   off: {},
   "no-relay": {},
+  "unusable-relay": { why: text },
   dialling: { attempt: whole, why: nullable(text) },
   refused: { why: text },
   taken: {},

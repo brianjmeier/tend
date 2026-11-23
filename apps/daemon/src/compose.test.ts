@@ -396,15 +396,15 @@ describe("the composed daemon, over its socket", () => {
   test("off, a daemon dials no relay; turned on with a relay's address, it claims its route, and a phone paired from the app calls as the app on a sealed line", async () => {
     const lines = fakeLines()
     const real = realWorld()
-    const relay = relayInProcess(lines, "http://relay.test", { clock: real.clock, random: real.random, crypto: real.crypto })
+    const relay = relayInProcess(lines, "https://relay.test", { clock: real.clock, random: real.random, crypto: real.crypto })
     const daemon = await startedOn({ ...helperStandIn(real), lines }, ACCEPTANCE, () => imported, NONE, "yolo")
     const dialledOff = lines.dialed().length
-    await rpc(daemon, "settings.writeHere", daemon.app, { id: "phone.relay", path: [], value: "http://relay.test" })
+    await rpc(daemon, "settings.writeHere", daemon.app, { id: "phone.relay", path: [], value: "https://relay.test" })
     await rpc(daemon, "settings.writeHere", daemon.app, { id: "phone.on", path: [], value: "on" })
     const up = await until(async () => (await rpc(daemon, "phone.state", daemon.app, { machine: "local" })).body as { line: { kind: string } }, (shown) => shown.line.kind === "up")
     const started = await rpc(daemon, "phone.pair", daemon.app, { machine: "local" })
     const link = new URL((started.body as { link: string }).link)
-    const client = await sealedClient(lines, real.crypto, `http://relay.test/r/${link.searchParams.get("route")}`, link.searchParams.get("seal")!)
+    const client = await sealedClient(lines, real.crypto, `https://relay.test/r/${link.searchParams.get("route")}`, link.searchParams.get("seal")!)
     const verdict = await client.pair(link.searchParams.get("code")!, await real.crypto.mint("sign"), "the test phone", link.searchParams.get("seal")!)
     const listed = await client.request("POST", "/v1/rpc/tendies.list", {})
     const devices = (await rpc(daemon, "phone.devices", daemon.app, { machine: "local" })).body as { name: string }[]

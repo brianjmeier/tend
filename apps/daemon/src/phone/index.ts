@@ -15,14 +15,19 @@ import { relayLink, type LinkState, type RelayLink } from "./link"
 export const PHONE_ON = SettingId.spelled(PHONE_ON_SETTING)
 export const PHONE_RELAY = SettingId.spelled(PHONE_RELAY_SETTING)
 
-const RELAY_WORDS = "the relay's address is an http or https address with no path, such as https://relay.example"
+export const RELAY_IN_THE_CLEAR = "plain http would carry the line in the clear, so it is taken only for a relay on this machine (127.0.0.1, ::1 or localhost): write the relay's https address instead, such as https://relay.example"
+
+const ON_THIS_MACHINE = ["127.0.0.1", "[::1]", "localhost"]
+
+export const RELAY_WORDS = "the relay's address is an http or https address with no path, such as https://relay.example"
 
 export const relayRefusal = (value: Json): string | null => {
   if (value === "") return null
   if (typeof value !== "string") return RELAY_WORDS
   try {
     const url = new URL(value)
-    return ["http:", "https:"].includes(url.protocol) && url.pathname === "/" && url.search === "" && url.hash === "" ? null : RELAY_WORDS
+    if (!["http:", "https:"].includes(url.protocol) || url.pathname !== "/" || url.search !== "" || url.hash !== "") return RELAY_WORDS
+    return url.protocol === "http:" && !ON_THIS_MACHINE.includes(url.hostname) ? RELAY_IN_THE_CLEAR : null
   } catch {
     return RELAY_WORDS
   }
@@ -39,7 +44,7 @@ export const phoneTurnOf = (on: Json, relay: Json): PhoneTurn => ({ on: on === "
 
 const dialledRelay = (turned: PhoneTurn): string | null => (turned.on && turned.relay !== "" && relayRefusal(turned.relay) === null ? new URL(turned.relay).origin : null)
 
-export type PhoneState = { readonly kind: "off" } | { readonly kind: "no-relay" } | { readonly kind: "failed"; readonly why: string } | LinkState
+export type PhoneState = { readonly kind: "off" } | { readonly kind: "no-relay" } | { readonly kind: "unusable-relay"; readonly why: string } | { readonly kind: "failed"; readonly why: string } | LinkState
 
 export type PhoneKeys = { readonly signing: KeyPair; readonly agreement: KeyPair }
 
@@ -216,6 +221,8 @@ export const phone = (options: PhoneOptions): Phone => {
 
   const state = (): PhoneState => {
     if (!turned.on) return { kind: "off" }
+    const unusable = relayRefusal(turned.relay)
+    if (unusable !== null) return { kind: "unusable-relay", why: unusable }
     if (dialledRelay(turned) === null) return { kind: "no-relay" }
     if (running === null && failed !== null) return { kind: "failed", why: failed }
     return running?.link.state() ?? { kind: "dialling", attempt: 1, why: null }

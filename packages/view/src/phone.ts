@@ -33,6 +33,7 @@ const ago = (iso: string, now: number): string => {
 const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone; readonly words: string } => {
   if (line.kind === "off") return { tone: "quiet", words: "The phone is off." }
   if (line.kind === "no-relay") return { tone: "quiet", words: "No relay's address is set, so there is nothing to scan yet." }
+  if (line.kind === "unusable-relay") return { tone: "refused", words: `The relay's address is kept but not dialled: ${line.why}` }
   if (line.kind === "refused") return { tone: "refused", words: `The relay refused this daemon: ${line.why}` }
   if (line.kind === "taken") return { tone: "refused", words: "Another daemon took this daemon's place at the relay, so this one stopped. Turn the phone off and on again to take it back." }
   if (line.kind === "failed") return { tone: "refused", words: `The phone could not start on this machine: ${line.why}. Fix that, then turn the phone off and on again.` }
