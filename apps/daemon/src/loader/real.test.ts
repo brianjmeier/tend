@@ -169,7 +169,7 @@ describe("the real build", () => {
     await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: false, supervises: null, ended: async () => {} })\n`)
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
     const stop = new AbortController()
-    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), () => [join(root, "code"), join(root, "old"), join(root, "older")], [], stop.signal)
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "old"), join(root, "older")], [], stop.signal)
     stop.abort()
     if (loaded.kind === "refused") throw new Error("the shipped code did not load")
     const refused = loaded.code.state().folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))
