@@ -44,7 +44,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[]) => {
   const items = (): ListItem[] => [OUTER, HOME].flatMap((at) => kept.get(at)!.map((value): ListItem => ({ value, from: { kind: "chosen", at } })))
   const listed = (): ListedSetting[] => [
     {
-      setting: { id: CARRY, path: [], label: "Roles carry", control: CONTROL, value: items().map((item) => item.value) },
+      setting: { id: CARRY, path: [], label: "Toolkits each role carries here", control: CONTROL, value: items().map((item) => item.value) },
       heading: "Tend",
       chosen: kept.get(OUTER)!.length > 0,
       from: kept.get(OUTER)!.length > 0 ? { kind: "chosen", at: OUTER } : { kind: "chosen", at: HOME },
@@ -57,10 +57,13 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[]) => {
     roles: [...ROLES.map((one) => ({ id: one.value, name: one.label })), { id: RoleId.spelled("greeter"), name: "Greeter" }],
     carriable: CARRIABLE,
     carried: [
-      { role: FIXER, toolkit: ToolkitId.spelled("pr"), from: { kind: "role" }, fault: null },
-      ...items().flatMap((item): Carrying[] =>
-        isRecord(item.value) && item.from.kind === "chosen" ? [{ role: item.value.role as RoleId, toolkit: item.value.toolkit as ToolkitId, from: { kind: "garden", at: item.from.at, also: [] }, fault: null }] : [],
-      ),
+      { role: FIXER, toolkit: ToolkitId.spelled("pr"), name: "Pull requests", from: { kind: "role" }, fault: null },
+      ...items().flatMap((item): Carrying[] => {
+        const pair = item.value
+        if (!isRecord(pair) || item.from.kind !== "chosen") return []
+        const toolkit = pair.toolkit as ToolkitId
+        return [{ role: pair.role as RoleId, toolkit, name: CARRIABLE.find((one) => one.id === toolkit)?.name ?? toolkit, from: { kind: "garden", at: item.from.at, also: [] }, fault: null }]
+      }),
     ],
   })
   const client = fakeClient({
@@ -127,7 +130,7 @@ describe("what each role carries in a garden is shown and set by picks", () => {
     const section = await carrying()
     expect([section.querySelectorAll("textarea, input").length, within(section).getByText("Fixer").textContent]).toEqual([0, "Fixer"])
     await waitFor(() =>
-      expect(linesOf("fixer")).toEqual(["Pull requests | Always carried by Fixer", "Follow-ups | Added here | Remove", "Greeting | Added in Home: remove it there"]),
+      expect(linesOf("fixer")).toEqual(["Pull requests | Fixer always carries it", "Follow-ups | Added here | Remove", "Greeting | Added in Home: remove it there"]),
     )
   })
 

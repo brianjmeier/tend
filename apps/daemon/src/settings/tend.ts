@@ -62,7 +62,7 @@ const ROLES_CARRY_LIST: ListControl = {
   ],
 }
 
-export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: "Roles carry", default: [], control: ROLES_CARRY_LIST, refuses: carriedPairsRefusal }
+export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: "Toolkits each role carries here", default: [], control: ROLES_CARRY_LIST, refuses: carriedPairsRefusal }
 
 export const carriedIn = (value: SettingValue | null): readonly Carried[] => {
   const read = valueOf(value)

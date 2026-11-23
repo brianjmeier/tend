@@ -95,10 +95,10 @@ export type Carried = { readonly role: RoleId; readonly toolkit: ToolkitId }
 export const carriedRefusal = (roles: readonly Role[], toolkits: readonly Toolkit[], pair: Carried): string | null => {
   const role = roles.find((one) => one.id === pair.role)
   if (role === undefined) return `no role is called ${JSON.stringify(pair.role)} to carry ${pair.toolkit}: the closest are ${closest(pair.role, roles.map((one) => one.id)).join(", ")}`
-  if (role.carries.includes(pair.toolkit)) return `${role.id} always carries ${pair.toolkit}, so a garden does not add it`
+  if (role.carries.includes(pair.toolkit)) return `${role.id} always carries ${toolkits.find((one) => one.id === pair.toolkit)?.name ?? pair.toolkit}, so a garden does not add it`
   const toolkit = toolkits.find((one) => one.id === pair.toolkit)
   if (toolkit === undefined) return `no toolkit called ${JSON.stringify(pair.toolkit)} is loaded, and the loaded ones closest to it are ${closest(pair.toolkit, toolkits.filter(carriable).map((one) => one.id)).join(", ")}`
-  return toolkit.base ? `every role holds ${toolkit.id} already, so a garden does not add it to ${pair.role}` : null
+  return toolkit.base ? `every role has ${toolkit.name} already, so a garden does not add it to ${pair.role}` : null
 }
 
 export const carriable = (toolkit: Toolkit): boolean => !toolkit.base && (Object.keys(toolkit.tools).length > 0 || toolkit.listens.length > 0)
@@ -113,11 +113,13 @@ const faultOf = (code: Code, pair: Carried): CarryFault | null => {
   return code.role(pair.role)?.carries.includes(pair.toolkit) ? "always" : null
 }
 
+const nameOf = (code: Code, toolkit: ToolkitId): string => code.toolkit(toolkit)?.name ?? toolkit
+
 export const carriedWhy = (code: Code, roles: readonly RoleId[], kept: readonly KeptCarry[]): readonly Carrying[] => {
-  const own = roles.flatMap((role) => (code.role(role)?.carries ?? []).map((toolkit): Carrying => ({ role, toolkit, from: { kind: "role" }, fault: null })))
+  const own = roles.flatMap((role) => (code.role(role)?.carries ?? []).map((toolkit): Carrying => ({ role, toolkit, name: nameOf(code, toolkit), from: { kind: "role" }, fault: null })))
   const keyOf = (pair: Carried): string => `${pair.role} ${pair.toolkit}`
   const also = (pair: KeptCarry): readonly TendyId[] => [...new Set(kept.filter((one) => keyOf(one) === keyOf(pair) && one.at !== pair.at).map((one) => one.at))]
-  const added = firstBy(kept, keyOf).map((pair): Carrying => ({ role: pair.role, toolkit: pair.toolkit, from: { kind: "garden", at: pair.at, also: also(pair) }, fault: faultOf(code, pair) }))
+  const added = firstBy(kept, keyOf).map((pair): Carrying => ({ role: pair.role, toolkit: pair.toolkit, name: nameOf(code, pair.toolkit), from: { kind: "garden", at: pair.at, also: also(pair) }, fault: faultOf(code, pair) }))
   return [...own, ...added]
 }
 

@@ -780,6 +780,7 @@
       {
         "role": "fixer",
         "toolkit": "pr",
+        "name": "Pull requests",
         "from": {
           "kind": "role"
         },
@@ -788,6 +789,7 @@
       {
         "role": "fixer",
         "toolkit": "follow-ups",
+        "name": "Follow-ups",
         "from": {
           "kind": "garden",
           "at": "t-home",
@@ -798,6 +800,7 @@
       {
         "role": "night-owl",
         "toolkit": "hum",
+        "name": "hum",
         "from": {
           "kind": "garden",
           "at": "t-quiet-heron",

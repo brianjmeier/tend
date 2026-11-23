@@ -875,14 +875,14 @@ describe("what each role carries in a garden, and where each comes from", () => 
       { id: "builder", name: "The builder" },
       { id: "keeper", name: "The keeper" },
     ] as never)
-    expect(answer.carried.map((one) => [one.role, one.toolkit, one.from.kind === "garden" ? one.from.at : "its file", one.fault])).toEqual([
-      ["keeper", "hours", "its file", null],
-      ["builder", "hours", OUTER, null],
-      ["builder", "tally", OUTER, "base"],
+    expect(answer.carried.map((one) => [one.role, one.name, one.from.kind === "garden" ? one.from.at : "its file", one.fault])).toEqual([
+      ["keeper", "Working hours", "its file", null],
+      ["builder", "Working hours", OUTER, null],
+      ["builder", "Tally", OUTER, "base"],
       ["builder", "dusk", OUTER, "toolkit"],
-      ["keeper", "hours", OUTER, "always"],
-      ["night-owl", "hours", OUTER, "role"],
-      [GARDENER, "hours", HOME, null],
+      ["keeper", "Working hours", OUTER, "always"],
+      ["night-owl", "Working hours", OUTER, "role"],
+      [GARDENER, "Working hours", HOME, null],
     ])
   })
 
@@ -900,7 +900,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], root: () => HOME })
     const again = await write(OUTER, ROLES_CARRY, [], [{ role: "keeper", toolkit: "hours" }])
-    expect([again.kind === "refused" ? again.refusal.why : again.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["roles.carry cannot take that value: keeper always carries hours, so a garden does not add it", null])
+    expect([again.kind === "refused" ? again.refusal.why : again.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["roles.carry cannot take that value: keeper always carries Working hours, so a garden does not add it", null])
   })
 
   test("a pair this garden already keeps stays when what it names is no longer loaded, so the rest of the garden's list is still written; a new pair naming what is not loaded is still refused", async () => {
@@ -932,7 +932,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], root: () => HOME })
     const based = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "clock" }])
-    expect([based.kind === "refused" ? based.refusal.why : based.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["roles.carry cannot take that value: every role holds clock already, so a garden does not add it to builder", null])
+    expect([based.kind === "refused" ? based.refusal.why : based.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["roles.carry cannot take that value: every role has Clock already, so a garden does not add it to builder", null])
   })
 })
 

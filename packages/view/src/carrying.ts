@@ -18,32 +18,29 @@ export type CarryView = { readonly kind: "reading"; readonly words: string } | {
 
 const READING = "Reading what each role carries here."
 
-const NONE_ADDED = "No role carries a toolkit here beyond its own file."
-
+const NONE_ADDED = "No toolkit is added to a role here."
 
 type Seen = { readonly roles: readonly CarryRole[]; readonly here: TendyId; readonly nameOf: (at: TendyId) => string; readonly carriable: readonly Carriable[] }
 
 const roleName = (seen: Seen, role: RoleId): string => seen.roles.find((one) => one.id === role)?.name ?? role
 
-const toolkitName = (seen: Seen, toolkit: ToolkitId): string => seen.carriable.find((one) => one.id === toolkit)?.name ?? toolkit
-
 const placeWords = (seen: Seen, at: TendyId): string => (at === seen.here ? "here" : `in ${seen.nameOf(at)}`)
 
 const sourceWords = (seen: Seen, one: Carrying): string => {
-  if (one.from.kind === "role") return `Always carried by ${roleName(seen, one.role)}`
+  if (one.from.kind === "role") return `${roleName(seen, one.role)} always carries it`
   const added = `Added ${[one.from.at, ...one.from.also].map((at) => placeWords(seen, at)).join(" and ")}`
   return one.from.at === seen.here ? added : `${added}: remove it there`
 }
 
 const faultWords = (seen: Seen, one: Carrying): string | null => {
-  if (one.fault === "toolkit") return `No toolkit called ${one.toolkit} is loaded now.`
-  if (one.fault === "base") return `Every role holds ${one.toolkit} already.`
+  if (one.fault === "toolkit") return `No toolkit called ${one.name} is loaded now.`
+  if (one.fault === "base") return `Every role has ${one.name} already.`
   return one.fault === "always" ? `${roleName(seen, one.role)} always carries it, so adding it here changes nothing.` : null
 }
 
 const lineOf = (seen: Seen, one: Carrying): CarryLine => ({
   toolkit: one.toolkit,
-  name: toolkitName(seen, one.toolkit),
+  name: one.name,
   words: sourceWords(seen, one),
   fault: faultWords(seen, one),
   removes: one.from.kind === "garden" && one.from.at === seen.here ? { role: one.role, toolkit: one.toolkit } : null,
@@ -88,7 +85,7 @@ export const carryOf = (reading: CarriedReading, here: TendyId, nameOf: (at: Ten
   const shown = rolesShown(roles, carried, adding)
   const rows = shown.map((role) => rowOf(seen, role, carried))
   const others = roles.filter((one) => !shown.includes(one.id) && offersFor(seen, []).length > 0).map((one) => ({ role: one.id, label: one.name }))
-  return { kind: "read", none: carried.some((one) => one.from.kind === "garden") ? null : NONE_ADDED, rows, roles: others }
+  return { kind: "read", none: rows.length === 0 ? NONE_ADDED : null, rows, roles: others }
 }
 
 const sameAs = (item: Json, pair: Pair): boolean => isRecord(item) && item.role === pair.role && item.toolkit === pair.toolkit

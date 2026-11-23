@@ -296,7 +296,7 @@ export type CarriedFrom = { readonly kind: "role" } | { readonly kind: "garden";
 
 export type CarryFault = "role" | "toolkit" | "base" | "always"
 
-export type Carrying = { readonly role: RoleId; readonly toolkit: ToolkitId; readonly from: CarriedFrom; readonly fault: CarryFault | null }
+export type Carrying = { readonly role: RoleId; readonly toolkit: ToolkitId; readonly name: string; readonly from: CarriedFrom; readonly fault: CarryFault | null }
 
 export type ToolkitFrom = "tend" | "yours"
 
@@ -308,7 +308,7 @@ export type RolesCarried = { readonly roles: readonly CarryRole[]; readonly carr
 
 const carriedFrom = union<CarriedFrom>({ role: {}, garden: { at: TendyId, also: list(TendyId) } })
 
-const carrying = struct<Carrying>({ role: RoleId, toolkit: ToolkitId, from: carriedFrom, fault: nullable(words<CarryFault>(["role", "toolkit", "base", "always"])) })
+const carrying = struct<Carrying>({ role: RoleId, toolkit: ToolkitId, name: text, from: carriedFrom, fault: nullable(words<CarryFault>(["role", "toolkit", "base", "always"])) })
 
 const carriable = struct<Carriable>({ id: ToolkitId, name: text, from: words<ToolkitFrom>(["tend", "yours"]) })
 
