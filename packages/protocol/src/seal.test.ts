@@ -28,6 +28,16 @@ const fingerprintOf = async (crypto: Cryptography, publicJwk: JsonWebKey): Promi
   return fingerprint
 }
 
+const P256_PRIME = 2n ** 256n - 2n ** 224n + 2n ** 192n + 2n ** 96n - 1n
+
+const mirrored = (bytes: Uint8Array, point: number): Uint8Array => {
+  const out = bytes.slice()
+  const y = out.subarray(point + 33, point + 65)
+  const negated = (P256_PRIME - BigInt(`0x${[...y].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`)).toString(16).padStart(64, "0")
+  y.set(Uint8Array.from(negated.match(/../g) ?? [], (pair) => parseInt(pair, 16)))
+  return out
+}
+
 const opened = async (crypto: Cryptography) => {
   const key = await crypto.mint("agree")
   const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
@@ -114,6 +124,19 @@ describe("the handshake", () => {
     await expect(phone.finish(tampered)).rejects.toThrow(SealBroken)
   })
 
+  test("a relay that mirrors a point, which leaves every agreement the same, still breaks the handshake", async () => {
+    const crypto = cryptoOf()
+    const key = await crypto.mint("agree")
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
+    const daemon = await daemonSeal(crypto, key, mirrored(phone.hello, 1))
+    if (daemon.kind !== "opened") throw new Error(`refused: ${daemon.why}`)
+    await expect(phone.finish(daemon.welcome)).rejects.toThrow("a frame that is not the next one from the other end")
+    const again = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
+    const honest = await daemonSeal(crypto, key, again.hello)
+    if (honest.kind !== "opened") throw new Error(`refused: ${honest.why}`)
+    await expect(again.finish(mirrored(honest.welcome, 1 + 65))).rejects.toThrow("a frame that is not the next one from the other end")
+  })
+
   test("a hello that is not one, or whose point is off the curve, is refused in words", async () => {
     const crypto = cryptoOf()
     const key = await crypto.mint("agree")
@@ -158,6 +181,17 @@ describe("a line under attack", () => {
     expect(read(await daemon.open(second))).toBe("two")
     await expect(daemon.open(second)).rejects.toThrow(SealBroken)
     await expect(phone.open(first)).rejects.toThrow(SealBroken)
+  })
+
+  test("a frame sent back to the end that sealed it is refused, even at the count that end expects next", async () => {
+    const { phone, daemon } = await opened(cryptoOf())
+    const first = await phone.seal(text("one"))
+    const second = await phone.seal(text("two"))
+    await expect(phone.open(second)).rejects.toThrow("a frame that is not the next one from the other end")
+    expect(read(await daemon.open(first))).toBe("one")
+    const down = await daemon.seal(text("down"))
+    await expect(daemon.open(down)).rejects.toThrow("a frame that is not the next one from the other end")
+    expect(read(await phone.open(down))).toBe("down")
   })
 
   test("a frame too short to carry a tag, or longer than the seal carries, is refused without opening", async () => {
