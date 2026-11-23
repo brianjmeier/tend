@@ -66,17 +66,25 @@ export type LinkedRow = { readonly machine: string; readonly host: string; reado
 
 export type LinkedSeen = { readonly kind: "here"; readonly links: readonly MachineLink[]; readonly entries: readonly MachineEntry[] } | { readonly kind: "away"; readonly machine: string }
 
-export type LinkedMachines = { readonly rows: readonly LinkedRow[]; readonly none: string | null; readonly offers: readonly HostOffer[]; readonly notes: readonly string[] }
+export type LinkedMachines = { readonly rows: readonly LinkedRow[]; readonly none: string | null; readonly refused: string | null; readonly changes: boolean; readonly offers: readonly HostOffer[]; readonly notes: readonly string[] }
 
 export const NONE_LINKED = "No machine is linked yet."
 export const READING_HOSTS = "Reading the ssh hosts in ~/.ssh/config."
 export const ALL_LINKED = "Every ssh host in ~/.ssh/config is linked."
 
-export const hostsAwayWords = (machine: string): string => `The ssh hosts are read on the machine you sit at, and ${machine} is a machine it links: a machine is added to ${machine} from ${machine} itself.`
+export const hostsAwayWords = (machine: string): string => `Machines are linked from the machine you sit at, and ${machine} is a machine it links.`
+
+export const keptRefusal = (linked: Json): string => `What is kept for the linked machines is not each machine's name and the ssh host that reaches it, so Tend follows none of them: ${JSON.stringify(linked)}`
 
 type Named = readonly (readonly [string, string])[]
 
-const keptIn = (linked: Json): Named => (isRecord(linked) ? Object.entries(linked as { readonly [name: string]: Json }).flatMap(([name, host]) => (typeof host === "string" ? [[name, host] as const] : [])) : [])
+const entriesOf = (linked: Json): readonly (readonly [string, Json])[] => (isRecord(linked) ? Object.entries(linked as { readonly [name: string]: Json }) : [])
+
+const keptIn = (linked: Json): Named => entriesOf(linked).flatMap(([name, host]) => (typeof host === "string" ? [[name, host] as const] : []))
+
+const readable = (linked: Json): boolean => isRecord(linked) && entriesOf(linked).every(([, host]) => typeof host === "string")
+
+export const nameTaken = (linked: Json, name: string): string | null => takenWords(name, keptIn(linked))
 
 const takenWords = (name: string, named: Named): string | null => {
   const holder = named.find(([one]) => one === name)
@@ -108,10 +116,11 @@ export const unlinkLines = (row: LinkedRow): readonly string[] => [
 export const linkedMachinesOf = (linked: Json, seen: LinkedSeen, hosts: HostsRead, now: number): LinkedMachines => {
   const named = keptIn(linked)
   const rows = named.map(([machine, host]) => linkedRowOf(machine, host, seen, now))
-  const none = rows.length === 0 ? NONE_LINKED : null
-  if (seen.kind === "away") return { rows, none, offers: [], notes: [hostsAwayWords(seen.machine)] }
+  const refused = readable(linked) ? null : keptRefusal(linked)
+  const none = rows.length === 0 && refused === null ? NONE_LINKED : null
+  if (seen.kind === "away") return { rows, none, refused, changes: false, offers: [], notes: [hostsAwayWords(seen.machine)] }
   const offers = hostOffersOf(hosts, named)
-  return { rows, none, offers, notes: addingNotesOf(hosts, offers) }
+  return { rows, none, refused, changes: true, offers, notes: addingNotesOf(hosts, offers) }
 }
 
 const rowOf = (entry: MachineEntry, links: readonly MachineLink[], now: number): PlaceRow => {

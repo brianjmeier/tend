@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { MachineEntry, MachineLink } from "../../protocol/src/index"
 import { FIXTURE_NOW } from "./fake"
-import { ALL_LINKED, hostsAwayWords, linkedMachinesOf, linkedNamed, NO_SSH_HOSTS, NONE_LINKED, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen } from "./set-up"
+import { ALL_LINKED, hostsAwayWords, keptRefusal, linkedMachinesOf, linkedNamed, nameTaken, NO_SSH_HOSTS, NONE_LINKED, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen } from "./set-up"
 
 const DOWN: MachineLink["link"] = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
 
@@ -39,9 +39,21 @@ describe("the linked machines, as rows, read the same way the first screen reads
     ])
   })
 
-  test("with no machine kept, it says none is linked yet, whatever shape the kept value has", () => {
-    for (const kept of [{}, null, "devbox", ["devbox"]]) expect(linkedMachinesOf(kept, here([], []), hostsRead([], []), FIXTURE_NOW)).toMatchObject({ rows: [], none: NONE_LINKED })
+  test("with no machine kept, it says none is linked yet, and nothing is refused", () => {
+    expect(linkedMachinesOf({}, here([], []), hostsRead([], []), FIXTURE_NOW)).toMatchObject({ rows: [], none: NONE_LINKED, refused: null })
     expect(NONE_LINKED).toBe("No machine is linked yet.")
+  })
+
+  test("a kept value the rows cannot read is said in words, whole, beside the rows it can read, and never as none linked", () => {
+    for (const kept of [null, "devbox", ["devbox"]]) expect(linkedMachinesOf(kept, here([], []), hostsRead([], []), FIXTURE_NOW)).toMatchObject({ rows: [], none: null, refused: keptRefusal(kept) })
+    const mixed = linkedMachinesOf({ devbox: 3, studio: "studio" }, here([], []), hostsRead([], []), FIXTURE_NOW)
+    expect([mixed.rows.map((row) => row.machine), mixed.none, mixed.refused]).toEqual([["studio"], null, keptRefusal({ devbox: 3, studio: "studio" })])
+    expect(keptRefusal({ devbox: 3 })).toBe('What is kept for the linked machines is not each machine\'s name and the ssh host that reaches it, so Tend follows none of them: {"devbox":3}')
+  })
+
+  test("a name is taken when a machine kept already has it, and the same words answer the offer and the name typed", () => {
+    const kept = { studio: "studio-old", box: "devbox" }
+    expect([nameTaken(kept, "box"), nameTaken(kept, "studio-2"), nameTaken(kept, "studio")]).toEqual(["box already names the machine reached by devbox: give this one a name of its own", null, linkedMachinesOf(kept, here([], []), hostsRead(["studio"], []), FIXTURE_NOW).offers[0]!.taken])
   })
 
   test("Add a machine offers each ssh host not linked yet, named as the host is, and a host already reached is not offered again", () => {
@@ -73,10 +85,11 @@ describe("the linked machines, as rows, read the same way the first screen reads
     expect([READING_HOSTS, ALL_LINKED]).toEqual(["Reading the ssh hosts in ~/.ssh/config.", "Every ssh host in ~/.ssh/config is linked."])
   })
 
-  test("on a linked machine, its rows show name and host alone, and Add a machine says the hosts are read on the machine you sit at", () => {
+  test("on a linked machine, its rows show name and host alone, nothing there can be changed, and the words say machines are linked from the machine you sit at", () => {
     const shown = linkedMachinesOf({ studio: "studio" }, { kind: "away", machine: "devbox" }, hostsRead(["attic"], []), FIXTURE_NOW)
-    expect(shown).toEqual({ rows: [{ machine: "studio", host: "studio", stage: null, handOff: null }], none: null, offers: [], notes: [hostsAwayWords("devbox")] })
-    expect(hostsAwayWords("devbox")).toBe("The ssh hosts are read on the machine you sit at, and devbox is a machine it links: a machine is added to devbox from devbox itself.")
+    expect(shown).toEqual({ rows: [{ machine: "studio", host: "studio", stage: null, handOff: null }], none: null, refused: null, changes: false, offers: [], notes: [hostsAwayWords("devbox")] })
+    expect(hostsAwayWords("devbox")).toBe("Machines are linked from the machine you sit at, and devbox is a machine it links.")
+    expect(linkedMachinesOf({}, here([], []), hostsRead([], []), FIXTURE_NOW).changes).toBe(true)
   })
 
   test("a machine is linked under the name given, beside what is kept, and the value kept stays a map of name to host", () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
 import { SettingId, type Json, type ListedSetting, type MachineEntry, type MachineLink } from "../../../../packages/protocol/src/index"
-import { linkedMachinesOf, linkedNamed, linkedWithout, unlinkLines, type HostOffer, type HostsRead, type LinkedRow, type LinkedSeen, type LinkStage } from "../../../../packages/view/src/set-up"
+import { linkedMachinesOf, linkedNamed, linkedWithout, nameTaken, unlinkLines, type HostOffer, type HostsRead, type LinkedRow, type LinkedSeen, type LinkStage } from "../../../../packages/view/src/set-up"
 import { Confirm } from "../kit/confirm"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
@@ -77,7 +77,7 @@ function StageLine({ stage }: { readonly stage: LinkStage | null }) {
   return null
 }
 
-function MachineRow({ row, onRemove }: { readonly row: LinkedRow; readonly onRemove: () => void }) {
+function MachineRow({ row, onRemove }: { readonly row: LinkedRow; readonly onRemove: (() => void) | null }) {
   return (
     <div data-linked-machine={row.machine}>
       <div className={ROW}>
@@ -89,10 +89,12 @@ function MachineRow({ row, onRemove }: { readonly row: LinkedRow; readonly onRem
           <span className="break-all font-mono text-fact text-muted">{row.host}</span>
         </span>
         <StageWords stage={row.stage} />
-        <button type="button" aria-label={`Remove ${row.machine}`} className={pressClass("ghost")} onClick={onRemove}>
-          <Icon name="x" size={14} />
-          Remove
-        </button>
+        {onRemove === null ? null : (
+          <button type="button" aria-label={`Remove ${row.machine}`} className={pressClass("ghost")} onClick={onRemove}>
+            <Icon name="x" size={14} />
+            Remove
+          </button>
+        )}
       </div>
       <StageLine stage={row.stage} />
       {row.handOff === null ? null : (
@@ -105,7 +107,7 @@ function MachineRow({ row, onRemove }: { readonly row: LinkedRow; readonly onRem
 }
 
 function NameField({ naming, onLink, onCancel }: { readonly naming: Naming; readonly onLink: (name: string) => void; readonly onCancel: () => void }) {
-  const [name, setName] = useState(naming.host)
+  const [name, setName] = useState("")
   return (
     <div data-naming={naming.host} className="flex flex-col gap-2 py-2">
       <p role="alert" className="m-0 break-words text-meta text-red">
@@ -146,8 +148,16 @@ export function LinkedMachineRows({ listed, state, place, linking }: { readonly 
   const view = linkedMachinesOf(value, seenOf(linking, links), hosts, place.now)
 
   const link = async (name: string, host: string): Promise<void> => {
+    setNaming(null)
     const told = await state.save(setting, linkedNamed(value, name, host))
-    setNaming(told?.tone === "error" ? { host, why: told.words } : null)
+    if (told?.tone === "error") state.refuse(setting, told.words)
+  }
+
+  const named = (name: string, host: string): void => {
+    if (name.trim() === "") return
+    const taken = nameTaken(value, name)
+    if (taken === null) void link(name, host)
+    else setNaming({ host, why: taken })
   }
 
   const choose = (offer: HostOffer): void => {
@@ -165,13 +175,25 @@ export function LinkedMachineRows({ listed, state, place, linking }: { readonly 
     <div data-setting={setting.id} data-linked-machines="">
       <div className={cx(ROW, "flex-wrap")}>
         <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
-        <PressMenu label="Add a machine" menuLabel="Add a machine" word="Add a machine" icon="plus" width={300} items={items} />
+        {view.changes ? <PressMenu label="Add a machine" menuLabel="Add a machine" word="Add a machine" icon="plus" width={300} items={items} /> : null}
       </div>
+      {view.changes
+        ? null
+        : view.notes.map((words) => (
+            <p key={words} className="m-0 py-2 text-meta text-muted">
+              {words}
+            </p>
+          ))}
+      {view.refused === null ? null : (
+        <p role="alert" className="m-0 break-words py-2 text-meta text-red">
+          {view.refused}
+        </p>
+      )}
       {view.none === null ? null : <p className="m-0 py-2 text-meta text-muted">{view.none}</p>}
       {view.rows.map((row) => (
-        <MachineRow key={row.machine} row={row} onRemove={() => setRemoving(row)} />
+        <MachineRow key={row.machine} row={row} onRemove={view.changes ? () => setRemoving(row) : null} />
       ))}
-      {naming === null ? null : <NameField key={naming.host} naming={naming} onLink={(name) => void link(name, naming.host)} onCancel={() => setNaming(null)} />}
+      {naming === null ? null : <NameField key={naming.host} naming={naming} onLink={(name) => named(name, naming.host)} onCancel={() => setNaming(null)} />}
       <Note notice={state.notes.get(setting.id) ?? null} />
       {removing === null ? null : (
         <Confirm title={`Remove ${removing.machine}?`} verb={`Remove ${removing.machine}`} icon="x" onConfirm={() => remove(removing)} onCancel={() => setRemoving(null)}>

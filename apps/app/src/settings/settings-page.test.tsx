@@ -458,28 +458,40 @@ describe("the machines this one links to", () => {
     expect(view.view.queryByRole("textbox")).toBeNull()
   })
 
-  test("a host whose name names a machine already is offered with a field for a name, saying why; the name given is linked to that host", async () => {
-    const view = await keptLinked({ studio: "studio-old" }, FAR)
+  test("a host whose name names a machine already opens an empty field for a name, saying why; a taken name typed there says so in place and writes nothing; a free one is linked to that host", async () => {
+    const view = await keptLinked({ studio: "studio-old", box: "devbox" }, FAR)
     await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "studio" }))
     expect(view.view.getByText("studio already names the machine reached by studio-old: give this one a name of its own").textContent).not.toBe("")
     const field = view.view.getByRole("textbox", { name: "Name for studio" }) as HTMLInputElement
-    expect(field.value).toBe("studio")
+    const writes = view.writes().length
+    expect(field.value).toBe("")
+    await press(view.view.getByRole("button", { name: "Link studio" }))
+    await act(async () => void fireEvent.change(field, { target: { value: "box" } }))
+    await press(view.view.getByRole("button", { name: "Link studio" }))
+    expect([view.view.getByText("box already names the machine reached by devbox: give this one a name of its own").textContent !== "", view.writes().length]).toEqual([true, writes])
+    await act(async () => void fireEvent.change(field, { target: { value: "studio" } }))
+    await press(view.view.getByRole("button", { name: "Link studio" }))
+    expect(view.writes().length).toBe(writes)
     await act(async () => void fireEvent.change(field, { target: { value: "studio-2" } }))
     await press(view.view.getByRole("button", { name: "Link studio" }))
     await waitFor(() => expect(linkedRow("studio-2")).not.toBeNull())
-    expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { studio: "studio-old", "studio-2": "studio" } }])
+    expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { studio: "studio-old", box: "devbox", "studio-2": "studio" } }])
     expect(view.view.queryByRole("textbox")).toBeNull()
   })
 
-  test("a name the daemon refuses opens the field for a name with the refusal's words whole, and nothing is kept", async () => {
-    const why = "machines.linked names Devbox, which is not a machine's name: letters, digits, dots and dashes, at most 64"
-    const view = await keptLinked(null, { ...FAR, hosts: answered({ hosts: ["Devbox"], notes: [] }), refuse: (value) => (JSON.stringify(value).includes('"Devbox":') ? why : null) })
-    await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "Devbox" }))
+  test("a refusal from the daemon is said whole on the section, with no field for a name, and nothing is kept", async () => {
+    const why = "machines.linked names studio, but this daemon was started with neither --ships nor --far, so it has nothing to put on another machine and links none"
+    const view = await keptLinked(null, { ...FAR, refuse: (value) => (JSON.stringify(value).includes('"studio":') ? why : null) })
+    await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "studio" }))
     await waitFor(() => expect(view.view.queryByText(why)).not.toBeNull())
-    expect([(view.view.getByRole("textbox", { name: "Name for Devbox" }) as HTMLInputElement).value, document.querySelector("[data-linked-machine]")]).toEqual(["Devbox", null])
-    await act(async () => void fireEvent.change(view.view.getByRole("textbox", { name: "Name for Devbox" }), { target: { value: "devbox" } }))
-    await press(view.view.getByRole("button", { name: "Link Devbox" }))
-    await waitFor(() => expect(linkedRow("devbox")).not.toBeNull())
+    expect([view.view.queryByRole("textbox"), document.querySelector("[data-linked-machine]"), view.view.getByText(why).getAttribute("role")]).toEqual([null, null, "alert"])
+  })
+
+  test("a kept value the rows cannot read is said whole above the rows they can read", async () => {
+    await keptLinked({ devbox: 3, studio: "studio" }, FAR)
+    const words = 'What is kept for the linked machines is not each machine\'s name and the ssh host that reaches it, so Tend follows none of them: {"devbox":3,"studio":"studio"}'
+    const section = document.querySelector("[data-linked-machines]") as HTMLElement
+    expect([within(section).getByText(words).getAttribute("role"), [...section.querySelectorAll("[data-linked-machine]")].map((one) => one.getAttribute("data-linked-machine")), within(section).queryByText("No machine is linked yet.")]).toEqual(["alert", ["studio"], null])
   })
 
   test("each state of the ssh hosts is said in the menu: none left to add, ~/.ssh/config not there, a refusal whole", async () => {
@@ -928,6 +940,27 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
   test("each linked machine has a section after This machine, by its name", async () => {
     const view = await openOn(linked("answers").client, "Appearance")
     expect(within(view.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Keyboard", "This machine", "devbox", "Home"])
+  })
+
+  test("on a linked machine's section, its linked machines are rows with no Remove, nothing is offered to add, and the words say machines are linked from the machine you sit at", async () => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "settings.listHere": () => answered([]),
+        "accounts.list": () => answered([]),
+        "settings.listOn": () => answered([listedOn(LINKED, { studio: "studio" }, false)]),
+        "mcpProxy.list": () => answered([]),
+        "machines.hosts": () => answered({ hosts: ["attic"], notes: [] }),
+      },
+    })
+    const view = await openOn(client, "devbox")
+    await waitFor(() => expect(document.querySelector('[data-linked-machine="studio"]')).not.toBeNull())
+    const section = document.querySelector("[data-linked-machines]") as HTMLElement
+    expect([within(section).queryAllByRole("button").map((one) => one.textContent), within(section).getByText("Machines are linked from the machine you sit at, and devbox is a machine it links.").textContent !== "", client.calls.some((one) => one.name === "machines.hosts")]).toEqual([[], true, false])
+    expect(view.queryByRole("button", { name: "Add a machine" })).toBeNull()
   })
 
   test("This machine shows its own accounts after its settings, asked of this machine", async () => {
