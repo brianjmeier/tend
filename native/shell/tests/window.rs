@@ -6,7 +6,8 @@ use tend_gardens::{
     door::Door,
     outside::{link_refusal, open_outside, openable},
     place::{PLACE_FILE, Place, Told, USAGE, door_of, read_place, told},
-    window::{board_name, board_query, own_page, store_of},
+    page::own_page,
+    window::{board_name, board_query, store_of},
 };
 
 fn scratch() -> tempfile::TempDir {

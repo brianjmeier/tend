@@ -9,7 +9,7 @@ use std::{
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, LogicalSize, Manager, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
+use tauri::{AppHandle, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
 
@@ -18,12 +18,11 @@ use crate::{
     download, machine_file,
     notify::{Note, Notices, Permission, Poster},
     outside,
+    page::{MAIN, PAGE, own_page},
     place::{self, PLACE_FILE, Told},
     updates,
 };
 
-const MAIN: &str = "main";
-const PAGE: &str = "index.html";
 const TITLE: &str = "Tend Gardens";
 const MAIN_SIZE: (f64, f64) = (1280.0, 820.0);
 const SMALLEST: (f64, f64) = (780.0, 560.0);
@@ -74,10 +73,6 @@ pub fn board_query(query: &str) -> bool {
         && query
             .strip_prefix(BOARD_QUERY)
             .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"%._~-".contains(&byte)))
-}
-
-pub fn own_page(url: &Url) -> bool {
-    url.scheme() == "tauri" && url.host_str() == Some("localhost")
 }
 
 pub fn store_of(told: &Told) -> Option<[u8; 16]> {

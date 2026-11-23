@@ -15,6 +15,8 @@ fn main() {
         "native_update_install",
         "native_update_cancel",
         "native_update_switch_now",
+        "shell_kind",
+        "opened_link",
     ])))
     .expect("the window's build configuration is valid");
 }
