@@ -274,9 +274,11 @@ export const secretGiving = struct<SecretGiving>({ id: SettingId, value: nullabl
 
 export const AUTOMATIONS_CHOICES = ["off", "on"] as const
 
-export const AUTOMATIONS_OPTIONS: readonly SelectOption[] = [{ value: "off", words: "Off" }, { value: "on", words: "On" }]
-
 export type Automations = (typeof AUTOMATIONS_CHOICES)[number]
+
+const AUTOMATIONS_WORDS: Readonly<Record<Automations, string>> = { off: "Off", on: "On" }
+
+export const AUTOMATIONS_OPTIONS: readonly SelectOption[] = AUTOMATIONS_CHOICES.map((value) => ({ value, words: AUTOMATIONS_WORDS[value] }))
 
 export const automations = words<Automations>(AUTOMATIONS_CHOICES)
 

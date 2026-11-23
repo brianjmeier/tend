@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith, type Json } from "./decode"
-import { canWrite, control, emptyWords, fieldsRefusal, itemFieldRefusal, kindRefusal, lengthWords, listedSetting, writeAt, type Control, type FieldControl, type ListControl } from "./settings"
+import { AUTOMATIONS_CHOICES, AUTOMATIONS_OPTIONS, automations, canWrite, control, emptyWords, fieldsRefusal, itemFieldRefusal, kindRefusal, lengthWords, listedSetting, writeAt, type Control, type FieldControl, type ListControl } from "./settings"
 
 describe("a setting", () => {
   test("writes a value at the place its path names, the rest as it was", () => {
@@ -226,6 +226,11 @@ describe("a setting", () => {
     { kind: "toggle" },
     { kind: "mcpTools", server: ["name"] },
   ]
+})
+
+test("automations offer each choice its decoder reads, in words, and no other", () => {
+  expect(AUTOMATIONS_OPTIONS).toEqual([{ value: "off", words: "Off" }, { value: "on", words: "On" }])
+  expect(AUTOMATIONS_OPTIONS.map((one) => decodeWith(automations, one.value).kind)).toEqual(AUTOMATIONS_CHOICES.map(() => "decoded"))
 })
 
 describe("a listed setting", () => {

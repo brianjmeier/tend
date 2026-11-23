@@ -7,13 +7,17 @@ import { change, type PrRecord } from "./record"
 
 export const NUDGE_AFTER_MINUTES = ["15", "30", "60"] as const
 
+type NudgeAfter = (typeof NUDGE_AFTER_MINUTES)[number]
+
+const NUDGE_AFTER_WORDS: Readonly<Record<NudgeAfter, string>> = { "15": "15 minutes", "30": "30 minutes", "60": "An hour" }
+
 export const NUDGE_AFTER = "pr.botNudgeAfter"
 
 export const NUDGE_AFTER_SETTING: SettingDeclaration = {
   id: NUDGE_AFTER,
   label: "Minutes a head stands with green checks before the review bot is asked again",
   default: "15",
-  control: { kind: "select", options: [{ value: "15", words: "15 minutes" }, { value: "30", words: "30 minutes" }, { value: "60", words: "An hour" }] },
+  control: { kind: "select", options: NUDGE_AFTER_MINUTES.map((value) => ({ value, words: NUDGE_AFTER_WORDS[value] })) },
   refuses: refusesNothing,
 }
 

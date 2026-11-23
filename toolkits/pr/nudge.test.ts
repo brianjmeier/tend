@@ -6,7 +6,7 @@ import { answer, detailOf, head, ok, pull, status, TEND, type Pull } from "../gi
 import github from "../github/index"
 import { allSent, doneOf, ONE, planted } from "./fixtures"
 import pr from "./index"
-import { NUDGE_AFTER_SETTING } from "./nudge"
+import { NUDGE_AFTER_MINUTES, NUDGE_AFTER_SETTING } from "./nudge"
 import { WATCH_LOOK_MS } from "./watch"
 
 const LINK = "https://github.com/o/r/pull/1"
@@ -61,6 +61,7 @@ describe("the review bot is asked again on the clock", () => {
   test("pr looks every 15 minutes and declares the age a head must reach as a setting, 15 minutes unless the person chooses another", () => {
     expect(WATCH_LOOK_MS).toBe(15 * 60_000)
     expect([pr.settings.some((one) => one.id === NUDGE_AFTER_SETTING.id), NUDGE_AFTER_SETTING.default, NUDGE_AFTER_SETTING.control]).toEqual([true, "15", { kind: "select", options: [{ value: "15", words: "15 minutes" }, { value: "30", words: "30 minutes" }, { value: "60", words: "An hour" }] }])
+    expect(NUDGE_AFTER_SETTING.control.kind === "select" ? NUDGE_AFTER_SETTING.control.options.map((one) => one.value) : []).toEqual([...NUDGE_AFTER_MINUTES])
   })
 
   test("a quiet pull request is asked with no event, the clock alone: green at its head, the head old enough, the bot's review older and nobody asking since the push", async () => {
