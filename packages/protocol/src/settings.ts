@@ -96,7 +96,11 @@ const roleRefusal = (none: string | null, value: Json): string | null => {
   return `a role here is one of the roles Tend has, like builder${none === null ? "" : ", or none"}, and ${JSON.stringify(value)} is not one`
 }
 
-const isMoment = (value: Json): boolean => typeof value === "string" && (value === "" || !Number.isNaN(Date.parse(value)))
+const ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/
+
+export const isZonedMoment = (value: Json): value is string => typeof value === "string" && ZONED.test(value) && !Number.isNaN(Date.parse(value))
+
+const isMoment = (value: Json): boolean => value === "" || isZonedMoment(value)
 
 const isNames = (value: Json): boolean => Array.isArray(value) && value.every((one) => typeof one === "string" && one !== "")
 
@@ -132,7 +136,7 @@ export const kindRefusal = (field: Control | FieldControl, value: Json): string 
   if (field.kind === "machine") return oneName(value) ? null : `a machine is local or the name of a linked machine, like devbox, and ${JSON.stringify(value)} is not one`
   if (field.kind === "programKind") return oneName(value) ? null : `a program's kind is one of the programs Tend can run, like pi, and ${JSON.stringify(value)} is not one`
   if (field.kind === "role") return roleRefusal(field.none, value)
-  if (field.kind === "moment") return isMoment(value) ? null : `a moment is a date and a time, like 2027-01-31T17:00:00Z, and ${JSON.stringify(value)} is not one`
+  if (field.kind === "moment") return isMoment(value) ? null : `a moment is a date and a time with its zone, like 2027-01-31T17:00:00Z, and ${JSON.stringify(value)} is not one`
   if (field.kind === "executable") return fromRoot(value) ? null : `a program's path is named from the root, like /usr/local/bin/pi, and ${said(value)} does not start at /`
   if (field.kind === "mcpTools") return isNames(value) ? null : `pinned tools are a list of the names a server lists, and ${JSON.stringify(value)} is not a list`
   return typeof value === "string" ? null : cannot

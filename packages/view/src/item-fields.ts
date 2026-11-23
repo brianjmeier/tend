@@ -1,4 +1,4 @@
-import { isRecord, type Json, type RoleId } from "../../protocol/src/index"
+import { isRecord, isZonedMoment, type Json, type RoleId } from "../../protocol/src/index"
 import type { Choice } from "./index"
 import type { ProgramsRead } from "./set-up"
 
@@ -109,7 +109,7 @@ const offsetAt = (ms: number, timeZone: string): number => wallClockOf(ms, timeZ
 const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
 
 export const momentShownOf = (value: Json, timeZone: string): string => {
-  const ms = typeof value === "string" && value !== "" ? Date.parse(value) : Number.NaN
+  const ms = isZonedMoment(value) ? Date.parse(value) : Number.NaN
   return Number.isNaN(ms) ? "" : new Date(wallClockOf(ms, timeZone)).toISOString().slice(0, 16)
 }
 

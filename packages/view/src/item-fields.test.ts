@@ -118,4 +118,8 @@ describe("a moment", () => {
   test("left empty is shown empty and kept empty", () => {
     expect([momentShownOf("", "UTC"), momentShownOf(null, "UTC"), momentOf("", "UTC")]).toEqual(["", "", ""])
   })
+
+  test("kept with no zone is shown empty, never as a time the daemon would read differently", () => {
+    expect(momentShownOf("2027-01-31T17:00:00", "Europe/Madrid")).toBe("")
+  })
 })

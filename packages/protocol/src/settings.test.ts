@@ -92,7 +92,12 @@ describe("a setting", () => {
   test("a moment is a date and time, or left empty while none is chosen", () => {
     const until = { kind: "moment" } as const
     expect([canWrite(until, ""), canWrite(until, "2027-01-31T17:00:00.000Z"), canWrite(until, "next week"), canWrite(until, 1)]).toEqual([true, true, false, false])
-    expect(kindRefusal(until, "next week")).toBe('a moment is a date and a time, like 2027-01-31T17:00:00Z, and "next week" is not one')
+    expect(kindRefusal(until, "next week")).toBe('a moment is a date and a time with its zone, like 2027-01-31T17:00:00Z, and "next week" is not one')
+  })
+
+  test("a moment names its zone, so the daemon and the page read the same instant wherever each runs", () => {
+    const until = { kind: "moment" } as const
+    expect([canWrite(until, "2027-01-31T17:00:00+01:00"), canWrite(until, "2027-01-31T17:00Z"), canWrite(until, "2027-01-31T17:00:00"), canWrite(until, "2027"), canWrite(until, "Jan 31 2027 17:00")]).toEqual([true, true, false, false, false])
   })
 
   test("a list's field is any kind a setting has, or one offered from another field of the same item", () => {
