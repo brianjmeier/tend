@@ -89,7 +89,9 @@ type ToolCall = Extract<Gated, { readonly kind: "tool" }>
 
 const byReviewer = (call: GatedCall): boolean => String(call.caller.role) === REVIEWER
 
-const toolCall = (call: GatedCall): ToolCall | null => (call.gated.kind === "tool" ? call.gated : null)
+const personsOwn = (call: GatedCall): boolean => call.caller.kind === "person" && call.madeBy.kind !== "pressed"
+
+const toolCall = (call: GatedCall): ToolCall | null => (call.gated.kind === "tool" && !personsOwn(call) ? call.gated : null)
 
 const keptOff = (tool: ToolCall): boolean => {
   const input = tool.input as { readonly [field: string]: Json }
