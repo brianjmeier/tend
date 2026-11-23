@@ -75,6 +75,7 @@ export type Tend = {
   startHanded(role: string, brief: string, parts: readonly string[]): Promise<Answer>
   hand(tendy: TendyId, part: string): Promise<Answer>
   takeBack(tendy: TendyId, part: string): Promise<Answer>
+  holds(tendy: TendyId): readonly string[]
   end(tendy: TendyId, why: string): Promise<Answer>
   rename(tendy: TendyId, name: string): Promise<Answer>
   proposeDeletion(tendy: TendyId, why: string): Promise<Answer>
@@ -115,6 +116,7 @@ export type Host = {
   start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Promise<Answer>
   hand(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
   takeBack(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
+  holds(tend: Tend, toolkit: ToolkitId, tendy: TendyId): readonly PartName[]
   end(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
   rename(tend: Tend, tendy: TendyId, name: string): Promise<Answer>
   proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>
@@ -293,6 +295,7 @@ export const openTend = (opening: Opening): Opened => {
     startHanded: (role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", null, { toolkit: own, parts: named })))),
     hand: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.hand(tend, own, tendy, named))),
     takeBack: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.takeBack(tend, own, tendy, named))),
+    holds: (tendy) => (toolkit === null ? [] : [...host.holds(tend, toolkit, tendy)].sort()),
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     rename: (tendy, name) => act(() => host.rename(tend, tendy, name)),
     proposeDeletion: (tendy, why) => act(() => host.proposeDeletion(tend, tendy, why)),

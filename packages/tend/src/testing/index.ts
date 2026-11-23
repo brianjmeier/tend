@@ -7,6 +7,7 @@ export type {
   Listened,
   Mailed,
   RoleChanged,
+  Breakable,
   Paged,
   Planted,
   PressedOn,

@@ -121,11 +121,17 @@ const steps = async (all: readonly (() => Promise<Answer>)[]): Promise<Answer | 
   return null
 }
 
+const ALREADY: Answer = done("already", true)
+
 const approve = async (owner: Tend, found: Kept, words: string): Promise<Answer> => {
-  const mailed = await owner.mail(found.builder, approvedLetter(words))
-  if (mailed.kind === "refused") return mailed
+  const builder = found.builder
   if (!(await keep(owner, found.key, { ...found.loop, approved: found.loop.work }))) return KEPT_NOTHING
-  const failed = await steps([() => owner.takeBack(found.builder, "author"), () => owner.changeRole(found.builder, "fixer"), () => owner.hand(found.builder, "fixer")])
+  const failed = await steps([
+    async () => (getTendy(owner.roster(), builder)?.role === "fixer" ? ALREADY : owner.changeRole(builder, "fixer")),
+    async () => (owner.holds(builder).includes("fixer") ? ALREADY : owner.hand(builder, "fixer")),
+    async () => (owner.holds(builder).includes("author") ? owner.takeBack(builder, "author") : ALREADY),
+    () => owner.mail(builder, approvedLetter(words)),
+  ])
   return failed ?? done("posted", "approve")
 }
 

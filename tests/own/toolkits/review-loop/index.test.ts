@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { defineRole, defineToolkit, done, type Answer, type Hand, type Json, type Tend, type TendyId } from "tend"
-import { garden } from "tend/testing"
+import { garden, type Breakable } from "tend/testing"
 
 import builder from "../../../../roles/builder/index"
 import fixer from "../../../../roles/fixer/index"
@@ -225,6 +225,25 @@ describe("review.post, the Reviewer's verdict going back to the work it reviewed
     await handIn(built, WORK)
     const posted = await postUnread(reviewerOf(0), "approve", "abc1234: looks fine.")
     expect([kindOf(posted), mailsTo(built)]).toEqual([`invalid: ${CHANGED_SINCE_READ}`, []] as never)
+  })
+
+  test("an approve whose step fails once tells the Builder nothing, and posted again ends where an approve that never failed ends: kept, a Fixer holding the loop's Fixer part, no handIn, one letter", async () => {
+    const ending = async (breaks: Breakable | null) => {
+      const { g, start, reviewerOf, handIn, postUnread, work, mailsTo, entry, calls } = loopGarden()
+      const built = await start("Build the shelf.")
+      await handIn(built, WORK)
+      await work(reviewerOf(0))
+      if (breaks !== null) g.breakOnce(breaks)
+      const first = await postUnread(reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
+      const told = mailsTo(built).filter((body) => body.startsWith("Your work was reviewed and approved"))
+      const again = breaks === null ? first : await postUnread(reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
+      const listens = g.holds(entry(built)!).listens.map((one) => `${one.toolkit}.${one.listener.id}`)
+      return [breaks === null ? "done" : first.kind, told.length === 0 || breaks === null, again.kind, entry(built)?.role, listens.includes("review-loop.ready"), calls(built).includes("review-loop.handIn" as never), mailsTo(built)]
+    }
+    const never = await ending(null)
+    const each = await Promise.all((["keep", "changeRole", "hand", "takeBack", "mail"] as const).map(async (breaks) => [breaks, await ending(breaks)]))
+    expect(never).toEqual(["done", true, "done", "fixer", true, false, [approvedLetter("abc1234: ran the shelf tests.")]] as never)
+    expect(each).toEqual((["keep", "changeRole", "hand", "takeBack", "mail"] as const).map((breaks) => [breaks, ["refused", true, ...never.slice(2)]]) as never)
   })
 
   test("two posts in the same instant are two letters", async () => {

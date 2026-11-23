@@ -427,6 +427,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     },
     hand: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => handTo(by, toolkit, tendy, part)),
     takeBack: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => takeBackFrom(by, toolkit, tendy, part)),
+    holds: (_tend, toolkit, tendy) => handedTo(tendy).filter((one) => one.toolkit === toolkit).map((one) => one.part),
     end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.toolkit} ended it: ${why}` : why),
     rename: (tend, tendy, name) => rename(tend.caller.who, tendy, name),
     proposeDeletion: (tend, tendy, why) => proposeDeletion(tend.caller.who, tendy, why),

@@ -1554,6 +1554,37 @@ export const handing = (make: MakeBench): void => {
       expect([noted.kind, await b.letters(worker), await b.senders(worker)]).toEqual(["done", ["The work is noted.", "From the lead."], [{ kind: "tend" }, { kind: "tendy", tendy: tendyOf(lead) }]] as never)
     })
 
+    test("a toolkit reads which of its own parts a Tendy holds: those handed at the start, one handed later, none once taken back, and never another toolkit's", async () => {
+      const kit = (id: string, parts: readonly string[]): Toolkit =>
+        defineToolkit({
+          id,
+          name: id,
+          settings: [],
+          secrets: [],
+          listens: [],
+          publishes: {},
+          base: false,
+          supervises: null,
+          ended: async () => {},
+          tools: {
+            start: { says: "Starts a worker holding the first part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the work.", [parts[0]!]) },
+            hand: { says: "Hands a part.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, input.part) },
+            back: { says: "Takes a part back.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.takeBack(input.tendy as TendyId, input.part) },
+            held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
+          },
+          parts: Object.fromEntries(parts.map((part) => [part, { tools: { [`use${part}`]: { says: "Uses the part.", input: {}, onlyReads: true, call: async () => done("used", part) } }, fills: {}, listens: [], skills: [], owes: null }])),
+        })
+      const b = await make([kit("left", ["pen", "ink"]), kit("right", ["nib"])], [plain("lead", ["left.start", "left.hand", "left.back", "left.held", "right.hand"]), plain("worker", [])])
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("left.start", {}))
+      const atStart = await lead.call("left.held", { tendy: worker })
+      await lead.call("left.hand", { tendy: worker, part: "ink" })
+      await lead.call("right.hand", { tendy: worker, part: "nib" })
+      const later = await lead.call("left.held", { tendy: worker })
+      await lead.call("left.back", { tendy: worker, part: "pen" })
+      expect([atStart, later, await lead.call("left.held", { tendy: worker })]).toEqual([done("held", ["pen"]), done("held", ["ink", "pen"]), done("held", ["ink"])])
+    })
+
     test("a part handed later is held on the Tendy's next call and stops being held when taken back; it is kept through a role change", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")

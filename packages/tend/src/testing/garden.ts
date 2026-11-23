@@ -87,6 +87,7 @@ import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWord
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
+export type Breakable = "keep" | "mail" | "changeRole" | "hand" | "takeBack"
 export type RoleChanged = { readonly tendy: TendyId; readonly role: RoleId; readonly by: Hand }
 export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
@@ -143,6 +144,7 @@ export type Garden = RoleBook & Holding & {
   leave(tendy: TendyId): Promise<void>
   endTurn(tendy: TendyId): void
   restart(): void
+  breakOnce(what: Breakable): void
   carry(garden: TendyId, role: string, toolkit: string): Answer
   swap(declaration: { readonly kind: "toolkit"; readonly toolkit: Toolkit } | { readonly kind: "role"; readonly role: Role }): void
   record(): Recorded
@@ -157,21 +159,28 @@ const HOME = TendyId.spelled("t-home")
 
 const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
-const memStore = (): Store => {
+const CLOSED: Written = { kind: "closed" }
+
+const BROKE: Answer = refused("unreachable", "the fake garden broke this once, as it was told to")
+
+const memStore = (broken: () => boolean): Store => {
   const values = new Map<string, Json>()
   const written: Written = { kind: "written" }
   return {
     get: async (key) => values.get(key) ?? null,
     put: async (key, value) => {
+      if (broken()) return CLOSED
       values.set(key, value)
       return written
     },
     remove: async (key) => {
+      if (broken()) return CLOSED
       values.delete(key)
       return written
     },
     keys: async () => [...values.keys()].sort(),
     update: async (key, change) => {
+      if (broken()) return CLOSED
       const next = change(values.get(key) ?? null)
       if (next === null) values.delete(key)
       else values.set(key, next)
@@ -263,6 +272,8 @@ export const garden = (planted: Planted): Garden => {
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
+  const broken = new Set<Breakable>()
+  const brokeOnce = (what: Breakable): boolean => broken.delete(what)
   const chosen = new Map<SettingId, Json>([[AUTOMATIONS, "on"]])
   const openAsks = new Map<AskId, Hand>()
   const sources = new Map<string, Listened>()
@@ -286,7 +297,7 @@ export const garden = (planted: Planted): Garden => {
   const storeOf = (scope: string): Store => {
     const found = stores.get(scope)
     if (found !== undefined) return found
-    const made = memStore()
+    const made = memStore(() => brokeOnce("keep"))
     stores.set(scope, made)
     return made
   }
@@ -626,8 +637,9 @@ export const garden = (planted: Planted): Garden => {
       return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call)), [], toolkitOf(call)), call, tool, input)
     },
     start: async (tend, role, brief, place, once, handing) => startNow(tend, role, brief, place, once, handing),
-    hand: async (tend, toolkit, tendy, part) => handNow(tend, toolkit, tendy, part),
-    takeBack: async (tend, toolkit, tendy, part) => takeBackNow(tend, toolkit, tendy, part),
+    hand: async (tend, toolkit, tendy, part) => (brokeOnce("hand") ? BROKE : handNow(tend, toolkit, tendy, part)),
+    takeBack: async (tend, toolkit, tendy, part) => (brokeOnce("takeBack") ? BROKE : takeBackNow(tend, toolkit, tendy, part)),
+    holds: (_tend, toolkit, tendy) => handedTo(tendy).filter((one) => one.toolkit === toolkit).map((one) => one.part),
     end: async (tend, tendy, why) => {
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)
       if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} stands outside the caller's own garden`)
@@ -639,7 +651,7 @@ export const garden = (planted: Planted): Garden => {
     proposeDeletion: async (tend, tendy, why) => proposeDeletionNow(tend, tendy, why),
     archived: (tend) => archivedFor(tend),
     takeRole: async (tend, role) => takeRoleNow(tend, null, role),
-    changeRole: async (tend, tendy, role) => takeRoleNow(tend, tendy, role),
+    changeRole: async (tend, tendy, role) => (brokeOnce("changeRole") ? BROKE : takeRoleNow(tend, tendy, role)),
     leaveResult: async (tend, outcome, words) => leaveNow(tend, outcome, words),
     resultOf: async (_tend, tendy) => resultNow(tendy),
     proposeName: async (tend, name) => proposeNow(tend, name),
@@ -672,6 +684,7 @@ export const garden = (planted: Planted): Garden => {
       return done("closed", ask)
     },
     mail: async (tend, to, body) => {
+      if (brokeOnce("mail")) return BROKE
       const refusing = roster.live(to)
       if (refusing !== null) return { kind: "refused", refusal: refusing }
       if (tend.caller.kind === "person" && tend.madeBy.kind === "pressed") {
@@ -804,7 +817,7 @@ export const garden = (planted: Planted): Garden => {
 
   const press = (garden: TendyId): Tend => {
     entryOf(garden)
-    return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(), [], null)).tend
+    return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(() => brokeOnce("keep")), [], null)).tend
   }
 
   const drawnIn = (tendy: TendyId, region: RegionId): Shown => {
@@ -1021,6 +1034,9 @@ export const garden = (planted: Planted): Garden => {
     restart: () => {
       running.clear()
       made.clear()
+    },
+    breakOnce: (what) => {
+      broken.add(what)
     },
     swap: (declaration) => {
       if (declaration.kind === "toolkit") {
