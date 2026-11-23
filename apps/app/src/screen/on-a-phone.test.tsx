@@ -18,9 +18,9 @@ import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { frame } from "../../test-support/dom"
 import { pickingNothing } from "../../test-support/files"
 import { answersBodies } from "../../test-support/pages"
-import { heldScreens } from "../../test-support/screens"
+import { controlledWindow, heldScreens, PHONE, PHONE_BEFORE_LOAD } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
-import type { Layout, ScreenKind } from "./screen"
+import { screensOf, type Layout, type ScreenKind, type Screens } from "./screen"
 
 afterEach(cleanup)
 
@@ -34,7 +34,7 @@ const SCRIPT: Script = {
   "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }),
 }
 
-const mountedAt = (kind: ScreenKind, layout: Layout, opening: Opening = HOME_OPENING, data: Data = fixture()) => {
+const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
   const client = fakeClient({ live: [], reachable: true, stream: [data], script: SCRIPT })
   const clock = manualClock(FIXTURE_NOW)
   const view = render(
@@ -54,11 +54,13 @@ const mountedAt = (kind: ScreenKind, layout: Layout, opening: Opening = HOME_OPE
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
       updates={null}
-      screens={heldScreens(kind, layout)}
+      screens={screens}
     />,
   )
   return { view, client, clock }
 }
+
+const mountedAt = (kind: ScreenKind, layout: Layout, opening: Opening = HOME_OPENING, data: Data = fixture()) => mountedOn(heldScreens(kind, layout), opening, data)
 
 const leftIn = (tab: Subject): Opening => ({ ...HOME_OPENING, place: { read: () => workspaceText(workspaceOf([HOME, tab], tab)), write: () => {} } })
 
@@ -98,6 +100,21 @@ describe("the page on a phone", () => {
 
     expect(body().queryByRole("region", { name: "Conversation with moss" })).toBeNull()
     expect(body().queryByRole("button", { name: "Back to the list" })).toBeNull()
+  })
+
+  test("a phone that reads as a tablet until the page has loaded still starts on the list, the Tendy left open marked and never drawn", async () => {
+    const held = controlledWindow(PHONE_BEFORE_LOAD)
+    const screens = screensOf(held.window, document.documentElement)
+    const { client } = mountedOn(screens, leftIn({ kind: "tendy", tendy: MOSS }), fixture())
+    await act(async () => frame())
+    held.measured = PHONE
+    await act(async () => held.changed())
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+
+    expect(gardenLine(MOSS)!.getAttribute("aria-current")).toBe("true")
+    expect(body().queryByRole("region", { name: "Conversation with moss" })).toBeNull()
+    expect(client.calls.filter((call) => call.name === "tendies.transcript")).toEqual([])
+    screens.stop()
   })
 
   test("when Tend drops and comes back, the person is still in the Tendy they were reading", async () => {

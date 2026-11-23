@@ -1,35 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { screensOf, type Measured, type ScreenWindow } from "./screen"
+import { controlledWindow, MAC, PHONE, PHONE_BEFORE_LOAD, TABLET_LANDSCAPE, TABLET_PORTRAIT } from "../../test-support/screens"
+import { screensOf } from "./screen"
 
-type Held = { measured: Measured; readonly window: ScreenWindow; readonly changed: () => void; readonly listening: () => number; readonly revealed: () => number }
-
-const MAC: Measured = { width: 1440, height: 900, touch: false, seen: { height: 900, top: 0 } }
-const PHONE: Measured = { width: 390, height: 844, touch: true, seen: { height: 844, top: 0 } }
-const TABLET_PORTRAIT: Measured = { width: 820, height: 1180, touch: true, seen: { height: 1180, top: 0 } }
-const TABLET_LANDSCAPE: Measured = { width: 1180, height: 820, touch: true, seen: { height: 820, top: 0 } }
-
-const controlled = (first: Measured): Held => {
-  const listeners = new Set<() => void>()
-  let reveals = 0
-  const held: Held = {
-    measured: first,
-    window: {
-      measure: () => held.measured,
-      onChange: (changed) => {
-        listeners.add(changed)
-        return () => listeners.delete(changed)
-      },
-      reveal: () => {
-        reveals += 1
-      },
-    },
-    changed: () => listeners.forEach((listener) => listener()),
-    listening: () => listeners.size,
-    revealed: () => reveals,
-  }
-  return held
-}
+const controlled = controlledWindow
 
 const rootOf = (): HTMLElement => document.createElement("div")
 
@@ -72,7 +46,7 @@ describe("the kind of screen", () => {
     const root = rootOf()
     const screens = screensOf(held.window, root)
     const heard: string[] = []
-    const stop = screens.watch(() => heard.push(screens.now().layout))
+    const stop = screens.watch(() => heard.push(screens.now()?.layout ?? "unknown"))
     held.measured = TABLET_LANDSCAPE
     held.changed()
     held.changed()
@@ -105,6 +79,29 @@ describe("the kind of screen", () => {
     expect(held.listening()).toBe(0)
     expect(marks(root)).toEqual({ phone: undefined, tablet: undefined })
     expect(root.style.getPropertyValue("--screen-height")).toBe("")
+  })
+})
+
+describe("before the page has loaded", () => {
+  test("the screen is not known yet, so there is nothing to start from, though the page is already marked as it measures", () => {
+    const held = controlled(PHONE_BEFORE_LOAD)
+    const root = rootOf()
+    const screens = screensOf(held.window, root)
+    expect(screens.now()).toBeNull()
+    expect(marks(root)).toEqual({ phone: undefined, tablet: "" })
+  })
+
+  test("once it has loaded, the screen is known and whoever watches hears it once", () => {
+    const held = controlled(PHONE_BEFORE_LOAD)
+    const root = rootOf()
+    const screens = screensOf(held.window, root)
+    const heard: unknown[] = []
+    screens.watch(() => heard.push(screens.now()))
+    held.measured = PHONE
+    held.changed()
+    held.changed()
+    expect(heard).toEqual([{ kind: "phone", layout: "one" }])
+    expect(marks(root)).toEqual({ phone: "", tablet: undefined })
   })
 })
 

@@ -41,23 +41,35 @@ export type HeldTabs = {
   readonly open: (tab: Subject) => void
   readonly openNamed: (tendy: TendyId, name: string) => void
   readonly close: (tab: Subject) => void
+  readonly left: TendyId | null
 }
 
 const NONE_SEEN: ReadonlyMap<TendyId, string> = new Map()
 
 const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive", health: "Health" } as const
 
-type Kept = { readonly workspace: Workspace; readonly read: boolean }
+type Kept = { readonly workspace: Workspace; readonly read: boolean; readonly left: TendyId | null }
 
-const keptOf = (opening: Opening, layout: Layout): Kept => {
-  const text = opening.place.read()
-  const read = text === null ? null : workspaceRead(text)
-  return read === null ? { workspace: startedIn(opening.start, layout), read: false } : { workspace: startedIn(read, layout), read: true }
+const leftIn = (workspace: Workspace): TendyId | null => {
+  const active = focusedLeaf(workspace).active
+  return active.kind === "tendy" ? active.tendy : null
 }
 
-export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, home: TendyId | null, known: boolean, layout: Layout): HeldTabs => {
-  const [kept] = useState(() => keptOf(opening, layout))
-  const [workspace, setWorkspace] = useState<Workspace>(kept.workspace)
+const keptOf = (opening: Opening): Kept => {
+  const text = opening.place.read()
+  const read = text === null ? null : workspaceRead(text)
+  const workspace = read ?? opening.start
+  return { workspace, read: read !== null, left: leftIn(workspace) }
+}
+
+export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, home: TendyId | null, known: boolean, layout: Layout | null): HeldTabs => {
+  const [kept] = useState(() => keptOf(opening))
+  const [workspace, setWorkspace] = useState<Workspace>(() => (layout === null ? kept.workspace : startedIn(kept.workspace, layout)))
+  const [started, setStarted] = useState(layout !== null)
+  if (!started && layout !== null) {
+    setStarted(true)
+    setWorkspace(startedIn(workspace, layout))
+  }
   const [seen, setSeen] = useState(NONE_SEEN)
   const [given, setGiven] = useState(NONE_SEEN)
   const prune = useRef(kept.read)
@@ -93,5 +105,6 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
       open({ kind: "tendy", tendy })
     },
     close: (tab) => change((held) => closedEverywhere(held, tab)),
+    left: kept.left,
   }
 }

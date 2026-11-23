@@ -1,4 +1,4 @@
-import type { Layout, Screen, ScreenKind, Screens } from "../src/screen/screen"
+import type { Layout, Measured, Screen, ScreenKind, Screens, ScreenWindow } from "../src/screen/screen"
 
 export const heldScreens = (kind: ScreenKind, layout: Layout): Screens => {
   const screen: Screen = { kind, layout }
@@ -6,3 +6,33 @@ export const heldScreens = (kind: ScreenKind, layout: Layout): Screens => {
 }
 
 export const DESK_SCREENS: Screens = heldScreens("desktop", "panes")
+
+export const MAC: Measured = { width: 1440, height: 900, touch: false, settled: true, seen: { height: 900, top: 0 } }
+export const PHONE: Measured = { width: 390, height: 844, touch: true, settled: true, seen: { height: 844, top: 0 } }
+export const PHONE_BEFORE_LOAD: Measured = { width: 980, height: 2121, touch: true, settled: false, seen: { height: 844, top: 0 } }
+export const TABLET_PORTRAIT: Measured = { width: 820, height: 1180, touch: true, settled: true, seen: { height: 1180, top: 0 } }
+export const TABLET_LANDSCAPE: Measured = { width: 1180, height: 820, touch: true, settled: true, seen: { height: 820, top: 0 } }
+
+export type ControlledWindow = { measured: Measured; readonly window: ScreenWindow; readonly changed: () => void; readonly listening: () => number; readonly revealed: () => number }
+
+export const controlledWindow = (first: Measured): ControlledWindow => {
+  const listeners = new Set<() => void>()
+  let reveals = 0
+  const held: ControlledWindow = {
+    measured: first,
+    window: {
+      measure: () => held.measured,
+      onChange: (changed) => {
+        listeners.add(changed)
+        return () => listeners.delete(changed)
+      },
+      reveal: () => {
+        reveals += 1
+      },
+    },
+    changed: () => listeners.forEach((listener) => listener()),
+    listening: () => listeners.size,
+    revealed: () => reveals,
+  }
+  return held
+}

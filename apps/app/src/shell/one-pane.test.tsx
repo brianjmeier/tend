@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { starterBoard, type Subject, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Act, Board } from "../../../../packages/view/src/index"
-import { BILLING, drawnWith, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_SCENE } from "../../test-support/boards"
+import { BILLING, drawnWith, DUSK_OTTER, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_SCENE, TIDAL_WREN, type Scene } from "../../test-support/boards"
 import type { Layout } from "../screen/screen"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
@@ -16,19 +16,19 @@ afterEach(cleanup)
 
 const names = nameIn(SAMPLE_SCENE)
 
-const HOME_BOARD = homeBoard(SAMPLE_SCENE, starterBoard("home").template)
-
 const automationsOff = (board: Board): Board => ({ ...board, tendy: { ...board.tendy, automations: "off" } })
 
-const boardFor = (tab: Subject): Board | null => {
-  if (tab.kind === "home") return automationsOff(HOME_BOARD)
-  if (tab.kind !== "tendy" || names(tab.tendy) === null) return null
-  return automationsOff(gardenBoard(SAMPLE_SCENE, tab.tendy, starterBoard("garden").template))
-}
+const boardsIn =
+  (scene: Scene) =>
+  (tab: Subject): Board | null => {
+    if (tab.kind === "home") return automationsOff(homeBoard(scene, starterBoard("home").template))
+    if (tab.kind !== "tendy" || names(tab.tendy) === null) return null
+    return automationsOff(gardenBoard(scene, tab.tendy, starterBoard("garden").template))
+  }
 
-type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number; readonly scroll: FakeScroll }
+type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number; readonly scroll: FakeScroll; readonly scene: Scene }
 
-function Shell({ layout, open, active, acts, talked, again, scroll }: Drawn) {
+function Shell({ layout, open, active, acts, talked, again, scroll, scene }: Drawn) {
   const held = useTabs(openingOf(open, active), names, HOME, true, layout)
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
@@ -42,7 +42,7 @@ function Shell({ layout, open, active, acts, talked, again, scroll }: Drawn) {
         layout={layout}
         held={held}
         home={HOME}
-        boardOf={boardFor}
+        boardOf={boardsIn(scene)}
         onAct={onAct}
         surfaces={{
           conversation: (tendy) => {
@@ -62,11 +62,11 @@ function Shell({ layout, open, active, acts, talked, again, scroll }: Drawn) {
   )
 }
 
-const shell = (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }) => {
+const shell = (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }, scene: Scene = SAMPLE_SCENE) => {
   const acts: Act[] = []
   const talked: TendyId[] = []
   const scroll = fakeScroll()
-  const drawn = (again: number) => <Shell layout={layout} open={open} active={active} acts={acts} talked={talked} again={again} scroll={scroll} />
+  const drawn = (again: number) => <Shell layout={layout} open={open} active={active} acts={acts} talked={talked} again={again} scroll={scroll} scene={scene} />
   const { view } = drawnWith(drawn(0))
   return { view, acts, talked, scroll, drawnAgain: () => view.rerender(drawn(1)) }
 }
@@ -124,8 +124,14 @@ describe("one pane at a time", () => {
 
     expect(line(BILLING)).not.toBeNull()
     expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
-    fireEvent.click(line(BILLING))
-    expect(view.getByRole("heading", { name: "Billing rewrite" })).toBeDefined()
+    expect(line(BILLING).getAttribute("aria-current")).toBe("true")
+  })
+
+  test("a Tendy left open inside a garden is marked on the list at start, its garden open around it", () => {
+    shell("one", [{ kind: "tendy", tendy: DUSK_OTTER }], { kind: "tendy", tendy: DUSK_OTTER }, { gone: [TIDAL_WREN] })
+
+    expect(line(BILLING).getAttribute("aria-expanded")).toBe("true")
+    expect(line(DUSK_OTTER).getAttribute("aria-current")).toBe("true")
   })
 
   test("the Tendy that was open when the page was left is not drawn, not even for a moment, before the list", () => {

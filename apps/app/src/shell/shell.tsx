@@ -386,7 +386,7 @@ export function GardenShell(props: ShellProps) {
   const root = useRef<HTMLDivElement | null>(null)
   const [seats, setSeats] = useState<ReadonlyMap<string, Seat>>(new Map())
   const focusedTab = focusedLeaf(workspace).active
-  const [last, setLast] = useState<TendyId | null>(null)
+  const [last, setLast] = useState<TendyId | null>(held.left)
   if (focusedTab.kind === "tendy" && focusedTab.tendy !== last) setLast(focusedTab.tendy)
   const lastIn = leaves(workspace.panes).some((leaf) => leaf.tabs.some((tab) => tab.kind === "tendy" && tab.tendy === last)) ? last : null
   const drag = usePaneDrag(root, (drop) => {

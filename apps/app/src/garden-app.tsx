@@ -496,13 +496,13 @@ type SetUpShown = "unseen" | "shown" | "left"
 
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial } = useDaemon(props.client, props.clock)
-  const layout = useSyncExternalStore(props.screens.watch, () => props.screens.now().layout)
+  const screen = useSyncExternalStore(props.screens.watch, props.screens.now)
   const now = useNow(props.clock, props.every)
   const listed = dataOf(daemon)
   const { shown: data, archiving } = useLeaving(listed)
   const tendies = listed === null ? NO_TENDIES : listed.tendies
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
-  const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, layout)
+  const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, screen === null ? null : screen.layout)
   const [holds, setHolds] = useState<Holds>(new Map())
   const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
@@ -533,7 +533,7 @@ export function GardenApp(props: GardenAppProps) {
           </button>
         </div>
       )
-    if (data === null)
+    if (data === null || screen === null)
       return (
         <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
           <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
@@ -549,7 +549,7 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={layout} />
+    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} />
   }
   return (
     <TimersContext.Provider value={props.clock}>

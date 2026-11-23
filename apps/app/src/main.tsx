@@ -45,7 +45,7 @@ const coarse = window.matchMedia("(pointer: coarse)")
 const screenWindow: ScreenWindow = {
   measure: () => {
     const seen = window.visualViewport
-    return { width: window.innerWidth, height: window.innerHeight, touch: coarse.matches, seen: { height: seen?.height ?? window.innerHeight, top: seen?.offsetTop ?? 0 } }
+    return { width: window.innerWidth, height: window.innerHeight, touch: coarse.matches, settled: document.readyState === "complete", seen: { height: seen?.height ?? window.innerHeight, top: seen?.offsetTop ?? 0 } }
   },
   onChange: (changed) => {
     const seen = window.visualViewport

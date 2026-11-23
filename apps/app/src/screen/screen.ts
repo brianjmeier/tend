@@ -8,6 +8,7 @@ export type Measured = {
   readonly width: number
   readonly height: number
   readonly touch: boolean
+  readonly settled: boolean
   readonly seen: { readonly height: number; readonly top: number }
 }
 
@@ -18,7 +19,7 @@ export type ScreenWindow = {
 }
 
 export type Screens = {
-  readonly now: () => Screen
+  readonly now: () => Screen | null
   readonly watch: (changed: () => void) => () => void
   readonly stop: () => void
 }
@@ -71,6 +72,7 @@ export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
   const watchers = new Set<() => void>()
   const first = window.measure()
   let screen = screenOf(first)
+  let settled = first.settled
   let keyboard = keyboardUp(first)
   let mark = written(root, UNMARKED, markOf(screen, first, keyboard))
   const changed = (): void => {
@@ -80,13 +82,14 @@ export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
     mark = written(root, mark, markOf(next, measured, opened))
     if (opened && !keyboard) window.reveal()
     keyboard = opened
-    if (next === screen) return
+    if (next === screen && measured.settled === settled) return
     screen = next
+    settled = measured.settled
     watchers.forEach((watcher) => watcher())
   }
   const unlisten = window.onChange(changed)
   return {
-    now: () => screen,
+    now: () => (settled ? screen : null),
     watch: (watcher) => {
       watchers.add(watcher)
       return () => watchers.delete(watcher)
