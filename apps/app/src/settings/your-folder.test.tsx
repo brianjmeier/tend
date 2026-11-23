@@ -15,7 +15,7 @@ import { YOUR_FOLDER_EVERY_MS } from "./your-folder"
 afterEach(cleanup)
 
 const HOME = TendyId.spelled("t-home")
-const LABEL = "Your folder of toolkits/ and roles/, loaded beside Tend's own"
+const LABEL = "Your folder of toolkits/ and roles/"
 const FOLDER = "/Users/you/tend-code"
 const OLDER = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
 const SHIPPED = { roles: ["builder", "fixer", "gardener", "reviewer"], toolkits: ["github", "pr", "safety"] }
@@ -137,6 +137,14 @@ describe("your folder in this machine's settings", () => {
     view.unmount()
     await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS * 3))
     expect([asked, shown.called("mac"), clock.pending()]).toEqual([3, 3, []])
+  })
+
+  test("the field is as wide as the path it holds, so the folder reads whole", async () => {
+    const long = "/Users/you/work/projects/tend-code-for-the-kettle-team"
+    const shown = daemon(long, { mac: [{ kind: "current", folder: long, roles: [], toolkits: [] }] })
+    await opened(shown.client)
+    const field = within(await said("mac", "Loaded")).getByRole("textbox", { name: LABEL }) as HTMLInputElement
+    expect([field.value, field.size > long.length]).toEqual([long, true])
   })
 
   test("a folder loaded with nothing in it says so", async () => {

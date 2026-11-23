@@ -48,7 +48,7 @@ function Said({ view }: { readonly view: YourFolderView }) {
 export function YourFolderRows({ place, value, children }: { readonly place: Extract<YourFolderPlace, { kind: "here" }>; readonly value: Json; readonly children: ReactNode }) {
   const view = yourFolderView(useYourFolder(place.read, value))
   return (
-    <div data-your-folder={place.machine}>
+    <div data-your-folder={place.machine} className="flex flex-col gap-1">
       {children}
       <Said view={view} />
       {view.lines.length === 0 ? null : (

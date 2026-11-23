@@ -55,12 +55,14 @@ function TextField({ setting, value, onCommit }: { readonly setting: Setting; re
     if (draft !== null && draft !== value) onCommit(draft)
     setDraft(null)
   }
+  const shown = draft ?? value
   return (
     <input
       type="text"
       aria-label={setting.label}
-      className={cx(FIELD, "w-[220px]")}
-      value={draft ?? value}
+      size={shown.length + 2}
+      className={cx(FIELD, "min-w-[220px] max-w-full")}
+      value={shown}
       onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={commit}
       onKeyDown={(event) => {
