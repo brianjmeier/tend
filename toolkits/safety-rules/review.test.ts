@@ -251,7 +251,7 @@ describe("the reviewer's verdict", () => {
     g.words.say(id, { line: "Please   put the cup\non the shelf", answered: null, at: AT, how: { kind: "typed" } })
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     const bare = await verdict(g, reviewer, allow(check, []))
-    expect(why(bare)).toBe(`${check} is allowed only on the person's own word: send words: [{ tendy: the id of the Tendy they typed to, quote: their exact words }], or presses: [{ tendy, tool, input }] for a press they made, or refuse it`)
+    expect(why(bare)).toBe(`${check} is allowed only on the person's own typed words: send words: [{ tendy: the id of the Tendy they typed to, quote: their exact words }], or refuse it`)
     expect(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "put the cup on the shelf" }]))).toEqual(done("kept", check))
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"))
   })
@@ -369,5 +369,17 @@ describe("an allow that rests on a press the person made", () => {
       "input holds the input the press sent, written as JSON, and {plan is not JSON: copy it from the press the check shows",
       "an allow rests on one thing the person did: send one line they typed in words, or one press in presses, not both",
     ])
+  })
+})
+
+describe("a check that needs the person's typed words", () => {
+  test("is not allowed on a press, however real: only a line they typed", async () => {
+    const { g, planner, id } = bench()
+    asked.needsWords = true
+    await g.tendOf(id).draw("canvas" as never, { kind: "press", label: "Approve the plan", tool: "shelf.approve", input: { plan: "p-1" }, open: [], glyph: null })
+    await g.pressOn(id, { region: "canvas" as never, at: 0, label: "Approve the plan", tool: "shelf.approve", input: { plan: "p-1" } })
+    const { check, reviewer } = await checking(g, planner, "cup")
+    const pressedOnly = await verdict(g, reviewer, { check, verdict: "allow", reason: "the person approved", words: [], presses: [{ tendy: id, tool: "shelf.approve", input: '{"plan":"p-1"}' }] })
+    expect(why(pressedOnly)).toBe(`${check} is allowed only on the person's own typed words: send words: [{ tendy: the id of the Tendy they typed to, quote: their exact words }], or refuse it`)
   })
 })
