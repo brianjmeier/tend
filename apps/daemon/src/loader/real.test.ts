@@ -124,6 +124,30 @@ describe("the real build", () => {
     expect(left[0]!.startsWith("shelf-")).toBe(true)
   })
 
+  test("the output of a folder that is gone, and output left by a daemon before this one, is removed at the next build; a folder still there keeps its own", async () => {
+    const root = await scratch()
+    const folderOf = async (name: string): Promise<string> => {
+      await mkdir(join(root, name, "toolkits"), { recursive: true })
+      await mkdir(join(root, name, "lib"), { recursive: true })
+      await writeFile(join(root, name, "toolkits", `${name}.ts`), TOOL)
+      await writeFile(join(root, name, "lib/says.ts"), helper("Counts."))
+      return join(root, name, "toolkits", `${name}.ts`)
+    }
+    const [first, second, kept] = [await folderOf("first"), await folderOf("second"), await folderOf("kept")]
+    await mkdir(join(root, "builds/left"), { recursive: true })
+    await writeFile(join(root, "builds/left/old-abc.js"), "export {}\n")
+    const build = realBuild(join(root, "builds"), SDK)
+    await built(build, kept)
+    await built(build, first)
+    const withFirst = await filesIn(join(root, "builds"))
+    await rm(join(root, "first"), { recursive: true })
+    await built(build, second)
+    expect([withFirst, await filesIn(join(root, "builds"))]).toEqual([
+      [expect.stringMatching(/^first-/), expect.stringMatching(/^kept-/)],
+      [expect.stringMatching(/^kept-/), expect.stringMatching(/^second-/)],
+    ])
+  })
+
   test("a syntax error is refused naming the file it is in", async () => {
     const root = await scratch()
     const entry = join(root, "code/toolkits/shelf.ts")

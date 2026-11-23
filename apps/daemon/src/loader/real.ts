@@ -1,4 +1,4 @@
-import { mkdir, readdir, realpath, rm } from "node:fs/promises"
+import { mkdir, readdir, realpath, rm, stat } from "node:fs/promises"
 import { join, relative } from "node:path"
 
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -34,7 +34,22 @@ const sweep = async (outdir: string, kept: ReadonlySet<string>): Promise<void> =
   await Promise.all(stale.map((entry) => rm(join(entry.parentPath, entry.name), { force: true })))
 }
 
+const there = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
+
+const pruned = async (outdir: string, roots: Map<string, string>): Promise<void> => {
+  const placed = (await readdir(outdir, { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  await Promise.all(
+    placed.map(async (name) => {
+      const root = roots.get(name)
+      if (root !== undefined && (await there(root))) return
+      roots.delete(name)
+      await rm(join(outdir, name), { recursive: true, force: true })
+    }),
+  )
+}
+
 export const realBuild = (outdir: string, sdk: Sdk): Build => {
+  const roots = new Map<string, string>()
   const sources = new Map(Object.entries(sdk).map(([specifier, module]) => [specifier, sourceOf(specifier, module)]))
   const plugin: Bun.BunPlugin = {
     name: "tend-sdk",
@@ -46,7 +61,10 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
   return async (root, entries, signal) => {
     if (entries.length === 0) return { kind: "built", modules: new Map() }
     Reflect.set(globalThis, Symbol.for(HELD), sdk)
-    const placed = join(outdir, Bun.hash(root).toString(36))
+    const name = Bun.hash(root).toString(36)
+    const placed = join(outdir, name)
+    roots.set(name, root)
+    await pruned(outdir, roots)
     await mkdir(placed, { recursive: true, mode: 0o700 })
     const into = await realpath(placed)
     const built = await Bun.build({ entrypoints: [...entries], root, outdir: into, naming: "[dir]/[name]-[hash].[ext]", target: "bun", format: "esm", plugins: [plugin], throw: false })
