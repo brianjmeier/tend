@@ -1,4 +1,4 @@
-import { closest, RoleId, toolkitWords, type Answer, type CarryFault, type Carrying, type Skill, type TendyId } from "../../protocol/src/index"
+import { closest, RoleId, type Answer, type CarryFault, type Carrying, type Skill, type TendyId } from "../../protocol/src/index"
 import { refused } from "./answers"
 import type { Listener } from "./declare"
 import { callName, toolkitOf, toolOf, type CallName, type PartName, type ToolkitId, type ToolName } from "./ids"
@@ -99,7 +99,7 @@ const byGarden =
 export const carriedRefusal = (roles: readonly RoleId[], toolkits: readonly Toolkit[], pair: Carried): string | null => {
   if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to carry ${pair.toolkit}: the closest are ${closest(pair.role, roles).join(", ")}`
   const toolkit = toolkits.find((one) => one.id === pair.toolkit)
-  if (toolkit === undefined) return toolkitWords(pair.toolkit, closest(pair.toolkit, toolkits.map((one) => one.id)))
+  if (toolkit === undefined) return `no toolkit called ${JSON.stringify(pair.toolkit)} is loaded, and the closest that is are ${closest(pair.toolkit, toolkits.map((one) => one.id)).join(", ")}`
   return toolkit.base ? `every role holds ${toolkit.id} already, so a garden does not add it to ${pair.role}` : null
 }
 

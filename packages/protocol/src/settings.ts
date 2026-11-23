@@ -1,5 +1,5 @@
 import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
-import { RoleId, SettingId, TendyId, ToolkitId } from "./ids"
+import { ONE_WORD, RoleId, SettingId, TendyId, ToolkitId } from "./ids"
 
 export type SelectOption = { readonly value: string; readonly words: string }
 
@@ -104,9 +104,7 @@ const roleRefusal = (none: string | null, value: Json): string | null => {
   return `a role here is one of the roles Tend has, like builder${none === null ? "" : ", or none"}, and ${JSON.stringify(value)} is not one`
 }
 
-export const toolkitWords = (value: Json, like: readonly string[]): string => `a toolkit here is one of the toolkits loaded now, like ${like.join(" or ")}, and ${JSON.stringify(value)} is not one`
-
-const toolkitRefusal = (value: Json): string | null => (typeof value === "string" && (value === "" || ToolkitId.parse(value).kind === "id") ? null : toolkitWords(value, ["pr"]))
+const toolkitRefusal = (value: Json): string | null => (typeof value === "string" && (value === "" || ToolkitId.parse(value).kind === "id") ? null : `a toolkit's id is ${ONE_WORD}, and ${JSON.stringify(value)} is not one`)
 
 const ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/
 

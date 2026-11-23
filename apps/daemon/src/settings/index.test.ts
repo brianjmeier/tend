@@ -839,7 +839,7 @@ describe("what a garden's roles carry", () => {
     const shapeless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder" }])
     expect([roleless, toolless].map((answer) => (answer.kind === "refused" ? answer.refusal.why : ""))).toEqual([
       'roles.carry cannot take that value: no role is called "fixer" to carry hours: the closest are gardener, builder',
-      'roles.carry cannot take that value: a toolkit here is one of the toolkits loaded now, like hours, and "hour" is not one',
+      'roles.carry cannot take that value: no toolkit called "hour" is loaded, and the closest that is are hours',
     ])
     expect([kindOf(shapeless), settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["refused invalid", null])
   })

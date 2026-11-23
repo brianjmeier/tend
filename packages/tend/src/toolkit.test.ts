@@ -129,6 +129,15 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ settings: [dial as never] }))).toThrow('toolkit "hours": settings[0].control value.kind is unknown')
   })
 
+  test("a setting or a list's field of the toolkit kind is refused when declared, since the page draws that kind only in what a role carries", () => {
+    const UNDRAWN = "is the toolkit kind, which the settings page draws only in what a role carries, for now: name a toolkit as text, like control: { kind: \"text\", trims: true }"
+    const kit = { id: "hours.kit", label: "Kit", default: "", control: { kind: "toolkit" }, refuses: refusesNothing } as const
+    const fields = [{ path: ["kit"], label: "Kit", control: { kind: "toolkit" }, when: null }] as const
+    const kits = { id: "hours.kits", label: "Kits", default: [], control: { kind: "list", titledBy: "kit", starts: { kit: "" }, fields }, refuses: refusesNothing } as const
+    expect(() => defineToolkit(toolkit({ settings: [kit] }))).toThrow(`toolkit "hours": settings[0].control ${UNDRAWN}`)
+    expect(() => defineToolkit(toolkit({ settings: [kits] }))).toThrow(`toolkit "hours": settings[0].control.fields[0].control ${UNDRAWN}`)
+  })
+
   test("a list written before its fields were declared is refused when declared, in words that say what to write", () => {
     const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: "" } }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [notes as never] }))).toThrow(

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { fieldsRefusal, kindRefusal } from "../../../../packages/protocol/src/index"
+import { fieldsRefusal, kindRefusal, ONE_WORD } from "../../../../packages/protocol/src/index"
 import { CODE_OWN, CODE_OWN_SETTING, ownFoldersOf, ROLES_CARRY_SETTING } from "./tend"
 
 describe("your folder, code.own", () => {
@@ -34,7 +34,7 @@ describe("what a garden's roles carry, roles.carry", () => {
     expect([kindRefusal(control, [{ role: "fixer", toolkit: "follow-ups" }]), kindRefusal(control, [{ role: "Night Owl", toolkit: "follow-ups" }]), kindRefusal(control, [{ role: "fixer", toolkit: "Follow ups" }])]).toEqual([
       null,
       'item 1\'s Role: a role here is one of the roles Tend has, like builder, and "Night Owl" is not one',
-      'item 1\'s Toolkit: a toolkit here is one of the toolkits loaded now, like pr, and "Follow ups" is not one',
+      `item 1's Toolkit: a toolkit's id is ${ONE_WORD}, and "Follow ups" is not one`,
     ])
   })
 })

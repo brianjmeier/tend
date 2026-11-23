@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith, type Json } from "./decode"
-import { AUTOMATIONS_CHOICES, AUTOMATIONS_OPTIONS, automations, canWrite, control, emptyWords, fieldControl, fieldsRefusal, itemFieldRefusal, kindRefusal, lengthWords, listedSetting, toolkitWords, writeAt, type Control, type FieldControl, type ListControl } from "./settings"
+import { ONE_WORD } from "./ids"
+import { AUTOMATIONS_CHOICES, AUTOMATIONS_OPTIONS, automations, canWrite, control, emptyWords, fieldControl, fieldsRefusal, itemFieldRefusal, kindRefusal, lengthWords, listedSetting, writeAt, type Control, type FieldControl, type ListControl } from "./settings"
 
 describe("a setting", () => {
   test("writes a value at the place its path names, the rest as it was", () => {
@@ -90,13 +91,11 @@ describe("a setting", () => {
     expect(kindRefusal(role, "Has Space")).toBe('a role here is one of the roles Tend has, like builder, or none, and "Has Space" is not one')
   })
 
-  test("a toolkit is a toolkit's id, or left empty while none is chosen, refused in words that say what one is and name the ones it might be", () => {
+  test("a toolkit is a toolkit's id, or left empty while none is chosen, and its refusal says what an id looks like and claims no more", () => {
     const toolkit = { kind: "toolkit" } as const
     expect([canWrite(toolkit, ""), canWrite(toolkit, "follow-ups"), canWrite(toolkit, "Pull requests"), canWrite(toolkit, null), canWrite(toolkit, 7)]).toEqual([true, true, false, false, false])
-    expect([kindRefusal(toolkit, "Pull requests"), toolkitWords("hour", ["hours", "hum"])]).toEqual([
-      'a toolkit here is one of the toolkits loaded now, like pr, and "Pull requests" is not one',
-      'a toolkit here is one of the toolkits loaded now, like hours or hum, and "hour" is not one',
-    ])
+    expect(kindRefusal(toolkit, "Pull requests")).toBe(`a toolkit's id is ${ONE_WORD}, and "Pull requests" is not one`)
+    expect(kindRefusal(toolkit, "Pull requests")?.includes("loaded")).toBe(false)
     expect([decodeWith(control, toolkit).kind, decodeWith(fieldControl, toolkit).kind, emptyWords(toolkit)]).toEqual(["decoded", "decoded", "choose a toolkit"])
   })
 
