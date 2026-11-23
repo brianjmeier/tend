@@ -49,7 +49,7 @@ const textIn = (value: Json | undefined): string => (typeof value === "string" ?
 
 const spot = (path: readonly string[]): string => path.join(".")
 
-const useReadings = <T,>(keys: readonly string[], read: (key: string) => Promise<T>): ReadonlyMap<string, T> => {
+export const useReadings = <T,>(keys: readonly string[], read: (key: string) => Promise<T>): ReadonlyMap<string, T> => {
   const [held, setHeld] = useState<ReadonlyMap<string, T>>(new Map())
   const reading = useRef(read)
   reading.current = read

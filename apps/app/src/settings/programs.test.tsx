@@ -109,12 +109,13 @@ const ladderRow = (name: string): HTMLElement => document.querySelector(`[data-l
 const press = (element: HTMLElement): Promise<void> => act(async () => void fireEvent.click(element))
 
 describe("Settings › Programs", () => {
-  test("each program is a row: its name, kind, machine and path, on or off as a switch, and one line of what it offers, why its last ask failed, or that it was never asked", async () => {
+  test("each program is a row: its name, its kind in the words its machine's reading gives, machine and path, on or off as a switch, and one line of what it offers, why its last ask failed, or that it was never asked", async () => {
     const { client } = daemon({ programs: [CLAUDE, PI, FAR], ladders: [] }, NOBODY)
     await opened(client)
     await waitFor(() => expect(programRow("far-pi").textContent).toContain("Not asked for its models yet"))
     expect(within(programRow("claude")).getByText("claude")).toBeDefined()
-    expect(within(programRow("claude")).getByText("claude-code · Home's machine · /opt/claude")).toBeDefined()
+    await waitFor(() => expect(within(programRow("claude")).getByText("Claude Code · Home's machine · /opt/claude")).toBeDefined())
+    expect([within(programRow("work-pi")).getByText("Pi · Home's machine · /opt/pi"), within(programRow("far-pi")).getByText("Pi · devbox · /opt/pi")].length).toBe(2)
     expect(within(programRow("claude")).getByRole("switch", { name: "claude is on" }).getAttribute("aria-checked")).toBe("true")
     expect(within(programRow("claude")).getByRole("status").textContent).toBe("Offers 2 models · checked 5m ago")
     expect(within(programRow("work-pi")).getByRole("status").textContent).toBe("Its last ask for models failed: pi is signed out")
@@ -172,7 +173,7 @@ describe("Settings › Programs", () => {
     expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi")
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/far/pi " } })
     expect([...form().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
-    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "devbox" }])
+    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "local" }, { machine: "devbox" }])
     await press(within(form()).getByRole("button", { name: "Save" }))
     expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { name: "spare", kind: "pi", machine: "devbox", executable: "/far/pi", on: true }]])
     await waitFor(() => expect(programRow("spare")).not.toBeNull())
