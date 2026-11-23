@@ -11,6 +11,7 @@ export const LINE_PATH_BOUND = 2048
 export const DEVICE_NAME_BOUND = 64
 export const PAIRING_CODE_LETTERS = 8
 export const PAIRING_CODE = /^[A-Z2-7]{8}$/
+export const DEVICE_NAME_WORDS = "a phone's name holds no control or direction characters: name the phone again in letters, digits and spaces"
 
 export type LineMethod = "GET" | "POST"
 
@@ -47,6 +48,8 @@ export const deviceKey = struct<DeviceKey>({ kty: words<"EC">(["EC"]), crv: word
 const signature: Decoder<string> = refined(text, (said) => (/^[A-Za-z0-9_-]{1,200}$/.test(said) ? null : "a signature is base64url"))
 
 const deviceName: Decoder<string> = refined(text, (said) => (said.trim() !== "" && said.length <= DEVICE_NAME_BOUND ? null : `a phone's name is 1 to ${DEVICE_NAME_BOUND} characters`))
+
+export const deviceNameRefusal = (name: string): string | null => (/\p{C}/u.test(name) ? DEVICE_NAME_WORDS : null)
 
 const pairingCode: Decoder<string> = refined(text, (said) => (said.length <= 64 ? null : "a pairing code is short"))
 

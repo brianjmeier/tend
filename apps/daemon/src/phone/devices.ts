@@ -1,5 +1,5 @@
 import { at, decodeWith, list, struct, text, type At } from "../../../../packages/protocol/src/decode"
-import { deviceKey, PAIRING_CODE_LETTERS, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
+import { deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { FileError, nowAt, type World } from "../../../../packages/world/src/index"
 
@@ -82,6 +82,19 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
 
   const stamp = (): At => nowAt(world.clock)
 
+  const namedApart = (id: string, name: string): string => {
+    const mine = kept.find((one) => one.id === id)
+    if (mine !== undefined) return mine.name
+    const taken = new Set(kept.map((one) => one.name))
+    let number = 1
+    let named = name
+    while (taken.has(named)) {
+      number += 1
+      named = `${name} ${number}`
+    }
+    return named
+  }
+
   const tried = (code: string): string | null => {
     if (live === null || world.clock.now() >= live.ends) return NO_CODE
     if (live.spent || live.tries >= PAIRING_TRIES) return SPENT
@@ -105,12 +118,14 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
       return now === null ? null : { code: now.code, ends: now.ends }
     },
     pair: async (code, key, name) => {
+      const unnamed = deviceNameRefusal(name)
+      if (unnamed !== null) return { kind: "refused", why: unnamed }
       const why = tried(code)
       if (why !== null) return { kind: "refused", why }
       const id = await deviceIdOf(world, key)
       if (id === null) return { kind: "refused", why: "the phone's key is not a P-256 key" }
       const at = stamp()
-      const paired: Device = { id, name, paired: at, seen: at, key }
+      const paired: Device = { id, name: namedApart(id, name), paired: at, seen: at, key }
       kept = [...kept.filter((one) => one.id !== id), paired]
       await write()
       return { kind: "paired", device: paired }

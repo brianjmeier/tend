@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import type { DeviceKey } from "../../../../packages/protocol/src/phone"
+import { DEVICE_NAME_WORDS, type DeviceKey } from "../../../../packages/protocol/src/phone"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Files, World } from "../../../../packages/world/src/index"
 import { devices, SEEN_EVERY_MS } from "./devices"
@@ -49,4 +49,28 @@ test("a revoke written while a phone's last seen is still being written stays re
   await Promise.all([seeing, revoking])
   const restarted = await devices(worldOf(fake, fake.files), FOLDER)
   expect([await revoking, store.list(), restarted.list()]).toEqual([true, [], []])
+})
+
+const pairedAs = async (store: Awaited<ReturnType<typeof devices>>, key: DeviceKey, name: string): Promise<string> => {
+  const { code } = store.start()
+  const paired = await store.pair(code, key, name)
+  return paired.kind === "paired" ? paired.device.name : `refused: ${paired.why}`
+}
+
+test("a phone whose name another phone has is kept with a number after it, and the same phone pairing again keeps its name", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const store = await devices(fake.world, FOLDER)
+  const first = await keyOf(fake)
+  const names = [await pairedAs(store, first, "iPhone"), await pairedAs(store, await keyOf(fake), "iPhone"), await pairedAs(store, await keyOf(fake), "iPhone"), await pairedAs(store, first, "iPhone")]
+  expect([names, store.list().map((one) => one.name)]).toEqual([["iPhone", "iPhone 2", "iPhone 3", "iPhone"], ["iPhone 2", "iPhone 3", "iPhone"]])
+})
+
+test("a name with control or direction characters is refused in words, and the code is not spent by it", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const store = await devices(fake.world, FOLDER)
+  const { code } = store.start()
+  const key = await keyOf(fake)
+  const refused = await Promise.all(["iPhone‮enod", "iPhone\nAdmin", "iPhone​"].map((name) => store.pair(code, key, name)))
+  const after = await store.pair(code, key, "iPhone")
+  expect([refused.map((one) => (one.kind === "refused" ? one.why : one.kind)), after.kind]).toEqual([[DEVICE_NAME_WORDS, DEVICE_NAME_WORDS, DEVICE_NAME_WORDS], "paired"])
 })
