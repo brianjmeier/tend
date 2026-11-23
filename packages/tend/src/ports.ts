@@ -216,6 +216,8 @@ export const judgedAs = (caller: Caller, madeBy: MadeBy): TendyId | null => {
   return caller.kind === "person" && madeBy.kind === "pressed" ? caller.garden : null
 }
 
+export const voiceOf = (who: Hand, madeBy: MadeBy): Hand => (madeBy.kind === "handed" ? { kind: "tend" } : who)
+
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 
 export type Quoted = { readonly tendy: TendyId; readonly quote: string }

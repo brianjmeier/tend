@@ -65,7 +65,7 @@ import { openPickWords, openPicksOf, owedByHanded, skillsHanded, unfilledRefusal
 import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
-import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -330,10 +330,11 @@ const TEND: Hand = { kind: "tend" }
 
 const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
 
-export type RoleChanger = { readonly kind: "person" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "parent"; readonly name: string }
+export type RoleChanger = { readonly kind: "person" } | { readonly kind: "tend" } | { readonly kind: "itself" } | { readonly kind: "listener"; readonly listener: ListenerId } | { readonly kind: "parent"; readonly name: string }
 
 const changerWords = (changer: RoleChanger): string => {
   if (changer.kind === "person") return "The person"
+  if (changer.kind === "tend") return "Tend"
   if (changer.kind === "itself") return "You"
   if (changer.kind === "parent") return `${changer.name}, the Tendy above you,`
   return `Your listener ${changer.listener}`
@@ -344,7 +345,7 @@ export const roleChangedWords = (changer: RoleChanger, from: RoleId, to: RoleId)
 const changerOf = (entry: Live, by: Hand, madeBy: MadeBy, above: string | null): RoleChanger | null => {
   if (by.kind === "person") return { kind: "person" }
   if (by.kind !== "tendy") return null
-  if (by.tendy === entry.parent && entry.helping === null && above !== null) return { kind: "parent", name: above }
+  if (by.tendy === entry.parent && entry.helping === null && above !== null) return voiceOf(by, madeBy).kind === "tend" ? { kind: "tend" } : { kind: "parent", name: above }
   if (by.tendy !== entry.id) return null
   return madeBy.kind === "listener" || madeBy.kind === "written" ? { kind: "listener", listener: madeBy.listener } : { kind: "itself" }
 }

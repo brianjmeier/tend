@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, type Answer, type Hand, type Json, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import builder from "../../../../roles/builder/index"
@@ -91,7 +91,7 @@ describe("review-loop.start, the one call the head of a garden makes", () => {
     ] as never)
   })
 
-  test("the head of the garden takes one turn, the one that starts the loop: nothing after it mails it, asks as it, or wakes it", async () => {
+  test("the head of the garden takes one turn, the one that starts the loop: no letter or role change after it names the head, nothing mails it or asks it, and a Builder that answers its last letter wakes no Tendy", async () => {
     const { g, head, entry, start, reviewerOf, handIn, post, mailsTo, asksOf } = loopGarden()
     const built = await start("Build the shelf.")
     g.endTurn(head)
@@ -104,7 +104,19 @@ describe("review-loop.start, the one call the head of a garden makes", () => {
     g.endTurn(built)
     await g.advance(10 * 60_000)
     await g.acted()
-    expect([entry(head)?.turns, mailsTo(head), asksOf(head), entry(built)?.role]).toEqual([1, [], [], "fixer"] as never)
+    const namesHead = (by: Hand): boolean => by.kind === "tendy" && by.tendy === head
+    const last = g.record().mails.filter((one) => one.to === built).at(-1)
+    const answered = await g.tendOf(built).call("messages.mail", { to: last?.by.kind === "tendy" ? last.by.tendy : "Tend", body: "Thanks." })
+    expect([
+      g.record().mails.filter((one) => namesHead(one.by)).length,
+      g.record().roleChanges.filter((one) => namesHead(one.by)).length,
+      g.record().roleChanges.map((one) => [one.tendy, one.role, one.by.kind]),
+      last?.by,
+      answered.kind,
+      mailsTo(head),
+      asksOf(head),
+      entry(built)?.role,
+    ]).toEqual([0, 0, [[built, "fixer", "tend"]], { kind: "tend" }, "refused", [], [], "fixer"] as never)
   })
 })
 

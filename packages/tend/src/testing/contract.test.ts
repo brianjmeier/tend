@@ -14,6 +14,7 @@ const benchOf = (g: Garden): Bench => ({
   endTurn: g.endTurn,
   carry: async (garden, role, toolkit) => g.carry(garden, role, toolkit),
   letters: async (tendy) => g.record().mails.filter((one) => one.to === tendy).map((one) => one.body),
+  senders: async (tendy) => g.record().mails.filter((one) => one.to === tendy).map((one) => one.by),
   restart: async () => g.restart(),
   noted: (tendy) => g.record().notes.filter((one) => one.tendy === tendy).map((one) => one.words),
 })

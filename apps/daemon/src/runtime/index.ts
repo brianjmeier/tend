@@ -29,6 +29,7 @@ import {
   type ArchivedEntry,
   type TendyLookup,
   type Telling,
+  voiceOf,
 } from "../../../../packages/tend/src/ports"
 import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
@@ -442,7 +443,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     trouble: async (tend, toolkit, tendies, trouble) => asTendy(tend.caller, refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT), (owner) => owing.trouble(owner, toolkit, tendies, trouble)),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
-    mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body))),
+    mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(voiceOf(tend.caller.who, tend.madeBy), to, body))),
     draw: async (tend, toolkit, region, view) => {
       const caller = tend.caller
       if (caller.kind === "toolkit" && toolkit !== null) return draw(caller.garden, region, view, { kind: "toolkit", toolkit })

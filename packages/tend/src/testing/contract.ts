@@ -57,6 +57,7 @@ export type Bench = {
   endTurn(tendy: TendyId): void | Promise<void>
   carry(garden: TendyId, role: string, toolkit: string): Promise<Answer>
   letters(tendy: TendyId): Promise<readonly string[]>
+  senders(tendy: TendyId): Promise<readonly Hand[]>
   noted(tendy: TendyId): readonly string[]
   restart(): Promise<void>
 }
@@ -1526,6 +1527,31 @@ export const handing = (make: MakeBench): void => {
       const other = await b.wear("worker")
       const finished = await (await b.tendOf(worker)).call("crew.finish", {})
       expect([finished, kindOf(await other.call("crew.finish", {}))]).toEqual([done("finished", { holder: worker, hander: tendyOf(lead), madeBy: { kind: "handed", toolkit: "crew", on: worker } }), "denied"])
+    })
+
+    test("a letter a part's code sends acting as its hander reaches the holder from Tend, naming no Tendy, and one the hander sends itself comes from the hander", async () => {
+      const post = defineToolkit({
+        id: "post",
+        name: "Post",
+        settings: [],
+        secrets: [],
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: null,
+        ended: async () => {},
+        tools: {
+          start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the work.", ["stamp"]) },
+          write: { says: "Writes to the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.tendy as TendyId, "From the lead.") },
+        },
+        parts: { stamp: { tools: { note: { says: "Notes the work to its holder.", input: {}, onlyReads: false, call: async (tend: Tend, _input: unknown, handedBy: Tend) => handedBy.mail(tendyOf(tend), "The work is noted.") } }, fills: {}, listens: [], skills: [], owes: null } },
+      })
+      const b = await make([post], [plain("lead", ["post.start", "post.write"]), plain("worker", [])])
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("post.start", {}))
+      const noted = await (await b.tendOf(worker)).call("post.note", {})
+      await lead.call("post.write", { tendy: worker })
+      expect([noted.kind, await b.letters(worker), await b.senders(worker)]).toEqual(["done", ["The work is noted.", "From the lead."], [{ kind: "tend" }, { kind: "tendy", tendy: tendyOf(lead) }]] as never)
     })
 
     test("a part handed later is held on the Tendy's next call and stops being held when taken back; it is kept through a role change", async () => {

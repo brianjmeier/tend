@@ -7020,7 +7020,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const APPROVED = "Your work was reviewed and approved:"
   const CHANGED = "The work you review changed."
   const REMINDED = "Your turn ended without a call to review.post"
-  const CHANGED_ROLE = "the Tendy above you, changed your role from builder to fixer. Your tools and skills are now the fixer's."
+  const CHANGED_ROLE = "Tend changed your role from builder to fixer. Your tools and skills are now the fixer's."
   const BRIEF = "Review the work you are handed."
 
   type Loop = Daemon & { readonly clock: ManualClock; readonly code: string; readonly home: TendyId; readonly github: GitHubStandIn }
@@ -7056,8 +7056,8 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const ownFolderLoaded = async (daemon: Daemon, clock: ManualClock): Promise<void> => {
     const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: OWN })
     if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
-    const loaded = await stepped(clock, async () => JSON.stringify((await rpc(daemon, "code.yours", daemon.app, { machine: "local" })).body), (seen) => seen.includes("review-loop"), 3 * LOOK_MS / STEP_MS)
-    if (!loaded.includes("review-loop")) throw new Error(`your folder did not load the review loop: ${loaded}`)
+    const loaded = await stepped(clock, async () => JSON.stringify((await rpc(daemon, "code.yours", daemon.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""), 3 * LOOK_MS / STEP_MS)
+    if (!loaded.includes("\"Review loop\"")) throw new Error(`your folder did not load the review loop: ${loaded}`)
   }
 
   const looping = async (safety: "yolo" | "reviewing"): Promise<Loop & { readonly head: TendyId }> => {

@@ -6,6 +6,7 @@ export type {
   Garden,
   Listened,
   Mailed,
+  RoleChanged,
   Paged,
   Planted,
   PressedOn,

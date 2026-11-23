@@ -66,6 +66,7 @@ import {
   unheardWords,
   tendyCaller,
   toolkitCaller,
+  voiceOf,
   weigh,
   type ArchivedEntry,
   type Allowed,
@@ -86,6 +87,7 @@ import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWord
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
+export type RoleChanged = { readonly tendy: TendyId; readonly role: RoleId; readonly by: Hand }
 export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
 export type Closed = { readonly ask: AskId; readonly why: string; readonly answeredElsewhere: string | null }
@@ -101,6 +103,7 @@ export type Recorded = {
   readonly asks: readonly Ask[]
   readonly closes: readonly Closed[]
   readonly mails: readonly Mailed[]
+  readonly roleChanges: readonly RoleChanged[]
   readonly draws: readonly Drawn[]
   readonly pages: readonly Paged[]
   readonly threads: readonly Thread[]
@@ -181,6 +184,7 @@ const emptyRecord = (): Kept => ({
   asks: [],
   closes: [],
   mails: [],
+  roleChanges: [],
   draws: [],
   pages: [],
   threads: [],
@@ -525,6 +529,7 @@ export const garden = (planted: Planted): Garden => {
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, can) }, `no role is called ${role}: ${entry.name} can take ${can.join(", ")}`)
     if (!can.includes(role)) return refused("denied", `${role} cannot be worn: ${entry.name} can take ${can.join(", ")}`)
     roster.put({ ...entry, role })
+    kept.roleChanges.push({ tendy: entry.id, role, by: voiceOf(who, tend.madeBy) })
     return done("role", role)
   }
 
@@ -676,7 +681,7 @@ export const garden = (planted: Planted): Garden => {
       const supervisor = supervisorOf(tend, to)
       const ownHelper = getTendy(roster.roster(), to)?.helping === supervisor
       if (supervisor !== null && !ownHelper) return refused("denied", unheardWords(roster.roster(), supervisor, to))
-      kept.mails.push({ by: tend.caller.who, to, body })
+      kept.mails.push({ by: voiceOf(tend.caller.who, tend.madeBy), to, body })
       return done("mailed", to)
     },
     draw: async (tend, toolkit, region, view) => {

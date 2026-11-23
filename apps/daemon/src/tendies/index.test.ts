@@ -2364,6 +2364,21 @@ describe("a Tendy changes its own role", () => {
     expect(b.program.deliveries().map((one) => one.text)).toEqual([`${nameIn(b, lead)}, the Tendy above you, changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it`])
   })
 
+  test("changed by the code of a part the Tendy above it handed, it is told Tend did, naming no Tendy; one beside is still refused", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const lead = await unbriefedUnder(b, b.roster.root()!)
+    const tendy = await unbriefedUnder(b, lead, asItself(lead))
+    const beside = await unbriefedUnder(b, b.roster.root()!)
+    await conversed(b, tendy)
+    const handed: MadeBy = { kind: "handed", toolkit: ToolkitId.spelled("review-loop"), on: tendy }
+    const refusal = kindOf(await b.roster.takeRole({ tendy, role: FIXER }, asItself(beside), handed))
+    const taken = await b.roster.takeRole({ tendy, role: FIXER }, asItself(lead), handed)
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
+    while (b.program.deliveries().length === 0) await settle()
+    await b.stop()
+    expect([refusal, taken.kind, b.program.deliveries().map((one) => one.text)]).toEqual(["denied", "done", ["Tend changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it"]])
+  })
+
   test("changed by one of its own listeners, it is told which listener did", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await unbriefedUnder(b, b.roster.root()!)
