@@ -126,6 +126,17 @@ describe("a call a Tendy's work owes", () => {
     expect([stopped, b.told]).toEqual([[], [`${WORKER} reminded: ${owedReminder(FINISH)}`]])
   })
 
+  test("a call made in a turn the person stopped does not pay for the next turn, which ends by itself without it", async () => {
+    const b = bench()
+    b.handed.set(WORKER, [JOB])
+    await b.turn({ kind: "started" })
+    b.made(FINISH)
+    await b.turn({ kind: "stopped", by: { kind: "person" } }, { kind: "interrupted" }, ENDED_STOPPED)
+    await b.turn({ kind: "started" }, ENDED_BY_ITSELF)
+    await b.stop()
+    expect(b.told).toEqual([`${WORKER} reminded: ${owedReminder(FINISH)}`])
+  })
+
   test("a turn that ends by itself with the call made tells nobody", async () => {
     const b = bench()
     b.handed.set(WORKER, [JOB])

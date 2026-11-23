@@ -44,17 +44,14 @@ export const owing = ({ world, turns, roster, holding, handedTo, missed, keepMis
 
   const ended = async (tendy: TendyId, event: Extract<TurnEvent, { readonly kind: "ended" }>): Promise<void> => {
     const owedAtStart = began.get(tendy)
+    const calls = made.get(tendy) ?? []
     began.delete(tendy)
+    made.delete(tendy)
     const entry = getTendy(roster(), tendy)
-    if (entry === null) {
-      made.delete(tendy)
-      return
-    }
-    if (event.of !== "work" || event.how !== "itself" || owedAtStart === undefined) return
+    if (entry === null || event.of !== "work" || event.how !== "itself" || owedAtStart === undefined) return
     const held = holding.holds(entry).owes
     const was = missed(tendy)
-    const after = owedAfter(entry, held.filter((call) => owedAtStart.includes(call)), held, made.get(tendy) ?? [], was, world.clock.now())
-    made.delete(tendy)
+    const after = owedAfter(entry, held.filter((call) => owedAtStart.includes(call)), held, calls, was, world.clock.now())
     if (!sameMissed(was, after.missed)) await keepMissed(tendy, after.missed)
     for (const due of after.due) {
       told(due)
