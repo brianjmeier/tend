@@ -128,10 +128,12 @@ const startedFor = async (owner: Tend, key: string, head: TendyId): Promise<Answ
 
 const askOnce = async (owner: Tend, key: string, builder: TendyId, kept: Loop): Promise<Answer> => {
   if (kept.asked) return done("handedIn", NO_MORE_ROUNDS)
+  if (!(await changed(owner, key, (now) => ({ ...now, asked: true })))) return KEPT_NOTHING
   const name = getTendy(owner.roster(), builder)?.name ?? builder
   const raised = await owner.trouble([builder], roundsTrouble(name, owner.world.clock.now()))
-  if (raised.kind === "refused") return raised
-  return (await keep(owner, key, { ...kept, asked: true })) ? done("handedIn", NO_MORE_ROUNDS) : KEPT_NOTHING
+  if (raised.kind !== "refused") return done("handedIn", NO_MORE_ROUNDS)
+  await changed(owner, key, (now) => ({ ...now, asked: false }))
+  return raised
 }
 
 const freshLoop = (words: string): Loop => ({ reviewer: null, starting: null, rounds: 0, read: null, work: words, asked: false, pull: null, approved: null, noted: false, posted: null, told: false, warned: null, settled: false, drafts: {} })

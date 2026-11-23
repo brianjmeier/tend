@@ -112,6 +112,14 @@ export const startReviewer = defineTool({
   },
 })
 
+export const endReviewing = async (tend: Tend, tendy: TendyId): Promise<void> => {
+  const spent = (await tend.store.keys()).filter((key) => {
+    const [kind, head, reviewer] = key.split("/")
+    return kind === "reviewing" && (head === tendy || reviewer === tendy)
+  })
+  await Promise.all(spent.map((key) => tend.store.remove(key)))
+}
+
 export const reviewerPart = {
   tools: {},
   fills: { "review.work": fill(work, async (tend, _input, owner) => workOf(tend, owner)), "review.post": fill(post, postOf) },

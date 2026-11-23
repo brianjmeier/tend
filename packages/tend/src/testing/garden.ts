@@ -148,6 +148,7 @@ export type Garden = RoleBook & Holding & {
   carry(garden: TendyId, role: string, toolkit: string): Answer
   swap(declaration: { readonly kind: "toolkit"; readonly toolkit: Toolkit } | { readonly kind: "role"; readonly role: Role }): void
   record(): Recorded
+  keys(toolkit: string): Promise<readonly string[]>
 }
 
 export type Planted = { readonly toolkits: readonly Toolkit[]; readonly roles: readonly Role[] }
@@ -1057,6 +1058,7 @@ export const garden = (planted: Planted): Garden => {
       settings = declaredSettings()
     },
     record: () => structuredClone(kept),
+    keys: (toolkit) => toolkitStore(toolkit as ToolkitId).keys(),
     ...book,
     holds: held.holds,
     starting: held.starting,

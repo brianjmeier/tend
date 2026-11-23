@@ -135,6 +135,13 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     expect(g.record().mails.filter((one) => one.to === id).map((one) => one.body)).toEqual(["Your turn ended without a call to review.post, which the work you hold owes. Call review.post once that work is done."])
   })
 
+  test("a Reviewer that ends leaves no record of its pull request behind, and its lead's other Reviewer keeps its own", async () => {
+    const { g, lead, id } = await onPull()
+    const other = startedOf(await lead.call("pr.startReviewer", { ...ONE, number: 2 }))
+    await g.leave(id)
+    expect((await g.keys("pr")).filter((key) => key.startsWith("reviewing/"))).toEqual([`reviewing/${idOf(lead)}/${other}`])
+  })
+
   test("two Reviewers started by one lead each read their own pull request", async () => {
     const { g, lead, as } = await onPull()
     const other = g.tendOf(startedOf(await lead.call("pr.startReviewer", { ...ONE, number: 2 })))

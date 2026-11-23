@@ -4,7 +4,7 @@ import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { NUDGE_AFTER_SETTING } from "./nudge"
-import { reviewerPart, startReviewer } from "./reviewing"
+import { endReviewing, reviewerPart, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
 import { landingTools } from "./tools/landing"
@@ -25,5 +25,8 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: { reviewer: reviewerPart },
-  ended: (tend, tendy) => endClaims(tend, tendy),
+  ended: async (tend, tendy) => {
+    await endClaims(tend, tendy)
+    await endReviewing(tend, tendy)
+  },
 })

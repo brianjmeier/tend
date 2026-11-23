@@ -180,6 +180,21 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     expect([fresh, reviewers().length]).toEqual([1, 2])
   })
 
+  test("a fourth hand-in whose keep fails raises no question, and the next one raises exactly one", async () => {
+    const { g, start, reviewerOf, handIn, post, asksOf } = loopGarden()
+    const built = await start("Build the shelf.")
+    for (const round of [1, 2, 3]) {
+      await handIn(built, `Ready, round ${round}.`)
+      await post(reviewerOf(0), "ask for changes", `Round ${round}: src/shelf.ts:4 drops the lid.`)
+    }
+    g.breakOnce("keep", 0)
+    const fourth = await handIn(built, "Ready, round 4.")
+    const raisedThen = asksOf(built).length
+    await handIn(built, "Ready, round 5.")
+    await handIn(built, "Ready, round 6.")
+    expect([fourth.kind, raisedThen, asksOf(built).length]).toEqual(["refused", 0, 1] as never)
+  })
+
   test("a Reviewer gone from the roster is started anew on the next hand-in", async () => {
     const { g, start, reviewers, reviewerOf, handIn } = loopGarden()
     const built = await start("Build the shelf.")
