@@ -15,3 +15,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `apps/daemon/src/main.ts:28`, `apps/daemon/src/compose.ts:237`, `apps/daemon/src/registry/index.ts:58`, `apps/daemon/src/loader/index.ts:66`, `apps/daemon/src/machines/placer.ts:177`. Ruling 1 in the spec.
 
 ## Comments
+- 2026-11-22: LOAD-4 is built. The settings page shows your folder beside its setting, for this machine and each linked one: what came from it by name, or the refusal's words whole. It reads `code.yours` and asks again each second while shown. The path is still typed; OWN-19 makes it a picker. Demo: `~/OWN-01-work/video/out/your-folder-settings.mp4`.

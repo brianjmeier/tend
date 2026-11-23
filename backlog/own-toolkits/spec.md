@@ -321,6 +321,16 @@ Garden and throw away."
     with a file any program of his user can read. Offered: a Safety rule
     that never lets a Tendy read that file, and with Safety off a press is
     as strong as everything else the app does for him. Same answer.
+38. **Settings are picked, not typed.** Shown the settings page with his
+    folder as a typed path and the linked machines as a box of JSON: "those
+    text fields are uglyy. Can't we have better ui ux for choosing machines
+    and anything? I dont want to be remembering ids". Offered: a setting
+    says what its value is and the page draws the picker for it; a folder
+    is browsed inside the app and answered by the daemon of the machine the
+    folder is on, so a linked machine's folder is picked the same way,
+    against the macOS dialog, which cannot see a linked machine. Brian:
+    "first option", and on when to build it, "when you want is fine". It is
+    Picking in the plan, built before CARRY-3.
 
 Not asked for and not planned: a skill made on the spot, and a model chosen
 per start instead of per role. A brief covers the first for one garden and a

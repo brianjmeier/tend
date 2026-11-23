@@ -1,14 +1,15 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: fifteen modules, forty-six blocks. Built so far: NAME-1,
-NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, EX-1, PR-1, PR-3, PR-4, PR-5 and the
-letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
+what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
+NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, EX-1, PR-1, PR-3, PR-4, PR-5
+and the letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
 it found is written into the blocks, and the two questions it left for
 Brian he ruled the same day: they are under "Ruled after the review".
+Picking was added that evening, from his word on typed settings.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps (true before
@@ -110,6 +111,7 @@ a flow and toolkit?":
 | Names | The words toolkit and tool, in the SDK and on disk | `packages/tend/src`, `toolkits/` |
 | Loading | Finding, building and reloading role and toolkit code, and the state of each folder | `apps/daemon/src/registry`, `apps/daemon/src/loader`, `apps/daemon/src/compose.ts` (where the list is asked for), `apps/daemon/src/settings/tend.ts`; for LOAD-4 a reading in `packages/protocol` with its fixtures, `packages/client`, `packages/view`, `apps/app/src/settings` |
 | Machines | Your folder on a linked machine | `apps/daemon/src/machines/placer.ts`, `machines/start.ts`, the flags a far daemon is started with in `apps/daemon/src/main.ts` |
+| Picking | What a setting's value is, and the picker the page draws for it | `packages/protocol/src/settings.ts` with its fixtures; in `apps/daemon/src`: `settings`, `machines/linked.ts`, a reading of a machine's folders answered through `compose.ts`; `packages/view/src`; `apps/app/src/settings`, `apps/app/src/kit`; the declarations in `toolkits/databases`, `toolkits/tunnels` and `roles/` |
 | Carrying and Handing | The one answer to "what does this Tendy hold": carries, parts, hands, open tools, a parent's role change | `packages/tend/src/{role,toolkit,tool,ports,admission,helpers,work,tend}.ts`, `packages/tend/src/testing/{garden,contract}.ts`; in `apps/daemon/src`: `registry` (`toolkitsPicked`, `listing`), `runtime`, `listeners`, `settings`, `boards` (`catalogueOf`), `tendies` (kept hands, `changerOf`, retiring a run), `runs`, `turns`, `asks`, `serve/mcp.ts`, `mcp-proxy`, `machines/listings.ts`, `compose.ts` (`toolsOf`, `roles.words`); `packages/programs`; `packages/protocol/src/tendies.ts`; `toolkits/garden`, `toolkits/tendy`; `apps/app/src/spawn`, `apps/app/src/settings` |
 | Loops | The review loop, the Reviewer's open tools, and the check that keeps roles apart | `toolkits/review`, `tests/own/toolkits/review-loop`, `toolkits/pr`, `roles/`, `roles/reviewer/outcomes.ts` (removed), `tooling/check-boundaries.ts` |
 | The `pr` toolkit | What a pull request owes, and who is woken for it | `toolkits/pr`, `toolkits/github`, `roles/fixer`; it meets Loops in `toolkits/pr` and `roles/fixer` (LOOP-1, LOOP-2, PR-2) |
@@ -142,6 +144,7 @@ NAME-1 → NAME-2 → NAME-3
                                    ├─ VAL-1
                                    ├─ PAGE-1
                                    └─ DRAW-2 (also needs LOAD-3)
+PICK-1 needs LOAD-4.   PICK-2, PICK-3 and PICK-4 need PICK-1.   CARRY-3 needs PICK-1.
 EX-2 needs EX-1, CARRY-2 and HAND-1.   EX-3 needs EX-1 and CARRY-2.
 EX-4 needs LOOP-1.   LOOP-1 needs EX-1.   EX-6 needs PRESS-3 and DRAW-2.
 EX-7 needs COMP-4 and PRESS-2.
@@ -308,6 +311,26 @@ any of the four.
   toolkits loaded from it by name, and the refusal's words when it is
   refused.
 - **Check:** a test beside `apps/app/src/settings/settings-page.tsx`. Demo.
+- **Built on 22 November.** One reading, `code.yours`, asked with a machine
+  and answered by that machine's daemon
+  (`apps/daemon/src/loader/yours.ts`): the folder's path, its state, the
+  roles and toolkits loaded from it by name, and the refusal's words. The
+  registry's result says which file each role and toolkit came from, so no
+  other layer keeps paths. The page shows it beside the setting, for this
+  machine and for each linked one, and asks again every second while the
+  section is shown, so a folder that becomes refused shows without leaving
+  the page. Each state has its own words: loading, loaded with what came
+  from it, loaded with nothing in it, and refused, with the daemon's words
+  whole and a count of what of Tend's own still runs. With no folder named,
+  the field stands alone under a label that says what it holds.
+- **Also built:** a text setting's field grows with its value. A linked
+  machine's MCP servers were asked on every draw of the app, and are asked
+  once. The registry kept its own list of the fields a role must have; it
+  is gone, and a file written for an older Tend is refused in
+  `defineRole`'s words.
+- **Demo:** `~/OWN-01-work/video/out/your-folder-settings.mp4`, 44 seconds,
+  on a throwaway daemon over a scratch home.
+- **Not done:** the path is typed. PICK-1 and PICK-2 make it a picker.
 - **Ticket for LOAD-1 to LOAD-4:** OWN-01.
 
 ## Machines
@@ -322,6 +345,97 @@ any of the four.
 - **Check:** `apps/daemon/src/machines/placer.test.ts`; the two-daemon
   acceptance scenario with a toolkit from `tests/own`.
 - **Needs:** LOAD-3. **Ticket:** OWN-01.
+
+## Picking
+
+Brian, 22 November, shown your folder as a typed path and the linked
+machines as a box of JSON: "I dont want to be remembering ids". Ruling 38.
+A setting says what its value is, and the page draws the picker for it.
+What is kept on disk does not change form: a folder is still a path and a
+length of time still a number, so no kept setting is rewritten.
+
+### PICK-1. A setting says what its value is
+
+- **Changes:** a setting's control gains three kinds beside the ones it has
+  (`packages/protocol/src/settings.ts`): a folder on the machine the
+  setting is of; a number, as a count or as a length of time; one of a
+  named set Tend already knows, which is a machine, an ssh host, a role or
+  a toolkit. The daemon refuses a write outside the kind, in words: a
+  folder that is not a path from the root, a pick that names nothing that
+  exists. These settings change kind: `code.own`, `databases.folder` and
+  each role's repository are folders; `databases.maxRunning` is a count;
+  `databases.idleLimit` is a length of time, shown in hours and minutes;
+  `tunnels.host` is an ssh host.
+- **Proves:** each of those is drawn by its kind and none as a box of text
+  or JSON; a count and a length of time are set with no JSON typed; a pick
+  offers only what exists and shows the name people use, never an id.
+- **Keeps:** a setting declared as text, a toggle, a choice, a secret or a
+  list is drawn as now, and every kept value still reads.
+- **Check:** `packages/protocol/src/settings.test.ts`;
+  `apps/daemon/src/settings/index.test.ts`; a test beside
+  `apps/app/src/settings/declared.tsx`. Demo with PICK-2.
+- **Needs:** LOAD-4. **Ticket for PICK-1 to PICK-4:** OWN-19.
+
+### PICK-2. A folder is browsed, on the machine it is on
+
+- **Changes:** one reading the app makes, answered by the daemon of the
+  machine asked: the folders directly under a path, by name. The picker
+  opens at the folder now set, or at home. On top it lists the folders Tend
+  already knows on that machine: the ones other settings name and the ones
+  its Tendies work in. Typing filters what is listed, and a typed path
+  from the root goes there. A folder whose name starts with a dot is listed
+  once the typed text starts with one. The machine is the setting's own:
+  this machine for a setting of this machine, the garden's machine for a
+  setting of a garden.
+- **Proves:** your folder is named by clicks alone, on this machine and on
+  a linked one, where the list is that machine's. A folder that cannot be
+  read says so in the daemon's words. Only names of folders leave the
+  daemon: no file's name and no file's contents. A Tendy cannot make the
+  reading; it is the app's alone, as `code.yours` is.
+- **Keeps:** a path can still be typed whole.
+- **Check:** the daemon's test over the controlled files; the view model in
+  `packages/view`; a test beside `apps/app/src/settings/declared.tsx`. Demo.
+- **Needs:** PICK-1.
+
+### PICK-3. Linked machines are rows
+
+- **Changes:** `machines.linked` is drawn as a row per machine, with its
+  ssh host and the state of its link. "Add a machine" lists the ssh hosts
+  of `~/.ssh/config` that are not linked yet, which the first screen
+  already reads (`machines.hosts`), and offers the host's own name as the
+  machine's. A row is removed after a confirmation. The value kept is the
+  same map of name to host.
+- **Proves:** a machine is linked with nothing typed. A host whose name
+  cannot be a machine's name is offered with a field for the name and the
+  refusal's words. A machine removed is gone from the page and from the
+  links.
+- **Keeps:** the first screen sets machines up as now, from the same view
+  model.
+- **Check:** a test beside `packages/view/src/set-up.ts`; a test beside
+  `apps/app/src/settings/settings-page.tsx`. Demo, on an invented ssh
+  config, with no connection to a real machine.
+- **Needs:** PICK-1.
+
+### PICK-4. A list's fields say what they are
+
+- **Changes:** the fields of a list's item are declared with the same kinds
+  as a setting. A program's kind is one of the programs Tend can run, its
+  machine is a machine, and its path is offered from what that machine was
+  found to have. An MCP server's pinned tools are picked from the tools the
+  server lists. A Safety decision's role is a role.
+- **Proves:** a program is added, and a tool pinned, with no name or id
+  typed from memory.
+- **Keeps:** a list item kept before this block reads and is drawn.
+- **Check:** tests beside `apps/app/src/settings/programs.tsx`,
+  `mcp-proxy.tsx` and `list-items.tsx`. Demo.
+- **Needs:** PICK-1.
+
+**Still typed after this module, on purpose.** Words that are yours: a
+name, the comment that asks the review bot, your user on a remote machine.
+The name of a program on the path (`databases.cli`, `tunnels.script`). Two
+documents kept as JSON, each of which needs an editor of its own and is
+not a block yet: how a checkout is pointed at its database
+(`databases.checkout`) and Safety's rules (`safety-rules.rules`).
 
 ## Carrying
 
@@ -363,9 +477,10 @@ any of the four.
 ### CARRY-3. The settings page sets it
 
 - **Changes:** per garden, each role with the toolkits it carries there, and
-  a picker of the toolkits from both folders.
+  a picker of the toolkits from both folders. The role and the toolkit are
+  picks of PICK-1.
 - **Check:** a test beside `apps/app/src/settings/declared.tsx`. Demo.
-- **Needs:** CARRY-2. **Ticket for CARRY-1 to CARRY-3:** OWN-02.
+- **Needs:** CARRY-2, PICK-1. **Ticket for CARRY-1 to CARRY-3:** OWN-02.
 
 ## Handing
 
@@ -452,8 +567,9 @@ any of the four.
   (`apps/daemon/src/asks`); code raises this one as that Tendy's own. A
   turn's end is read from `apps/daemon/src/turns`.
 - **Keeps:** the Builder's listener that mails a Reviewer whose turn ended
-  with no result is this reminder, moved, for any part that names an owed
-  call.
+  with no result stays as it is. It is this reminder, and LOOP-1 removes
+  it: only a toolkit that starts the Reviewer can hand it a part, and until
+  the loop is one, no code can.
 - **Check:** the `handing` suite of the contract;
   `apps/daemon/src/asks` beside its tests.
 - **Needs:** HAND-1. **Ticket:** OWN-04.
@@ -501,6 +617,9 @@ review-loop                       started by a call; belongs to the Tendy that c
   files, and a Reviewer can still see the Tendy beside it (`garden.peers` is
   every role's) and holds `messages.mail`. The stock Reviewer loses
   `messages.mail`.
+- **The reminder moves here.** The `reviewer` part names `review.post` as
+  the call its Tendy owes (HAND-4). That replaces the Builder's listener
+  that mailed a Reviewer whose turn ended with no result.
 - **Tendies in flight.** A Builder in the middle of a review, and a Fixer
   waiting for green, on a build from before this block are reviewed and
   readied by nothing after it. The install note below covers new work; for
