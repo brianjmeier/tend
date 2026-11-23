@@ -1,0 +1,135 @@
+import { describe, expect, test } from "bun:test"
+
+import { TendyId, type LiveLine } from "../../protocol/src/index"
+import { WIRE_MARK } from "../../protocol/src/wire"
+import type { Data } from "../../view/src/index"
+import { fixture } from "../../view/src/fake"
+import { FAKE_START, fakeWorld, type FakeWorld } from "../../world/src/fake"
+import { sceneDaemon, type SceneDaemon } from "../test-support/relay-scene"
+import { clientContract } from "./contract"
+import { answered, wireLines, type Scene } from "./fake"
+import { isRefused } from "./index"
+import { LADDER_MS, relayClient, type RelayClient, type RelayState } from "./relay"
+
+const OURS = { wire: WIRE_MARK, version: "0.1.1" }
+
+const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+const until = async (read: () => boolean): Promise<void> => {
+  for (let at = 0; at < 2_000 && !read(); at += 1) await turn()
+  expect(read()).toBe(true)
+}
+
+const sceneOf = (scene: Partial<Scene>): Scene => ({ reachable: true, script: {}, stream: [], live: [], ...scene })
+
+type Side = { readonly fake: FakeWorld; readonly daemon: SceneDaemon; readonly client: RelayClient; readonly states: RelayState[] }
+
+const sideOf = async (scene: Scene, ours = OURS, held: readonly string[] = []): Promise<Side> => {
+  const fake = fakeWorld(FAKE_START)
+  const daemon = await sceneDaemon(fake, scene, held)
+  const client = relayClient(daemon.sealed, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours)
+  const states: RelayState[] = [client.state()]
+  client.watch((state) => states.push(state))
+  return { fake, daemon, client, states }
+}
+
+clientContract("the client over the relay", async (scene) => {
+  const side = await sideOf(scene)
+  return { client: side.client, close: async () => side.client.stop() }
+})
+
+describe("the client over the relay", () => {
+  test("it dials, seals, checks the wire, proves its key and is up, saying each step", async () => {
+    const side = await sideOf(sceneOf({}))
+    await until(() => side.client.state().kind === "up")
+    expect(side.states.map((state) => state.kind)).toEqual(["dialling", "sealing", "proving", "up"])
+    expect(side.daemon.asked.map((one) => one.path)).toEqual(["/v1/health"])
+    side.client.stop()
+  })
+
+  test("a line cut mid-stream fails the stream, is dialled again on the ladder, and the stream read again starts from the whole, with nothing lost", async () => {
+    const lines = [fixture(), { ...fixture(), tendies: fixture().tendies.slice(0, 1) }]
+    const side = await sideOf(sceneOf({ stream: lines.slice(0, 1) }))
+    const seen: Data[] = []
+    const first = side.client.data(new AbortController().signal, (data) => seen.push(data))
+    await until(() => seen.length === 1)
+    side.fake.lines.drop()
+    expect(await first.then(() => "ended", (error: unknown) => String(error))).toContain("Error")
+    await until(() => side.client.state().kind === "waiting")
+    expect(side.client.state()).toMatchObject({ kind: "waiting", down: { kind: "dropped" }, attempt: 1, again: FAKE_START + LADDER_MS[0]! })
+    const after: Data[] = []
+    const stop = new AbortController()
+    const second = side.client.data(stop.signal, (data) => after.push(data))
+    expect(await second.then(() => "ended", (error: unknown) => String(error))).toContain("the line to the daemon through the relay is down")
+    side.fake.clock.advance(LADDER_MS[0]!)
+    await until(() => side.client.state().kind === "up")
+    const third = side.client.data(stop.signal, (data) => after.push(data))
+    await until(() => after.length === 1)
+    side.daemon.tell(`${wireLines(lines)[1]}\n`)
+    await until(() => after.length === 2)
+    stop.abort()
+    await third
+    expect(after).toEqual(lines)
+    expect(side.daemon.asked.filter((one) => one.path === "/v1/data/stream")).toHaveLength(2)
+    side.client.stop()
+  })
+
+  test("a call in flight when the line drops answers unreachable and is never sent again", async () => {
+    const side = await sideOf(sceneOf({ script: { "tendies.list": () => answered([]) } }), OURS, ["tendies.say"])
+    await until(() => side.client.state().kind === "up")
+    const pending = side.client.call("tendies.say", { tendy: TendyId.spelled("t-moss"), words: "hello", id: "say-1" as never, goes: "now", files: [] })
+    await until(() => side.daemon.asked.some((one) => one.path === "/v1/rpc/tendies.say"))
+    side.fake.lines.drop()
+    const answer = await pending
+    side.fake.clock.advance(LADDER_MS[0]!)
+    await until(() => side.client.state().kind === "up")
+    expect([isRefused(answer), answer]).toEqual([true, expect.objectContaining({ kind: "unreachable" })])
+    expect(side.daemon.asked.filter((one) => one.path === "/v1/rpc/tendies.say")).toHaveLength(1)
+    side.client.stop()
+  })
+
+  test("a relay that is not there leaves the client waiting on the ladder, each rung longer, and trying now dials at once", async () => {
+    const side = await sideOf(sceneOf({ reachable: false }))
+    await until(() => side.client.state().kind === "waiting")
+    side.fake.clock.advance(LADDER_MS[0]!)
+    await until(() => side.client.state().kind === "waiting" && (side.client.state() as { attempt: number }).attempt === 2)
+    expect(side.client.state()).toMatchObject({ kind: "waiting", down: { kind: "no-relay" }, attempt: 2, again: FAKE_START + LADDER_MS[0]! + LADDER_MS[1]! })
+    side.daemon.answering(true)
+    side.client.again()
+    await until(() => side.client.state().kind === "up")
+    expect(side.fake.lines.dialed()).toHaveLength(3)
+    side.client.stop()
+  })
+
+  test("a daemon on another wire is not proved to; the client says which side is behind and does not dial again by itself", async () => {
+    const side = await sideOf(sceneOf({}), { wire: "aaaaaaaaaaaaa", version: "0.1.0" })
+    await until(() => side.client.state().kind === "outdated")
+    expect(side.client.state()).toEqual({ kind: "outdated", met: { kind: "differs", behind: "phone", ours: "0.1.0", theirs: "0.1.1" } })
+    expect(side.fake.clock.pending()).toEqual([])
+    expect(side.states.map((state) => state.kind)).toEqual(["dialling", "sealing", "outdated"])
+  })
+
+  test("a phone the daemon does not know is unpaired, in the daemon's words, and is not dialled again", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, sceneOf({}), [])
+    const stranger = { ...daemon.sealed, key: await fake.world.crypto.mint("sign") }
+    const client = relayClient(stranger, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+    await until(() => client.state().kind === "unpaired")
+    expect(client.state()).toEqual({ kind: "unpaired", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
+    expect(fake.clock.pending()).toEqual([])
+  })
+
+  test("a line of changes asks for the Tendy and where it left off", async () => {
+    const stand: LiveLine = { kind: "stand", epoch: "e-1", n: 4, page: { rows: [], older: null, newer: null }, open: [], queued: [] }
+    const side = await sideOf(sceneOf({ live: [stand] }))
+    const stop = new AbortController()
+    const seen: LiveLine[] = []
+    const following = side.client.live({ tendy: TendyId.spelled("t-moss"), since: { epoch: "e-1", n: 3 } }, stop.signal, (line) => {
+      seen.push(line)
+      stop.abort()
+    })
+    await following
+    expect([seen, side.daemon.asked.find((one) => one.path === "/v1/live")?.body]).toEqual([[stand], JSON.stringify({ tendy: "t-moss", since: { epoch: "e-1", n: 3 } })])
+    side.client.stop()
+  })
+})

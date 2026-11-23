@@ -1,0 +1,134 @@
+import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys"
+import { lineControl, linePieces, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
+import { daemonSeal, readSealed, sealFingerprint, type Seal } from "../../protocol/src/seal"
+import { WIRE_MARK } from "../../protocol/src/wire"
+import type { FakeWorld, FarEnd } from "../../world/src/fake"
+import type { KeyPair } from "../../world/src/index"
+import { wireLines, type Frame, type Scene } from "../src/fake"
+import { WAITS_STATUS } from "../src/index"
+import type { Sealed } from "../src/relay"
+
+export const RELAY = "https://relay.test"
+export const ROUTE = "abcdefghijklmnopqrstuvwxyz"
+export const BUILD = "0.1.1+scene"
+
+export type Asked = { readonly method: string; readonly path: string; readonly body: string }
+
+export type SceneDaemon = {
+  readonly sealed: Sealed
+  readonly asked: readonly Asked[]
+  readonly pipes: () => number
+  tell(line: string): void
+  wire(mark: string | null): void
+  answering(on: boolean): void
+}
+
+const bodyOf = (frame: Frame): { readonly status: number; readonly body: unknown } => {
+  if (frame.kind === "error") return { status: frame.status, body: { error: frame.error } }
+  if (frame.kind === "waits") return { status: WAITS_STATUS, body: { waits: { id: frame.id, machine: frame.machine } } }
+  return { status: 200, body: frame.body }
+}
+
+type Filling = { readonly asked: Extract<LineAsk, { readonly kind: "request" }>; readonly pieces: Uint8Array[]; have: number }
+
+export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly string[]): Promise<SceneDaemon> => {
+  const { crypto, random } = fake.world
+  const key = await crypto.mint("agree")
+  const fingerprint = (await sealFingerprint(crypto, key.publicJwk))!
+  const device: KeyPair = await crypto.mint("sign")
+  const asked: Asked[] = []
+  const streams = new Set<(line: string) => void>()
+  let pipes = 0
+  let mark: string | null = WIRE_MARK
+
+  const answer = (_url: string, far: FarEnd) => {
+    pipes += 1
+    let seal: Seal | null = null
+    let challenge = ""
+    let sending: Promise<void> = Promise.resolve()
+    let reading: Promise<void> = Promise.resolve()
+    const filling = new Map<number, Filling>()
+    const send = (plain: Uint8Array): void => {
+      sending = sending.then(async () => far.send(await seal!.seal(plain)))
+    }
+    const tell = (told: LineTold): void => send(lineControl(told))
+    const reply = (id: number, status: number, lines: readonly string[], ends: boolean): void => {
+      tell({ kind: "answer", id, status })
+      for (const line of lines) for (const piece of linePieces(id, new TextEncoder().encode(line))) send(piece)
+      if (ends) tell({ kind: "end", id })
+    }
+    const served = (request: Filling["asked"], body: string): void => {
+      asked.push({ method: request.method, path: request.path, body })
+      if (request.path === "/v1/health") return reply(request.id, 200, [JSON.stringify({ status: "ready", instance: "scene", build: BUILD, startedAt: "2026-11-23T09:00:00.000Z", ...(mark === null ? {} : { wire: mark }) })], true)
+      if (request.path === "/v1/data/stream") {
+        reply(request.id, 200, wireLines(scene.stream).map((line) => `${line}\n`), false)
+        streams.add((line) => send(linePieces(request.id, new TextEncoder().encode(line))[0]!))
+        return
+      }
+      if (request.path === "/v1/live") return reply(request.id, 200, scene.live.map((line) => `${JSON.stringify(line)}\n`), false)
+      const name = request.path.slice("/v1/rpc/".length)
+      if (held.includes(name)) return
+      const scripted = (scene.script as Record<string, ((input: unknown) => Frame) | undefined>)[name]
+      const frame = scripted === undefined ? bodyOf({ kind: "error", status: 404, error: { kind: "unknown", why: `no procedure ${name}` } }) : bodyOf(scripted(JSON.parse(body)))
+      reply(request.id, frame.status, [JSON.stringify(frame.body)], true)
+    }
+    const control = async (text: string): Promise<void> => {
+      const said = readLineAsk(text)
+      if (said?.kind === "request" && said.bytes === 0) return served(said, "")
+      if (said?.kind === "request") return void filling.set(said.id, { asked: said, pieces: [], have: 0 })
+      if (said?.kind !== "prove") return
+      const signature = fromBase64Url(said.signature)
+      const signed = signature !== null && (await crypto.verify(said.key, proveMessage(fingerprint, seal!.session, challenge), signature))
+      tell(signed && said.key.x === device.publicJwk.x ? { kind: "admitted", device: "d-1", name: "iPhone" } : { kind: "denied", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
+    }
+    const heard = async (bytes: Uint8Array): Promise<void> => {
+      if (seal === null) {
+        const opened = await daemonSeal(crypto, key, bytes)
+        if (opened.kind === "refused") return far.close(4403, opened.why)
+        seal = opened.seal
+        const drawn = new Uint8Array(32)
+        random.fill(drawn)
+        challenge = base64UrlOf(drawn)
+        sending = sending.then(() => far.send(opened.welcome))
+        return tell({ kind: "challenge", nonce: challenge })
+      }
+      const read = await readSealed(seal, bytes)
+      if (read.kind === "broken") return far.close(4400, read.why)
+      if (read.frame.kind === "control") return control(read.frame.text)
+      const waiting = filling.get(read.frame.id)
+      if (waiting === undefined) return
+      waiting.pieces.push(read.frame.data.slice())
+      waiting.have += read.frame.data.length
+      if (waiting.have < waiting.asked.bytes) return
+      filling.delete(read.frame.id)
+      served(waiting.asked, new TextDecoder().decode(Buffer.concat(waiting.pieces)))
+    }
+    return {
+      text: () => {},
+      bytes: (bytes: Uint8Array) => {
+        reading = reading.then(() => heard(bytes))
+      },
+      closed: () => {
+        pipes -= 1
+        streams.clear()
+      },
+    }
+  }
+
+  const answering = (on: boolean): void => {
+    if (on) fake.lines.answer("wss://relay.test", answer)
+    else fake.lines.stopAnswering("wss://relay.test")
+  }
+  answering(scene.reachable)
+
+  return {
+    sealed: { relay: RELAY, route: ROUTE, seal: fingerprint, key: device },
+    asked,
+    pipes: () => pipes,
+    tell: (line) => streams.forEach((send) => send(line)),
+    wire: (next) => {
+      mark = next
+    },
+    answering,
+  }
+}

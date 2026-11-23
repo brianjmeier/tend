@@ -4,6 +4,7 @@ import archivedLine from "../fixtures/archived-line.json"
 import ask from "../fixtures/ask.json"
 import boardFilter from "../fixtures/board-filter.json"
 import cursor from "../fixtures/cursor.json"
+import data from "../fixtures/data.json"
 import daemonReport from "../fixtures/daemon-report.json"
 import fill from "../fixtures/fill.json"
 import filter from "../fixtures/filter.json"
@@ -58,6 +59,7 @@ export const WIRE_SHAPES: Readonly<Record<string, unknown>> = {
   ask,
   "board-filter": boardFilter,
   cursor,
+  data,
   "daemon-report": daemonReport,
   fill,
   filter,

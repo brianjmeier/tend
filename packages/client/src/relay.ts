@@ -1,0 +1,208 @@
+import { decodeWith, HEALTH_PATH, type LineMethod, type ProcedureName } from "../../protocol/src/index"
+import type { WireOurs } from "../../protocol/src/wire"
+import type { Clock, KeyPair } from "../../world/src/index"
+import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
+import { LINE_DOWN, openLine, wholeOf, type Down, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
+
+export const LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
+export const CHECK_MS = 5_000
+
+export type Sealed = Place & { readonly key: KeyPair }
+
+export type RelayState =
+  | { readonly kind: "dialling"; readonly attempt: number }
+  | { readonly kind: "sealing"; readonly attempt: number }
+  | { readonly kind: "proving"; readonly attempt: number }
+  | { readonly kind: "up" }
+  | { readonly kind: "waiting"; readonly down: Exclude<Down, { readonly kind: "unpaired" | "outdated" }>; readonly attempt: number; readonly again: number }
+  | Extract<Down, { readonly kind: "unpaired" | "outdated" }>
+  | { readonly kind: "stopped" }
+
+export type RelayClient = Client & {
+  state(): RelayState
+  watch(seen: (state: RelayState) => void): () => void
+  again(): void
+  stop(): void
+}
+
+export type RelayReach = Reach & { readonly clock: Clock }
+
+const onItsWay = (state: RelayState): boolean => state.kind === "dialling" || state.kind === "sealing" || state.kind === "proving"
+
+const rungOf = (failures: number): number => LADDER_MS[Math.min(failures, LADDER_MS.length) - 1] ?? LADDER_MS[0]!
+
+const encoded = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
+
+const refusedWords = (what: string, status: number, body: string): string => {
+  const parsed = parsedJson(body)
+  const frame = parsed.kind === "parsed" ? decodeWith(errorFrame, parsed.value) : null
+  if (frame?.kind === "decoded") return `${what} was refused: ${frame.value.error.why}`
+  return `${what} answered ${status}`
+}
+
+type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly why: string }
+
+export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): RelayClient => {
+  const { clock } = reach
+  const watchers = new Set<(state: RelayState) => void>()
+  let state: RelayState = { kind: "dialling", attempt: 1 }
+  let current: SealedLine | null = null
+  let failures = 0
+  let timer: unknown = null
+
+  const become = (next: RelayState): void => {
+    state = next
+    for (const seen of [...watchers]) seen(next)
+  }
+
+  const settled = (): Promise<SealedLine | null> =>
+    new Promise((resolve) => {
+      if (!onItsWay(state)) return resolve(current)
+      const seen = (next: RelayState): void => {
+        if (onItsWay(next)) return
+        watchers.delete(seen)
+        resolve(current)
+      }
+      watchers.add(seen)
+    })
+
+  const fall = (down: Down): void => {
+    current = null
+    if (state.kind === "stopped") return
+    if (down.kind === "unpaired" || down.kind === "outdated") return become(down)
+    failures += 1
+    const delay = rungOf(failures)
+    timer = clock.setTimeout(() => {
+      timer = null
+      dial()
+    }, delay)
+    become({ kind: "waiting", down, attempt: failures, again: clock.now() + delay })
+  }
+
+  const dial = (): void => {
+    const attempt = failures + 1
+    become({ kind: "dialling", attempt })
+    const staged = (stage: Stage): void => {
+      if (state.kind !== "stopped") become({ kind: stage, attempt })
+    }
+    void openLine(reach, sealed, sealed.key, { kind: "prove" }, ours, staged).then((opening) => {
+      if (opening.kind === "denied") return fall({ kind: "unpaired", why: opening.why })
+      if (opening.kind === "down") return fall(opening.down)
+      if (state.kind === "stopped") return opening.line.close()
+      current = opening.line
+      failures = 0
+      become({ kind: "up" })
+      void opening.line.ended.then((down) => {
+        if (current === opening.line) fall(down)
+      })
+    })
+  }
+
+  const check = (line: SealedLine): void => {
+    const late = clock.setTimeout(() => line.close(), CHECK_MS)
+    void wholeOf(line, "GET", HEALTH_PATH, new Uint8Array()).then(() => clock.clearTimeout(late))
+  }
+
+  const followed = async (what: string, method: LineMethod, path: string, body: Uint8Array, signal: AbortSignal, read: (text: string) => Read): Promise<void> => {
+    const line = await settled()
+    if (signal.aborted) return
+    if (line === null) throw new Error(LINE_DOWN)
+    return new Promise<void>((resolve, reject) => {
+      const decoder = new TextDecoder()
+      let status = 0
+      let held = ""
+      let broken: string | null = null
+      const stop = line.ask(method, path, body, {
+        status: (said) => {
+          status = said
+        },
+        bytes: (bytes) => {
+          if (broken !== null) return
+          const text = held + decoder.decode(bytes, { stream: true })
+          if (status !== 200) {
+            held = text
+            return
+          }
+          const lines = text.split("\n")
+          held = lines.pop()!
+          for (const one of lines.filter((said) => said.trim().length > 0)) {
+            const done: Read | null = broken === null ? read(one) : null
+            if (done?.kind === "broken") broken = done.why
+          }
+          if (broken !== null) {
+            stop()
+            reject(new Error(broken))
+          }
+        },
+        end: () => {
+          if (broken !== null) return
+          if (status !== 200) return reject(new Error(refusedWords(what, status, held)))
+          if (signal.aborted) return resolve()
+          reject(new Error(`the daemon ended ${what}`))
+        },
+        lost: (why) => {
+          if (broken !== null) return
+          if (signal.aborted) return resolve()
+          reject(new Error(why))
+        },
+      })
+      signal.addEventListener(
+        "abort",
+        () => {
+          stop()
+          resolve()
+        },
+        { once: true },
+      )
+    })
+  }
+
+  dial()
+
+  return {
+    call: async <N extends ProcedureName>(name: N, input: unknown) => {
+      const line = await settled()
+      if (line === null) return refusal("unreachable", LINE_DOWN)
+      const answered = await wholeOf(line, "POST", `/v1/rpc/${name}`, encoded(input))
+      if (answered.kind === "lost") return refusal("unreachable", answered.why)
+      const parsed = parsedJson(new TextDecoder().decode(answered.body))
+      if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)
+      return answerOf(name, answered.status, parsed.value)
+    },
+    data: (signal, seen) => {
+      const read = dataReader()
+      return followed("the data stream", "GET", "/v1/data/stream", new Uint8Array(), signal, (text) => {
+        const line = read(text)
+        if (line.kind === "broken") return line
+        seen(line.data)
+        return { kind: "read" }
+      })
+    },
+    live: (ask, signal, seen) =>
+      followed("the line of changes", "POST", "/v1/live", encoded(ask), signal, (text) => {
+        const line = followedOf(text)
+        if (line.kind === "broken") return line
+        seen(line.line)
+        return { kind: "read" }
+      }),
+    state: () => state,
+    watch: (seen) => {
+      watchers.add(seen)
+      return () => watchers.delete(seen)
+    },
+    again: () => {
+      if (state.kind === "up" && current !== null) return check(current)
+      if (state.kind !== "waiting" && state.kind !== "outdated") return
+      if (timer !== null) clock.clearTimeout(timer)
+      timer = null
+      dial()
+    },
+    stop: () => {
+      if (timer !== null) clock.clearTimeout(timer)
+      timer = null
+      become({ kind: "stopped" })
+      current?.close()
+      current = null
+    },
+  }
+}

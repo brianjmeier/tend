@@ -1,0 +1,1116 @@
+[
+  {
+    "roles": [
+      {
+        "id": "builder",
+        "name": "Builder",
+        "slot": 1,
+        "pickable": true
+      },
+      {
+        "id": "fixer",
+        "name": "Fixer",
+        "slot": 2,
+        "pickable": true
+      },
+      {
+        "id": "plan",
+        "name": "Plan",
+        "slot": 3,
+        "pickable": true
+      },
+      {
+        "id": "reviewer",
+        "name": "Reviewer",
+        "slot": 4,
+        "pickable": true
+      },
+      {
+        "id": "safety-reviewer",
+        "name": "Safety reviewer",
+        "slot": 5,
+        "pickable": false
+      },
+      {
+        "id": "gardener",
+        "name": "Gardener",
+        "slot": 0,
+        "pickable": true
+      }
+    ],
+    "tendies": [
+      {
+        "id": "t-juniper",
+        "role": "gardener",
+        "parent": null,
+        "state": {
+          "kind": "idle"
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "home",
+            "regions": [
+              {
+                "id": "gardens",
+                "title": "Gardens",
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 3,
+                  "rows": 1
+                },
+                "component": "gardens",
+                "source": {
+                  "name": "garden.tendies",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 4,
+                  "row": 1,
+                  "columns": 9,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "databases",
+                "title": "Databases",
+                "area": {
+                  "column": 1,
+                  "row": 2,
+                  "columns": 12,
+                  "rows": 1
+                },
+                "component": "bound-list",
+                "source": {
+                  "name": "databases.leases",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "juniper",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-moss",
+        "role": "builder",
+        "parent": "t-juniper",
+        "state": {
+          "kind": "working",
+          "verb": "shipping slice 3"
+        },
+        "machine": "local",
+        "line": "Slice 3 is up; the rounding cap waits on you.",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              },
+              {
+                "id": "plan",
+                "title": "Plan",
+                "area": {
+                  "column": 1,
+                  "row": 3,
+                  "columns": 12,
+                  "rows": 1
+                },
+                "component": "drawn",
+                "source": {
+                  "name": "garden.drawing",
+                  "params": {
+                    "drawing": "plan"
+                  }
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "moss",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-tidal-wren",
+        "role": "fixer",
+        "parent": "t-moss",
+        "state": {
+          "kind": "waitingOnYou",
+          "ask": "ask-cap",
+          "since": "2026-11-11T10:49:00Z"
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "tidal wren",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-quiet-heron",
+        "role": "fixer",
+        "parent": "t-moss",
+        "state": {
+          "kind": "waits",
+          "forStep": "spec"
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "quiet heron",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-calm-moth",
+        "role": "plan",
+        "parent": "t-quiet-heron",
+        "state": {
+          "kind": "waitingOnYou",
+          "ask": "ask-gate",
+          "since": "2026-11-11T10:00:00Z"
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "calm moth",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-dusk-otter",
+        "role": "fixer",
+        "parent": "t-moss",
+        "state": {
+          "kind": "idle"
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "dusk otter",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-fern",
+        "role": "builder",
+        "parent": "t-juniper",
+        "state": {
+          "kind": "stalled",
+          "silentFor": 1080000
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": [
+            {
+              "id": "p-pairing-1",
+              "edit": {
+                "kind": "remove",
+                "region": "canvas"
+              },
+              "by": {
+                "kind": "tendy",
+                "tendy": "t-fern"
+              },
+              "at": "2026-11-11T11:10:00Z"
+            }
+          ]
+        },
+        "name": "fern",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-ember",
+        "role": "fixer",
+        "parent": "t-fern",
+        "state": {
+          "kind": "stoppedByDaemon"
+        },
+        "machine": "devbox",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "ember",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-reed",
+        "role": "builder",
+        "parent": "t-moss",
+        "state": {
+          "kind": "idle"
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": null,
+        "proposedName": "rate limiter",
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "reed",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-still-sedge",
+        "role": "safety-reviewer",
+        "parent": "t-fern",
+        "state": {
+          "kind": "working",
+          "verb": "judging a check"
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": "safety-rules",
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "still sedge",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      },
+      {
+        "id": "t-pale-rush",
+        "role": "safety-reviewer",
+        "parent": "t-reed",
+        "state": {
+          "kind": "idle"
+        },
+        "machine": "local",
+        "line": "",
+        "activeAt": "2026-11-11T11:20:00.000Z",
+        "helping": "safety-rules",
+        "proposedName": null,
+        "board": {
+          "template": {
+            "id": "garden",
+            "regions": [
+              {
+                "id": "canvas",
+                "title": null,
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 8,
+                  "rows": 2
+                },
+                "component": "canvas",
+                "source": {
+                  "name": "garden.canvas",
+                  "params": {}
+                }
+              },
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 9,
+                  "row": 1,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              },
+              {
+                "id": "conversation",
+                "title": null,
+                "area": {
+                  "column": 9,
+                  "row": 2,
+                  "columns": 4,
+                  "rows": 1
+                },
+                "component": "conversation",
+                "source": {
+                  "name": "garden.conversation",
+                  "params": {}
+                }
+              }
+            ]
+          },
+          "proposals": []
+        },
+        "name": "pale rush",
+        "startedAt": "2026-11-11T09:00:00.000Z"
+      }
+    ],
+    "asks": [
+      {
+        "id": "ask-cap",
+        "from": "t-tidal-wren",
+        "askedBy": "tendy",
+        "context": "The rate limiter takes one cap.",
+        "questions": [
+          {
+            "question": "Cap per endpoint, or per plan?",
+            "options": [
+              {
+                "label": "Per endpoint",
+                "consequence": "Each endpoint gets its own limit.",
+                "lean": true,
+                "whole": null
+              },
+              {
+                "label": "Per plan",
+                "consequence": "One limit covers every call a plan makes.",
+                "lean": false,
+                "whole": null
+              }
+            ],
+            "several": false,
+            "ownWords": "none"
+          }
+        ],
+        "wait": {
+          "kind": "blocks"
+        },
+        "raisedAt": "2026-11-11T10:49:00Z",
+        "answerBy": "2026-11-11T13:00:00Z",
+        "field": {
+          "kind": "choice"
+        }
+      },
+      {
+        "id": "ask-gate",
+        "from": "t-calm-moth",
+        "askedBy": "tendy",
+        "context": "calm-moth wants to install packages in its checkout.",
+        "questions": [
+          {
+            "question": "Let calm-moth run bun install?",
+            "options": [
+              {
+                "label": "Allow",
+                "consequence": "It installs and carries on.",
+                "lean": false,
+                "whole": null
+              },
+              {
+                "label": "Refuse",
+                "consequence": "It plans without the packages.",
+                "lean": false,
+                "whole": null
+              }
+            ],
+            "several": false,
+            "ownWords": "none"
+          }
+        ],
+        "wait": {
+          "kind": "assumption",
+          "assumption": "The install stays refused."
+        },
+        "raisedAt": "2026-11-11T10:00:00Z",
+        "answerBy": "2026-11-11T11:00:00Z",
+        "field": {
+          "kind": "choice"
+        }
+      }
+    ],
+    "drawn": [
+      {
+        "by": "t-moss",
+        "region": "plan",
+        "view": {
+          "kind": "stack",
+          "items": [
+            {
+              "kind": "heading",
+              "text": "Plan",
+              "level": 2
+            },
+            {
+              "kind": "prose",
+              "markdown": "2 of 6 slices shipped."
+            }
+          ]
+        },
+        "made": {
+          "kind": "tendy",
+          "tendy": "t-moss"
+        }
+      },
+      {
+        "by": "t-dusk-otter",
+        "region": "canvas",
+        "view": {
+          "kind": "page",
+          "tendy": "t-dusk-otter",
+          "page": "handoff"
+        },
+        "made": {
+          "kind": "tendy",
+          "tendy": "t-dusk-otter"
+        }
+      },
+      {
+        "by": "t-reed",
+        "region": "canvas",
+        "view": {
+          "kind": "page",
+          "tendy": "t-reed",
+          "page": "invoice-preview"
+        },
+        "made": {
+          "kind": "tendy",
+          "tendy": "t-reed"
+        }
+      }
+    ],
+    "pages": [
+      {
+        "tendy": "t-moss",
+        "page": "rounding-notes",
+        "format": "markdown",
+        "revision": 1
+      },
+      {
+        "tendy": "t-dusk-otter",
+        "page": "handoff",
+        "format": "markdown",
+        "revision": 2
+      },
+      {
+        "tendy": "t-reed",
+        "page": "invoice-preview",
+        "format": "html",
+        "revision": 1
+      }
+    ],
+    "threads": [
+      {
+        "id": "th-rounding-1",
+        "tendy": "t-moss",
+        "page": "rounding-notes",
+        "on": {
+          "kind": "element",
+          "selector": "p:nth-of-type(1)",
+          "quote": "half to even"
+        },
+        "body": "Is this what finance asked for?",
+        "at": "2026-11-11T11:20:00.000Z",
+        "replies": [
+          {
+            "from": {
+              "kind": "tendy",
+              "tendy": "t-moss"
+            },
+            "body": "Yes, in the 3 November thread.",
+            "at": "2026-11-11T11:24:00.000Z"
+          }
+        ],
+        "resolved": null,
+        "mark": null
+      }
+    ],
+    "published": [
+      {
+        "name": "databases.leases",
+        "value": {
+          "from": "databases",
+          "items": [
+            {
+              "id": "db-1",
+              "title": "db-1",
+              "end": "t-moss",
+              "word": null,
+              "tone": "plain"
+            },
+            {
+              "id": "db-2",
+              "title": "db-2",
+              "end": "t-fern",
+              "word": "idle 20 h",
+              "tone": "warn"
+            }
+          ]
+        },
+        "at": "2026-11-11T11:29:00.000Z"
+      }
+    ],
+    "waiting": [
+      {
+        "id": "call-1",
+        "procedure": "tendies.say",
+        "about": {
+          "kind": "tendy",
+          "tendy": "t-reed"
+        },
+        "machine": "devbox",
+        "at": "2026-11-11T11:25:00.000Z",
+        "hand": {
+          "kind": "person"
+        },
+        "refused": null
+      },
+      {
+        "id": "call-2",
+        "procedure": "tendies.rename",
+        "about": {
+          "kind": "tendy",
+          "tendy": "t-reed"
+        },
+        "machine": "devbox",
+        "at": "2026-11-11T11:26:00.000Z",
+        "hand": {
+          "kind": "person"
+        },
+        "refused": {
+          "kind": {
+            "kind": "gone"
+          },
+          "why": "t-reed has ended on devbox"
+        }
+      }
+    ],
+    "machines": [
+      {
+        "kind": "here",
+        "machine": "local"
+      },
+      {
+        "kind": "connected",
+        "machine": "devbox"
+      }
+    ],
+    "automations": [
+      {
+        "garden": "t-juniper",
+        "automations": "off"
+      },
+      {
+        "garden": "t-moss",
+        "automations": "on"
+      },
+      {
+        "garden": "t-tidal-wren",
+        "automations": "off"
+      },
+      {
+        "garden": "t-quiet-heron",
+        "automations": "off"
+      },
+      {
+        "garden": "t-calm-moth",
+        "automations": "off"
+      },
+      {
+        "garden": "t-dusk-otter",
+        "automations": "off"
+      },
+      {
+        "garden": "t-fern",
+        "automations": "off"
+      },
+      {
+        "garden": "t-ember",
+        "automations": "off"
+      },
+      {
+        "garden": "t-reed",
+        "automations": "off"
+      },
+      {
+        "garden": "t-still-sedge",
+        "automations": "off"
+      },
+      {
+        "garden": "t-pale-rush",
+        "automations": "off"
+      }
+    ],
+    "deletions": []
+  }
+]
