@@ -2,6 +2,7 @@ import { defineToolkit, done } from "tend"
 
 export default defineToolkit({
   id: "tendy",
+  name: "Tendy",
   settings: [],
   secrets: [],
   tools: {

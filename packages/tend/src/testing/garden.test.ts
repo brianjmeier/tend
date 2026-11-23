@@ -14,6 +14,7 @@ const role = (id: string, tools: readonly string[]): Role =>
 
 const hours = defineToolkit({
   id: "hours",
+  name: "Hours",
   settings: [
     { id: "hours.week", label: "Working hours", default: { zone: "UTC", start: 9, end: 18 }, control: { kind: "json" }, refuses: refusesNothing },
     { id: "hours.days", label: "Working days", default: 5, control: { kind: "json" }, refuses: refusesNothing },
@@ -85,6 +86,7 @@ const allowReads = async (): Promise<Ruling> => ({ kind: "allow", reason: "it on
 
 const reads = defineToolkit({
   id: "reads",
+  name: "Reads",
   settings: [],
   secrets: [],
   tools: { rules: { says: "What reads rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reads") } },
@@ -167,6 +169,7 @@ describe("calls", () => {
 describe("a toolkit's own tool on a machine it names", () => {
   const relay = defineToolkit({
     id: "relay",
+    name: "Relay",
     settings: [],
     secrets: [],
     tools: {
@@ -269,6 +272,7 @@ describe("settings", () => {
     const asked: Json[] = []
     const late = defineToolkit({
       id: "late",
+      name: "Late",
       settings: [
         {
           id: "late.week",
@@ -302,6 +306,7 @@ describe("settings", () => {
   test("a list reads the person's items and then the default's, the default's alone until the person chooses, and writes only an array", async () => {
     const notes = defineToolkit({
       id: "notes",
+      name: "Notes",
       settings: [{ id: "notes.kept", label: "Kept notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: { says: "" } }, refuses: refusesNothing }],
       secrets: [],
       tools: { read: { says: "Reads the kept notes.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("notes.kept", json) as unknown as Json) } },
@@ -323,6 +328,7 @@ describe("settings", () => {
   test("a toolkit that reads a setting nothing declares has a bug its tests meet", async () => {
     const stray = defineToolkit({
       id: "stray",
+      name: "Stray",
       settings: [],
       secrets: [],
       tools: { read: { says: "Reads what it never declared.", input: {}, onlyReads: true, call: async (tend) => done("read", tend.setting("stray.missing", json).kind) } },
@@ -453,6 +459,7 @@ describe("listeners, draws and the repository", () => {
   test("a restart forgets every listener's run in flight, as a daemon that stopped and started again does, and keeps what the stores hold", async () => {
     const stuck = defineToolkit({
       id: "stuck",
+      name: "Stuck",
       settings: [],
       secrets: [],
       tools: { kept: { says: "What the stuck listener kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("runs")) } },
@@ -520,7 +527,7 @@ describe("the role book", () => {
   })
 
   test("every role of the garden holds a base toolkit's tools without picking them, the Gardener too, and a role that picks one is refused", async () => {
-    const lamp = defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, parts: {}, ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, parts: {}, ended: async () => {} })
     const g = garden({ toolkits: [lamp], roles: [role("builder", [])] })
     expect([g.role("builder" as never)?.tools, g.role("gardener" as never)?.tools]).toEqual([["lamp.light"], ["lamp.light"]] as never)
     expect(await g.wear("builder").call("lamp.light", {})).toEqual(done("lit", true))
@@ -545,6 +552,7 @@ describe("the clock", () => {
 describe("the person's press", () => {
   const relay = defineToolkit({
     id: "relay",
+    name: "Relay",
     settings: [],
     secrets: [],
     tools: {
@@ -561,6 +569,7 @@ describe("the person's press", () => {
   })
   const refuses = defineToolkit({
     id: "refuses",
+    name: "Refuses",
     settings: [],
     secrets: [],
     tools: { rules: { says: "What refuses rules on.", input: {}, onlyReads: true, call: async () => done("rules", "refuses") } },
@@ -666,6 +675,7 @@ describe("a supervisor's helpers", () => {
   const scripted: { run: Script } = { run: async () => {} }
   const watch = defineToolkit({
     id: "watch",
+    name: "Watch",
     settings: [],
     secrets: [],
     tools: { rules: { says: "What watch rules on.", input: {}, onlyReads: true, call: async () => done("rules", "watch") } },
@@ -691,6 +701,7 @@ describe("a supervisor's helpers", () => {
   })
   const keeper = defineToolkit({
     id: "keeper",
+    name: "Keeper",
     settings: [],
     secrets: [],
     tools: { ended: { says: "What the end of the Tendy named ended.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("ended", await tend.store.get(`ended-${input.tendy}`)) } },

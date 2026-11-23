@@ -17,6 +17,7 @@ const answerOf = <T>(read: Proxying<T>, field: string, value: (answer: T) => Jso
 export const mcpProxyToolkit = (proxying: McpProxy): Toolkit =>
   defineToolkit({
     id: "mcp_proxy",
+    name: "MCP proxy",
     settings: [],
     secrets: [],
     tools: {

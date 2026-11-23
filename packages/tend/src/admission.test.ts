@@ -36,6 +36,7 @@ const planted = () => {
   const byTool: Made[] = []
   const shelf = defineToolkit({
     id: "shelf",
+    name: "Shelf",
     settings: [],
     secrets: [],
     tools: {
@@ -62,6 +63,7 @@ const planted = () => {
   }
   const watch = defineToolkit({
     id: "watch",
+    name: "Watch",
     settings: [],
     secrets: [],
     tools: { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } },
@@ -222,6 +224,7 @@ describe("listing", () => {
   test("a part handed to a Tendy is listed to it, after its role's picks, as the toolkit's id, a dot and the part's tool, and an open tool its role picks is listed in its place while the part fills it; no other Tendy of its role is listed either", async () => {
     const crew = defineToolkit({
       id: "crew",
+      name: "Crew",
       settings: [],
       secrets: [],
       tools: { start: { says: "Starts a worker holding the work part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the work.", ["work"]) }, review: REVIEW },
@@ -240,9 +243,10 @@ describe("listing", () => {
   })
 
   test("an open tool filled by another toolkit's part is listed once, under the open tool's name and in the words of the toolkit that declared it", async () => {
-    const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
     const desk = defineToolkit({
       id: "desk",
+      name: "Desk",
       settings: [],
       secrets: [],
       tools: { start: { says: "Starts a reviewer holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("reviewer", "Review.", ["stamp"]) } },
@@ -261,9 +265,10 @@ describe("listing", () => {
   })
 
   test("a part's fill of an open tool its Tendy's role does not pick gives that Tendy nothing: the open tool is neither listed nor admitted", async () => {
-    const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
     const desk = defineToolkit({
       id: "desk",
+      name: "Desk",
       settings: [],
       secrets: [],
       tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Work.", ["stamp"]) } },

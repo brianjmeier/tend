@@ -11,6 +11,7 @@ const judge = async (_tend: Tend, _call: GatedCall, tool: ToolCall): Promise<Rul
 
 export default defineToolkit({
   id: "safety",
+  name: "Safety",
   settings: [],
   secrets: [],
   tools: { rules: { says: "What safety rules on.", input: {}, onlyReads: true, call: async () => done("rules", "it lets reads through and refuses writes") } },

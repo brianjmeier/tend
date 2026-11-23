@@ -25,6 +25,8 @@ export const menuGroups = (...groups: readonly (readonly MenuItem[])[]): MenuEnt
     .filter((group) => group.length > 0)
     .flatMap((group, index): MenuEntry[] => (index === 0 ? [...group] : [{ kind: "separator" }, ...group]))
 
+const NOTE = "flex min-h-7 w-full items-center rounded-row px-[10px] py-1 text-left text-meta text-muted outline-none"
+
 const ITEM =
   "flex h-7 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
 
@@ -64,8 +66,8 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.kind === "choice") return <ChoiceRow key={index} item={item} />
         if (item.kind === "note")
           return (
-            <BaseMenu.Item key={index} disabled title={item.label} className={cx(ITEM, "text-ink")}>
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <BaseMenu.Item key={index} disabled className={NOTE}>
+              <span className="min-w-0 flex-1 break-words">{item.label}</span>
             </BaseMenu.Item>
           )
         if (item.kind === "verb")

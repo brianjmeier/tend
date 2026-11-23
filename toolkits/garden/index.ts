@@ -37,6 +37,7 @@ const onPicked = (picked: Picked, act: (id: TendyId) => Promise<Answer>): Promis
 
 export default defineToolkit({
   id: "garden",
+  name: "Garden",
   settings: [],
   secrets: [],
   tools: {

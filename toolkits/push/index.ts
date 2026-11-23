@@ -12,6 +12,7 @@ const messageRefusal = (message: string): Answer | null => {
 
 export default defineToolkit({
   id: "push",
+  name: "Push",
   settings: [],
   secrets: [],
   tools: {

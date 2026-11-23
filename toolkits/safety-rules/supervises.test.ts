@@ -15,6 +15,7 @@ const AT = "2026-01-05T09:00:00.000Z"
 
 const pr = defineToolkit({
   id: "pr",
+  name: "Pull requests",
   settings: [],
   secrets: [],
   tools: {

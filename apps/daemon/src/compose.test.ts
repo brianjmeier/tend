@@ -559,6 +559,7 @@ describe("roles.words", () => {
 
 export default defineToolkit({
   id: "chore",
+  name: "Chore",
   settings: [],
   secrets: [],
   tools: {
@@ -1204,6 +1205,7 @@ const POST_TOOL = `import { defineToolkit, done, refusesNothing } from "tend"
 
 export default defineToolkit({
   id: "post",
+  name: "Post",
   settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey", "blue"] }, refuses: refusesNothing }],
   secrets: [],
   tools: {
@@ -1448,6 +1450,7 @@ const tokenOf = (tend: Tend) => {
 
 export default defineToolkit({
   id: "${id}",
+  name: "Toolkit ${id}",
   settings: [],
   secrets: ${secrets},
   tools: { read: { says: "Reads the signed sign-in.", input: {}, onlyReads: true, call: async (tend) => tokenOf(tend) } },
@@ -1567,6 +1570,7 @@ const ENDS_TOOL = `import { defineToolkit, findTendy, refused } from "tend"
 
 export default defineToolkit({
   id: "ends",
+  name: "Ends",
   settings: [],
   secrets: [],
   tools: {
@@ -1706,6 +1710,7 @@ const acted = async (tend: Tend, act: string): Promise<string> => {
 
 export default defineToolkit({
   id: "keep",
+  name: "Keep",
   settings: [],
   secrets: [],
   tools: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, call: async (tend) => done("checked", tend.checked().filter((allowed) => allowed.by === "keep").map((allowed) => allowed.reason)) } },
@@ -2367,6 +2372,7 @@ const LEAVE_TOOL = `import { defineToolkit } from "tend"
 
 export default defineToolkit({
   id: "leave",
+  name: "Leave",
   settings: [],
   secrets: [],
   tools: {
@@ -2506,6 +2512,7 @@ const REACH_TOOL = `import { defineToolkit, done } from "tend"
 
 export default defineToolkit({
   id: "reach",
+  name: "Reach",
   settings: [],
   secrets: [],
   tools: {
@@ -3977,6 +3984,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
 
 export default defineToolkit({
   id: "vault",
+  name: "Vault",
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
   tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
@@ -5764,6 +5772,7 @@ describe("the composed daemon runs the listeners of the roles its Tendies wear",
 
 export default defineToolkit({
   id: "seen",
+  name: "Seen",
   settings: [],
   secrets: [],
   tools: {
@@ -5938,6 +5947,7 @@ describe("the composed daemon runs a toolkit's listeners once for each Tendy who
 
 export default defineToolkit({
   id: "beat",
+  name: "Beat",
   settings: [],
   secrets: [],
   tools: { count: { says: "How many beats were kept.", input: {}, onlyReads: true, call: async (tend) => done("beats", ((await tend.store.get("beats")) ?? []) as Json) } },
@@ -6057,6 +6067,7 @@ describe("devbox runs the listeners of the Tendies it hosts, and the machine you
 
 export default defineToolkit({
   id: "mark",
+  name: "Mark",
   settings: [],
   secrets: [],
   tools: {
@@ -7253,6 +7264,7 @@ describe("the composed daemon carries the person's comments to a page's Tendy", 
 
 export default defineToolkit({
   id: "told",
+  name: "Told",
   settings: [],
   secrets: [],
   tools: {
@@ -8026,7 +8038,7 @@ describe("the call a program's tool spelling names", () => {
   })
 
   test("a tool a Tendy holds only by a hand reads as its call too, as a tool its role picks does", () => {
-    const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } }, ended: async () => {} })
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } }, ended: async () => {} })
     const named = callOf(() => ({ toolkits: () => [crew] }))
     expect(["crew_finish", "mcp__tend_0123456789abcdef__crew_finish"].map(named)).toEqual(["crew.finish", "crew.finish"])
   })
@@ -8375,6 +8387,7 @@ const SECRET_TOOL = `import { defineToolkit, done } from "tend"
 
 export default defineToolkit({
   id: "vault",
+  name: "Vault",
   settings: [],
   secrets: [{ id: "vault.key", label: "Vault key" }],
   tools: { peek: { says: "Says whether the vault's key is given.", input: {}, onlyReads: true, call: async () => done("peeked", null) } },
@@ -8687,6 +8700,7 @@ const judge = async (_tend: Tend, call: GatedCall, gated: Called): Promise<Rulin
 
 export default defineToolkit({
   id: "gatekeeper",
+  name: "Gatekeeper",
   settings: [],
   secrets: [],
   tools: { lets: { says: "What the gatekeeper lets in.", input: {}, onlyReads: true, call: async () => done("lets", "no MCP call") } },

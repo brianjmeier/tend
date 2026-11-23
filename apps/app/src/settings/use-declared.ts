@@ -18,7 +18,7 @@ export type DeclaredState = {
   readonly edits: Edits
   readonly notes: ReadonlyMap<SettingId, Notice>
   readonly write: (setting: Setting, edit: Edit) => void
-  readonly save: (setting: Setting, own: readonly Json[]) => Promise<Notice | null>
+  readonly save: (setting: Setting, value: Json) => Promise<Notice | null>
   readonly giveSecret: (setting: Setting, value: string | null) => Promise<boolean>
   readonly refuse: (setting: Setting, why: string) => void
 }
@@ -53,8 +53,8 @@ export const useDeclared = (client: Client, writeSetting: WriteSetting, name: st
     const told = await sent(setting, edit)
     if (told !== null) note(setting, told)
   }
-  const save = async (setting: Setting, own: readonly Json[]): Promise<Notice | null> => {
-    const told = await sent(setting, { kind: "value", value: [...own] })
+  const save = async (setting: Setting, value: Json): Promise<Notice | null> => {
+    const told = await sent(setting, { kind: "value", value })
     if (told === null || told.tone === "error") return told
     note(setting, told)
     return null

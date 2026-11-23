@@ -320,6 +320,7 @@ const noop = async () => ({ kind: "refused" as const, refusal: { kind: { kind: "
 const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
   defineToolkit({
     id,
+    name: `Toolkit ${id}`,
     settings: [],
     secrets: [],
     tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: noop } },

@@ -7,7 +7,7 @@ export const MACHINES_LINKED = SettingId.spelled("machines.linked")
 
 export const LINKED_SETTING: SettingDecl = {
   id: MACHINES_LINKED,
-  label: "The machines this one links to, each by its name and the ssh host that reaches it",
+  label: "Linked machines",
   default: {},
   control: { kind: "json" },
   refuses: refusesNothing,

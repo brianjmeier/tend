@@ -43,8 +43,8 @@ type Held = { programs: Json; ladders: Json }
 
 const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) => {
   const listed = (): ListedSetting[] => [
-    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: { kind: "list", titledBy: "name", starts: NEW_PROGRAM }, value: held.programs }, chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.programs) },
-    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Models", control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, value: held.ladders }, chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
+    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: { kind: "list", titledBy: "name", starts: NEW_PROGRAM }, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.programs) },
+    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Models", control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
   ]
   const client: FakeClient = fakeClient({
     live: [],

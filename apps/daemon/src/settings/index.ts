@@ -12,6 +12,7 @@ export type Owner = { readonly kind: "toolkit"; readonly id: ToolkitId } | { rea
 
 type Declared = {
   readonly owner: Owner
+  readonly heading: string
   readonly label: string
   readonly default: Json
   readonly control: Control
@@ -66,21 +67,23 @@ const ownerWords = (owner: Owner): string => (owner.kind === "tend" ? "Tend" : `
 
 const isUnder = (owner: string, id: string): boolean => id === owner || id.startsWith(`${owner}.`)
 
-const declaredOf = (owner: Owner, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
-  ...settings.map((setting) => [setting.id, { owner, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
-  ...secrets.map((secret) => [secret.id, { owner, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing }] as const),
+export const TEND_HEADING = "Tend"
+
+const declaredOf = (owner: Owner, heading: string, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
+  ...settings.map((setting) => [setting.id, { owner, heading, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
+  ...secrets.map((secret) => [secret.id, { owner, heading, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing }] as const),
 ]
 
 export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]): { readonly kind: "declared"; readonly declarations: Declarations } | { readonly kind: "refused"; readonly why: string } => {
   const roles = registry.roles().flatMap((info) => {
     const role = registry.role(info.id)
-    return role === null ? [] : [role]
+    return role === null ? [] : [{ role, name: info.name }]
   })
   const toolkits = registry.toolkits()
   const all = [
-    ...declaredOf({ kind: "tend" }, own, []),
-    ...toolkits.flatMap((toolkit) => declaredOf({ kind: "toolkit", id: toolkit.id }, toolkit.settings, toolkit.secrets)),
-    ...roles.flatMap((role) => declaredOf({ kind: "role", id: role.id }, role.settings, role.secrets)),
+    ...declaredOf({ kind: "tend" }, TEND_HEADING, own, []),
+    ...toolkits.flatMap((toolkit) => declaredOf({ kind: "toolkit", id: toolkit.id }, toolkit.name, toolkit.settings, toolkit.secrets)),
+    ...roles.flatMap(({ role, name }) => declaredOf({ kind: "role", id: role.id }, name, role.settings, role.secrets)),
   ]
   const declared = new Map<SettingId, Declared>()
   const refusals: string[] = []
@@ -218,11 +221,11 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const setting = { id, path: [], label: declared.label, control: declared.control }
     if (declared.control.kind === "secret") {
       const from: From = given().includes(id) ? { kind: "chosen", at: garden } : { kind: "default" }
-      return { setting: { ...setting, value: null }, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null, items: null }
+      return { setting: { ...setting, value: null }, heading: declared.heading, chosen: from.kind === "chosen" && from.at === garden, from, above: { kind: "default" }, default: null, items: null }
     }
     const read = seen(part, garden, id, declared)
     const above = walked(part, wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden), id, declared).from
-    return { setting: { ...setting, value: read.value }, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default, items: read.items }
+    return { setting: { ...setting, value: read.value }, heading: declared.heading, chosen: read.from.kind === "chosen" && read.from.at === garden, from: read.from, above, default: declared.default, items: read.items }
   }
 
   const listedIn = (garden: TendyId, id: SettingId, declared: Declared): boolean => {
@@ -234,7 +237,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
   const listedHere = (id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc()
     const read = seenHere((key) => doc.part(key), id, declared)
-    return { setting: { id, path: [], label: declared.label, control: declared.control, value: read.value }, chosen: read.from.kind === "machine", from: read.from, above: { kind: "default" }, default: declared.default, items: read.items }
+    return { setting: { id, path: [], label: declared.label, control: declared.control, value: read.value }, heading: declared.heading, chosen: read.from.kind === "machine", from: read.from, above: { kind: "default" }, default: declared.default, items: read.items }
   }
 
   const committed = async (failing: string, change: (doc: Doc) => Change): Promise<Answer | null> => {

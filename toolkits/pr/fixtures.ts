@@ -16,6 +16,7 @@ const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills:
 const allowing = (id: string, rule: (call: GatedCall) => Ruling): Toolkit =>
   defineToolkit({
     id,
+    name: `Toolkit ${id}`,
     settings: [],
     secrets: [],
     tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", "reviewer requests") } },

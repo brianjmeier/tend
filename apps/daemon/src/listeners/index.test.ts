@@ -59,6 +59,7 @@ const picking = (id: string, tools: readonly string[]): Role => declaring(id, to
 const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
   defineToolkit({
     id: "guard",
+    name: "Guard",
     settings: [],
     secrets: [],
     tools: { rules: { says: "What the guard rules on.", input: {}, onlyReads: true, call: async () => done("rules", "counting") } },
@@ -88,6 +89,7 @@ type Tally = {
 const tally = (version: string, t: Tally, listener: string): Toolkit =>
   defineToolkit({
     id: "tally",
+    name: "Tally",
     settings: [],
     secrets: [],
     tools: { count: { says: "The count so far.", input: {}, onlyReads: true, call: async (tend) => done("count", (await tend.store.get("n")) ?? 0) } },
@@ -905,6 +907,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
 
 const bell = defineToolkit({
   id: "bell",
+  name: "Bell",
   settings: [],
   secrets: [],
   tools: { ring: { says: "Rings the bell.", input: {}, onlyReads: false, call: async () => done("rung", true) } },

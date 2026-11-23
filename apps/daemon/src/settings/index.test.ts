@@ -34,6 +34,7 @@ const DEFAULTS = id("builder.defaults")
 const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
   defineToolkit({
     id: "hours",
+    name: "Working hours",
     settings: [
       { id: "hours.zone", label: "Time zone", default: "utc", control: { kind: "select", options: ["utc", "local"] }, refuses: refusesNothing },
       { id: "hours.limits", label: "Limits", default: { daily: 8, weekly: 40 }, control: { kind: "json" }, refuses: refusesNothing },
@@ -64,7 +65,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
   const byRole = new Map(roles.map((one) => [one.id, one]))
   return {
     role: (at) => byRole.get(at) ?? null,
-    roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: one.id, slot, pickable: true })),
+    roles: () => roles.map((one, slot): RoleInfo => ({ id: one.id, name: `The ${one.id}`, slot, pickable: true })),
     toolkit: (at) => byToolkit.get(at) ?? null,
     toolkits: () => toolkits,
     tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
@@ -163,6 +164,22 @@ describe("declarations", () => {
     const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
     expect(clash).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
+  })
+
+  test("each setting is listed under the words of who declares it: Tend's own under Tend, a toolkit's under its name, a role's under the role's name, never an id", async () => {
+    const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing }
+    const found = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], []), builder()]), [own])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => found.declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [DEFAULTS], gardenAlone: [], ...ALL_HERE })
+    expect(settings.listed(HOME).map((one) => [one.setting.id, one.heading])).toEqual([
+      ["gate.safety", "Tend"],
+      ["hours.zone", "Working hours"],
+      ["hours.limits", "Working hours"],
+      ["hours.token", "Working hours"],
+      ["builder.model", "The builder"],
+      ["builder.safety", "The builder"],
+    ])
+    expect(settings.listedHere().map((one) => [one.setting.id, one.heading])).toEqual([["builder.defaults", "The builder"]])
   })
 
   test("an owner's own name and the names under it are declared", () => {
@@ -278,7 +295,7 @@ describe("this machine's own and garden alone", () => {
     expect([inGardens.map(kindOf), writer.doc().revision]).toEqual([["refused invalid", "refused invalid"], before])
     expect(kindOf(await settings.write(MACHINE_SCOPE, DEFAULTS, [], "pr-board"))).toBe("done")
     expect([settings.here(DEFAULTS), chosen(settings, INNER, DEFAULTS)]).toEqual([{ chosen: "pr-board", default: "blank" }, "pr-board"])
-    expect(settings.listedHere()).toEqual([{ setting: { id: DEFAULTS, path: [], label: expect.any(String), control: expect.anything(), value: "pr-board" }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "blank", items: null }])
+    expect(settings.listedHere()).toEqual([{ setting: { id: DEFAULTS, path: [], label: expect.any(String), control: expect.anything(), value: "pr-board" }, heading: "The builder", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "blank", items: null }])
     expect([listing(settings, HOME, DEFAULTS), listing(settings, INNER, DEFAULTS), listing(settings, OUTER, TOKEN)]).toEqual([undefined, undefined, undefined])
     expect(listing(settings, INNER, ZONE)).toBeDefined()
   })

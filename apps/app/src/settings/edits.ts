@@ -45,8 +45,6 @@ export const without = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V>
 export type Group = { readonly name: string; readonly listed: readonly ListedSetting[] }
 
 export const groupsOf = (listed: readonly ListedSetting[]): readonly Group[] => {
-  const names = [...new Set(listed.map((each) => ownerOf(each.setting.id)))]
-  return names.map((name) => ({ name, listed: listed.filter((each) => ownerOf(each.setting.id) === name) }))
+  const names = [...new Set(listed.map((each) => each.heading))]
+  return names.map((name) => ({ name, listed: listed.filter((each) => each.heading === name) }))
 }
-
-const ownerOf = (id: SettingId): string => id.split(".")[0]!

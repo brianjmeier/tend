@@ -25,6 +25,8 @@ import { ROW } from "./row"
 import { HandedFolder, yourFolderOn, type YourFolderPlace } from "./your-folder"
 import { hostsOf } from "../use-set-up"
 import { foldersOfGarden, foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "./folder-picker"
+import type { LinkingPlace } from "./linked-machines"
+import { outcomeOf } from "../outcome"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
@@ -56,6 +58,8 @@ const MACHINE: From = { kind: "machine" }
 type AskedOn = { readonly mcpProxy: McpProxyPlace; readonly yourFolder: YourFolderPlace; readonly folders: FolderPlace }
 
 const ASKED_NOWHERE: AskedOn = { mcpProxy: { kind: "none" }, yourFolder: { kind: "none" }, folders: FOLDERS_NOWHERE }
+
+const LINKING_NONE: LinkingPlace = { kind: "none" }
 
 const chosenAt = (at: TendyId): From => ({ kind: "chosen", at })
 
@@ -182,10 +186,15 @@ export function SettingsPage({
     }
   }, [client, here])
   const keptIn = (garden: TendyId, name: string): AskedOn => ({ ...ASKED_NOWHERE, folders: foldersOfGarden(client, garden, `${name}'s machine`) })
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, hosts, ...asked })
-  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE)
+  const readLinks = useCallback(async () => {
+    const outcome = outcomeOf(await client.call("machines.links", {}))
+    return outcome.kind === "answer" ? outcome.answer : null
+  }, [client])
+  const linkingHere: LinkingPlace = { kind: "here", readLinks, entries: [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry])) }
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, hosts, linking, ...asked })
+  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
-    ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }),
+    ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),
     secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
   })
   return (
@@ -231,7 +240,7 @@ export function SettingsPage({
                     Health of every machine
                   </Press>
                 </p>
-                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE)} />
+                <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
                 {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
               </>
             ) : null}
@@ -243,7 +252,7 @@ export function SettingsPage({
                     <LastHeard words={heard} className="" />
                   </p>
                 )}
-                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, HOME_NAME), SECRETS_HERE)} />
+                <DeclaredSettings settings={homeSettings} place={placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, HOME_NAME), SECRETS_HERE, LINKING_NONE)} />
               </>
             ) : null}
             {section.kind === "garden" ? <GardenSettings key={section.garden.id} client={client} garden={section.garden} place={gardenPlace(section.garden)} /> : null}

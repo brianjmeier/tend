@@ -31,6 +31,7 @@ const plain = (id: string, tools: readonly string[]) =>
 
 const shelf = defineToolkit({
   id: "shelf",
+  name: "Shelf",
   settings: [],
   secrets: [],
   tools: { put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => done("shelved", input.item) } },

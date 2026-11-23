@@ -2,6 +2,7 @@ import { defineToolkit, findTendy, parsePlace, placeWords, refused } from "tend"
 
 export default defineToolkit({
   id: "crew",
+  name: "Crew",
   settings: [],
   secrets: [],
   tools: {

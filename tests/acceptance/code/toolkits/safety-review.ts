@@ -135,6 +135,7 @@ const reviewed = async (tend: Tend, call: GatedCall, tool: ToolCall): Promise<Se
 
 export default defineToolkit({
   id: "safety-review",
+  name: "Safety review",
   settings: [],
   secrets: [],
   tools: {

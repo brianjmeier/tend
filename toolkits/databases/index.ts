@@ -397,6 +397,7 @@ const cliRefuses: Refuses = (value) => (typeof value === "string" && value.trim(
 
 export default defineToolkit({
   id: "databases",
+  name: "Databases",
   settings: [
     { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text" }, refuses: cliRefuses },
     { id: FOLDER, label: "The folder on this machine where each Tendy's database keeps its own folder", default: "", control: { kind: "folder" }, refuses: refusesNothing },

@@ -63,6 +63,7 @@ test("a Tendy's roster leaves out every supervisor's helper; Tend's own hand see
 const supervising = (id: string, covers: Covers | null): Toolkit =>
   defineToolkit({
     id,
+    name: `Toolkit ${id}`,
     settings: [],
     secrets: [],
     tools: { kept: { says: "Reads its store.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) } },

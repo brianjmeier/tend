@@ -1,0 +1,94 @@
+import { describe, expect, test } from "bun:test"
+
+import type { MachineEntry, MachineLink } from "../../protocol/src/index"
+import { FIXTURE_NOW } from "./fake"
+import { ALL_LINKED, hostsAwayWords, linkedMachinesOf, linkedNamed, NO_SSH_HOSTS, NONE_LINKED, READING_HOSTS, unlinkLines, type HostsRead, type LinkedSeen } from "./set-up"
+
+const DOWN: MachineLink["link"] = { kind: "down", since: "2026-11-11T11:00:00.000Z" }
+
+const linkOf = (machine: string, host: string, link: MachineLink["link"], start: MachineLink["start"], ownHandOff: MachineLink["ownHandOff"]): MachineLink => ({ machine, host, link, seen: null, build: null, start, ownHandOff })
+
+const CLEAR: MachineLink["ownHandOff"] = { kind: "clear" }
+
+const hostsRead = (hosts: readonly string[], notes: readonly string[]): HostsRead => ({ kind: "read", hosts: { hosts, notes } })
+
+const here = (links: readonly MachineLink[], entries: readonly MachineEntry[]): LinkedSeen => ({ kind: "here", links, entries })
+
+describe("the linked machines, as rows, read the same way the first screen reads them", () => {
+  test("each machine kept is a row with its name and the ssh host that reaches it, in the order kept, saying how its link stands", () => {
+    const links = [linkOf("devbox", "tend-devbox", { kind: "connected" }, { kind: "steady" }, CLEAR), linkOf("studio", "studio", DOWN, { kind: "starting" }, CLEAR)]
+    const shown = linkedMachinesOf({ devbox: "tend-devbox", studio: "studio" }, here(links, []), hostsRead([], []), FIXTURE_NOW)
+    expect([shown.rows, shown.none]).toEqual([
+      [
+        { machine: "devbox", host: "tend-devbox", stage: { kind: "connected" }, handOff: null },
+        { machine: "studio", host: "studio", stage: { kind: "connecting", words: "starting Tend on studio" }, handOff: null },
+      ],
+      null,
+    ])
+  })
+
+  test("a link that failed says why, a hand-off of your folder that failed says why beside it, and a machine not heard says how lately it was", () => {
+    const failed = linkOf("devbox", "devbox", DOWN, { kind: "failed", why: "the ssh host devbox did not answer" }, CLEAR)
+    const handOff = linkOf("studio", "studio", { kind: "connected" }, { kind: "steady" }, { kind: "failed", why: "your folder was not handed to studio: the disk is full" })
+    const heard: MachineEntry = { kind: "notConnected", machine: "attic", lastConnected: "2026-11-11T09:30:00.000Z", reach: { kind: "trying" }, redials: true }
+    const shown = linkedMachinesOf({ devbox: "devbox", studio: "studio", attic: "attic" }, here([failed, handOff], [heard]), hostsRead([], []), FIXTURE_NOW)
+    expect(shown.rows).toEqual([
+      { machine: "devbox", host: "devbox", stage: { kind: "failed", words: "Tend did not start on devbox: the ssh host devbox did not answer" }, handOff: null },
+      { machine: "studio", host: "studio", stage: { kind: "connected" }, handOff: "your folder was not handed to studio: the disk is full" },
+      { machine: "attic", host: "attic", stage: { kind: "notConnected", heard: "last heard 2h ago" }, handOff: null },
+    ])
+  })
+
+  test("with no machine kept, it says none is linked yet, whatever shape the kept value has", () => {
+    for (const kept of [{}, null, "devbox", ["devbox"]]) expect(linkedMachinesOf(kept, here([], []), hostsRead([], []), FIXTURE_NOW)).toMatchObject({ rows: [], none: NONE_LINKED })
+    expect(NONE_LINKED).toBe("No machine is linked yet.")
+  })
+
+  test("Add a machine offers each ssh host not linked yet, named as the host is, and a host already reached is not offered again", () => {
+    const shown = linkedMachinesOf({ box: "devbox" }, here([], []), hostsRead(["devbox", "studio", "attic"], []), FIXTURE_NOW)
+    expect([shown.offers, shown.notes]).toEqual([
+      [
+        { host: "studio", name: "studio", taken: null },
+        { host: "attic", name: "attic", taken: null },
+      ],
+      [],
+    ])
+  })
+
+  test("a host whose name already names a linked machine is offered with the words that say so, for a name of its own", () => {
+    const shown = linkedMachinesOf({ studio: "studio-old" }, here([], []), hostsRead(["studio"], []), FIXTURE_NOW)
+    expect(shown.offers).toEqual([{ host: "studio", name: "studio", taken: "studio already names the machine reached by studio-old: give this one a name of its own" }])
+  })
+
+  test("each state of the ssh hosts has words: reading, none left, none named, the config's own note, a refusal whole", () => {
+    const notesOf = (hosts: HostsRead, kept: { readonly [name: string]: string }) => linkedMachinesOf(kept, here([], []), hosts, FIXTURE_NOW).notes
+    const missing = "~/.ssh/config is not there, so no ssh hosts are offered."
+    expect([
+      notesOf({ kind: "reading" }, {}),
+      notesOf(hostsRead(["devbox"], []), { devbox: "devbox" }),
+      notesOf(hostsRead([], []), {}),
+      notesOf(hostsRead([], [missing]), {}),
+      notesOf({ kind: "refused", why: "the ssh hosts are read on the machine you sit at, and devbox is a machine it links" }, {}),
+    ]).toEqual([[READING_HOSTS], [ALL_LINKED], [NO_SSH_HOSTS], [missing], ["the ssh hosts are read on the machine you sit at, and devbox is a machine it links"]])
+    expect([READING_HOSTS, ALL_LINKED]).toEqual(["Reading the ssh hosts in ~/.ssh/config.", "Every ssh host in ~/.ssh/config is linked."])
+  })
+
+  test("on a linked machine, its rows show name and host alone, and Add a machine says the hosts are read on the machine you sit at", () => {
+    const shown = linkedMachinesOf({ studio: "studio" }, { kind: "away", machine: "devbox" }, hostsRead(["attic"], []), FIXTURE_NOW)
+    expect(shown).toEqual({ rows: [{ machine: "studio", host: "studio", stage: null, handOff: null }], none: null, offers: [], notes: [hostsAwayWords("devbox")] })
+    expect(hostsAwayWords("devbox")).toBe("The ssh hosts are read on the machine you sit at, and devbox is a machine it links: a machine is added to devbox from devbox itself.")
+  })
+
+  test("a machine is linked under the name given, beside what is kept, and the value kept stays a map of name to host", () => {
+    expect(linkedNamed({ devbox: "tend-devbox" }, "attic-2", "attic")).toEqual({ devbox: "tend-devbox", "attic-2": "attic" })
+    expect(linkedNamed(null, "studio", "studio")).toEqual({ studio: "studio" })
+  })
+
+  test("removing a machine says what stops, and that Tend on that machine itself is left running", () => {
+    expect(unlinkLines({ machine: "devbox", host: "tend-devbox", stage: null, handOff: null })).toEqual([
+      "Tend stops linking to devbox through the ssh host tend-devbox.",
+      "Tendies on devbox are no longer reached from here.",
+      "Tend keeps running on devbox itself: stop its daemon in devbox's section first to end it there.",
+    ])
+  })
+})

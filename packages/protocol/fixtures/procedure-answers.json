@@ -10,6 +10,7 @@
           "kind": "toggle"
         }
       },
+      "heading": "Tend",
       "chosen": false,
       "from": {
         "kind": "default"
@@ -40,6 +41,7 @@
           "kind": "json"
         }
       },
+      "heading": "Tend",
       "chosen": true,
       "from": {
         "kind": "machine"
@@ -738,6 +740,7 @@
           "kind": "toggle"
         }
       },
+      "heading": "Tend",
       "chosen": false,
       "from": {
         "kind": "chosen",
@@ -1056,6 +1059,7 @@
           "kind": "json"
         }
       },
+      "heading": "Tend",
       "chosen": true,
       "from": {
         "kind": "machine"

@@ -209,6 +209,7 @@ const closed = async (tend: Tend, tickets: readonly string[]): Promise<Answer> =
 
 export default defineToolkit({
   id: "tickets",
+  name: "Tickets",
   settings: [],
   secrets: [{ id: TOKEN, label: "Linear API key" }],
   tools: {

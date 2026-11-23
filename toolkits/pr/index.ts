@@ -15,6 +15,7 @@ const LANDABLE_EVERY_MS = 60_000
 
 export default defineToolkit({
   id: "pr",
+  name: "Pull requests",
   settings: [...SETTINGS, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
   secrets: [],
   tools: { ...readTools, ...writeTools, ...claimTools, ...landingTools },

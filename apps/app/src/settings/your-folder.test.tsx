@@ -28,6 +28,7 @@ const daemonWith = (control: Control, named: string | null, answers: Answers) =>
   const listedOn = (): ListedSetting[] => (named === null ? [] : [
     {
       setting: { id: SettingId.spelled("code.own"), path: [], label: LABEL, control, value: own },
+      heading: "Tend",
       chosen: own !== "",
       from: own === "" ? { kind: "default" } : { kind: "machine" },
       above: { kind: "default" },

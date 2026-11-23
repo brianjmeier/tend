@@ -19,6 +19,7 @@ const JOB: Handed = { toolkit: ToolkitId.spelled("chore"), part: PartName.spelle
 
 const chore = defineToolkit({
   id: "chore",
+  name: "Chore",
   settings: [],
   secrets: [],
   tools: {},

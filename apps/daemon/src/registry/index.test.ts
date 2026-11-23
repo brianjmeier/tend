@@ -25,6 +25,7 @@ const bare = (id: string, tools: readonly string[]) => carrying(id, tools, [])
 
 const shelf = defineToolkit({
   id: "shelf",
+  name: "Shelf",
   settings: [],
   secrets: [],
   tools: { peek: { says: "The items on the shelf.", input: {}, onlyReads: true, call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "unused" } }) } },
@@ -38,6 +39,7 @@ const shelf = defineToolkit({
 
 const lamp = defineToolkit({
   id: "lamp",
+  name: "Lamp",
   settings: [],
   secrets: [],
   tools: {
@@ -55,6 +57,7 @@ const lamp = defineToolkit({
 const supervisingToolkit = (id: string, helpers: readonly string[]) =>
   defineToolkit({
     id,
+    name: `Toolkit ${id}`,
     settings: [],
     secrets: [],
     tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => done("rules", id) } },
@@ -98,6 +101,7 @@ describe("the registry", () => {
   test("a role may pick an open tool a part fills: it loads, it is not listed the open tool, and it is not pickable in the Spawn list", async () => {
     const crew = defineToolkit({
       id: "crew",
+      name: "Crew",
       settings: [],
       secrets: [],
       tools: { review: REVIEW },
@@ -114,9 +118,9 @@ describe("the registry", () => {
   })
 
   test("a part may fill an open tool of another toolkit; a fill naming an open tool no toolkit declares, or taking another input than it, does not load", async () => {
-    const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
     const deskFilling = (call: string, open: Parameters<typeof fill>[0]) =>
-      defineToolkit({ id: "desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { stamp: { tools: {}, fills: { [call]: fill(open, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } }, ended: async () => {} })
+      defineToolkit({ id: "desk", name: "Desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { stamp: { tools: {}, fills: { [call]: fill(open, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } }, ended: async () => {} })
     const loading = async (desk: ReturnType<typeof deskFilling>): Promise<Loaded> => {
       const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/toolkits/desk.ts": { default: desk }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
       return loadRegistry(files, load, ["/code"], [])

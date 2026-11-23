@@ -1,9 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { From, Json, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import type { Choice } from "../../../../packages/view/src/index"
-import type { HostsRead } from "../../../../packages/view/src/set-up"
 import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { cx } from "../kit/icons"
@@ -24,6 +23,8 @@ import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
 import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
 import { FolderField, type FolderPlace } from "./folder-picker"
+import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "./linked-machines"
+import { useHosts, type ReadHosts } from "./use-hosts"
 import type { DeclaredState, Listing } from "./use-declared"
 import { MARK, ROW, SECTION_BODY } from "./row"
 
@@ -51,9 +52,8 @@ export type Place = {
   readonly yourFolder: YourFolderPlace
   readonly folders: FolderPlace
   readonly hosts: ReadHosts
+  readonly linking: LinkingPlace
 }
-
-export type ReadHosts = () => Promise<HostsRead>
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
@@ -131,20 +131,6 @@ function DurationField({ setting, value, onCommit }: { readonly setting: Setting
       <NumberField label={`Minutes: ${setting.label}`} value={parts.minutes} least={0} most={59} unit="minutes" onCommit={(minutes) => onCommit(lengthOf({ ...parts, minutes }))} />
     </span>
   )
-}
-
-const useHosts = (read: ReadHosts): HostsRead => {
-  const [hosts, setHosts] = useState<HostsRead>({ kind: "reading" })
-  useEffect(() => {
-    let live = true
-    void read().then((heard) => {
-      if (live) setHosts(heard)
-    })
-    return () => {
-      live = false
-    }
-  }, [read])
-  return hosts
 }
 
 function SshHostField({ setting, value, read, onChoose }: { readonly setting: Setting; readonly value: Json; readonly read: ReadHosts; readonly onChoose: (host: string) => void }) {
@@ -265,6 +251,7 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => fromWords(item.from, place)} />
   if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <LadderRows listed={listed} state={state} place={place} picks={picks} words={(item) => fromWords(item.from, place)} />
   if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} />
+  if (listed.setting.id === MACHINES_LINKED && place.linking.kind !== "none") return <LinkedMachineRows listed={listed} state={state} place={place} linking={place.linking} />
   if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
   if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} starts={control.starts} state={state} place={place} />
   if (listed.setting.id === YOUR_FOLDER && place.yourFolder.kind === "here")

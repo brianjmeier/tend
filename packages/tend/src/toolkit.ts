@@ -1,6 +1,6 @@
 import { RoleId, SHAPES, type Answer, type Json, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
-import { declared, fn, listed, listensOf, often, once, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
+import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
 import type { GatedCall, Ruling } from "./ports"
 import { skillsOf, type SkillDeclaration } from "./role"
@@ -84,6 +84,7 @@ export type Published = {
 
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
+  readonly name: string
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
   readonly tools: { readonly [Name in keyof A]: Tool<A[Name]> }
@@ -110,6 +111,7 @@ export type SupervisingDeclaration<Ss extends readonly unknown[]> = { readonly c
 
 export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown[] = readonly unknown[], Ss extends readonly unknown[] = readonly unknown[], Ps extends PartInputs = PartInputs> = {
   readonly id: string
+  readonly name: string
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
   readonly tools: { readonly [Name in keyof A]: ToolDeclaration<A[Name]> | OpenTool<A[Name]> }
@@ -136,11 +138,16 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const base = typeof declaration.base === "boolean" ? declaration.base : fault("base", "must be true, for a toolkit every role holds, or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
     const parts = partsOf(declaration.parts, { toolkit: id, opens }, fault)
+    const name = namedOf(declaration.name, fault)
     once([...names, ...parts.flatMap((part) => Object.keys(part.tools))], "tools and parts", fault)
     once([...listens, ...parts.flatMap((part) => part.listens)].map((listener) => listener.id), "listens and parts", fault)
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && parts.length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), ended: fn(declaration.ended, "ended", fault) }
+    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), ended: fn(declaration.ended, "ended", fault) }
   })
+
+const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
+
+const namedOf = (declared: unknown, fault: Fault): string => (typeof declared === "string" && declared.trim() !== "" ? oneLine(declared, "name", fault) : fault("name", NAME_WORDS))
 
 const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor or a part"
 

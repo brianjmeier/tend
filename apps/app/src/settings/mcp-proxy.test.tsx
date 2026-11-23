@@ -24,6 +24,7 @@ const daemon = (first: readonly McpProxyServer[]) => {
   const listedHere = (): ListedSetting[] => [
     {
       setting: { id: SettingId.spelled("mcpProxy.servers"), path: [], label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, value: servers },
+      heading: "Tend",
       chosen: servers.length > 0,
       from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
       above: { kind: "default" },

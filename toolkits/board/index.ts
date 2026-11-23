@@ -29,6 +29,7 @@ const oneBody = (): Answer => refused("invalid", "a page is written as html or a
 
 export default defineToolkit({
   id: "board",
+  name: "Board",
   settings: [],
   secrets: [],
   tools: {

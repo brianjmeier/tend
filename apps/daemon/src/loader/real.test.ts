@@ -31,6 +31,7 @@ import { says } from "../lib/says"
 
 export default defineToolkit({
   id: "shelf",
+  name: "Shelf",
   settings: [],
   secrets: [],
   tools: { count: { says, input: {}, onlyReads: true, call: async () => done("count", 0) } },
@@ -176,6 +177,24 @@ describe("the real build", () => {
     expect(refused).toEqual([
       `${join(root, "old/roles/counter.ts")}: role "counter": carries must be a list of the toolkits the role carries whole: [] when it carries none`,
       `${join(root, "older/toolkits/lamp.ts")}: toolkit "lamp": parts must be a record of parts, each { tools, fills, listens, skills, owes }: {} when the toolkit hands none`,
+    ])
+  })
+
+  test("your folder written before a toolkit named itself in words: the refusal names the file and what to write in it", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })\n`)
+    await mkdir(join(root, "older/toolkits"), { recursive: true })
+    await writeFile(join(root, "older/toolkits/lamp.ts"), `import { defineToolkit, done } from "tend"\nexport default defineToolkit({ id: "lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })\n`)
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), join(root, "older")], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error("the shipped code did not load")
+    expect(loaded.code.state().folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))).toEqual([
+      `${join(root, "older/toolkits/lamp.ts")}: toolkit "lamp": name must be the toolkit's name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr`,
     ])
   })
 

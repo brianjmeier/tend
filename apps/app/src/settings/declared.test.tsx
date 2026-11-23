@@ -28,6 +28,7 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
   const listed = (): ListedSetting[] =>
     kept.map((one) => ({
       setting: { id: SettingId.spelled(one.id), path: [], label: one.label, control: one.control, value: values.get(one.id) ?? null },
+      heading: "Tend",
       chosen: true,
       from: { kind: "chosen", at: HOME },
       above: { kind: "default" },

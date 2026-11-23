@@ -21,6 +21,7 @@ const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills:
 
 const onWords = defineToolkit({
   id: "words-safety",
+  name: "Words safety",
   settings: [],
   secrets: [],
   tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "lifting gates" }) } },
@@ -47,6 +48,7 @@ type Heard = { readonly answers: Answer[]; input: Json }
 const lander = (heard: Heard) =>
   defineToolkit({
     id: "lander",
+    name: "Lander",
     settings: [],
     secrets: [],
     tools: { idle: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => doneAll({}) } },

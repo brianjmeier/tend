@@ -82,30 +82,35 @@ describe("a listed setting", () => {
 
   test("says where its value comes from: chosen at a garden it names, or the default", () => {
     const home = { kind: "chosen", at: "t-home" }
-    expect(kindOf({ setting, chosen: false, from: home, above: home, default: "utc", items: null })).toBe("decoded")
-    expect(kindOf({ setting, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "utc", items: null })).toBe("decoded")
-    expect(kindOf({ setting, chosen: false, from: { kind: "chosen" }, above: home, default: "utc" })).toBe("refused")
-    expect(kindOf({ setting, chosen: false, from: { kind: "above" }, above: home, default: "utc" })).toBe("refused")
-    expect(kindOf({ setting, chosen: false, above: home, default: "utc" })).toBe("refused")
+    expect(kindOf({ setting, heading: "Working hours", chosen: false, from: home, above: home, default: "utc", items: null })).toBe("decoded")
+    expect(kindOf({ setting, heading: "Working hours", chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "utc", items: null })).toBe("decoded")
+    expect(kindOf({ setting, heading: "Working hours", chosen: false, from: { kind: "chosen" }, above: home, default: "utc" })).toBe("refused")
+    expect(kindOf({ setting, heading: "Working hours", chosen: false, from: { kind: "above" }, above: home, default: "utc" })).toBe("refused")
+    expect(kindOf({ setting, heading: "Working hours", chosen: false, above: home, default: "utc" })).toBe("refused")
   })
 
   test("says where its value would come from without this garden's own choice, which is what clearing it gives", () => {
     const here = { kind: "chosen", at: "t-outer" }
-    expect(kindOf({ setting, chosen: true, from: here, above: { kind: "chosen", at: "t-home" }, default: "utc", items: null })).toBe("decoded")
-    expect(kindOf({ setting, chosen: true, from: here, default: "utc" })).toBe("refused")
+    expect(kindOf({ setting, heading: "Working hours", chosen: true, from: here, above: { kind: "chosen", at: "t-home" }, default: "utc", items: null })).toBe("decoded")
+    expect(kindOf({ setting, heading: "Working hours", chosen: true, from: here, default: "utc" })).toBe("refused")
   })
 
   test("carries its declared default, which may be null and is never left out", () => {
-    expect(kindOf({ setting, chosen: true, from: { kind: "chosen", at: "t-home" }, above: { kind: "default" }, default: null, items: null })).toBe("decoded")
-    expect(kindOf({ setting, chosen: true, from: { kind: "chosen", at: "t-home" }, above: { kind: "default" }, items: null })).toBe("refused")
+    expect(kindOf({ setting, heading: "Working hours", chosen: true, from: { kind: "chosen", at: "t-home" }, above: { kind: "default" }, default: null, items: null })).toBe("decoded")
+    expect(kindOf({ setting, heading: "Working hours", chosen: true, from: { kind: "chosen", at: "t-home" }, above: { kind: "default" }, items: null })).toBe("refused")
   })
 
   test("a list says where each of its items was chosen; any other setting has no items, and says so", () => {
     const decisions = { id: "safety-rules.decisions", path: [], label: "Decisions", value: [{ says: "a" }, { says: "b" }], control: { kind: "list", titledBy: "says", starts: { says: "" } } }
     const items = [{ value: { says: "a" }, from: { kind: "chosen", at: "t-outer" } }, { value: { says: "b" }, from: { kind: "default" } }]
     const here = { kind: "chosen", at: "t-outer" }
-    expect(kindOf({ setting: decisions, chosen: true, from: here, above: { kind: "default" }, default: [{ says: "b" }], items })).toBe("decoded")
-    expect(kindOf({ setting: decisions, chosen: true, from: here, above: { kind: "default" }, default: [], items: [{ value: { says: "a" } }] })).toBe("refused")
-    expect(kindOf({ setting: decisions, chosen: true, from: here, above: { kind: "default" }, default: [] })).toBe("refused")
+    expect(kindOf({ setting: decisions, heading: "Safety rules", chosen: true, from: here, above: { kind: "default" }, default: [{ says: "b" }], items })).toBe("decoded")
+    expect(kindOf({ setting: decisions, heading: "Safety rules", chosen: true, from: here, above: { kind: "default" }, default: [], items: [{ value: { says: "a" } }] })).toBe("refused")
+    expect(kindOf({ setting: decisions, heading: "Safety rules", chosen: true, from: here, above: { kind: "default" }, default: [] })).toBe("refused")
+  })
+
+  test("says the words it is headed by, which are never left out", () => {
+    expect(kindOf({ setting, heading: "Working hours", chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "utc", items: null })).toBe("decoded")
+    expect(kindOf({ setting, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "utc", items: null })).toBe("refused")
   })
 })

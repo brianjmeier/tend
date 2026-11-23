@@ -134,7 +134,7 @@ const menuOf = async (line: HTMLElement, verb: string) => {
 
 describe("the Settings tab", () => {
   test("holds the settings page, with a section for every Tendy under Home in the order the gardens list draws them, which reads Home's settings and writes them to Home's Tendy", async () => {
-    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: true, items: null }
+    const listed = { setting: { id: "agents.sound", path: [], label: "Sound", value: true, control: { kind: "toggle" } }, heading: "Agents", chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: true, items: null }
     const client = fakeClient({
       live: [],
       reachable: true,
@@ -948,7 +948,7 @@ describe("the garden shell on the daemon's data", () => {
     const rowOf = (machine: string): HTMLElement => body().getByRole("radio", { name: machine }).closest("[data-place]") as HTMLElement
     const hostsAre = (hosts: readonly string[], notes: readonly string[] = []): Script => ({ "machines.hosts": () => answered({ hosts, notes }) })
     const linkOf = (machine: string, link: unknown, start: unknown) => ({ machine, host: `${machine}-host`, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
-    const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: {}, items: null }]) })
+    const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: {}, items: null }]) })
     const DONE = () => answered({ kind: "done", done: {} })
 
     test("with this machine alone, it asks where Home should run, offers this machine chosen, and one press with a glyph", async () => {
@@ -1057,7 +1057,7 @@ describe("the garden shell on the daemon's data", () => {
 
     describe("once Home is started, the programs found", () => {
       const homeOn = (machine: string): Data => ({ ...fixture(), tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
-      const listedAre = (value: unknown): Script => ({ "settings.list": () => answered([{ setting: { id: "programs", path: [], label: "Programs", value, control: { kind: "json" } }, chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, default: [], items: null }]) })
+      const listedAre = (value: unknown): Script => ({ "settings.list": () => answered([{ setting: { id: "programs", path: [], label: "Programs", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, default: [], items: null }]) })
       const found = (adapter: string, path: string) => ({ kind: "found", adapter, path })
       const missing = (adapter: string) => ({ kind: "missing", adapter })
       const programRows = () => [...document.querySelectorAll("[data-program]")].map((row) => [row.getAttribute("data-program"), row.textContent])

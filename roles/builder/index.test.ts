@@ -143,6 +143,7 @@ const refusing = { calls: [] as readonly string[] }
 
 const WARDEN = defineToolkit({
   id: "warden",
+  name: "Warden",
   settings: [],
   secrets: [],
   tools: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },

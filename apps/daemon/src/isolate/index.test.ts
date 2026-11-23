@@ -23,6 +23,7 @@ const processes = realWorld().processes
 
 const echo = defineToolkit({
   id: "echo",
+  name: "Echo",
   settings: [],
   secrets: [],
   tools: { say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) } },

@@ -51,13 +51,67 @@ export const PROGRAMS_LATER = "Programs can be added later in settings."
 export const THIS_MACHINE = "This machine"
 export const NO_SSH_HOSTS = "~/.ssh/config names no ssh host Tend can connect to."
 
-const stageOf = (machine: string, entry: MachineEntry, link: MachineLink | null, now: number): LinkStage => {
+const stageOf = (machine: string, entry: MachineEntry | null, link: MachineLink | null, now: number): LinkStage => {
   const words = link === null ? null : machineStartWords(machine, link.start)
   if (link !== null && (link.start.kind === "failed" || link.start.kind === "nothingToPlace")) return { kind: "failed", words: words! }
   if (words !== null) return { kind: "connecting", words }
-  const runs = link === null ? entry.kind === "connected" : linkRuns(link.link)
+  const runs = link === null ? entry?.kind === "connected" : linkRuns(link.link)
   if (runs) return { kind: "connected" }
-  return { kind: "notConnected", heard: entry.kind === "notConnected" ? heardSince(entry.lastConnected, now) : heardSince(null, now) }
+  return { kind: "notConnected", heard: entry?.kind === "notConnected" ? heardSince(entry.lastConnected, now) : heardSince(null, now) }
+}
+
+export type HostOffer = { readonly host: string; readonly name: string; readonly taken: string | null }
+
+export type LinkedRow = { readonly machine: string; readonly host: string; readonly stage: LinkStage | null; readonly handOff: string | null }
+
+export type LinkedSeen = { readonly kind: "here"; readonly links: readonly MachineLink[]; readonly entries: readonly MachineEntry[] } | { readonly kind: "away"; readonly machine: string }
+
+export type LinkedMachines = { readonly rows: readonly LinkedRow[]; readonly none: string | null; readonly offers: readonly HostOffer[]; readonly notes: readonly string[] }
+
+export const NONE_LINKED = "No machine is linked yet."
+export const READING_HOSTS = "Reading the ssh hosts in ~/.ssh/config."
+export const ALL_LINKED = "Every ssh host in ~/.ssh/config is linked."
+
+export const hostsAwayWords = (machine: string): string => `The ssh hosts are read on the machine you sit at, and ${machine} is a machine it links: a machine is added to ${machine} from ${machine} itself.`
+
+type Named = readonly (readonly [string, string])[]
+
+const keptIn = (linked: Json): Named => (isRecord(linked) ? Object.entries(linked as { readonly [name: string]: Json }).flatMap(([name, host]) => (typeof host === "string" ? [[name, host] as const] : [])) : [])
+
+const takenWords = (name: string, named: Named): string | null => {
+  const holder = named.find(([one]) => one === name)
+  return holder === undefined ? null : `${name} already names the machine reached by ${holder[1]}: give this one a name of its own`
+}
+
+const hostOffersOf = (hosts: HostsRead, named: Named): readonly HostOffer[] =>
+  hosts.kind === "read" ? hosts.hosts.hosts.filter((host) => !named.some(([, reached]) => reached === host)).map((host) => ({ host, name: host, taken: takenWords(host, named) })) : []
+
+const addingNotesOf = (hosts: HostsRead, offers: readonly HostOffer[]): readonly string[] => {
+  if (hosts.kind === "reading") return [READING_HOSTS]
+  if (hosts.kind === "read" && hosts.hosts.hosts.length > 0 && offers.length === 0 && hosts.hosts.notes.length === 0) return [ALL_LINKED]
+  return hostsNotesOf(hosts)
+}
+
+const linkedRowOf = (machine: string, host: string, seen: LinkedSeen, now: number): LinkedRow => {
+  if (seen.kind === "away") return { machine, host, stage: null, handOff: null }
+  const link = seen.links.find((one) => one.machine === machine) ?? null
+  const entry = seen.entries.find((one) => one.machine === machine) ?? null
+  return { machine, host, stage: stageOf(machine, entry, link, now), handOff: link?.ownHandOff.kind === "failed" ? link.ownHandOff.why : null }
+}
+
+export const unlinkLines = (row: LinkedRow): readonly string[] => [
+  `Tend stops linking to ${row.machine} through the ssh host ${row.host}.`,
+  `Tendies on ${row.machine} are no longer reached from here.`,
+  `Tend keeps running on ${row.machine} itself: stop its daemon in ${row.machine}'s section first to end it there.`,
+]
+
+export const linkedMachinesOf = (linked: Json, seen: LinkedSeen, hosts: HostsRead, now: number): LinkedMachines => {
+  const named = keptIn(linked)
+  const rows = named.map(([machine, host]) => linkedRowOf(machine, host, seen, now))
+  const none = rows.length === 0 ? NONE_LINKED : null
+  if (seen.kind === "away") return { rows, none, offers: [], notes: [hostsAwayWords(seen.machine)] }
+  const offers = hostOffersOf(hosts, named)
+  return { rows, none, offers, notes: addingNotesOf(hosts, offers) }
 }
 
 const rowOf = (entry: MachineEntry, links: readonly MachineLink[], now: number): PlaceRow => {
@@ -79,9 +133,9 @@ const hostsNotesOf = (hosts: HostsRead): readonly string[] => {
 }
 
 const placeOf = (data: Data, now: number, reads: SetUpReads): SetUp => {
-  const known = data.machines.map((one) => one.machine)
-  const offered = reads.hosts.kind === "read" ? reads.hosts.hosts.hosts.filter((host) => !known.includes(host)) : []
-  const rows: readonly PlaceRow[] = [...data.machines.map((one) => rowOf(one, reads.links, now)), ...offered.map((host): PlaceRow => ({ kind: "host", machine: host, label: host }))]
+  const known: Named = data.machines.map((one) => [one.machine, reads.links.find((link) => link.machine === one.machine)?.host ?? one.machine])
+  const offered = hostOffersOf(reads.hosts, known).filter((offer) => offer.taken === null)
+  const rows: readonly PlaceRow[] = [...data.machines.map((one) => rowOf(one, reads.links, now)), ...offered.map((offer): PlaceRow => ({ kind: "host", machine: offer.host, label: offer.host }))]
   const chosen = rows.find((row) => row.machine === reads.chosen) ?? rows[0]!
   return { kind: "place", question: PLACE_QUESTION, rows, chosen: chosen.machine, press: pressOf(chosen), hostsNotes: hostsNotesOf(reads.hosts) }
 }
@@ -98,7 +152,9 @@ export const programEntryOf = (listed: Json, adapter: string, machine: string, p
 
 export const programsWith = (listed: Json, entry: Json): Json => [...(Array.isArray(listed) ? listed : []), entry]
 
-export const linkedWith = (linked: Json, host: string): Json => ({ ...(isRecord(linked) ? (linked as { readonly [key: string]: Json }) : {}), [host]: host })
+export const linkedNamed = (linked: Json, name: string, host: string): Json => ({ ...(isRecord(linked) ? (linked as { readonly [key: string]: Json }) : {}), [name]: host })
+
+export const linkedWith = (linked: Json, host: string): Json => linkedNamed(linked, host, host)
 
 export const linkedWithout = (linked: Json, machine: string): Json => Object.fromEntries(Object.entries(isRecord(linked) ? (linked as { readonly [key: string]: Json }) : {}).filter(([name]) => name !== machine))
 

@@ -83,6 +83,7 @@ const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Rul
 
 export default defineToolkit({
   id: "safety-rules",
+  name: "Safety rules",
   settings: [
     { id: RULES, label: "The rules Safety judges every call by", default: NO_RULES, control: { kind: "json" }, refuses: rulesRefusal },
     { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: { kind: "list", titledBy: "says", starts: NEW_DECISION }, refuses: decisionsRefusal },

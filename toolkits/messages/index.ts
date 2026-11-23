@@ -55,6 +55,7 @@ const option = {
 
 export default defineToolkit({
   id: "messages",
+  name: "Messages",
   settings: [],
   secrets: [],
   tools: {

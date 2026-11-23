@@ -13,6 +13,7 @@
         ]
       }
     },
+    "heading": "Tend",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -34,6 +35,7 @@
         "kind": "toggle"
       }
     },
+    "heading": "Agents",
     "chosen": false,
     "from": {
       "kind": "chosen",
@@ -56,6 +58,7 @@
         "kind": "secret"
       }
     },
+    "heading": "Calendar",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -77,6 +80,7 @@
         "kind": "secret"
       }
     },
+    "heading": "Working hours",
     "chosen": false,
     "from": {
       "kind": "default"
@@ -97,6 +101,7 @@
         "kind": "json"
       }
     },
+    "heading": "Builder",
     "chosen": false,
     "from": {
       "kind": "default"
@@ -128,6 +133,7 @@
         }
       }
     },
+    "heading": "Safety rules",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -169,6 +175,7 @@
         "kind": "folder"
       }
     },
+    "heading": "Tend",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -190,6 +197,7 @@
         "kind": "repository"
       }
     },
+    "heading": "Builder",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -213,6 +221,7 @@
         "most": 100
       }
     },
+    "heading": "Databases",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -235,6 +244,7 @@
         "least": 60000
       }
     },
+    "heading": "Databases",
     "chosen": true,
     "from": {
       "kind": "chosen",
@@ -256,6 +266,7 @@
         "kind": "sshHost"
       }
     },
+    "heading": "Tunnels",
     "chosen": true,
     "from": {
       "kind": "chosen",

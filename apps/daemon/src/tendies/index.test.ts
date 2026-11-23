@@ -666,6 +666,7 @@ describe("the roster", () => {
 describe("what a Tendy was handed is kept with it", () => {
   const crew = defineToolkit({
     id: "crew",
+    name: "Crew",
     settings: [],
     secrets: [],
     tools: {},

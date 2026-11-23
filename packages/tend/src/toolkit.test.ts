@@ -7,6 +7,7 @@ import { defineToolkit, fill } from "./toolkit"
 
 const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclaration<ToolInputs> => ({
   id: "hours",
+  name: "Working hours",
   settings: [{ id: "hours.week", label: "Working hours", default: { zone: "UTC", days: [1, 2, 3, 4, 5], start: 9, end: 18 }, control: { kind: "json" }, refuses: refusesNothing }],
   secrets: [],
   tools: { now: { says: "The time on the person's clock.", input: {}, onlyReads: true, call: async () => done("working", true) } },
@@ -40,6 +41,15 @@ const judge: SupervisorDeclaration<unknown> = { id: "judge", when: async () => t
 describe("defineToolkit checks the declaration when the file loads", () => {
   test("a good declaration loads", () => {
     expect(defineToolkit(toolkit({})).id).toBe("hours" as never)
+  })
+
+  test("a toolkit says its name in the words a person reads; one with none, or with an empty or a two-line one, is told what to write", () => {
+    expect(defineToolkit(toolkit({ name: " Working hours " })).name).toBe("Working hours")
+    const { name: _name, ...unnamed } = toolkit({})
+    // @ts-expect-error
+    expect(() => defineToolkit(unnamed)).toThrow('toolkit "hours": name must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr')
+    expect(() => defineToolkit(toolkit({ name: "  " }))).toThrow('toolkit "hours": name must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr')
+    expect(() => defineToolkit(toolkit({ name: "Working\nhours" }))).toThrow('toolkit "hours": name must be one line')
   })
 
   test("a tool says what it supervises: nothing, or what it covers, its supervisors and the helpers they start", () => {
@@ -191,6 +201,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   test("a tool's input type is its schema's, so the schema and the type cannot drift", () => {
     defineToolkit({
       id: "typed",
+      name: "Typed",
       settings: [],
       secrets: [],
       tools: {
@@ -224,6 +235,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const lateLeases = async (): Promise<readonly string[] | null> => ["db-1"]
     defineToolkit({
       id: "typed",
+      name: "Typed",
       settings: [],
       secrets: [],
       tools: { now: { says: "Now.", input: {}, onlyReads: true, call: async () => done("now", 1) } },

@@ -7,7 +7,7 @@ import type { ReactElement } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ListItem, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
 import { TimersContext } from "../kit/timers"
@@ -26,17 +26,17 @@ const GARDENS = [
   { id: INNER, name: "fixer 2" },
 ]
 
-type Declared = { readonly id: string; readonly label: string; readonly control: Control; readonly default: Json }
+type Declared = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
 
-const SAFETY: Declared = { id: "gate.safety", label: "Safety", control: { kind: "select", options: ["reviewing", "yolo"] }, default: "reviewing" }
-const REPOSITORY: Declared = { id: "builder.repository", label: "The repository each Builder works in", control: { kind: "text" }, default: "" }
+const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: ["reviewing", "yolo"] }, default: "reviewing" }
+const REPOSITORY: Declared = { id: "builder.repository", heading: "Builder", label: "The repository each Builder works in", control: { kind: "text" }, default: "" }
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
-const DECISIONS: Declared = { id: "safety-rules.decisions", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", starts: STARTS }, default: [] }
-const SOUND: Declared = { id: "agents.sound", label: "Sound", control: { kind: "toggle" }, default: true }
-const LAYOUT: Declared = { id: "agents.layout", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
-const PACE: Declared = { id: "agents.pace", label: "Pace", control: { kind: "select", options: ["slow", "steady", "brisk", "fast", "racing"] }, default: "steady" }
-const RELEASE: Declared = { id: "models.release", label: "Stop a rested Tendy's program", control: { kind: "select", options: ["never", "5", "15", "30", "60"] }, default: "never" }
-const TOKEN: Declared = { id: "github.token", label: "GitHub token", control: { kind: "secret" }, default: null }
+const DECISIONS: Declared = { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", starts: STARTS }, default: [] }
+const SOUND: Declared = { id: "agents.sound", heading: "Agents", label: "Sound", control: { kind: "toggle" }, default: true }
+const LAYOUT: Declared = { id: "agents.layout", heading: "Agents", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
+const PACE: Declared = { id: "agents.pace", heading: "Agents", label: "Pace", control: { kind: "select", options: ["slow", "steady", "brisk", "fast", "racing"] }, default: "steady" }
+const RELEASE: Declared = { id: "models.release", heading: "Tend", label: "Stop a rested Tendy's program", control: { kind: "select", options: ["never", "5", "15", "30", "60"] }, default: "never" }
+const TOKEN: Declared = { id: "github.token", heading: "GitHub", label: "GitHub token", control: { kind: "secret" }, default: null }
 
 type Daemon = {
   readonly client: FakeClient
@@ -75,6 +75,7 @@ const daemon = (declared: readonly Declared[], refuse: (choice: SettingChoice) =
       const value = items === null ? single : items.map((item) => item.value)
       return {
         setting: { id: SettingId.spelled(each.id), path: [], label: each.label, control: each.control, value },
+        heading: each.heading,
         chosen: from.kind === "chosen" && from.at === here,
         from,
         above: secret ? { kind: "default" } : fromIn(ABOVE.get(here)!, each.id),
@@ -198,11 +199,16 @@ describe("appearance", () => {
 })
 
 describe("Home's settings, as they are declared", () => {
-  test("one row per setting, grouped by the first part of its id as it is spelled, each saying chosen or default", async () => {
-    const { client } = atHome([SAFETY, REPOSITORY, SOUND], ALWAYS)
-    await openHome(client)
-    const groups = [...document.querySelectorAll("[data-setting-group]")].map((group) => group.getAttribute("data-setting-group"))
-    expect(groups).toEqual(["gate", "builder", "agents"])
+  test("one row per setting, grouped under the words of who declares it, never an id, each saying chosen or default", async () => {
+    const { client } = atHome([SAFETY, REPOSITORY, SOUND, PACE], ALWAYS)
+    const { view } = await openHome(client)
+    const groups = [...document.querySelectorAll("[data-setting-group]")].map((group) => [group.getAttribute("aria-label"), [...group.querySelectorAll("[data-setting]")].map((one) => one.getAttribute("data-setting"))])
+    expect(groups).toEqual([
+      ["Tend", ["gate.safety"]],
+      ["Builder", ["builder.repository"]],
+      ["Agents", ["agents.sound", "agents.pace"]],
+    ])
+    expect(view.getAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual(["Tend", "Builder", "Agents"])
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined()
     expect(mark("gate.safety")).toBe("default")
   })
@@ -354,17 +360,24 @@ const goTo = async (view: Awaited<ReturnType<typeof page>>["view"], name: string
   await waitFor(() => expect(document.querySelector("[data-setting]")).not.toBeNull())
 }
 
-const LINKED: Declared = { id: "machines.linked", label: "Linked machines", control: { kind: "json" }, default: {} }
+const LINKED: Declared = { id: "machines.linked", heading: "Tend", label: "Linked machines", control: { kind: "json" }, default: {} }
 
-const machineDaemon = () => {
-  let kept: Json | null = null
+type Far = { readonly hosts: Frame; readonly links: readonly MachineLink[]; readonly refuse: (value: Json) => string | null }
+
+const FAR: Far = { hosts: answered({ hosts: ["devbox", "studio"], notes: [] }), links: [], refuse: () => null }
+
+const linkOf = (machine: string, host: string, link: MachineLink["link"], start: MachineLink["start"]): MachineLink => ({ machine, host, link, seen: null, build: null, start, ownHandOff: { kind: "clear" } })
+
+const machineDaemon = (declared: Declared, far: Far, initial: Json | null) => {
+  let kept: Json | null = initial
   const listedHere = (): ListedSetting[] => [
     {
-      setting: { id: SettingId.spelled(LINKED.id), path: [], label: LINKED.label, control: LINKED.control, value: kept ?? LINKED.default },
+      setting: { id: SettingId.spelled(declared.id), path: [], label: declared.label, control: declared.control, value: kept ?? declared.default },
+      heading: declared.heading,
       chosen: kept !== null,
       from: kept === null ? { kind: "default" } : { kind: "machine" },
       above: { kind: "default" },
-      default: LINKED.default,
+      default: declared.default,
       items: null,
     },
   ]
@@ -376,24 +389,125 @@ const machineDaemon = () => {
       "settings.list": () => answered([]),
       "settings.listHere": () => answered(listedHere()),
       "settings.writeHere": (choice) => {
+        const refusal = far.refuse(choice.value)
+        if (refusal !== null) return refusedWrite(refusal)
         kept = choice.value
         return answered({ kind: "done", done: { written: choice.id } })
       },
+      "machines.hosts": () => far.hosts,
+      "machines.links": () => answered(far.links),
     },
   })
-  return { client, writes: () => client.calls.filter((call) => call.name === "settings.writeHere" || call.name === "settings.write").map((call) => [call.name, call.input]) }
+  return {
+    client,
+    writes: () => client.calls.filter((call) => call.name === "settings.writeHere" || call.name === "settings.write").map((call) => [call.name, call.input]),
+    asked: (name: string) => client.calls.filter((call) => call.name === name).length,
+  }
 }
 
 describe("this machine's settings", () => {
   test("its section lists what is this machine's own, and a choice is written to this machine alone and says chosen here", async () => {
-    const shown = machineDaemon()
+    const shown = machineDaemon(SOUND, FAR, null)
     const { view } = await openSection(shown.client, "This machine")
-    expect(mark(LINKED.id)).toBe("default")
-    const field = view.getByRole("textbox", { name: LINKED.label })
-    await act(async () => void fireEvent.change(field, { target: { value: '{"devbox":"devbox-host"}' } }))
-    await act(async () => void fireEvent.blur(field))
-    await waitFor(() => expect(mark(LINKED.id)).toBe("chosen here"))
-    expect(shown.writes()).toEqual([["settings.writeHere", { id: LINKED.id, path: [], value: { devbox: "devbox-host" } }]])
+    expect(mark(SOUND.id)).toBe("default")
+    await press(view.getByRole("switch", { name: SOUND.label }))
+    await waitFor(() => expect(mark(SOUND.id)).toBe("chosen here"))
+    expect(shown.writes()).toEqual([["settings.writeHere", { id: SOUND.id, path: [], value: false }]])
+  })
+})
+
+describe("the machines this one links to", () => {
+  const linkedRow = (machine: string): HTMLElement => document.querySelector(`[data-linked-machine="${machine}"]`) as HTMLElement
+
+  const keptLinked = async (kept: Json, far: Far) => {
+    const shown = machineDaemon(LINKED, far, kept)
+    const opened = await openSection(shown.client, "This machine")
+    await waitFor(() => expect(document.querySelector("[data-linked-machines]")).not.toBeNull())
+    return { ...shown, view: opened.view }
+  }
+
+  const addMenu = async (view: Awaited<ReturnType<typeof keptLinked>>["view"]) => {
+    await waitFor(() => expect(shown(view)).toBe(true))
+    await act(async () => openMenu(view.getByRole("button", { name: "Add a machine" })))
+    return view.findByRole("menu", { name: "Add a machine" })
+  }
+
+  const shown = (view: Awaited<ReturnType<typeof keptLinked>>["view"]): boolean => view.queryByRole("button", { name: "Add a machine" }) !== null
+
+  test("no JSON is shown: with none kept it says no machine is linked yet, beside Add a machine", async () => {
+    const { view } = await keptLinked(null, FAR)
+    expect([view.queryByRole("textbox"), view.getByText("No machine is linked yet.").textContent, view.getByRole("button", { name: "Add a machine" }).textContent]).toEqual([null, "No machine is linked yet.", "Add a machine"])
+  })
+
+  test("each machine kept is a row with its name, its ssh host and the state of its link in words, a failed one saying why", async () => {
+    const links = [linkOf("devbox", "tend-devbox", { kind: "connected" }, { kind: "steady" }), linkOf("studio", "studio", { kind: "down", since: "2026-11-11T11:00:00.000Z" }, { kind: "failed", why: "the ssh host studio did not answer" })]
+    await keptLinked({ devbox: "tend-devbox", studio: "studio" }, { ...FAR, links })
+    await waitFor(() => expect(within(linkedRow("devbox")).queryByText("connected")).not.toBeNull())
+    expect([...document.querySelectorAll("[data-linked-machine]")].map((one) => one.getAttribute("data-linked-machine"))).toEqual(["devbox", "studio"])
+    expect([within(linkedRow("devbox")).getByText("devbox").textContent, within(linkedRow("devbox")).getByText("tend-devbox").textContent]).toEqual(["devbox", "tend-devbox"])
+    await waitFor(() => expect(within(linkedRow("studio")).queryByText("Tend did not start on studio: the ssh host studio did not answer")).not.toBeNull())
+  })
+
+  test("Add a machine lists the ssh hosts not linked yet, and choosing one links it under the host's own name, with nothing typed", async () => {
+    const view = (await keptLinked({ box: "devbox" }, FAR))
+    const menu = await addMenu(view.view)
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["studio"])
+    await press(within(menu).getByRole("menuitem", { name: "studio" }))
+    await waitFor(() => expect(linkedRow("studio")).not.toBeNull())
+    expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { box: "devbox", studio: "studio" } }])
+    expect(view.view.queryByRole("textbox")).toBeNull()
+  })
+
+  test("a host whose name names a machine already is offered with a field for a name, saying why; the name given is linked to that host", async () => {
+    const view = await keptLinked({ studio: "studio-old" }, FAR)
+    await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "studio" }))
+    expect(view.view.getByText("studio already names the machine reached by studio-old: give this one a name of its own").textContent).not.toBe("")
+    const field = view.view.getByRole("textbox", { name: "Name for studio" }) as HTMLInputElement
+    expect(field.value).toBe("studio")
+    await act(async () => void fireEvent.change(field, { target: { value: "studio-2" } }))
+    await press(view.view.getByRole("button", { name: "Link studio" }))
+    await waitFor(() => expect(linkedRow("studio-2")).not.toBeNull())
+    expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { studio: "studio-old", "studio-2": "studio" } }])
+    expect(view.view.queryByRole("textbox")).toBeNull()
+  })
+
+  test("a name the daemon refuses opens the field for a name with the refusal's words whole, and nothing is kept", async () => {
+    const why = "machines.linked names Devbox, which is not a machine's name: letters, digits, dots and dashes, at most 64"
+    const view = await keptLinked(null, { ...FAR, hosts: answered({ hosts: ["Devbox"], notes: [] }), refuse: (value) => (JSON.stringify(value).includes('"Devbox":') ? why : null) })
+    await press(within(await addMenu(view.view)).getByRole("menuitem", { name: "Devbox" }))
+    await waitFor(() => expect(view.view.queryByText(why)).not.toBeNull())
+    expect([(view.view.getByRole("textbox", { name: "Name for Devbox" }) as HTMLInputElement).value, document.querySelector("[data-linked-machine]")]).toEqual(["Devbox", null])
+    await act(async () => void fireEvent.change(view.view.getByRole("textbox", { name: "Name for Devbox" }), { target: { value: "devbox" } }))
+    await press(view.view.getByRole("button", { name: "Link Devbox" }))
+    await waitFor(() => expect(linkedRow("devbox")).not.toBeNull())
+  })
+
+  test("each state of the ssh hosts is said in the menu: none left to add, ~/.ssh/config not there, a refusal whole", async () => {
+    const said = async (kept: Json, hosts: Frame): Promise<readonly (string | null)[]> => {
+      const view = await keptLinked(kept, { ...FAR, hosts })
+      const menu = await addMenu(view.view)
+      const words = [...menu.querySelectorAll("[role=menuitem], p, div > span")].map((one) => one.textContent).filter((one) => one !== "")
+      cleanup()
+      return words
+    }
+    expect(await said({ devbox: "devbox", studio: "studio" }, FAR.hosts)).toContain("Every ssh host in ~/.ssh/config is linked.")
+    expect(await said(null, answered({ hosts: [], notes: ["~/.ssh/config is not there, so no ssh hosts are offered."] }))).toContain("~/.ssh/config is not there, so no ssh hosts are offered.")
+    expect(await said(null, failed(400, "invalid", "the ssh hosts are read on the machine you sit at, and devbox is a machine it links"))).toContain("the ssh hosts are read on the machine you sit at, and devbox is a machine it links")
+  })
+
+  test("Remove asks first, saying what stops; Cancel keeps it, and confirming takes it from the page and from the links", async () => {
+    const view = await keptLinked({ devbox: "tend-devbox", studio: "studio" }, FAR)
+    await press(within(linkedRow("devbox")).getByRole("button", { name: "Remove devbox" }))
+    const asked = view.view.getByRole("alertdialog", { name: "Remove devbox?" })
+    expect(asked.textContent).toContain("Tend stops linking to devbox through the ssh host tend-devbox.")
+    expect(asked.textContent).toContain("Tendies on devbox are no longer reached from here.")
+    const writes = view.writes().length
+    await press(within(asked).getByRole("button", { name: "Cancel" }))
+    expect([view.writes().length, linkedRow("devbox") === null]).toEqual([writes, false])
+    await press(within(linkedRow("devbox")).getByRole("button", { name: "Remove devbox" }))
+    await press(within(view.view.getByRole("alertdialog", { name: "Remove devbox?" })).getByRole("button", { name: "Remove devbox" }))
+    await waitFor(() => expect(linkedRow("devbox")).toBeNull())
+    expect(view.writes().at(-1)).toEqual(["settings.writeHere", { id: LINKED.id, path: [], value: { studio: "studio" } }])
   })
 })
 
@@ -582,7 +696,7 @@ describe("saving (ledger 240 #4)", () => {
 })
 
 describe("a list", () => {
-  const NOTES: Declared = { id: "agents.notes", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" } }, default: [{ says: "Keep it short." }] }
+  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" } }, default: [{ says: "Keep it short." }] }
   const RUN = { says: "Run the tests.", grants: { kind: "allow", on: "command", pattern: "bun test*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const READ = { says: "Read the docs.", grants: { kind: "allow", on: "read", pattern: "/docs/*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const DEPLOY = { says: "Never deploy.", grants: { kind: "refuse", on: "command", pattern: "deploy*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
@@ -768,6 +882,7 @@ describe("a list", () => {
 describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
   const listedOn = (declared: Declared, kept: Json | null, given: boolean): ListedSetting => ({
     setting: { id: SettingId.spelled(declared.id), path: [], label: declared.label, control: declared.control, value: kept ?? declared.default },
+    heading: declared.heading,
     chosen: kept !== null || given,
     from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
     above: { kind: "default" },
@@ -842,7 +957,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
   })
 
   test("a linked machine's MCP servers are its own rows, asked of that machine once however often the app draws the page again", async () => {
-    const MCP_PROXY: Declared = { id: "mcpProxy.servers", label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, default: [] }
+    const MCP_PROXY: Declared = { id: "mcpProxy.servers", heading: "Tend", label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, default: [] }
     const servers = [{ name: "notes", url: "https://notes.example.test/mcp", pinned: [] }]
     const client = fakeClient({
       live: [],

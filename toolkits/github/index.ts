@@ -5,6 +5,7 @@ import { readPulls } from "./pulls"
 
 export default defineToolkit({
   id: "github",
+  name: "GitHub",
   settings: [],
   secrets: [{ id: TOKEN, label: "GitHub token" }],
   tools: {

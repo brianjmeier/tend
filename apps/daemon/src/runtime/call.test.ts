@@ -61,6 +61,7 @@ const ref = (text: string): RefName => kept(parseRefName(text))
 const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly roles: readonly Role[] } => {
   const shelf = defineToolkit({
     id: "shelf",
+    name: "Shelf",
     settings: [],
     secrets: [],
     tools: {
@@ -98,6 +99,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
   })
   const probe = defineToolkit({
     id: "probe",
+    name: "Probe",
     settings: [],
     secrets: [],
     tools: {
@@ -163,6 +165,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
   })
   const git = defineToolkit({
     id: "git",
+    name: "Git",
     settings: [],
     secrets: [],
     tools: {
@@ -192,6 +195,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
   const watch = defineToolkit({
     id: "watch",
+    name: "Watch",
     settings: [],
     secrets: [],
     tools: {

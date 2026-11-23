@@ -183,8 +183,8 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
     expect([held.listed.status, body.slice(0, 2) as unknown]).toEqual([
       200,
       [
-        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, chosen: true, from: { kind: "chosen", at: held.garden }, above: { kind: "default" }, default: "reviewing", items: null },
-        { setting: { id: "automations", path: [], label: "Automations", value: "off", control: { kind: "select", options: ["off", "on"] } }, chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "off", items: null },
+        { setting: { id: "gate.safety", path: [], label: "Safety", value: "yolo", control: { kind: "select", options: ["reviewing", "yolo"] } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: held.garden }, above: { kind: "default" }, default: "reviewing", items: null },
+        { setting: { id: "automations", path: [], label: "Automations", value: "off", control: { kind: "select", options: ["off", "on"] } }, heading: "Tend", chosen: false, from: { kind: "default" }, above: { kind: "default" }, default: "off", items: null },
       ],
     ])
     expect(body.map((one) => one.setting.id)).toEqual(["gate.safety", "automations", "programs", "models.ladders", "roles.carry", "models.release"])
