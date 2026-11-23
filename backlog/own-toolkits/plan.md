@@ -2,8 +2,8 @@
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
-NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, EX-1, PR-1, PR-3, PR-4, PR-5
-and the letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
+NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, PICK-1, PICK-2, EX-1, PR-1,
+PR-3, PR-4, PR-5 and the letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -374,6 +374,29 @@ length of time still a number, so no kept setting is rewritten.
 - **Check:** `packages/protocol/src/settings.test.ts`;
   `apps/daemon/src/settings/index.test.ts`; a test beside
   `apps/app/src/settings/declared.tsx`. Demo with PICK-2.
+- **Built on 22 November**, for the kinds a setting uses today: a folder,
+  a repository, a count, a length of time, an ssh host. A machine, a role
+  and a toolkit are each one more member of the same union, added by the
+  block that first uses one (PICK-4, CARRY-3). Where the build differs from
+  the lines above:
+  - A role's repository is its own kind, not a folder: its value is a
+    folder or the address git fetches it from, and the page says "No
+    repository". A role in your folder that still declares it as text
+    loads.
+  - A count says its least and its most; `databases.maxRunning` is 1 to
+    100.
+  - An ssh host is refused by its shape only (one name, no spaces, no
+    leading dash). Whether it exists is known only on the machine you sit
+    at, so the picker offers only real hosts and the daemon does not check.
+  - The kind owns the check. The settings' own refusals of a bad folder, a
+    bad count and a bad length of time are gone. Newly refused: a folder
+    that is only spaces or starts with one, and an ssh host with spaces.
+    `databases.idleLimit` lost its upper bound, which nothing used.
+  - A setting whose control the page could not draw (a kind that does not
+    exist, a count with no most) is refused when its file loads, in words
+    that name what is missing. Before, it loaded and the settings page
+    could not be read at all.
+  - A setting's label wraps. It was cut with no way to read the rest.
 - **Needs:** LOAD-4. **Ticket for PICK-1 to PICK-4:** OWN-19.
 
 ### PICK-2. A folder is browsed, on the machine it is on
@@ -395,6 +418,26 @@ length of time still a number, so no kept setting is rewritten.
 - **Keeps:** a path can still be typed whole.
 - **Check:** the daemon's test over the controlled files; the view model in
   `packages/view`; a test beside `apps/app/src/settings/declared.tsx`. Demo.
+- **Built on 22 November.** The reading is `folders.list`, asked of a
+  machine or of a garden (`apps/daemon/src/folders`). A Tendy's own
+  credential is refused it, and a test proves that with a real one. A link
+  to a folder is listed by the link's own name and its target is never
+  sent. There is no limit on entries and none was needed: 22,000 entries
+  read in 38 ms.
+  - **Which machine, for a setting kept per garden:** the machine the
+    garden is kept on. The code has no single machine for a repository,
+    which is cloned wherever each Tendy starts, so a garden inside it on
+    another machine inherits a path that may not be there.
+  - **Known folders** are the folder and repository settings that daemon
+    lists and the worktrees of its own live Tendies, with nothing new
+    kept. Another machine's folders are never offered.
+  - **The picker** writes the folder shown whole above the list, names
+    the folder on its Choose button, and takes it with ⌘↵. A repository's
+    field says an address can be pasted.
+  - **Left:** the picker has its own shell beside the kit's palette and
+    model picker, where one shell could serve all three.
+- **Demo:** `~/OWN-19-work/video/out/settings-are-picked.mp4`, 78 seconds,
+  on a throwaway daemon over a scratch home.
 - **Needs:** PICK-1.
 
 ### PICK-3. Linked machines are rows
@@ -409,6 +452,9 @@ length of time still a number, so no kept setting is rewritten.
   cannot be a machine's name is offered with a field for the name and the
   refusal's words. A machine removed is gone from the page and from the
   links.
+- **Also changes:** a section of the settings page is headed by words.
+  Today it is headed by a toolkit's id (`mcpProxy`, `code`,
+  `safety-rules`), which is one more thing to decode.
 - **Keeps:** the first screen sets machines up as now, from the same view
   model.
 - **Check:** a test beside `packages/view/src/set-up.ts`; a test beside
@@ -432,6 +478,7 @@ length of time still a number, so no kept setting is rewritten.
 
 **Still typed after this module, on purpose.** Words that are yours: a
 name, the comment that asks the review bot, your user on a remote machine.
+A repository's address, pasted into its picker.
 The name of a program on the path (`databases.cli`, `tunnels.script`). Two
 documents kept as JSON, each of which needs an editor of its own and is
 not a block yet: how a checkout is pointed at its database

@@ -16,3 +16,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 ## Comments
 - 2026-11-22: Brian chose the browser inside the app over the macOS dialog, and left when to build it open; the plan builds it before CARRY-3, which needs the toolkit pick.
+- 2026-11-22: PICK-1 and PICK-2 are built: a folder and a repository are browsed, a count is a stepper, a length of time is hours and minutes, an ssh host is picked from the ssh config. Labels wrap. Left: the machines' rows (PICK-3), the fields inside a list (PICK-4), and section headings that are still a toolkit's id. Demo: `~/OWN-19-work/video/out/settings-are-picked.mp4`.
