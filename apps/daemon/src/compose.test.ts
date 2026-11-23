@@ -9,6 +9,7 @@ import { BuildId, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, Pag
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, refused } from "../../../packages/tend/src/answers"
+import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
 import type { Told } from "../../../packages/tend/src/ports"
@@ -7956,6 +7957,12 @@ describe("the call a program's tool spelling names", () => {
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const named = callOf(() => loaded.registry)
     expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])
+  })
+
+  test("a tool a Tendy holds only by a hand reads as its call too, as a tool its role picks does", () => {
+    const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } }, ended: async () => {} })
+    const named = callOf(() => ({ toolkits: () => [crew] }))
+    expect(["crew_finish", "mcp__tend_0123456789abcdef__crew_finish"].map(named)).toEqual(["crew.finish", "crew.finish"])
   })
 })
 

@@ -44,11 +44,11 @@ import { mail } from "./mail/index"
 import { ANYTHING, laddersIn, laddersRefusal, models, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
-import { listedOf, toolkitsInUse, type Listed, type Registry } from "./registry/index"
+import { listedOf, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { codeHolding, rosterLookup } from "./runtime/ports"
-import { roleHeld } from "../../../packages/tend/src/holding"
+import { callsOf, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
@@ -147,12 +147,12 @@ const unguessable = (world: World): string => tokenOf(world.random, KEY_BYTES)
 const MADE_HERE = "tend-daemon-folder"
 
 export const callOf =
-  (registry: () => Pick<Registry, "roles" | "listing">): ((programTool: string) => string) =>
-  (programTool) => {
-    const now = registry()
-    const listed = now.roles().flatMap((role) => now.listing(role.id))
-    return listed.find((one) => programTool === one.mcp || programTool.endsWith(`__${one.mcp}`))?.call ?? programTool
-  }
+  (registry: () => Pick<Registry, "toolkits">): ((programTool: string) => string) =>
+  (programTool) =>
+    registry()
+      .toolkits()
+      .flatMap(callsOf)
+      .find((call) => programTool === mcpName(call) || programTool.endsWith(`__${mcpName(call)}`)) ?? programTool
 
 type Read = { readonly kind: "gated"; readonly gated: Gated } | { readonly kind: "refused"; readonly answer: GateAnswer }
 
