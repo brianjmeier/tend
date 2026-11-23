@@ -407,7 +407,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const ending = new Set<TendyId>()
   const startingOver = new Map<TendyId, Promise<Answer>>()
   const goingBack = new Map<TendyId, Promise<Answer>>()
-  const changingRole = new Map<TendyId, Promise<void>>()
+  const changing = new Map<TendyId, Promise<void>>()
   const owed = new Set<TendyId>()
   let hostedRoot = first.find((record) => record.kind === "live" && record.parent === null)?.id ?? null
   const root = (): TendyId | null => hostedRoot ?? options.elsewhere().find((one) => one.parent === null)?.id ?? null
@@ -640,7 +640,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const hand = async (tendy: TendyId, handed: Handed): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    await writer.commit((doc) => handedWith(doc, tendy, handed))
+    await inTurn(() => writer.commit((doc) => handedWith(doc, tendy, handed)))
     touched()
     await retire(tendy)
     return done("handed", `${handed.toolkit}.${handed.part}`)
@@ -655,7 +655,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     if (!handedIn(writer.doc(), tendy).some((one) => one.toolkit === toolkit && one.part === part)) return refused("invalid", `${entry.name} does not hold ${toolkit}'s part ${part}`)
-    await writer.commit((doc) => handedWithout(doc, tendy, { toolkit, part }))
+    await inTurn(() => writer.commit((doc) => handedWithout(doc, tendy, { toolkit, part })))
     touched()
     await retire(tendy)
     return done("takenBack", `${toolkit}.${part}`)
@@ -779,8 +779,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (over !== undefined) await over.catch(() => undefined)
     const back = goingBack.get(tendy)
     if (back !== undefined) await back.catch(() => undefined)
-    const changing = changingRole.get(tendy)
-    if (changing !== undefined) await changing
+    const change = changing.get(tendy)
+    if (change !== undefined) await change
     const entry = live(tendy)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
@@ -1197,19 +1197,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const release = async (tendy: TendyId): Promise<void> => {
     const entry = live(tendy)
     const conversation = conversations.of(tendy)
-    if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changingRole.has(tendy)) return
+    if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changing.has(tendy)) return
     if (state(tendy).kind !== "idle" || !conversation.settled()) return
     await leave(tendy, conversation)
   }
 
-  const takeRole = (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
-    const taken = roleTaken(taking, by, madeBy)
-    const changing: Promise<void> = Promise.allSettled([changingRole.get(taking.tendy), taken]).then(() => {
-      if (changingRole.get(taking.tendy) === changing) changingRole.delete(taking.tendy)
+  const changed = (tendy: TendyId, work: Promise<Answer>): Promise<Answer> => {
+    const settled: Promise<void> = Promise.allSettled([changing.get(tendy), work]).then(() => {
+      if (changing.get(tendy) === settled) changing.delete(tendy)
     })
-    changingRole.set(taking.tendy, changing)
-    return taken
+    changing.set(tendy, settled)
+    return work
   }
+
+  const takeRole = (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => changed(taking.tendy, roleTaken(taking, by, madeBy))
 
   const nameAbove = (entry: Live): string | null => {
     const parent = entry.parent
@@ -1515,8 +1516,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     homeOn,
     startHome,
     start,
-    hand: (tendy, handed) => inTurn(() => hand(tendy, handed)),
-    takeBack: (tendy, toolkit, part) => inTurn(() => takeBack(tendy, toolkit, part)),
+    hand: (tendy, handed) => changed(tendy, hand(tendy, handed)),
+    takeBack: (tendy, toolkit, part) => changed(tendy, takeBack(tendy, toolkit, part)),
     handedTo: (tendy) => handedIn(writer.doc(), tendy),
     missed: (tendy) => missedIn(writer.doc(), tendy),
     keepMissed,

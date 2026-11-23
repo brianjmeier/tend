@@ -739,6 +739,41 @@ describe("what a Tendy was handed is kept with it", () => {
     await b.stop()
     expect([afterHand, holding.includes("working"), afterTakeBack, without.includes("working")]).toEqual([null, true, null, false])
   })
+  test("a hand and a take-back on a resting Tendy with mail held and no conversation kept answer without waiting on the relaunch, which holds the part and then does not, the mail delivered once the person resumes it", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...HANDED, names: false })
+    const lead = await unbriefedUnder(b, b.roster.root()!)
+    const tendy = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead })
+    const work = { toolkit: crew.id, part: PartName.spelled("work"), by: lead }
+    const heldMail = async (words: string): Promise<void> => {
+      await b.roster.stop(tendy, PERSON)
+      b.program.play([{ kind: "say", text: "read it" }])
+      await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: lead }, words, kind: "mail", id: null, goes: "now", files: [], letter: null })
+    }
+    const answered = async (asked: Promise<Answer>): Promise<string> => {
+      const seen = { kind: "unanswered" }
+      void asked.then((answer) => {
+        seen.kind = answer.kind
+      })
+      for (let tries = 0; tries < 100 && seen.kind === "unanswered"; tries += 1) await settle()
+      return seen.kind
+    }
+    b.program.play([{ kind: "say", text: "here" }])
+    await b.roster.say({ tendy, words: "wake", id: sayOf("wake"), goes: "now", files: [] }, [])
+    await idle(b, tendy, 1)
+    await heldMail("the shelf is ready")
+    const handed = await answered(b.roster.hand(tendy, work))
+    await b.roster.resume(tendy, PERSON)
+    await idle(b, tendy, 2)
+    const holding = skillNames(b).includes("working")
+    await heldMail("the shelf is gone")
+    const takenBack = await answered(b.roster.takeBack(tendy, crew.id, work.part))
+    await b.roster.resume(tendy, PERSON)
+    await idle(b, tendy, 3)
+    const without = skillNames(b).includes("working")
+    const delivered = b.program.deliveries().map((one) => one.text.split("\n\n").at(-1))
+    await b.stop()
+    expect([handed, holding, takenBack, without, delivered]).toEqual(["done", true, "done", false, ["wake", "the shelf is ready", "the shelf is gone"]])
+  })
 })
 
 describe("the roster is kept on the state document", () => {
