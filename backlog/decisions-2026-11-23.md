@@ -33,7 +33,7 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 | M6 | A build removes the output of every folder that is no longer there. | Leaving old output in place. | With a new folder per hand-off (M2), a linked machine kept one more bundle per hand-off, forever. | One function in `apps/daemon/src/loader/real.ts`. |
 | M7 | Left as it is: during several hand-offs in a row, the folder of the code still running can be gone from disk before the next build lands. | Having the far daemon say which folder it runs, so the hand-off keeps it. | Nothing reads from the folder once the code is loaded, so nothing breaks today. It would matter for a toolkit that reads files beside itself while it runs. | About a day: one more file between the daemon and the hand-off script. |
 
-## Settings are picked (PICK-1 to PICK-3)
+## Settings are picked (PICK-1 to PICK-4)
 
 | # | Decided | Over | Why | To change it |
 |---|---|---|---|---|
@@ -46,6 +46,14 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 | P7 | Tend's own settings sit under one heading, "Tend". | Splitting them under several headings in words. | The old headings were ids (`gate`, `models`), each label already reads alone, and the section holds six settings on Home. | Add a heading to a setting's declaration. |
 | P8 | A machine you add whose name is already taken opens an empty field for another name. Anything the daemon refuses is shown as words on the section, with no field. | Opening the field filled with the taken name; opening it for every refusal. | The first let one click drop the machine that held the name. A name cannot fix a refusal that is not about the name, and the daemon's answers cannot tell the two apart. | Contained in the rows' view model. |
 | P9 | The rows of linked machines with a live link, and this block's demo, are looked at when the devbox is linked. | Looking now with a scratch daemon. | A scratch daemon that links runs the real `ssh`, which reads your own `~/.ssh` whatever home it is given. | None needed. |
+| P10 | A select says what each option is called, a list's field says when it applies, and a text field says whether it is trimmed. All three are required. | Optional fields with a default (the value as its own words, always shown, never trimmed). | "Avoid optionality and defaults": a default here is how a page ends up showing `claude-code` to a person. The cost: a list in your folder written before this is refused until it says them, with the file and what to write. | Three fields of the declaration. |
+| P11 | A field's `when` names one other field and the value it must hold. A `when` that names a field with a `when` of its own is refused at load. | Chains of conditions, or a condition written as code. | No list needs a chain today, and one level can be read at a glance and checked when the file loads. | Lift the refusal. |
+| P12 | An empty field a value must fill says so on that field, and Save sends nothing while one stands. | A Save that is greyed out; sending it and showing the daemon's refusal. | A greyed button does not say which field. The daemon's words arrive after the click and name an id. | Contained in the view model. |
+| P13 | A Safety decision's until names its zone. One kept with no zone still reads and says so on its field; a new one without a zone is refused. | Reading a zoneless time as this machine's. | The page showed one instant and the daemon enforced another when the two machines sat in different zones. | None wanted. |
+| P14 | A saved MCP server's name is shown and not edited. | Renaming in place. | Its sign-in is kept under that name; a rename would have dropped it without a word. To rename, remove it and add it again. | A rename that moves the sign-in is its own block. |
+| P15 | A program's path is filled from what its machine was found to have the moment a kind is chosen, and can be typed over. | Leaving it empty with the found ones offered below. | "I dont want to be remembering ids", and the same holds for a path. | One function. |
+| P16 | The settings' wire changed with no bridge for older builds. A linked machine on an older build cannot read these settings until both are updated, and says so. | Sending both forms for a while. | Tend Gardens is installed on one Mac, and the devbox is updated with it. | A bridge would be a second decoder. |
+| P17 | The ladders keep their own editor. | Drawing them with the list form. | A rung is ordered and tried in turn, which the list form does not show. | Not built. |
 
 ## Carrying and handing (CARRY-1 to HAND-4)
 

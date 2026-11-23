@@ -2,7 +2,8 @@
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
-NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, CARRY-1,
+NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
+CARRY-1,
 CARRY-2, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5 and the
 letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
@@ -526,8 +527,7 @@ length of time still a number, so no kept setting is rewritten.
     when the devbox is linked after the install.
   - **Left:** every heading of a declared section sits 10px further in
     than its rows, as it did before this block. The rows are picked by
-    the setting's id in the page, as the other lists are; it becomes a
-    declared kind with PICK-4.
+    the setting's id in the page.
 - **Needs:** PICK-1.
 
 ### PICK-4. A list's fields say what they are
@@ -542,6 +542,39 @@ length of time still a number, so no kept setting is rewritten.
 - **Keeps:** a list item kept before this block reads and is drawn.
 - **Check:** tests beside `apps/app/src/settings/programs.tsx`,
   `mcp-proxy.tsx` and `list-items.tsx`. Demo.
+- **Built on 23 November.** A list declares its fields, each with a kind
+  from `Control`, and one form draws any list's item
+  (`apps/app/src/settings/item-entry.tsx`, `kind-fields.tsx`). What each
+  field shows is decided in `packages/view/src/item-fields.ts`.
+  - **A program** is added by picking its kind, named in its adapter's
+    own words ("Claude Code"), and its machine. Its path is filled from
+    what that machine was found to have, and can be typed over. A kind
+    the machine was not found to have says so and stays chosen.
+  - **An MCP server's pinned tools** are picked from the tools the server
+    lists, with a filter when there are many; the pinned come first, in
+    the order pinned. A saved server's name is shown and not edited,
+    since its sign-in is kept under that name.
+  - **A Safety decision's** role is picked, and its until is a date and a
+    time that names its zone, so the page shows the instant the daemon
+    enforces. One kept with no zone says so on its field.
+  - **A select says what each option is called** (`options: [{ value,
+    words }]`), a field says when it applies (`when`: always, or when
+    another field holds a value), and a text field says whether what is
+    typed is trimmed (`trims`). All three are required. A list with none
+    of its fields declared, or a `when` that names a field with a `when`
+    of its own, is refused when its file loads, naming the file and what
+    to write.
+  - **An empty field a value must fill says so on that field** ("Choose a
+    machine.", "Choose a date and a time."), and Save sends nothing while
+    one stands.
+  - **The form** opens in its first field, Enter saves, Escape closes,
+    and focus goes back to what opened it. Saving one item keeps the
+    others and their order.
+  - **The wire changed.** A linked machine on a build from before this
+    block cannot read the settings of one after it, and says so, until
+    both are updated.
+  - **Left:** the ladders keep their own editor. The demo is recorded
+    after this lands, since one lane at a time can show the page.
 - **Needs:** PICK-1.
 
 **Still typed after this module, on purpose.** Words that are yours: a
