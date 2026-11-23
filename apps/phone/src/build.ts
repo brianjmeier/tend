@@ -35,7 +35,7 @@ export const HANDED_ON = ["PATH", "HOME", "USER", "TMPDIR", "DEVELOPER_DIR", "CA
 
 const BOTH_FAMILIES = [1, 2] as const
 
-const ARBITRARY_LOADS = "NSAllowsArbitraryLoads"
+const LOCAL_NETWORKING = "NSAllowsLocalNetworking"
 
 const TEAM_KEYS = ["AppIdentifierPrefix", "TeamIdentifier", "com.apple.developer.team-identifier"] as const
 
@@ -60,13 +60,13 @@ export const infoRefusals = (plist: unknown, conf: Conf): readonly string[] => {
     [info.CFBundleIdentifier === conf.identifier, `its bundle id is not ${conf.identifier}`],
     [info.CFBundleName === conf.name, `its name is not ${conf.name}`],
     [registers(info, SCHEME), `it does not register the ${SCHEME} link, so a pairing link would not open it`],
-    [transport.NSAllowsLocalNetworking === true, "it does not allow local networking, so the simulator could not reach a relay on this Mac"],
+    [transport[LOCAL_NETWORKING] === true, "it does not allow local networking, so the simulator could not reach a relay on this Mac"],
     [BOTH_FAMILIES.every((family) => listOf(info.UIDeviceFamily).includes(family)), "it is not built for both the iPhone and the iPad"],
-    [!Object.entries(transport).some(([key, value]) => key.startsWith(ARBITRARY_LOADS) && value === true), "it allows arbitrary loads, and only local networking is allowed"],
     [!("NSCameraUsageDescription" in info), "it asks for the camera, and a pairing link is opened by the phone's own camera, not the app"],
   ]
+  const transported = Object.keys(transport).filter((key) => key !== LOCAL_NETWORKING).map((key) => `its App Transport Security holds ${key}, and it may allow local networking only`)
   const teams = TEAM_KEYS.filter((key) => key in info).map((key) => `it names an Apple team (${key}), and a simulator build is made for none`)
-  return [...needs.flatMap(([held, why]) => (held ? [] : [why])), ...teams]
+  return [...needs.flatMap(([held, why]) => (held ? [] : [why])), ...transported, ...teams]
 }
 
 const tauri = (node: string, cli: string, cwd: string, args: readonly string[], env: Command["env"]): Command => ({ program: node, args: [cli, ...args], cwd, env, stdin: new Uint8Array() })

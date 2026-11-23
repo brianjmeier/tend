@@ -184,9 +184,11 @@ describe("what the built Info.plist must say", () => {
   })
 
   test("each thing it must not hold is named", () => {
-    const loads = (key: string) => infoRefusals({ ...GOOD_INFO, NSAppTransportSecurity: { NSAllowsLocalNetworking: true, [key]: true } }, CONF)
-    for (const key of ["NSAllowsArbitraryLoads", "NSAllowsArbitraryLoadsInWebContent", "NSAllowsArbitraryLoadsForMedia"]) expect(loads(key)).toEqual(["it allows arbitrary loads, and only local networking is allowed"])
-    expect(infoRefusals({ ...GOOD_INFO, NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: false } }, CONF)).toEqual([])
+    const transport = (key: string, value: unknown) => infoRefusals({ ...GOOD_INFO, NSAppTransportSecurity: { NSAllowsLocalNetworking: true, [key]: value } }, CONF)
+    const besides = (key: string) => [`its App Transport Security holds ${key}, and it may allow local networking only`]
+    for (const key of ["NSAllowsArbitraryLoads", "NSAllowsArbitraryLoadsInWebContent", "NSAllowsArbitraryLoadsForMedia"]) expect(transport(key, true)).toEqual(besides(key))
+    expect(transport("NSAllowsArbitraryLoads", false)).toEqual(besides("NSAllowsArbitraryLoads"))
+    expect(transport("NSExceptionDomains", { "example.com": { NSExceptionAllowsInsecureHTTPLoads: true } })).toEqual(besides("NSExceptionDomains"))
     expect(infoRefusals({ ...GOOD_INFO, NSCameraUsageDescription: "x" }, CONF)).toEqual(["it asks for the camera, and a pairing link is opened by the phone's own camera, not the app"])
     for (const key of ["AppIdentifierPrefix", "TeamIdentifier", "com.apple.developer.team-identifier"]) {
       expect(infoRefusals({ ...GOOD_INFO, [key]: "ABCDE12345" }, CONF)).toEqual([`it names an Apple team (${key}), and a simulator build is made for none`])
