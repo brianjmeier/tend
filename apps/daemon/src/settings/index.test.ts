@@ -886,8 +886,8 @@ describe("what each role carries in a garden, and where each comes from", () => 
     ])
   })
 
-  test("a toolkit is the person's by its id, so one of theirs named as a shipped one marks only itself", () => {
-    const named = registryOf([hours([]), kit("hours-mine", "Working hours", false)], [role(GARDENER, [], [])])
+  test("a toolkit is the person's by its id, so one of theirs named as a shipped one marks only itself; a toolkit with no tool and no listener is not offered", () => {
+    const named = registryOf([hours([]), kit("hours-mine", "Working hours", false), { ...kit("quiet", "Quiet", false), tools: {} }], [role(GARDENER, [], [])])
     expect(rolesCarriedOf(named, [ToolkitId.spelled("hours-mine")], []).carriable).toEqual([
       { id: "hours" as never, name: "Working hours", from: "tend" },
       { id: "hours-mine" as never, name: "Working hours", from: "yours" },

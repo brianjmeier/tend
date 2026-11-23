@@ -139,8 +139,8 @@ describe("what each role carries in a garden is shown and set by picks", () => {
     )
   })
 
-  test("a toolkit is added to a role by picking the role and then the toolkit, with nothing typed, after the pairs kept here, and focus lands on the new line's Remove", async () => {
-    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }], KEPT)
+  test("a toolkit is added to a role by picking the role and then the toolkit, with nothing typed, after the pairs kept here and none of those kept above, and focus lands on the new line's Remove", async () => {
+    const shown = gardenWith([{ role: "fixer", toolkit: "greeting" }], [{ role: "fixer", toolkit: "follow-ups" }], KEPT)
     await opened(shown.client)
     await carrying()
     await pick("Add a toolkit to a role", "Builder")
@@ -177,8 +177,8 @@ describe("what each role carries in a garden is shown and set by picks", () => {
     await waitFor(() => expect(shown.writes()).toEqual([[{ role: "greeter", toolkit: "greeting" }]]))
   })
 
-  test("a toolkit added here is removed with one press and no question, and the role it carried nothing else for leaves the page, focus going to the section's add", async () => {
-    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }, { role: "builder", toolkit: "pr" }], KEPT)
+  test("a toolkit added here is removed with one press and no question, leaving out what is kept above, and the role it carried nothing else for leaves the page, focus going to the section's add", async () => {
+    const shown = gardenWith([{ role: "fixer", toolkit: "greeting" }], [{ role: "fixer", toolkit: "follow-ups" }, { role: "builder", toolkit: "pr" }], KEPT)
     await opened(shown.client)
     await carrying()
     await waitFor(() => expect(linesOf("builder")).toEqual(["Pull requests | Added here | Remove"]))
