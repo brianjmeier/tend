@@ -84,6 +84,35 @@ describe("a list's item is drawn from the fields the list declares", () => {
     expect(saved).toEqual([[kept]])
   })
 
+  test("saving one item writes every other item as it was kept, in its order, and keeps a field of a type its kind does not draw", async () => {
+    const first = { name: "dawn", where: { machine: "local" }, who: null, until: "", note: { deep: [1, "two"] } }
+    const second = { name: 7, where: { machine: "devbox", rack: 3 }, who: "fixer", until: "2027-01-31T17:00:00Z", own: "kept" }
+    const third = { name: "dusk", where: { machine: "devbox" }, who: null, until: "" }
+    const { saved } = shown([first, second, third])
+    await press((document.querySelectorAll("li")[1] as HTMLElement).querySelector("button") as HTMLElement)
+    await pick("Role", "Every role")
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    expect(saved).toEqual([[first, { ...second, who: null }, third]])
+  })
+
+  test("a field offered from the machine shows what the machine chosen last has, though an earlier machine answers after it", async () => {
+    const answers = new Map<string, (read: ProgramsRead) => void>()
+    const fields: readonly ItemField[] = [
+      { path: ["machine"], label: "Machine", control: { kind: "machine" } },
+      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] } },
+    ]
+    const slow: ItemOffers = { ...offers([]), programsOn: (machine) => new Promise((resolve) => void answers.set(machine, resolve)) }
+    render(<ListRows label="Programs" titledBy="name" starts={{ machine: "", kind: "" }} fields={fields} offers={slow} items={[]} isOwn={() => true} words={() => "chosen here"} write={() => {}} save={async () => null} />)
+    await press(document.querySelector("button") as HTMLElement)
+    await pick("Machine", "devbox")
+    await pick("Machine", "This machine")
+    await act(async () => answers.get("local")!({ kind: "read", found: [{ kind: "found", adapter: "pi", path: "/bin/pi" }] }))
+    await act(async () => answers.get("devbox")!({ kind: "read", found: [{ kind: "found", adapter: "codex", path: "/bin/codex" }] }))
+    await press(within(entry()).getByRole("button", { name: "Kind" }))
+    const menu = await waitFor(() => document.querySelector('[aria-label="Kind"][role="menu"]') as HTMLElement)
+    expect(within(menu).getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["pi"])
+  })
+
   test("the title of a row wraps and is never cut", async () => {
     shown([{ name: "a shift whose name is long enough to wrap onto a second line", where: { machine: "local" }, who: null, until: "" }])
     expect((document.querySelector("li button") as HTMLElement).className.includes("truncate")).toBe(false)
