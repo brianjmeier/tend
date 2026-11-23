@@ -1,8 +1,9 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Acts, Board } from "../../../../packages/view/src/index"
-import { GardenBoard, type Seat } from "../board/board"
+import type { Layout } from "../screen/screen"
+import { GardenBoard, type Arranged, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"
 import type { MenuEntry } from "../kit/menu"
 import { EmptyState, FOCUS_RING, IconButton, Kbd, Press } from "../kit/primitives"
@@ -17,6 +18,7 @@ import {
   closedIn,
   focusedLeaf,
   focusedOn,
+  HOME,
   leaves,
   movedInto,
   othersClosed,
@@ -36,6 +38,7 @@ import {
   type Workspace,
 } from "./layout"
 import type { HeldTabs } from "./tabs"
+import { backHome, shownIn } from "./shown"
 import { withoutTree } from "./tree"
 import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
 
@@ -53,6 +56,7 @@ export const roomOf = (pane: PaneId): Room => {
 export const NARROW_WORDS = "This pane is too narrow to split."
 
 export type ShellProps = {
+  readonly layout: Layout
   readonly held: HeldTabs
   readonly home: TendyId
   readonly boardOf: (tab: Subject) => Board | null
@@ -77,8 +81,14 @@ type PaneProps = ShellProps & {
   readonly drag: PaneDrag
 }
 
-function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended, health, terminal, seats, onSeat }: PaneProps) {
-  const shownTab = leaf.active
+type PanelProps = ShellProps & {
+  readonly shownTab: Subject
+  readonly arranged: Arranged
+  readonly seats: ReadonlyMap<string, Seat>
+  readonly onSeat: (key: string, seat: Seat) => void
+}
+
+function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, archive, ended, health, terminal, seats, onSeat }: PanelProps) {
   const { tabs } = held
   const label = tabs.labelOf(shownTab)
   const key = tabKey(shownTab)
@@ -112,11 +122,11 @@ function Panel({ leaf, held, boardOf, onAct, surfaces, settings, archive, ended,
   }
   const drawn = boardOf(shownTab)
   if (drawn !== null) {
-    const board = tabs.workspace.tree === "hidden" ? withoutTree(drawn) : drawn
+    const board = tabs.workspace.tree === "hidden" && arranged === "grid" ? withoutTree(drawn) : drawn
     return (
       <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
         <Surfacing.Provider value={surfaces}>
-          <GardenBoard key={key} board={board} onAct={onAct} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} />
+          <GardenBoard key={key} board={board} onAct={onAct} seat={seats.get(key) ?? null} onSeat={(seat) => onSeat(key, seat)} arranged={arranged} />
         </Surfacing.Provider>
       </div>
     )
@@ -217,7 +227,7 @@ function Pane(props: PaneProps) {
           {first ? <IconButton name="settings" label="Settings" size={14} box={28} className="" onClick={() => void onAct({ kind: "open", subject: SETTINGS })} /> : null}
         </span>
       </div>
-      <Panel {...props} />
+      <Panel {...props} shownTab={leaf.active} arranged="grid" />
     </section>
   )
 }
@@ -322,6 +332,56 @@ const treeRowAt = (target: Element): TendyId | null => {
   return parsed.kind === "id" ? parsed.id : null
 }
 
+const TOUCHED = 44
+
+function Bar({ title, back, end }: { readonly title: string; readonly back: (() => void) | null; readonly end: ReactNode }) {
+  return (
+    <header className="flex h-12 flex-none items-center gap-1 border-b border-line bg-paper px-1">
+      {back === null ? <span className="w-3 flex-none" /> : <IconButton name="chevron_l" label="Back to Home" size={16} box={TOUCHED} className="" onClick={back} />}
+      <h1 className="m-0 min-w-0 flex-1 truncate text-pane-title font-semibold text-ink">{title}</h1>
+      {end}
+    </header>
+  )
+}
+
+const settingsPress = (onAct: Acts): ReactNode => <IconButton name="settings" label="Settings" size={16} box={TOUCHED} className="" onClick={() => void onAct({ kind: "open", subject: SETTINGS })} />
+
+type Seated = { readonly seats: ReadonlyMap<string, Seat>; readonly onSeat: (key: string, seat: Seat) => void }
+
+function OnePane(props: ShellProps & Seated & { readonly shown: Subject; readonly back: boolean }) {
+  const { held, onAct, shown, back } = props
+  return (
+    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink" data-layout="one">
+      <Bar title={held.tabs.labelOf(shown)} back={back ? () => held.change(backHome) : null} end={back ? null : settingsPress(onAct)} />
+      <Panel {...props} shownTab={shown} arranged="list" />
+    </div>
+  )
+}
+
+function Beside(props: ShellProps & Seated & { readonly shown: Subject | null }) {
+  const { held, onAct, shown } = props
+  return (
+    <div className="flex h-full min-h-0 flex-1 bg-paper text-ink" data-layout="beside">
+      <div className="relative flex w-[380px] flex-none flex-col border-r border-line">
+        <Bar title={held.tabs.labelOf(HOME)} back={null} end={settingsPress(onAct)} />
+        <Panel {...props} shownTab={HOME} arranged="list" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {shown === null ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <EmptyState icon="leaf">Open a Tendy from the list.</EmptyState>
+          </div>
+        ) : (
+          <>
+            <Bar title={held.tabs.labelOf(shown)} back={null} end={null} />
+            <Panel {...props} shownTab={shown} arranged="list" />
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function GardenShell(props: ShellProps) {
   const { held, onWindow, onNotice } = props
   const { workspace } = held.tabs
@@ -342,6 +402,24 @@ export function GardenShell(props: ShellProps) {
   })
   const all = leaves(workspace.panes)
   const wash = drag.target === null ? null : washRectOf(drag.target)
+  const [opensOnTheList] = useState(props.layout === "one")
+  useEffect(() => {
+    if (opensOnTheList) held.change(backHome)
+  }, [opensOnTheList])
+  const shown = shownIn(workspace, props.layout)
+  const seated = { seats, onSeat: (key: string, seat: Seat) => setSeats(new Map([...seats, [key, seat]])) }
+  if (shown.kind === "one")
+    return (
+      <ListingKept current={lastIn}>
+        <OnePane {...props} {...seated} shown={shown.shown} back={shown.back} />
+      </ListingKept>
+    )
+  if (shown.kind === "beside")
+    return (
+      <ListingKept current={lastIn}>
+        <Beside {...props} {...seated} shown={shown.shown} />
+      </ListingKept>
+    )
   return (
     <div
       ref={root}
@@ -357,7 +435,7 @@ export function GardenShell(props: ShellProps) {
       }}
     >
       <ListingKept current={lastIn}>
-        <PaneTree {...props} panes={workspace.panes} path={[]} firstId={all[0]!.id} focusId={focusedLeaf(workspace).id} many={all.length > 1} seats={seats} onSeat={(key, seat) => setSeats(new Map([...seats, [key, seat]]))} drag={drag} />
+        <PaneTree {...props} {...seated} panes={workspace.panes} path={[]} firstId={all[0]!.id} focusId={focusedLeaf(workspace).id} many={all.length > 1} drag={drag} />
       </ListingKept>
       {wash === null || drag.target === null ? null : (
         <div

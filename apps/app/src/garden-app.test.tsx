@@ -15,6 +15,7 @@ import { NOWHERE, openingOf, type Opening } from "./shell/tabs"
 import { TOAST_MS } from "./kit/refusal"
 import { frame, openMenu } from "../test-support/dom"
 import { RESTING_APPEARANCE } from "../test-support/appearance"
+import { DESK_SCREENS } from "../test-support/screens"
 import { answersBodies } from "../test-support/pages"
 import { fakeScroll } from "../test-support/scroll"
 import { pickingNothing } from "../test-support/files"
@@ -103,6 +104,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
       updates={null}
+      screens={DESK_SCREENS}
     />,
   )
   return { view, client, clock, ticks }
@@ -158,6 +160,7 @@ describe("the Settings tab", () => {
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
         updates={null}
+        screens={DESK_SCREENS}
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -239,6 +242,7 @@ describe("the Archive tab", () => {
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
         updates={null}
+        screens={DESK_SCREENS}
       />,
     )
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement
@@ -1349,6 +1353,7 @@ describe("a question from a Tendy you are not looking at", () => {
         reveal={revealInBrowser}
         alerts={alerts(world)}
         updates={null}
+        screens={DESK_SCREENS}
       />,
     )
     const show = (data: Data) => act(async () => client.show(data))
@@ -1464,6 +1469,7 @@ describe("an ended Tendy's conversation", () => {
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
         updates={null}
+        screens={DESK_SCREENS}
       />,
     )
     await waitFor(() => expect(document.querySelector('[data-archive-row="t-yarrow"]')).not.toBeNull())

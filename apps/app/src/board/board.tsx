@@ -1,12 +1,12 @@
 import { Popover } from "@base-ui/react/popover"
-import { Component, useContext, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { Component, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { COMPONENTS, GRID_COLUMNS, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, Press, StateDot } from "../kit/primitives"
+import { FOCUS_RING, IconButton, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 import { FootRoom } from "./foot"
 
@@ -86,7 +86,7 @@ function Proposed({ proposal, kept, keep, drop }: { readonly proposal: ProposalV
 
 function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly count: number; readonly act: Acts }) {
   return (
-    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-amber-wash pl-4 pr-[6px]" data-layout="changes">
+    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-amber-wash pl-4 pr-[6px] touch:h-auto touch:flex-wrap touch:py-1" data-layout="changes">
       <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-meta text-amber">
         <StateDot state="needs" size={6} className="" />
         {`${count} ${count === 1 ? "change" : "changes"} to this layout`}
@@ -104,8 +104,8 @@ function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly coun
 
 function AutomationsOff({ of, act }: { readonly of: TendyId; readonly act: Acts }) {
   return (
-    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px]" data-automations="off">
-      <span className="min-w-0 flex-1 truncate text-meta text-muted">Automations are off. Nothing here starts by itself.</span>
+    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px] touch:h-auto touch:py-1" data-automations="off">
+      <span className="min-w-0 flex-1 truncate text-meta text-muted touch:whitespace-normal">Automations are off. Nothing here starts by itself.</span>
       <Press kind="quiet" icon="settings" onClick={() => void act({ kind: "settings", garden: of })}>
         Open settings
       </Press>
@@ -113,11 +113,11 @@ function AutomationsOff({ of, act }: { readonly of: TendyId; readonly act: Acts 
   )
 }
 
-function TrayBody({ talk, act }: { readonly talk: Talk; readonly act: Acts }) {
+function TrayBody({ talk, act, frame }: { readonly talk: Talk; readonly act: Acts; readonly frame: string }) {
   const { conversation } = useContext(Surfacing)
   if (talk.kind === "tendy") {
     return (
-      <div className="flex h-[min(560px,70vh)] min-h-0 flex-col" data-tray-conversation={talk.tendy}>
+      <div className={cx("flex min-h-0 flex-col", frame)} data-tray-conversation={talk.tendy}>
         {conversation(talk.tendy, null)}
       </div>
     )
@@ -310,7 +310,7 @@ function Floating({
                 Tuck away
               </Press>
             </div>
-            {tendy.talk === null ? null : <TrayBody talk={tendy.talk} act={act} />}
+            {tendy.talk === null ? null : <TrayBody talk={tendy.talk} act={act} frame="h-[min(560px,70vh)]" />}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -324,28 +324,97 @@ const PADDING: Readonly<Partial<Record<ComponentName, string>>> = { "tendy-heade
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
-export function GardenBoard({ board, onAct, seat, onSeat }: { readonly board: Board; readonly onAct: Acts; readonly seat: Seat | null; readonly onSeat: (seat: Seat) => void }) {
+export type Arranged = "grid" | "list"
+
+type Placing = { readonly scroller: string; readonly content: string; readonly contentStyle: CSSProperties | undefined; readonly region: (region: Region) => { readonly className: string; readonly style: CSSProperties | undefined } }
+
+const placingOf = (arranged: Arranged, regions: readonly BoardRegion[]): Placing => {
+  if (arranged === "list")
+    return {
+      scroller: "min-h-0 flex-1 overflow-auto p-2 [container-type:size]",
+      content: "flex min-h-full flex-col gap-2",
+      contentStyle: undefined,
+      region: (region) => ({ className: region.component === "conversation" ? "h-[100cqh] flex-none" : "flex-none", style: undefined }),
+    }
+  const lastStart = Math.max(1, ...regions.map(({ region }) => region.area.row))
+  return {
+    scroller: "min-h-0 flex-1 overflow-auto p-2",
+    content: "grid min-h-full grid-cols-12 gap-2",
+    contentStyle: { gridTemplateRows: rowsOf(lastStart) },
+    region: (region) => ({
+      className: FILLS.has(region.component) ? "" : "self-start",
+      style: { gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` },
+    }),
+  }
+}
+
+function OwnLine({ tendy, onTalk }: { readonly tendy: FloatingTendy; readonly onTalk: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Talk to ${tendy.name}`}
+      data-own-tendy=""
+      className={cx("flex min-h-12 w-full flex-none cursor-pointer items-center gap-3 rounded-pane border border-line bg-card px-4 py-2 text-left", FOCUS_RING)}
+      onClick={onTalk}
+    >
+      <Sprite palette={tendy.palette} size="small" pose={tendy.bubble === null ? "quiet" : "presenting"} ahead={null} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-ui font-semibold text-ink">{tendy.name}</span>
+        {tendy.bubble === null ? <span className="truncate text-meta text-muted">{tendy.facts.join(" · ")}</span> : <span className="truncate text-meta text-amber">{tendy.bubble}</span>}
+      </span>
+      <LastHeard words={tendy.heard} className="" />
+      <span className="flex text-faint">
+        <Icon name="chevron_r" size={14} />
+      </span>
+    </button>
+  )
+}
+
+function TalkSheet({ tendy, talk, act, onBack }: { readonly tendy: FloatingTendy; readonly talk: Talk; readonly act: Acts; readonly onBack: () => void }) {
+  return (
+    <div data-talk-sheet="" className="absolute inset-0 z-[var(--z-menu)] flex flex-col bg-paper">
+      <header className="flex h-12 flex-none items-center gap-2 border-b border-line pl-1 pr-4">
+        <IconButton name="chevron_l" label="Back to the list" size={16} box={44} className="" onClick={onBack} />
+        <Sprite palette={tendy.palette} size="mini" pose="quiet" ahead={null} />
+        <h2 className="m-0 min-w-0 truncate text-pane-title font-semibold text-ink">{tendy.name}</h2>
+      </header>
+      <TrayBody talk={talk} act={act} frame="flex-1" />
+    </div>
+  )
+}
+
+export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly board: Board; readonly onAct: Acts; readonly seat: Seat | null; readonly onSeat: (seat: Seat) => void; readonly arranged: Arranged }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
-  const lastStart = Math.max(1, ...board.regions.map(({ region }) => region.area.row))
+  const [talking, setTalking] = useState(false)
+  const placing = placingOf(arranged, board.regions)
   const rests = seat ?? restingSeat(board.regions)
   const under = regionAt(board.regions, rests.corner)?.region.id
+  const talk = board.tendy.talk
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const talksHere = arranged === "list" && board.regions.some(({ region }) => region.component === "conversation")
+  useLayoutEffect(() => {
+    const scrolled = scroller.current
+    if (talksHere && scrolled !== null) scrolled.scrollTop = scrolled.scrollHeight
+  }, [talksHere])
   return (
     <Acting.Provider value={onAct}>
-      <div ref={setRoot} className="relative flex min-h-0 flex-1 flex-col bg-paper-deep" data-board={board.id}>
+      <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
         {board.layout.kind === "changes" ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
         {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={onAct} />}
-        <div className="min-h-0 flex-1 overflow-auto p-2">
-          <div className="grid min-h-full grid-cols-12 gap-2" style={{ gridTemplateRows: rowsOf(lastStart) }}>
+        <div ref={scroller} className={placing.scroller}>
+          <div className={placing.content} style={placing.contentStyle}>
+            {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}
             {board.regions.map(({ region, view, proposals }) => {
               const leaving = proposals.at(-1)?.change === "remove" && proposals.every((proposal) => kept.has(proposal.id))
+              const placed = placing.region(region)
               return (
                 <section
                   key={region.id}
                   data-region={region.id}
                   data-component={region.component}
-                  className={cx("flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card", FILLS.has(region.component) ? "" : "self-start")}
-                  style={{ gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` }}
+                  className={cx("flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card", placed.className)}
+                  style={placed.style}
                 >
                   {proposals.length === 0 ? null : (
                     <div className="flex flex-none flex-col gap-1 border-b border-line bg-accent-wash py-[6px] pl-4 pr-[6px]" data-proposals="">
@@ -373,7 +442,8 @@ export function GardenBoard({ board, onAct, seat, onSeat }: { readonly board: Bo
             })}
           </div>
         </div>
-        <Floating key={board.id} tendy={board.tendy} of={board.of} act={onAct} within={root} seat={rests} onSeat={onSeat} />
+        {arranged === "grid" ? <Floating key={board.id} tendy={board.tendy} of={board.of} act={onAct} within={root} seat={rests} onSeat={onSeat} /> : null}
+        {arranged === "list" && talk !== null && talking ? <TalkSheet tendy={board.tendy} talk={talk} act={onAct} onBack={() => setTalking(false)} /> : null}
       </div>
     </Acting.Provider>
   )

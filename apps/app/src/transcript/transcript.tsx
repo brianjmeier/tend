@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { Hand, MailAbout, OpenItem, Row } from "../../../../packages/protocol/src/index"
@@ -185,6 +185,11 @@ export function TranscriptView({
     else if (anchor.current !== null && !scroll.hold(log, anchor.current)) anchor.current = scroll.anchor(log)
     pin(scroll.seen(log))
   }, [scroll, pin, following, reveal, transcript, open, interrupted, mine])
+  useEffect(() => {
+    const log = scroller.current
+    if (log === null || !following) return
+    return scroll.resized(log, () => scroll.bottom(log))
+  }, [scroll, following])
   const moves: Moves = {
     reveal: (change) => {
       setFollowing(false)

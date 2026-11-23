@@ -8,6 +8,7 @@ import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { DESK_SCREENS } from "../../test-support/screens"
 import { answersBodies } from "../../test-support/pages"
 import { GardenApp } from "../garden-app"
 import { KeyboardSection } from "../settings/keyboard-section"
@@ -68,6 +69,7 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
       updates={null}
+      screens={DESK_SCREENS}
     />,
   )
   return { view, client, outside }

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, type Answer, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
@@ -57,6 +57,7 @@ import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 import { ScrollContext, type Scroll } from "./transcript/scroll"
+import type { Layout, Screens } from "./screen/screen"
 import { BuildsGate, UpdateSlot } from "./updates/update-settings"
 import type { UpdatesPort } from "./updates/updates"
 
@@ -101,6 +102,7 @@ export type GardenAppProps = {
   readonly reveal: Reveal
   readonly alerts: Alerts
   readonly updates: UpdatesPort | null
+  readonly screens: Screens
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -129,6 +131,7 @@ type ShellProps = GardenAppProps & {
   readonly holding: Holding
   readonly lost: Lost | null
   readonly archiving: Archiving
+  readonly layout: Layout
 }
 
 const whoIn =
@@ -160,7 +163,7 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, drafting, data, home, tabs, holds, holding, lost, archiving }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
   const now = useNow(clock, every)
@@ -393,6 +396,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <DownloadsShelf.Provider value={downloads}>
             <GardenShell
+              layout={layout}
               held={tabs}
               home={home.id}
               boardOf={boardFor}
@@ -492,6 +496,7 @@ type SetUpShown = "unseen" | "shown" | "left"
 
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial } = useDaemon(props.client, props.clock)
+  const layout = useSyncExternalStore(props.screens.watch, () => props.screens.now().layout)
   const now = useNow(props.clock, props.every)
   const listed = dataOf(daemon)
   const { shown: data, archiving } = useLeaving(listed)
@@ -544,7 +549,7 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} />
+    return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={layout} />
   }
   return (
     <TimersContext.Provider value={props.clock}>

@@ -1,0 +1,112 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import { NO_ALERTS } from "../asks/alerts"
+import { revealInBrowser } from "../files/downloads"
+import { GardenApp, HOME_OPENING } from "../garden-app"
+import { NOWHERE } from "../shell/tabs"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { frame } from "../../test-support/dom"
+import { pickingNothing } from "../../test-support/files"
+import { answersBodies } from "../../test-support/pages"
+import { heldScreens } from "../../test-support/screens"
+import { fakeScroll } from "../../test-support/scroll"
+import type { Layout, ScreenKind } from "./screen"
+
+afterEach(cleanup)
+
+const MOSS = TendyId.spelled("t-moss")
+
+const SCRIPT: Script = {
+  "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
+  "boards.page": answersBodies(fixtureBodies()),
+  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "palette.history": () => answered(paletteHistoryOf([])),
+  "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }),
+}
+
+const mountedAt = (kind: ScreenKind, layout: Layout) => {
+  const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: SCRIPT })
+  const view = render(
+    <GardenApp
+      stashes={() => NOWHERE}
+      client={client}
+      clock={manualClock(FIXTURE_NOW)}
+      every={() => () => {}}
+      opening={HOME_OPENING}
+      viewer={{ timeZone: "UTC", locale: "en-US" }}
+      outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+      leaves={{ random: () => 0, still: () => false }}
+      appearance={RESTING_APPEARANCE}
+      ids={seqIds()}
+      scroll={fakeScroll()}
+      files={pickingNothing}
+      reveal={revealInBrowser}
+      alerts={NO_ALERTS}
+      updates={null}
+      screens={heldScreens(kind, layout)}
+    />,
+  )
+  return { view, client }
+}
+
+const body = () => within(document.body)
+const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
+const gardenLine = (id: TendyId): HTMLElement | null => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`)
+
+describe("the page on a phone", () => {
+  test("opens on the list of Tendies, Home first, with what needs you, and none of the panes' chrome", async () => {
+    mountedAt("phone", "one")
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+
+    expect(body().getByRole("button", { name: "Talk to juniper" })).toBeDefined()
+    expect(region("asks").querySelectorAll("[data-ask]").length).toBe(fixture().asks.length)
+    expect(body().queryByRole("tablist")).toBeNull()
+    expect(document.querySelector("[data-pane-strip]")).toBeNull()
+    for (const chrome of ["Split right", "Open in its own window", "Spawn a Tendy", "Close pane"]) expect(body().queryByRole("button", { name: chrome })).toBeNull()
+  })
+
+  test("opening a Tendy shows its whole conversation with the composer, and back returns to the list", async () => {
+    mountedAt("phone", "one")
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+
+    fireEvent.click(gardenLine(MOSS)!)
+    const talk = await waitFor(() => body().getByRole("region", { name: "Conversation with moss" }))
+    expect(within(talk).getByRole("log")).toBeDefined()
+    expect(within(talk).getByRole("textbox", { name: "Message" })).toBeDefined()
+    expect(gardenLine(MOSS)).toBeNull()
+
+    fireEvent.click(body().getByRole("button", { name: "Back to Home" }))
+    expect(gardenLine(MOSS)).not.toBeNull()
+  })
+
+  test("an ask is answered where the list shows it", async () => {
+    const ask = fixture().asks[0]!
+    const { client } = mountedAt("phone", "one")
+    const card = await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      await frame()
+    })
+    expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => call.input)).toEqual([{ ask: ask.id, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
+  })
+})
+
+describe("the page on a tablet on its side", () => {
+  test("the list stands beside the Tendy that is open", async () => {
+    mountedAt("tablet", "beside")
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+
+    fireEvent.click(gardenLine(MOSS)!)
+    await waitFor(() => body().getByRole("region", { name: "Conversation with moss" }))
+    expect(gardenLine(MOSS)).not.toBeNull()
+    expect(body().queryByRole("tablist")).toBeNull()
+  })
+})

@@ -36,7 +36,7 @@ export function Confirm({
         trap(event)
       }}
     >
-      <div role="alertdialog" aria-modal="true" aria-label={title} className="w-[360px] rounded-palette bg-surface p-4 shadow-pop" onClick={(event) => event.stopPropagation()}>
+      <div role="alertdialog" aria-modal="true" aria-label={title} className="w-[360px] max-w-[calc(100vw-32px)] rounded-palette bg-surface p-4 shadow-pop" onClick={(event) => event.stopPropagation()}>
         <div className="text-pane-title font-semibold text-ink">{title}</div>
         <div className="mt-1 text-ui text-muted">{children}</div>
         <div className="mt-4 flex justify-end gap-2">

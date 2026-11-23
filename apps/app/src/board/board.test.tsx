@@ -44,7 +44,7 @@ const drawnFrom = (board: Board, last: TendyId | null) => {
   const acts: Act[] = []
   const { view } = drawnWith(
     <ListingKept current={last}>
-      <GardenBoard board={board} onAct={(act) => void acts.push(act)} seat={null} onSeat={NO_SEAT} />
+      <GardenBoard board={board} onAct={(act) => void acts.push(act)} seat={null} onSeat={NO_SEAT} arranged="grid" />
     </ListingKept>,
   )
   return { view, acts }
@@ -67,7 +67,7 @@ const said = (id: string): (string | null)[] => {
 
 function Seated({ board }: { readonly board: Board }) {
   const [seat, setSeat] = useState<Seat | null>(null)
-  return <GardenBoard board={board} onAct={() => {}} seat={seat} onSeat={setSeat} />
+  return <GardenBoard board={board} onAct={() => {}} seat={seat} onSeat={setSeat} arranged="grid" />
 }
 
 const unfold = (inside: Element) => fireEvent.click(inside.querySelector('button[aria-expanded="false"]')!)
@@ -174,7 +174,7 @@ describe("a garden's board", () => {
   test("a conversation takes the height its region is given and no more, so a long one scrolls inside it and never pushes the box to write in off the board", () => {
     drawnWith(
       <Surfacing.Provider value={{ conversation: (tendy) => <div data-surface={tendy} /> }}>
-        <GardenBoard board={gardenBoard(SAMPLE_SCENE, BILLING, starterBoard("garden").template)} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+        <GardenBoard board={gardenBoard(SAMPLE_SCENE, BILLING, starterBoard("garden").template)} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
       </Surfacing.Provider>,
     )
 
@@ -386,7 +386,7 @@ describe("a garden's board", () => {
     const broken = { shape: "tendies", view: { tendies: null } } as unknown as SourceView
     const { view } = drawn(withView(HOME_BOARD, "tendies", broken))
     expect(within(region("tendies")).getByRole("alert")).toBeDefined()
-    view.rerender(<GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />)
+    view.rerender(<GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />)
 
     expect(within(region("tendies")).queryByRole("alert")).toBeNull()
     expect(within(region("tendies")).getByRole("button", { name: "Open Billing rewrite" })).toBeDefined()
@@ -433,7 +433,7 @@ describe("a garden's board", () => {
   })
 
   test("hovering a Tendy says what it is only after a moment", async () => {
-    const { clock, view } = drawnWith(<GardenBoard board={BILLING_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />)
+    const { clock, view } = drawnWith(<GardenBoard board={BILLING_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />)
     const mark = region("tendies").querySelector('[data-tendy-mark="dusk-otter"]') as HTMLElement
 
     await act(async () => {
@@ -473,7 +473,7 @@ describe("a garden's board", () => {
       drawnWith(
         <ListingKept current={null}>
           <Surfacing.Provider value={{ conversation: (_tendy, started) => <div data-handed="">{started}</div> }}>
-            <GardenBoard board={board} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+            <GardenBoard board={board} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
           </Surfacing.Provider>
         </ListingKept>,
       ).view
@@ -500,7 +500,7 @@ describe("a garden's board", () => {
     const { view } = drawnWith(
       <DownloadsShelf.Provider value={shelf}>
         <ListingKept current={null}>
-          <GardenBoard board={BILLING_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+          <GardenBoard board={BILLING_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
         </ListingKept>
       </DownloadsShelf.Provider>,
     )
@@ -602,7 +602,7 @@ describe("a garden's board", () => {
           ),
         }}
       >
-        <GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+        <GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
       </Surfacing.Provider>,
     )
 
@@ -636,7 +636,7 @@ describe("a garden's board", () => {
           ),
         }}
       >
-        <GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+        <GardenBoard board={HOME_BOARD} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
       </Surfacing.Provider>,
     )
 
@@ -1016,7 +1016,7 @@ describe("a Tendy's helpers stand folded under its line", () => {
     fireEvent.click(within(gardenLine("pairing")).getByRole("button", { name: "Fold" }))
     view.rerender(
       <ListingKept current={null}>
-        <GardenBoard board={helped(homeOn(STARTER_HOME), "gardens", PAIRING, SEDGE, "needs")} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+        <GardenBoard board={helped(homeOn(STARTER_HOME), "gardens", PAIRING, SEDGE, "needs")} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
       </ListingKept>,
     )
     expect([gardenLine("pairing").getAttribute("aria-expanded"), gardenLines().includes(SEDGE), gardenLine("pairing").textContent?.includes("needs you")]).toEqual(["false", false, true])
@@ -1076,7 +1076,7 @@ describe("a Tendy's helpers stand folded under its line", () => {
     drawnWith(
       <ListingKept current={null}>
         <Surfacing.Provider value={{ conversation: (_tendy, started) => <div data-handed="">{started}</div> }}>
-          <GardenBoard board={helped(BILLING_BOARD, "conversation", CALM_MOTH, SEDGE, "needs")} onAct={() => {}} seat={null} onSeat={NO_SEAT} />
+          <GardenBoard board={helped(BILLING_BOARD, "conversation", CALM_MOTH, SEDGE, "needs")} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
         </Surfacing.Provider>
       </ListingKept>,
     )

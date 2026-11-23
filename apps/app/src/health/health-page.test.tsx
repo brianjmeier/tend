@@ -10,6 +10,7 @@ import { PALETTE_TITLE } from "../../../../packages/view/src/palette"
 import { FIXTURE_NOW, fixture, fixtureBodies, linkDownFixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { DESK_SCREENS } from "../../test-support/screens"
 import { pickingNothing } from "../../test-support/files"
 import { answersBodies } from "../../test-support/pages"
 import { fakeScroll } from "../../test-support/scroll"
@@ -76,6 +77,7 @@ const mountedOn = (data: Data, script: Script, opening: Opening) => {
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
       updates={null}
+      screens={DESK_SCREENS}
     />,
   )
   const tick = (ms: number) => act(async () => [...ticks].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()))

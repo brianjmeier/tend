@@ -322,7 +322,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
             <button
               type="button"
               aria-label={stops ? stopLabel : "Send"}
-              className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper", stops ? "bg-red" : "bg-ink", FOCUS_RING)}
+              className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper touch:size-11", stops ? "bg-red" : "bg-ink", FOCUS_RING)}
               onClick={stops ? onStop : () => onSend("now")}
             >
               <Icon name={stops ? "square" : "send"} size={13} />

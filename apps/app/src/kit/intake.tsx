@@ -35,7 +35,7 @@ export function Intake({
   }
   const verb = busy ? `${submitLabel}…` : submitLabel
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="w-[420px] rounded-palette bg-surface p-[14px] shadow-pop" onKeyDown={onKeyDown}>
+    <div role="dialog" aria-modal="true" aria-label={title} className="w-[420px] max-w-[calc(100vw-32px)] rounded-palette bg-surface p-[14px] shadow-pop" onKeyDown={onKeyDown}>
       <div className="text-[14px] font-semibold text-ink">{title}</div>
       <div className="mt-[10px] flex flex-col gap-3">
         {children}

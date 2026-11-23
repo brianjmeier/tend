@@ -1,0 +1,159 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { starterBoard, type Subject } from "../../../../packages/protocol/src/index"
+import type { Act, Board } from "../../../../packages/view/src/index"
+import { BILLING, drawnWith, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_SCENE } from "../../test-support/boards"
+import type { Layout } from "../screen/screen"
+import { GardenShell } from "./shell"
+import { openingOf, useTabs, type OpenTab } from "./tabs"
+
+afterEach(cleanup)
+
+const names = nameIn(SAMPLE_SCENE)
+
+const HOME_BOARD = homeBoard(SAMPLE_SCENE, starterBoard("home").template)
+
+const boardFor = (tab: Subject): Board | null => {
+  if (tab.kind === "home") return HOME_BOARD
+  if (tab.kind !== "tendy" || names(tab.tendy) === null) return null
+  return gardenBoard(SAMPLE_SCENE, tab.tendy, starterBoard("garden").template)
+}
+
+function Shell({ layout, open, active, acts }: { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[] }) {
+  const held = useTabs(openingOf(open, active), names, HOME, true)
+  const onAct = (act: Act) => {
+    if (act.kind === "open") return held.open(act.subject)
+    if (act.kind === "close") return held.close(act.subject)
+    acts.push(act)
+  }
+  return (
+    <GardenShell
+      layout={layout}
+      held={held}
+      home={HOME}
+      boardOf={boardFor}
+      onAct={onAct}
+      surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }}
+      settings={<p>What can be set</p>}
+      archive={<p>What ended</p>}
+      ended={(_tendy, gone) => gone}
+      health={<p>How each machine is</p>}
+      terminal={(tendy) => <p>The shell of {tendy}</p>}
+      onWindow={() => {}}
+      onNotice={() => {}}
+    />
+  )
+}
+
+const shell = (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }) => {
+  const acts: Act[] = []
+  const { view } = drawnWith(<Shell layout={layout} open={open} active={active} acts={acts} />)
+  return { view, acts }
+}
+
+const line = (id: string): HTMLElement => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
+
+const PANE_CHROME = ["Split right", "Open in its own window", "Spawn a Tendy", "Close pane"]
+
+describe("one pane at a time", () => {
+  test("opens on the list of Tendies with what needs you, and none of the panes' chrome", () => {
+    const { view } = shell("one")
+
+    expect(line(BILLING)).not.toBeNull()
+    expect(document.querySelector('[data-region="asks"]')).not.toBeNull()
+    expect(view.queryByRole("tablist")).toBeNull()
+    expect(document.querySelector("[data-pane-strip]")).toBeNull()
+    expect(view.queryByRole("button", { name: /Jump to a garden or a Tendy/ })).toBeNull()
+    for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
+    expect(view.queryByRole("button", { name: "Back to Home" })).toBeNull()
+    expect(view.getByRole("heading", { name: "Home" })).toBeDefined()
+  })
+
+  test("Home is first in the list, with what waits on it, and opens Home's own conversation", () => {
+    const { view } = shell("one")
+
+    const own = view.getByRole("button", { name: "Talk to juniper" })
+    expect(own.compareDocumentPosition(line(BILLING)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(own).getByText("1 ask waits on you.")).toBeDefined()
+    expect(document.querySelector("[data-board-tendy]")).toBeNull()
+
+    fireEvent.click(own)
+    expect(view.getByText(`Talking with ${HOME}`)).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Back to the list" }))
+    expect(view.queryByText(`Talking with ${HOME}`)).toBeNull()
+    expect(line(BILLING)).not.toBeNull()
+  })
+
+  test("pressing a Tendy shows its conversation alone, with a way back to the list", () => {
+    const { view } = shell("one")
+
+    fireEvent.click(line(BILLING))
+    expect(line(BILLING)).toBeNull()
+    expect(view.getByRole("heading", { name: "Billing rewrite" })).toBeDefined()
+    expect(within(document.querySelector('[data-region="conversation"]') as HTMLElement).getByText(`Talking with ${BILLING}`)).toBeDefined()
+    expect(view.queryByRole("tablist")).toBeNull()
+    expect(view.queryByRole("button", { name: "Talk to Billing rewrite" })).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "Back to Home" }))
+    expect(line(BILLING)).not.toBeNull()
+    expect(view.queryByText(`Talking with ${BILLING}`)).toBeNull()
+  })
+
+  test("opens on the list even when a Tendy was open when the page was left, and that Tendy is still a press away", () => {
+    const { view } = shell("one", [{ kind: "tendy", tendy: BILLING }], { kind: "tendy", tendy: BILLING })
+
+    expect(line(BILLING)).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Back to Home" })).toBeNull()
+    expect(line(BILLING).getAttribute("aria-current")).toBe("true")
+  })
+
+  test("the board's regions are drawn as a list, one under the other, not on the grid", () => {
+    shell("one")
+    fireEvent.click(line(BILLING))
+
+    const board = document.querySelector("[data-board]") as HTMLElement
+    expect(board.dataset.arranged).toBe("list")
+    const regions = [...board.querySelectorAll<HTMLElement>("[data-region]")]
+    expect(regions.map((region) => region.dataset.region)).toEqual(["canvas", "asks", "conversation"])
+    expect(regions.every((region) => region.style.gridColumn === "")).toBe(true)
+  })
+
+  test("settings are reached from the list, and back leads to the list again", () => {
+    const { view } = shell("one")
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    expect(view.getByText("What can be set")).toBeDefined()
+    expect(view.getByRole("heading", { name: "Settings" })).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Back to Home" }))
+    expect(line(BILLING)).not.toBeNull()
+  })
+})
+
+describe("the list beside the conversation", () => {
+  test("the list stays while a Tendy is opened beside it, the one open marked in the list", () => {
+    const { view } = shell("beside")
+
+    expect(line(BILLING)).not.toBeNull()
+    fireEvent.click(line(BILLING))
+    expect(line(BILLING).getAttribute("aria-current")).toBe("true")
+    expect(view.getByText(`Talking with ${BILLING}`)).toBeDefined()
+    expect(view.queryByRole("tablist")).toBeNull()
+    expect(view.queryByRole("button", { name: "Back to Home" })).toBeNull()
+    for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
+  })
+})
+
+describe("at the desktop's layout", () => {
+  test("the board is laid on its grid and the panes keep their chrome", () => {
+    const { view } = shell("panes")
+
+    expect((document.querySelector("[data-board]") as HTMLElement).dataset.arranged).toBe("grid")
+    expect(view.getByRole("tablist")).toBeDefined()
+    expect(view.getByRole("button", { name: "Split right" })).toBeDefined()
+    expect(document.querySelector("[data-board-tendy]")).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Talk to juniper" })).not.toBeNull()
+  })
+})

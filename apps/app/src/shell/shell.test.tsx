@@ -35,6 +35,7 @@ function Shell({ opening, world, acts, settings }: { readonly opening: Opening; 
   }
   return (
     <GardenShell
+      layout="panes"
       held={held}
       home={HOME}
       boardOf={(tab) => boardFor(world, tab)}

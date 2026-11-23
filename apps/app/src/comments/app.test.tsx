@@ -9,6 +9,7 @@ import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { DESK_SCREENS } from "../../test-support/screens"
 import { answersBodies } from "../../test-support/pages"
 import { GardenApp, HOME_OPENING } from "../garden-app"
 import { fakeScroll } from "../../test-support/scroll"
@@ -49,6 +50,7 @@ const mountedWith = (live: readonly LiveLine[], data: Data) => {
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
       updates={null}
+      screens={DESK_SCREENS}
     />,
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }

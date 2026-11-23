@@ -48,7 +48,7 @@ const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
 }
 
 export const pressClass = (kind: PressKind): string =>
-  cx("inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui", PRESS_LOOK[kind], DISABLED, FOCUS_RING)
+  cx("inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui touch:min-h-11 touch:px-3", PRESS_LOOK[kind], DISABLED, FOCUS_RING)
 
 export function Press({ kind, icon, children, onClick }: { readonly kind: PressKind; readonly icon: IconName; readonly children: ReactNode; readonly onClick: () => void }) {
   return (
@@ -61,7 +61,7 @@ export function Press({ kind, icon, children, onClick }: { readonly kind: PressK
 
 export const iconButtonClass = (active: boolean, className: string): string =>
   cx(
-    "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0 text-muted",
+    "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0 text-muted touch:min-h-11 touch:min-w-11",
     active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",
     DISABLED,
     FOCUS_RING,

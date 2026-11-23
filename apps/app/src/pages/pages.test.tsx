@@ -9,6 +9,7 @@ import type { Data, DrawingView, DrawnPage } from "../../../../packages/view/src
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { DESK_SCREENS } from "../../test-support/screens"
 import { drawnWith } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
 import { answersBodies } from "../../test-support/pages"
@@ -338,6 +339,7 @@ describe("the words held, across the app", () => {
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
         updates={null}
+        screens={DESK_SCREENS}
       />,
     )
 

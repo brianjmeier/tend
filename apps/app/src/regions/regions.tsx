@@ -397,7 +397,7 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
       data-tendy={row.id}
       data-depth={depth}
       title={tipWords(row, [row.line])}
-      className={cx("flex h-9 min-w-0 cursor-pointer select-none items-center gap-2 rounded-press pr-1 text-ui hover:bg-hover", FOCUS_RING)}
+      className={cx("flex h-9 min-w-0 cursor-pointer select-none items-center gap-2 rounded-press pr-1 text-ui hover:bg-hover touch:h-11", FOCUS_RING)}
       style={{ paddingLeft: 6 + depth * LINE_STEP }}
       onClick={() => act(opened(row))}
       onFocus={() => onStop(row.id)}
@@ -596,7 +596,7 @@ function GardenLine(props: LineProps) {
   const { words, state, waiting, item, ground } = useItem(props)
   const pressing = pressingIn(row)
   return (
-    <div {...item} title={tipOf(row)} className={cx(ground, "py-[3px]")} style={{ paddingLeft: GARDEN_INSET }}>
+    <div {...item} title={tipOf(row)} className={cx(ground, "py-[3px] touch:min-h-11")} style={{ paddingLeft: GARDEN_INSET }}>
       <div className="flex h-6 min-w-0 items-center">
         {fold === "leaf" ? <span className="w-3 flex-none" /> : <FoldButton folded={fold === "folded"} onFold={(next) => folding(row.id, next)} className="" />}
         <span className={cx("relative ml-[2px] flex flex-none", pressing === "idle" && "opacity-50 dark:opacity-100")}>
@@ -627,7 +627,7 @@ function InsideLine(props: LineProps) {
   const { fold: folding } = useListing()
   const { words, state, waiting, item, ground } = useItem(props)
   return (
-    <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center")} style={{ paddingLeft: insetOf(depth) }}>
+    <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center touch:h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
       {fold === "leaf" ? null : <FoldButton folded={fold === "folded"} onFold={(next) => folding(row.id, next)} className="absolute -ml-[15px]" />}
       <span data-said={state} className={cx("min-w-0 flex-1 truncate", WORDS_VOICE[state])}>
@@ -645,7 +645,7 @@ function HelperLine(props: LineProps) {
   const { row, depth } = props.line
   const { state, item, ground } = useItem(props)
   return (
-    <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center gap-[6px]")} style={{ paddingLeft: insetOf(depth) }}>
+    <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center gap-[6px] touch:h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
       <span data-said={state} className={cx("min-w-0 truncate", WORDS_VOICE[state])}>
         {row.name}
@@ -813,7 +813,7 @@ function Started({ rows }: { readonly rows: readonly TendyRowView[] }) {
 function Conversation({ view }: { readonly view: ConversationView }) {
   const { conversation } = useContext(Surfacing)
   return (
-    <div className="relative min-h-[420px] flex-1" data-conversation={view.tendy}>
+    <div className="relative min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0" data-conversation={view.tendy}>
       <div className="absolute inset-0 flex flex-col">{conversation(view.tendy, <Started rows={view.started} />)}</div>
     </div>
   )
@@ -823,25 +823,25 @@ function Canvas({ view }: { readonly view: CanvasView }) {
   const drawn = view.drawn
   if (drawn === null)
     return (
-      <div className="relative flex min-h-[420px] flex-1 flex-col items-center justify-center" data-canvas={view.tendy}>
+      <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col items-center justify-center" data-canvas={view.tendy}>
         <EmptyState icon="shapes">This Tendy has no canvas yet.</EmptyState>
       </div>
     )
   const drawing = drawn.drawing
   if (drawing.kind === "page" && drawing.format === "html")
     return (
-      <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
+      <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col" data-canvas={view.tendy}>
         <PageShown by={drawn.by} drawing={drawing} bar={(end, under) => <div className="px-4 pt-2">{pageBar(end, under)}</div>} />
       </div>
     )
   if (drawing.kind === "page")
     return (
-      <div className="relative flex min-h-[420px] flex-1 flex-col px-6 py-5" data-canvas={view.tendy}>
+      <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col px-6 py-5" data-canvas={view.tendy}>
         <PageShown by={drawn.by} drawing={drawing} bar={pageBar} />
       </div>
     )
   return (
-    <div className="relative flex min-h-[420px] flex-1 flex-col px-6 py-5" data-canvas={view.tendy}>
+    <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col px-6 py-5" data-canvas={view.tendy}>
       {drawing.kind === "view" ? <div className="mb-2 flex">{drawnBy(drawn.by)}</div> : null}
       <NotPaged view={drawn} drawing={drawing} />
     </div>

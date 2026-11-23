@@ -8,6 +8,7 @@ export type Scroll = {
   readonly seen: (log: HTMLElement) => readonly number[]
   readonly near: (log: HTMLElement, within: number) => boolean
   readonly bottom: (log: HTMLElement) => void
+  readonly resized: (log: HTMLElement, changed: () => void) => () => void
 }
 
 export const ScrollContext = createContext<Scroll | null>(null)

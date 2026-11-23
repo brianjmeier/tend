@@ -20,6 +20,7 @@ import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
 import { updatesPortOf } from "./updates/updates"
 import type { Scroll } from "./transcript/scroll"
+import { screensOf, type ScreenWindow } from "./screen/screen"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
@@ -38,6 +39,34 @@ const every: Every = (ms, act) => {
 }
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+
+const coarse = window.matchMedia("(pointer: coarse)")
+
+const screenWindow: ScreenWindow = {
+  measure: () => {
+    const seen = window.visualViewport
+    return { width: window.innerWidth, height: window.innerHeight, touch: coarse.matches, seen: { height: seen?.height ?? window.innerHeight, top: seen?.offsetTop ?? 0 } }
+  },
+  onChange: (changed) => {
+    const seen = window.visualViewport
+    window.addEventListener("resize", changed)
+    coarse.addEventListener("change", changed)
+    seen?.addEventListener("resize", changed)
+    seen?.addEventListener("scroll", changed)
+    return () => {
+      window.removeEventListener("resize", changed)
+      coarse.removeEventListener("change", changed)
+      seen?.removeEventListener("resize", changed)
+      seen?.removeEventListener("scroll", changed)
+    }
+  },
+  reveal: () => {
+    const field = document.activeElement
+    if (field instanceof HTMLElement && field.matches("textarea, input")) field.scrollIntoView({ block: "nearest" })
+  },
+}
+
+const screens = screensOf(screenWindow, document.documentElement)
 
 const leaves: Leaves = { random: () => Math.random(), still: () => reducedMotion.matches }
 
@@ -115,6 +144,11 @@ const scroll: Scroll = {
   bottom: (log) => {
     log.scrollTop = log.scrollHeight
   },
+  resized: (log, changed) => {
+    const observer = new ResizeObserver(changed)
+    observer.observe(log)
+    return () => observer.disconnect()
+  },
 }
 
 const files: FilePorts = {
@@ -150,7 +184,7 @@ void keptAppearance({
 }).then((appearance) =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} alerts={alerts} updates={updates} />
+      <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} alerts={alerts} updates={updates} screens={screens} />
     </StrictMode>,
   ),
 )

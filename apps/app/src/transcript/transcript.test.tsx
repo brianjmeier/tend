@@ -162,6 +162,23 @@ describe("the transcript's page", () => {
     view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[{ kind: "words", key: "say-4", words: "four", carried: { kind: "sent", files: [] }, caption: { kind: "steering" } }]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect(scroll.bottoms.count).toBeGreaterThan(followed)
   })
+
+  test("when the log is made shorter, as a phone's keyboard does, the newest row stays in view for a reader at the bottom, and not for one reading back", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [] }
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with moss" })
+    const before = scroll.bottoms.count
+    scroll.resize()
+    expect(scroll.bottoms.count).toBe(before + 1)
+    scroll.close = false
+    fireEvent.scroll(log)
+    const reading = scroll.bottoms.count
+    scroll.resize()
+    expect(scroll.bottoms.count).toBe(reading)
+    view.unmount()
+    expect(scroll.watched()).toBe(0)
+  })
 })
 
 const WHOLE = { kind: "whole" } as const
