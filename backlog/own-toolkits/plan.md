@@ -4,8 +4,8 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5 and the
-letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
+CARRY-2, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5, the
+letter of PR-6, PRESS-1 and DRAW-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -1112,6 +1112,45 @@ OWN-17.
 - **Check:** the contract suites on the fake garden and the real daemon; one
   case through the socket in `apps/daemon/src/compose.test.ts`;
   `apps/daemon/src/machines/far.test.ts`.
+- **Built on 23 November.** Nothing in the app presses yet: PRESS-2 draws
+  the press.
+  - **What the window sends:** `boards.press` with `{ board, region, at,
+    label, tool, input }`. `at` is the press's place among that region's
+    presses, in order. The daemon runs it only if the region holds, now,
+    a press at that place with that label, that tool and that input; one
+    owner answers it, `heldPress` in `packages/tend/src/press.ts`. A
+    press that does not match is refused in words that say to press it
+    again from the board, and nothing runs.
+  - **The record** is kept on the Tendy that hosts the board, in its
+    part `pressed/<tendy>`, the last 200: `{ pressed: { label, tool,
+    input, region, drawnBy, at }, ended }`, where `ended` is `ran` or
+    `refused` with the tool's words. It is written once the call has
+    settled. A press refused before anything ran is not recorded.
+  - **A line a press sent is kept as pressed, not typed.** Every line
+    the person said carries how it was said, through the transcript, the
+    words held while a Tendy is stopped, and what Safety is shown. Lines
+    kept before this read as typed. Safety accepts only typed lines as
+    the person's words; PRESS-3 builds the citation of a press. A Tendy
+    a press starts is briefed with the press named too.
+  - **A press hands words only to a Tendy hosted on the board's own
+    machine.** One elsewhere is refused in words and nothing is said.
+  - **Supervisors are found by garden for a person's call**
+    (`supervisorsOver`), and judge a press even where Safety lets every
+    call through. `judgedAs` in `packages/tend/src/ports.ts` is what a
+    supervisor is handed: the person as caller, and that it was pressed.
+  - **A press from another machine** is believed only as the relay of a
+    window's call; a linked daemon's own press as the person is refused.
+  - **The credential rule** is `toolkits/safety-rules/credential.ts`. It
+    refuses a Tendy's call that names the file the window proves itself
+    with: plain spellings, globs, `cd` chains, `bash -c`, `osascript`,
+    `..`, `//`, `./` and `[d]`. It does not catch a path built from a
+    variable, `find -exec`, a one-line script in another language,
+    base64, a link made first, an archive or copy of a folder above it,
+    or a brace expansion; those reach the rest of Safety's rules. With
+    no HOME set, Safety cannot tell where that file is and lets no call
+    through until it is. See "Known gaps".
+  - **Left:** the depth of a press's `input` is not bounded apart from
+    the view's; a pathologically deep one fails the call and is not kept.
 
 ### PRESS-2. The board draws a press, and says what it runs
 
@@ -1159,6 +1198,13 @@ OWN-17.
 - **Keeps:** a page put up with `board.page` is kept and shown as now.
 - **Check:** `toolkits/board/index.test.ts`,
   `apps/daemon/src/draws/index.test.ts`; one contract case.
+- **Built on 23 November.** The tool is `board.draw`: a region and a
+  view written as JSON. Only a Tendy calls it, and it draws on that
+  Tendy's own board; a toolkit's own code draws with `tend.draw`. What
+  is kept for a drawing says what made it: a Tendy, a toolkit, or
+  unknown for one kept before. A view is at most 16 views deep: a deeper
+  one is refused when drawn, and one kept deeper reads as a view the
+  board does not read, so the daemon still starts.
 - **Needs:** PRESS-1.
 
 ### DRAW-2. Kept UI is a tool that draws

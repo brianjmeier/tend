@@ -73,8 +73,8 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 
 ## Pressing and drawing (PRESS-1, DRAW-1)
 
-Built, reviewed for security by an agent that did not build it, and being
-fixed. Not on `main` yet.
+Built, reviewed for security by an agent that did not build it, fixed, and
+on `main`. Nothing in the app presses until PRESS-2.
 
 | # | Decided | Over | Why | To change it |
 |---|---|---|---|---|
@@ -84,6 +84,10 @@ fixed. Not on `main` yet.
 | R4 | The window sends the label it drew with a press, and a press whose label was redrawn is refused. The record of a press says how it ended, and is written once it has. | Matching the tool and input only; a record written before a supervisor judged. | What is kept as your word should be what you saw and what happened. A refused press must not read like one that ran. | Contained in the press's check and its record. |
 | R5 | `board.draw` is a Tendy's tool only, and a drawn view has a bound on how deep it nests. | Any caller; no bound. | A linked machine could draw on Home's board as "made by the board toolkit". A view nested thousands deep sits near the limit where the daemon and the app read it. | Two checks in `toolkits/board`. |
 | R6 | PRESS-1 lands before the app can press anything. PRESS-2 (the app draws a press) does not land until R2 is on `main`. | Holding PRESS-1 until PRESS-2 and PRESS-3 exist. | The review checked both halves: the app never calls a press and shows drawn views as words only, and no shipped role can draw one. So nothing can click a press today. | None needed. |
+| R7 | With no HOME set, Safety lets no call of a Tendy's through, and says so. | Making HOME a value every part of Tend must be given; or judging without the credential rule. | The credential rule finds the file from HOME. Without it the rule would be silently off. A daemon started by launchd or over ssh has HOME, so this is not expected to be met. | One rule, `needs-home`. |
+| R8 | A press hands words only to a Tendy hosted on the same machine as its board. | Carrying a pressed line across the link. | The link carries a line as typed today; a pressed line arriving on the far machine as typed is the hole R2 closed. | Carry how a line was said across the link, with PRESS-3. |
+| R9 | A press refused before anything ran (it no longer matches the board, or its tool is not loaded) is not recorded. | Recording every attempt. | The record is your word for what you pressed; a press that matched nothing was not one. | One line. |
+| R10 | A view is at most 16 views deep. | No bound; a larger one. | The deepest view anything draws today is 3. A view thousands deep sat near where the daemon fails to read it at start. | One number, `VIEW_DEPTH`. |
 
 ## The review loop (LOOP-1 to LOOP-3)
 
