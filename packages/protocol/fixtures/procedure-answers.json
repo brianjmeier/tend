@@ -1049,6 +1049,50 @@
       "Lamp"
     ]
   },
+  "phone.state": {
+    "line": {
+      "kind": "up"
+    },
+    "relay": "https://relay.example",
+    "devices": [
+      {
+        "id": "abcdefghijklmnopqrstuvwxyz234567",
+        "name": "Brian's iPad",
+        "paired": "2026-11-23T09:00:00.000Z",
+        "seen": "2026-11-23T09:05:00.000Z"
+      }
+    ],
+    "pairing": {
+      "code": "ABCDEFGH",
+      "link": "tend-gardens://pair?relay=https%3A%2F%2Frelay.example&route=abcdefghijklmnopqrstuvwxyz&code=ABCDEFGH&seal=abcdefghijklmnopqrstuvwxyz234567",
+      "ends": "2026-11-23T09:10:00.000Z"
+    }
+  },
+  "phone.pair": {
+    "code": "ABCDEFGH",
+    "link": "tend-gardens://pair?relay=https%3A%2F%2Frelay.example&route=abcdefghijklmnopqrstuvwxyz&code=ABCDEFGH&seal=abcdefghijklmnopqrstuvwxyz234567",
+    "ends": "2026-11-23T09:10:00.000Z"
+  },
+  "phone.devices": [
+    {
+      "id": "abcdefghijklmnopqrstuvwxyz234567",
+      "name": "Brian's iPad",
+      "paired": "2026-11-23T09:00:00.000Z",
+      "seen": "2026-11-23T09:05:00.000Z"
+    }
+  ],
+  "phone.revoke": {
+    "kind": "done",
+    "done": {
+      "revoked": "abcdefghijklmnopqrstuvwxyz234567"
+    }
+  },
+  "phone.rekey": {
+    "kind": "done",
+    "done": {
+      "rekeyed": "abcdefghijklmnopqrstuvwxyz234567"
+    }
+  },
   "folders.list": {
     "at": "/Users/you",
     "folders": [

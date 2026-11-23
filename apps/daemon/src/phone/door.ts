@@ -1,11 +1,16 @@
 import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
-import { LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, readLineAsk, type LineAsk } from "../../../../packages/protocol/src/phone"
+import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
+import { LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, pairMessage, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
+import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal } from "../../../../packages/protocol/src/seal"
-import type { Cryptography, KeyPair, Serve, Served, Timers } from "../../../../packages/world/src/index"
+import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
+import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
+import type { Device, Devices } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
 
 export const SEAL_OPEN_MS = 10_000
+export const PROVE_MS = 30_000
 export const DOOR_REQUESTS = 16
 
 export const REFUSED_CODE = 4403
@@ -14,14 +19,26 @@ export const SILENT_CODE = 4408
 export const BUSY_CODE = 1013
 
 type Request = Extract<LineAsk, { readonly kind: "request" }>
+type Pair = Extract<LineAsk, { readonly kind: "pair" }>
+type Prove = Extract<LineAsk, { readonly kind: "prove" }>
 
 type Filling = { readonly asked: Request; readonly pieces: Uint8Array[]; have: number }
 
+type Who = { readonly kind: "stranger" } | { readonly kind: "device"; readonly device: Device }
+
+export type DoorDevices = Pick<Devices, "pair" | "known" | "holds" | "seen"> & {
+  opened(id: string, end: () => void): () => void
+}
+
 export type DoorOptions = {
   readonly crypto: Cryptography
+  readonly random: Random
   readonly key: KeyPair
+  readonly fingerprint: string
   readonly clock: Timers
   readonly serve: Serve
+  readonly app: string
+  readonly devices: DoorDevices
   readonly carrier: PipeCarrier
   readonly report: Report
 }
@@ -30,7 +47,24 @@ const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "app
 
 export const refusalServed = (status: number, kind: string, why: string): Served => ({ kind: "whole", status, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify({ error: { kind, why } })) })
 
-const UNPAIRED = "this phone has not paired with this daemon"
+export const UNPAIRED = "this phone has not paired with this daemon"
+export const REVOKED = "this phone's pairing was revoked: pair it again in the daemon's settings"
+const NOT_PAIRED = "this phone is not paired with this daemon: pair it in the daemon's settings"
+const NOT_SIGNED = "the pairing was not signed for this daemon"
+const PROVED_ALREADY = "this line has proved its phone already"
+const RPC = "/v1/rpc/"
+
+type Way = { readonly kind: "open"; readonly asApp: boolean } | { readonly kind: "refused"; readonly served: Served }
+
+export const phoneWay = (method: string, path: string): { readonly kind: "health" } | { readonly kind: "app" } | { readonly kind: "refused"; readonly served: Served } => {
+  if (method === "GET" && path === HEALTH_PATH) return { kind: "health" }
+  if (PHONE_STREAMS.some(([one, at]) => one === method && at === path)) return { kind: "app" }
+  if (method === "POST" && path.startsWith(RPC)) {
+    const name = path.slice(RPC.length)
+    return (PHONE_CALLS as ReadonlySet<string>).has(name) ? { kind: "app" } : { kind: "refused", served: refusalServed(403, "unauthorized", `${name} is not one a phone may call`) }
+  }
+  return { kind: "refused", served: refusalServed(404, "unknown", `nothing a phone may call is served at ${method} ${path}`) }
+}
 
 const joined = (pieces: readonly Uint8Array[], length: number): Uint8Array => {
   const whole = new Uint8Array(length)
@@ -43,19 +77,25 @@ const joined = (pieces: readonly Uint8Array[], length: number): Uint8Array => {
 }
 
 export const sealedDoor = (options: DoorOptions): PipeDoor => {
-  const { carrier, clock, report } = options
+  const { carrier, clock, report, devices } = options
   let seal: Seal | null = null
   let gone = false
+  let who: Who = { kind: "stranger" }
+  let challenge: string | null = null
+  let letGo: () => void = () => {}
   let inbound: Promise<void> = Promise.resolve()
   let outbound: Promise<boolean> = Promise.resolve(true)
   const flights = new Map<number, AbortController>()
   const filling = new Map<number, Filling>()
   let held = 0
+  let proving: unknown = null
 
   const end = (): void => {
     if (gone) return
     gone = true
     clock.clearTimeout(opening)
+    if (proving !== null) clock.clearTimeout(proving)
+    letGo()
     for (const flight of flights.values()) flight.abort()
     flights.clear()
     filling.clear()
@@ -87,8 +127,10 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       return carrier.send(await seal.seal(plain))
     })
 
+  const tell = (told: LineTold): Promise<boolean> => sendPlain(lineControl(told))
+
   const sendServed = async (id: number, served: Served, signal: AbortSignal): Promise<void> => {
-    if (!(await sendPlain(lineControl({ kind: "answer", id, status: served.status })))) return
+    if (!(await tell({ kind: "answer", id, status: served.status }))) return
     if (served.kind === "whole") {
       for (const piece of linePieces(id, served.body)) if (!(await sendPlain(piece))) return
     } else {
@@ -97,12 +139,25 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
         for (const piece of linePieces(id, line)) if (!(await sendPlain(piece))) return
       }
     }
-    if (!signal.aborted) await sendPlain(lineControl({ kind: "end", id }))
+    if (!signal.aborted) await tell({ kind: "end", id })
+  }
+
+  const wayOf = (asked: Request): Way => {
+    const way = phoneWay(asked.method, asked.path)
+    if (way.kind === "health") return { kind: "open", asApp: false }
+    if (who.kind === "stranger") return { kind: "refused", served: refusalServed(401, "unauthorized", UNPAIRED) }
+    if (!devices.holds(who.device.id)) return { kind: "refused", served: refusalServed(401, "unauthorized", REVOKED) }
+    return way.kind === "refused" ? way : { kind: "open", asApp: true }
   }
 
   const servedFor = (asked: Request, body: Uint8Array, signal: AbortSignal): Promise<Served> => {
-    if (asked.method === "GET" && asked.path === HEALTH_PATH) return options.serve({ method: asked.method, path: asked.path, headers: [], body, signal })
-    return Promise.resolve(refusalServed(401, "unauthorized", UNPAIRED))
+    const way = wayOf(asked)
+    if (way.kind === "refused") return Promise.resolve(way.served)
+    if (who.kind === "device") {
+      devices.seen(who.device.id).catch((error: unknown) => report("writing when a phone was last seen", error))
+    }
+    const headers: readonly (readonly [string, string])[] = way.asApp ? [["authorization", `Bearer ${options.app}`]] : []
+    return options.serve({ method: asked.method, path: asked.path, headers, body, signal })
   }
 
   const answer = async (asked: Request, body: Uint8Array): Promise<void> => {
@@ -113,14 +168,14 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     } catch (error) {
       if (flight.signal.aborted) return
       report(`answering ${asked.method} ${asked.path} for a phone`, error)
-      await sendPlain(lineControl({ kind: "cut", id: asked.id, why: "the daemon could not answer that" }))
+      await tell({ kind: "cut", id: asked.id, why: "the daemon could not answer that" })
     } finally {
       if (flights.get(asked.id) === flight) flights.delete(asked.id)
     }
   }
 
   const dispatch = (asked: Request, body: Uint8Array): void => {
-    void answer(asked, body).catch((error: unknown) => report(`answering ${asked.method} ${asked.path} for a phone`, error))
+    answer(asked, body).catch((error: unknown) => report(`answering ${asked.method} ${asked.path} for a phone`, error))
   }
 
   const request = (asked: Request): void => {
@@ -155,10 +210,55 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     dispatch(waiting.asked, joined(waiting.pieces, waiting.have))
   }
 
-  const control = (text: string): void => {
+  const signedBy = async (key: Pair["key"], message: Uint8Array, signature: string): Promise<boolean> => {
+    const bytes = fromBase64Url(signature)
+    return bytes !== null && options.crypto.verify(key, message, bytes)
+  }
+
+  const admit = async (device: Device): Promise<void> => {
+    if (gone) return
+    who = { kind: "device", device }
+    if (proving !== null) clock.clearTimeout(proving)
+    proving = null
+    letGo = devices.opened(device.id, () => finish(REFUSED_CODE, "this phone's pairing was revoked"))
+    carrier.admit()
+    await tell({ kind: "admitted", device: device.id, name: device.name })
+  }
+
+  const pair = async (asked: Pair): Promise<void> => {
+    if (who.kind === "device") {
+      await tell({ kind: "denied", why: PROVED_ALREADY })
+      return
+    }
+    if (challenge === null || !(await signedBy(asked.key, pairMessage(options.fingerprint, asked.code, challenge), asked.signature))) {
+      await tell({ kind: "denied", why: NOT_SIGNED })
+      return
+    }
+    const paired = await devices.pair(asked.code, asked.key, asked.name)
+    if (paired.kind === "refused") await tell({ kind: "denied", why: paired.why })
+    else await admit(paired.device)
+  }
+
+  const prove = async (asked: Prove): Promise<void> => {
+    if (who.kind === "device") {
+      await tell({ kind: "denied", why: PROVED_ALREADY })
+      return
+    }
+    if (challenge === null || !(await signedBy(asked.key, proveMessage(options.fingerprint, challenge), asked.signature))) {
+      await tell({ kind: "denied", why: NOT_SIGNED })
+      return
+    }
+    const known = await devices.known(asked.key)
+    if (known === null) await tell({ kind: "denied", why: NOT_PAIRED })
+    else await admit(known)
+  }
+
+  const control = async (text: string): Promise<void> => {
     const asked = readLineAsk(text)
     if (asked === null) finish(BROKEN_CODE, "a control that is not one")
     else if (asked.kind === "request") request(asked)
+    else if (asked.kind === "pair") await pair(asked)
+    else if (asked.kind === "prove") await prove(asked)
     else {
       flights.get(asked.id)?.abort()
       filling.delete(asked.id)
@@ -174,7 +274,15 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     }
     seal = outcome.seal
     clock.clearTimeout(opening)
+    proving = clock.setTimeout(() => {
+      proving = null
+      if (who.kind === "stranger") finish(SILENT_CODE, "the phone did not prove itself in time")
+    }, PROVE_MS)
+    const drawn = new Uint8Array(ROUTE_NONCE_BYTES)
+    options.random.fill(drawn)
+    challenge = base64UrlOf(drawn)
     await queued(() => carrier.send(outcome.welcome))
+    await tell({ kind: "challenge", nonce: challenge })
   }
 
   const hear = async (bytes: Uint8Array): Promise<void> => {
@@ -186,7 +294,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     const read = await readSealed(seal, bytes)
     if (gone) return
     if (read.kind === "broken") finish(BROKEN_CODE, read.why)
-    else if (read.frame.kind === "control") control(read.frame.text)
+    else if (read.frame.kind === "control") await control(read.frame.text)
     else piece(read.frame.id, read.frame.data)
   }
 

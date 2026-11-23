@@ -56,6 +56,26 @@ export const doorOf = (handlers: readonly Handler[], name: string, caller: Calle
   return handler === undefined ? { kind: "closed", why: closedWhy(name, named) } : { kind: "open", handler }
 }
 
+export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
+  "tendies.list",
+  "tendies.state",
+  "tendies.transcript",
+  "tendies.whole",
+  "tendies.draft",
+  "tendies.sent",
+  "asks.list",
+  "tendies.say",
+  "tendies.steer",
+  "tendies.keepDraft",
+  "asks.answer",
+  "asks.dismiss",
+])
+
+export const PHONE_STREAMS: readonly (readonly [string, string])[] = [
+  ["GET", "/v1/data/stream"],
+  ["POST", "/v1/live"],
+]
+
 export type LiveFollow =
   | { readonly kind: "follows"; readonly lines: AsyncIterable<LiveLine> }
   | { readonly kind: "refused"; readonly error: "unknown" | "gone" | "machine"; readonly why: string }

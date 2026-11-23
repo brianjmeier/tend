@@ -1,0 +1,132 @@
+import { at, decodeWith, list, struct, text, type At } from "../../../../packages/protocol/src/decode"
+import { deviceKey, PAIRING_CODE_LETTERS, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
+import { sealFingerprint } from "../../../../packages/protocol/src/seal"
+import { FileError, nowAt, type World } from "../../../../packages/world/src/index"
+
+export const PAIRING_MS = 10 * 60_000
+export const PAIRING_TRIES = 5
+export const SEEN_EVERY_MS = 60_000
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+export type Device = PhoneDevice & { readonly key: DeviceKey }
+
+const device = struct<Device>({ id: text, name: text, paired: at, seen: at, key: deviceKey })
+
+export type Code = { readonly code: string; readonly ends: number }
+
+export type Paired = { readonly kind: "paired"; readonly device: Device } | { readonly kind: "refused"; readonly why: string }
+
+export type Devices = {
+  list(): readonly Device[]
+  start(): Code
+  live(): Code | null
+  pair(code: string, key: DeviceKey, name: string): Promise<Paired>
+  known(key: DeviceKey): Promise<Device | null>
+  holds(id: string): boolean
+  seen(id: string): Promise<void>
+  revoke(id: string): Promise<boolean>
+  forgetAll(): Promise<void>
+}
+
+type Live = { readonly code: string; readonly ends: number; tries: number; spent: boolean }
+
+const NO_CODE = "there is no pairing code now: start pairing again in the daemon's settings"
+
+const SPENT = "that pairing code is spent: start pairing again in the daemon's settings"
+
+const WRONG = "that is not the pairing code shown in the daemon's settings"
+
+const devicesAt = (folder: string): string => `${folder}/devices.json`
+
+const readDevices = async (files: World["files"], folder: string): Promise<readonly Device[]> => {
+  let bytes: Uint8Array
+  try {
+    bytes = await files.read(devicesAt(folder))
+  } catch (error) {
+    if (error instanceof FileError && error.kind === "missing") return []
+    throw error
+  }
+  const read = decodeWith(list(device), JSON.parse(new TextDecoder().decode(bytes)))
+  if (read.kind === "refused") throw new Error(`${devicesAt(folder)} does not hold the paired phones: ${read.why}`)
+  return read.value
+}
+
+export const deviceIdOf = async (world: Pick<World, "crypto">, key: DeviceKey): Promise<string | null> => sealFingerprint(world.crypto, key)
+
+export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | "random">, folder: string): Promise<Devices> => {
+  let kept = [...(await readDevices(world.files, folder))]
+  let live: Live | null = null
+
+  const write = async (): Promise<void> => {
+    await world.files.createDirAll(folder)
+    await world.files.writePrivate(devicesAt(folder), new TextEncoder().encode(JSON.stringify(kept)))
+  }
+
+  const drawn = (): string => {
+    const bytes = new Uint8Array(PAIRING_CODE_LETTERS)
+    world.random.fill(bytes)
+    return [...bytes].map((byte) => LETTERS[byte % LETTERS.length]).join("")
+  }
+
+  const current = (): Live | null => (live !== null && !live.spent && world.clock.now() < live.ends ? live : null)
+
+  const stamp = (): At => nowAt(world.clock)
+
+  const tried = (code: string): string | null => {
+    if (live === null || world.clock.now() >= live.ends) return NO_CODE
+    if (live.spent || live.tries >= PAIRING_TRIES) return SPENT
+    live.tries += 1
+    if (code === live.code) {
+      live.spent = true
+      return null
+    }
+    if (live.tries >= PAIRING_TRIES) live.spent = true
+    return WRONG
+  }
+
+  return {
+    list: () => kept,
+    start: () => {
+      live = { code: drawn(), ends: world.clock.now() + PAIRING_MS, tries: 0, spent: false }
+      return { code: live.code, ends: live.ends }
+    },
+    live: () => {
+      const now = current()
+      return now === null ? null : { code: now.code, ends: now.ends }
+    },
+    pair: async (code, key, name) => {
+      const why = tried(code)
+      if (why !== null) return { kind: "refused", why }
+      const id = await deviceIdOf(world, key)
+      if (id === null) return { kind: "refused", why: "the phone's key is not a P-256 key" }
+      const at = stamp()
+      const paired: Device = { id, name, paired: at, seen: at, key }
+      kept = [...kept.filter((one) => one.id !== id), paired]
+      await write()
+      return { kind: "paired", device: paired }
+    },
+    known: async (key) => {
+      const id = await deviceIdOf(world, key)
+      return kept.find((one) => one.id === id) ?? null
+    },
+    holds: (id) => kept.some((one) => one.id === id),
+    seen: async (id) => {
+      const one = kept.find((each) => each.id === id)
+      if (one === undefined || world.clock.now() - Date.parse(one.seen) < SEEN_EVERY_MS) return
+      kept = kept.map((each) => (each.id === id ? { ...each, seen: stamp() } : each))
+      await write()
+    },
+    revoke: async (id) => {
+      if (!kept.some((one) => one.id === id)) return false
+      kept = kept.filter((one) => one.id !== id)
+      await write()
+      return true
+    },
+    forgetAll: async () => {
+      kept = []
+      live = null
+      await write()
+    },
+  }
+}

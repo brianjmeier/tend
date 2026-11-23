@@ -1,11 +1,16 @@
-import { lineControl, linePieces, readLineTold } from "../../../../../packages/protocol/src/phone"
+import { base64UrlOf } from "../../../../../packages/protocol/src/keys"
+import { lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineTold } from "../../../../../packages/protocol/src/phone"
 import { ackBatcher, encodePipeAck } from "../../../../../packages/protocol/src/relay"
 import { phoneHello, readSealed, type Seal } from "../../../../../packages/protocol/src/seal"
-import type { Cryptography, Line, Lines } from "../../../../../packages/world/src/index"
+import type { Cryptography, KeyPair, Line, Lines } from "../../../../../packages/world/src/index"
 
 export type Answered = { readonly status: number; readonly body: Uint8Array; readonly ended: "end" | "cut" | "open" }
 
+export type Verdict = Extract<LineTold, { readonly kind: "admitted" | "denied" }>
+
 export type SealedClient = {
+  pair(code: string, device: KeyPair, name: string, signedFor: string): Promise<Verdict>
+  prove(device: KeyPair, signedFor: string): Promise<Verdict>
   request(method: "GET" | "POST", path: string, body: unknown): Promise<Answered>
   firstLines(method: "GET" | "POST", path: string, body: unknown, count: number): Promise<readonly string[]>
   sendRaw(sealed: Uint8Array): void
@@ -35,6 +40,8 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   const closed = Promise.withResolvers<{ readonly code: number; readonly reason: string }>()
   const waiting = new Map<number, Waiting>()
   const frames: Uint8Array[] = []
+  const challenged = Promise.withResolvers<string>()
+  const verdicts: Array<(verdict: Verdict) => void> = []
   let seal: Seal | null = null
   let line: Line | null = null
   let reading: Promise<void> = Promise.resolve()
@@ -57,8 +64,17 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
       return
     }
     const told = readLineTold(read.frame.text)
-    const one = told === null ? undefined : waiting.get(told.id)
-    if (told === null || one === undefined) return
+    if (told === null) return
+    if (told.kind === "challenge") {
+      challenged.resolve(told.nonce)
+      return
+    }
+    if (told.kind === "admitted" || told.kind === "denied") {
+      verdicts.shift()?.(told)
+      return
+    }
+    const one = waiting.get(told.id)
+    if (one === undefined) return
     if (told.kind === "answer") one.status = told.status
     else one.ended = told.kind
     one.heard()
@@ -99,12 +115,30 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     return one
   }
 
+  const keyOf = (device: KeyPair): DeviceKey => ({ kty: "EC", crv: "P-256", x: device.publicJwk.x!, y: device.publicJwk.y! })
+
+  const verdict = (): Promise<Verdict> => new Promise((resolve) => verdicts.push(resolve))
+
   let gone = false
   void closed.promise.then(() => {
     gone = true
   })
 
   return {
+    pair: async (code, device, name, signedFor) => {
+      const nonce = await challenged.promise
+      const signature = base64UrlOf(await crypto.sign(device.privateJwk, pairMessage(signedFor, code, nonce)))
+      const heard = verdict()
+      sendSealed(lineControl({ kind: "pair", code, key: keyOf(device), name, signature }))
+      return heard
+    },
+    prove: async (device, signedFor) => {
+      const nonce = await challenged.promise
+      const signature = base64UrlOf(await crypto.sign(device.privateJwk, proveMessage(signedFor, nonce)))
+      const heard = verdict()
+      sendSealed(lineControl({ kind: "prove", key: keyOf(device), signature }))
+      return heard
+    },
     request: (method, path, body) =>
       new Promise((resolve) => {
         const one: Waiting = asked(method, path, body, () => {

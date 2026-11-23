@@ -20,7 +20,7 @@ const eventually = async <T>(read: () => T, expected: T): Promise<void> => {
   expect(read()).toEqual(expected)
 }
 
-const phoneOn = (fake: FakeWorld): Phone => phone({ world: fake.world, folder: FOLDER, serve: healthOnly, changed: () => {}, report: () => {} })
+const phoneOn = (fake: FakeWorld): Phone => phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
 
 test("off, the phone dials nothing and makes no key", async () => {
   const fake = fakeWorld(FAKE_START)

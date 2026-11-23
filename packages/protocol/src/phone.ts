@@ -1,5 +1,6 @@
-import { decodeWith, refined, text, union, whole, words, type Decoder } from "./decode"
-import { encodePlainChunk, encodePlainControl, SEAL_FRAME_BOUND } from "./seal"
+import { at, decodeWith, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
+import { isRouteId, isRouteNonce } from "./relay"
+import { encodePlainChunk, encodePlainControl, SEAL_FINGERPRINT, SEAL_FRAME_BOUND } from "./seal"
 
 export const LINE_CHUNK_HEADER_BYTES = 5
 export const LINE_PIECE_BYTES = 1024 * 1024
@@ -7,16 +8,27 @@ export const LINE_REQUEST_BYTES_BOUND = 8 * 1024 * 1024
 export const LINE_ID_LIMIT = 2 ** 32
 export const LINE_PATH_BOUND = 2048
 
+export const DEVICE_NAME_BOUND = 64
+export const PAIRING_CODE_LETTERS = 8
+export const PAIRING_CODE = /^[A-Z2-7]{8}$/
+
 export type LineMethod = "GET" | "POST"
+
+export type DeviceKey = { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string }
 
 export type LineAsk =
   | { readonly kind: "request"; readonly id: number; readonly method: LineMethod; readonly path: string; readonly bytes: number }
   | { readonly kind: "abort"; readonly id: number }
+  | { readonly kind: "pair"; readonly code: string; readonly key: DeviceKey; readonly name: string; readonly signature: string }
+  | { readonly kind: "prove"; readonly key: DeviceKey; readonly signature: string }
 
 export type LineTold =
   | { readonly kind: "answer"; readonly id: number; readonly status: number }
   | { readonly kind: "end"; readonly id: number }
   | { readonly kind: "cut"; readonly id: number; readonly why: string }
+  | { readonly kind: "challenge"; readonly nonce: string }
+  | { readonly kind: "admitted"; readonly device: string; readonly name: string }
+  | { readonly kind: "denied"; readonly why: string }
 
 const lineId: Decoder<number> = refined(whole, (id) => (id < LINE_ID_LIMIT ? null : "an id of a line is below 2^32"))
 
@@ -26,16 +38,102 @@ const requestBytes: Decoder<number> = refined(whole, (bytes) => (bytes <= LINE_R
 
 const status: Decoder<number> = refined(whole, (code) => (code >= 100 && code <= 599 ? null : "a status is between 100 and 599"))
 
+const KEY_PART = /^[A-Za-z0-9_-]{43}$/
+
+const keyPart: Decoder<string> = refined(text, (said) => (KEY_PART.test(said) ? null : "a part of a P-256 key is 43 base64url letters"))
+
+export const deviceKey = struct<DeviceKey>({ kty: words<"EC">(["EC"]), crv: words<"P-256">(["P-256"]), x: keyPart, y: keyPart })
+
+const signature: Decoder<string> = refined(text, (said) => (/^[A-Za-z0-9_-]{1,200}$/.test(said) ? null : "a signature is base64url"))
+
+const deviceName: Decoder<string> = refined(text, (said) => (said.trim() !== "" && said.length <= DEVICE_NAME_BOUND ? null : `a phone's name is 1 to ${DEVICE_NAME_BOUND} characters`))
+
+const pairingCode: Decoder<string> = refined(text, (said) => (said.length <= 64 ? null : "a pairing code is short"))
+
+const nonce: Decoder<string> = refined(text, (said) => (isRouteNonce(said) ? null : "a nonce is 43 base64url letters"))
+
 export const lineAsk = union<LineAsk>({
   request: { id: lineId, method: words<LineMethod>(["GET", "POST"]), path, bytes: requestBytes },
   abort: { id: lineId },
+  pair: { code: pairingCode, key: deviceKey, name: deviceName, signature },
+  prove: { key: deviceKey, signature },
 })
 
 export const lineTold = union<LineTold>({
   answer: { id: lineId, status },
   end: { id: lineId },
   cut: { id: lineId, why: text },
+  challenge: { nonce },
+  admitted: { device: text, name: text },
+  denied: { why: text },
 })
+
+export const pairMessage = (fingerprint: string, code: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-pair/1.${fingerprint}.${code}.${challenge}`)
+
+export const proveMessage = (fingerprint: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-line/1.${fingerprint}.${challenge}`)
+
+export const PAIR_SCHEME = "tend-gardens:"
+
+export type PairingLink = { readonly relay: string; readonly route: string; readonly code: string; readonly seal: string }
+
+export const pairingLinkOf = (link: PairingLink): string => {
+  const query = new URLSearchParams({ relay: link.relay, route: link.route, code: link.code, seal: link.seal })
+  return `${PAIR_SCHEME}//pair?${query.toString()}`
+}
+
+const isRelayOrigin = (said: string): boolean => {
+  try {
+    const url = new URL(said)
+    return ["http:", "https:"].includes(url.protocol) && url.origin === said
+  } catch {
+    return false
+  }
+}
+
+export const readPairingLink = (said: string): PairingLink | null => {
+  let url: URL
+  try {
+    url = new URL(said)
+  } catch {
+    return null
+  }
+  if (url.protocol !== PAIR_SCHEME || url.host !== "pair") return null
+  const read = (name: string): string => url.searchParams.get(name) ?? ""
+  const link: PairingLink = { relay: read("relay"), route: read("route"), code: read("code"), seal: read("seal") }
+  return isRelayOrigin(link.relay) && isRouteId(link.route) && PAIRING_CODE.test(link.code) && SEAL_FINGERPRINT.test(link.seal) ? link : null
+}
+
+export type PhoneOn = { readonly machine: string }
+export const phoneOn = struct<PhoneOn>({ machine: text })
+
+export type DeviceOn = { readonly machine: string; readonly device: string }
+export const deviceOn = struct<DeviceOn>({ machine: text, device: text })
+
+export type PhoneLine =
+  | { readonly kind: "off" }
+  | { readonly kind: "no-relay" }
+  | { readonly kind: "dialling"; readonly attempt: number; readonly why: string | null }
+  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "taken" }
+  | { readonly kind: "up" }
+
+export const phoneLine = union<PhoneLine>({
+  off: {},
+  "no-relay": {},
+  dialling: { attempt: whole, why: nullable(text) },
+  refused: { why: text },
+  taken: {},
+  up: {},
+})
+
+export type PhoneDevice = { readonly id: string; readonly name: string; readonly paired: At; readonly seen: At }
+export const phoneDevice = struct<PhoneDevice>({ id: text, name: text, paired: at, seen: at })
+
+export type Pairing = { readonly code: string; readonly link: string; readonly ends: At }
+export const pairing = struct<Pairing>({ code: text, link: text, ends: at })
+
+export type PhoneShown = { readonly line: PhoneLine; readonly relay: string; readonly devices: readonly PhoneDevice[]; readonly pairing: Pairing | null }
+export const phoneShown = struct<PhoneShown>({ line: phoneLine, relay: text, devices: list(phoneDevice), pairing: nullable(pairing) })
 
 const readJson = (said: string): unknown => {
   try {

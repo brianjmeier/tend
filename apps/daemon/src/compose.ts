@@ -645,6 +645,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const why = updating.fence()
     return why === null ? start() : refused("invalid", why)
   }
+  const phoneHere = phone({ world, folder: `${under}/phone`, serve: (arrived) => door(arrived), app, changed: () => changes.touch(), report })
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
       reading("roles.words", "app", async (input) => {
@@ -685,6 +686,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("mcpProxy.signIn.begin", "app", async (input) => mcpProxyRead(await proxying.beginSignIn(input.server))),
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
+      procedure("phone.state", "app", () => phoneHere.shown()),
+      reading("phone.pair", "app", () => phoneHere.pair()),
+      procedure("phone.devices", "app", () => phoneHere.devices()),
+      procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
+      procedure("phone.rekey", "app", () => phoneHere.rekey()),
       procedure("code.yours", "app", async () => (here.kind === "linked" ? handedYours(await handedAt(world.files, here.own), code, loaded.code.state()) : yoursOf(await codeAsked(), loaded.code.state(), "here"))),
       reading("folders.list", "app", async (input) => {
         const known = () => knownFoldersOf({ machine, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
@@ -895,7 +901,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     await listening.listener.close()
   })
   await world.files.writePrivate(credential, new TextEncoder().encode(app))
-  const phoneHere = phone({ world, folder: `${under}/phone`, serve: door, changed: () => changes.touch(), report })
   runtime.scope("serve").own(async () => phoneHere.stop())
   ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)))), signal))
   asks.resume()

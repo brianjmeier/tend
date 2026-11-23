@@ -490,6 +490,22 @@
   "code.yours": {
     "machine": "mac"
   },
+  "phone.state": {
+    "machine": "mac"
+  },
+  "phone.pair": {
+    "machine": "mac"
+  },
+  "phone.devices": {
+    "machine": "mac"
+  },
+  "phone.rekey": {
+    "machine": "mac"
+  },
+  "phone.revoke": {
+    "machine": "mac",
+    "device": "a-device"
+  },
   "folders.list": {
     "on": {
       "kind": "machine",

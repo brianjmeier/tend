@@ -27,6 +27,7 @@ import { paletteHistory, paletteRun } from "./palette-history"
 import { download, downloadOf, givenAfter, givenListing, givenPiece, givenRead } from "./given"
 import { terminalLease, terminalOpened, terminalOpening, terminalRead, terminalWriting } from "./terminals"
 import { committing } from "./update"
+import { deviceOn, pairing, phoneDevice, phoneOn, phoneShown } from "./phone"
 
 export type NoInput = {}
 
@@ -310,6 +311,11 @@ export const PROCEDURES = {
   "mcpProxy.signIn.complete": procedure(mcpProxyLanding, answer, itsMachine, unkept),
   "mcpProxy.signOut": procedure(mcpProxyServerOn, answer, itsMachine, unkept),
   "code.yours": procedure(yourFolderOn, yourFolder, itsMachine, unkept),
+  "phone.state": procedure(phoneOn, phoneShown, itsMachine, unkept),
+  "phone.pair": procedure(phoneOn, pairing, itsMachine, unkept),
+  "phone.devices": procedure(phoneOn, list(phoneDevice), itsMachine, unkept),
+  "phone.revoke": procedure(deviceOn, answer, itsMachine, unkept),
+  "phone.rekey": procedure(phoneOn, answer, itsMachine, unkept),
   "folders.list": procedure(foldersAsked, folderListing, foldersAddress, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),

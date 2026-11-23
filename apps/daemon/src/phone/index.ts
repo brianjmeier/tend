@@ -1,10 +1,14 @@
-import { SettingId, type Json } from "../../../../packages/protocol/src/index"
+import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { decodeKeyPair } from "../../../../packages/protocol/src/keys"
+import { pairingLinkOf, type Pairing, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../../../packages/protocol/src/phone"
 import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
+import { done, refused } from "../../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../../packages/tend/src/declare"
-import { FileError, type KeyPair, type Serve, type World } from "../../../../packages/world/src/index"
+import { FileError, stampOf, type KeyPair, type Serve, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
+import type { Read } from "../serve/index"
+import { devices as openDevices, type Devices } from "./devices"
 import { sealedDoor } from "./door"
 import { relayLink, type LinkState, type RelayLink } from "./link"
 
@@ -43,14 +47,20 @@ export type PhoneKeys = { readonly signing: KeyPair; readonly agreement: KeyPair
 export type Phone = {
   turn(turned: PhoneTurn): Promise<void>
   state(): PhoneState
+  shown(): Promise<PhoneShown>
+  pair(): Promise<Read<Pairing>>
+  devices(): Promise<readonly PhoneDevice[]>
+  revoke(device: string): Promise<Answer>
+  rekey(): Promise<Answer>
   retry(): void
   stop(): void
 }
 
 export type PhoneOptions = {
-  readonly world: Pick<World, "clock" | "crypto" | "files" | "lines">
+  readonly world: Pick<World, "clock" | "crypto" | "files" | "lines" | "random">
   readonly folder: string
   readonly serve: Serve
+  readonly app: string
   readonly changed: () => void
   readonly report: Report
 }
@@ -75,14 +85,14 @@ const readKeys = async (files: World["files"], folder: string): Promise<PhoneKey
   return { signing, agreement }
 }
 
-export const phoneKeys = async (world: Pick<World, "crypto" | "files">, folder: string): Promise<PhoneKeys> => {
-  const kept = await readKeys(world.files, folder)
-  if (kept !== null) return kept
+const mintKeys = async (world: Pick<World, "crypto" | "files">, folder: string): Promise<PhoneKeys> => {
   const minted: PhoneKeys = { signing: await world.crypto.mint("sign"), agreement: await world.crypto.mint("agree") }
   await world.files.createDirAll(folder)
   await world.files.writePrivate(keysAt(folder), encoder.encode(JSON.stringify(minted)))
   return minted
 }
+
+export const phoneKeys = async (world: Pick<World, "crypto" | "files">, folder: string): Promise<PhoneKeys> => (await readKeys(world.files, folder)) ?? mintKeys(world, folder)
 
 export const fingerprintOf = async (world: Pick<World, "crypto">, keys: PhoneKeys): Promise<string> => {
   const fingerprint = await sealFingerprint(world.crypto, keys.agreement.publicJwk)
@@ -90,58 +100,146 @@ export const fingerprintOf = async (world: Pick<World, "crypto">, keys: PhoneKey
   return fingerprint
 }
 
+const routeOf = async (world: Pick<World, "crypto">, keys: PhoneKeys): Promise<string> => {
+  const route = await routeIdOf(world.crypto, keys.signing.publicJwk)
+  if (route === null) throw new Error("the phone's signing key has no point")
+  return route
+}
+
+const lineOf = (state: PhoneState): PhoneLine => {
+  if (state.kind === "up") return { kind: "up" }
+  if (state.kind === "stopped") return { kind: "off" }
+  return state
+}
+
+const shownDevice = (device: PhoneDevice): PhoneDevice => ({ id: device.id, name: device.name, paired: device.paired, seen: device.seen })
+
+const NOT_DIALLING = "the phone is not on with a relay's address: turn it on and give the relay's address first"
+
+type Running = { readonly relay: string; readonly keys: PhoneKeys; readonly route: string; readonly fingerprint: string; readonly link: RelayLink }
+
 export const phone = (options: PhoneOptions): Phone => {
   const { world } = options
   let turned: PhoneTurn = { kind: "off" }
-  let link: RelayLink | null = null
+  let running: Running | null = null
   let following: Promise<void> = Promise.resolve()
+  let kept: Promise<Devices> | null = null
+  const lines = new Map<string, Set<() => void>>()
+
+  const deviceStore = (): Promise<Devices> => {
+    kept ??= openDevices(world, options.folder)
+    return kept
+  }
+
+  const endLines = (id: string | null): void => {
+    const ending = id === null ? [...lines.values()].flatMap((set) => [...set]) : [...(lines.get(id) ?? [])]
+    ending.forEach((end) => end())
+  }
+
+  const opened = (id: string, end: () => void): (() => void) => {
+    const set = lines.get(id) ?? new Set<() => void>()
+    set.add(end)
+    lines.set(id, set)
+    return () => {
+      set.delete(end)
+      if (set.size === 0 && lines.get(id) === set) lines.delete(id)
+    }
+  }
 
   const sameTurn = (one: PhoneTurn, other: PhoneTurn): boolean => one.kind === other.kind && (one.kind === "off" || (other.kind === "on" && one.relay === other.relay))
 
-  const follow = async (next: PhoneTurn): Promise<void> => {
-    if (sameTurn(turned, next)) return
-    turned = next
-    link?.stop()
-    link = null
-    if (next.kind === "off" || next.relay === null) {
-      options.changed()
-      return
-    }
-    const keys = await phoneKeys(world, options.folder)
-    const route = await routeIdOf(world.crypto, keys.signing.publicJwk)
-    if (route === null) throw new Error("the phone's signing key has no point")
-    if (!sameTurn(turned, next)) return
-    link = relayLink({
-      relay: next.relay,
+  const halt = (): void => {
+    running?.link.stop()
+    running = null
+  }
+
+  const dial = async (relay: string, keys: PhoneKeys): Promise<void> => {
+    const store = await deviceStore()
+    const route = await routeOf(world, keys)
+    const fingerprint = await fingerprintOf(world, keys)
+    const doorDevices = { pair: store.pair, known: store.known, holds: store.holds, seen: store.seen, opened }
+    const link = relayLink({
+      relay,
       key: keys.signing,
       route,
       lines: world.lines,
       clock: world.clock,
       crypto: world.crypto,
-      door: (carrier) => sealedDoor({ crypto: world.crypto, key: keys.agreement, clock: world.clock, serve: options.serve, carrier, report: options.report }),
+      door: (carrier) => sealedDoor({ crypto: world.crypto, random: world.random, key: keys.agreement, fingerprint, clock: world.clock, serve: options.serve, app: options.app, devices: doorDevices, carrier, report: options.report }),
       changed: options.changed,
       report: options.report,
     })
+    running = { relay, keys, route, fingerprint, link }
+  }
+
+  const follow = async (next: PhoneTurn): Promise<void> => {
+    if (sameTurn(turned, next)) return
+    turned = next
+    halt()
+    if (next.kind === "on" && next.relay !== null) await dial(next.relay, await phoneKeys(world, options.folder))
     options.changed()
   }
 
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const ran = following.then(work)
+    following = ran.then(
+      () => undefined,
+      () => undefined,
+    )
+    return ran
+  }
+
+  const state = (): PhoneState => {
+    if (turned.kind === "off") return { kind: "off" }
+    if (turned.relay === null) return { kind: "no-relay" }
+    return running?.link.state() ?? { kind: "dialling", attempt: 1, why: null }
+  }
+
+  const pairingNow = async (store: Devices): Promise<Pairing | null> => {
+    const live = store.live()
+    if (live === null || running === null) return null
+    return { code: live.code, ends: stampOf(live.ends), link: pairingLinkOf({ relay: running.relay, route: running.route, code: live.code, seal: running.fingerprint }) }
+  }
+
   return {
-    turn: (next) => {
-      following = following.then(() => follow(next))
-      const done = following
-      following = following.catch(() => undefined)
-      return done
+    turn: (next) => inTurn(() => follow(next)),
+    state,
+    shown: async () => {
+      const store = await deviceStore()
+      return { line: lineOf(state()), relay: turned.kind === "on" && turned.relay !== null ? turned.relay : "", devices: store.list().map(shownDevice), pairing: await pairingNow(store) }
     },
-    state: () => {
-      if (turned.kind === "off") return { kind: "off" }
-      if (turned.relay === null) return { kind: "no-relay" }
-      return link?.state() ?? { kind: "dialling", attempt: 1, why: null }
+    pair: async () => {
+      const store = await deviceStore()
+      if (running === null) return { kind: "refused", error: "invalid", why: NOT_DIALLING }
+      store.start()
+      options.changed()
+      const pairing = await pairingNow(store)
+      return pairing === null ? { kind: "refused", error: "invalid", why: NOT_DIALLING } : { kind: "read", answer: pairing }
     },
-    retry: () => link?.retry(),
+    devices: async () => (await deviceStore()).list().map(shownDevice),
+    revoke: async (device) => {
+      const store = await deviceStore()
+      if (!(await store.revoke(device))) return refused({ kind: "unknown", closest: [] }, `no phone ${device} is paired with this daemon`)
+      endLines(device)
+      options.changed()
+      return done("revoked", device)
+    },
+    rekey: () =>
+      inTurn(async () => {
+        const store = await deviceStore()
+        const keys = await mintKeys(world, options.folder)
+        await store.forgetAll()
+        endLines(null)
+        const relay = running?.relay ?? null
+        halt()
+        if (relay !== null) await dial(relay, keys)
+        options.changed()
+        return done("rekeyed", await fingerprintOf(world, keys))
+      }),
+    retry: () => running?.link.retry(),
     stop: () => {
       turned = { kind: "off" }
-      link?.stop()
-      link = null
+      halt()
     },
   }
 }
