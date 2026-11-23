@@ -7403,6 +7403,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await first.stop()
     const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github)
     await tokenGiven(second)
+    await until(async () => JSON.stringify((await rpc(second, "code.yours", second.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""))
     const askedBefore = first.github.asked.length
     await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 4, 3 * OWED_LOOK_MS / STEP_MS)
     const looked = first.github.asked.length - askedBefore
