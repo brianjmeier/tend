@@ -33,7 +33,7 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 | M6 | A build removes the output of every folder that is no longer there. | Leaving old output in place. | With a new folder per hand-off (M2), a linked machine kept one more bundle per hand-off, forever. | One function in `apps/daemon/src/loader/real.ts`. |
 | M7 | Left as it is: during several hand-offs in a row, the folder of the code still running can be gone from disk before the next build lands. | Having the far daemon say which folder it runs, so the hand-off keeps it. | Nothing reads from the folder once the code is loaded, so nothing breaks today. It would matter for a toolkit that reads files beside itself while it runs. | About a day: one more file between the daemon and the hand-off script. |
 
-## Settings are picked (PICK-1, PICK-2)
+## Settings are picked (PICK-1 to PICK-3)
 
 | # | Decided | Over | Why | To change it |
 |---|---|---|---|---|
@@ -42,6 +42,10 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 | P3 | A setting whose control the page cannot draw is refused when its file loads. | Loading it and failing on the settings page. | Before, one bad declaration left the whole page unreadable. | None wanted. |
 | P4 | Section headings that are a toolkit's id (`mcpProxy`) become words in PICK-3. | Leaving them. | "I dont want to be remembering ids." | Not built yet. |
 | P5 | The folder picker has its own dialog beside the kit's palette. | One shared shell for all three pickers. | Left as it is; sharing is a refactor with no change you would see. | Written under PICK-2 as left. |
+| P6 | A toolkit has a required name a person reads ("Pull requests"), and its settings are headed by it. A role's settings are headed by the role's name; Tend's own by "Tend". | A table of headings kept in the page; deriving words from the id. | The name belongs to the toolkit, and one place decides the heading. The cost: a toolkit in your folder written before this is refused until it says its name, with the file and what to write. | One field. |
+| P7 | Tend's own settings sit under one heading, "Tend". | Splitting them under several headings in words. | The old headings were ids (`gate`, `models`), each label already reads alone, and the section holds six settings on Home. | Add a heading to a setting's declaration. |
+| P8 | A machine you add whose name is already taken opens an empty field for another name. Anything the daemon refuses is shown as words on the section, with no field. | Opening the field filled with the taken name; opening it for every refusal. | The first let one click drop the machine that held the name. A name cannot fix a refusal that is not about the name, and the daemon's answers cannot tell the two apart. | Contained in the rows' view model. |
+| P9 | The rows of linked machines with a live link, and this block's demo, are looked at when the devbox is linked. | Looking now with a scratch daemon. | A scratch daemon that links runs the real `ssh`, which reads your own `~/.ssh` whatever home it is given. | None needed. |
 
 ## Carrying and handing (CARRY-1 to HAND-4)
 

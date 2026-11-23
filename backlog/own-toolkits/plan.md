@@ -2,7 +2,7 @@
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
-NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, CARRY-1,
+NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, CARRY-1,
 CARRY-2, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5 and the
 letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
@@ -29,7 +29,7 @@ Ruled by Brian on 20, 21 and 22 November.
 | Word | Meaning |
 | --- | --- |
 | Tool | One thing an agent calls: `pr.view`. |
-| Toolkit | What `defineToolkit` makes: tools, listeners, a supervisor, settings, a store, the sources it publishes, parts and components. `pr` is a toolkit. |
+| Toolkit | What `defineToolkit` makes: tools, listeners, a supervisor, settings, a store, the sources it publishes, parts and components. `pr` is a toolkit, and "Pull requests" is the name a person reads for it. |
 | Role | Tools and rules, as now. A role picks tools one by one and may carry whole toolkits. |
 | Carry | A role carries a toolkit when its Tendies get all of that toolkit's tools and its listeners run as them. It is standing: every Tendy of that role in that garden. |
 | Part | Tools, listeners and words a toolkit declares for one Tendy to hold: the author's part of a review, the reviewer's. |
@@ -495,6 +495,39 @@ length of time still a number, so no kept setting is rewritten.
 - **Check:** a test beside `packages/view/src/set-up.ts`; a test beside
   `apps/app/src/settings/settings-page.tsx`. Demo, on an invented ssh
   config, with no connection to a real machine.
+- **Built on 23 November.** The rows and the first screen read one view
+  model, `linkedMachinesOf`, `hostOffersOf` and `stageOf` in
+  `packages/view/src/set-up.ts`. The setting is labelled "Linked
+  machines", and what is kept is the same map of name to host.
+  - **Adding.** "Add a machine" lists the ssh hosts not linked yet and
+    links one under its own name with nothing typed. A host whose name
+    already names a machine opens an empty field for a name, with the
+    words why; a taken name typed there is refused in place and nothing
+    is written. Anything the daemon refuses is said whole on the section.
+  - **Removing** asks first, and says what stops and that Tend keeps
+    running on that machine itself.
+  - **On a linked machine's own section** the rows show name and host
+    only, with no Add and no Remove: machines are linked from the machine
+    you sit at.
+  - **A kept value the rows cannot read** is said in words above the rows
+    they can.
+  - **Headings.** A toolkit has a required one-line `name` beside its id
+    ("Pull requests", "Safety rules"), and its settings are headed by it.
+    A role's settings are headed by the role's name, and Tend's own by
+    "Tend". A toolkit in your folder written before `name` existed is
+    refused with the file and what to write. "Your folder" lists its
+    toolkits by name too.
+  - **One reading of the links.** The page asks for the links' state once
+    a second for the whole page, not once per row.
+  - **Not seen for real yet:** rows with a link's state. A scratch daemon
+    links nothing unless it is given builds to place, and then it runs
+    the real `ssh`, which reads the person's own `~/.ssh`. The rows are
+    proved through the rendered page, and are looked at, with the demo,
+    when the devbox is linked after the install.
+  - **Left:** every heading of a declared section sits 10px further in
+    than its rows, as it did before this block. The rows are picked by
+    the setting's id in the page, as the other lists are; it becomes a
+    declared kind with PICK-4.
 - **Needs:** PICK-1.
 
 ### PICK-4. A list's fields say what they are
