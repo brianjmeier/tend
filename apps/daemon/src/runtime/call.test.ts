@@ -239,7 +239,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null, worktree: stri
   result: null,
 })
 
-type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[] }
+type Shared = { readonly c: Control; readonly fake: FakeWorld; readonly roster: FakeRoster; readonly acted: string[]; readonly starts: string[]; readonly ends: string[]; readonly mailed: string[]; readonly asked: string[]; readonly made: string[] }
 
 const askBy = (tend: Tend): Ask => ({
   id: AskId.spelled("ask-named"),
@@ -369,7 +369,12 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`give ${tendy} ${path} ${String(label)}`)
       return done("given", path)
     },
-    owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
+    owing: {
+      made: (tendy, call) => {
+        shared.made.push(`${tendy} ${call}`)
+      },
+      trouble: async () => refused("unreachable", "no trouble is shown in this test"),
+    },
   })
   return {
     ...shared,
@@ -391,7 +396,7 @@ const asIs = (real: Admit): Admit => real
 
 const bench = (wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
   const roster = fakeRoster([entry(HOME, GARDENER, null, null, localMachine()), entry(BUILDER, "builder", HOME, WORKTREE, localMachine())])
-  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, acted: [], starts: [], ends: [], mailed: [], asked: [] }, (toolkits) => toolkits, wrap)
+  return benchOn({ c: control(), fake: fakeWorld(FAKE_START), roster, acted: [], starts: [], ends: [], mailed: [], asked: [], made: [] }, (toolkits) => toolkits, wrap)
 }
 
 const flush = async (): Promise<void> => {
@@ -676,6 +681,25 @@ describe("the gate in the call path", () => {
     const again = await call(b, "shelf.put", { item: "jam" })
     expect([refusedCheck!.decided.kind, kindOf(once), again]).toEqual(["refused", "done", done("items", ["jam"])])
     expect(kindOf(b.calls.dismiss(refusedCheck!.check, { kind: "tend" }))).toBe("denied")
+  })
+})
+
+describe("a call a Tendy's work owes", () => {
+  test("pays only once admitted and allowed by the gate: a call still undecided at the gate and one Safety refuses do not pay, and an allowed one does", async () => {
+    const b = await bench(asIs)
+    b.watch()
+    b.c.ruling = () => new Promise(() => {})
+    const undecided = call(b, "shelf.put", { item: "jam" })
+    await flush()
+    b.fake.clock.advance(CHECK_WAIT_MS)
+    const pending = kindOf(await undecided)
+    const pendingMade = [...b.made]
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    const refusedPut = kindOf(await call(b, "shelf.put", { item: "fig" }))
+    const refusedMade = [...b.made]
+    b.c.ruling = async () => ({ kind: "allow", reason: "seen", words: null })
+    const allowed = kindOf(await call(b, "shelf.put", { item: "tea" }))
+    expect([pending, pendingMade, refusedPut, refusedMade, allowed, b.made]).toEqual(["queued", [], "denied", [], "done", [`${BUILDER} shelf.put`]])
   })
 })
 

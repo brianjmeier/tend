@@ -260,7 +260,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (judgment === null || signal.aborted) return cancelled(signal)
     if (judgment.kind === "pending") return queued(`the gate to decide ${check}`, "gate")
     if (judgment.kind === "refused") return judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason)
-    return runTool(opening(caller, madeBy, toolkitStore(toolkit), judgment.allowed, toolkit), call, tool, input, signal)
+    const answer = await runTool(opening(caller, madeBy, toolkitStore(toolkit), judgment.allowed, toolkit), call, tool, input, signal)
+    if (caller.kind === "tendy" && caller.who.kind === "tendy" && answer.kind !== "refused") owing.made(caller.who.tendy, call)
+    return answer
   }
 
   const called = async (caller: Caller, name: string, input: Json, madeBy: MadeBy, from: AbortSignal | null): Promise<Answer> => {
@@ -273,9 +275,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     })
     live.set(check, { line: { check, caller, call: name, since: nowAt(world.clock) }, stop, settled })
     try {
-      const answer = await settled
-      if (caller.kind === "tendy" && caller.who.kind === "tendy" && answer.kind !== "refused") owing.made(caller.who.tendy, name)
-      return answer
+      return await settled
     } finally {
       live.delete(check)
     }
