@@ -1,5 +1,5 @@
 import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
-import { RoleId, SettingId, TendyId } from "./ids"
+import { RoleId, SettingId, TendyId, ToolkitId } from "./ids"
 
 export type SelectOption = { readonly value: string; readonly words: string }
 
@@ -15,6 +15,7 @@ type Drawn =
   | { readonly kind: "sshHost" }
   | { readonly kind: "machine" }
   | { readonly kind: "role"; readonly none: string | null }
+  | { readonly kind: "toolkit" }
   | { readonly kind: "moment" }
 
 export type FieldControl =
@@ -43,6 +44,7 @@ const DRAWN = {
   sshHost: {},
   machine: {},
   role: { none: nullable(text) },
+  toolkit: {},
   moment: {},
 } as const
 
@@ -102,6 +104,10 @@ const roleRefusal = (none: string | null, value: Json): string | null => {
   return `a role here is one of the roles Tend has, like builder${none === null ? "" : ", or none"}, and ${JSON.stringify(value)} is not one`
 }
 
+export const toolkitWords = (value: Json, like: readonly string[]): string => `a toolkit here is one of the toolkits loaded now, like ${like.join(" or ")}, and ${JSON.stringify(value)} is not one`
+
+const toolkitRefusal = (value: Json): string | null => (typeof value === "string" && (value === "" || ToolkitId.parse(value).kind === "id") ? null : toolkitWords(value, ["pr"]))
+
 const ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/
 
 export const isZonedMoment = (value: Json): value is string => typeof value === "string" && ZONED.test(value) && !Number.isNaN(Date.parse(value))
@@ -132,6 +138,7 @@ const EMPTY_WORDS: Readonly<Record<FieldControl["kind"], string | null>> = {
   programKind: "choose a kind",
   executable: "type its path, or use one found",
   role: "choose a role",
+  toolkit: "choose a toolkit",
   moment: "choose a date and a time",
   toggle: null,
   json: null,
@@ -179,6 +186,7 @@ export const kindRefusal = (field: Control | FieldControl, value: Json): string 
   if (field.kind === "machine") return oneName(value) ? null : `a machine is local or the name of a linked machine, like devbox, and ${JSON.stringify(value)} is not one`
   if (field.kind === "programKind") return oneName(value) ? null : `a program's kind is one of the programs Tend can run, like pi, and ${JSON.stringify(value)} is not one`
   if (field.kind === "role") return roleRefusal(field.none, value)
+  if (field.kind === "toolkit") return toolkitRefusal(value)
   if (field.kind === "moment") return isMoment(value) ? null : `a moment is a date and a time with its zone, like 2027-01-31T17:00:00Z, and ${JSON.stringify(value)} is not one`
   if (field.kind === "executable") return fromRoot(value) ? null : `a program's path is named from the root, like /usr/local/bin/pi, and ${said(value)} does not start at /`
   if (field.kind === "mcpTools") return isNames(value) ? null : `pinned tools are a list of the names a server lists, and ${JSON.stringify(value)} is not a list`
@@ -285,3 +293,23 @@ export const automations = words<Automations>(AUTOMATIONS_CHOICES)
 export type GardenAutomations = { readonly garden: TendyId; readonly automations: Automations }
 
 export const gardenAutomations = struct<GardenAutomations>({ garden: TendyId, automations })
+
+export type CarriedFrom = { readonly kind: "role" } | { readonly kind: "garden"; readonly at: TendyId }
+
+export type CarryFault = "role" | "toolkit" | "base"
+
+export type Carrying = { readonly role: RoleId; readonly toolkit: ToolkitId; readonly from: CarriedFrom; readonly fault: CarryFault | null }
+
+export type ToolkitFrom = "tend" | "yours"
+
+export type Carriable = { readonly id: ToolkitId; readonly name: string; readonly from: ToolkitFrom }
+
+export type RolesCarried = { readonly carriable: readonly Carriable[]; readonly carried: readonly Carrying[] }
+
+const carriedFrom = union<CarriedFrom>({ role: {}, garden: { at: TendyId } })
+
+const carrying = struct<Carrying>({ role: RoleId, toolkit: ToolkitId, from: carriedFrom, fault: nullable(words<CarryFault>(["role", "toolkit", "base"])) })
+
+const carriable = struct<Carriable>({ id: ToolkitId, name: text, from: words<ToolkitFrom>(["tend", "yours"]) })
+
+export const rolesCarried = struct<RolesCarried>({ carriable: list(carriable), carried: list(carrying) })

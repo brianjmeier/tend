@@ -1440,6 +1440,20 @@ describe("the composed daemon reads and serves settings", () => {
     expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "programs", "models.ladders", "models.release", "roles.carry", "post.colour"], ["gate.safety", "automations", "programs", "models.ladders", "models.release", "roles.carry", "post.colour"]])
   })
 
+  test("what each role carries in a garden is answered to the app, each pair with the garden it was added in, and a Tendy's own credential is refused it", async () => {
+    const daemon = await posted(POST_TOOL)
+    const home = await homeOf(daemon)
+    const garden = await startUnder(daemon, "poster", home)
+    const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "roles.carry", path: [], value: [{ role: "poster", toolkit: "post" }] })
+    const there = await rpc(daemon, "tendies.carried", daemon.app, { tendy: garden })
+    const byTendy = await rpc(daemon, "tendies.carried", tendyToken(daemon, 0), { tendy: garden })
+    await daemon.stop()
+    const body = there.body as { readonly carriable: readonly { readonly id: string; readonly from: string }[]; readonly carried: readonly Json[] }
+    expect([kindOfBody(written.body), there.status, body.carriable.find((one) => one.id === "post")?.from]).toEqual(["done", 200, "tend"])
+    expect(body.carried).toContainEqual({ role: "poster", toolkit: "post", from: { kind: "garden", at: home }, fault: null })
+    expect([byTendy.status, (byTendy.body as { readonly error: { readonly why: string } }).error.why]).toEqual([401, "tendies.carried is the app's to call, with its own credential"])
+  })
+
   test("a Tendy that ends has its garden's choices forgotten in the same end", async () => {
     const daemon = await posted(POST_TOOL)
     const home = await homeOf(daemon)

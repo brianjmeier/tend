@@ -1,0 +1,132 @@
+import { describe, expect, test } from "bun:test"
+
+import { RoleId, TendyId, ToolkitId, type Carrying, type Json, type RolesCarried } from "../../protocol/src/index"
+import { carryAdded, carryOf, carryRemoved, type CarriedReading } from "./carrying"
+
+const HOME = TendyId.spelled("t-home")
+const HERE = TendyId.spelled("t-outer")
+const FIXER = RoleId.spelled("fixer")
+const BUILDER = RoleId.spelled("builder")
+const ROLES = [
+  { value: BUILDER, label: "Builder" },
+  { value: FIXER, label: "Fixer" },
+]
+const PR = ToolkitId.spelled("pr")
+const FOLLOW = ToolkitId.spelled("follow-ups")
+const GREETING = ToolkitId.spelled("greeting")
+
+const nameOf = (at: TendyId): string => (at === HOME ? "Home" : "Outer")
+
+const carriedBy = (role: RoleId, toolkit: ToolkitId, from: Carrying["from"], fault: Carrying["fault"]): Carrying => ({ role, toolkit, from, fault })
+
+const READ: RolesCarried = {
+  carriable: [
+    { id: PR, name: "Pull requests", from: "tend" },
+    { id: FOLLOW, name: "Follow-ups", from: "tend" },
+    { id: GREETING, name: "Greeting", from: "yours" },
+  ],
+  carried: [carriedBy(FIXER, PR, { kind: "role" }, null), carriedBy(FIXER, FOLLOW, { kind: "garden", at: HERE }, null), carriedBy(FIXER, GREETING, { kind: "garden", at: HOME }, null)],
+}
+
+const read = (carried: RolesCarried): CarriedReading => ({ kind: "read", carried })
+
+describe("what each role carries in a garden, as rows", () => {
+  test("each role that carries anything is a row, and each toolkit says where it comes from: its role always, a garden above that removes it there, or here, which removes it here", () => {
+    const view = carryOf(read(READ), ROLES, HERE, nameOf, null)
+    if (view.kind !== "read") throw new Error(view.kind)
+    expect([view.none, view.rows.map((row) => [row.name, row.gone, row.lines.map((line) => [line.name, line.words, line.fault, line.removes])])]).toEqual([
+      null,
+      [
+        [
+          "Fixer",
+          null,
+          [
+            ["Pull requests", "Always carried by Fixer", null, null],
+            ["Follow-ups", "Added here", null, { role: FIXER, toolkit: FOLLOW }],
+            ["Greeting", "Added in Home: remove it there", null, null],
+          ],
+        ],
+      ],
+    ])
+  })
+
+  test("a toolkit is offered to a role only while that role carries it nowhere, by its name, and one from the person's folder says so", () => {
+    const fewer: RolesCarried = { ...READ, carried: [carriedBy(FIXER, PR, { kind: "role" }, null)] }
+    const view = carryOf(read(fewer), ROLES, HERE, nameOf, null)
+    if (view.kind !== "read") throw new Error(view.kind)
+    expect(view.rows.map((row) => [row.name, row.adds])).toEqual([
+      [
+        "Fixer",
+        {
+          kind: "offers",
+          offers: [
+            { toolkit: FOLLOW, label: "Follow-ups" },
+            { toolkit: GREETING, label: "Greeting, from your folder" },
+          ],
+        },
+      ],
+    ])
+  })
+
+  test("with nothing left to offer a role, its row says so instead", () => {
+    const view = carryOf(read(READ), ROLES, HERE, nameOf, null)
+    if (view.kind !== "read") throw new Error(view.kind)
+    expect(view.rows[0]!.adds).toEqual({ kind: "none", words: "Fixer carries every toolkit there is to carry here." })
+  })
+
+  test("a role with no row yet is offered for adding, and once chosen it is a row with no toolkit and the toolkits it can carry", () => {
+    const before = carryOf(read(READ), ROLES, HERE, nameOf, null)
+    const chosen = carryOf(read(READ), ROLES, HERE, nameOf, BUILDER)
+    if (before.kind !== "read" || chosen.kind !== "read") throw new Error("not read")
+    expect([before.roles, chosen.roles, chosen.rows.map((row) => [row.name, row.lines.length, row.adds.kind === "offers" ? row.adds.offers.map((offer) => offer.label) : row.adds.kind])]).toEqual([
+      [{ role: BUILDER, label: "Builder" }],
+      [],
+      [
+        ["Builder", 0, ["Follow-ups", "Greeting, from your folder", "Pull requests"]],
+        ["Fixer", 3, "none"],
+      ],
+    ])
+  })
+
+  test("a pair naming a role or a toolkit no longer loaded, or one every role holds, says so in words and is removed where it was added", () => {
+    const owl = RoleId.spelled("night-owl")
+    const dusk = ToolkitId.spelled("dusk")
+    const clock = ToolkitId.spelled("clock")
+    const gone: RolesCarried = { ...READ, carried: [carriedBy(FIXER, dusk, { kind: "garden", at: HERE }, "toolkit"), carriedBy(FIXER, clock, { kind: "garden", at: HOME }, "base"), carriedBy(owl, PR, { kind: "garden", at: HERE }, "role")] }
+    const view = carryOf(read(gone), ROLES, HERE, nameOf, null)
+    if (view.kind !== "read") throw new Error(view.kind)
+    expect(view.rows.map((row) => [row.name, row.gone, row.adds.kind, row.lines.map((line) => [line.name, line.fault, line.removes !== null])])).toEqual([
+      [
+        "Fixer",
+        null,
+        "offers",
+        [
+          ["dusk", "No toolkit called dusk is loaded now.", true],
+          ["clock", "Every role holds clock already.", false],
+        ],
+      ],
+      ["night-owl", "No role called night-owl is loaded now.", "gone", [["Pull requests", null, true]]],
+    ])
+  })
+
+  test("while it is read, when it is refused, and when no role carries anything here beyond its own file, it says so", () => {
+    const own: RolesCarried = { ...READ, carried: [carriedBy(FIXER, PR, { kind: "role" }, null)] }
+    const empty: RolesCarried = { ...READ, carried: [] }
+    const ownView = carryOf(read(own), ROLES, HERE, nameOf, null)
+    const emptyView = carryOf(read(empty), ROLES, HERE, nameOf, null)
+    expect([carryOf({ kind: "reading" }, ROLES, HERE, nameOf, null), carryOf({ kind: "refused", why: "the link to devbox is down" }, ROLES, HERE, nameOf, null)]).toEqual([
+      { kind: "reading", words: "Reading what each role carries here." },
+      { kind: "refused", words: "the link to devbox is down" },
+    ])
+    expect([ownView.kind === "read" ? [ownView.none, ownView.rows.length] : null, emptyView.kind === "read" ? [emptyView.none, emptyView.rows.length] : null]).toEqual([
+      ["No role carries a toolkit here beyond its own file.", 1],
+      ["No role carries a toolkit here beyond its own file.", 0],
+    ])
+  })
+
+  test("adding writes one more pair after those kept here, and removing takes every copy of that pair alone, leaving the rest as they were kept", () => {
+    const kept: readonly Json[] = [{ role: "fixer", toolkit: "follow-ups" }, { role: "builder", toolkit: "pr", note: "kept before" }, { role: "fixer", toolkit: "follow-ups" }]
+    expect(carryAdded(kept, { role: BUILDER, toolkit: GREETING })).toEqual([...kept, { role: "builder", toolkit: "greeting" }])
+    expect(carryRemoved(kept, { role: FIXER, toolkit: FOLLOW })).toEqual([{ role: "builder", toolkit: "pr", note: "kept before" }])
+  })
+})

@@ -188,6 +188,7 @@ export function SettingsPage({
   const recents = useMemo(() => recentsOf(client.call), [client])
   const hosts = useCallback(() => hostsOf(client), [client])
   const programsOnMachine = useCallback((machine: string) => programsOn(client, machine), [client])
+  const readCarried = useCallback((garden: TendyId) => client.call("tendies.carried", { tendy: garden }), [client])
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
@@ -205,7 +206,7 @@ export function SettingsPage({
   const every = useEvery()
   const links = useMachineLinks(client, every, JSON.stringify(entries), ALWAYS)
   const linkingHere: LinkingPlace = { kind: "here", links: links.links, entries }
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, ...asked })
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),

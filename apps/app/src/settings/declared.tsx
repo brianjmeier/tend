@@ -21,6 +21,7 @@ import { SecretEntry } from "./secret-entry"
 import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
 import type { FolderPlace } from "./folder-picker"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "./linked-machines"
+import { CarryRows, ROLES_CARRY, type ReadCarried } from "./carrying"
 import type { ReadHosts } from "./use-hosts"
 import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
@@ -50,6 +51,7 @@ export type Place = {
   readonly hosts: ReadHosts
   readonly linking: LinkingPlace
   readonly programsOn: (machine: string) => Promise<ProgramsRead>
+  readonly readCarried: ReadCarried
 }
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
@@ -202,6 +204,7 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <LadderRows listed={listed} state={state} place={place} picks={picks} words={(item) => fromWords(item.from, place)} />
   if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} place={place} />
   if (listed.setting.id === MACHINES_LINKED && place.linking.kind !== "none") return <LinkedMachineRows listed={listed} state={state} place={place} linking={place.linking} />
+  if (listed.setting.id === ROLES_CARRY && place.here.kind === "chosen") return <CarryRows listed={listed} state={state} place={place} garden={place.here.at} />
   if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
   if (control.kind === "list") return <ListRow listed={listed} control={control} state={state} place={place} />
   if (listed.setting.id === YOUR_FOLDER && place.yourFolder.kind === "here")

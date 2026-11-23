@@ -343,7 +343,7 @@ export const garden = (planted: Planted): Garden => {
   const carryNow = (garden: TendyId, role: string, toolkit: string): Answer => {
     entryOf(garden)
     const pair = { role: role as RoleId, toolkit: toolkit as ToolkitId }
-    const refusing = carriedRefusal([...roles.keys()], [...toolkits.keys()], pair)
+    const refusing = carriedRefusal([...roles.keys()], [...toolkits.values()], pair)
     if (refusing !== null) return refused("invalid", `roles.carry cannot take that value: ${refusing}`)
     carried.set(garden, [...(carried.get(garden) ?? []), pair])
     return done("written", "roles.carry")

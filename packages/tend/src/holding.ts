@@ -1,4 +1,4 @@
-import { closest, RoleId, type Answer, type Skill, type TendyId } from "../../protocol/src/index"
+import { closest, RoleId, toolkitWords, type Answer, type CarryFault, type Carrying, type Skill, type TendyId } from "../../protocol/src/index"
 import { refused } from "./answers"
 import type { Listener } from "./declare"
 import { callName, toolkitOf, toolOf, type CallName, type PartName, type ToolkitId, type ToolName } from "./ids"
@@ -96,10 +96,28 @@ const byGarden =
         .map((pair) => pair.toolkit),
     )
 
-export const carriedRefusal = (roles: readonly RoleId[], toolkits: readonly ToolkitId[], pair: Carried): string | null => {
+export const carriedRefusal = (roles: readonly RoleId[], toolkits: readonly Toolkit[], pair: Carried): string | null => {
   if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to carry ${pair.toolkit}: the closest are ${closest(pair.role, roles).join(", ")}`
-  if (!toolkits.includes(pair.toolkit)) return `${pair.role} cannot carry ${JSON.stringify(pair.toolkit)}: no toolkit is called that, and the closest are ${closest(pair.toolkit, toolkits).join(", ")}`
-  return null
+  const toolkit = toolkits.find((one) => one.id === pair.toolkit)
+  if (toolkit === undefined) return toolkitWords(pair.toolkit, closest(pair.toolkit, toolkits.map((one) => one.id)))
+  return toolkit.base ? `every role holds ${toolkit.id} already, so a garden does not add it to ${pair.role}` : null
+}
+
+export const carriable = (toolkit: Toolkit): boolean => !toolkit.base && (Object.keys(toolkit.tools).length > 0 || toolkit.listens.length > 0)
+
+export type KeptCarry = Carried & { readonly at: TendyId }
+
+const faultOf = (code: Code, pair: Carried): CarryFault | null => {
+  if (code.role(pair.role) === null) return "role"
+  const toolkit = code.toolkit(pair.toolkit)
+  if (toolkit === null) return "toolkit"
+  return toolkit.base ? "base" : null
+}
+
+export const carriedWhy = (code: Code, roles: readonly RoleId[], kept: readonly KeptCarry[]): readonly Carrying[] => {
+  const own = roles.flatMap((role) => (code.role(role)?.carries ?? []).map((toolkit): Carrying => ({ role, toolkit, from: { kind: "role" }, fault: null })))
+  const added = kept.map((pair): Carrying => ({ role: pair.role, toolkit: pair.toolkit, from: { kind: "garden", at: pair.at }, fault: faultOf(code, pair) }))
+  return firstBy([...own, ...added], (one) => `${one.role} ${one.toolkit}`)
 }
 
 const partHeld = (code: Code, handed: Handed, role: RoleId): Held => {

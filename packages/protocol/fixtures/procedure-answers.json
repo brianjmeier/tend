@@ -762,6 +762,43 @@
       "items": null
     }
   ],
+  "tendies.carried": {
+    "carriable": [
+      {
+        "id": "follow-ups",
+        "name": "Follow-ups",
+        "from": "yours"
+      }
+    ],
+    "carried": [
+      {
+        "role": "fixer",
+        "toolkit": "pr",
+        "from": {
+          "kind": "role"
+        },
+        "fault": null
+      },
+      {
+        "role": "fixer",
+        "toolkit": "follow-ups",
+        "from": {
+          "kind": "garden",
+          "at": "t-home"
+        },
+        "fault": null
+      },
+      {
+        "role": "night-owl",
+        "toolkit": "hum",
+        "from": {
+          "kind": "garden",
+          "at": "t-quiet-heron"
+        },
+        "fault": "role"
+      }
+    ]
+  },
   "tendies.storage": [
     {
       "kind": "unread",

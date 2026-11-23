@@ -1,9 +1,9 @@
-import { isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
-import { carriedRefusal, type Carried } from "../../../../packages/tend/src/holding"
+import { carriable, carriedRefusal, carriedWhy, type Carried, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
@@ -58,7 +58,7 @@ const ROLES_CARRY_LIST: ListControl = {
   starts: { role: "", toolkit: "" },
   fields: [
     { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },
-    { path: ["toolkit"], label: "Toolkit", control: { kind: "text", trims: true }, when: null },
+    { path: ["toolkit"], label: "Toolkit", control: { kind: "toolkit" }, when: null },
   ],
 }
 
@@ -71,10 +71,27 @@ export const carriedIn = (value: SettingValue | null): readonly Carried[] => {
 
 const carriedWritten = (registry: Registry, whole: Json | null): string | null => {
   const roles = registry.roles().map((info) => info.id)
-  const toolkits = registry.toolkits().map((toolkit) => toolkit.id)
-  const refusals = carriedIn({ chosen: whole, default: [] }).flatMap((pair) => carriedRefusal(roles, toolkits, pair) ?? [])
+  const refusals = carriedIn({ chosen: whole, default: [] }).flatMap((pair) => carriedRefusal(roles, registry.toolkits(), pair) ?? [])
   return refusals[0] ?? null
 }
+
+const keptOf = (listed: readonly ListedSetting[]): readonly KeptCarry[] =>
+  (listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? []).flatMap((item) => {
+    const pair = pairOf(item.value)
+    return pair === null || item.from.kind !== "chosen" ? [] : [{ ...pair, at: item.from.at }]
+  })
+
+export const rolesCarriedOf = (registry: Registry, yours: readonly string[], listed: readonly ListedSetting[]): RolesCarried => ({
+  carriable: registry
+    .toolkits()
+    .filter(carriable)
+    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: yours.includes(toolkit.name) ? "yours" : "tend" })),
+  carried: carriedWhy(
+    registry,
+    registry.roles().map((info) => info.id),
+    keptOf(listed),
+  ),
+})
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 

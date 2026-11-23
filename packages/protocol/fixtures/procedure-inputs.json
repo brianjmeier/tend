@@ -319,6 +319,9 @@
   "tendies.settings": {
     "tendy": "t-quiet-heron"
   },
+  "tendies.carried": {
+    "tendy": "t-quiet-heron"
+  },
   "tendies.storage": {},
   "reports.kept": {},
   "asks.list": {},

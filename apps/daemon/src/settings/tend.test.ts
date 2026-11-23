@@ -22,15 +22,19 @@ describe("your folder, code.own", () => {
 })
 
 describe("what a garden's roles carry, roles.carry", () => {
-  test("each pair's role is picked from the roles Tend has and its toolkit is typed until a toolkit is a kind, and every pair kept before reads", () => {
+  test("each pair's role and toolkit are picked from the roles and toolkits Tend has, and every pair kept before reads", () => {
     const control = ROLES_CARRY_SETTING.control
     expect(control.kind === "list" ? [fieldsRefusal(control), control.fields.map((field) => [field.path.join("."), field.control.kind])] : null).toEqual([
       null,
       [
         ["role", "role"],
-        ["toolkit", "text"],
+        ["toolkit", "toolkit"],
       ],
     ])
-    expect([kindRefusal(control, [{ role: "fixer", toolkit: "follow-ups" }]), kindRefusal(control, [{ role: "Night Owl", toolkit: "follow-ups" }])]).toEqual([null, 'item 1\'s Role: a role here is one of the roles Tend has, like builder, and "Night Owl" is not one'])
+    expect([kindRefusal(control, [{ role: "fixer", toolkit: "follow-ups" }]), kindRefusal(control, [{ role: "Night Owl", toolkit: "follow-ups" }]), kindRefusal(control, [{ role: "fixer", toolkit: "Follow ups" }])]).toEqual([
+      null,
+      'item 1\'s Role: a role here is one of the roles Tend has, like builder, and "Night Owl" is not one',
+      'item 1\'s Toolkit: a toolkit here is one of the toolkits loaded now, like pr, and "Follow ups" is not one',
+    ])
   })
 })

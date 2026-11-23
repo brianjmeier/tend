@@ -10,7 +10,7 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { fakeSecretStore } from "./fake"
-import { carriedIn, gardenWrite, ROLES_CARRY, ROLES_CARRY_SETTING } from "./tend"
+import { carriedIn, gardenWrite, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf } from "./tend"
 import { declarationsOf, settingsOn, type Declarations, type GardenValue, type SecretStore, type Settings, type SettingsOptions } from "./index"
 
 const DIR = "/bench/state"
@@ -839,9 +839,53 @@ describe("what a garden's roles carry", () => {
     const shapeless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder" }])
     expect([roleless, toolless].map((answer) => (answer.kind === "refused" ? answer.refusal.why : ""))).toEqual([
       'roles.carry cannot take that value: no role is called "fixer" to carry hours: the closest are gardener, builder',
-      'roles.carry cannot take that value: builder cannot carry "hour": no toolkit is called that, and the closest are hours',
+      'roles.carry cannot take that value: a toolkit here is one of the toolkits loaded now, like hours, and "hour" is not one',
     ])
     expect([kindOf(shapeless), settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["refused invalid", null])
+  })
+})
+
+describe("what each role carries in a garden, and where each comes from", () => {
+  const kit = (id: string, name: string, base: boolean): Toolkit =>
+    defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, ended: async () => {} })
+  const keeper = (): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" } })
+  const then = registryOf([hours([]), kit("tally", "Tally", false), kit("dusk", "Dusk", false)], [role(GARDENER, [], []), builder(), keeper(), role("night-owl", [], [])])
+  const now = registryOf([hours([]), kit("tally", "Tally", true), kit("clock", "Clock", true)], [role(GARDENER, [], []), builder(), keeper()])
+
+  const kept = async () => {
+    const found = declarationsOf(then, [ROLES_CARRY_SETTING])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
+    const write = gardenWrite({ settings, registry: () => then, programsIn: () => [], root: () => HOME })
+    const written = [
+      await write(HOME, ROLES_CARRY, [], [{ role: GARDENER, toolkit: "hours" }]),
+      await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hours" }, { role: "builder", toolkit: "tally" }, { role: "builder", toolkit: "dusk" }, { role: "keeper", toolkit: "hours" }, { role: "night-owl", toolkit: "hours" }]),
+    ]
+    return { settings, written }
+  }
+
+  test("a role's own file comes first, then each pair kept down the gardens from the nearest, each once; a pair naming what is no longer loaded, or a toolkit every role holds, says so", async () => {
+    const { settings, written } = await kept()
+    const answer = rolesCarriedOf(now, ["Working hours"], settings.listed(INNER))
+    expect(written.map(kindOf)).toEqual(["done", "done"])
+    expect(answer.carriable).toEqual([{ id: "hours" as never, name: "Working hours", from: "yours" }])
+    expect(answer.carried.map((one) => [one.role, one.toolkit, one.from.kind === "garden" ? one.from.at : "its file", one.fault])).toEqual([
+      ["keeper", "hours", "its file", null],
+      ["builder", "hours", OUTER, null],
+      ["builder", "tally", OUTER, "base"],
+      ["builder", "dusk", OUTER, "toolkit"],
+      ["night-owl", "hours", OUTER, "role"],
+      [GARDENER, "hours", HOME, null],
+    ])
+  })
+
+  test("a toolkit every role holds is refused when written, in words that say so, and nothing is written", async () => {
+    const found = declarationsOf(now, [ROLES_CARRY_SETTING])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
+    const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], root: () => HOME })
+    const based = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "clock" }])
+    expect([based.kind === "refused" ? based.refusal.why : based.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["roles.carry cannot take that value: every role holds clock already, so a garden does not add it to builder", null])
   })
 })
 

@@ -10,7 +10,7 @@ import { daemonReport, reportAsked } from "./health"
 import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
-import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
+import { listedSetting, rolesCarried, secretGiving, settingChoice, settingHere } from "./settings"
 import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
@@ -374,6 +374,7 @@ export const PROCEDURES = {
   "tendies.revealed": procedure(tendyOf, nullable(text), itsTendy, unkept),
   "tendies.holdings": procedure(tendyOf, holdings, itsTendy, unkept),
   "tendies.settings": procedure(tendyOf, list(listedSetting), itsTendy, unkept),
+  "tendies.carried": procedure(tendyOf, rolesCarried, itsTendy, unkept),
   "tendies.storage": procedure(noInput, list(storageLine), daemon, unkept),
   "reports.kept": procedure(noInput, list(machineReports), daemon, unkept),
   "asks.list": procedure(noInput, list(ask), daemon, unkept),

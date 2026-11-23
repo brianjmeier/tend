@@ -1,0 +1,169 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import { isRecord, RoleId, SettingId, TendyId, ToolkitId, type Carrying, type Json, type ListedSetting, type ListItem, type RolesCarried, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { TEST_VIEWER } from "../../test-support/picker"
+import { TimersContext } from "../kit/timers"
+import { SettingsPage } from "./settings-page"
+
+afterEach(cleanup)
+
+const HOME = TendyId.spelled("t-home")
+const OUTER = TendyId.spelled("t-outer")
+const FIXER = RoleId.spelled("fixer")
+const ROLES = [
+  { value: RoleId.spelled("builder"), label: "Builder" },
+  { value: FIXER, label: "Fixer" },
+]
+const CARRY = SettingId.spelled("roles.carry")
+const CARRIABLE: RolesCarried["carriable"] = [
+  { id: ToolkitId.spelled("pr"), name: "Pull requests", from: "tend" },
+  { id: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: "tend" },
+  { id: ToolkitId.spelled("greeting"), name: "Greeting", from: "yours" },
+]
+const CONTROL = {
+  kind: "list",
+  titledBy: "role",
+  starts: { role: "", toolkit: "" },
+  fields: [
+    { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },
+    { path: ["toolkit"], label: "Toolkit", control: { kind: "toolkit" }, when: null },
+  ],
+} as const
+
+const gardenWith = (home: readonly Json[], outer: readonly Json[]) => {
+  const kept = new Map<TendyId, readonly Json[]>([
+    [HOME, home],
+    [OUTER, outer],
+  ])
+  const items = (): ListItem[] => [OUTER, HOME].flatMap((at) => kept.get(at)!.map((value): ListItem => ({ value, from: { kind: "chosen", at } })))
+  const listed = (): ListedSetting[] => [
+    {
+      setting: { id: CARRY, path: [], label: "Roles carry", control: CONTROL, value: items().map((item) => item.value) },
+      heading: "Tend",
+      chosen: kept.get(OUTER)!.length > 0,
+      from: kept.get(OUTER)!.length > 0 ? { kind: "chosen", at: OUTER } : { kind: "chosen", at: HOME },
+      above: { kind: "chosen", at: HOME },
+      default: [],
+      items: items(),
+    },
+  ]
+  const carried = (): RolesCarried => ({
+    carriable: CARRIABLE,
+    carried: [
+      { role: FIXER, toolkit: ToolkitId.spelled("pr"), from: { kind: "role" }, fault: null },
+      ...items().flatMap((item): Carrying[] =>
+        isRecord(item.value) && item.from.kind === "chosen" ? [{ role: item.value.role as RoleId, toolkit: item.value.toolkit as ToolkitId, from: { kind: "garden", at: item.from.at }, fault: null }] : [],
+      ),
+    ],
+  })
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered([]),
+      "tendies.settings": () => answered(listed()),
+      "tendies.carried": () => answered(carried()),
+      "tendies.picks": () => answered({ entries: [], ladders: [] }),
+      "settings.write": (choice) => {
+        kept.set(choice.tendy, (choice.value ?? []) as readonly Json[])
+        return answered({ kind: "done", done: { written: choice.id } })
+      },
+    },
+  })
+  const writes = (): readonly Json[] => client.calls.filter((call) => call.name === "settings.write").map((call) => (call.input as SettingChoice).value as Json)
+  return { client, writes }
+}
+
+const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
+  act(async () =>
+    render(
+      <TimersContext.Provider value={manualClock(0)}>
+        <SettingsPage
+          first={OUTER}
+          client={client}
+          here="mac"
+          home={HOME}
+          gardens={[{ id: OUTER, name: "Outer" }]}
+          appearance={RESTING_APPEARANCE}
+          heard={null}
+          secrets={{ given: "given", notGiven: "not given" }}
+          machines={[{ value: "mac", label: "This machine" }]}
+          daemons={new Map()}
+          roles={ROLES}
+          now={0}
+          viewer={TEST_VIEWER}
+          onHealth={() => {}}
+          updates={null}
+        />
+      </TimersContext.Provider>,
+    ),
+  )
+
+const carrying = async (): Promise<HTMLElement> => {
+  await waitFor(() => expect(document.querySelector(`[data-setting="${CARRY}"] [data-carries]`)).not.toBeNull())
+  return document.querySelector(`[data-setting="${CARRY}"]`) as HTMLElement
+}
+
+const linesOf = (role: string): readonly string[] => [...document.querySelectorAll(`[data-carries="${role}"] [data-carried]`)].map((line) => [...line.querySelectorAll("span, button")].map((part) => part.textContent).join(" | "))
+
+const pick = async (trigger: string, option: string): Promise<void> => {
+  await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: trigger })))
+  const menu = await waitFor(() => document.querySelector(`[aria-label="${trigger}"][role="menu"]`) as HTMLElement)
+  await act(async () => void fireEvent.click(within(menu).getByRole("menuitem", { name: option })))
+}
+
+describe("what each role carries in a garden is shown and set by picks", () => {
+  test("each role's toolkits say where each comes from, with no box of JSON: its role always, a garden above with no remove here, and this garden with one", async () => {
+    const shown = gardenWith([{ role: "fixer", toolkit: "greeting" }], [{ role: "fixer", toolkit: "follow-ups" }])
+    await opened(shown.client)
+    const section = await carrying()
+    expect([section.querySelectorAll("textarea, input").length, within(section).getByText("Fixer").textContent]).toEqual([0, "Fixer"])
+    await waitFor(() =>
+      expect(linesOf("fixer")).toEqual(["Pull requests | Always carried by Fixer", "Follow-ups | Added here | Remove", "Greeting | Added in Home: remove it there"]),
+    )
+  })
+
+  test("a toolkit is added to a role by picking the role and then the toolkit, with nothing typed, after the pairs kept here", async () => {
+    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }])
+    await opened(shown.client)
+    await carrying()
+    await pick("Add a toolkit to a role", "Builder")
+    await pick("Add a toolkit to Builder", "Greeting, from your folder")
+    await waitFor(() =>
+      expect(shown.writes()).toEqual([
+        [
+          { role: "fixer", toolkit: "follow-ups" },
+          { role: "builder", toolkit: "greeting" },
+        ],
+      ]),
+    )
+    await waitFor(() => expect(linesOf("builder")).toEqual(["Greeting | Added here | Remove"]))
+  })
+
+  test("a toolkit added here is removed with one press and no question, and the role it carried nothing else for leaves the page", async () => {
+    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }, { role: "builder", toolkit: "pr" }])
+    await opened(shown.client)
+    await carrying()
+    await waitFor(() => expect(linesOf("builder")).toEqual(["Pull requests | Added here | Remove"]))
+    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: "Remove Pull requests from Builder" })))
+    await waitFor(() => expect(shown.writes()).toEqual([[{ role: "fixer", toolkit: "follow-ups" }]]))
+    await waitFor(() => expect(document.querySelector('[data-carries="builder"]')).toBeNull())
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  test("a role's menu offers only what it does not carry yet, and says so once nothing is left", async () => {
+    const shown = gardenWith([{ role: "fixer", toolkit: "greeting" }], [{ role: "fixer", toolkit: "follow-ups" }])
+    await opened(shown.client)
+    await carrying()
+    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: "Add a toolkit to Fixer" })))
+    const menu = await waitFor(() => document.querySelector('[aria-label="Add a toolkit to Fixer"][role="menu"]') as HTMLElement)
+    expect(menu.textContent).toBe("Fixer carries every toolkit there is to carry here.")
+  })
+})

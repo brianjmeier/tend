@@ -59,7 +59,7 @@ import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, t
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, AUTOMATIONS, automationsOf, carriedIn, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, ROLES_CARRY, ROLES_CARRY_SETTING, safetyOf, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, AUTOMATIONS, automationsOf, carriedIn, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, safetyOf, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -626,6 +626,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const at = showing.host(input.tendy)
       if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
       return answered(getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy))
+    }),
+    reading("tendies.carried", "app", async (input) => {
+      const at = showing.host(input.tendy)
+      if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
+      const yours = loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.holds.toolkits : []))
+      return answered(rolesCarriedOf(registry(), yours, getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)))
     }),
     reading("settings.write", "app", async (input) => {
       const at = showing.host(input.tendy)
