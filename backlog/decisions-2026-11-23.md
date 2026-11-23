@@ -15,6 +15,7 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 | W1 | Each block is pushed straight to `main` once it is built, reviewed by an agent that did not build it, and the whole suite and the build pass. | A pull request per block for you to merge. | Your word of 22 November: "Get everything done and on main". | Say so; later blocks wait as pull requests. |
 | W2 | A demo video is recorded for each block that changes the window, and kept under `~/OWN-<ticket>-work/video/out/`. | Attaching it to a pull request. | There is no pull request to attach it to. | None needed. |
 | W3 | The fields inside a list (PICK-4) are built before the machines' rows (PICK-3). | The plan's order. | PICK-3 redraws rows that the machines lane was still changing. | None needed; both land. |
+| W5 | What the machines lane changes in the window (a linked machine's folder shown as handed, a failed hand-off on its row) is proved by tests of the rendered page now, and looked at for real, with its demo, when the devbox is linked after the install. | Recording a demo before landing. | It only shows with a linked machine, and linking one needs ssh, which you allowed for the devbox test alone. | None; the look is still owed and will be reported. |
 | W4 | The machines lane got two more rounds before landing. | Landing it with a known hole: a linked machine could run a half-replaced folder. | A hole in which code runs is not one to ship and fix later. | None. |
 
 ## Your folder on a linked machine (MACH-1)
@@ -26,6 +27,8 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 | M3 | A link out of your folder is never handed to another machine. | Following links and sending what they point to. | A link can point at anything on your Mac. | One rule in the packer. |
 | M4 | A hand-off that fails shows on that machine's row and is one health report. | The row only. | You asked earlier that trouble be shown where it is; health is where you look for what broke. | Drop the report. |
 | M5 | On a linked machine, settings shows your folder as what was handed, with no field. | A field there too. | The folder is named on the machine you sit at; two places to name it would disagree. | A product change. |
+| M6 | A build removes the output of every folder that is no longer there. | Leaving old output in place. | With a new folder per hand-off (M2), a linked machine kept one more bundle per hand-off, forever. | One function in `apps/daemon/src/loader/real.ts`. |
+| M7 | Left as it is: during several hand-offs in a row, the folder of the code still running can be gone from disk before the next build lands. | Having the far daemon say which folder it runs, so the hand-off keeps it. | Nothing reads from the folder once the code is loaded, so nothing breaks today. It would matter for a toolkit that reads files beside itself while it runs. | About a day: one more file between the daemon and the hand-off script. |
 
 ## Settings are picked (PICK-1, PICK-2)
 
@@ -50,6 +53,7 @@ Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
 | H7 | Trouble is shown to the Tendies the toolkit's code names, nearest first. It never goes up to a parent the code did not name. With none of them alive it is one row on the board. | Walking up the tree to the nearest living parent. | Your ruling of 22 November: never wake a parent to relay. | `nearest` in `packages/tend/src/owing.ts`. |
 | H8 | The Builder's own reminder to its Reviewer stays until the review loop is a toolkit (LOOP-1). | Moving it now. | Only a toolkit that starts the Reviewer can hand it a part, and no code does yet. | Planned in LOOP-1. |
 | H9 | A hand or a take-back that lands while the Tendy's program is being started again waits for that start and ends it. | Answering at once. | Answering at once left the new run with the parts it was started with. | One line in `retire`. |
+| H11 | The turns counted for an owed call are cleared when its part is taken back. | Keeping them until the next counted turn. | A part handed again would have started one miss in, and raised the question where a reminder was due. | One line in the take-back. |
 | H10 | Going back to an earlier message is still refused for a moment while a turn is closing. I made the test wait; I did not change the product. | Making the daemon wait out the close. | It is how `main` behaves, and changing it is a product choice. | Small: wait instead of refuse. |
 
 ## The phone and the iPad
