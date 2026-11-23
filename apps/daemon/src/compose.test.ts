@@ -627,7 +627,7 @@ describe("a press the window sends over the socket", () => {
     await until(async () => daemon.program.launches().length, (launched) => launched > 0)
     const token = tendyToken(daemon, 0)
     await rpc(daemon, "tools.call", token, { call: "presser.draw", input: {} })
-    const press = (input: Json) => ({ board: { kind: "tendy", tendy }, region: "canvas", at: 0, tool: "presser.who", input })
+    const press = (input: Json) => ({ board: { kind: "tendy", tendy }, region: "canvas", at: 0, label: "Who pressed", tool: "presser.who", input })
     const pressed = await rpcAnswer(daemon, "boards.press", daemon.app, press({ note: "jam" }))
     const other = await rpcAnswer(daemon, "boards.press", daemon.app, press({ note: "poison" }))
     const asTendy = await rpc(daemon, "boards.press", token, press({ note: "jam" }))

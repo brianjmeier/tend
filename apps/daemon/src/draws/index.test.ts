@@ -350,7 +350,7 @@ describe("the limits", () => {
 
 describe("a drawing says what made it", () => {
   const pressing = (tool: string): View => ({ kind: "stack", items: [{ kind: "prose", markdown: "ready" }, { kind: "press", label: "Ship", tool, input: {}, glyph: null }] })
-  const sent = { region: CANVAS, at: 0, tool: "pr.merge", input: {} }
+  const sent = { region: CANVAS, at: 0, label: "Ship", tool: "pr.merge", input: {} }
 
   test("a Tendy's draw and page name that Tendy, and a toolkit's code drawing on its garden's board names the toolkit, and stays so after a restart", async () => {
     const bench = await opened()

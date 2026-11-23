@@ -151,8 +151,8 @@ export const pinning = struct<Pinning>({ tendy: TendyId, on: pinnedOn })
 export type RoleWords = { readonly tools: readonly string[]; readonly listens: readonly string[] }
 export const roleWords = struct<RoleWords>({ tools: list(text), listens: list(text) })
 
-export type BoardPress = { readonly board: Subject; readonly region: RegionId; readonly at: number; readonly tool: string; readonly input: Json }
-export const boardPress = struct<BoardPress>({ board: subject, region: RegionId, at: whole, tool: text, input: json })
+export type BoardPress = { readonly board: Subject; readonly region: RegionId; readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
+export const boardPress = struct<BoardPress>({ board: subject, region: RegionId, at: whole, label: text, tool: text, input: json })
 
 export type FileWrite = { readonly tendy: TendyId; readonly path: string; readonly text: string }
 export const fileWrite = struct<FileWrite>({ tendy: TendyId, path: text, text })

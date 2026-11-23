@@ -1788,7 +1788,7 @@ export const pressing = (make: MakePressingBench): void => {
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
       expect(kindOf(await keeper.draw(CANVAS, drawnOpen("vault.open", front)))).toBe("done")
-      expect(await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })).toEqual(done("opened", { door: "front", garden: own, label: "Open the vault" }))
+      expect(await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front })).toEqual(done("opened", { door: "front", garden: own, label: "Open the vault" }))
       expect(await keeper.call("vault.open", front)).toEqual(refused("denied", ONLY_THE_PERSON))
     })
 
@@ -1798,7 +1798,7 @@ export const pressing = (make: MakePressingBench): void => {
       const own = tendyOf(keeper)
       await keeper.draw(CANVAS, drawnOpen("vault.open", front))
       const shown = await b.drawnOn(own)
-      const answer = await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })
+      const answer = await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front })
       const kept = await b.pressed(own)
       expect([shown, kindOf(answer), kept.map((one) => one.pressed.drawnBy)]).toEqual([[{ region: CANVAS, view: drawnOpen("vault.open", front), made: { kind: "tendy", tendy: own } }], "done", [{ kind: "tendy", tendy: own }]])
     })
@@ -1808,7 +1808,7 @@ export const pressing = (make: MakePressingBench): void => {
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
       await keeper.draw(CANVAS, drawnOpen("vault.open", front))
-      await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })
+      await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front })
       expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open the vault", tool: "vault.open", input: front, region: CANVAS, drawnBy: { kind: "tendy", tendy: own }, ended: { kind: "ran" } }])
       expect(await b.pressed(b.home)).toEqual([])
     })
@@ -1818,7 +1818,7 @@ export const pressing = (make: MakePressingBench): void => {
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
       await keeper.draw(CANVAS, drawnOpen("vault.jam", front))
-      const answer = await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.jam", input: front })
+      const answer = await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.jam", input: front })
       expect([refusedSaying(answer, JAMMED), (await b.pressed(own)).map((one) => one.ended)]).toEqual([["invalid", true], [{ kind: "refused", words: JAMMED }]])
     })
 
@@ -1831,7 +1831,7 @@ export const pressing = (make: MakePressingBench): void => {
       const released = Promise.withResolvers<void>()
       holding.entered = () => entered.resolve()
       holding.released = released.promise
-      const answer = b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.hold", input: front })
+      const answer = b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.hold", input: front })
       await entered.promise
       const whileRunning = await b.pressed(own)
       released.resolve()
@@ -1842,13 +1842,13 @@ export const pressing = (make: MakePressingBench): void => {
       const b = await vaulted()
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
-      const before = await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })
+      const before = await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front })
       await keeper.draw(CANVAS, drawnOpen("vault.open", front))
       const answers = [
         before,
-        await b.pressOn(own, { region: CANVAS, at: 1, tool: "vault.open", input: front }),
-        await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.close", input: front }),
-        await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: { door: "back" } }),
+        await b.pressOn(own, { region: CANVAS, at: 1, label: "Open the vault", tool: "vault.open", input: front }),
+        await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.close", input: front }),
+        await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: { door: "back" } }),
       ]
       expect(answers.map((answer, at) => refusedSaying(answer, ["nothing drawn in canvas now", "none at 1", "calls vault.open now, not vault.close", "the input is not the one drawn"][at]!))).toEqual([
         ["invalid", true],
@@ -1865,8 +1865,17 @@ export const pressing = (make: MakePressingBench): void => {
       const own = tendyOf(keeper)
       await keeper.draw(CANVAS, drawnOpen("vault.open", front))
       await keeper.draw(CANVAS, drawnOpen("vault.open", { door: "back" }))
-      expect(refusedSaying(await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front }), "the input is not the one drawn")).toEqual(["invalid", true])
-      expect(await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: { door: "back" } })).toEqual(done("opened", { door: "back", garden: own, label: "Open the vault" }))
+      expect(refusedSaying(await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front }), "the input is not the one drawn")).toEqual(["invalid", true])
+      expect(await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: { door: "back" } })).toEqual(done("opened", { door: "back", garden: own, label: "Open the vault" }))
+    })
+
+    test("a press sent with another label than the one drawn there now is refused as drawn again since, runs nothing and is not kept", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, drawnOpen("vault.open", front))
+      const answer = await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the safe", tool: "vault.open", input: front })
+      expect([refusedSaying(answer, "drawn again since, so press it again"), refusedSaying(answer, '"Open the safe"'), await b.pressed(own)]).toEqual([["invalid", true], ["invalid", true], []])
     })
 
     test("a press on a tool that is not loaded is refused in words, and is not kept", async () => {
@@ -1874,7 +1883,7 @@ export const pressing = (make: MakePressingBench): void => {
       const keeper = await b.wear("keeper")
       const own = tendyOf(keeper)
       await keeper.draw(CANVAS, drawnOpen("ghost.open", front))
-      expect(refusedSaying(await b.pressOn(own, { region: CANVAS, at: 0, tool: "ghost.open", input: front }), "no tool ghost.open is loaded here")).toEqual(["unknown", true])
+      expect(refusedSaying(await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "ghost.open", input: front }), "no tool ghost.open is loaded here")).toEqual(["unknown", true])
       expect(await b.pressed(own)).toEqual([])
     })
 
@@ -1912,7 +1921,7 @@ export const pressing = (make: MakePressingBench): void => {
       const fixer = await b.wear("fixer")
       const own = tendyOf(fixer)
       await fixer.draw(CANVAS, { kind: "press", label: "Merge", tool: "merges.merge", input: {}, glyph: null })
-      const merge = { region: CANVAS, at: 0, tool: "merges.merge", input: {} }
+      const merge = { region: CANVAS, at: 0, label: "Merge", tool: "merges.merge", input: {} }
       const tendies = fixer.roster().entries.length
       await fixer.call("merges.hold", { held: true })
       const whileHeld = await b.pressOn(own, merge)
@@ -1935,7 +1944,7 @@ export const pressing = (make: MakePressingBench): void => {
       const own = tendyOf(writer)
       const send = { to: own, words: "ship it on Friday" }
       await writer.draw(CANVAS, { kind: "press", label: "Tell it", tool: "notes.send", input: send, glyph: null })
-      expect(kindOf(await b.pressOn(own, { region: CANVAS, at: 0, tool: "notes.send", input: send }))).toBe("done")
+      expect(kindOf(await b.pressOn(own, { region: CANVAS, at: 0, label: "Tell it", tool: "notes.send", input: send }))).toBe("done")
       const told = await writer.told(own)
       const said = told.kind === "told" ? told.told.said.map((line) => [line.line, line.how.kind === "pressed" ? line.how.pressed.label : line.how.kind]) : told
       expect(said).toEqual([["ship it on Friday", "Tell it"]])
@@ -1948,7 +1957,7 @@ export const pressing = (make: MakePressingBench): void => {
       const own = tendyOf(writer)
       const brief = { brief: "ship it on Friday" }
       await writer.draw(CANVAS, { kind: "press", label: "Start one", tool: "crew.start", input: brief, glyph: null })
-      const started = await b.pressOn(own, { region: CANVAS, at: 0, tool: "crew.start", input: brief })
+      const started = await b.pressOn(own, { region: CANVAS, at: 0, label: "Start one", tool: "crew.start", input: brief })
       const tendy = startedBy(started)
       const told = tendy === null ? null : await writer.told(tendy)
       const typed = told !== null && told.kind === "told" ? [told.told.brief, told.told.said.filter((line) => line.how.kind === "typed").map((line) => line.line)] : told

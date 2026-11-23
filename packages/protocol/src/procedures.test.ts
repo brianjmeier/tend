@@ -421,7 +421,7 @@ describe("what each procedure addresses", () => {
 
   test("a board subject that names a Tendy addresses that Tendy; Home's board addresses the root Tendy, wherever it runs; one that names no board addresses the daemon", () => {
     const subjects: readonly Subject[] = [{ kind: "tendy", tendy: TendyId.spelled("t-moss") }, { kind: "home" }, { kind: "settings" }, { kind: "archive" }]
-    expect(subjects.map((board) => addressOf("boards.press", { board, region: "canvas" as never, at: 0, tool: "plan.approve", input: null }))).toEqual([tendy("t-moss"), ROOT, DAEMON, DAEMON])
+    expect(subjects.map((board) => addressOf("boards.press", { board, region: "canvas" as never, at: 0, label: "Approve", tool: "plan.approve", input: null }))).toEqual([tendy("t-moss"), ROOT, DAEMON, DAEMON])
     expect(subjects.map((board) => addressOf("boards.lock", { board }))).toEqual([tendy("t-moss"), ROOT, DAEMON, DAEMON])
   })
 })
@@ -511,7 +511,7 @@ describe("what a call addresses reads back as it was written", () => {
 
 describe("a press the window sends", () => {
   test("names which press of which region it is, with the tool and input the window drew for it; one naming only an action id, as before, is not read", () => {
-    const sent = { board: { kind: "tendy", tendy: "t-moss" }, region: "canvas", at: 2, tool: "plan.approve", input: { plan: "p-1" } }
+    const sent = { board: { kind: "tendy", tendy: "t-moss" }, region: "canvas", at: 2, label: "Approve", tool: "plan.approve", input: { plan: "p-1" } }
     expect(decodeWith(PROCEDURES["boards.press"].input, sent)).toEqual({ kind: "decoded", value: sent as never })
     expect([decodeWith(PROCEDURES["boards.press"].input, { board: { kind: "home" }, action: "plan.approve", input: null }).kind, decodeWith(PROCEDURES["boards.press"].input, { ...sent, at: -1 }).kind]).toEqual(["refused", "refused"])
   })

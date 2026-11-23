@@ -95,6 +95,7 @@
     },
     "region": "canvas",
     "at": 0,
+    "label": "Release it",
     "tool": "databases.release",
     "input": {
       "database": "db-3"
