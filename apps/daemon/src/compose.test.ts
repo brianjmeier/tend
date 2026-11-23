@@ -653,7 +653,7 @@ export default defineToolkit({
 `
 
 describe("a press the window sends over the socket", () => {
-  test("runs the tool a Builder drew, with the input it drew, as the person, though the Builder's role does not pick it; another input is refused in words, and a Tendy's credential is refused the door", async () => {
+  test("runs the tool a Builder drew, with the input it drew, as the person, though the Builder's role does not pick it; another input is refused in words, and a Tendy's credential is refused the door; the window reads which fields the tool takes", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await writeFile(`${code}/toolkits/presser.ts`, PRESSER)
@@ -668,7 +668,10 @@ describe("a press the window sends over the socket", () => {
     const pressed = await rpcAnswer(daemon, "boards.press", daemon.app, press({ note: "jam" }))
     const other = await rpcAnswer(daemon, "boards.press", daemon.app, press({ note: "poison" }))
     const asTendy = await rpc(daemon, "boards.press", token, press({ note: "jam" }))
+    const fields = await rpcAnswer(daemon, "boards.fields", daemon.app, { board: { kind: "tendy", tendy }, tool: "presser.who" })
+    const ghost = await rpcAnswer(daemon, "boards.fields", daemon.app, { board: { kind: "tendy", tendy }, tool: "ghost.who" })
     await daemon.stop()
+    expect([fields, ghost]).toEqual([[{ name: "note", required: true, says: null, takes: { kind: "text" } }], null])
     expect([pressed, other.kind === "refused" ? [other.refusal.kind, other.refusal.why.endsWith("the input is not the one drawn")] : other, asTendy.status]).toEqual([done("caller", { kind: "person", note: "jam" }), [{ kind: "invalid" }, true], 401])
   }, 60_000)
 })

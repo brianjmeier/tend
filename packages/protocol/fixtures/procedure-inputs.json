@@ -101,6 +101,12 @@
       "database": "db-3"
     }
   },
+  "boards.fields": {
+    "board": {
+      "kind": "home"
+    },
+    "tool": "databases.release"
+  },
   "boards.propose": {
     "board": {
       "kind": "home"

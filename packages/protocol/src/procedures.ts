@@ -18,7 +18,7 @@ import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, recentModel, type Picked, type PicksOf, type PinnedOn } from "./picks"
-import { pageBody, subject, view, type PageBody, type Subject } from "./view"
+import { inputField, pageBody, subject, view, type PageBody, type Subject } from "./view"
 import { howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
@@ -154,6 +154,9 @@ export const roleWords = struct<RoleWords>({ tools: list(text), listens: list(te
 
 export type BoardPress = { readonly board: Subject; readonly region: RegionId; readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
 export const boardPress = struct<BoardPress>({ board: subject, region: RegionId, at: whole, label: text, tool: text, input: json })
+
+export type FieldsAsked = { readonly board: Subject; readonly tool: string }
+export const fieldsAsked = struct<FieldsAsked>({ board: subject, tool: text })
 
 export type FileWrite = { readonly tendy: TendyId; readonly path: string; readonly text: string }
 export const fileWrite = struct<FileWrite>({ tendy: TendyId, path: text, text })
@@ -327,6 +330,7 @@ export const PROCEDURES = {
   "boards.captureAnswer": procedure(capture, doneCodec, keptBy("capture", (input: Capture) => input.ask), unkept),
   "boards.page": procedure(pageAsked, pageRead, itsTendy, unkept),
   "boards.press": procedure(boardPress, answer, itsBoard, unkept),
+  "boards.fields": procedure(fieldsAsked, nullable(list(inputField)), itsBoard, unkept),
   "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),

@@ -183,6 +183,16 @@
       "why": "the lease ended"
     }
   },
+  "boards.fields": [
+    {
+      "name": "lease",
+      "required": true,
+      "says": "The lease to release.",
+      "takes": {
+        "kind": "text"
+      }
+    }
+  ],
   "boards.propose": {
     "kind": "proposed",
     "proposal": "proposal-1"

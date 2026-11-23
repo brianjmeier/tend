@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { RegionId, TendyId, type Json, type Maker, type Press, type View } from "../../protocol/src/index"
-import { heldPress, type PressHeld, type Sent } from "./press"
+import { fieldsTaken, heldPress, type PressHeld, type Sent } from "./press"
 import type { ToolInputSchema } from "./tool-schema"
 
 const PLAN = RegionId.spelled("plan")
@@ -64,5 +64,24 @@ describe("a press with inputs its drawer left open", () => {
   test("a press with nothing left open still runs only with the input drawn, whole", () => {
     expect(held(merge({ pr: 42, method: "squash" }, []), { pr: 42, method: "squash" }).kind).toBe("held")
     expect(why(held(merge({ pr: 42, method: "squash" }, []), { pr: 42, method: "squash", note: "more" }))).toContain("the input is not the one drawn")
+  })
+})
+
+describe("what each field of a tool takes, as the board reads it", () => {
+  test("a choice is picked, a number and a toggle are what they say, words are typed, and a list or a set of fields is written as JSON; each says whether it is needed and its own words", () => {
+    const schema: ToolInputSchema = {
+      ...MERGE,
+      draft: { type: "boolean", description: "Leave it a draft." },
+      labels: { type: "array", items: "string", optional: true },
+      size: { type: "number", enum: [1, 2] },
+    }
+    expect(fieldsTaken(schema)).toEqual([
+      { name: "pr", required: true, says: null, takes: { kind: "number" } },
+      { name: "method", required: true, says: null, takes: { kind: "choice", of: ["squash", "rebase"] } },
+      { name: "note", required: false, says: null, takes: { kind: "text" } },
+      { name: "draft", required: true, says: "Leave it a draft.", takes: { kind: "toggle" } },
+      { name: "labels", required: false, says: null, takes: { kind: "json" } },
+      { name: "size", required: true, says: null, takes: { kind: "choice", of: [1, 2] } },
+    ])
   })
 })

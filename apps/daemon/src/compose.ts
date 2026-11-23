@@ -710,6 +710,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),
+      procedure("boards.fields", "app", async (input) => running.fields(input.tool)),
       reading("boards.page", "app", async (input) => {
         const held = drawing.read(input.tendy, input.page)
         return held.kind === "held" ? answered(held.read) : unread(held.refusal)

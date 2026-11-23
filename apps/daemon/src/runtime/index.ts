@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, isRecord, list, RoleId, startedBy, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, isRecord, list, RoleId, startedBy, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -45,7 +45,7 @@ import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src
 import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
-import { pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
+import { fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -104,6 +104,7 @@ export type Runtime = {
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   pressOn(board: Subject, sent: Sent, signal: AbortSignal | null): Promise<Answer>
+  fields(tool: string): readonly InputField[] | null
   run(call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   judge(tendy: TendyId, gated: Gated, signal: AbortSignal | null): Promise<GateAnswer>
   live(): readonly LiveCall[]
@@ -600,6 +601,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return called(personCaller(garden), call, input, { kind: "caller" }, signal)
     },
     pressOn,
+    fields: (tool) => {
+      const schema = inputOf(tool)
+      return schema === null ? null : fieldsTaken(schema)
+    },
     run: ownRun,
     judge: judgeOwn,
     live: () => [...live.values()].map((one) => one.line),

@@ -1,4 +1,4 @@
-import { at, decodeWith, dict, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, decodeWith, dict, flag, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import type { SourceBinding } from "./garden-template"
 import { AskId, BoardId, ComponentId, PageId, RegionId, TendyId, ToolkitId } from "./ids"
 import { settingFields, type Setting } from "./settings"
@@ -21,6 +21,14 @@ const keptAsAction = (value: unknown): unknown => {
 const keptWithNoneOpen = (value: unknown): unknown => (isRecord(value) && !Object.hasOwn(value, "open") ? { ...value, open: [] } : value)
 
 export const press: Decoder<Press> = { decode: (value, where, refuse) => pressStruct.decode(keptWithNoneOpen(keptAsAction(value)), where, refuse) }
+
+export type FieldTakes = { readonly kind: "text" } | { readonly kind: "number" } | { readonly kind: "toggle" } | { readonly kind: "choice"; readonly of: readonly Json[] } | { readonly kind: "json" }
+
+export const fieldTakes = union<FieldTakes>({ text: {}, number: {}, toggle: {}, choice: { of: list(json) }, json: {} })
+
+export type InputField = { readonly name: string; readonly required: boolean; readonly says: string | null; readonly takes: FieldTakes }
+
+export const inputField = struct<InputField>({ name: text, required: flag, says: nullable(text), takes: fieldTakes })
 
 export type Maker = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "toolkit"; readonly toolkit: ToolkitId } | { readonly kind: "unknown" }
 

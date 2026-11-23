@@ -326,6 +326,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.captureAnswer": kept("capture", "cap-1"),
   "boards.page": tendy("t-quiet-heron"),
   "boards.press": ROOT,
+  "boards.fields": ROOT,
   "boards.propose": ROOT,
   "boards.drop": ROOT,
   "boards.discard": ROOT,
@@ -520,5 +521,20 @@ describe("a press the window sends", () => {
     const sent = { board: { kind: "tendy", tendy: "t-moss" }, region: "canvas", at: 2, label: "Approve", tool: "plan.approve", input: { plan: "p-1" } }
     expect(decodeWith(PROCEDURES["boards.press"].input, sent)).toEqual({ kind: "decoded", value: sent as never })
     expect([decodeWith(PROCEDURES["boards.press"].input, { board: { kind: "home" }, action: "plan.approve", input: null }).kind, decodeWith(PROCEDURES["boards.press"].input, { ...sent, at: -1 }).kind]).toEqual(["refused", "refused"])
+  })
+})
+
+describe("what the window reads of a press's open fields", () => {
+  test("asks the daemon that hosts the board which fields a tool takes, and reads each field's name, whether it is needed, its words and what it takes", () => {
+    const asked = { board: { kind: "tendy", tendy: "t-moss" }, tool: "pr.merge" }
+    const fields = [
+      { name: "method", required: true, says: "How to merge.", takes: { kind: "choice", of: ["squash", "rebase"] } },
+      { name: "note", required: false, says: null, takes: { kind: "text" } },
+      { name: "count", required: true, says: null, takes: { kind: "number" } },
+      { name: "draft", required: true, says: null, takes: { kind: "toggle" } },
+      { name: "labels", required: false, says: null, takes: { kind: "json" } },
+    ]
+    expect([decodeWith(PROCEDURES["boards.fields"].input, asked), addressOf("boards.fields", asked as never)]).toEqual([{ kind: "decoded", value: asked as never }, tendy("t-moss")])
+    expect([decodeWith(PROCEDURES["boards.fields"].answer, fields), decodeWith(PROCEDURES["boards.fields"].answer, null)]).toEqual([{ kind: "decoded", value: fields as never }, { kind: "decoded", value: null }])
   })
 })

@@ -1,8 +1,8 @@
 import { isRecord } from "../../protocol/src/decode"
-import { pressesOf, type Answer, type Json, type Maker, type Press, type PressEnded, type RegionId, type View } from "../../protocol/src/index"
+import { pressesOf, type Answer, type FieldTakes, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { canonical } from "./ports"
-import { InputShapeRefused, validateToolInput, type ToolInputSchema } from "./tool-schema"
+import { InputShapeRefused, isRequiredNode, validateToolInput, type SchemaNode, type ToolInputSchema } from "./tool-schema"
 
 export type Sent = { readonly region: RegionId; readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
 
@@ -74,3 +74,17 @@ export const notLoadedWords = (label: string, tool: string): string => `"${label
 export const pressElsewhereWords = (to: string): string => `${to} is not hosted on the machine that hosts this board, and a press hands words only to a Tendy hosted beside its board: nothing was said`
 
 export const pressEndedOf = (answer: Answer): PressEnded => (answer.kind === "refused" ? { kind: "refused", words: answer.refusal.why } : { kind: "ran" })
+
+const shapeOf = (node: SchemaNode): Exclude<SchemaNode, string> => (typeof node === "string" ? { type: node } : node)
+
+const SCALAR_TAKES: Readonly<Record<"string" | "number" | "boolean", FieldTakes>> = { string: { kind: "text" }, number: { kind: "number" }, boolean: { kind: "toggle" } }
+
+const takesOf = (node: SchemaNode): FieldTakes => {
+  const shape = shapeOf(node)
+  if (shape.type === "array" || shape.type === "object") return { kind: "json" }
+  if (shape.enum !== undefined) return { kind: "choice", of: [...shape.enum] }
+  return SCALAR_TAKES[shape.type]
+}
+
+export const fieldsTaken = (schema: ToolInputSchema): readonly InputField[] =>
+  Object.entries(schema).map(([name, node]) => ({ name, required: isRequiredNode(node), says: shapeOf(node).description ?? null, takes: takesOf(node) }))
