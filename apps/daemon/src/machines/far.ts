@@ -15,6 +15,11 @@ const failed = (why: string): Answered => Promise.resolve({ kind: "failed", why 
 
 export const callerOf = (by: Hand): Caller => (by.kind === "person" ? { kind: "app" } : { kind: "runtime", hand: by })
 
+const PRESS = "boards.press"
+
+const unrelayed = (by: Hand, procedure: string, from: MachineId): string | null =>
+  by.kind === "person" && procedure === PRESS && from !== DIALING_MACHINE ? `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed` : null
+
 export type RunsOn = (tendy: TendyId) => readonly MachineId[]
 
 const unbelieved = (by: Hand, from: MachineId, runsOn: RunsOn): string | null => {
@@ -49,6 +54,8 @@ export const farServed = (procedures: Readonly<Record<string, Procedure>>, socke
     const door = doorOf(socket, procedure, as)
     if (door.kind === "none") return unserved()
     if (door.kind === "closed") return failed(door.why)
+    const relayed = unrelayed(by, procedure, from)
+    if (relayed !== null) return failed(relayed)
     if (!(await listed.caughtUp(from, sent, signal))) return failed(unreadWords(listed.machine, from, procedure))
     const doubted = unbelieved(by, from, runsOn)
     if (doubted !== null) return failed(doubted)

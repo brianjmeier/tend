@@ -6,7 +6,7 @@ import type { Json } from "../../../../packages/protocol/src/decode"
 import { FAKE_START, fakeWorld, seededRandom, type MemFiles } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { handedLinkCredential, mintLinkCredential, type Answer, type ListedAt } from "../link/index"
-import { reading, type Caller, type Handler } from "../serve/index"
+import { procedure, reading, type Caller, type Handler } from "../serve/index"
 import { pulse } from "../serve/pulse"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { appliedOn, REMEMBERED, type Applied } from "./applied"
@@ -53,6 +53,10 @@ const socket: readonly Handler[] = [
   reading("tendies.told", "runtime", async (input, as) => {
     ran.push({ name: "tendies.told", as, input })
     return { kind: "read", answer: { kind: "told" as const, told: { brief: null, said: [] } } }
+  }),
+  procedure("boards.press", "app", async (input, as) => {
+    ran.push({ name: "boards.press", as, input })
+    return done("pressed", input.tool)
   }),
   reading("tools.call", "tendy", async (input, as) => {
     ran.push({ name: "tools.call", as, input })
@@ -120,6 +124,17 @@ describe("a procedure forwarded over the link", () => {
       { kind: "failed", why: "local spoke in the hand of t-birch, which runs on vm: a Tendy's hand is believed only from the machine that hosts it" },
     ])
     expect(ran.map((one) => one.as)).toEqual([{ kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }, { kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }])
+  })
+
+  test("a press in the person's hand is believed only as the relay of a window's call, from the machine the window sits at; from any other machine it is refused in words and nothing runs", async () => {
+    ran.length = 0
+    const press = { board: { kind: "tendy", tendy: "t-ash" }, region: "canvas", at: 0, tool: "notes.send", input: {} }
+    const from = (sender: MachineId) => served(nobodyClaims).call("c-1", { kind: "person" }, "boards.press", press, new AbortController().signal, sender, LISTED)
+    expect([await from(devbox), await from(home)]).toEqual([
+      { kind: "failed", why: "devbox sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed" },
+      { kind: "answered", value: { kind: "read", answer: done("pressed", "notes.send") } },
+    ])
+    expect(ran.map((one) => [one.name, one.as])).toEqual([["boards.press", { kind: "app" }]])
   })
 
   test("one the daemon does not serve is refused in words, and nothing runs", async () => {
