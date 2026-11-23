@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type ListedSetting, type RoleId, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
-import { carryAdded, carryOf, carryRemoved, type CarriedReading, type CarryAdds, type CarryLine, type CarryRow, type Pair } from "../../../../packages/view/src/carrying"
+import { carryAdded, carryOf, carryRemoved, type CarriedReading, type CarryAdds, type CarryLine, type CarryRow, type CarryView, type Pair } from "../../../../packages/view/src/carrying"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
+import type { Notice } from "../kit/refusal"
 import { pressClass } from "../kit/primitives"
 import { outcomeOf } from "../outcome"
 import type { Place } from "./declared"
@@ -75,25 +76,60 @@ function Row({ row, onAdd, onRemove }: { readonly row: CarryRow; readonly onAdd:
   )
 }
 
+type Pending = { readonly kind: "added" | "removed"; readonly pair: Pair; readonly before: Notice | null }
+
+const ADD_TO_A_ROLE = "Add a toolkit to a role"
+
+const holds = (view: CarryView, pair: Pair): boolean =>
+  view.kind === "read" && view.rows.some((row) => row.role === pair.role && row.lines.some((line) => line.toolkit === pair.toolkit && line.removes !== null))
+
+const focusAfter = (box: HTMLElement, pending: Pending): void => {
+  const row = box.querySelector(`[data-carries="${pending.pair.role}"]`)
+  const target =
+    pending.kind === "added"
+      ? row?.querySelector(`[data-carried="${pending.pair.toolkit}"] button`)
+      : (row?.querySelector(":scope > div:first-child button") ?? box.querySelector(`[aria-label="${ADD_TO_A_ROLE}"]`))
+  if (target instanceof HTMLElement) target.focus()
+}
+
 export function CarryRows({ listed, state, place, garden }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly garden: TendyId }) {
   const { setting } = listed
   const [adding, setAdding] = useState<RoleId | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const note = state.notes.get(setting.id) ?? null
   const reading = useCarried(place.readCarried, garden, JSON.stringify(setting.value))
   const view = carryOf(reading, garden, place.nameOf, adding)
   const own = shownItems(listed, state.edits.get(setting.id), place.here)
     .filter((item) => isHere(item.from, place.here))
     .map((item) => item.value)
+  useEffect(() => {
+    if (adding !== null && view.kind === "read" && view.rows.some((row) => row.role === adding && row.lines.length > 0)) setAdding(null)
+  }, [adding, view])
+  useEffect(() => {
+    if (pending === null) return
+    if (note !== pending.before && note?.tone === "error") {
+      setPending(null)
+      return
+    }
+    if (view.kind !== "read" || holds(view, pending.pair) !== (pending.kind === "added") || box.current === null) return
+    focusAfter(box.current, pending)
+    setPending(null)
+  }, [pending, view, note])
   const add = (pair: Pair): void => {
-    setAdding(null)
+    setPending({ kind: "added", pair, before: note })
     state.write(setting, { kind: "value", value: [...carryAdded(own, pair)] })
   }
-  const remove = (pair: Pair): void => state.write(setting, { kind: "value", value: [...carryRemoved(own, pair)] })
+  const remove = (pair: Pair): void => {
+    setPending({ kind: "removed", pair, before: note })
+    state.write(setting, { kind: "value", value: [...carryRemoved(own, pair)] })
+  }
   const roleItems: readonly MenuItem[] = view.kind === "read" ? view.roles.map((one): MenuItem => ({ kind: "item", label: one.label, onSelect: () => setAdding(one.role) })) : []
   return (
-    <div data-setting={setting.id} data-carrying="">
+    <div ref={box} data-setting={setting.id} data-carrying="">
       <div className={cx(ROW, "flex-wrap")}>
         <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
-        {roleItems.length === 0 ? null : <PressMenu kind="quiet" label="Add a toolkit to a role" menuLabel="Add a toolkit to a role" word="Add a toolkit to a role" icon="plus" width={240} items={roleItems} />}
+        {roleItems.length === 0 ? null : <PressMenu kind="quiet" label={ADD_TO_A_ROLE} menuLabel={ADD_TO_A_ROLE} word={ADD_TO_A_ROLE} icon="plus" width={240} items={roleItems} />}
       </div>
       {view.kind === "reading" ? <p className="m-0 py-2 text-meta text-muted">{view.words}</p> : null}
       {view.kind === "refused" ? (

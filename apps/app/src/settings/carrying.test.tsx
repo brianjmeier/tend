@@ -36,7 +36,11 @@ const CONTROL = {
   ],
 } as const
 
-const gardenWith = (home: readonly Json[], outer: readonly Json[]) => {
+type Writes = { readonly kind: "kept" } | { readonly kind: "refused"; readonly why: string }
+
+const KEPT: Writes = { kind: "kept" }
+
+const gardenWith = (home: readonly Json[], outer: readonly Json[], answers: Writes) => {
   const kept = new Map<TendyId, readonly Json[]>([
     [HOME, home],
     [OUTER, outer],
@@ -76,6 +80,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[]) => {
       "tendies.carried": () => answered(carried()),
       "tendies.picks": () => answered({ entries: [], ladders: [] }),
       "settings.write": (choice) => {
+        if (answers.kind === "refused") return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: answers.why } })
         kept.set(choice.tendy, (choice.value ?? []) as readonly Json[])
         return answered({ kind: "done", done: { written: choice.id } })
       },
@@ -125,7 +130,7 @@ const pick = async (trigger: string, option: string): Promise<void> => {
 
 describe("what each role carries in a garden is shown and set by picks", () => {
   test("each role's toolkits say where each comes from, with no box of JSON: its role always, a garden above with no remove here, and this garden with one", async () => {
-    const shown = gardenWith([{ role: "fixer", toolkit: "greeting" }], [{ role: "fixer", toolkit: "follow-ups" }])
+    const shown = gardenWith([{ role: "fixer", toolkit: "greeting" }], [{ role: "fixer", toolkit: "follow-ups" }], KEPT)
     await opened(shown.client)
     const section = await carrying()
     expect([section.querySelectorAll("textarea, input").length, within(section).getByText("Fixer").textContent]).toEqual([0, "Fixer"])
@@ -134,8 +139,8 @@ describe("what each role carries in a garden is shown and set by picks", () => {
     )
   })
 
-  test("a toolkit is added to a role by picking the role and then the toolkit, with nothing typed, after the pairs kept here", async () => {
-    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }])
+  test("a toolkit is added to a role by picking the role and then the toolkit, with nothing typed, after the pairs kept here, and focus lands on the new line's Remove", async () => {
+    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }], KEPT)
     await opened(shown.client)
     await carrying()
     await pick("Add a toolkit to a role", "Builder")
@@ -149,10 +154,22 @@ describe("what each role carries in a garden is shown and set by picks", () => {
       ]),
     )
     await waitFor(() => expect(linesOf("builder")).toEqual(["Greeting | Added here | Remove"]))
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove Greeting from Builder"))
+  })
+
+  test("a role picked to add to stays drawn until what is read holds a toolkit for it, so a refused add leaves it there with the refusal", async () => {
+    const shown = gardenWith([], [], { kind: "refused", why: "the garden's machine is away" })
+    await opened(shown.client)
+    await waitFor(() => expect(document.querySelector(`[data-setting="${CARRY}"]`)).not.toBeNull())
+    await pick("Add a toolkit to a role", "Builder")
+    await pick("Add a toolkit to Builder", "Greeting, from your folder")
+    await waitFor(() => expect(shown.writes()).toEqual([[{ role: "builder", toolkit: "greeting" }]]))
+    await waitFor(() => expect(within(document.body).getByRole("alert").textContent).toContain("the garden's machine is away"))
+    expect([document.querySelector('[data-carries="builder"]') !== null, within(document.body).queryByRole("button", { name: "Add a toolkit to Builder" }) !== null]).toEqual([true, true])
   })
 
   test("a role a person cannot start by hand, which a toolkit starts, is offered and named as the garden's machine has it", async () => {
-    const shown = gardenWith([], [])
+    const shown = gardenWith([], [], KEPT)
     await opened(shown.client)
     await waitFor(() => expect(document.querySelector(`[data-setting="${CARRY}"]`)).not.toBeNull())
     await pick("Add a toolkit to a role", "Greeter")
@@ -160,8 +177,8 @@ describe("what each role carries in a garden is shown and set by picks", () => {
     await waitFor(() => expect(shown.writes()).toEqual([[{ role: "greeter", toolkit: "greeting" }]]))
   })
 
-  test("a toolkit added here is removed with one press and no question, and the role it carried nothing else for leaves the page", async () => {
-    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }, { role: "builder", toolkit: "pr" }])
+  test("a toolkit added here is removed with one press and no question, and the role it carried nothing else for leaves the page, focus going to the section's add", async () => {
+    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }, { role: "builder", toolkit: "pr" }], KEPT)
     await opened(shown.client)
     await carrying()
     await waitFor(() => expect(linesOf("builder")).toEqual(["Pull requests | Added here | Remove"]))
@@ -169,10 +186,21 @@ describe("what each role carries in a garden is shown and set by picks", () => {
     await waitFor(() => expect(shown.writes()).toEqual([[{ role: "fixer", toolkit: "follow-ups" }]]))
     await waitFor(() => expect(document.querySelector('[data-carries="builder"]')).toBeNull())
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Add a toolkit to a role"))
+  })
+
+  test("removing one of a role's toolkits while its row stays puts focus on that role's add", async () => {
+    const shown = gardenWith([], [{ role: "fixer", toolkit: "follow-ups" }], KEPT)
+    await opened(shown.client)
+    await carrying()
+    await waitFor(() => expect(linesOf("fixer")).toEqual(["Pull requests | Fixer always carries it", "Follow-ups | Added here | Remove"]))
+    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: "Remove Follow-ups from Fixer" })))
+    await waitFor(() => expect(linesOf("fixer")).toEqual(["Pull requests | Fixer always carries it"]))
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Add a toolkit to Fixer"))
   })
 
   test("a role's menu offers only what it does not carry yet, and says so once nothing is left", async () => {
-    const shown = gardenWith([{ role: "fixer", toolkit: "greeting" }], [{ role: "fixer", toolkit: "follow-ups" }])
+    const shown = gardenWith([{ role: "fixer", toolkit: "greeting" }], [{ role: "fixer", toolkit: "follow-ups" }], KEPT)
     await opened(shown.client)
     await carrying()
     await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: "Add a toolkit to Fixer" })))
