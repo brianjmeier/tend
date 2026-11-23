@@ -22,7 +22,7 @@ import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
 import { PAIRING_KEY, storageKeep } from "./phone/keep"
 import { PhoneApp, type Links } from "./phone/phone-app"
-import { startOf } from "./phone/start"
+import { shownIn, startOf } from "./phone/start"
 import type { Appearances } from "./settings/appearance"
 import type { UpdatesPort } from "./updates/updates"
 import { appearanceKept, keptAppearance } from "./settings/appearance"
@@ -174,17 +174,7 @@ const files: FilePorts = {
   read: async (file) => new Uint8Array(await file.arrayBuffer()),
 }
 
-const shownAgain: Links["shown"] = (shown) => {
-  const visible = (): void => {
-    if (document.visibilityState === "visible") shown()
-  }
-  window.addEventListener("focus", shown)
-  document.addEventListener("visibilitychange", visible)
-  return () => {
-    window.removeEventListener("focus", shown)
-    document.removeEventListener("visibilitychange", visible)
-  }
-}
+const shownAgain = shownIn(window)
 
 const painted = {
   machineDark: () => dark.matches,

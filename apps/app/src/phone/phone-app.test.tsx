@@ -28,7 +28,7 @@ import { TimersContext } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { fakeClient } from "../../../../packages/client/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
-import { startOf } from "./start"
+import { shownIn, startOf } from "./start"
 import type { Shell } from "../shell-bridge"
 
 afterEach(cleanup)
@@ -316,6 +316,19 @@ describe("the page in the phone app's shell", () => {
   test("a shell that refuses what kind it is is the Mac's window, and no shell is a browser", async () => {
     const refusing: Shell = { invoke: async () => Promise.reject(new Error("shell_kind not allowed")), lines: () => ({ id: 0, channel: null }) }
     expect([(await startOf(refusing, () => () => {})).kind, (await startOf(null, () => () => {})).kind]).toEqual(["window", "browser"])
+  })
+
+  test("the shell is asked for a link when the window gains focus, when the page is shown again and when it is seen again, and no more once let go", () => {
+    const seen: string[] = []
+    const stop = shownIn(window)(() => seen.push("asked"))
+    window.dispatchEvent(new window.Event("focus"))
+    window.dispatchEvent(new window.Event("pageshow"))
+    document.dispatchEvent(new window.Event("visibilitychange"))
+    stop()
+    window.dispatchEvent(new window.Event("focus"))
+    window.dispatchEvent(new window.Event("pageshow"))
+    document.dispatchEvent(new window.Event("visibilitychange"))
+    expect(seen).toEqual(["asked", "asked", "asked"])
   })
 
   test("a refused opened link is no link, not words on the screen", async () => {

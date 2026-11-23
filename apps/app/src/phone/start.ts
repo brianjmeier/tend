@@ -21,3 +21,19 @@ export const startOf = async (shell: Shell | null, shown: Links["shown"]): Promi
     )
   return { kind: "phone", links: { take, shown } }
 }
+
+const SHOWN_EVENTS = ["focus", "pageshow"] as const
+
+export const shownIn =
+  (page: Window): Links["shown"] =>
+  (shown) => {
+    const visible = (): void => {
+      if (page.document.visibilityState === "visible") shown()
+    }
+    SHOWN_EVENTS.forEach((event) => page.addEventListener(event, shown))
+    page.document.addEventListener("visibilitychange", visible)
+    return () => {
+      SHOWN_EVENTS.forEach((event) => page.removeEventListener(event, shown))
+      page.document.removeEventListener("visibilitychange", visible)
+    }
+  }
