@@ -206,7 +206,7 @@ export default defineRole({
     { name: "fixing", description: "How you act on findings about your pull request.", body: FIXING },
     { name: "delegating", description: "How you hand a piece of work to another Tendy. Read it before your first start.", body: DELEGATING },
   ],
-  settings: [{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "folder", remote: true }, refuses: refusesNothing }],
+  settings: [{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
   secrets: [],
   template: "garden",
   helpers: ["builder"],

@@ -18,8 +18,8 @@ const ME = "/Users/you"
 
 type Kept = { readonly id: string; readonly label: string; readonly control: Control; readonly value: Json }
 
-const OWN: Kept = { id: "code.own", label: "Your folder of toolkits/ and roles/", control: { kind: "folder", remote: false }, value: "" }
-const REPOSITORY: Kept = { id: "builder.repository", label: "The repository each Builder works in", control: { kind: "folder", remote: true }, value: "" }
+const OWN: Kept = { id: "code.own", label: "Your folder of toolkits/ and roles/", control: { kind: "folder" }, value: "" }
+const REPOSITORY: Kept = { id: "builder.repository", label: "The repository each Builder works in", control: { kind: "repository" }, value: "" }
 
 type Machine = { readonly [at: string]: readonly string[] | string }
 
@@ -120,12 +120,13 @@ describe("a folder is browsed, on the machine it is on", () => {
     await opened(shown.client, "machine")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
-    expect(options(dialog)).toEqual(["Up to /Users", "code", "Music"])
+    expect(options(dialog)).toEqual(["Up to Users", "code", "Music"])
+    expect(within(within(dialog).getByRole("group", { name: `In ${ME}` })).getByText(ME).textContent).toBe(ME)
     await press(dialog, "code")
     await listed(dialog, "tend-code")
     await press(dialog, "tend-code")
     await waitFor(() => expect(within(dialog).getByText(`${ME}/code/tend-code holds no folder.`)).toBeDefined())
-    await act(async () => void fireEvent.click(within(dialog).getByRole("button", { name: `Choose ${ME}/code/tend-code` })))
+    await act(async () => void fireEvent.click(within(dialog).getByRole("button", { name: "Choose tend-code" })))
     await waitFor(() => expect(shown.written).toEqual([{ id: OWN.id, value: `${ME}/code/tend-code` }]))
     expect([shown.asked.map((one) => [one.on, one.at]), document.querySelector('[role="dialog"]')]).toEqual([
       [
@@ -202,13 +203,15 @@ describe("a folder is browsed, on the machine it is on", () => {
     await opened(shown.client, "machine")
     const dialog = await browse(OWN.id)
     await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe(`the folders in ${ME}/code could not be read (EACCES: permission denied)`))
-    expect(options(dialog)).toEqual([`Up to ${ME}`])
+    expect(options(dialog)).toEqual(["Up to you"])
   })
 
   test("a repository kept per garden is browsed on the machine the garden is kept on, and an address git fetches from can be typed whole and taken", async () => {
     const shown = page({ mac: TREE }, [], [REPOSITORY], [])
     await opened(shown.client, "home")
+    expect(document.querySelector(`[data-setting="${REPOSITORY.id}"] [data-folder-shown]`)?.textContent).toBe("No repository")
     const dialog = await browse(REPOSITORY.id)
+    expect(within(dialog).getByRole("searchbox").getAttribute("placeholder")).toBe("Filter, type a path, or paste a git address")
     await listed(dialog, "code")
     expect(shown.asked[0]).toEqual({ on: { kind: "garden", garden: HOME }, at: null })
     await typeIn(dialog, "git@github.com:you/shelf.git")

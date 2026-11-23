@@ -24,13 +24,13 @@ describe("a setting", () => {
     expect([canWrite({ kind: "json" }, { days: [1, 2] }), canWrite({ kind: "json" }, null)]).toEqual([true, true])
   })
 
-  test("a folder is named from the root or left empty, and a folder that may be a repository also takes the address git fetches it from", () => {
-    const folder = { kind: "folder", remote: false } as const
-    const repository = { kind: "folder", remote: true } as const
+  test("a folder is named from the root or left empty, and a repository is a folder or the address git fetches it from", () => {
+    const folder = { kind: "folder" } as const
+    const repository = { kind: "repository" } as const
     expect([canWrite(folder, ""), canWrite(folder, "/Users/you/code"), canWrite(folder, "code"), canWrite(folder, 7)]).toEqual([true, true, false, false])
     expect(kindRefusal(folder, "code")).toBe("a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and code does not start at /")
     expect([canWrite(repository, "git@github.com:you/code.git"), canWrite(repository, "/Users/you/code"), canWrite(repository, 7)]).toEqual([true, true, false])
-    expect(kindRefusal(repository, 7)).toBe("a folder is named from the root, like /Users/you/code, or by the address git fetches it from, and 7 is not text")
+    expect(kindRefusal(repository, 7)).toBe("a repository is a folder named from the root, like /Users/you/code, or the address git fetches it from, and 7 is not text")
   })
 
   test("a count is a whole number from its least to its most, and says so in words", () => {
@@ -58,13 +58,14 @@ describe("a setting", () => {
 
   test("each new kind decodes with what it needs and is refused without it", () => {
     const kinds = [
-      { kind: "folder", remote: false },
+      { kind: "folder" },
+      { kind: "repository" },
       { kind: "count", least: 1, most: 8 },
       { kind: "duration", least: 60_000 },
       { kind: "sshHost" },
     ]
-    expect(kinds.map((one) => decodeWith(control, one).kind)).toEqual(["decoded", "decoded", "decoded", "decoded"])
-    expect([{ kind: "folder" }, { kind: "count", least: 1 }, { kind: "count", most: 8 }, { kind: "duration" }].map((one) => decodeWith(control, one).kind)).toEqual(["refused", "refused", "refused", "refused"])
+    expect(kinds.map((one) => decodeWith(control, one).kind)).toEqual(["decoded", "decoded", "decoded", "decoded", "decoded"])
+    expect([{ kind: "count", least: 1 }, { kind: "count", most: 8 }, { kind: "duration" }].map((one) => decodeWith(control, one).kind)).toEqual(["refused", "refused", "refused"])
   })
 
   test("a list writes an array and nothing else, names the field that titles its rows, and says what a new item starts as", () => {

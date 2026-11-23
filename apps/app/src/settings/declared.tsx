@@ -165,8 +165,8 @@ function Field({ setting, now, state, words, place }: { readonly setting: Settin
   }
   if (control.kind === "duration") return <DurationField setting={setting} value={now.value} onCommit={choose} />
   if (control.kind === "sshHost") return <SshHostField setting={setting} value={now.value} read={place.hosts} onChoose={choose} />
-  if (control.kind === "folder" && place.folders.kind === "on") return <FolderField label={setting.label} value={now.value} remote={control.remote} place={place.folders} onChoose={choose} />
-  if (control.kind === "folder") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
+  if ((control.kind === "folder" || control.kind === "repository") && place.folders.kind === "on") return <FolderField label={setting.label} value={now.value} takes={control.kind} place={place.folders} onChoose={choose} />
+  if (control.kind === "folder" || control.kind === "repository") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
   if (control.kind === "select") return <SelectField setting={setting} options={control.options} value={String(now.value)} words={words} onChoose={choose} />
   if (control.kind === "toggle") return <Switch label={setting.label} on={now.value === true} onFlip={choose} />
   if (control.kind === "text") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
@@ -191,7 +191,7 @@ function SecretRow({ listed, state, place }: { readonly listed: ListedSetting; r
   return (
     <div data-setting={setting.id}>
       <div className={ROW}>
-        <span className="min-w-0 flex-1 truncate">{setting.label}</span>
+        <span className="min-w-0 flex-1 break-words">{setting.label}</span>
         <span className={MARK}>{given ? place.secrets.given : place.secrets.notGiven}</span>
         {place.secretsOn.kind === "away" ? null : (
           <SecretPresses given={given} entering={entering} onClear={() => void give(null)} onEnter={() => setEntering(true)} />
@@ -227,7 +227,7 @@ function SettingRow({ listed, state, place, words }: { readonly listed: ListedSe
   return (
     <div data-setting={setting.id}>
       <div className={cx(ROW, "flex-wrap")}>
-        <span className="min-w-[180px] flex-1 truncate">{setting.label}</span>
+        <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
         <span className={MARK}>{fromWords(now.from, place)}</span>
         {isHere(now.from, place.here) ? (
           <Press kind="ghost" icon="undo" onClick={() => state.write(setting, { kind: "default" })}>

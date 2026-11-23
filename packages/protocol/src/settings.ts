@@ -8,7 +8,8 @@ export type Control =
   | { readonly kind: "secret" }
   | { readonly kind: "json" }
   | { readonly kind: "list"; readonly titledBy: string; readonly starts: Json }
-  | { readonly kind: "folder"; readonly remote: boolean }
+  | { readonly kind: "folder" }
+  | { readonly kind: "repository" }
   | { readonly kind: "count"; readonly least: number; readonly most: number }
   | { readonly kind: "duration"; readonly least: number }
   | { readonly kind: "sshHost" }
@@ -20,7 +21,8 @@ export const control = union<Control>({
   secret: {},
   json: {},
   list: { titledBy: text, starts: json },
-  folder: { remote: flag },
+  folder: {},
+  repository: {},
   count: { least: whole, most: whole },
   duration: { least: whole },
   sshHost: {},
@@ -49,8 +51,9 @@ const shorterRefusal = (least: number, value: Json): string => {
 
 const ONE_NAME = /^[^\s\p{Cc}-][^\s\p{Cc}]*$/u
 
-const folderRefusal = (remote: boolean, value: Json): string | null => {
-  if (remote) return typeof value === "string" ? null : `a folder is named from the root, like /Users/you/code, or by the address git fetches it from, and ${JSON.stringify(value)} is not text`
+const repositoryRefusal = (value: Json): string | null => (typeof value === "string" ? null : `a repository is a folder named from the root, like /Users/you/code, or the address git fetches it from, and ${JSON.stringify(value)} is not text`)
+
+const folderRefusal = (value: Json): string | null => {
   if (typeof value === "string" && (value === "" || value.startsWith("/"))) return null
   return `a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and ${typeof value === "string" ? value : JSON.stringify(value)} does not start at /`
 }
@@ -61,7 +64,8 @@ export const kindRefusal = (field: Control, value: Json): string | null => {
   if (field.kind === "toggle") return typeof value === "boolean" ? null : cannot
   if (field.kind === "json") return null
   if (field.kind === "list") return Array.isArray(value) ? null : cannot
-  if (field.kind === "folder") return folderRefusal(field.remote, value)
+  if (field.kind === "folder") return folderRefusal(value)
+  if (field.kind === "repository") return repositoryRefusal(value)
   if (field.kind === "count") return isWhole(value) && value >= field.least && value <= field.most ? null : `a count here is a whole number from ${field.least} to ${field.most}, and ${JSON.stringify(value)} is not`
   if (field.kind === "duration") return isWhole(value) && value >= field.least ? null : shorterRefusal(field.least, value)
   if (field.kind === "sshHost") return typeof value === "string" && (value === "" || ONE_NAME.test(value)) ? null : `an ssh host is one name from ~/.ssh/config, like devbox, and ${JSON.stringify(value)} is not one`

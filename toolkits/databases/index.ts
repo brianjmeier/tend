@@ -399,7 +399,7 @@ export default defineToolkit({
   id: "databases",
   settings: [
     { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text" }, refuses: cliRefuses },
-    { id: FOLDER, label: "The folder on this machine where each Tendy's database keeps its own folder", default: "", control: { kind: "folder", remote: false }, refuses: refusesNothing },
+    { id: FOLDER, label: "The folder on this machine where each Tendy's database keeps its own folder", default: "", control: { kind: "folder" }, refuses: refusesNothing },
     { id: MOST, label: "The most databases running or being built at once on this machine", default: 8, control: { kind: "count", least: 1, most: BLOCKS }, refuses: refusesNothing },
     { id: IDLE, label: "Stop a database, keeping its data, once it and its Tendy sit unused this long", default: 7_200_000, control: { kind: "duration", least: MINUTE }, refuses: refusesNothing },
     { id: CHECKOUT, label: "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs", default: NO_RECIPE, control: { kind: "json" }, refuses: recipeRefuses },

@@ -111,9 +111,9 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   })
 
   test("a setting whose field is not one the page can draw is refused when declared, naming what it lacks", () => {
-    const folder = { id: "hours.folder", label: "Folder", default: "", control: { kind: "folder" }, refuses: refusesNothing } as const
+    const count = { id: "hours.most", label: "Most", default: 1, control: { kind: "count", least: 1 }, refuses: refusesNothing } as const
     const dial = { id: "hours.dial", label: "Dial", default: "", control: { kind: "dial" }, refuses: refusesNothing } as const
-    expect(() => defineToolkit(toolkit({ settings: [folder as never] }))).toThrow('toolkit "hours": settings[0].control value is missing "remote"')
+    expect(() => defineToolkit(toolkit({ settings: [count as never] }))).toThrow('toolkit "hours": settings[0].control value is missing "most"')
     expect(() => defineToolkit(toolkit({ settings: [dial as never] }))).toThrow('toolkit "hours": settings[0].control value.kind is unknown')
   })
 

@@ -55,15 +55,15 @@ describe("defineRole checks the declaration when the file loads", () => {
   })
 
   test("a role says where its Tendies work: a folder of their own, or a worktree of the repository one of its own repository settings names, kept as text before folders were picked", () => {
-    const repository = { id: "builder.repository", label: "Repository", default: "", control: { kind: "folder", remote: true }, refuses: refusesNothing } as const
+    const repository = { id: "builder.repository", label: "Repository", default: "", control: { kind: "repository" }, refuses: refusesNothing } as const
     const typed = { ...repository, control: { kind: "text" } } as const
-    const onlyFolder = { ...repository, control: { kind: "folder", remote: false } } as const
+    const onlyFolder = { ...repository, control: { kind: "folder" } } as const
     const colour = { id: "builder.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey"] }, refuses: refusesNothing } as const
     expect(defineRole(role({})).worksIn).toEqual({ kind: "folder" })
     expect(defineRole(role({ settings: [repository], worksIn: { kind: "worktree", repository: "builder.repository" } })).worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
     expect(defineRole(role({ settings: [typed], worksIn: { kind: "worktree", repository: "builder.repository" } })).worksIn).toEqual({ kind: "worktree", repository: "builder.repository" } as never)
     expect(() => defineRole(role({ worksIn: { kind: "worktree", repository: "builder.repository" } }))).toThrow(
-      'role "builder": worksIn.repository builder.repository is none of the role\'s own repository settings: declare it in settings with a control of { kind: "folder", remote: true }',
+      'role "builder": worksIn.repository builder.repository is none of the role\'s own repository settings: declare it in settings with a control of { kind: "repository" }',
     )
     expect(() => defineRole(role({ settings: [onlyFolder], worksIn: { kind: "worktree", repository: "builder.repository" } }))).toThrow("worksIn.repository builder.repository is none of the role's own repository settings")
     expect(() => defineRole(role({ settings: [colour], worksIn: { kind: "worktree", repository: "builder.colour" } }))).toThrow("worksIn.repository builder.colour is none of the role's own repository settings")

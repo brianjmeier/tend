@@ -5,7 +5,7 @@ import { CODE_OWN, CODE_OWN_SETTING, ownFoldersOf } from "./tend"
 
 describe("your folder, code.own", () => {
   test("is a folder named code.own, never a repository's address, whose default is empty", () => {
-    expect([CODE_OWN_SETTING.id, CODE_OWN_SETTING.default, CODE_OWN_SETTING.control]).toEqual([CODE_OWN, "", { kind: "folder", remote: false }])
+    expect([CODE_OWN_SETTING.id, CODE_OWN_SETTING.default, CODE_OWN_SETTING.control]).toEqual([CODE_OWN, "", { kind: "folder" }])
   })
 
   test("names no folder while empty or never chosen, and the one folder it holds once set", () => {

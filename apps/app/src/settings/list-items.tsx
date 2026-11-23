@@ -95,7 +95,7 @@ export function ListRows({ label, titledBy, starts, items, isOwn, words, write, 
   return (
     <>
       <div className={ROW}>
-        <span className="min-w-[180px] flex-1 truncate">{label}</span>
+        <span className="min-w-[180px] flex-1 break-words">{label}</span>
         {opened.kind === "adding" ? null : (
           <Press kind="quiet" icon="plus" onClick={() => setOpened({ kind: "adding" })}>
             Add
@@ -153,7 +153,7 @@ export function AddableRows({ listed, state, place, addLabel, row, adding }: { r
   return (
     <div data-setting={setting.id}>
       <div className={ROW}>
-        <span className="min-w-[180px] flex-1 truncate">{setting.label}</span>
+        <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
         {open ? null : (
           <Press kind="quiet" icon="plus" onClick={() => setOpen(true)}>
             {addLabel}

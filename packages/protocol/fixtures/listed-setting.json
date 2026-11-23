@@ -166,8 +166,7 @@
       "label": "Your folder",
       "value": "/Users/you/tend-code",
       "control": {
-        "kind": "folder",
-        "remote": false
+        "kind": "folder"
       }
     },
     "chosen": true,
@@ -188,8 +187,7 @@
       "label": "Repository",
       "value": "git@github.com:you/shelf.git",
       "control": {
-        "kind": "folder",
-        "remote": true
+        "kind": "repository"
       }
     },
     "chosen": true,

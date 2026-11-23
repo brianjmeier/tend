@@ -44,7 +44,7 @@ export const foldersUnder = async (reading: FolderReading, asked: string | null)
 
 const namedFolder = (listed: ListedSetting): readonly string[] => {
   const { control, value } = listed.setting
-  return control.kind === "folder" && typeof value === "string" && value.startsWith("/") ? [value] : []
+  return (control.kind === "folder" || control.kind === "repository") && typeof value === "string" && value.startsWith("/") ? [value] : []
 }
 
 export type Knowing = {

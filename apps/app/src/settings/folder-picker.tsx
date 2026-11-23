@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { folderPathOf, type FolderListing, type Json, type TendyId } from "../../../../packages/protocol/src/index"
-import { folderAimOf, folderPickerView, type FolderRead, type FolderRow } from "../../../../packages/view/src/folder-picker"
+import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "../kit/icons"
-import { Kbd, Press } from "../kit/primitives"
+import { IconButton, Kbd, Press } from "../kit/primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { outcomeOf } from "../outcome"
 
@@ -41,9 +41,23 @@ const ROW_ICON: Readonly<Record<FolderRow["kind"], "up" | "folder">> = { up: "up
 
 const startOf = (value: Json): string | null => (typeof value === "string" ? folderPathOf(value) : null)
 
-type PickerProps = { readonly title: string; readonly value: Json; readonly remote: boolean; readonly place: Extract<FolderPlace, { kind: "on" }>; readonly onTake: (path: string) => void; readonly onClose: () => void }
+function GroupHeading({ group }: { readonly group: FolderGroup }) {
+  if (group.kind === "known")
+    return (
+      <div aria-hidden="true" className="truncate px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint">
+        {group.label}
+      </div>
+    )
+  return (
+    <div aria-hidden="true" className="break-all px-3 pb-1 pt-[6px] font-mono text-meta text-muted">
+      {group.at}
+    </div>
+  )
+}
 
-function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerProps) {
+type PickerProps = { readonly title: string; readonly value: Json; readonly takes: FolderTakes; readonly place: Extract<FolderPlace, { kind: "on" }>; readonly onTake: (path: string) => void; readonly onClose: () => void }
+
+function FolderPicker({ title, value, takes, place, onTake, onClose }: PickerProps) {
   const [shownAt, setShownAt] = useState<string | null>(() => startOf(value))
   const [typed, setTyped] = useState("")
   const [cursor, setCursor] = useState<string | null>(null)
@@ -51,7 +65,7 @@ function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerPr
   const trap = useOverlayFocus(root, 'input[type="search"]', ALWAYS_RETURNS_FOCUS)
   const ids = useId()
   const read = useFolderRead(place.browse, folderAimOf(shownAt, typed).at)
-  const view = folderPickerView({ read, typed, where: place.where, remote })
+  const view = folderPickerView({ read, typed, where: place.where, takes })
   const rows = view.groups.flatMap((group) => group.rows)
   const found = rows.findIndex((row) => row.key === cursor)
   const at = found >= 0 ? found : typed !== "" && !typed.startsWith("/") ? 0 : -1
@@ -62,7 +76,7 @@ function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerPr
     setCursor(null)
   }
   const take = (): void => {
-    if (view.take !== null) onTake(view.take)
+    if (view.take !== null) onTake(view.take.path)
   }
   const entered = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.metaKey || event.ctrlKey) return take()
@@ -88,7 +102,7 @@ function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerPr
   const optionId = (row: FolderRow): string => `${ids}-${row.key}`
   return (
     <div
-      className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-start justify-center bg-scrim pt-[120px]"
       onClick={(event) => {
         event.stopPropagation()
         if (event.target === event.currentTarget) onClose()
@@ -97,16 +111,14 @@ function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerPr
       <div ref={root} role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[min(520px,calc(100dvh-140px))] w-[440px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop" onKeyDown={onKeyDown} data-folder-picker="">
         <div className="flex h-9 flex-none items-center gap-2 border-b border-line pl-3 pr-1 text-meta font-semibold text-muted">
           <span className="min-w-0 flex-1 truncate">{title}</span>
-          <button type="button" aria-label="Close" title="Close" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-press border-0 bg-transparent text-muted hover:bg-hover" onClick={onClose}>
-            <Icon name="x" size={14} />
-          </button>
+          <IconButton name="x" label="Close" size={14} box={28} className="" onClick={onClose} />
         </div>
         <div className="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted">
           <Icon name="search" size={14} />
           <input
             type="search"
-            aria-label="Filter, or type a path from /"
-            placeholder="Filter, or type a path from /"
+            aria-label={view.hint}
+            placeholder={view.hint}
             autoCorrect="off"
             autoCapitalize="off"
             autoComplete="off"
@@ -123,9 +135,7 @@ function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerPr
         <div role="listbox" aria-label={title} className="min-h-0 flex-1 overflow-y-auto p-[6px] outline-none">
           {view.groups.map((group) => (
             <div key={group.label} role="group" aria-label={group.label}>
-              <div aria-hidden="true" className="truncate px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint">
-                {group.label}
-              </div>
+              <GroupHeading group={group} />
               {group.rows.map((row) => (
                 <div
                   key={row.key}
@@ -153,9 +163,11 @@ function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerPr
           <div className="flex flex-none items-center gap-2 border-t border-line px-3 py-2">
             <span className="min-w-0 flex-1" />
             <Kbd>⌘↵</Kbd>
-            <Press kind="primary" icon="check" onClick={take}>
-              <span className="max-w-[300px] truncate">{`Choose ${view.take}`}</span>
-            </Press>
+            <span title={view.take.path} className="min-w-0">
+              <Press kind="primary" icon="check" onClick={take}>
+                <span className="max-w-[300px] truncate">{view.take.label}</span>
+              </Press>
+            </span>
           </div>
         )}
       </div>
@@ -163,13 +175,13 @@ function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerPr
   )
 }
 
-export function FolderField({ label, value, remote, place, onChoose }: { readonly label: string; readonly value: Json; readonly remote: boolean; readonly place: Extract<FolderPlace, { kind: "on" }>; readonly onChoose: (path: string) => void }) {
+export function FolderField({ label, value, takes, place, onChoose }: { readonly label: string; readonly value: Json; readonly takes: FolderTakes; readonly place: Extract<FolderPlace, { kind: "on" }>; readonly onChoose: (path: string) => void }) {
   const [open, setOpen] = useState(false)
   const path = typeof value === "string" ? value : ""
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2">
       <span data-folder-shown="" className={cx("min-w-0 break-all font-mono text-meta", path === "" ? "text-faint" : "text-ink")}>
-        {path === "" ? "No folder" : path}
+        {path === "" ? NOTHING_CHOSEN[takes] : path}
       </span>
       <Press kind="quiet" icon="folder" onClick={() => setOpen(true)}>
         Browse
@@ -178,7 +190,7 @@ export function FolderField({ label, value, remote, place, onChoose }: { readonl
         <FolderPicker
           title={label}
           value={value}
-          remote={remote}
+          takes={takes}
           place={place}
           onTake={(taken) => {
             setOpen(false)

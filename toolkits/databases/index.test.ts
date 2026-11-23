@@ -708,7 +708,7 @@ describe("the settings", () => {
     expect([refusesOf("databases.cli")("supabase"), refusesOf("databases.cli")("/opt/bin/supabase")]).toEqual([null, null])
     expect(refusesOf("databases.cli")("  ")).toContain("cannot be empty")
     expect(["databases.folder", "databases.maxRunning", "databases.idleLimit"].map((id) => databases.settings.find((one) => one.id === id)!.control)).toEqual([
-      { kind: "folder", remote: false },
+      { kind: "folder" },
       { kind: "count", least: 1, most: 100 },
       { kind: "duration", least: 60_000 },
     ])

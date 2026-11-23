@@ -41,8 +41,8 @@ const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fa
   const declared = worksIn as { readonly kind?: unknown; readonly repository?: unknown } | null | undefined
   if (declared?.kind === "folder") return { kind: "folder" }
   if (declared?.kind !== "worktree") return fault("worksIn", 'must be { kind: "folder" } or { kind: "worktree", repository }')
-  const own = settings.find((setting) => setting.id === declared.repository && (setting.control.kind === "text" || (setting.control.kind === "folder" && setting.control.remote)))
-  if (own === undefined) return fault("worksIn.repository", `${String(declared.repository)} is none of the role's own repository settings: declare it in settings with a control of { kind: "folder", remote: true }`)
+  const own = settings.find((setting) => setting.id === declared.repository && (setting.control.kind === "text" || setting.control.kind === "repository"))
+  if (own === undefined) return fault("worksIn.repository", `${String(declared.repository)} is none of the role's own repository settings: declare it in settings with a control of { kind: "repository" }`)
   return { kind: "worktree", repository: own.id }
 }
 

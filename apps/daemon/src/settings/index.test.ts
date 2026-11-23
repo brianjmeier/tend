@@ -237,7 +237,7 @@ describe("one write path", () => {
 
   test("a folder, a count, a length of time and an ssh host refuse a value outside their kind in words that say what to write, and keep what they take as written", async () => {
     const picked: readonly SettingDeclaration[] = [
-      { id: "hours.folder", label: "Folder", default: "", control: { kind: "folder", remote: false }, refuses: refusesNothing },
+      { id: "hours.folder", label: "Folder", default: "", control: { kind: "folder" }, refuses: refusesNothing },
       { id: "hours.most", label: "Most", default: 8, control: { kind: "count", least: 1, most: 100 }, refuses: refusesNothing },
       { id: "hours.idle", label: "Idle", default: 7_200_000, control: { kind: "duration", least: 60_000 }, refuses: refusesNothing },
       { id: "hours.host", label: "Host", default: "", control: { kind: "sshHost" }, refuses: refusesNothing },

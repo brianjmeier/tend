@@ -27,7 +27,7 @@ export const CODE_OWN_SETTING: SettingDecl = {
   id: CODE_OWN,
   label: "Your folder of toolkits/ and roles/",
   default: "",
-  control: { kind: "folder", remote: false },
+  control: { kind: "folder" },
   refuses: refusesNothing,
 }
 
