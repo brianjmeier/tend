@@ -267,3 +267,24 @@ describe("at the desktop's layout", () => {
     expect((document.querySelector('[data-automations="off"]') as HTMLElement).classList.contains("phone:hidden")).toBe(false)
   })
 })
+
+describe("the shell's edges on a touch screen", () => {
+  const EDGES = ["env(safe-area-inset-top)", "env(safe-area-inset-right)", "env(safe-area-inset-left)", "env(safe-area-inset-bottom)"]
+  const edgesOf = (layout: string): readonly boolean[] => EDGES.map((edge) => (document.querySelector(`[data-layout="${layout}"]`) as HTMLElement).className.includes(edge))
+
+  test("one pane and the list beside keep clear of the status bar, the island, the home bar and the rounded sides; the Mac's panes do not change", () => {
+    shell("one")
+    const one = edgesOf("one")
+    cleanup()
+    shell("beside")
+    const beside = edgesOf("beside")
+    cleanup()
+    shell("panes")
+    expect([one, beside, document.querySelector('[data-layout="one"], [data-layout="beside"]'), document.body.innerHTML.includes("safe-area")]).toEqual([[true, true, true, true], [true, true, true, true], null, false])
+  })
+
+  test("the page's own sheet no longer pads every page, so the shell's edges are not padded twice", async () => {
+    const sheet = await Bun.file(new URL("../design-system.css", import.meta.url)).text()
+    expect(sheet.includes("safe-area")).toBe(false)
+  })
+})

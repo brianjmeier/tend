@@ -344,12 +344,14 @@ function Bar({ title, back, end }: { readonly title: string; readonly back: (() 
 
 const settingsPress = (onAct: Acts): ReactNode => <IconButton name="settings" label="Settings" size={16} box={TOUCHED} className="" onClick={() => void onAct({ kind: "open", subject: SETTINGS })} />
 
+const SAFE_EDGES = "pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[var(--screen-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]"
+
 type Seated = { readonly seats: ReadonlyMap<string, Seat>; readonly onSeat: (key: string, seat: Seat) => void }
 
 function OnePane(props: ShellProps & Seated & { readonly shown: Subject; readonly back: boolean }) {
   const { held, onAct, shown, back } = props
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink" data-layout="one">
+    <div className={cx("relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink", SAFE_EDGES)} data-layout="one">
       <Bar title={held.tabs.labelOf(shown)} back={back ? () => held.change(backHome) : null} end={back ? null : settingsPress(onAct)} />
       <Panel {...props} shownTab={shown} arranged="list" />
     </div>
@@ -359,7 +361,7 @@ function OnePane(props: ShellProps & Seated & { readonly shown: Subject; readonl
 function Beside(props: ShellProps & Seated & { readonly shown: Subject | null }) {
   const { held, onAct, shown } = props
   return (
-    <div className="flex h-full min-h-0 flex-1 bg-paper text-ink" data-layout="beside">
+    <div className={cx("flex h-full min-h-0 flex-1 bg-paper text-ink", SAFE_EDGES)} data-layout="beside">
       <div className="relative flex w-[380px] flex-none flex-col border-r border-line">
         <Bar title={held.tabs.labelOf(HOME)} back={null} end={settingsPress(onAct)} />
         <Panel {...props} shownTab={HOME} arranged="list" />
