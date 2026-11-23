@@ -1,4 +1,4 @@
-import { canWrite, isRecord, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, kindRefusal, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
@@ -294,8 +294,9 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
         answer = refused("invalid", `${id} holds no place at ${path.join(".")}`)
         return new Map()
       }
-      if (!canWrite(declared.control, whole)) {
-        answer = refused("invalid", `${id} cannot take that value: its ${declared.control.kind} field cannot write it`)
+      const outside = kindRefusal(declared.control, whole)
+      if (outside !== null) {
+        answer = refused("invalid", `${id} cannot take that value: ${outside}`)
         return new Map()
       }
       const refusal = declared.refuses(whole)

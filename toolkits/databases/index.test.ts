@@ -704,15 +704,14 @@ describe("databases.leases", () => {
 describe("the settings", () => {
   const refusesOf = (id: string) => databases.settings.find((one) => one.id === id)!.refuses
 
-  test("say what each accepts", () => {
+  test("say what each accepts: the program by its own words, the folder, the count and the length of time by their kind", () => {
     expect([refusesOf("databases.cli")("supabase"), refusesOf("databases.cli")("/opt/bin/supabase")]).toEqual([null, null])
     expect(refusesOf("databases.cli")("  ")).toContain("cannot be empty")
-    expect([refusesOf("databases.folder")(""), refusesOf("databases.folder")("/var/databases")]).toEqual([null, null])
-    expect(refusesOf("databases.folder")("databases")).toContain("absolute path")
-    expect([refusesOf("databases.maxRunning")(1), refusesOf("databases.maxRunning")(100)]).toEqual([null, null])
-    expect([0, 101, 2.5, "8"].map((value) => refusesOf("databases.maxRunning")(value) === null)).toEqual([false, false, false, false])
-    expect(refusesOf("databases.idleLimit")(60_000)).toBeNull()
-    expect([59_999, -1, 1.5, "2h"].map((value) => refusesOf("databases.idleLimit")(value) === null)).toEqual([false, false, false, false])
+    expect(["databases.folder", "databases.maxRunning", "databases.idleLimit"].map((id) => databases.settings.find((one) => one.id === id)!.control)).toEqual([
+      { kind: "folder", remote: false },
+      { kind: "count", least: 1, most: 100 },
+      { kind: "duration", least: 60_000 },
+    ])
   })
 
   test("default to the supabase program, no folder, eight running and two hours", () => {

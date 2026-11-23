@@ -128,9 +128,9 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(fixer.listens.map((listener) => [listener.id, listener.every])).toEqual([["owed", 120_000], ["ready", 120_000]] as never)
   })
 
-  test("it declares fixer.repository, a text left empty until the person names one, keeps no secret, and works in a worktree of it", () => {
+  test("it declares fixer.repository, a folder or a repository's address left empty until the person names one, keeps no secret, and works in a worktree of it", () => {
     expect([fixer.settings, fixer.secrets, fixer.worksIn]).toEqual([
-      [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }],
+      [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "folder", remote: true }, refuses: refusesNothing }],
       [],
       { kind: "worktree", repository: "fixer.repository" },
     ] as never)

@@ -23,6 +23,7 @@ import type { ReadMachinePicks } from "./machine-picks"
 import { mcpProxyCalls, type McpProxyPlace } from "./mcp-proxy"
 import { ROW } from "./row"
 import { yourFolderOn, type YourFolderPlace } from "./your-folder"
+import { hostsOf } from "../use-set-up"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
@@ -160,6 +161,7 @@ export function SettingsPage({
   const section = sections.find((each) => keyOf(each) === chosen) ?? sections[0]!
   const placeName = (at: TendyId): string => (at === home ? HOME_NAME : (gardens.find((garden) => garden.id === at)?.name ?? at))
   const recents = useMemo(() => recentsOf(client.call), [client])
+  const hosts = useCallback(() => hostsOf(client), [client])
   const readPicks = useCallback((garden: TendyId) => async (machine: string) => picksOf(await client.call("tendies.picks", { kind: "garden", garden, machine })), [client])
   const homePicks = useMemo(() => readPicks(home), [readPicks, home])
   const gardenPicks = useMemo(() => new Map(gardens.map((garden) => [garden.id, readPicks(garden.id)])), [readPicks, gardens])
@@ -172,7 +174,7 @@ export function SettingsPage({
       return asked
     }
   }, [client])
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, ...asked })
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, hosts, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, ASKED_NOWHERE, SECRETS_HERE)
   const linkedPlace = (machine: Choice<string>): Place => ({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }),

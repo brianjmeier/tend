@@ -233,7 +233,7 @@ export default defineRole({
     { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },
     { name: "delegating", description: "How you hand a piece of work to another Tendy. Read it before your first start.", body: DELEGATING },
   ],
-  settings: [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }],
+  settings: [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "folder", remote: true }, refuses: refusesNothing }],
   secrets: [],
   template: "pull-request",
   helpers: [],

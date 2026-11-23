@@ -234,6 +234,35 @@ describe("one write path", () => {
     expect(chosen(settings, OUTER, ZONE)).toBe("local")
     expect(chosen(settings, OUTER, LIMITS)).toBeNull()
   })
+
+  test("a folder, a count, a length of time and an ssh host refuse a value outside their kind in words that say what to write, and keep what they take as written", async () => {
+    const picked: readonly SettingDeclaration[] = [
+      { id: "hours.folder", label: "Folder", default: "", control: { kind: "folder", remote: false }, refuses: refusesNothing },
+      { id: "hours.most", label: "Most", default: 8, control: { kind: "count", least: 1, most: 100 }, refuses: refusesNothing },
+      { id: "hours.idle", label: "Idle", default: 7_200_000, control: { kind: "duration", least: 60_000 }, refuses: refusesNothing },
+      { id: "hours.host", label: "Host", default: "", control: { kind: "sshHost" }, refuses: refusesNothing },
+    ]
+    const made = await bench()
+    const { settings, writer } = made
+    made.declarations = declared(registryOf([hours(picked)], [role(GARDENER, ["hours.now"], []), builder()]))
+    const before = writer.doc().revision
+    const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
+    expect([
+      why(await settings.write(HOME_SCOPE, id("hours.folder"), [], "tend-code")),
+      why(await settings.write(HOME_SCOPE, id("hours.most"), [], 0)),
+      why(await settings.write(HOME_SCOPE, id("hours.idle"), [], 1_000)),
+      why(await settings.write(HOME_SCOPE, id("hours.host"), [], "dev box")),
+    ]).toEqual([
+      "hours.folder cannot take that value: a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and tend-code does not start at /",
+      "hours.most cannot take that value: a count here is a whole number from 1 to 100, and 0 is not",
+      "hours.idle cannot take that value: a length of time here is at least 1 minute, and 1000 milliseconds is less",
+      'hours.host cannot take that value: an ssh host is one name from ~/.ssh/config, like devbox, and "dev box" is not one',
+    ])
+    expect(writer.doc().revision).toBe(before)
+    const taken = [await settings.write(HOME_SCOPE, id("hours.folder"), [], "/Users/you/tend-code"), await settings.write(HOME_SCOPE, id("hours.most"), [], 3), await settings.write(HOME_SCOPE, id("hours.idle"), [], 5_400_000), await settings.write(HOME_SCOPE, id("hours.host"), [], "devbox")]
+    expect(taken.map(kindOf)).toEqual(["done", "done", "done", "done"])
+    expect(["hours.folder", "hours.most", "hours.idle", "hours.host"].map((one) => chosen(settings, OUTER, id(one)))).toEqual(["/Users/you/tend-code", 3, 5_400_000, "devbox"])
+  })
 })
 
 describe("this machine's own and garden alone", () => {

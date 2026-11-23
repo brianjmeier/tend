@@ -1,0 +1,38 @@
+import { NumberField as BaseNumberField } from "@base-ui/react/number-field"
+import { useState } from "react"
+
+import { cx, Icon } from "./icons"
+import { iconButtonClass } from "./primitives"
+
+export type NumberFieldProps = {
+  readonly label: string
+  readonly value: number
+  readonly least: number
+  readonly most: number
+  readonly unit: string | null
+  readonly onCommit: (value: number) => void
+}
+
+const STEP = "size-6"
+
+export function NumberField({ label, value, least, most, unit, onCommit }: NumberFieldProps) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const committed = (next: number | null): void => {
+    setDraft(null)
+    if (next !== null && next !== value) onCommit(next)
+  }
+  return (
+    <BaseNumberField.Root value={draft ?? value} min={least} max={most} step={1} onValueChange={setDraft} onValueCommitted={committed} className="inline-flex items-center gap-1">
+      <BaseNumberField.Group className="inline-flex h-7 items-center rounded-press border border-line-strong bg-card">
+        <BaseNumberField.Decrement aria-label={`Less: ${label}`} title={`Less: ${label}`} className={iconButtonClass(false, STEP)}>
+          <Icon name="minus" size={13} />
+        </BaseNumberField.Decrement>
+        <BaseNumberField.Input aria-label={label} size={Math.max(2, String(most).length)} className={cx("w-auto border-0 bg-transparent px-1 text-center font-mono text-ui text-ink outline-none")} />
+        <BaseNumberField.Increment aria-label={`More: ${label}`} title={`More: ${label}`} className={iconButtonClass(false, STEP)}>
+          <Icon name="plus" size={13} />
+        </BaseNumberField.Increment>
+      </BaseNumberField.Group>
+      {unit === null ? null : <span className="text-meta text-muted">{unit}</span>}
+    </BaseNumberField.Root>
+  )
+}

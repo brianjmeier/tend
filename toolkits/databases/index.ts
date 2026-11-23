@@ -1,4 +1,4 @@
-import { defineToolkit, done, getTendy, refusal, refused, text, thrownWords as wordsOf, whole, words, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, whole, words, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
@@ -392,23 +392,16 @@ const published = async (tend: Tend): Promise<Json> => {
   return { from: "databases", items }
 }
 
-const isWhole = (value: Json, least: number, most: number): boolean => typeof value === "number" && Number.isInteger(value) && value >= least && value <= most
-
 const cliRefuses: Refuses = (value) => (typeof value === "string" && value.trim() !== "" ? null : "the Supabase program is a name found on the PATH, such as supabase, or a path to it; it cannot be empty")
 
-const folderRefuses: Refuses = (value) => (typeof value === "string" && (value.trim() === "" || value.trim().startsWith("/")) ? null : "the folder is an absolute path, starting with /, or empty while none is chosen")
-
-const mostRefuses: Refuses = (value) => (isWhole(value, 1, BLOCKS) ? null : `the most databases running is a whole number from 1 to ${BLOCKS}`)
-
-const idleRefuses: Refuses = (value) => (isWhole(value, MINUTE, Number.MAX_SAFE_INTEGER) ? null : "the idle limit is a whole number of milliseconds, a minute (60000) or more")
 
 export default defineToolkit({
   id: "databases",
   settings: [
     { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text" }, refuses: cliRefuses },
-    { id: FOLDER, label: "The folder on this machine where each Tendy's database keeps its own folder", default: "", control: { kind: "text" }, refuses: folderRefuses },
-    { id: MOST, label: "The most databases running or being built at once on this machine", default: 8, control: { kind: "json" }, refuses: mostRefuses },
-    { id: IDLE, label: "Stop a database, keeping its data, once it and its Tendy sit unused this many milliseconds", default: 7_200_000, control: { kind: "json" }, refuses: idleRefuses },
+    { id: FOLDER, label: "The folder on this machine where each Tendy's database keeps its own folder", default: "", control: { kind: "folder", remote: false }, refuses: refusesNothing },
+    { id: MOST, label: "The most databases running or being built at once on this machine", default: 8, control: { kind: "count", least: 1, most: BLOCKS }, refuses: refusesNothing },
+    { id: IDLE, label: "Stop a database, keeping its data, once it and its Tendy sit unused this long", default: 7_200_000, control: { kind: "duration", least: MINUTE }, refuses: refusesNothing },
     { id: CHECKOUT, label: "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs", default: NO_RECIPE, control: { kind: "json" }, refuses: recipeRefuses },
   ],
   secrets: [],

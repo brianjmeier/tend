@@ -1,13 +1,16 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import type { From, Json, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import type { Choice } from "../../../../packages/view/src/index"
+import type { HostsRead } from "../../../../packages/view/src/set-up"
+import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Recents } from "../kit/route-picker"
 import type { ViewerClock } from "../transcript/turn-time"
-import { PressMenu } from "../kit/menu"
+import { PressMenu, type MenuItem } from "../kit/menu"
+import { NumberField } from "../kit/number-field"
 import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
 import { groupsOf, isHere, shown, shownItems, type Shown } from "./edits"
@@ -45,7 +48,10 @@ export type Place = {
   readonly readPicks: ReadMachinePicks
   readonly mcpProxy: McpProxyPlace
   readonly yourFolder: YourFolderPlace
+  readonly hosts: ReadHosts
 }
+
+export type ReadHosts = () => Promise<HostsRead>
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
@@ -113,9 +119,50 @@ function SelectField({ setting, options, value, words, onChoose }: { readonly se
   )
 }
 
-function Field({ setting, now, state, words }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly words: Words }): ReactNode {
+const HOURS_MOST = 9_999
+
+function DurationField({ setting, value, onCommit }: { readonly setting: Setting; readonly value: Json; readonly onCommit: (value: number) => void }) {
+  const parts = lengthPartsOf(value)
+  return (
+    <span className="inline-flex items-center gap-2">
+      <NumberField label={`Hours: ${setting.label}`} value={parts.hours} least={0} most={HOURS_MOST} unit="hours" onCommit={(hours) => onCommit(lengthOf({ ...parts, hours }))} />
+      <NumberField label={`Minutes: ${setting.label}`} value={parts.minutes} least={0} most={59} unit="minutes" onCommit={(minutes) => onCommit(lengthOf({ ...parts, minutes }))} />
+    </span>
+  )
+}
+
+const useHosts = (read: ReadHosts): HostsRead => {
+  const [hosts, setHosts] = useState<HostsRead>({ kind: "reading" })
+  useEffect(() => {
+    let live = true
+    void read().then((heard) => {
+      if (live) setHosts(heard)
+    })
+    return () => {
+      live = false
+    }
+  }, [read])
+  return hosts
+}
+
+function SshHostField({ setting, value, read, onChoose }: { readonly setting: Setting; readonly value: Json; readonly read: ReadHosts; readonly onChoose: (host: string) => void }) {
+  const picks = hostPicksOf(useHosts(read), value)
+  const items: readonly MenuItem[] = [
+    ...picks.rows.map((row): MenuItem => (row.chosen ? { kind: "glyph", label: row.host, icon: "check", onSelect: () => onChoose(row.host) } : { kind: "item", label: row.host, onSelect: () => onChoose(row.host) })),
+    ...picks.notes.map((words): MenuItem => ({ kind: "note", label: words })),
+  ]
+  return <PressMenu label={setting.label} menuLabel={setting.label} word={picks.word} icon="machine" width={260} items={items} />
+}
+
+function Field({ setting, now, state, words, place }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly words: Words; readonly place: Place }): ReactNode {
   const choose = (value: Json): void => state.write(setting, { kind: "value", value })
   const control = setting.control
+  if (control.kind === "count") {
+    const count = countShownOf(now.value, control)
+    return <NumberField label={setting.label} value={count.value} least={count.least} most={count.most} unit={null} onCommit={choose} />
+  }
+  if (control.kind === "duration") return <DurationField setting={setting} value={now.value} onCommit={choose} />
+  if (control.kind === "sshHost") return <SshHostField setting={setting} value={now.value} read={place.hosts} onChoose={choose} />
   if (control.kind === "select") return <SelectField setting={setting} options={control.options} value={String(now.value)} words={words} onChoose={choose} />
   if (control.kind === "toggle") return <Switch label={setting.label} on={now.value === true} onFlip={choose} />
   if (control.kind === "text") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
@@ -183,7 +230,7 @@ function SettingRow({ listed, state, place, words }: { readonly listed: ListedSe
             {listed.above.kind === "chosen" ? "Use what is above" : "Use the default"}
           </Press>
         ) : null}
-        <Field setting={setting} now={now} state={state} words={words} />
+        <Field setting={setting} now={now} state={state} words={words} place={place} />
       </div>
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>

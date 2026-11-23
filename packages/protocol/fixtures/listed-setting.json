@@ -158,5 +158,115 @@
         }
       }
     ]
+  },
+  {
+    "setting": {
+      "id": "code.own",
+      "path": [],
+      "label": "Your folder",
+      "value": "/Users/you/tend-code",
+      "control": {
+        "kind": "folder",
+        "remote": false
+      }
+    },
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": "",
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "builder.repository",
+      "path": [],
+      "label": "Repository",
+      "value": "git@github.com:you/shelf.git",
+      "control": {
+        "kind": "folder",
+        "remote": true
+      }
+    },
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": "",
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "databases.maxRunning",
+      "path": [],
+      "label": "Most databases",
+      "value": 8,
+      "control": {
+        "kind": "count",
+        "least": 1,
+        "most": 100
+      }
+    },
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": 8,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "databases.idleLimit",
+      "path": [],
+      "label": "Idle limit",
+      "value": 7200000,
+      "control": {
+        "kind": "duration",
+        "least": 60000
+      }
+    },
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": 7200000,
+    "items": null
+  },
+  {
+    "setting": {
+      "id": "tunnels.host",
+      "path": [],
+      "label": "Remote machine",
+      "value": "devbox",
+      "control": {
+        "kind": "sshHost"
+      }
+    },
+    "chosen": true,
+    "from": {
+      "kind": "chosen",
+      "at": "home"
+    },
+    "above": {
+      "kind": "default"
+    },
+    "default": "",
+    "items": null
   }
 ]

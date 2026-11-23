@@ -17,7 +17,7 @@ export default defineRole({
   tools: ["pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.result", "tendy.leaveResult", "tendy.proposeName", "messages.mail", "files.give"],
   listens: [],
   skills: [{ name: "reviewing", description: "How you review a piece of work and leave your result. Read it before you start.", body: REVIEWING }],
-  settings: [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }],
+  settings: [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "folder", remote: true }, refuses: refusesNothing }],
   secrets: [],
   template: "garden",
   helpers: [],

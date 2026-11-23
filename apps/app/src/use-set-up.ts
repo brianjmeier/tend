@@ -13,7 +13,7 @@ export const PROGRAMS = SettingId.spelled("programs")
 
 export const valueIn = (listed: readonly ListedSetting[], id: SettingId): Json => listed.find((one) => one.setting.id === id)?.setting.value ?? null
 
-const hostsOf = async (client: Client): Promise<HostsRead> => {
+export const hostsOf = async (client: Client): Promise<HostsRead> => {
   const outcome = outcomeOf(await client.call("machines.hosts", {}))
   return outcome.kind === "answer" ? { kind: "read", hosts: outcome.answer } : { kind: "refused", why: outcome.why }
 }

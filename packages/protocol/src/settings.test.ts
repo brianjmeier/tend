@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { canWrite, control, listedSetting, writeAt } from "./settings"
+import { canWrite, control, kindRefusal, lengthWords, listedSetting, writeAt } from "./settings"
 
 describe("a setting", () => {
   test("writes a value at the place its path names, the rest as it was", () => {
@@ -22,6 +22,45 @@ describe("a setting", () => {
     expect([canWrite({ kind: "toggle" }, true), canWrite({ kind: "toggle" }, "true")]).toEqual([true, false])
     expect([canWrite({ kind: "text" }, "x"), canWrite({ kind: "secret" }, 1)]).toEqual([true, false])
     expect([canWrite({ kind: "json" }, { days: [1, 2] }), canWrite({ kind: "json" }, null)]).toEqual([true, true])
+  })
+
+  test("a folder is named from the root or left empty, and a folder that may be a repository also takes the address git fetches it from", () => {
+    const folder = { kind: "folder", remote: false } as const
+    const repository = { kind: "folder", remote: true } as const
+    expect([canWrite(folder, ""), canWrite(folder, "/Users/you/code"), canWrite(folder, "code"), canWrite(folder, 7)]).toEqual([true, true, false, false])
+    expect(kindRefusal(folder, "code")).toBe("a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and code does not start at /")
+    expect([canWrite(repository, "git@github.com:you/code.git"), canWrite(repository, "/Users/you/code"), canWrite(repository, 7)]).toEqual([true, true, false])
+    expect(kindRefusal(repository, 7)).toBe("a folder is named from the root, like /Users/you/code, or by the address git fetches it from, and 7 is not text")
+  })
+
+  test("a count is a whole number from its least to its most, and says so in words", () => {
+    const most = { kind: "count", least: 1, most: 100 } as const
+    expect([canWrite(most, 1), canWrite(most, 100), canWrite(most, 0), canWrite(most, 101), canWrite(most, 2.5), canWrite(most, "8")]).toEqual([true, true, false, false, false, false])
+    expect(kindRefusal(most, 0)).toBe("a count here is a whole number from 1 to 100, and 0 is not")
+  })
+
+  test("a length of time is kept in milliseconds, at least its least, and refused in hours and minutes", () => {
+    const idle = { kind: "duration", least: 60_000 } as const
+    expect([canWrite(idle, 60_000), canWrite(idle, 7_200_000), canWrite(idle, 59_999), canWrite(idle, 90_000.5), canWrite(idle, "2h")]).toEqual([true, true, false, false, false])
+    expect(kindRefusal(idle, 30_000)).toBe("a length of time here is at least 1 minute, and 30000 milliseconds is less")
+    expect([lengthWords(60_000), lengthWords(7_200_000), lengthWords(5_400_000), lengthWords(120_000)]).toEqual(["1 minute", "2 hours", "1 hour 30 minutes", "2 minutes"])
+  })
+
+  test("an ssh host is one name, or left empty while none is chosen", () => {
+    const host = { kind: "sshHost" } as const
+    expect([canWrite(host, ""), canWrite(host, "devbox"), canWrite(host, "dev box"), canWrite(host, "-oProxy"), canWrite(host, 1)]).toEqual([true, true, false, false, false])
+    expect(kindRefusal(host, "dev box")).toBe('an ssh host is one name from ~/.ssh/config, like devbox, and "dev box" is not one')
+  })
+
+  test("each new kind decodes with what it needs and is refused without it", () => {
+    const kinds = [
+      { kind: "folder", remote: false },
+      { kind: "count", least: 1, most: 8 },
+      { kind: "duration", least: 60_000 },
+      { kind: "sshHost" },
+    ]
+    expect(kinds.map((one) => decodeWith(control, one).kind)).toEqual(["decoded", "decoded", "decoded", "decoded"])
+    expect([{ kind: "folder" }, { kind: "count", least: 1 }, { kind: "count", most: 8 }, { kind: "duration" }].map((one) => decodeWith(control, one).kind)).toEqual(["refused", "refused", "refused", "refused"])
   })
 
   test("a list writes an array and nothing else, names the field that titles its rows, and says what a new item starts as", () => {

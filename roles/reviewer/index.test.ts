@@ -71,9 +71,9 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect([reviewer.template, reviewer.listens, reviewer.helpers, "supervises" in reviewer, "supervisedBy" in builder]).toEqual(["garden", [], [], false, false] as never)
   })
 
-  test("it declares reviewer.repository, a text left empty until the person names one, keeps no secret, and works in a worktree of it", () => {
+  test("it declares reviewer.repository, a folder or a repository's address left empty until the person names one, keeps no secret, and works in a worktree of it", () => {
     expect([reviewer.settings, reviewer.secrets, reviewer.worksIn]).toEqual([
-      [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "text" }, refuses: refusesNothing }],
+      [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "folder", remote: true }, refuses: refusesNothing }],
       [],
       { kind: "worktree", repository: "reviewer.repository" },
     ] as never)

@@ -1,4 +1,4 @@
-import { flag, isRecord, json, list, nullable, struct, text, union, words, type Json } from "./decode"
+import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Json } from "./decode"
 import { SettingId, TendyId } from "./ids"
 
 export type Control =
@@ -8,16 +8,60 @@ export type Control =
   | { readonly kind: "secret" }
   | { readonly kind: "json" }
   | { readonly kind: "list"; readonly titledBy: string; readonly starts: Json }
+  | { readonly kind: "folder"; readonly remote: boolean }
+  | { readonly kind: "count"; readonly least: number; readonly most: number }
+  | { readonly kind: "duration"; readonly least: number }
+  | { readonly kind: "sshHost" }
 
-export const control = union<Control>({ select: { options: list(text) }, toggle: {}, text: {}, secret: {}, json: {}, list: { titledBy: text, starts: json } })
+export const control = union<Control>({
+  select: { options: list(text) },
+  toggle: {},
+  text: {},
+  secret: {},
+  json: {},
+  list: { titledBy: text, starts: json },
+  folder: { remote: flag },
+  count: { least: whole, most: whole },
+  duration: { least: whole },
+  sshHost: {},
+})
 
-export const canWrite = (field: Control, value: Json): boolean => {
-  if (field.kind === "select") return typeof value === "string" && field.options.includes(value)
-  if (field.kind === "toggle") return typeof value === "boolean"
-  if (field.kind === "json") return true
-  if (field.kind === "list") return Array.isArray(value)
-  return typeof value === "string"
+const MINUTE_MS = 60_000
+
+const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
+
+export const lengthWords = (ms: number): string => {
+  const minutes = Math.round(ms / MINUTE_MS)
+  const hours = Math.floor(minutes / 60)
+  const left = minutes % 60
+  if (hours === 0) return counted(left, "minute")
+  return left === 0 ? counted(hours, "hour") : `${counted(hours, "hour")} ${counted(left, "minute")}`
 }
+
+const isWhole = (value: Json): value is number => typeof value === "number" && Number.isInteger(value)
+
+const ONE_NAME = /^[^\s\p{Cc}-][^\s\p{Cc}]*$/u
+
+const folderRefusal = (remote: boolean, value: Json): string | null => {
+  if (remote) return typeof value === "string" ? null : `a folder is named from the root, like /Users/you/code, or by the address git fetches it from, and ${JSON.stringify(value)} is not text`
+  if (typeof value === "string" && (value === "" || value.startsWith("/"))) return null
+  return `a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and ${typeof value === "string" ? value : JSON.stringify(value)} does not start at /`
+}
+
+export const kindRefusal = (field: Control, value: Json): string | null => {
+  const cannot = `its ${field.kind} field cannot write it`
+  if (field.kind === "select") return typeof value === "string" && field.options.includes(value) ? null : cannot
+  if (field.kind === "toggle") return typeof value === "boolean" ? null : cannot
+  if (field.kind === "json") return null
+  if (field.kind === "list") return Array.isArray(value) ? null : cannot
+  if (field.kind === "folder") return folderRefusal(field.remote, value)
+  if (field.kind === "count") return isWhole(value) && value >= field.least && value <= field.most ? null : `a count here is a whole number from ${field.least} to ${field.most}, and ${JSON.stringify(value)} is not`
+  if (field.kind === "duration") return isWhole(value) && value >= field.least ? null : `a length of time here is at least ${lengthWords(field.least)}, and ${isWhole(value) ? `${value} milliseconds is less` : `${JSON.stringify(value)} is not a whole number of milliseconds`}`
+  if (field.kind === "sshHost") return typeof value === "string" && (value === "" || ONE_NAME.test(value)) ? null : `an ssh host is one name from ~/.ssh/config, like devbox, and ${JSON.stringify(value)} is not one`
+  return typeof value === "string" ? null : cannot
+}
+
+export const canWrite = (field: Control, value: Json): boolean => kindRefusal(field, value) === null
 
 export type Setting = {
   readonly id: SettingId
