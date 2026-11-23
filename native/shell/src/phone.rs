@@ -6,12 +6,14 @@ pub const SCHEME: &str = "tend-gardens";
 
 pub const KIND: &str = "phone";
 
+pub const LINK_BOUND: usize = 4096;
+
 #[derive(Default)]
 pub struct Opened(Mutex<Option<String>>);
 
 impl Opened {
     pub fn keep(&self, urls: Vec<Url>) {
-        if let Some(link) = urls.into_iter().rfind(|url| url.scheme() == SCHEME) {
+        if let Some(link) = urls.into_iter().rfind(|url| url.scheme() == SCHEME && url.as_str().len() <= LINK_BOUND) {
             *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(link.into());
         }
     }

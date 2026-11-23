@@ -6,7 +6,7 @@ use tauri::{
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
 };
-use tend_gardens::phone::{KIND, Opened, phone};
+use tend_gardens::phone::{KIND, LINK_BOUND, Opened, phone};
 
 const PAIRING: &str = "tend-gardens://pair?relay=ws%3A%2F%2F127.0.0.1%3A8787&route=abc&code=ABCD2345&seal=xyz";
 const ANOTHER: &str = "tend-gardens://pair?relay=wss%3A%2F%2Frelay.example&route=def&code=EFGH6723&seal=uvw";
@@ -49,7 +49,19 @@ fn a_link_of_another_scheme_is_not_kept_and_leaves_the_waiting_one() {
     assert_eq!(opened.take().as_deref(), Some("tend-gardens://pair?code=UPPER234"));
 }
 
-fn asked(app: &tauri::App<MockRuntime>, cmd: &str) -> serde_json::Value {
+#[test]
+fn a_link_longer_than_4096_bytes_is_not_kept_and_leaves_the_waiting_one() {
+    let opened = Opened::default();
+    let at_most = format!("tend-gardens://pair?code={}", "A".repeat(4096 - "tend-gardens://pair?code=".len()));
+    assert_eq!(at_most.len(), LINK_BOUND);
+    opened.keep(vec![url(&at_most)]);
+    assert_eq!(opened.take().as_deref(), Some(at_most.as_str()));
+    opened.keep(vec![url(PAIRING)]);
+    opened.keep(vec![url(&format!("{at_most}A"))]);
+    assert_eq!(opened.take().as_deref(), Some(PAIRING));
+}
+
+fn asked(app:&tauri::App<MockRuntime>, cmd: &str) -> serde_json::Value {
     let page = app.get_webview_window("main").expect("the page's window");
     let request = InvokeRequest {
         cmd: cmd.into(),
