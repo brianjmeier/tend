@@ -54,8 +54,8 @@ describe("FakeWords", () => {
   test("each listed Tendy is told what the person typed; an ended one is gone and any other unknown", async () => {
     const roster = fakeRoster([entry("t-1", "quiet fern"), entry("t-2", "busy moss")])
     const words = fakeWords(roster)
-    words.say(tendy("t-1"), { line: "count the cups", answered: null, at: "2026-01-05T09:00:00Z" })
-    expect(await words.told(tendy("t-1"))).toEqual({ kind: "told", told: { brief: null, said: [{ line: "count the cups", answered: null, at: "2026-01-05T09:00:00Z" }] } })
+    words.say(tendy("t-1"), { line: "count the cups", answered: null, at: "2026-01-05T09:00:00Z", how: { kind: "typed" } })
+    expect(await words.told(tendy("t-1"))).toEqual({ kind: "told", told: { brief: null, said: [{ line: "count the cups", answered: null, at: "2026-01-05T09:00:00Z", how: { kind: "typed" } }] } })
     roster.remove(tendy("t-2"))
     const gone = await words.told(tendy("t-2"))
     expect(gone.kind === "refused" && gone.refusal.kind.kind).toBe("gone")

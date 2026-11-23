@@ -192,7 +192,7 @@ describe("the tracer: a daemon, a program and its helper as real processes", () 
   test("the person's words reach the program: the transcript holds them once, the thinking, a shelf.put that is done with its arguments and result, and the agent's words once, from one run", () => {
     expect(seen.said).toMatchObject({ kind: "done" })
     expect(seen.rows).toEqual([
-      { kind: "person", words: SAID, id: SayId.spelled("say-103"), files: [] },
+      { kind: "person", words: SAID, id: SayId.spelled("say-103"), files: [], how: { kind: "typed" } },
       { kind: "thinking", words: "Reading what was asked: put jam on the shelf", cut: { kind: "whole" } },
       { kind: "tool", tool: "shelf.put", input: { kind: "said", input: { item: "jam" } }, output: JSON.stringify({ kind: "done", done: { items: ["jam"] } }), outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },

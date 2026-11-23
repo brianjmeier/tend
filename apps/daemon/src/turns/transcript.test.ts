@@ -56,11 +56,11 @@ describe("a transcript", () => {
   test("rows appended show on the next page, and land in the file after what it held", async () => {
     const files = await seeded(2)
     const kept = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES)
-    await kept.append([{ kind: "person", words: "hello", id: null, files: [] }])
+    await kept.append([{ kind: "person", words: "hello", id: null, files: [], how: { kind: "typed" } }])
     expect((await kept.page(null)).rows.map((row) => row.row)).toEqual([
       { kind: "agent", words: "row 0", ended: WHOLE },
       { kind: "agent", words: "row 1", ended: WHOLE },
-      { kind: "person", words: "hello", id: null, files: [] },
+      { kind: "person", words: "hello", id: null, files: [], how: { kind: "typed" } },
     ])
     const fresh = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES)
     expect((await fresh.page(null)).rows.length).toBe(3)
@@ -68,8 +68,8 @@ describe("a transcript", () => {
 
   test("appending hands back the rows it kept, numbered after what the file held", async () => {
     const kept = transcript(await seeded(2), manualClock(FAKE_START), PATH, WHOLES_BYTES)
-    expect(await kept.append([{ kind: "person", words: "hello", id: null, files: [] }, { kind: "note", words: "Stopped.", detail: null }])).toEqual([
-      { n: 2, at: AT, row: { kind: "person", words: "hello", id: null, files: [] } },
+    expect(await kept.append([{ kind: "person", words: "hello", id: null, files: [], how: { kind: "typed" } }, { kind: "note", words: "Stopped.", detail: null }])).toEqual([
+      { n: 2, at: AT, row: { kind: "person", words: "hello", id: null, files: [], how: { kind: "typed" } } },
       { n: 3, at: AT, row: { kind: "note", words: "Stopped.", detail: null } },
     ])
   })
@@ -98,20 +98,20 @@ describe("a transcript", () => {
     const kept = transcript(memFiles(), manualClock(FAKE_START), PATH, WHOLES_BYTES)
     const long = "word ".repeat(5000)
     const rows: TurnRow[] = [
-      { kind: "person", words: "first", id: null, files: [] },
+      { kind: "person", words: "first", id: null, files: [], how: { kind: "typed" } },
       { kind: "agent", words: "one", ended: WHOLE },
       { kind: "thinking", words: "hm", cut: WHOLE },
       { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "two", ended: WHOLE },
       { kind: "mail", from: { kind: "tend" }, words: "a notice", about: { kind: "nothing" } },
-      { kind: "person", words: long, id: null, files: [] },
-      { kind: "person", words: "third", id: null, files: [] },
+      { kind: "person", words: long, id: null, files: [], how: { kind: "typed" } },
+      { kind: "person", words: "third", id: null, files: [], how: { kind: "typed" } },
     ]
     await kept.append(rows)
     expect(await kept.personLines()).toEqual([
-      { line: "first", answered: null, at: AT },
-      { line: long, answered: "two", at: AT },
-      { line: "third", answered: null, at: AT },
+      { line: "first", answered: null, at: AT, how: { kind: "typed" } },
+      { line: long, answered: "two", at: AT, how: { kind: "typed" } },
+      { line: "third", answered: null, at: AT, how: { kind: "typed" } },
     ])
   })
 })
@@ -140,7 +140,7 @@ describe("the whole of a text a row cut", () => {
     const files = memFiles()
     const kept = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES)
     const whole = Array.from({ length: 30_000 }, (_, n) => `line ${n}`).join("\n")
-    const [row] = await kept.keep([{ row: { kind: "person", words: "read it", id: null, files: [] }, wholes: [] }, cutTool(whole)]).then((made) => made.slice(1))
+    const [row] = await kept.keep([{ row: { kind: "person", words: "read it", id: null, files: [], how: { kind: "typed" } }, wholes: [] }, cutTool(whole)]).then((made) => made.slice(1))
     const read = await readAll(kept, row!.n)
     expect([read.text === whole, read.segments, (await files.list("/tend/turns/t-builder/whole")).length]).toEqual([true, Math.ceil(new TextEncoder().encode(whole).length / SEGMENT_BYTES), 1])
   })
@@ -207,7 +207,7 @@ describe("the whole of a text a row cut", () => {
 })
 
 describe("which rows stand after going back to an earlier message", () => {
-  const said = (words: string): TurnRow => ({ kind: "person", words, id: null, files: [] })
+  const said = (words: string): TurnRow => ({ kind: "person", words, id: null, files: [], how: { kind: "typed" } })
   const answered = (words: string): TurnRow => ({ kind: "agent", words, ended: WHOLE })
   const numbers = (rows: readonly { readonly n: number }[]): readonly number[] => rows.map((row) => row.n)
 

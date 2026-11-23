@@ -169,7 +169,7 @@ export const mail = (options: MailOptions): Mail => {
     const waiting = (await readJson(parkedAt(tendy), parkedCodec)) ?? []
     const tellings: { readonly sender: TendyId; readonly words: string }[] = []
     for (const { by, words, letter } of waiting) {
-      const delivered = await conversation.deliver({ by, words, kind: "mail", id: letterId(), goes: "now", files: [], letter })
+      const delivered = await conversation.deliver({ by, words, kind: "mail", id: letterId(), goes: "now", files: [], letter, pressed: null })
       if (delivered.kind === "refused" && by.kind === "tendy") tellings.push({ sender: by.tendy, words: undelivered(tendy, delivered.refusal.why) })
     }
     await files.remove(parkedAt(tendy))
@@ -208,7 +208,7 @@ export const mail = (options: MailOptions): Mail => {
         return queued(`${to} to have a run on ${machine}${woken.kind === "asleep" ? `: ${woken.why}` : ""}`, "tendy")
       }
       tell(await flush(to))
-      return answerOf(to, await conversation.deliver({ by, words, kind: "mail", id: letterId(), goes: "now", files: [], letter }))
+      return answerOf(to, await conversation.deliver({ by, words, kind: "mail", id: letterId(), goes: "now", files: [], letter, pressed: null }))
     })
 
   const keyed = async (from: Hand, to: string, body: string, key: string, deliver: () => Promise<Answer>): Promise<Answer> => {

@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, howSaid, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, refused } from "../../../packages/tend/src/answers"
@@ -282,7 +282,7 @@ describe("the composed daemon, over its socket", () => {
     await daemon.stop()
     expect([(said.body as { kind: string }).kind, launches]).toEqual(["done", 1])
     expect(transcript).toEqual([
-      { kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [] },
+      { kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [], how: { kind: "typed" } },
       { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } },
     ])
@@ -308,13 +308,13 @@ describe("the composed daemon, over its socket", () => {
   test("words said while a turn runs are steered in by a program that steers, and show once (R-664)", async () => {
     const { second, modes, persons } = await during({ ...NONE, steer: true })
     expect([second.kind, modes]).toEqual(["done", ["prompt", "steer"]])
-    expect(persons).toEqual([{ kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [] }, { kind: "person", words: "and the honey", id: sayOf("and the honey"), files: [] }])
+    expect(persons).toEqual([{ kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [], how: { kind: "typed" } }, { kind: "person", words: "and the honey", id: sayOf("and the honey"), files: [], how: { kind: "typed" } }])
   })
 
   test("words said while a turn runs in a program that takes nothing more are answered queued, go in as its next turn, and show once (R-664)", async () => {
     const { second, modes, persons } = await during(NONE)
     expect([second.kind, modes]).toEqual(["queued", ["prompt", "prompt"]])
-    expect(persons).toEqual([{ kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [] }, { kind: "person", words: "and the honey", id: sayOf("and the honey"), files: [] }])
+    expect(persons).toEqual([{ kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [], how: { kind: "typed" } }, { kind: "person", words: "and the honey", id: sayOf("and the honey"), files: [], how: { kind: "typed" } }])
   })
 
   test("the same id said twice is delivered once, and the second say answers as the first did", async () => {
@@ -326,7 +326,7 @@ describe("the composed daemon, over its socket", () => {
     const deliveries = daemon.program.deliveries().map((one) => one.text)
     await daemon.stop()
     expect([twice.map((one) => one.body), deliveries]).toEqual([[{ kind: "done", done: { said: tendy } }, { kind: "done", done: { said: tendy } }], ["put jam on the shelf"]])
-    expect(rows.filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "put jam on the shelf", id: sayOf("one send"), files: [] }])
+    expect(rows.filter((row) => row.kind === "person")).toEqual([{ kind: "person", words: "put jam on the shelf", id: sayOf("one send"), files: [], how: { kind: "typed" } }])
   })
 
   test("one queued message is taken back by its id through the app's call, and steering one into a program that cannot be steered is refused in words", async () => {
@@ -508,7 +508,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
     const tendy = startedBy(answer.body as Answer)!
     const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
     await daemon.stop()
-    expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null, files: [] }, { kind: "agent", words: "the shelf is next", ended: { kind: "whole" } }])
+    expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null, files: [], how: { kind: "typed" } }, { kind: "agent", words: "the shelf is next", ended: { kind: "whole" } }])
   })
 
   test("a Tendy started by a tool gets its first turn on the brief, shown as words from the Tendy that started it", async () => {
@@ -825,7 +825,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const resumed = daemon.program.launches()[1]?.resume?.kind
     await daemon.stop()
     expect([routes, resumed]).toEqual([[FIRST, SECOND], "continue"])
-    expect(rows.slice(-2)).toEqual([{ kind: "person", words: "and the tests", id: sayOf("and the tests"), files: [] }, { kind: "agent", words: "tests pass", ended: { kind: "whole" } }])
+    expect(rows.slice(-2)).toEqual([{ kind: "person", words: "and the tests", id: sayOf("and the tests"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "tests pass", ended: { kind: "whole" } }])
     expect(rows.filter((row) => row.kind === "switched").map((row) => (row.kind === "switched" ? row.caveats.join(" ") : ""))).toEqual([
       "Tend moved this conversation from stand-in on the account first to stand-in on the account second: stand-in on the account first is spent.",
     ])
@@ -856,7 +856,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     expect(routes).toEqual([FIRST, SECOND, FIRST])
     expect(rows.slice(-3).map((row) => (row.kind === "switched" ? row.caveats.join(" ") : row))).toEqual([
       "Tend moved this conversation from stand-in on the account second to stand-in on the account first: stand-in on the account first is free again.",
-      { kind: "person", words: "and the tests", id: sayOf("and the tests"), files: [] },
+      { kind: "person", words: "and the tests", id: sayOf("and the tests"), files: [], how: { kind: "typed" } },
       { kind: "agent", words: "tests pass on first", ended: { kind: "whole" } },
     ])
   })
@@ -1148,7 +1148,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const homeLaunches = pair.home.program.launches().length
     await pair.stop()
     expect([back, launched.length, launched[1]!.resume, draft, homeLaunches]).toEqual([{ kind: "done", done: { wentBack: "two" } }, 2, null, "two", 0])
-    expect(rows).toEqual([{ kind: "person", words: "one", id: sayOf("one"), files: [] }, { kind: "agent", words: "heard one", ended: { kind: "whole" } }, { kind: "wentBack", before: second }])
+    expect(rows).toEqual([{ kind: "person", words: "one", id: sayOf("one"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "heard one", ended: { kind: "whole" } }, { kind: "wentBack", before: second }])
     expect([heard.includes("Returned to an earlier message. Workspace files are unchanged."), heard.includes("The person: one"), heard.includes("The person: two"), heard.endsWith("other")]).toEqual([true, true, false, true])
   })
 
@@ -2229,7 +2229,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const kept = [await partsOf(pair.home), await partsOf(pair.far())].map((one) => one.includes(partKey(["settings", "gardens", far])))
     await pair.stop()
     expect(kept).toEqual([false, true])
-    expect([kindOfBody(said.body), rows]).toEqual(["done", [{ kind: "person", words: "hello devbox", id: sayOf("hello devbox"), files: [] }, { kind: "agent", words: "heard you on devbox", ended: { kind: "whole" } }]])
+    expect([kindOfBody(said.body), rows]).toEqual(["done", [{ kind: "person", words: "hello devbox", id: sayOf("hello devbox"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "heard you on devbox", ended: { kind: "whole" } }]])
     expect([(state.body as { kind: string }).kind, (hosting.body as { role: string }).role, kindOfBody(written.body)]).toEqual(["idle", "builder", "done"])
     expect([throughHome, onDevbox, atHome]).toEqual([[["gate.safety", "yolo", true], ["automations", "off", false], ...programmedAs(false)], [["gate.safety", "yolo", true], ["automations", "off", false], ...programmedAs(false)], ["gate.safety", "yolo", true]])
   })
@@ -2261,7 +2261,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const steered = (await rpc(pair.home, "tendies.steer", pair.home.app, { tendy: far, id: sayOf("never queued") })).body
     const deliveries = pair.far().program.deliveries().map((one) => one.text)
     await pair.stop()
-    expect([twice.map((one) => kindOfBody(one.body)), deliveries, rows.filter((row) => row.kind === "person")]).toEqual([["done", "done"], ["hello devbox"], [{ kind: "person", words: "hello devbox", id: sayOf("one send"), files: [] }]])
+    expect([twice.map((one) => kindOfBody(one.body)), deliveries, rows.filter((row) => row.kind === "person")]).toEqual([["done", "done"], ["hello devbox"], [{ kind: "person", words: "hello devbox", id: sayOf("one send"), files: [], how: { kind: "typed" } }]])
     expect([taken, steered]).toEqual([
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } },
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That message is no longer queued; it may have been sent already." } },
@@ -2509,7 +2509,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const state = await rpc(pair.far(), "tendies.state", pair.far().app, { tendy: near })
     const atHome = await rowsOf(pair.home, near)
     await pair.stop()
-    expect([kindOfBody(said.body), rows, (state.body as { kind: string }).kind]).toEqual(["done", [{ kind: "person", words: "hello from devbox", id: sayOf("hello from devbox"), files: [] }, { kind: "agent", words: "heard you at Home", ended: { kind: "whole" } }], "idle"])
+    expect([kindOfBody(said.body), rows, (state.body as { kind: string }).kind]).toEqual(["done", [{ kind: "person", words: "hello from devbox", id: sayOf("hello from devbox"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "heard you at Home", ended: { kind: "whole" } }], "idle"])
     expect(atHome).toEqual(rows)
   })
 
@@ -2933,8 +2933,8 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     expect(told).toEqual({
       brief: "Stock the devbox shelf.",
       said: [
-        { line: "Stock the devbox shelf.", answered: null, at: expect.any(String) },
-        { line: "the jam goes first", answered: "Which goes first?", at: expect.any(String) },
+        { line: "Stock the devbox shelf.", answered: null, at: expect.any(String), how: { kind: "typed" } },
+        { line: "the jam goes first", answered: "Which goes first?", at: expect.any(String), how: { kind: "typed" } },
       ],
     })
     expect(pair.reports).toEqual([])
@@ -3204,7 +3204,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
 })
 
 describe("the runtime asks through the table, in the hand that acts, across the link either way", () => {
-  const toldWords = struct<Told>({ brief: nullable(text), said: list(struct({ line: text, answered: nullable(text), at })) })
+  const toldWords = struct<Told>({ brief: nullable(text), said: list(struct({ line: text, answered: nullable(text), at, how: howSaid })) })
   const toldBy = async (daemon: Daemon, token: string, tendy: TendyId): Promise<Answer> => await rpcAnswer(daemon, "tools.call", token, { call: "reach.told", input: { tendy } })
   const endBy = async (daemon: Daemon, token: string, tendy: TendyId): Promise<Json> => (await rpc(daemon, "tools.call", token, { call: "reach.end", input: { tendy } })).body
   const wordsFor = (name: string, parent: string): string => `${name} may be ended by the person or by ${parent}, the Tendy whose garden it grows in`
@@ -5642,7 +5642,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
   }
 
   const PLAN = (tendy: TendyId, revision: number) => ({
-    drawn: [{ by: tendy, region: "canvas", view: { kind: "page", tendy, page: "plan" } }],
+    drawn: [{ by: tendy, made: { kind: "tendy", tendy }, region: "canvas", view: { kind: "page", tendy, page: "plan" } }],
     pages: [{ tendy, page: "plan", format: "markdown", revision }],
   })
 
@@ -8268,7 +8268,7 @@ describe("files given to a Tendy through the composed daemon", () => {
       ["notes.txt", "text/plain", 23, true, null],
       ["dot.png", "image/png", 8, true, Buffer.from(PNG).toString("base64")],
     ])
-    expect(rows[0]).toEqual({ kind: "person", words: "look at these", id: sayOf("look at these"), files: [{ name: "notes.txt", mimeType: "text/plain", sizeBytes: 23 }, { name: "dot.png", mimeType: "image/png", sizeBytes: 8 }] })
+    expect(rows[0]).toEqual({ kind: "person", words: "look at these", id: sayOf("look at these"), files: [{ name: "notes.txt", mimeType: "text/plain", sizeBytes: 23 }, { name: "dot.png", mimeType: "image/png", sizeBytes: 8 }], how: { kind: "typed" } })
     expect([discardSent.kind, forgotten.kind, left]).toEqual(["refused", "done", "gone"])
   })
 
@@ -8301,7 +8301,7 @@ describe("files given to a Tendy through the composed daemon", () => {
     const homeHas = await stat(join(pair.home.under, "conversations", far)).then(() => "there", () => "gone")
     await pair.stop()
     expect([said.kind, there, delivered.attachments[0]!.path.startsWith(pair.far().under), homeHas]).toEqual(["done", "on devbox", true, "gone"])
-    expect(rows[0]).toEqual({ kind: "person", words: "read this", id: sayOf("read this"), files: [{ name: "far.txt", mimeType: "text/plain", sizeBytes: 9 }] })
+    expect(rows[0]).toEqual({ kind: "person", words: "read this", id: sayOf("read this"), files: [{ name: "far.txt", mimeType: "text/plain", sizeBytes: 9 }], how: { kind: "typed" } })
   }, 60_000)
 })
 

@@ -152,8 +152,8 @@ describe("the tracer: Home is started on devbox from the machine you sit at, on 
   test("a Builder started under Home on each machine is listed under Home where it runs, and each takes one turn", () => {
     expect([...seen.tree].sort()).toEqual([[seen.home, null, "devbox"] as const, ...seen.builders.map(([id, machine]) => [id, seen.home, machine] as const)].sort())
     expect(seen.turns).toEqual([
-      [{ kind: "person", words: "hello from the machine you sit at", id: SAID_NEAR, files: [] }, { kind: "agent", words: "I heard: hello from the machine you sit at", ended: { kind: "whole" } }],
-      [{ kind: "person", words: "hello devbox", id: SAID_FAR, files: [] }, { kind: "agent", words: "I heard: hello devbox", ended: { kind: "whole" } }],
+      [{ kind: "person", words: "hello from the machine you sit at", id: SAID_NEAR, files: [], how: { kind: "typed" } }, { kind: "agent", words: "I heard: hello from the machine you sit at", ended: { kind: "whole" } }],
+      [{ kind: "person", words: "hello devbox", id: SAID_FAR, files: [], how: { kind: "typed" } }, { kind: "agent", words: "I heard: hello devbox", ended: { kind: "whole" } }],
     ])
   })
 

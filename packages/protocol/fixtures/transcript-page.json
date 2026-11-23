@@ -13,7 +13,10 @@
           "kind": "person",
           "words": "Start with the slowest query.",
           "id": "say-1",
-          "files": []
+          "files": [],
+          "how": {
+            "kind": "typed"
+          }
         }
       },
       {

@@ -14,7 +14,10 @@
         "mimeType": "image/png",
         "sizeBytes": 40960
       }
-    ]
+    ],
+    "how": {
+      "kind": "typed"
+    }
   },
   {
     "kind": "agent",

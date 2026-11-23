@@ -668,8 +668,8 @@ export const garden = (planted: Planted): Garden => {
     mail: async (tend, to, body) => {
       const refusing = roster.live(to)
       if (refusing !== null) return { kind: "refused", refusal: refusing }
-      if (tend.caller.kind === "person") {
-        words.say(to, { line: body, answered: null, at: at() })
+      if (tend.caller.kind === "person" && tend.madeBy.kind === "pressed") {
+        words.say(to, { line: body, answered: null, at: at(), how: { kind: "pressed", pressed: tend.madeBy.pressed } })
         return done("said", to)
       }
       const supervisor = supervisorOf(tend, to)

@@ -73,7 +73,7 @@ describe("a system note", () => {
 describe("the person's own words", () => {
   test("link a pasted address without turning the turn into Markdown", () => {
     opened.length = 0
-    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", id: null, files: [] }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", id: null, files: [], how: { kind: "typed" } }} nameOf={nameOf} edit={null} />)
     expect(fireEvent.click(view.getByRole("link", { name: "https://linear.app/example-org/issue/EX-5077" }))).toBe(false)
     expect(opened).toEqual(["https://linear.app/example-org/issue/EX-5077"])
     expect(view.container.querySelector("strong")).toBeNull()
@@ -81,7 +81,7 @@ describe("the person's own words", () => {
   })
 
   test("sit in a right-aligned turn-coloured bubble that cannot grow its column", () => {
-    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "put jam on the shelf ".repeat(40), id: null, files: [] }} nameOf={nameOf} edit={null} />)
+    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "put jam on the shelf ".repeat(40), id: null, files: [], how: { kind: "typed" } }} nameOf={nameOf} edit={null} />)
     const bubble = view.container.querySelector("div.rounded-pane")!
     expect(bubble.className).toContain("bg-turn")
     expect(bubble.className).toContain("max-w-full")
@@ -120,7 +120,7 @@ describe("the transcript's page", () => {
   test("stamps a turn where it opens, on the side its turn sits, in the viewer's clock", () => {
     const view = drawn(
       page([
-        { kind: "person", words: "put jam on the shelf", id: null, files: [] },
+        { kind: "person", words: "put jam on the shelf", id: null, files: [], how: { kind: "typed" } },
         { kind: "tool", tool: "shelf.put", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
         { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
         { kind: "mail", from: { kind: "tendy", tendy: FERN }, words: "the shelf is full", about: { kind: "nothing" } },
@@ -144,7 +144,7 @@ describe("the transcript's page", () => {
 
   test("keeps the newest row in view while the reader is near the bottom, and lets them read back", () => {
     const scroll = fakeScroll()
-    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [] }
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const three: TranscriptRow = { kind: "agent", words: "three", ended: { kind: "whole" } }
     const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
@@ -263,7 +263,7 @@ describe("what is still being written", () => {
     const view = wrapped(
       <TranscriptView
         label="Transcript with moss"
-        transcript={page([{ kind: "person", words: "go", id: null, files: [] }])}
+        transcript={page([{ kind: "person", words: "go", id: null, files: [], how: { kind: "typed" } }])}
         open={[
           { kind: "thinking", item: "t", words: "Reading" },
           { kind: "tool", item: "c", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a\nb" },

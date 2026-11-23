@@ -1,8 +1,9 @@
-import { at, json, list, nullable, struct, text, union, whole, words, type At, type Json } from "./decode"
+import { at, isRecord, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
 import { ProgramName, SayId, TendyId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
 import { mailAbout, type MailAbout } from "./comments"
+import { pressed, type Pressed } from "./view"
 
 export type Rest = { readonly kind: "kept"; readonly bytes: number } | { readonly kind: "lost"; readonly why: string }
 
@@ -50,8 +51,18 @@ export type Ended = { readonly kind: "whole" } | { readonly kind: "stopped" } | 
 
 export const ended = union<Ended>({ whole: {}, stopped: {}, failed: { why: text } })
 
+export type HowSaid = { readonly kind: "typed" } | { readonly kind: "pressed"; readonly pressed: Pressed }
+
+export const howSaid = union<HowSaid>({ typed: {}, pressed: { pressed } })
+
+export const TYPED: HowSaid = { kind: "typed" }
+
+export const typedWhenUnsaid = <T>(codec: Decoder<T>, kept: (value: Record<string, unknown>) => boolean): Decoder<T> => ({
+  decode: (value, where, refuse) => codec.decode(isRecord(value) && kept(value) && !Object.hasOwn(value, "how") ? { ...value, how: TYPED } : value, where, refuse),
+})
+
 export type TranscriptRow =
-  | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[] }
+  | { readonly kind: "person"; readonly words: string; readonly id: SayId | null; readonly files: readonly FileFacts[]; readonly how: HowSaid }
   | { readonly kind: "agent"; readonly words: string; readonly ended: Ended }
   | { readonly kind: "thinking"; readonly words: string; readonly cut: Cut }
   | { readonly kind: "tool"; readonly tool: string; readonly input: ToolInput; readonly output: string; readonly outcome: ToolOutcome; readonly cut: Cut; readonly edits: Edits }
@@ -62,8 +73,8 @@ export type TranscriptRow =
   | { readonly kind: "switched"; readonly from: RunsOn; readonly to: RunsOn; readonly caveats: readonly string[] }
   | { readonly kind: "compacted"; readonly summary: Summary }
 
-export const transcriptRow = union<TranscriptRow>({
-  person: { words: text, id: nullable(SayId), files: list(fileFacts) },
+const rowKinds = union<TranscriptRow>({
+  person: { words: text, id: nullable(SayId), files: list(fileFacts), how: howSaid },
   agent: { words: text, ended },
   thinking: { words: text, cut },
   tool: { tool: text, input: toolInput, output: text, outcome: toolOutcome, cut, edits },
@@ -74,6 +85,8 @@ export const transcriptRow = union<TranscriptRow>({
   switched: { from: runsOn, to: runsOn, caveats: list(text) },
   compacted: { summary },
 })
+
+export const transcriptRow: Decoder<TranscriptRow> = typedWhenUnsaid(rowKinds, (value) => value.kind === "person")
 
 export type Cursor = { readonly kind: "before"; readonly row: number } | { readonly kind: "after"; readonly row: number }
 
@@ -87,9 +100,9 @@ export type TranscriptPage = { readonly rows: readonly Row[]; readonly older: Cu
 
 export const transcriptPage = struct<TranscriptPage>({ rows: list(row), older: nullable(cursor), newer: nullable(cursor) })
 
-export type PersonLine = { readonly line: string; readonly answered: string | null; readonly at: At }
+export type PersonLine = { readonly line: string; readonly answered: string | null; readonly at: At; readonly how: HowSaid }
 
-export const personLine = struct<PersonLine>({ line: text, answered: nullable(text), at })
+export const personLine = typedWhenUnsaid(struct<PersonLine>({ line: text, answered: nullable(text), at, how: howSaid }), () => true)
 
 export type TranscriptAt = { readonly tendy: TendyId; readonly at: Cursor | null }
 

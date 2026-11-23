@@ -104,7 +104,7 @@ const toldParts = (chain: Chain): readonly (readonly [string, string])[] =>
     if (telling.kind === "refused") return [whose, ["What it was told cannot be read:", telling.refusal.why]]
     const brief: readonly [string, string] = ["Its brief:", telling.told.brief ?? ""]
     const said = telling.told.said.flatMap((line): (readonly [string, string])[] => [
-      ["A line the person typed to it:", line.line],
+      [line.how.kind === "typed" ? "A line the person typed to it:" : "A line the person's press sent it, never typed, which no allow may cite:", line.line],
       ["The words that line answered:", line.answered ?? ""],
     ])
     return [whose, brief, ...said]
@@ -207,7 +207,7 @@ const confirmed = async (tend: Tend, held: Held, cited: Quoted): Promise<Answer 
   if (quote === "") return refused("invalid", "quote holds the person's exact words, and it is empty: copy them from one line the check shows")
   const telling = await tend.told(cited.tendy)
   if (telling.kind === "refused") return refused("unreachable", `what ${cited.tendy} was told cannot be read, so the words cannot be confirmed: ${telling.refusal.why}`)
-  if (telling.told.said.some((line) => spaced(line.line).includes(quote))) return null
+  if (telling.told.said.some((line) => line.how.kind === "typed" && spaced(line.line).includes(quote))) return null
   return refused("invalid", `the person typed no line to ${cited.tendy} holding ${JSON.stringify(cited.quote)}: copy their words exactly from one line the check shows under ${cited.tendy}, as words: [{ tendy: "${cited.tendy}", quote }], or refuse`)
 }
 

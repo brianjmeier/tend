@@ -82,7 +82,7 @@ export type RuntimeOptions = {
   readonly draw: (tendy: TendyId, region: RegionId, view: View, made: Maker) => Promise<Answer>
   readonly pressHeld: (tendy: TendyId, sent: Sent) => PressHeld
   readonly keepPressed: (tendy: TendyId, pressed: Pressed) => Promise<Answer | null>
-  readonly say: (to: TendyId, words: string) => Promise<Answer>
+  readonly say: (to: TendyId, words: string, pressed: Pressed) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
@@ -442,7 +442,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     trouble: async (tend, toolkit, tendies, trouble) => asTendy(tend.caller, refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT), (owner) => owing.trouble(owner, toolkit, tendies, trouble)),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
-    mail: async (tend, to, body) => (tend.caller.kind === "person" ? say(to, body) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body))),
+    mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(tend.caller.who, to, body))),
     draw: async (tend, toolkit, region, view) => {
       const caller = tend.caller
       if (caller.kind === "toolkit" && toolkit !== null) return draw(caller.garden, region, view, { kind: "toolkit", toolkit })

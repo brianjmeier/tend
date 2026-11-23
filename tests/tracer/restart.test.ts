@@ -134,7 +134,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
     expect([plant(second), second === first.name]).toEqual([true, false])
     expect((seen.kept.said.body as { kind: string }).kind).toBe("done")
     expect(seen.kept.rows.filter((row) => row.kind !== "thinking").slice(-2)).toEqual([
-      { kind: "person", words: "are you back?", id: SayId.spelled("say-back"), files: [] },
+      { kind: "person", words: "are you back?", id: SayId.spelled("say-back"), files: [], how: { kind: "typed" } },
       { kind: "agent", words: "I heard: are you back?", ended: { kind: "whole" } },
     ])
     expect([seen.kept.conversations.length, seen.kept.conversations[1]]).toEqual([2, seen.kept.conversations[0]])
@@ -144,7 +144,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
 
   test("a transcript written before the restart is read through tendies.transcript for that Tendy after it", () => {
     expect(seen.before.filter((row) => row.kind !== "thinking")).toEqual([
-      { kind: "person", words: "hello", id: SayId.spelled("say-hello"), files: [] },
+      { kind: "person", words: "hello", id: SayId.spelled("say-hello"), files: [], how: { kind: "typed" } },
       { kind: "agent", words: "I heard: hello", ended: { kind: "whole" } },
     ])
     expect(seen.after.status).toBe(200)

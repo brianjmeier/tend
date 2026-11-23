@@ -245,7 +245,7 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     for (const { row, at: when } of await standing()) {
       if (row.kind === "agent" && row.words.trim() !== "") answered = row.words
       if (row.kind === "person") {
-        found.push({ line: row.words, answered, at: when })
+        found.push({ line: row.words, answered, at: when, how: row.how })
         answered = null
       }
     }

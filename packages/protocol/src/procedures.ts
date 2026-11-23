@@ -19,7 +19,7 @@ import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, recentModel, type Picked, type PicksOf, type PinnedOn } from "./picks"
 import { pageBody, subject, view, type PageBody, type Subject } from "./view"
-import { runsOn, transcriptAt, transcriptPage, wholeAt, wholeSegment, type RunsOn } from "./transcript"
+import { howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
 import { DRAFT_BYTES, isLongMessage } from "./long-message"
@@ -35,13 +35,13 @@ export const noInput: Decoder<NoInput> = empty
 export type TendyOf = { readonly tendy: TendyId }
 export const tendyOf = struct<TendyOf>({ tendy: TendyId })
 
-export type Said = { readonly line: string; readonly answered: string | null; readonly at: At }
+export type Said = { readonly line: string; readonly answered: string | null; readonly at: At; readonly how: HowSaid }
 
 export type Told = { readonly brief: string | null; readonly said: readonly Said[] }
 
 export type Telling = { readonly kind: "told"; readonly told: Told } | { readonly kind: "refused"; readonly refusal: Refusal }
 export const telling = union<Telling>({
-  told: { told: struct<Told>({ brief: nullable(text), said: list(struct<Said>({ line: text, answered: nullable(text), at })) }) },
+  told: { told: struct<Told>({ brief: nullable(text), said: list(typedWhenUnsaid(struct<Said>({ line: text, answered: nullable(text), at, how: howSaid }), () => true)) }) },
   refused: { refusal },
 })
 

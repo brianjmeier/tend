@@ -108,8 +108,8 @@ describe("two messages queued on a busy program, one taken back and one steered,
     const { steered, rows } = seen!
     expect(steered.kind).toBe("done")
     expect(rows.filter((row) => row.kind === "person")).toEqual([
-      { kind: "person", words: "begin", id: SayId.spelled("say-begin"), files: [] },
-      { kind: "person", words: "steer me in", id: SayId.spelled("say-steer"), files: [] },
+      { kind: "person", words: "begin", id: SayId.spelled("say-begin"), files: [], how: { kind: "typed" } },
+      { kind: "person", words: "steer me in", id: SayId.spelled("say-steer"), files: [], how: { kind: "typed" } },
     ])
     expect(rows.at(-1)).toEqual({ kind: "agent", words: "heard: steer me in", ended: { kind: "whole" } })
   })

@@ -356,7 +356,10 @@
               "mimeType": "image/png",
               "sizeBytes": 40960
             }
-          ]
+          ],
+          "how": {
+            "kind": "typed"
+          }
         }
       },
       {
@@ -557,7 +560,10 @@
         {
           "line": "Keep the old page until the new one is measured.",
           "answered": "Kept.",
-          "at": "2026-11-16T09:00:00.000Z"
+          "at": "2026-11-16T09:00:00.000Z",
+          "how": {
+            "kind": "typed"
+          }
         }
       ]
     }

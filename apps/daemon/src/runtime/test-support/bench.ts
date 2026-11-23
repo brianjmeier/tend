@@ -284,7 +284,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),
     pressHeld: (tendy, sent) => drawing.press(tendy, sent),
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
-    say: (to, words) => roster.say({ tendy: to, words, id: SayId.spelled(`press-${world.ids.mint()}`), goes: "after", files: [] }, []),
+    say: (to, words, pressed) => roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed),
     page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     comments: commenting,
@@ -415,7 +415,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       if (up.talks.of(tendy) === null) await up.roster.wake(tendy)
       const conversation = up.talks.of(tendy)
       if (conversation === null) throw new Error(`${tendy} has no conversation on the bench to end a turn of`)
-      await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], letter: null })
+      await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
       for (let flush = 0; flush < 50 && (turnsOf() === before || up.roster.state(tendy).kind !== "idle"); flush += 1) await settle()
       if (turnsOf() === before) throw new Error(`${tendy}'s turn did not end on the bench`)
     },

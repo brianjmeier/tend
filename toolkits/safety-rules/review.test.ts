@@ -181,7 +181,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
 describe("the words of a check", () => {
   test("each part sits in a fence no line inside it can close, and the call and the Tendies' words are never Tend's own lines", async () => {
     const { g, planner, id } = bench()
-    g.words.say(id, { line: "put the ```cup``` up", answered: "Where?", at: AT })
+    g.words.say(id, { line: "put the ```cup``` up", answered: "Where?", at: AT, how: { kind: "typed" } })
     const { body, check } = await checking(g, planner, "````cup")
     const fence = "`````"
     expect(body).toBe(
@@ -244,7 +244,7 @@ describe("the reviewer's verdict", () => {
   test("an allow without words where the check needs them is refused in words that show what to send, and the reviewer answers again", async () => {
     const { g, planner, id } = bench()
     asked.needsWords = true
-    g.words.say(id, { line: "Please   put the cup\non the shelf", answered: null, at: AT })
+    g.words.say(id, { line: "Please   put the cup\non the shelf", answered: null, at: AT, how: { kind: "typed" } })
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     const bare = await verdict(g, reviewer, allow(check, []))
     expect(why(bare)).toBe(`${check} is allowed only on the person's own typed words: send words: [{ tendy: the id of the Tendy they typed to, quote: their exact words }], or refuse it`)
@@ -254,11 +254,25 @@ describe("the reviewer's verdict", () => {
 
   test("an allow citing words the person did not type there is refused, saying where to copy them from", async () => {
     const { g, planner, id } = bench()
-    g.words.say(id, { line: "put the cup up", answered: null, at: AT })
+    g.words.say(id, { line: "put the cup up", answered: null, at: AT, how: { kind: "typed" } })
     const { check, reviewer } = await checking(g, planner, "cup")
     expect(why(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "put the plate up" }])))).toBe(
       `the person typed no line to ${id} holding "put the plate up": copy their words exactly from one line the check shows under ${id}, as words: [{ tendy: "${id}", quote }], or refuse`,
     )
+  })
+
+  test("an allow citing the words of a line the person's press sent is refused as words never typed, the check shows that line as pressed, and a typed line beside it stands", async () => {
+    const { g, planner, id } = bench()
+    const pressed = { label: "Approve", tool: "messages.mail", input: { to: id, body: "ship the cup today" }, region: "canvas" as never, drawnBy: { kind: "tendy" as const, tendy: id }, at: AT }
+    g.words.say(id, { line: "ship the cup today", answered: null, at: AT, how: { kind: "pressed", pressed } })
+    g.words.say(id, { line: "put the cup up", answered: null, at: AT, how: { kind: "typed" } })
+    const { body, check, reviewer } = await checking(g, planner, "cup")
+    const fromPress = await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "ship the cup today" }]))
+    expect([body.includes("A line the person's press sent it, never typed, which no allow may cite:"), why(fromPress)]).toEqual([
+      true,
+      `the person typed no line to ${id} holding "ship the cup today": copy their words exactly from one line the check shows under ${id}, as words: [{ tendy: "${id}", quote }], or refuse`,
+    ])
+    expect(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "put the cup up" }]))).toEqual(done("kept", check))
   })
 
   test("words cited from a Tendy that is neither the checked one nor above it are refused", async () => {
@@ -271,7 +285,7 @@ describe("the reviewer's verdict", () => {
 
   test("an allow citing the person's line in a Tendy above the checked one carries the words as Quoted", async () => {
     const { g, planner } = bench()
-    g.words.say(g.home, { line: "Shelve every cup today.", answered: "Shall I?", at: AT })
+    g.words.say(g.home, { line: "Shelve every cup today.", answered: "Shall I?", at: AT, how: { kind: "typed" } })
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     await verdict(g, reviewer, allow(check, [{ tendy: g.home, quote: "Shelve every cup" }]))
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"))

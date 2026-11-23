@@ -173,7 +173,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   test("words said through Home are answered on devbox, and the transcript read through Home holds them", async () => {
     expect(((await running().send("tendies.say", { tendy: farTendy, words: "hello devbox", id: "say-171", goes: "now", files: [] })) as Answer).kind).toBe("done")
     const rows = await answeredBy(farTendy, (seen) => seen.some((row) => row.kind === "agent"))
-    expect(rows.filter((row) => row.kind !== "thinking")).toEqual([{ kind: "person", words: "hello devbox", id: SayId.spelled("say-171"), files: [] }, { kind: "agent", words: "I heard: hello devbox", ended: { kind: "whole" } }])
+    expect(rows.filter((row) => row.kind !== "thinking")).toEqual([{ kind: "person", words: "hello devbox", id: SayId.spelled("say-171"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "I heard: hello devbox", ended: { kind: "whole" } }])
   }, 30_000)
 
   test("mail from a Builder on Home reaches the Builder on devbox as mail from it, and its answer comes back in its transcript read through Home", async () => {

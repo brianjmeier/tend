@@ -331,7 +331,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       mailed.push(`${handWords(from)} mailed ${to}: ${body}`)
       return done("mailed", to)
     },
-    told: async (tendy) => ({ kind: "told", told: { brief: `the brief of ${tendy}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z" }] } }),
+    told: async (tendy) => ({ kind: "told", told: { brief: `the brief of ${tendy}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z", how: { kind: "typed" } }] } }),
     ask: async (by, ask) => {
       asked.push(`${handWords(by)} asked ${ask.context}`)
       return done("asked", ask.context)
@@ -350,8 +350,8 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     },
     pressHeld: () => ({ kind: "refused", answer: refused("unreachable", "no board is pressed in this test") }),
     keepPressed: async () => null,
-    say: async (to, words) => {
-      c.events.push(`said ${to} ${words}`)
+    say: async (to, words, pressed) => {
+      c.events.push(`said ${to} ${words} pressed as ${pressed.label}`)
       return done("said", to)
     },
     page: async (tendy, region, page, body) => {
@@ -648,7 +648,7 @@ describe("a supervisor's helpers", () => {
 
   test("tend.told answers what the daemon's told says of a Tendy", async () => {
     const b = await bench(asIs)
-    expect(await asSupervisor(b, (tend) => tend.told(BUILDER))).toEqual({ kind: "told", told: { brief: `the brief of ${BUILDER}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z" }] } })
+    expect(await asSupervisor(b, (tend) => tend.told(BUILDER))).toEqual({ kind: "told", told: { brief: `the brief of ${BUILDER}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z", how: { kind: "typed" } }] } })
   })
 })
 

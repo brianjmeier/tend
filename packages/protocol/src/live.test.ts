@@ -5,7 +5,7 @@ import { liveAsk, liveLine, type LiveLine } from "./live"
 
 const decoded = (line: unknown) => decodeWith(liveLine, line)
 
-const PAGE = { rows: [{ n: 0, at: "2026-11-18T09:00:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: "say-1", files: [] } }], older: null, newer: null }
+const PAGE = { rows: [{ n: 0, at: "2026-11-18T09:00:00.000Z", row: { kind: "person", words: "put jam on the shelf", id: "say-1", files: [], how: { kind: "typed" } } }], older: null, newer: null }
 
 describe("a line of a Tendy's changes", () => {
   test("first says where things stand: the epoch, the number it stands at, the last page and every open item", () => {

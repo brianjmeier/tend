@@ -4,6 +4,7 @@ import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEnt
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { done, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
+import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
 import { appCredential, installUnder } from "../../../packages/world/src/install"
@@ -490,7 +491,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),
     pressHeld: (tendy, sent) => drawing.press(tendy, sent),
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
-    say: async (to, words) => linkWaited(outcomeIn(await asked("tendies.say", { tendy: to, words, id: SayId.spelled(`press-${world.ids.mint()}`), goes: "after", files: [] }, PERSON))),
+    say: async (to, words, pressed) => (roster.known(to) ? roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed) : refused("unreachable", pressElsewhereWords(to))),
     page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     comments: commenting,

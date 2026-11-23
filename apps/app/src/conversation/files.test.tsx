@@ -322,7 +322,7 @@ describe("a sent message's files", () => {
       { name: "notes.txt", mimeType: "text/plain", sizeBytes: 10 },
       { name: "b.jpg", mimeType: "image/jpeg", sizeBytes: 10 },
     ]
-    talk(REED, {}, storeOf(), [{ kind: "person", words: "look", id: null, files }])
+    talk(REED, {}, storeOf(), [{ kind: "person", words: "look", id: null, files, how: { kind: "typed" } }])
     const row = await shown("[data-entry-key]")
     expect([...row.querySelectorAll("[data-file-chip]")].map((chip) => [chip.textContent, chip.querySelector("svg") !== null])).toEqual([["plan.md", true], ["notes.txt", true]])
     expect(row.querySelector("[data-image-count]")!.textContent).toBe("2 images")

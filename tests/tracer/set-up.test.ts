@@ -132,7 +132,7 @@ describe("the tracer: set up from the ssh hosts the Mac knows, on two real daemo
 
   test("the stand-in program, added as the page adds it, takes one turn for Home", () => {
     expect(seen.turn).toEqual([
-      { kind: "person", words: "hello from set-up", id: SAID, files: [] },
+      { kind: "person", words: "hello from set-up", id: SAID, files: [], how: { kind: "typed" } },
       { kind: "agent", words: "I heard: hello from set-up", ended: { kind: "whole" } },
     ])
   })

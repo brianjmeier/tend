@@ -2,11 +2,38 @@
   {
     "line": "put jam on the shelf",
     "answered": null,
-    "at": "2026-11-14T09:00:00.000Z"
+    "at": "2026-11-14T09:00:00.000Z",
+    "how": {
+      "kind": "typed"
+    }
   },
   {
     "line": "and the honey",
     "answered": "I put jam on the shelf.",
-    "at": "2026-11-14T09:01:00.000Z"
+    "at": "2026-11-14T09:01:00.000Z",
+    "how": {
+      "kind": "typed"
+    }
+  },
+  {
+    "line": "Ship it on Friday.",
+    "answered": null,
+    "at": "2026-11-14T09:00:00.000Z",
+    "how": {
+      "kind": "pressed",
+      "pressed": {
+        "label": "Tell it",
+        "tool": "notes.send",
+        "input": {
+          "words": "Ship it on Friday."
+        },
+        "region": "canvas",
+        "drawnBy": {
+          "kind": "tendy",
+          "tendy": "t-builder-1"
+        },
+        "at": "2026-11-14T09:00:00.000Z"
+      }
+    }
   }
 ]

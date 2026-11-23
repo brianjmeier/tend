@@ -1884,7 +1884,7 @@ export const pressing = (make: MakePressingBench): void => {
       ])
     })
 
-    test("a press on a tool that hands words to a Tendy reaches it as the person's own line", async () => {
+    test("a press on a tool that hands words to a Tendy reaches it as the person's line, said by that press and never as typed", async () => {
       const notes = toolkit("notes", { send: { says: "Hands words to a Tendy.", input: { to: "string", words: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as TendyId, input.words) } }, [])
       const b = await make([notes], [plain("writer", [])])
       const writer = await b.wear("writer")
@@ -1893,7 +1893,8 @@ export const pressing = (make: MakePressingBench): void => {
       await writer.draw(CANVAS, { kind: "press", label: "Tell it", tool: "notes.send", input: send, glyph: null })
       expect(kindOf(await b.pressOn(own, { region: CANVAS, at: 0, tool: "notes.send", input: send }))).toBe("done")
       const told = await writer.told(own)
-      expect(told.kind === "told" ? told.told.said.map((line) => line.line) : told).toEqual(["ship it on Friday"])
+      const said = told.kind === "told" ? told.told.said.map((line) => [line.line, line.how.kind === "pressed" ? line.how.pressed.label : line.how.kind]) : told
+      expect(said).toEqual([["ship it on Friday", "Tell it"]])
     })
   })
 }

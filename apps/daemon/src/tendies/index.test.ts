@@ -554,7 +554,7 @@ describe("the roster", () => {
     const said = await b.roster.say({ tendy, words: "put jam on the shelf", id: sayOf("put jam on the shelf"), goes: "now", files: [] }, [])
     await settle()
     expect(said).toEqual({ kind: "done", done: { said: tendy } as never })
-    expect([b.program.deliveries().map((one) => one.text), await b.rows(tendy)]).toEqual([["put jam on the shelf"], [{ kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [] }, { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } }]])
+    expect([b.program.deliveries().map((one) => one.text), await b.rows(tendy)]).toEqual([["put jam on the shelf"], [{ kind: "person", words: "put jam on the shelf", id: sayOf("put jam on the shelf"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "jam is on the shelf", ended: { kind: "whole" } }]])
     expect([b.roster.data().tendies.find((one) => one.id === tendy)!.line, b.roster.state(tendy)]).toEqual(["jam is on the shelf", { kind: "idle" }])
     await b.stop()
   })
@@ -652,14 +652,14 @@ describe("the roster", () => {
   test("words said while a turn runs are steered in by a program that steers, and show once (R-664)", async () => {
     const { second, modes, persons } = await during(STEERS)
     expect([second.kind, modes]).toEqual(["done", ["prompt", "steer"]])
-    expect(persons).toEqual([{ kind: "person", words: "first", id: sayOf("first"), files: [] }, { kind: "person", words: "and this", id: sayOf("and this"), files: [] }])
+    expect(persons).toEqual([{ kind: "person", words: "first", id: sayOf("first"), files: [], how: { kind: "typed" } }, { kind: "person", words: "and this", id: sayOf("and this"), files: [], how: { kind: "typed" } }])
   })
 
   test("words said while a turn runs in a program that cannot take them are answered queued, wait for the turn, and show once", async () => {
     const { second, modes, persons } = await during(NONE)
     expect(second).toEqual({ kind: "queued", condition: { waitsFor: expect.stringContaining("turn running now to end"), on: { kind: "delivery" } } })
     expect(modes).toEqual(["prompt", "prompt"])
-    expect(persons).toEqual([{ kind: "person", words: "first", id: sayOf("first"), files: [] }, { kind: "person", words: "and this", id: sayOf("and this"), files: [] }])
+    expect(persons).toEqual([{ kind: "person", words: "first", id: sayOf("first"), files: [], how: { kind: "typed" } }, { kind: "person", words: "and this", id: sayOf("and this"), files: [], how: { kind: "typed" } }])
   })
 })
 
@@ -801,7 +801,7 @@ describe("what a Tendy was handed is kept with it", () => {
     const heldMail = async (words: string): Promise<void> => {
       await b.roster.stop(tendy, PERSON)
       b.program.play([{ kind: "say", text: "read it" }])
-      await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: lead }, words, kind: "mail", id: null, goes: "now", files: [], letter: null })
+      await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: lead }, words, kind: "mail", id: null, goes: "now", files: [], letter: null, pressed: null })
     }
     const answered = async (asked: Promise<Answer>): Promise<string> => {
       const seen = { kind: "unanswered" }
@@ -1465,7 +1465,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     const resting = await b.roster.resume(b.roster.root()!, PERSON)
     await b.roster.stop(tendy, PERSON)
     b.program.play([{ kind: "say", text: "read it" }])
-    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the shelf is ready", kind: "mail", id: null, goes: "now", files: [], letter: null })
+    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the shelf is ready", kind: "mail", id: null, goes: "now", files: [], letter: null, pressed: null })
     const beforeResume = b.program.deliveries().length
     const resumed = await b.roster.resume(tendy, PERSON)
     while (b.program.deliveries().length === 0 || b.roster.state(tendy).kind !== "idle") await settle()
@@ -1963,7 +1963,7 @@ describe("the person starts a Tendy over", () => {
     const rows = await b.rows(tendy)
     expect([over, after.conversation, b.writer.doc().revision, b.ran.live(tendy), b.program.launches().length]).toEqual([{ kind: "done", done: { startedOver: tendy } as never }, null, revision + 1, null, 1])
     expect({ ...after, conversation: before.conversation } as Json).toEqual(before)
-    expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null, files: [] }, { kind: "person", words: "build it", id: sayOf("build it"), files: [] }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "startedOver" }])
+    expect(rows).toEqual([{ kind: "person", words: "build the shelf", id: null, files: [], how: { kind: "typed" } }, { kind: "person", words: "build it", id: sayOf("build it"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "on it", ended: { kind: "whole" } }, { kind: "startedOver" }])
     await b.stop()
   })
 
@@ -3126,7 +3126,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const rows = await b.rows(tendy)
     await b.stop()
     expect([kindOf(answer), during, b.program.deliveries().map((one) => [one.mode, one.text])]).toEqual(["done", "working", [["prompt", BRIEF]]])
-    expect(rows.filter((row) => (row as { kind: string }).kind === "person" || (row as { kind: string }).kind === "agent")).toEqual([{ kind: "person", words: BRIEF, id: null, files: [] }, { kind: "agent", words: "on the shelf now", ended: { kind: "whole" } }])
+    expect(rows.filter((row) => (row as { kind: string }).kind === "person" || (row as { kind: string }).kind === "agent")).toEqual([{ kind: "person", words: BRIEF, id: null, files: [], how: { kind: "typed" } }, { kind: "agent", words: "on the shelf now", ended: { kind: "whole" } }])
   })
 
   test("a Tendy's start: the brief shows as words from that Tendy, in the mail row, unframed, and nothing goes through mail", async () => {
@@ -3164,7 +3164,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await settle()
     const before = [texts(b), await b.rows(helper)]
     b.program.play([{ kind: "say", text: "allow" }])
-    await b.talks.of(helper)!.deliver({ by: { kind: "tend" }, words: "the check", kind: "mail", id: null, goes: "now", files: [], letter: null })
+    await b.talks.of(helper)!.deliver({ by: { kind: "tend" }, words: "the check", kind: "mail", id: null, goes: "now", files: [], letter: null, pressed: null })
     await idle(b, helper, 1)
     await b.stop()
     expect([before, texts(b), b.program.launches()[0]!.guidance.items.at(-1)]).toEqual([[[], []], ["the check"], "Your brief: You are the reviewer of one Tendy's calls."])
@@ -3178,7 +3178,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await rested(b, tendy)
     const rows = await b.rows(tendy)
     await b.stop()
-    expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "person", words: BRIEF, id: null, files: [] }]])
+    expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "person", words: BRIEF, id: null, files: [], how: { kind: "typed" } }]])
   })
 
   test("a brief the program does not take leaves the start done, the Tendy resting, and a note in its transcript saying it was not sent and why; nothing is sent again", async () => {
@@ -3219,7 +3219,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await rested(b, tendy)
     await b.stop()
     expect([resumed, texts(b)]).toEqual([3, [BRIEF, "after the start over", `${NOTICE}\n\nafter the role`, "after the restore"]])
-    expect(talked(await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "person")).toEqual([BRIEF, "after the start over", "after the role", "after the restore"].map((words) => ({ kind: "person", words, id: words === BRIEF ? null : sayOf(words), files: [] })))
+    expect(talked(await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "person")).toEqual([BRIEF, "after the start over", "after the role", "after the restore"].map((words) => ({ kind: "person", words, id: words === BRIEF ? null : sayOf(words), files: [], how: { kind: "typed" } })))
   })
 
   test("a restart does not send the brief again: the Tendy rests until words reach it, and its program hears only those", async () => {
@@ -3545,7 +3545,7 @@ describe("an interrupted turn, offered and carried on (from conversation-host.ts
   test("tendies.continue hands the program Tend's words, then lets go of what the Stop held, in that order; the turn it starts counts once", async () => {
     const { b, tendy } = await stoppedMidTurn(fakeWorld(FAKE_START))
     const before = turnsIn(b, tendy)
-    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the jars are in", kind: "mail", id: null, goes: "now", files: [], letter: null })
+    const held = await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "the jars are in", kind: "mail", id: null, goes: "now", files: [], letter: null, pressed: null })
     b.program.play([{ kind: "say", text: "carrying on" }])
     const carried = await b.roster.carryOn(tendy, PERSON)
     b.program.play([{ kind: "say", text: "read it" }])
@@ -3700,9 +3700,9 @@ describe("the turns a Tendy has ended", () => {
     b.program.play([{ kind: "say", text: "on it" }])
     await words(b, tendy, "build the shelf")
     const byWords = await counted(b, tendy, 1)
-    await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "a letter", kind: "mail", id: null, goes: "now", files: [], letter: null })
+    await b.talks.of(tendy)!.deliver({ by: { kind: "tendy", tendy: b.roster.root()! }, words: "a letter", kind: "mail", id: null, goes: "now", files: [], letter: null, pressed: null })
     const byMail = await counted(b, tendy, 2)
-    await b.talks.of(tendy)!.deliver({ by: { kind: "tend" }, words: "look again", kind: "wake", id: null, goes: "now", files: [], letter: null })
+    await b.talks.of(tendy)!.deliver({ by: { kind: "tend" }, words: "look again", kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
     const byWake = await counted(b, tendy, 3)
     b.program.play([{ kind: "say", text: "done" }, { kind: "tell", event: { kind: "turn-ended" } }, { kind: "tell", event: { kind: "turn-started" } }, { kind: "say", text: "and one more of my own" }])
     await words(b, tendy, "and the jars")

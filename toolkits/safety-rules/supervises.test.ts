@@ -204,7 +204,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
   test("pr.requestReview goes to the reviewer, which allows it only citing the person's own typed words, and the call runs carrying them", async () => {
     const { g, tend, id } = planted()
     await ruled(g, tend, LEFT_OPEN)
-    g.words.say(id, { line: "Ask a reviewer to look at it.", answered: "Shall I ask for a review?", at: AT })
+    g.words.say(id, { line: "Ask a reviewer to look at it.", answered: "Shall I ask for a review?", at: AT, how: { kind: "typed" } })
     const check = await held(g, () => tend.call("pr.requestReview", { reviewers: ["someone"] }))
     const verdict = (words: readonly Json[]): Promise<Answer> => g.tendOf(check.reviewer).call("safety-rules.verdict", { check: check.check, verdict: "allow", reason: "the person asked", words: [...words] })
     expect(whyOf(await verdict([]))).toContain("is allowed only on the person's own typed words")

@@ -222,7 +222,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
 
   test("a Builder started from the app's procedure answers its brief with nothing said: the brief is the person's first words in its transcript", () => {
     expect(seen.builder.first.filter((row) => row.kind === "person" || row.kind === "agent")).toEqual([
-      { kind: "person", words: "add the missing test on the shelf", id: null, files: [] },
+      { kind: "person", words: "add the missing test on the shelf", id: null, files: [], how: { kind: "typed" } },
       { kind: "agent", words: "I heard: add the missing test on the shelf", ended: { kind: "whole" } },
     ])
   })

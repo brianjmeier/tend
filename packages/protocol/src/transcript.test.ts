@@ -1,11 +1,37 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { transcriptRow, wholeAt, wholeSegment, type TranscriptRow } from "./transcript"
+import { PROCEDURES } from "./procedures"
+import { personLine, transcriptRow, wholeAt, wholeSegment, type TranscriptRow } from "./transcript"
 
 const decoded = (row: unknown) => decodeWith(transcriptRow, row)
 
 const tool = (outcome: unknown): unknown => ({ kind: "tool", tool: "command", input: { kind: "said", input: { command: "ls" } }, output: "a.ts", outcome, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } })
+
+describe("how the person said a line", () => {
+  const pressed = { label: "Approve", tool: "messages.mail", input: { to: "t-moss", body: "ship it" }, region: "canvas", drawnBy: { kind: "tendy", tendy: "t-moss" }, at: "2026-01-05T09:00:00.000Z" }
+
+  test("a person's row is typed or pressed with the record it came from, and one kept before rows said how reads as typed", () => {
+    const typed = { kind: "person", words: "ship it", id: null, files: [], how: { kind: "typed" } }
+    const fromPress = { ...typed, how: { kind: "pressed", pressed } }
+    const before = { kind: "person", words: "ship it", id: null, files: [] }
+    expect([decodeWith(transcriptRow, typed), decodeWith(transcriptRow, fromPress), decodeWith(transcriptRow, before)]).toEqual([
+      { kind: "decoded", value: typed as TranscriptRow },
+      { kind: "decoded", value: fromPress as TranscriptRow },
+      { kind: "decoded", value: typed as TranscriptRow },
+    ])
+  })
+
+  test("a line the person said, and a line told to a Tendy, read as typed when they say nothing of how", () => {
+    const told = PROCEDURES["tendies.told"].answer
+    const line = { line: "ship it", answered: null, at: "2026-01-05T09:00:00.000Z" }
+    const toldBefore = decodeWith(told, { kind: "told", told: { brief: null, said: [line] } })
+    expect([decodeWith(personLine, line), toldBefore]).toEqual([
+      { kind: "decoded", value: { ...line, how: { kind: "typed" } } },
+      { kind: "decoded", value: { kind: "told", told: { brief: null, said: [{ ...line, how: { kind: "typed" } }] } } },
+    ])
+  })
+})
 
 describe("a tool row", () => {
   test("keeps what it was asked and what it answered, and closes done, failed or blocked with why, or stopped, and no other way", () => {

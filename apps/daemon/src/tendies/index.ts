@@ -42,6 +42,7 @@ import {
   type RoleTaking,
   type KeptFile,
   type Leaves,
+  type SayId,
   type Saying,
   type SayOf,
   type TakenBack,
@@ -118,6 +119,7 @@ export type Tendies = {
   pressed(tendy: TendyId): readonly Pressed[]
   keepPressed(tendy: TendyId, pressed: Pressed): Promise<Answer | null>
   say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
+  sayPressed(tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
   known(tendy: TendyId): boolean
@@ -633,7 +635,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null
       ? refusedWith("gone", "its program ended before its brief reached it")
-      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], letter: null })
+      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
     if (delivered.kind !== "refused") return
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
@@ -768,7 +770,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const continued = async (entry: Live): Promise<void> => {
     const conversation = conversations.of(entry.id)
-    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], letter: null })
+    const delivered = conversation === null ? null : await conversation.deliver({ by: TEND, words: CONTINUE_WORDS, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
     if (delivered !== null && delivered.kind !== "refused") return
     owed.add(entry.id)
     report(`telling ${entry.name} to continue its interrupted work`, new Error(delivered === null ? "its program ended before it heard" : delivered.refusal.why))
@@ -803,14 +805,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return relaunch(entry, "kept")
   }
 
-  const say = async (saying: Saying, files: readonly KeptFile[]): Promise<Answer> => {
-    const answer = await sayOnce(saying, files)
-    return answer.kind === "replaced" ? (await sayOnce(saying, files)).answer : answer.answer
+  const sayAs = async (saying: Saying, files: readonly KeptFile[], pressed: Pressed | null): Promise<Answer> => {
+    const answer = await sayOnce(saying, files, pressed)
+    return answer.kind === "replaced" ? (await sayOnce(saying, files, pressed)).answer : answer.answer
   }
+
+  const say = (saying: Saying, files: readonly KeptFile[]): Promise<Answer> => sayAs(saying, files, null)
+
+  const sayPressed = (tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer> => sayAs({ tendy, words, id, goes: "after", files: [] }, [], pressed)
 
   type Said = { readonly kind: "said" | "replaced"; readonly answer: Answer }
 
-  const sayOnce = async (saying: Saying, files: readonly KeptFile[]): Promise<Said> => {
+  const sayOnce = async (saying: Saying, files: readonly KeptFile[], pressed: Pressed | null): Promise<Said> => {
     const said = (answer: Answer): Said => ({ kind: "said", answer })
     const entry = live(saying.tendy)
     if (!isLive(entry)) return said(entry)
@@ -822,7 +828,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(entry.id)
     if (conversation === null) return said(refused("gone", `${entry.name}'s run ended before it heard you`))
     if (saying.goes === "now") await dismissAsks(entry.id)
-    const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files, letter: null })
+    const delivered = await conversation.deliver({ by: { kind: "person" }, words: saying.words, kind: "words", id: saying.id, goes: saying.goes, files, letter: null, pressed })
     const replaced = delivered.kind === "refused" && conversations.of(entry.id) !== conversation
     return { kind: replaced ? "replaced" : "said", answer: answered(entry, delivered) }
   }
@@ -1467,7 +1473,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     const lines = await conversations.pages(tendy).personLines()
-    return { kind: "told", told: { brief: entry.brief === "" ? null : entry.brief, said: lines.map((one) => ({ line: one.line, answered: one.answered, at: one.at })) } }
+    return { kind: "told", told: { brief: entry.brief === "" ? null : entry.brief, said: lines.map((one) => ({ line: one.line, answered: one.answered, at: one.at, how: one.how })) } }
   }
 
   const archivedLine = (record: Ended): ArchivedLine => ({
@@ -1541,6 +1547,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     pressed: (tendy) => pressedIn(writer.doc(), tendy),
     keepPressed,
     say,
+    sayPressed,
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,
     known: (tendy) => find(tendy) !== null,
