@@ -6,6 +6,7 @@ import { answer, detailOf, head, ok, pull, status, TEND, type Pull } from "../gi
 import github from "../github/index"
 import { allSent, doneOf, ONE, planted } from "./fixtures"
 import pr from "./index"
+import { BOT_NUDGE_SETTING } from "./landing"
 import { NUDGE_AFTER_MINUTES, NUDGE_AFTER_SETTING } from "./nudge"
 import { WATCH_LOOK_MS } from "./watch"
 
@@ -58,6 +59,10 @@ const reads = (g: Garden): number => allSent(g).filter((sent) => sent.url.endsWi
 const posting = (g: Garden): void => g.world.http.respond("POST", COMMENTS, ok({ id: 9, html_url: `${LINK}#issuecomment-9` }))
 
 describe("the review bot is asked again on the clock", () => {
+  test("the comment that asks the bot is declared trimmed, as every reader of it trims what it compares", () => {
+    expect(BOT_NUDGE_SETTING.control).toEqual({ kind: "text", trims: true })
+  })
+
   test("pr looks every 15 minutes and declares the age a head must reach as a setting, 15 minutes unless the person chooses another", () => {
     expect(WATCH_LOOK_MS).toBe(15 * 60_000)
     expect([pr.settings.some((one) => one.id === NUDGE_AFTER_SETTING.id), NUDGE_AFTER_SETTING.default, NUDGE_AFTER_SETTING.control]).toEqual([true, "15", { kind: "select", options: [{ value: "15", words: "15 minutes" }, { value: "30", words: "30 minutes" }, { value: "60", words: "An hour" }] }])

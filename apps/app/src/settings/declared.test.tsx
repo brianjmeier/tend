@@ -20,7 +20,7 @@ type Kept = { readonly id: string; readonly label: string; readonly control: Con
 const MOST: Kept = { id: "databases.maxRunning", label: "The most databases running at once", control: { kind: "count", least: 1, most: 100 }, value: 8 }
 const IDLE: Kept = { id: "databases.idleLimit", label: "Stop a database once it sits unused this long", control: { kind: "duration", least: 60_000 }, value: 7_200_000 }
 const HOST: Kept = { id: "tunnels.host", label: "The remote machine the tunnels reach", control: { kind: "sshHost" }, value: "" }
-const BOT: Kept = { id: "pr.botNudge", label: "The comment that asks the review bot", control: { kind: "text", trims: false }, value: "@bot resolve" }
+const NOTE: Kept = { id: "pr.landedNote", label: "The note left on a pull request Tend lands", control: { kind: "text", trims: false }, value: "Landed by Tend" }
 
 type Written = { readonly id: string; readonly value: Json | null }
 
@@ -95,7 +95,7 @@ const NO_HOSTS = answered({ hosts: [], notes: [] })
 
 describe("a setting is drawn by what its value is", () => {
   test("a count, a length of time and an ssh host are drawn by their kind, none as a box of text or JSON; text is still a text field", async () => {
-    const shown = home([MOST, IDLE, HOST, BOT], NO_HOSTS)
+    const shown = home([MOST, IDLE, HOST, NOTE], NO_HOSTS)
     await opened(shown.client)
     const rows = await Promise.all([MOST, IDLE, HOST].map((one) => shownRow(one.id)))
     const typed = (row: HTMLElement) => within(row).queryAllByRole("textbox").map((box) => (box as HTMLInputElement).inputMode)
@@ -104,21 +104,21 @@ describe("a setting is drawn by what its value is", () => {
       [0, ["numeric", "numeric"]],
       [0, []],
     ])
-    expect((within(await shownRow(BOT.id)).getByRole("textbox", { name: BOT.label }) as HTMLInputElement).value).toBe("@bot resolve")
+    expect((within(await shownRow(NOTE.id)).getByRole("textbox", { name: NOTE.label }) as HTMLInputElement).value).toBe("Landed by Tend")
   })
 
   test("a text setting declared as a name, an address or a path is written trimmed, and one of a person's own words as typed", async () => {
     const SCRIPT: Kept = { id: "tunnels.script", label: "The tunnel script on this Mac", control: { kind: "text", trims: true }, value: "tunnel" }
-    const shown = home([SCRIPT, BOT], NO_HOSTS)
+    const shown = home([SCRIPT, NOTE], NO_HOSTS)
     await opened(shown.client)
-    for (const [one, typed] of [[SCRIPT, "  /usr/local/bin/tunnel \n"], [BOT, "  @bot resolve, please  "]] as const) {
+    for (const [one, typed] of [[SCRIPT, "  /usr/local/bin/tunnel \n"], [NOTE, "  Landed by Tend, please  "]] as const) {
       const box = within(await shownRow(one.id)).getByRole("textbox", { name: one.label })
       fireEvent.change(box, { target: { value: typed } })
       await act(async () => void fireEvent.keyDown(box, { key: "Enter" }))
     }
     await waitFor(() => expect(shown.written).toEqual([
       { id: "tunnels.script", value: "/usr/local/bin/tunnel" },
-      { id: "pr.botNudge", value: "  @bot resolve, please  " },
+      { id: "pr.landedNote", value: "  Landed by Tend, please  " },
     ]))
   })
 

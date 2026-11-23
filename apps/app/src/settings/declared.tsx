@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react"
 
-import type { From, Json, ListControl, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
+import type { Control, From, Json, ListControl, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
+import { typedOf } from "../../../../packages/view/src/item-fields"
 import type { Choice } from "../../../../packages/view/src/index"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
@@ -53,10 +54,10 @@ export type Place = {
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
-function TextField({ setting, value, trims, onCommit }: { readonly setting: Setting; readonly value: string; readonly trims: boolean; readonly onCommit: (value: string) => void }) {
+function TextField({ setting, control, value, onCommit }: { readonly setting: Setting; readonly control: Control; readonly value: string; readonly onCommit: (value: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = (): void => {
-    const typed = draft !== null && trims ? draft.trim() : draft
+    const typed = draft === null ? null : typedOf(control, draft)
     if (typed !== null && typed !== value) onCommit(typed)
     setDraft(null)
   }
@@ -104,7 +105,7 @@ function Field({ setting, now, state, place }: { readonly setting: Setting; read
   const control = setting.control
   if (control.kind === "secret" || control.kind === "list") return null
   if (control.kind === "json") return <JsonField setting={setting} value={now.value} onCommit={choose} onBroken={(why) => state.refuse(setting, why)} />
-  return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), onChoose: choose }) ?? <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} trims={control.kind === "text" && control.trims} onCommit={choose} />
+  return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), onChoose: choose }) ?? <TextField setting={setting} control={control} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
 }
 
 const fromWords = (from: From, place: Place): string => {
@@ -159,7 +160,7 @@ function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; 
   const now = shown(listed, state.edits.get(setting.id), place.here)
   return (
     <div data-setting={setting.id}>
-      <div className={cx(ROW, "flex-wrap")}>
+      <div className={cx(ROW, "flex-wrap [&>:last-child]:ml-auto")}>
         <span className="min-w-[180px] flex-1 break-words">{setting.label}</span>
         <span className={MARK}>{fromWords(now.from, place)}</span>
         {isHere(now.from, place.here) ? (
