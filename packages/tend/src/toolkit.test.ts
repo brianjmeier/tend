@@ -166,6 +166,14 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ parts: { author } }))).toThrow('toolkit "hours": parts.author.owes must name the call the part owes, as toolkit.tool, or be null when it owes none')
   })
 
+  test("a fill whose code takes another input than its open tool's does not compile", () => {
+    const review = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
+    // @ts-expect-error
+    const other = fill(review, async (_tend, input: { readonly other: string }) => done("reviewed", input.other))
+    const same = fill(review, async (_tend, input) => done("reviewed", input.change))
+    expect([other.open.input, same.open.input]).toEqual([{ change: "string" }, { change: "string" }])
+  })
+
   test("an open tool has words, an input and onlyReads and no code; a part fills one by its call name with code taking its input, its own toolkit's or another's; a fill named by no call or naming no open tool of its own toolkit is refused", () => {
     const review = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
     const loaded = defineToolkit({ ...toolkit({}), tools: { now: toolkit({}).tools.now!, review }, parts: { author: { tools: {}, fills: { "hours.review": fill(review, async (_tend, input) => done("reviewed", input.change)) }, listens: [], skills: [], owes: null } } })
