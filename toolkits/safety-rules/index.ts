@@ -42,17 +42,19 @@ const ownRules = async (tend: Tend, cwd: string | null): Promise<Rules | null | 
 
 const NO_TIERS = { allow: [], deny: [], check: [], denyAbsolute: [] }
 
+const ALLOWS_OR_REFUSES = { path: ["grants", "kind"], is: ["allow", "refuse"] }
+
 const DECISIONS_LIST: ListControl = {
   kind: "list",
   titledBy: "says",
   starts: { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" },
   fields: [
-    { path: ["says"], label: "Says", control: { kind: "text" } },
-    { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] } },
-    { path: ["grants", "on"], label: "On", control: { kind: "select", options: ON_OPTIONS } },
-    { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" } },
-    { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" } },
-    { path: ["until"], label: "Until", control: { kind: "moment" } },
+    { path: ["says"], label: "Says", control: { kind: "text" }, when: null },
+    { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] }, when: null },
+    { path: ["grants", "on"], label: "On", control: { kind: "select", options: ON_OPTIONS }, when: ALLOWS_OR_REFUSES },
+    { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" }, when: ALLOWS_OR_REFUSES },
+    { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
+    { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
   ],
 }
 

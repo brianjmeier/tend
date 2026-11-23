@@ -23,7 +23,9 @@ export type FieldControl =
   | { readonly kind: "executable"; readonly machine: readonly string[]; readonly program: readonly string[] }
   | { readonly kind: "mcpTools"; readonly server: readonly string[] }
 
-export type ItemField = { readonly path: readonly string[]; readonly label: string; readonly control: FieldControl }
+export type Applies = { readonly path: readonly string[]; readonly is: readonly string[] }
+
+export type ItemField = { readonly path: readonly string[]; readonly label: string; readonly control: FieldControl; readonly when: Applies | null }
 
 export type ListControl = { readonly kind: "list"; readonly titledBy: string; readonly starts: Json; readonly fields: readonly ItemField[] }
 
@@ -51,7 +53,9 @@ export const fieldControl = union<FieldControl>({
   mcpTools: { server: list(text) },
 })
 
-const itemField: Decoder<ItemField> = struct<ItemField>({ path: list(text), label: text, control: fieldControl })
+const applies = struct<Applies>({ path: list(text), is: list(text) })
+
+const itemField: Decoder<ItemField> = struct<ItemField>({ path: list(text), label: text, control: fieldControl, when: nullable(applies) })
 
 export const control = union<Control>({
   ...DRAWN,
@@ -153,6 +157,18 @@ const offeredFrom = (field: FieldControl): readonly (readonly [readonly string[]
 
 const spot = (path: readonly string[]): string => path.join(".")
 
+const whenRefusal = (list: ListControl, field: ItemField, named: string): string | null => {
+  if (field.when === null) return null
+  const at = spot(field.when.path)
+  const values = field.when.is.join(" or ")
+  if (at === spot(field.path)) return `${named} applies when ${at} is ${values}, which is itself`
+  if (field.when.is.length === 0) return `${named} applies when ${at} is none of nothing: name a value it applies at, or write when: null`
+  const on = list.fields.find((one) => spot(one.path) === at)
+  if (on === undefined) return `${named} applies when ${at} is ${values}, and no field of the item is at ${at}`
+  const wrong = field.when.is.find((value) => kindRefusal(on.control, value) !== null)
+  return wrong === undefined ? null : `${named} applies when ${at} is ${wrong}, which its ${on.control.kind} field cannot write`
+}
+
 const fieldRefusal = (list: ListControl, field: ItemField, at: number): string | null => {
   const named = `fields[${at}]`
   if (field.path.length === 0) return `${named} names no place in the item`
@@ -160,7 +176,8 @@ const fieldRefusal = (list: ListControl, field: ItemField, at: number): string |
   if (starts === undefined) return `${named} at ${spot(field.path)} names a place its new item, starts, does not hold`
   if (kindRefusal(field.control, starts) !== null) return `${named} at ${spot(field.path)} starts as ${JSON.stringify(starts)}, which its ${field.control.kind} field cannot write`
   const wrong = offeredFrom(field.control).find(([path, kind]) => list.fields.find((one) => spot(one.path) === spot(path))?.control.kind !== kind)
-  return wrong === undefined ? null : `${named} is offered from ${spot(wrong[0])}, which is not a ${wrong[1]} field`
+  if (wrong !== undefined) return `${named} is offered from ${spot(wrong[0])}, which is not a ${wrong[1]} field`
+  return whenRefusal(list, field, named)
 }
 
 export const fieldsRefusal = (list: ListControl): string | null => {

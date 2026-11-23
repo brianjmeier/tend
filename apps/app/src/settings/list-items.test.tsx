@@ -16,10 +16,10 @@ afterEach(cleanup)
 const HOME = TendyId.spelled("t-home")
 
 const FIELDS: readonly ItemField[] = [
-  { path: ["name"], label: "Name", control: { kind: "text" } },
-  { path: ["where", "machine"], label: "Machine", control: { kind: "machine" } },
-  { path: ["who"], label: "Role", control: { kind: "role", none: "Every role" } },
-  { path: ["until"], label: "Until", control: { kind: "moment" } },
+  { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+  { path: ["where", "machine"], label: "Machine", control: { kind: "machine" }, when: null },
+  { path: ["who"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
+  { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
 ]
 
 const STARTS = { name: "", where: { machine: "" }, who: null, until: "" }
@@ -98,8 +98,8 @@ describe("a list's item is drawn from the fields the list declares", () => {
   test("a field offered from the machine shows what the machine chosen last has, though an earlier machine answers after it", async () => {
     const answers = new Map<string, (read: ProgramsRead) => void>()
     const fields: readonly ItemField[] = [
-      { path: ["machine"], label: "Machine", control: { kind: "machine" } },
-      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] } },
+      { path: ["machine"], label: "Machine", control: { kind: "machine" }, when: null },
+      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] }, when: null },
     ]
     const slow: ItemOffers = { ...offers([]), programsOn: (machine) => new Promise((resolve) => void answers.set(machine, resolve)) }
     render(<ListRows label="Programs" titledBy="name" starts={{ machine: "", kind: "" }} fields={fields} offers={slow} items={[]} isOwn={() => true} words={() => "chosen here"} write={() => {}} save={async () => null} />)

@@ -37,13 +37,14 @@ type Declared = { readonly id: string; readonly heading: string; readonly label:
 const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, default: "reviewing" }
 const REPOSITORY: Declared = { id: "builder.repository", heading: "Builder", label: "The repository each Builder works in", control: { kind: "text" }, default: "" }
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
+const ALLOWS = { path: ["grants", "kind"], is: ["allow", "refuse"] }
 const DECISION_FIELDS: readonly ItemField[] = [
-  { path: ["says"], label: "Says", control: { kind: "text" } },
-  { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] } },
-  { path: ["grants", "on"], label: "On", control: { kind: "select", options: [{ value: "command", words: "Commands" }, { value: "tool", words: "Tend's tools" }, { value: "edit", words: "File edits" }, { value: "read", words: "File reads" }, { value: "mcp", words: "MCP tools" }, { value: "web", words: "Web requests" }, { value: "other", words: "Other calls" }] } },
-  { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" } },
-  { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" } },
-  { path: ["until"], label: "Until", control: { kind: "moment" } },
+  { path: ["says"], label: "Says", control: { kind: "text" }, when: null },
+  { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] }, when: null },
+  { path: ["grants", "on"], label: "On", control: { kind: "select", options: [{ value: "command", words: "Commands" }, { value: "tool", words: "Tend's tools" }, { value: "edit", words: "File edits" }, { value: "read", words: "File reads" }, { value: "mcp", words: "MCP tools" }, { value: "web", words: "Web requests" }, { value: "other", words: "Other calls" }] }, when: ALLOWS },
+  { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" }, when: ALLOWS },
+  { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
+  { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
 ]
 const DECISIONS: Declared = { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", starts: STARTS, fields: DECISION_FIELDS }, default: [] }
 const SOUND: Declared = { id: "agents.sound", heading: "Agents", label: "Sound", control: { kind: "toggle" }, default: true }
@@ -727,7 +728,7 @@ describe("saving (ledger 240 #4)", () => {
 })
 
 describe("a list", () => {
-  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] }, default: [{ says: "Keep it short." }] }
+  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] }, default: [{ says: "Keep it short." }] }
   const RUN = { says: "Run the tests.", grants: { kind: "allow", on: "command", pattern: "bun test*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const READ = { says: "Read the docs.", grants: { kind: "allow", on: "read", pattern: "/docs/*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const DEPLOY = { says: "Never deploy.", grants: { kind: "refuse", on: "command", pattern: "deploy*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
@@ -852,7 +853,7 @@ describe("a list", () => {
   })
 
   test("a field kept as JSON that is not JSON is said under the item, which stays open with what was typed, and nothing is sent; a later good save closes it and clears the words", async () => {
-    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", starts: { name: "", shape: {} }, fields: [{ path: ["name"], label: "Name", control: { kind: "text" } }, { path: ["shape"], label: "Shape", control: { kind: "json" } }] }, default: [] }
+    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", starts: { name: "", shape: {} }, fields: [{ path: ["name"], label: "Name", control: { kind: "text" }, when: null }, { path: ["shape"], label: "Shape", control: { kind: "json" }, when: null }] }, default: [] }
     const shown = atHome([SHAPES], ALWAYS)
     await openHome(shown.client)
     const before = shown.writes().length
@@ -946,6 +947,25 @@ describe("a list", () => {
     expect(sent(shown, before)).toEqual([[RUN, changed]])
   })
 
+  const drawn = (id: string): readonly string[] => [...entry(id).querySelectorAll("[data-field]")].map((one) => one.getAttribute("data-field") ?? "")
+
+  test("On and Pattern are drawn only while it allows or refuses: read-only git hides them, and what they held is kept as it was", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await chosenFirst(shown, HOME, DECISIONS.id, [RUN])
+    await openHome(shown.client)
+    const before = shown.writes().length
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Run the tests." }))
+    expect(drawn(DECISIONS.id)).toEqual(["says", "grants.kind", "grants.on", "grants.pattern", "role", "until"])
+    await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "Read-only git" }))
+    expect(drawn(DECISIONS.id)).toEqual(["says", "grants.kind", "role", "until"])
+    expect([within(entry(DECISIONS.id)).queryByRole("button", { name: "On" }), within(entry(DECISIONS.id)).queryByRole("textbox", { name: "Pattern" })]).toEqual([null, null])
+    await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "Refuse" }))
+    expect([word(DECISIONS.id, "On"), typed(DECISIONS.id, "Pattern").value]).toEqual(["Commands", "bun test*"])
+    await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "Read-only git" }))
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(sent(shown, before)).toEqual([[{ ...RUN, grants: { ...RUN.grants, kind: "readOnlyGit" } }]]))
+  })
+
   test("a decision kept before its fields were declared, with no place for some of them, opens, is drawn, and is written back as it was where nothing was changed", async () => {
     const GIT = { says: "Read-only git.", grants: { kind: "readOnlyGit" }, role: "builder", until: "2099-01-01T00:00:00.000Z" }
     const shown = atHome([DECISIONS], ALWAYS)
@@ -953,7 +973,7 @@ describe("a list", () => {
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read-only git." }))
-    expect([within(entry(DECISIONS.id)).getByRole("radio", { name: "Read-only git" }).getAttribute("aria-checked"), typed(DECISIONS.id, "Pattern").value, word(DECISIONS.id, "Role")]).toEqual(["true", "", "Builder"])
+    expect([within(entry(DECISIONS.id)).getByRole("radio", { name: "Read-only git" }).getAttribute("aria-checked"), word(DECISIONS.id, "Role")]).toEqual(["true", "Builder"])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(sent(shown, before)).toEqual([[GIT]]))
   })

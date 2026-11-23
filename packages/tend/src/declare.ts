@@ -76,7 +76,15 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
-const UNFIELDED = 'is missing: a list says the fields of its item, like fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }]'
+const UNFIELDED = 'is missing: a list says the fields of its item, like fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }]'
+
+const UNWHENED = 'is missing: a field says when it applies, null for always, or the field and values it applies at, like when: { path: ["grants", "kind"], is: ["allow", "refuse"] }'
+
+const unwhened = (control: unknown, at: string): string | null => {
+  if (!isRecord(control) || control.kind !== "list" || !Array.isArray(control.fields)) return null
+  const index = control.fields.findIndex((one: unknown) => isRecord(one) && !Object.hasOwn(one, "when"))
+  return index < 0 ? null : `${at}.fields[${index}].when`
+}
 
 const UNWORDED = 'has no words: a select says what a person calls each option, like options: [{ value: "readOnlyGit", words: "Read-only git" }]'
 
@@ -98,6 +106,8 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     const id = spelledAs(SettingId, setting.id, `${field}.id`, fault)
     if (!isUnder(owner, id)) fault(`${field}.id`, `${id} is not declared under ${owner}: name it ${owner} or ${owner}.<name>`)
     if (isRecord(setting.control) && setting.control.kind === "list" && !Object.hasOwn(setting.control, "fields")) fault(`${field}.control.fields`, UNFIELDED)
+    const whenless = unwhened(setting.control, `${field}.control`)
+    if (whenless !== null) fault(whenless, UNWHENED)
     const unworded = unwordedIn(setting.control, `${field}.control`)
     if (unworded !== null) fault(unworded, UNWORDED)
     const drawn = decodeWith(control, setting.control)

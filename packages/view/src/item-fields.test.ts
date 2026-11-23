@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { RoleId } from "../../protocol/src/index"
-import { executableOffersOf, itemWith, machinePicksOf, momentOf, momentShownOf, programKindPicksOf, rolePicksOf, toolPicksOf } from "./item-fields"
+import { RoleId, type ItemField } from "../../protocol/src/index"
+import { executableOffersOf, fieldsApplyingOf, itemWith, machinePicksOf, momentOf, momentShownOf, programKindPicksOf, rolePicksOf, toolPicksOf } from "./item-fields"
 
 const MACHINES = [
   { value: "local", label: "This machine" },
@@ -17,6 +17,23 @@ describe("an item's field", () => {
     expect(itemWith(kept, ["role"], "builder")).toEqual({ ...kept, role: "builder" })
     expect(itemWith(7, ["says"], "a")).toEqual({ says: "a" })
     expect(kept.grants).toEqual({ kind: "readOnlyGit" })
+  })
+})
+
+describe("the fields drawn", () => {
+  const ALLOWS = { path: ["grants", "kind"], is: ["allow", "refuse"] }
+  const FIELDS: readonly ItemField[] = [
+    { path: ["says"], label: "Says", control: { kind: "text" }, when: null },
+    { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] }, when: null },
+    { path: ["grants", "on"], label: "On", control: { kind: "text" }, when: ALLOWS },
+    { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" }, when: ALLOWS },
+  ]
+  const labels = (item: unknown): readonly string[] => fieldsApplyingOf(FIELDS, item as never).map((field) => field.label)
+
+  test("are those that apply to the item as it now is: always, or while the field they depend on holds a value they apply at", () => {
+    expect(labels({ says: "a", grants: { kind: "allow", on: "command", pattern: "make *" } })).toEqual(["Says", "Grants", "On", "Pattern"])
+    expect(labels({ says: "a", grants: { kind: "readOnlyGit", on: "command", pattern: "make *" } })).toEqual(["Says", "Grants"])
+    expect(labels({ says: "a" })).toEqual(["Says", "Grants"])
   })
 })
 

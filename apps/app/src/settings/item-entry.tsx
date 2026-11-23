@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
-import { executableOffersOf, itemWith, programKindPicksOf, toolPicksOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
+import { executableOffersOf, fieldsApplyingOf, itemWith, programKindPicksOf, toolPicksOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { thrownWords } from "../../../../packages/world/src/index"
 import { cx } from "../kit/icons"
@@ -186,7 +186,7 @@ export function ItemEntry({ label, fields, start, offers, onSave, onCancel }: It
   }
   return (
     <div role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 pl-3">
-      {fields.map((field) => (
+      {fieldsApplyingOf(fields, item).map((field) => (
         <div key={spot(field.path)} data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
           <span className="w-[88px] break-words">{field.label}</span>
           {controlOf({

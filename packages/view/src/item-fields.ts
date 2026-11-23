@@ -1,4 +1,4 @@
-import { isRecord, isZonedMoment, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
+import { isRecord, isZonedMoment, valueAt, type ItemField, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
 import type { Choice } from "./index"
 import type { ProgramsRead } from "./set-up"
 
@@ -13,7 +13,9 @@ export const itemWith = (item: Json, path: readonly string[], value: Json): Json
   return { ...fields, [key]: itemWith(fields[key] ?? null, rest, value) }
 }
 
-const textIn = (value: Json): string => (typeof value === "string" ? value : "")
+const textIn = (value: Json | undefined): string => (typeof value === "string" ? value : "")
+
+export const fieldsApplyingOf = (fields: readonly ItemField[], item: Json): readonly ItemField[] => fields.filter((field) => field.when === null || field.when.is.includes(textIn(valueAt(item, field.when.path))))
 
 export const CHOOSE_A_MACHINE = "Choose a machine"
 

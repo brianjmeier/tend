@@ -40,9 +40,9 @@ export const MCP_PROXY_SERVERS_LIST: ListControl = {
   titledBy: "name",
   starts: { name: "", url: "", pinned: [] },
   fields: [
-    { path: ["name"], label: "Name", control: { kind: "text" } },
-    { path: ["url"], label: "Address", control: { kind: "text" } },
-    { path: ["pinned"], label: "Pinned tools", control: { kind: "mcpTools", server: ["name"] } },
+    { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+    { path: ["url"], label: "Address", control: { kind: "text" }, when: null },
+    { path: ["pinned"], label: "Pinned tools", control: { kind: "mcpTools", server: ["name"] }, when: null },
   ],
 }
 

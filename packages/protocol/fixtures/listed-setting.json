@@ -145,7 +145,8 @@
             "label": "Says",
             "control": {
               "kind": "text"
-            }
+            },
+            "when": null
           },
           {
             "path": ["role"],
@@ -153,14 +154,16 @@
             "control": {
               "kind": "role",
               "none": "Every role"
-            }
+            },
+            "when": null
           },
           {
             "path": ["until"],
             "label": "Until",
             "control": {
               "kind": "moment"
-            }
+            },
+            "when": null
           }
         ]
       }

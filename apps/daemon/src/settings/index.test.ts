@@ -623,7 +623,7 @@ describe("a declaration says what it accepts", () => {
         [
           hours([
             { id: "hours.limit", label: "Limit", default: 8, control: { kind: "json" }, refuses },
-            { id: "hours.notes", label: "Notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] }, refuses },
+            { id: "hours.notes", label: "Notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] }, refuses },
           ]),
         ],
         [role(GARDENER, ["hours.now"], []), builder()],
@@ -684,7 +684,7 @@ describe("a declaration says what it accepts", () => {
 describe("a list grows down the gardens", () => {
   const NOTES = id("hours.notes")
   const notes = (): Declarations =>
-    declared(registryOf([hours([{ id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] }, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]))
+    declared(registryOf([hours([{ id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] }, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]))
   const note = (says: string): Json => ({ says })
   const at = (garden: TendyId) => ({ kind: "chosen", at: garden }) as const
   const DEFAULT = { kind: "default" } as const

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeWith } from "./decode"
+import { decodeWith, type Json } from "./decode"
 import { canWrite, control, fieldsRefusal, kindRefusal, lengthWords, listedSetting, writeAt, type Control } from "./settings"
 
 describe("a setting", () => {
@@ -70,7 +70,7 @@ describe("a setting", () => {
   })
 
   test("a list writes an array and nothing else, names the field that titles its rows, says what a new item starts as and the fields of its item", () => {
-    const decisions = { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] } as const
+    const decisions = { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] } as const
     expect([canWrite(decisions, []), canWrite(decisions, [{ says: "a" }, 2]), canWrite(decisions, { says: "a" }), canWrite(decisions, null), canWrite(decisions, "[]")]).toEqual([true, true, false, false, false])
     expect([decodeWith(control, decisions).kind, decodeWith(control, { kind: "list", titledBy: "says", fields: [] }).kind, decodeWith(control, { kind: "list", starts: {}, fields: [] }).kind, decodeWith(control, { kind: "list", titledBy: "says", starts: {} }).kind]).toEqual(["decoded", "refused", "refused", "refused"])
     expect(decodeWith(control, decisions)).toEqual({ kind: "decoded", value: decisions } as never)
@@ -103,15 +103,15 @@ describe("a setting", () => {
 
   test("a list's field is any kind a setting has, or one offered from another field of the same item", () => {
     const fields = [
-      { path: ["machine"], label: "Machine", control: { kind: "machine" } },
-      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] } },
-      { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] } },
-      { path: ["name"], label: "Name", control: { kind: "text" } },
-      { path: ["pinned"], label: "Pinned tools", control: { kind: "mcpTools", server: ["name"] } },
-      { path: ["grants", "on"], label: "On", control: { kind: "select", options: [{ value: "command", words: "Command" }, { value: "tool", words: "Tool" }] } },
+      { path: ["machine"], label: "Machine", control: { kind: "machine" }, when: null },
+      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] }, when: null },
+      { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] }, when: null },
+      { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+      { path: ["pinned"], label: "Pinned tools", control: { kind: "mcpTools", server: ["name"] }, when: null },
+      { path: ["grants", "on"], label: "On", control: { kind: "select", options: [{ value: "command", words: "Command" }, { value: "tool", words: "Tool" }] }, when: null },
     ]
     expect(decodeWith(control, { kind: "list", titledBy: "name", starts: {}, fields }).kind).toBe("decoded")
-    expect([{ kind: "list", titledBy: "x", starts: {}, fields: [] }, { kind: "secret" }].map((inner) => decodeWith(control, { kind: "list", titledBy: "name", starts: {}, fields: [{ path: ["x"], label: "X", control: inner }] }).kind)).toEqual(["refused", "refused"])
+    expect([{ kind: "list", titledBy: "x", starts: {}, fields: [] }, { kind: "secret" }].map((inner) => decodeWith(control, { kind: "list", titledBy: "name", starts: {}, fields: [{ path: ["x"], label: "X", control: inner, when: null }] }).kind)).toEqual(["refused", "refused"])
     expect(["programKind", "executable", "mcpTools"].map((kind) => decodeWith(control, { kind, machine: ["m"], program: ["p"], server: ["s"] }).kind)).toEqual(["refused", "refused", "refused"])
   })
 
@@ -130,10 +130,10 @@ describe("a setting", () => {
     titledBy: "name",
     starts: { name: "", machine: "", kind: "", executable: "", on: true },
     fields: [
-      { path: ["name"], label: "Name", control: { kind: "text" } },
-      { path: ["machine"], label: "Machine", control: { kind: "machine" } },
-      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] } },
-      { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] } },
+      { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+      { path: ["machine"], label: "Machine", control: { kind: "machine" }, when: null },
+      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] }, when: null },
+      { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] }, when: null },
     ],
   }
 
@@ -153,11 +153,36 @@ describe("a setting", () => {
     expect(changed({ fields: [] })).toBe("fields names none: a list says the fields of its item")
     expect(changed({ starts: { name: "" } })).toBe("fields[1] at machine names a place its new item, starts, does not hold")
     expect(changed({ starts: { ...(list.starts as object), machine: "dev box" } })).toBe('fields[1] at machine starts as "dev box", which its machine field cannot write')
-    expect(changed({ fields: [...list.fields, { path: ["name"], label: "Again", control: { kind: "text" } }] })).toBe("fields names name twice")
-    expect(changed({ fields: [{ path: [], label: "Whole", control: { kind: "text" } }] })).toBe("fields[0] names no place in the item")
-    expect(changed({ fields: [list.fields[0]!, { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["name"] } }] })).toBe("fields[1] is offered from name, which is not a machine field")
-    expect(changed({ fields: [list.fields[0]!, list.fields[1]!, { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["name"] } }] })).toBe("fields[2] is offered from name, which is not a programKind field")
-    expect(changed({ fields: [list.fields[0]!, { path: ["pinned"], label: "Pinned", control: { kind: "mcpTools", server: ["nowhere"] } }], starts: { name: "", pinned: [] } })).toBe("fields[1] is offered from nowhere, which is not a text field")
+    expect(changed({ fields: [...list.fields, { path: ["name"], label: "Again", control: { kind: "text" }, when: null }] })).toBe("fields names name twice")
+    expect(changed({ fields: [{ path: [], label: "Whole", control: { kind: "text" }, when: null }] })).toBe("fields[0] names no place in the item")
+    expect(changed({ fields: [list.fields[0]!, { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["name"] }, when: null }] })).toBe("fields[1] is offered from name, which is not a machine field")
+    expect(changed({ fields: [list.fields[0]!, list.fields[1]!, { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["name"] }, when: null }] })).toBe("fields[2] is offered from name, which is not a programKind field")
+    expect(changed({ fields: [list.fields[0]!, { path: ["pinned"], label: "Pinned", control: { kind: "mcpTools", server: ["nowhere"] }, when: null }], starts: { name: "", pinned: [] } })).toBe("fields[1] is offered from nowhere, which is not a text field")
+  })
+
+  test("a list's field says when it applies: always, or while another field of the same item holds one of the values that field can write", () => {
+    const GRANTS = { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "readOnlyGit", words: "Read-only git" }] } as const
+    const list = (when: Json): Json => ({
+      kind: "list",
+      titledBy: "says",
+      starts: { says: "", grants: { kind: "allow", pattern: "" } },
+      fields: [
+        { path: ["says"], label: "Says", control: { kind: "text" }, when: null },
+        { path: ["grants", "kind"], label: "Grants", control: GRANTS, when: null },
+        { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" }, when },
+      ],
+    })
+    const decoded = (when: Json) => decodeWith(control, list(when))
+    const refusal = (when: Json): string | null => {
+      const read = decoded(when)
+      return read.kind === "decoded" && read.value.kind === "list" ? fieldsRefusal(read.value) : read.kind
+    }
+    expect([refusal(null), refusal({ path: ["grants", "kind"], is: ["allow"] })]).toEqual([null, null])
+    expect(decodeWith(control, { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] }).kind).toBe("refused")
+    expect(refusal({ path: ["grants", "on"], is: ["allow"] })).toBe("fields[2] applies when grants.on is allow, and no field of the item is at grants.on")
+    expect(refusal({ path: ["grants", "kind"], is: ["always"] })).toBe('fields[2] applies when grants.kind is always, which its select field cannot write')
+    expect(refusal({ path: ["grants", "kind"], is: [] })).toBe("fields[2] applies when grants.kind is none of nothing: name a value it applies at, or write when: null")
+    expect(refusal({ path: ["grants", "pattern"], is: ["x"] })).toBe("fields[2] applies when grants.pattern is x, which is itself")
   })
 })
 
@@ -186,7 +211,7 @@ describe("a listed setting", () => {
   })
 
   test("a list says where each of its items was chosen; any other setting has no items, and says so", () => {
-    const decisions = { id: "safety-rules.decisions", path: [], label: "Decisions", value: [{ says: "a" }, { says: "b" }], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] } }
+    const decisions = { id: "safety-rules.decisions", path: [], label: "Decisions", value: [{ says: "a" }, { says: "b" }], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] } }
     const items = [{ value: { says: "a" }, from: { kind: "chosen", at: "t-outer" } }, { value: { says: "b" }, from: { kind: "default" } }]
     const here = { kind: "chosen", at: "t-outer" }
     expect(kindOf({ setting: decisions, heading: "Safety rules", chosen: true, from: here, above: { kind: "default" }, default: [{ says: "b" }], items })).toBe("decoded")

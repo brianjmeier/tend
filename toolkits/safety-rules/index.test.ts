@@ -59,6 +59,19 @@ test("a decision's fields say what they are: its words and its pattern are typed
   expect(fields.find((field) => field.path[0] === "role")?.control).toEqual({ kind: "role", none: "Every role" })
 })
 
+test("what a decision is on and its pattern apply only where it allows or refuses, for read-only git needs neither", () => {
+  const { control } = declaredAs("safety-rules.decisions")
+  const fields = control.kind === "list" ? control.fields : []
+  expect(fields.map((field) => [field.path.join("."), field.when])).toEqual([
+    ["says", null],
+    ["grants.kind", null],
+    ["grants.on", { path: ["grants", "kind"], is: ["allow", "refuse"] }],
+    ["grants.pattern", { path: ["grants", "kind"], is: ["allow", "refuse"] }],
+    ["role", null],
+    ["until", null],
+  ])
+})
+
 test("a decision kept before its fields were declared is written back as it is, and one whose role is not a role's id is refused by its field, naming it", () => {
   const { g } = planted()
   const kept = [READ_ONLY_GIT, { ...READ_ONLY_GIT, says: "Fixers may read git.", role: "fixer" }]
