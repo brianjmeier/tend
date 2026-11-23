@@ -8028,16 +8028,20 @@ describe("the set-up flow's two reads: the ssh hosts the machine you sit at know
       const here = await rpc(pair.home, "folders.list", pair.home.app, { on: { kind: "machine", machine: "local" }, at: under })
       const there = await rpc(pair.home, "folders.list", pair.home.app, { on: { kind: "machine", machine: "devbox" }, at: under })
       const gone = await rpc(pair.home, "folders.list", pair.home.app, { on: { kind: "machine", machine: "devbox" }, at: join(under, "gone") })
-      const byTendy = await rpc(pair.home, "folders.list", null, { on: { kind: "machine", machine: "local" }, at: under })
+      const home = await homeOf(pair.home)
+      const ofHome = await rpc(pair.home, "folders.list", pair.home.app, { on: { kind: "garden", garden: home }, at: under })
+      await startOn(pair.home, home, "local", "yolo")
+      const byTendy = await rpc(pair.home, "folders.list", tendyToken(pair.home, 0), { on: { kind: "machine", machine: "local" }, at: under })
       const why = (answer: { readonly body: unknown }): string => (answer.body as { readonly error: { readonly why: string } }).error.why
-      expect([here.status, there.status]).toEqual([200, 200])
-      expect([(here.body as { readonly folders: unknown }).folders, (there.body as { readonly folders: unknown }).folders]).toEqual([
+      expect([here.status, there.status, ofHome.status]).toEqual([200, 200, 200])
+      expect([here.body, there.body, ofHome.body].map((body) => (body as { readonly folders: unknown }).folders)).toEqual([
+        [".config", "code"],
         [".config", "code"],
         [".config", "code"],
       ])
       expect(JSON.stringify([here.body, there.body]).includes("notes")).toBe(false)
       expect([gone.status, why(gone)]).toEqual([400, `${join(under, "gone")} is not there`])
-      expect(byTendy.status).not.toBe(200)
+      expect([byTendy.status, why(byTendy)]).toEqual([401, "folders.list is the app's to call, with its own credential"])
     } finally {
       await pair.stop()
     }
