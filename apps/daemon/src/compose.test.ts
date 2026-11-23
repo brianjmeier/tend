@@ -4130,22 +4130,25 @@ export default defineToolkit({
     expect([listed.body, reports]).toEqual([[], []])
   })
 
-  test("a linked daemon loads what Home handed to the place --own names, Tend's own code alone while nothing is handed there, and never the folder its own code.own names", async () => {
+  test("a linked daemon loads what Home handed to the place --own names and says it was handed, under the path named at Home; with nothing handed there it runs Tend's own code alone and says so; code.own is not among its settings, and a write of it is refused", async () => {
     const under = await scratch()
     const yours = await scratch()
     const nothing = await scratch()
     await mkdir(`${yours}/a/roles`, { recursive: true })
     await writeFile(`${yours}/handed`, `a\n${"a".repeat(64)}\n/named at home\n`)
     await writeFile(`${yours}/a/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })\n`)
-    const lighter = async (own: string | null): Promise<number> => {
+    const seenOn = async (own: string | null) => {
       const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
+      const listed = listedOf((await rpc(daemon, "settings.listHere", daemon.app, {})).body).map(([id]) => id)
       const words = await rpc(daemon, "roles.words", daemon.app, { role: "lighter" })
+      const folder = await longer(async () => await rpcAnswer(daemon, "code.yours", daemon.app, { machine: DEVBOX }), (seen) => seen.kind !== "loading")
       await daemon.stop()
-      expect(kindOfBody(written.body)).toBe("done")
-      return words.status
+      return { written: written.body, listed: listed.includes("code.own"), lighter: words.status, folder }
     }
-    expect([await lighter(null), await lighter(nothing), await lighter(`${nothing}/not-there`), await lighter(yours)]).toEqual([404, 404, 404, 200])
+    const refusal = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "your folder is named on the machine you sit at, and handed to devbox" } }
+    const alone = { written: refusal, listed: false, lighter: 404, folder: { kind: "unnamed", from: "handed" } }
+    expect([await seenOn(null), await seenOn(nothing), await seenOn(`${nothing}/not-there`), await seenOn(yours)]).toEqual([alone, alone, alone, { written: refusal, listed: false, lighter: 200, folder: { kind: "current", from: "handed", folder: "/named at home", roles: ["lighter"], toolkits: [] } }] as never)
   })
 
   const devboxPair = async (): Promise<Severable> => linkedPairOn(await rootCode(), BUILT, FAKE_REPO, "yolo", "devbox")

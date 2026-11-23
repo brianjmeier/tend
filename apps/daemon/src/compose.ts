@@ -34,7 +34,7 @@ import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { ownPacked } from "./machines/own"
-import { handedAt, handedFolders } from "./machines/handed"
+import { handedAt, handedFolders, handedYours } from "./machines/handed"
 import { FAR_BUILD } from "./machines/linking"
 import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
 import type { LiveNext } from "./turns/live"
@@ -383,7 +383,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       machines: machines.entries(),
       automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),
     })
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(showing.roster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN], gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(showing.roster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   } })
@@ -682,7 +682,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("mcpProxy.signIn.begin", "app", async (input) => mcpProxyRead(await proxying.beginSignIn(input.server))),
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
-      procedure("code.yours", "app", async () => yoursOf(await codeAsked(), loaded.code.state())),
+      procedure("code.yours", "app", async () => (here.kind === "linked" ? handedYours(await handedAt(world.files, here.own), code, loaded.code.state()) : yoursOf(await codeAsked(), loaded.code.state(), "here"))),
       reading("folders.list", "app", async (input) => {
         const known = () => knownFoldersOf({ machine, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)

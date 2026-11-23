@@ -41,6 +41,7 @@ export type SettingsOptions = {
   readonly root: () => TendyId | null
   readonly secrets: SecretStore
   readonly thisMachine: readonly SettingId[]
+  readonly chosenElsewhere: ReadonlyMap<SettingId, string>
   readonly gardenAlone: readonly SettingId[]
   readonly hosts: (garden: TendyId) => boolean
   readonly far: (garden: TendyId) => readonly GardenValue[] | null
@@ -275,6 +276,8 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const declared = declarationsNow().get(id)
     if (declared === undefined) return refused("invalid", `nothing declares the setting ${id}`)
     if (declared.control.kind === "secret") return refused("invalid", `${id} is a secret: keep it through keepSecret, never as a setting's value`)
+    const elsewhere = options.chosenElsewhere.get(id)
+    if (elsewhere !== undefined) return refused("invalid", elsewhere)
     const part = writtenAt(at, id, declared)
     if ("kind" in part) return part
     let answer: Answer = done("written", id)
@@ -331,7 +334,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       return gardens.map((garden) => ({ garden, values: values.map(([id, declared]) => ({ id, ...seen((key) => doc.part(key), garden, id, declared) })) }))
     },
     listed: (garden) => [...declarationsNow()].filter(([id, declared]) => listedIn(garden, id, declared)).map(([id, declared]) => listedOne(garden, id, declared)),
-    listedHere: () => [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "thisMachine").map(([id, declared]) => listedHere(id, declared)),
+    listedHere: () => [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "thisMachine" && !options.chosenElsewhere.has(id)).map(([id, declared]) => listedHere(id, declared)),
     write: writeOne,
     keepSecret: async (id, value) => {
       const declared = declarationsNow().get(id)

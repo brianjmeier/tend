@@ -1023,6 +1023,7 @@
   },
   "code.yours": {
     "kind": "current",
+    "from": "handed",
     "folder": "/Users/you/tend-code",
     "roles": [
       "lighter"

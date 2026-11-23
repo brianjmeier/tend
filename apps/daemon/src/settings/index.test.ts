@@ -101,9 +101,11 @@ const opened = async (options: SettingsOptions): Promise<Settings> => {
   return opening.settings
 }
 
-type Across = Pick<SettingsOptions, "hosts" | "far" | "touched">
+type Across = Pick<SettingsOptions, "hosts" | "far" | "touched" | "chosenElsewhere">
 
-const ALL_HERE: Across = { hosts: () => true, far: () => null, touched: () => {} }
+const NOTHING_ELSEWHERE: ReadonlyMap<SettingId, string> = new Map()
+
+const ALL_HERE: Across = { hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE }
 
 const settingsWith = (writer: Writer, secrets: SecretStore, declarations: () => Declarations, across: Across): Promise<Settings> =>
   opened({
@@ -481,6 +483,7 @@ describe("a garden hosted on another machine", () => {
       gardenAlone: [SAFETY],
       hosts: (at) => HOSTED.includes(at),
       far: (at) => listed.get(at) ?? null,
+      chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {
         touches += 1
       },
@@ -551,7 +554,7 @@ describe("on a daemon that hosts no root", () => {
   const rootlessBench = async (heard: TendyId | null, listed: ReadonlyMap<TendyId, readonly GardenValue[]>) => {
     const writer = await writerOn(fakeWorld(FAKE_START))
     const secrets = fakeSecretStore()
-    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => heard, secrets, thisMachine: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {} })
+    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => heard, secrets, thisMachine: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE })
     return { writer, settings }
   }
 
@@ -756,6 +759,7 @@ describe("a list grows down the gardens", () => {
       gardenAlone: [SAFETY],
       hosts: (one) => one === HOME || one === LOCAL,
       far: (one) => listed.get(one) ?? null,
+      chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {},
     })
     await settings.write(garden(LOCAL), NOTES, [], [note("local")])
@@ -812,5 +816,18 @@ describe("what a garden's roles carry", () => {
       'roles.carry cannot take that value: builder cannot carry "hour": no toolkit is called that, and the closest are hours',
     ])
     expect([kindOf(shapeless), settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["refused invalid", null])
+  })
+})
+
+describe("a setting of this machine's chosen on another machine", () => {
+  test("is not listed among this machine's settings, and a write of it here is refused in the words given, leaving nothing written", async () => {
+    const writer = await writerOn(fakeWorld(FAKE_START))
+    const words = "the builder's defaults are chosen on the machine you sit at, and handed to devbox"
+    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [DEFAULTS], gardenAlone: [SAFETY], ...ALL_HERE, chosenElsewhere: new Map([[DEFAULTS, words]]) })
+    const before = docText(writer)
+    const written = await settings.write(MACHINE_SCOPE, DEFAULTS, [], { model: "small" })
+    const cleared = await settings.write(MACHINE_SCOPE, DEFAULTS, [], null)
+    const why = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+    expect([why(written), why(cleared), settings.listedHere().map((one) => one.setting.id), docText(writer) === before]).toEqual([`invalid: ${words}`, `invalid: ${words}`, [], true])
   })
 })

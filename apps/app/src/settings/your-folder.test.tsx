@@ -42,7 +42,7 @@ const daemon = (named: string, answers: Answers) => {
     script: {
       "settings.list": () => answered([]),
       "settings.listHere": () => answered(listedOn()),
-      "settings.listOn": () => answered(listedOn()),
+      "settings.listOn": () => answered([]),
       "accounts.list": () => answered([]),
       "settings.writeHere": (choice) => {
         own = typeof choice.value === "string" ? choice.value : ""
@@ -102,7 +102,7 @@ const linesIn = (machine: string): readonly (readonly string[])[] => [...folderO
 
 describe("your folder in this machine's settings", () => {
   test("with no folder named, the field sits alone: its label says what naming one does, and nothing is said under it", async () => {
-    const shown = daemon("", { mac: [{ kind: "unnamed" }] })
+    const shown = daemon("", { mac: [{ kind: "unnamed", from: "here" }] })
     await opened(shown.client)
     await waitFor(() => expect(within(folderOf("mac")).queryByRole("status")).toBeNull())
     const folder = folderOf("mac")
@@ -110,7 +110,7 @@ describe("your folder in this machine's settings", () => {
   })
 
   test("naming a folder writes the setting, says it is loading, and asks again until the machine says the roles and toolkits that came from it", async () => {
-    const shown = daemon("", { mac: [{ kind: "unnamed" }, { kind: "loading", folder: FOLDER }, { kind: "current", folder: FOLDER, roles: ["greeter", "lighter"], toolkits: ["lamp"] }] })
+    const shown = daemon("", { mac: [{ kind: "unnamed", from: "here" }, { kind: "loading", from: "here", folder: FOLDER }, { kind: "current", from: "here", folder: FOLDER, roles: ["greeter", "lighter"], toolkits: ["lamp"] }] })
     const { clock } = await opened(shown.client)
     await waitFor(() => expect(within(folderOf("mac")).queryByRole("status")).toBeNull())
     const field = within(folderOf("mac")).getByRole("textbox", { name: LABEL })
@@ -126,8 +126,8 @@ describe("your folder in this machine's settings", () => {
   })
 
   test("a page left open learns that the folder became refused: it asks on the beat while it is shown, and no more once it is closed", async () => {
-    const current = { kind: "current", folder: FOLDER, roles: ["lighter"], toolkits: [] }
-    const shown = daemon(FOLDER, { mac: [current, current, { kind: "refused", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: [], shipped: SHIPPED }] })
+    const current = { kind: "current", from: "here", folder: FOLDER, roles: ["lighter"], toolkits: [] }
+    const shown = daemon(FOLDER, { mac: [current, current, { kind: "refused", from: "here", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: [], shipped: SHIPPED }] })
     const { view, clock } = await opened(shown.client)
     await said("mac", "Loaded.")
     await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
@@ -141,21 +141,21 @@ describe("your folder in this machine's settings", () => {
 
   test("the field is as wide as the path it holds, so the folder reads whole", async () => {
     const long = "/Users/you/work/projects/tend-code-for-the-kettle-team"
-    const shown = daemon(long, { mac: [{ kind: "current", folder: long, roles: [], toolkits: [] }] })
+    const shown = daemon(long, { mac: [{ kind: "current", from: "here", folder: long, roles: [], toolkits: [] }] })
     await opened(shown.client)
     const field = within(await said("mac", "Loaded")).getByRole("textbox", { name: LABEL }) as HTMLInputElement
     expect([field.value, field.size > long.length]).toEqual([long, true])
   })
 
   test("a folder loaded with nothing in it says so", async () => {
-    const shown = daemon(FOLDER, { mac: [{ kind: "current", folder: FOLDER, roles: [], toolkits: [] }] })
+    const shown = daemon(FOLDER, { mac: [{ kind: "current", from: "here", folder: FOLDER, roles: [], toolkits: [] }] })
     await opened(shown.client)
     await said("mac", "Loaded, and it holds no toolkit or role yet.")
     expect(linesIn("mac")).toEqual([])
   })
 
   test("a refused folder says the daemon's words whole, in sight, and what still runs from it and from Tend's own folder", async () => {
-    const shown = daemon(FOLDER, { mac: [{ kind: "refused", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: ["lamp"], shipped: SHIPPED }] })
+    const shown = daemon(FOLDER, { mac: [{ kind: "refused", from: "here", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: ["lamp"], shipped: SHIPPED }] })
     await opened(shown.client)
     const folder = await said("mac", OLDER)
     const alert = within(folder).getByRole("alert")
@@ -169,26 +169,41 @@ describe("your folder in this machine's settings", () => {
 })
 
 describe("your folder on a linked machine", () => {
-  test("its section asks that machine and says its folder in its own words", async () => {
-    const shown = daemon(FOLDER, { mac: [{ kind: "unnamed" }], devbox: [{ kind: "current", folder: FOLDER, roles: ["lighter"], toolkits: [] }] })
-    const { view } = await opened(shown.client)
+  const onDevbox = async (answer: unknown) => {
+    const shown = daemon(FOLDER, { mac: [{ kind: "unnamed", from: "here" }], devbox: [answer] })
+    const opening = await opened(shown.client)
     const macBefore = shown.called("mac")
-    await act(async () => void fireEvent.click(within(view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
-    await said("devbox", "Loaded.")
-    expect([linesIn("devbox"), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
+    await act(async () => void fireEvent.click(within(opening.view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
+    return { ...opening, shown, macBefore }
+  }
+
+  test("its section says what it was handed from the machine you sit at, under the path named there, asking that machine alone, and holds no field to type a folder in", async () => {
+    const { view, shown, macBefore } = await onDevbox({ kind: "current", from: "handed", folder: FOLDER, roles: ["lighter"], toolkits: [] })
+    const folder = await said("devbox", "Loaded.")
+    expect([within(folder).getByText("Your folder").textContent, linesIn("devbox"), within(folder).queryByRole("textbox"), view.queryByRole("textbox", { name: LABEL }), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
+      "Your folder",
       [
+        ["Handed from the machine you sit at", FOLDER],
         ["Roles from your folder", "lighter"],
         ["Toolkits from your folder", "none"],
       ],
+      null,
+      null,
       1,
       0,
     ])
   })
 
+  test("with nothing handed it says so, and a folder refused there says that machine's words whole", async () => {
+    await onDevbox({ kind: "unnamed", from: "handed" })
+    expect((await said("devbox", "Nothing is handed from the machine you sit at.")).querySelectorAll("[data-your-folder-line]").length).toBe(0)
+    cleanup()
+    await onDevbox({ kind: "refused", from: "handed", folder: FOLDER, why: OLDER, roles: [], toolkits: [], shipped: SHIPPED })
+    expect(within(await said("devbox", OLDER)).getByRole("alert").textContent).toBe(`Refused: ${OLDER}`)
+  })
+
   test("the page drawn again, as each tick of the app draws it, asks no machine again", async () => {
-    const shown = daemon(FOLDER, { mac: [{ kind: "unnamed" }], devbox: [{ kind: "current", folder: FOLDER, roles: ["lighter"], toolkits: [] }] })
-    const { view, ticked } = await opened(shown.client)
-    await act(async () => void fireEvent.click(within(view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
+    const { ticked, shown } = await onDevbox({ kind: "current", from: "handed", folder: FOLDER, roles: ["lighter"], toolkits: [] })
     await said("devbox", "lighter")
     await ticked(1_000)
     await ticked(2_000)

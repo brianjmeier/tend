@@ -22,7 +22,7 @@ import type { UpdatesPort } from "../updates/updates"
 import type { ReadMachinePicks } from "./machine-picks"
 import { mcpProxyCalls, type McpProxyPlace } from "./mcp-proxy"
 import { ROW } from "./row"
-import { yourFolderOn, type YourFolderPlace } from "./your-folder"
+import { HandedFolder, yourFolderOn, type YourFolderPlace } from "./your-folder"
 import { hostsOf } from "../use-set-up"
 import { foldersOfGarden, foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "./folder-picker"
 
@@ -114,6 +114,7 @@ function LinkedMachine({ client, machine, place, facts }: { readonly client: Cli
     <>
       {daemon}
       <DeclaredSettings settings={settings} place={place} />
+      <HandedFolder place={place.yourFolder} />
       <Accounts client={client} machine={machine.value} now={place.now} viewer={place.viewer} />
     </>
   )

@@ -7,7 +7,7 @@ import { cx } from "../kit/icons"
 import { useTimers } from "../kit/timers"
 import { outcomeOf } from "../outcome"
 import { Note } from "./note"
-import { MARK } from "./row"
+import { MARK, ROW } from "./row"
 
 export const YOUR_FOLDER = SettingId.spelled("code.own")
 
@@ -45,22 +45,45 @@ function Said({ view }: { readonly view: YourFolderView }) {
   return <Note notice={{ words: view.words, tone: view.tone === "refused" ? "error" : "info" }} />
 }
 
+function Lines({ view }: { readonly view: YourFolderView }) {
+  if (view.lines.length === 0) return null
+  return (
+    <dl className="m-0 pb-1">
+      {view.lines.map((line) => (
+        <div key={line.label} data-your-folder-line="" className="flex items-baseline gap-3 py-[2px] text-meta">
+          <dt className="w-[220px] flex-none text-muted">{line.label}</dt>
+          <dd className={cx("m-0 min-w-0 flex-1 break-words", MARK)}>{line.names}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 export function YourFolderRows({ place, value, children }: { readonly place: Extract<YourFolderPlace, { kind: "here" }>; readonly value: Json; readonly children: ReactNode }) {
   const view = yourFolderView(useYourFolder(place.read, value))
   return (
     <div data-your-folder={place.machine} className="flex flex-col gap-1">
       {children}
       <Said view={view} />
-      {view.lines.length === 0 ? null : (
-        <dl className="m-0 pb-1">
-          {view.lines.map((line) => (
-            <div key={line.label} data-your-folder-line="" className="flex items-baseline gap-3 py-[2px] text-meta">
-              <dt className="w-[220px] flex-none text-muted">{line.label}</dt>
-              <dd className={cx("m-0 min-w-0 flex-1 break-words", MARK)}>{line.names}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <Lines view={view} />
     </div>
+  )
+}
+
+export function HandedFolder({ place }: { readonly place: YourFolderPlace }) {
+  if (place.kind === "none") return null
+  return <HandedRows place={place} />
+}
+
+function HandedRows({ place }: { readonly place: Extract<YourFolderPlace, { kind: "here" }> }) {
+  const view = yourFolderView(useYourFolder(place.read, null))
+  return (
+    <section aria-label="Your folder" data-your-folder={place.machine} className="flex flex-col gap-1 px-[10px]">
+      <div className={ROW}>
+        <span className="font-medium">Your folder</span>
+      </div>
+      <Said view={view} />
+      <Lines view={view} />
+    </section>
   )
 }

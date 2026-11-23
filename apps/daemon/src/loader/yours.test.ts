@@ -4,6 +4,8 @@ import { RoleId, ToolkitId, type FolderNames } from "../../../../packages/protoc
 import type { CodeState, FolderLine } from "./index"
 import { yoursOf } from "./yours"
 
+const hereOf = (asked: readonly string[], state: CodeState) => yoursOf(asked, state, "here")
+
 const SINCE = "2026-11-22T10:00:00.000Z"
 
 const NOTHING: FolderNames = { roles: [], toolkits: [] }
@@ -16,26 +18,33 @@ const stateOf = (kind: CodeState["kind"], folders: readonly FolderLine[]): CodeS
 
 describe("your folder, read from what the daemon was asked and what its loader holds", () => {
   test("with no folder asked for, it is unnamed, whatever the loader still holds", () => {
-    expect(yoursOf(["/code"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }]))).toEqual({ kind: "unnamed" })
+    expect(hereOf(["/code"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }]))).toEqual({ kind: "unnamed", from: "here" })
   })
 
   test("a folder asked for that the loader has not read yet, or while it builds, is loading", () => {
-    expect([yoursOf(["/code", "/mine"], stateOf("current", [])), yoursOf(["/code", "/other"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }])), yoursOf(["/code", "/mine"], stateOf("building", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }]))]).toEqual([
-      { kind: "loading", folder: "/mine" },
-      { kind: "loading", folder: "/other" },
-      { kind: "loading", folder: "/mine" },
+    expect([hereOf(["/code", "/mine"], stateOf("current", [])), hereOf(["/code", "/other"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }])), hereOf(["/code", "/mine"], stateOf("building", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }]))]).toEqual([
+      { kind: "loading", from: "here", folder: "/mine" },
+      { kind: "loading", from: "here", folder: "/other" },
+      { kind: "loading", from: "here", folder: "/mine" },
     ])
   })
 
   test("a folder the loader holds is current with what came from it, empty or not", () => {
-    expect([yoursOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }])), yoursOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: NOTHING }]))]).toEqual([
-      { kind: "current", folder: "/mine", roles: ["lighter"], toolkits: ["lamp"] },
-      { kind: "current", folder: "/mine", roles: [], toolkits: [] },
+    expect([hereOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }])), hereOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: NOTHING }]))]).toEqual([
+      { kind: "current", from: "here", folder: "/mine", roles: ["lighter"], toolkits: ["lamp"] },
+      { kind: "current", from: "here", folder: "/mine", roles: [], toolkits: [] },
     ] as never)
   })
 
   test("a folder the loader refused is refused with its words whole, what still runs from it, and what runs from the shipped folder", () => {
     const why = "/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has"
-    expect(yoursOf(["/code", "/mine"], stateOf("refused", [{ folder: { kind: "yours", path: "/mine" }, kind: "refused", why, holds: LIGHTER }]))).toEqual({ kind: "refused", folder: "/mine", why, roles: ["lighter"], toolkits: ["lamp"], shipped: { roles: ["gardener"], toolkits: [] } } as never)
+    expect(hereOf(["/code", "/mine"], stateOf("refused", [{ folder: { kind: "yours", path: "/mine" }, kind: "refused", why, holds: LIGHTER }]))).toEqual({ kind: "refused", from: "here", folder: "/mine", why, roles: ["lighter"], toolkits: ["lamp"], shipped: { roles: ["gardener"], toolkits: [] } } as never)
+  })
+
+  test("handed from the machine you sit at, it says so in every state", () => {
+    expect([yoursOf(["/code"], stateOf("current", []), "handed"), yoursOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }]), "handed")]).toEqual([
+      { kind: "unnamed", from: "handed" },
+      { kind: "current", from: "handed", folder: "/mine", roles: ["lighter"], toolkits: ["lamp"] },
+    ] as never)
   })
 })

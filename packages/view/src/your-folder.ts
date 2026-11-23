@@ -23,12 +23,23 @@ const ownStillRunning = (shipped: FolderNames): YourFolderLine => ({ label: "Sti
 
 const stillRunning = (names: FolderNames): readonly YourFolderLine[] => (holdsNothing(names) ? [] : linesOf(names, "Roles still running from your folder", "Toolkits still running from your folder"))
 
-const folderView = (folder: YourFolder): YourFolderView => {
-  if (folder.kind === "unnamed") return { tone: "quiet", words: null, lines: [] }
-  if (folder.kind === "loading") return { tone: "working", words: `Loading ${folder.folder}.`, lines: [] }
+const namedView = (folder: Exclude<YourFolder, { readonly kind: "unnamed" }>, loading: string): YourFolderView => {
+  if (folder.kind === "loading") return { tone: "working", words: loading, lines: [] }
   if (folder.kind === "refused") return { tone: "refused", words: `Refused: ${folder.why}`, lines: [...stillRunning(folder), ownStillRunning(folder.shipped)] }
   if (holdsNothing(folder)) return { tone: "quiet", words: "Loaded, and it holds no toolkit or role yet.", lines: [] }
   return { tone: "quiet", words: "Loaded.", lines: linesOf(folder, "Roles from your folder", "Toolkits from your folder") }
+}
+
+const handedView = (folder: YourFolder): YourFolderView => {
+  if (folder.kind === "unnamed") return { tone: "quiet", words: "Nothing is handed from the machine you sit at.", lines: [] }
+  const view = namedView(folder, "Loading.")
+  return { ...view, lines: [{ label: "Handed from the machine you sit at", names: folder.folder }, ...view.lines] }
+}
+
+const folderView = (folder: YourFolder): YourFolderView => {
+  if (folder.from === "handed") return handedView(folder)
+  if (folder.kind === "unnamed") return { tone: "quiet", words: null, lines: [] }
+  return namedView(folder, `Loading ${folder.folder}.`)
 }
 
 export const yourFolderView = (reading: YourFolderReading): YourFolderView => {
