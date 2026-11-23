@@ -52,6 +52,7 @@ export const REVOKED = "this phone's pairing was revoked: pair it again in the d
 const NOT_PAIRED = "this phone is not paired with this daemon: pair it in the daemon's settings"
 const NOT_SIGNED = "the pairing was not signed for this daemon"
 const PROVED_ALREADY = "this line has proved its phone already"
+const STRANGER_BODY = "a phone that has not proved itself sends no body"
 const RPC = "/v1/rpc/"
 
 type Way = { readonly kind: "open"; readonly asApp: boolean } | { readonly kind: "refused"; readonly served: Served }
@@ -179,6 +180,10 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   }
 
   const request = (asked: Request): void => {
+    if (who.kind === "stranger" && asked.bytes > 0) {
+      finish(REFUSED_CODE, STRANGER_BODY)
+      return
+    }
     if (flights.has(asked.id) || filling.has(asked.id)) {
       finish(BROKEN_CODE, "a request reused an id still in use")
       return

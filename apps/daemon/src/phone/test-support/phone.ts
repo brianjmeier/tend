@@ -47,6 +47,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   let reading: Promise<void> = Promise.resolve()
   let sending: Promise<void> = Promise.resolve()
   let next = 1
+  let gone = false
   const acked = ackBatcher((bytes) => line?.send(encodePipeAck(bytes)))
 
   const heardSealed = async (bytes: Uint8Array): Promise<void> => {
@@ -86,6 +87,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
       reading = reading.then(() => heardSealed(message)).then(() => acked(message.length))
     },
     closed: (code, reason) => {
+      gone = true
       closed.resolve({ code, reason })
       for (const one of waiting.values()) one.heard()
     },
@@ -118,11 +120,6 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   const keyOf = (device: KeyPair): DeviceKey => ({ kty: "EC", crv: "P-256", x: device.publicJwk.x!, y: device.publicJwk.y! })
 
   const verdict = (): Promise<Verdict> => new Promise((resolve) => verdicts.push(resolve))
-
-  let gone = false
-  void closed.promise.then(() => {
-    gone = true
-  })
 
   return {
     pair: async (code, device, name, signedFor) => {

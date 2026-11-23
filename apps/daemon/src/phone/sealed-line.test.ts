@@ -107,14 +107,15 @@ test("a daemon answers its health to a phone on a sealed line through the relay"
   side.owner.stop()
 })
 
-test("a phone that has not paired is refused every procedure of the app's in words, and none runs", async () => {
+test("a phone that has not paired is refused every procedure of the app's in words, and none runs; one that sends a body has its line closed", async () => {
   const side = await answering(HEALTH)
   const client = await side.phone(await side.fingerprint())
-  const listed = await client.request("POST", "/v1/rpc/tendies.list", {})
-  const roles = await client.request("POST", "/v1/rpc/roles.list", {})
+  const listed = await client.request("POST", "/v1/rpc/tendies.list", null)
+  const roles = await client.request("POST", "/v1/rpc/roles.list", null)
   const stream = await client.request("GET", "/v1/data/stream", null)
   const refusal = { error: { kind: "unauthorized", why: UNPAIRED } }
-  expect([listed.status, jsonOf(listed.body), roles.status, stream.status, side.calls]).toEqual([401, refusal, 401, 401, []])
+  const bodied = await client.request("POST", "/v1/rpc/tendies.list", {})
+  expect([listed.status, jsonOf(listed.body), roles.status, stream.status, bodied.status, (await client.closed).code, side.calls]).toEqual([401, refusal, 401, 401, 0, REFUSED_CODE, []])
   side.owner.stop()
 })
 

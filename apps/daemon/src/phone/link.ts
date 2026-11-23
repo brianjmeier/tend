@@ -1,6 +1,11 @@
 import {
   ROUTE_PIPE_BACKLOG_BOUND,
+  ROUTE_PIPE_BACKLOG_CODE,
+  ROUTE_PIPES_FULL_CODE,
+  ROUTE_PIPES_PER_ROUTE,
+  ROUTE_REFUSED_CODE,
   ROUTE_REPLACED_CODE,
+  ROUTE_UNADMITTED_PIPES,
   ackBatcher,
   decodeChunk,
   encodeChunk,
@@ -61,9 +66,17 @@ export type RelayLink = {
 type Pipe = {
   door: PipeDoor
   toPhone: number
+  fromPhone: number
+  admitted: boolean
   ended: boolean
   readonly waiting: Array<() => void>
 }
+
+type Current = { readonly line: Line; readonly pipes: Map<number, Pipe>; greeted: boolean }
+
+const UNCLAIMED = "the route is not claimed on this line yet"
+const PIPES_FULL = "this daemon holds no more pipes on its route now"
+const UNREAD = "more was sent on this pipe than the daemon holds unread"
 
 const UNOPENED: PipeDoor = { heard: () => {}, ended: () => {} }
 
@@ -77,7 +90,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
   let state: LinkState = { kind: "dialling", attempt: 1, why: null }
   let failures = 0
   let stopped = false
-  let current: { readonly line: Line; readonly pipes: Map<number, Pipe> } | null = null
+  let current: Current | null = null
   let redial: unknown = null
   let hello: unknown = null
   let ticking: unknown = null
@@ -132,7 +145,18 @@ export const relayLink = (options: LinkOptions): RelayLink => {
 
   const tell = (line: Line, control: RouteControl): boolean => line.send(encodeRouteControl(control))
 
-  const pipeCarrier = (line: Line, id: number, pipe: Pipe): PipeCarrier => {
+  const closePipe = (here: Current, id: number, pipe: Pipe, code: number, reason: string): void => {
+    if (pipe.ended || here.pipes.get(id) !== pipe) return
+    here.pipes.delete(id)
+    tell(here.line, { t: "pipe-close", id, code, reason })
+    endPipe(pipe)
+  }
+
+  const pipeCarrier = (here: Current, id: number, pipe: Pipe): PipeCarrier => {
+    const { line } = here
+    const acknowledged = ackBatcher((bytes) => {
+      if (!pipe.ended) tell(line, { t: "pipe-ack", id, bytes })
+    })
     const roomFor = (bytes: number): Promise<boolean> =>
       new Promise((resolve) => {
         const check = (): void => {
@@ -148,27 +172,39 @@ export const relayLink = (options: LinkOptions): RelayLink => {
         pipe.toPhone += sealed.length
         return line.send(encodeChunk(id, sealed))
       },
-      read: ackBatcher((bytes) => {
-        if (!pipe.ended) tell(line, { t: "pipe-ack", id, bytes })
-      }),
+      read: (bytes) => {
+        pipe.fromPhone = Math.max(0, pipe.fromPhone - bytes)
+        acknowledged(bytes)
+      },
       admit: () => {
-        if (!pipe.ended) tell(line, { t: "pipe-admitted", id })
+        if (pipe.ended) return
+        pipe.admitted = true
+        tell(line, { t: "pipe-admitted", id })
       },
-      close: (code, reason) => {
-        if (pipe.ended || current?.pipes.get(id) !== pipe) return
-        current.pipes.delete(id)
-        tell(line, { t: "pipe-close", id, code, reason })
-        endPipe(pipe)
-      },
+      close: (code, reason) => closePipe(here, id, pipe, code, reason),
     }
   }
 
-  const openPipe = (line: Line, pipes: Map<number, Pipe>, id: number): void => {
+  const roomForPipe = (pipes: Map<number, Pipe>): boolean => pipes.size < ROUTE_PIPES_PER_ROUTE && [...pipes.values()].filter((pipe) => !pipe.admitted).length < ROUTE_UNADMITTED_PIPES
+
+  const openPipe = (here: Current, id: number): void => {
+    const { line, pipes } = here
     const was = pipes.get(id)
-    if (was !== undefined) endPipe(was)
-    const pipe: Pipe = { door: UNOPENED, toPhone: 0, ended: false, waiting: [] }
+    if (was !== undefined) {
+      pipes.delete(id)
+      endPipe(was)
+    }
+    if (!here.greeted) {
+      tell(line, { t: "pipe-close", id, code: ROUTE_REFUSED_CODE, reason: UNCLAIMED })
+      return
+    }
+    if (!roomForPipe(pipes)) {
+      tell(line, { t: "pipe-close", id, code: ROUTE_PIPES_FULL_CODE, reason: PIPES_FULL })
+      return
+    }
+    const pipe: Pipe = { door: UNOPENED, toPhone: 0, fromPhone: 0, admitted: false, ended: false, waiting: [] }
     pipes.set(id, pipe)
-    pipe.door = options.door(pipeCarrier(line, id, pipe))
+    pipe.door = options.door(pipeCarrier(here, id, pipe))
   }
 
   const tick = (line: Line): void => {
@@ -199,17 +235,19 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     )
   }
 
-  const heardText = (line: Line, pipes: Map<number, Pipe>, message: string): void => {
+  const heardText = (here: Current, message: string): void => {
+    const { line, pipes } = here
     const control = parseRouteControl(message)
     if (control === null) return
     if (control.t === "challenge") claim(line, control.nonce)
     else if (control.t === "hello") {
       hello = clear(hello)
+      here.greeted = true
       failures = 0
       become({ kind: "up", pipes: `${control.origin}${control.base}` })
       tick(line)
     } else if (control.t === "pong" && control.nonce === pinged) pinged = null
-    else if (control.t === "pipe-open") openPipe(line, pipes, control.id)
+    else if (control.t === "pipe-open") openPipe(here, control.id)
     else if (control.t === "pipe-close") {
       const pipe = pipes.get(control.id)
       pipes.delete(control.id)
@@ -222,28 +260,30 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     } else if (control.t === "refused") become({ kind: "refused", why: control.reason })
   }
 
-  const heardBytes = (pipes: Map<number, Pipe>, message: Uint8Array): void => {
+  const heardBytes = (here: Current, message: Uint8Array): void => {
     const chunk = decodeChunk(message)
-    const pipe = chunk === null ? undefined : pipes.get(chunk.id)
-    if (chunk !== null && pipe !== undefined) pipe.door.heard(chunk.data)
+    const pipe = chunk === null ? undefined : here.pipes.get(chunk.id)
+    if (chunk === null || pipe === undefined) return
+    pipe.fromPhone += chunk.data.length
+    if (pipe.fromPhone > ROUTE_PIPE_BACKLOG_BOUND) closePipe(here, chunk.id, pipe, ROUTE_PIPE_BACKLOG_CODE, UNREAD)
+    else pipe.door.heard(chunk.data)
   }
 
   const open = async (): Promise<void> => {
     if (stopped || current !== null) return
-    const pipes = new Map<number, Pipe>()
-    let line: Line | null = null
-    const early: ((dialled: Line) => void)[] = []
+    let here: Current | null = null
+    const early: ((now: Current) => void)[] = []
     const dialing = await options.lines.dial(dialAddressOf(options.relay, options.route), {
       text: (message) => {
-        if (line === null) early.push((dialled) => heardText(dialled, pipes, message))
-        else if (current?.line === line) heardText(line, pipes, message)
+        if (here === null) early.push((now) => heardText(now, message))
+        else if (current === here) heardText(here, message)
       },
       bytes: (message) => {
-        if (line === null) early.push(() => heardBytes(pipes, message))
-        else if (current?.line === line) heardBytes(pipes, message)
+        if (here === null) early.push((now) => heardBytes(now, message))
+        else if (current === here) heardBytes(here, message)
       },
       closed: (code, reason) => {
-        if (line === null || current?.line !== line) return
+        if (here === null || current !== here) return
         if (code === ROUTE_REPLACED_CODE) {
           retire()
           become({ kind: "taken" })
@@ -260,16 +300,16 @@ export const relayLink = (options: LinkOptions): RelayLink => {
       dialing.line.close(STOPPING_CODE, "the phone is off")
       return
     }
-    line = dialing.line
-    current = { line, pipes }
-    const dialled = line
+    const now: Current = { line: dialing.line, pipes: new Map<number, Pipe>(), greeted: false }
+    here = now
+    current = now
     hello = clock.setTimeout(() => {
       hello = null
-      if (current?.line !== dialled) return
-      dialled.close(SILENT_CODE, "the relay did not greet in time")
+      if (current !== now) return
+      now.line.close(SILENT_CODE, "the relay did not greet in time")
       lose("the relay did not greet in time")
     }, LINK_HELLO_MS)
-    early.splice(0).forEach((hear) => hear(dialled))
+    early.splice(0).forEach((hear) => hear(now))
   }
 
   const start = (): void => {
