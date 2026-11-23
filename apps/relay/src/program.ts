@@ -1,0 +1,159 @@
+import { ROUTE_CHUNK_HEADER_BYTES, ROUTE_FRAME_BOUND, ROUTE_MALFORMED_CODE, parseRoutePath } from "../../../packages/protocol/src/relay"
+import { sleep, thrownWords, within, type Cryptography, type Random } from "../../../packages/world/src/index"
+import { answerRelayHttp, createRelayCore, type EndpointAddress, type EndpointSession, type PipeSession, type RelayClock, type RouteSocket } from "./core"
+
+type SocketData =
+  | { readonly kind: "endpoint"; readonly route: string; readonly address: EndpointAddress; session: EndpointSession | null }
+  | { readonly kind: "pipe"; readonly route: string; session: PipeSession | null }
+
+export type RelayProgramOptions = {
+  readonly hostname: string
+  readonly port: number
+  readonly clock: RelayClock
+  readonly random: Random
+  readonly crypto: Cryptography
+  readonly publicUrl: string | null
+  readonly report: (line: string) => void
+}
+
+export type RunningRelay = {
+  readonly url: string
+  readonly port: number
+  liveRoutes(): readonly string[]
+  stop(): Promise<void>
+}
+
+export type RelayArgs =
+  | { readonly kind: "args"; readonly hostname: string; readonly port: number; readonly publicUrl: string | null }
+  | { readonly kind: "refused"; readonly why: string }
+
+const GOODBYE_MS = 20
+const STOP_BOUND_MS = 1_000
+const LOOPBACK = "127.0.0.1"
+
+const refused = (why: string): RelayArgs => ({ kind: "refused", why })
+
+const isWebAddress = (text: string): boolean => {
+  try {
+    return ["http:", "https:"].includes(new URL(text).protocol)
+  } catch {
+    return false
+  }
+}
+
+const portOf = (text: string): number | null => {
+  const port = Number(text)
+  return /^\d+$/.test(text) && port <= 65_535 ? port : null
+}
+
+export const relayArgsOf = (words: readonly string[]): RelayArgs => {
+  const said = new Map<string, string>()
+  for (let at = 0; at < words.length; at += 2) {
+    const name = words[at]!
+    const value = words[at + 1]
+    if (!["--port", "--host", "--public-url"].includes(name)) return refused(`${name} is not a word the relay knows`)
+    if (value === undefined) return refused(`${name} needs a value`)
+    said.set(name, value)
+  }
+  const port = said.get("--port")
+  if (port === undefined) return refused("say which port to listen on with --port")
+  const listening = portOf(port)
+  if (listening === null) return refused(`${port} is not a port`)
+  const publicUrl = said.get("--public-url") ?? null
+  if (publicUrl !== null && !isWebAddress(publicUrl)) return refused(`${publicUrl} is not an http or https address`)
+  return { kind: "args", hostname: said.get("--host") ?? LOOPBACK, port: listening, publicUrl }
+}
+
+export const endpointAddressOf = (request: Request, publicUrl: string | null): EndpointAddress => {
+  if (publicUrl !== null) return { origin: publicUrl.replace(/\/$/, ""), host: new URL(publicUrl).host }
+  const url = new URL(request.url)
+  const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host
+  return { origin: `${proto}://${host}`, host: request.headers.get("host") ?? url.host }
+}
+
+const socketDataOf = (request: Request, publicUrl: string | null): SocketData | null => {
+  const place = parseRoutePath(new URL(request.url).pathname)
+  if (place?.door === "endpoint") return { kind: "endpoint", route: place.route, address: endpointAddressOf(request, publicUrl), session: null }
+  if (place?.door === "pipe") return { kind: "pipe", route: place.route, session: null }
+  return null
+}
+
+const routeSocketOf = (ws: Bun.ServerWebSocket<SocketData>): RouteSocket => ({
+  send: (data) => {
+    ws.send(data)
+  },
+  close: (code, reason) => {
+    ws.close(code, reason)
+  },
+  ping: () => {
+    ws.ping()
+  },
+})
+
+export const startRelay = (options: RelayProgramOptions): RunningRelay => {
+  const routes = createRelayCore({ clock: options.clock, random: options.random, crypto: options.crypto, remember: () => {}, report: options.report })
+
+  const opened = (ws: Bun.ServerWebSocket<SocketData>): void => {
+    const data = ws.data
+    if (data.kind === "endpoint") {
+      data.session = routes.endpointOpened(routeSocketOf(ws), data.route, data.address)
+      return
+    }
+    const pipe = routes.pipeOpened(routeSocketOf(ws), data.route)
+    if ("refused" in pipe) ws.close(pipe.refused, pipe.reason)
+    else data.session = pipe
+  }
+
+  const heard = (ws: Bun.ServerWebSocket<SocketData>, message: string | Buffer): void => {
+    const data = ws.data
+    if (data.kind === "pipe") {
+      if (typeof message === "string") data.session?.text(message)
+      else data.session?.bytes(new Uint8Array(message))
+      return
+    }
+    if (typeof message !== "string") {
+      data.session?.bytes(new Uint8Array(message))
+      return
+    }
+    data.session?.text(message).catch((error: unknown) => {
+      options.report(`a route endpoint's control could not be read: ${thrownWords(error)}`)
+      ws.close(ROUTE_MALFORMED_CODE, "the relay could not read that control")
+    })
+  }
+
+  const server = Bun.serve<SocketData>({
+    hostname: options.hostname,
+    port: options.port,
+    development: false,
+    idleTimeout: 0,
+    fetch: (request, served) => {
+      const data = socketDataOf(request, options.publicUrl)
+      if (data !== null && served.upgrade(request, { data })) return undefined
+      return answerRelayHttp(request, () => ({ relay: "tend", routes: routes.liveRoutes().length }))
+    },
+    websocket: {
+      maxPayloadLength: ROUTE_FRAME_BOUND + ROUTE_CHUNK_HEADER_BYTES,
+      open: opened,
+      message: heard,
+      pong: (ws) => {
+        if (ws.data.kind === "endpoint") ws.data.session?.heard()
+      },
+      close: (ws) => {
+        ws.data.session?.closed()
+      },
+    },
+  })
+
+  const port = server.port ?? options.port
+  return {
+    url: `http://${options.hostname}:${port}`,
+    port,
+    liveRoutes: () => routes.liveRoutes(),
+    stop: async () => {
+      routes.stop()
+      await sleep(options.clock, GOODBYE_MS, null)
+      await within(options.clock, STOP_BOUND_MS, server.stop(true), () => undefined)
+    },
+  }
+}

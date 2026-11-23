@@ -1,0 +1,163 @@
+import { expect, test } from "bun:test"
+import { resolve } from "node:path"
+
+import { ROUTE_ENDPOINT_AWAY_CODE, ROUTE_REFUSED_CODE, decodeChunk, encodeChunk, encodeRouteControl, routeIdOf, signClaim } from "../../../packages/protocol/src/relay"
+import { command, within, type KeyPair } from "../../../packages/world/src/index"
+import { realWorld } from "../../../packages/world/src/real"
+import { endpointAddressOf, relayArgsOf, startRelay, type RunningRelay } from "./program"
+
+const world = realWorld()
+const { crypto, clock } = world
+const WAIT_MS = 3_000
+const MAIN = resolve(import.meta.dir, "main.ts")
+
+const started = (publicUrl: string | null): RunningRelay =>
+  startRelay({ hostname: "127.0.0.1", port: 0, clock, random: world.random, crypto, publicUrl, report: () => {} })
+
+const keyed = async (): Promise<{ readonly key: KeyPair; readonly route: string }> => {
+  const key = await crypto.mint("sign")
+  const route = await routeIdOf(crypto, key.publicJwk)
+  if (route === null) throw new Error("a minted key has no route")
+  return { key, route }
+}
+
+const heard = <T>(socket: WebSocket, what: string, pick: (data: unknown) => T | null): Promise<T> =>
+  within(
+    clock,
+    WAIT_MS,
+    new Promise<T>((done, failed) => {
+      const onMessage = (event: MessageEvent): void => {
+        const picked = pick(event.data)
+        if (picked === null) return
+        socket.removeEventListener("message", onMessage)
+        done(picked)
+      }
+      socket.addEventListener("message", onMessage)
+      socket.addEventListener("close", (event) => failed(new Error(`closed ${event.code} before ${what}`)))
+    }),
+    () => {
+      throw new Error(`no ${what} arrived`)
+    },
+  )
+
+const control = (socket: WebSocket, t: string): Promise<Record<string, unknown>> =>
+  heard(socket, t, (data) => {
+    if (typeof data !== "string") return null
+    const parsed = JSON.parse(data) as Record<string, unknown>
+    return parsed.t === t ? parsed : null
+  })
+
+const binary = (socket: WebSocket): Promise<Uint8Array> => heard(socket, "bytes", (data) => (data instanceof ArrayBuffer ? new Uint8Array(data) : null))
+
+const closedCode = (socket: WebSocket): Promise<number> =>
+  within(clock, WAIT_MS, new Promise<number>((done) => socket.addEventListener("close", (event) => done(event.code))), () => -1)
+
+const isOpen = (socket: WebSocket): Promise<boolean> =>
+  socket.readyState === WebSocket.OPEN
+    ? Promise.resolve(true)
+    : within(clock, WAIT_MS, new Promise<boolean>((done) => socket.addEventListener("open", () => done(true))), () => false)
+
+const dial = (url: string): WebSocket => {
+  const socket = new WebSocket(url)
+  socket.binaryType = "arraybuffer"
+  return socket
+}
+
+const claimed = async (relay: RunningRelay, key: KeyPair, route: string, host: string): Promise<WebSocket> => {
+  const endpoint = dial(`ws://127.0.0.1:${relay.port}/r/${route}/endpoint`)
+  const challenge = await control(endpoint, "challenge")
+  endpoint.send(encodeRouteControl(await signClaim(crypto, key, host, String(challenge.nonce), route)))
+  return endpoint
+}
+
+test("over the program, a daemon claims its route and a phone's bytes reach it and come back", async () => {
+  const relay = started(null)
+  try {
+    const { key, route } = await keyed()
+    const endpoint = await claimed(relay, key, route, `127.0.0.1:${relay.port}`)
+    expect(await control(endpoint, "hello")).toEqual({ t: "hello", origin: `http://127.0.0.1:${relay.port}`, base: `/r/${route}` })
+    expect(relay.liveRoutes()).toEqual([route])
+
+    const opening = control(endpoint, "pipe-open")
+    const phone = dial(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`)
+    const id = Number((await opening).id)
+    expect(await isOpen(phone)).toBe(true)
+    phone.send(new Uint8Array([11, 22, 33]))
+    expect(decodeChunk(await binary(endpoint))).toEqual({ id, data: new Uint8Array([11, 22, 33]) })
+    endpoint.send(encodeChunk(id, new Uint8Array([44, 55])))
+    expect(await binary(phone)).toEqual(new Uint8Array([44, 55]))
+    phone.close()
+    endpoint.close()
+  } finally {
+    await relay.stop()
+  }
+})
+
+test("a phone on a route no daemon holds is closed 4502", async () => {
+  const relay = started(null)
+  try {
+    const { route } = await keyed()
+    expect(await closedCode(dial(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`))).toBe(ROUTE_ENDPOINT_AWAY_CODE)
+  } finally {
+    await relay.stop()
+  }
+})
+
+test("the program answers its health and a route's page, and nothing else", async () => {
+  const relay = started(null)
+  try {
+    expect(await (await fetch(`${relay.url}/health`)).json()).toEqual({ relay: "tend", routes: 0 })
+    expect((await fetch(`${relay.url}/r/${"a".repeat(26)}`)).headers.get("content-type")).toBe("text/html; charset=utf-8")
+    for (const path of ["/hosts", `/h/${"a".repeat(26)}/pipe`, "/v1/lines"]) expect((await fetch(`${relay.url}${path}`)).status).toBe(404)
+  } finally {
+    await relay.stop()
+  }
+})
+
+test("a program with a public URL binds claims to that URL's host, whatever Host says", async () => {
+  const relay = started("https://relay.example")
+  try {
+    const { key, route } = await keyed()
+    const refused = await claimed(relay, key, route, `127.0.0.1:${relay.port}`)
+    expect(await closedCode(refused)).toBe(ROUTE_REFUSED_CODE)
+    const accepted = await claimed(relay, key, route, "relay.example")
+    expect(await control(accepted, "hello")).toEqual({ t: "hello", origin: "https://relay.example", base: `/r/${route}` })
+    accepted.close()
+  } finally {
+    await relay.stop()
+  }
+})
+
+test("a daemon's address is the public URL when there is one, and what a proxy says it was dialled at when there is not", () => {
+  const dialled = new Request("http://10.0.0.5:7430/r/x/endpoint", { headers: { host: "relay-b.example", "x-forwarded-proto": "https", "x-forwarded-host": "relay-b.example" } })
+  expect(endpointAddressOf(dialled, null)).toEqual({ origin: "https://relay-b.example", host: "relay-b.example" })
+  expect(endpointAddressOf(dialled, "https://relay.example/")).toEqual({ origin: "https://relay.example", host: "relay.example" })
+  expect(endpointAddressOf(new Request("http://127.0.0.1:7430/r/x/endpoint"), null)).toEqual({ origin: "http://127.0.0.1:7430", host: "127.0.0.1:7430" })
+})
+
+test("the program's words: a port, and a host and a public URL only when told", () => {
+  expect(relayArgsOf(["--port", "7430"])).toEqual({ kind: "args", hostname: "127.0.0.1", port: 7430, publicUrl: null })
+  expect(relayArgsOf(["--port", "0", "--host", "0.0.0.0", "--public-url", "https://relay.example"])).toEqual({ kind: "args", hostname: "0.0.0.0", port: 0, publicUrl: "https://relay.example" })
+  expect(relayArgsOf([])).toEqual({ kind: "refused", why: "say which port to listen on with --port" })
+  for (const port of ["x", "-1", "65536", "1.5"]) expect(relayArgsOf(["--port", port])).toEqual({ kind: "refused", why: `${port} is not a port` })
+  expect(relayArgsOf(["--port", "1", "--public-url", "relay.example"])).toEqual({ kind: "refused", why: "relay.example is not an http or https address" })
+  expect(relayArgsOf(["--port", "1", "--color"])).toEqual({ kind: "refused", why: "--color is not a word the relay knows" })
+  expect(relayArgsOf(["--port"])).toEqual({ kind: "refused", why: "--port needs a value" })
+})
+
+test("the program on this machine listens on 127.0.0.1 at the port it is given, answers, and stops", async () => {
+  const spawned = await world.processes.pipe(command(process.execPath, [MAIN, "--port", "0"], import.meta.dir))
+  if (spawned.kind !== "started") throw new Error(`the relay did not start: ${JSON.stringify(spawned)}`)
+  const { piped } = spawned
+  try {
+    const reader = piped.output.getReader()
+    const first = await within(clock, WAIT_MS, reader.read(), () => ({ done: true as const, value: undefined }))
+    const said = new TextDecoder().decode(first.value)
+    const url = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(said)?.[1]
+    if (url === undefined) throw new Error(`the relay said ${JSON.stringify(said)}`)
+    expect(await (await fetch(`${url}/health`)).json()).toEqual({ relay: "tend", routes: 0 })
+    reader.releaseLock()
+  } finally {
+    await piped.group.kill()
+  }
+})
