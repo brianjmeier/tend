@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover"
-import { Component, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { Component, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { COMPONENTS, GRID_COLUMNS, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
@@ -8,6 +8,7 @@ import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { BackPress, FOCUS_RING, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
+import { useScroll } from "../transcript/scroll"
 import { FootRoom } from "./foot"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
@@ -102,9 +103,9 @@ function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly coun
   )
 }
 
-function AutomationsOff({ of, act }: { readonly of: TendyId; readonly act: Acts }) {
+function AutomationsOff({ of, act, overTalk }: { readonly of: TendyId; readonly act: Acts; readonly overTalk: boolean }) {
   return (
-    <div className="mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px] touch:h-auto touch:py-1" data-automations="off">
+    <div className={cx("mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px] touch:h-auto touch:py-1", overTalk && "phone:hidden")} data-automations="off">
       <span className="min-w-0 flex-1 truncate text-meta text-muted touch:whitespace-normal">Automations are off. Nothing here starts by itself.</span>
       <Press kind="quiet" icon="settings" onClick={() => void act({ kind: "settings", garden: of })}>
         Open settings
@@ -383,6 +384,21 @@ function TalkSheet({ tendy, talk, act, onBack }: { readonly tendy: FloatingTendy
   )
 }
 
+const FOLLOWS_WITHIN_PX = 48
+
+function KeptAtBottom({ scroller, content }: { readonly scroller: HTMLElement; readonly content: HTMLElement }) {
+  const scroll = useScroll()
+  const [following, setFollowing] = useState(true)
+  useLayoutEffect(() => scroll.bottom(scroller), [scroll, scroller])
+  useEffect(() => {
+    const moved = () => setFollowing(scroll.near(scroller, FOLLOWS_WITHIN_PX))
+    scroller.addEventListener("scroll", moved)
+    return () => scroller.removeEventListener("scroll", moved)
+  }, [scroll, scroller])
+  useEffect(() => (following ? scroll.resized(content, () => scroll.bottom(scroller)) : undefined), [scroll, scroller, content, following])
+  return null
+}
+
 export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly board: Board; readonly onAct: Acts; readonly seat: Seat | null; readonly onSeat: (seat: Seat) => void; readonly arranged: Arranged }) {
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
@@ -391,19 +407,16 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
   const rests = seat ?? restingSeat(board.regions)
   const under = regionAt(board.regions, rests.corner)?.region.id
   const talk = board.tendy.talk
-  const scroller = useRef<HTMLDivElement | null>(null)
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [content, setContent] = useState<HTMLDivElement | null>(null)
   const talksHere = arranged === "list" && board.regions.some(({ region }) => region.component === "conversation")
-  useLayoutEffect(() => {
-    const scrolled = scroller.current
-    if (talksHere && scrolled !== null) scrolled.scrollTop = scrolled.scrollHeight
-  }, [talksHere])
   return (
     <Acting.Provider value={onAct}>
       <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
         {board.layout.kind === "changes" ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
-        {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={onAct} />}
-        <div ref={scroller} className={placing.scroller}>
-          <div className={placing.content} style={placing.contentStyle}>
+        {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={onAct} overTalk={talksHere} />}
+        <div ref={setScroller} className={placing.scroller} data-board-scroller="">
+          <div ref={setContent} className={placing.content} style={placing.contentStyle}>
             {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}
             {board.regions.map(({ region, view, proposals }) => {
               const leaving = proposals.at(-1)?.change === "remove" && proposals.every((proposal) => kept.has(proposal.id))
@@ -442,6 +455,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
             })}
           </div>
         </div>
+        {talksHere && scroller !== null && content !== null ? <KeptAtBottom scroller={scroller} content={content} /> : null}
         {arranged === "grid" ? <Floating key={board.id} tendy={board.tendy} of={board.of} act={onAct} within={root} seat={rests} onSeat={onSeat} /> : null}
         {arranged === "list" && talk !== null && talking ? <TalkSheet tendy={board.tendy} talk={talk} act={onAct} onBack={() => setTalking(false)} /> : null}
       </div>

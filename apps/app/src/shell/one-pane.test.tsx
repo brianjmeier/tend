@@ -7,6 +7,8 @@ import { starterBoard, type Subject, type TendyId } from "../../../../packages/p
 import type { Act, Board } from "../../../../packages/view/src/index"
 import { BILLING, drawnWith, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_SCENE } from "../../test-support/boards"
 import type { Layout } from "../screen/screen"
+import { ScrollContext } from "../transcript/scroll"
+import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { GardenShell } from "./shell"
 import { openingOf, useTabs, type OpenTab } from "./tabs"
 
@@ -16,15 +18,17 @@ const names = nameIn(SAMPLE_SCENE)
 
 const HOME_BOARD = homeBoard(SAMPLE_SCENE, starterBoard("home").template)
 
+const automationsOff = (board: Board): Board => ({ ...board, tendy: { ...board.tendy, automations: "off" } })
+
 const boardFor = (tab: Subject): Board | null => {
-  if (tab.kind === "home") return HOME_BOARD
+  if (tab.kind === "home") return automationsOff(HOME_BOARD)
   if (tab.kind !== "tendy" || names(tab.tendy) === null) return null
-  return gardenBoard(SAMPLE_SCENE, tab.tendy, starterBoard("garden").template)
+  return automationsOff(gardenBoard(SAMPLE_SCENE, tab.tendy, starterBoard("garden").template))
 }
 
-type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number }
+type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number; readonly scroll: FakeScroll }
 
-function Shell({ layout, open, active, acts, talked, again }: Drawn) {
+function Shell({ layout, open, active, acts, talked, again, scroll }: Drawn) {
   const held = useTabs(openingOf(open, active), names, HOME, true, layout)
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
@@ -32,36 +36,39 @@ function Shell({ layout, open, active, acts, talked, again }: Drawn) {
     acts.push(act)
   }
   return (
-    <GardenShell
-      key={again}
-      layout={layout}
-      held={held}
-      home={HOME}
-      boardOf={boardFor}
-      onAct={onAct}
-      surfaces={{
-        conversation: (tendy) => {
-          talked.push(tendy)
-          return <p>Talking with {tendy}</p>
-        },
-      }}
-      settings={<p>What can be set</p>}
-      archive={<p>What ended</p>}
-      ended={(_tendy, gone) => gone}
-      health={<p>How each machine is</p>}
-      terminal={(tendy) => <p>The shell of {tendy}</p>}
-      onWindow={() => {}}
-      onNotice={() => {}}
-    />
+    <ScrollContext.Provider value={scroll}>
+      <GardenShell
+        key={again}
+        layout={layout}
+        held={held}
+        home={HOME}
+        boardOf={boardFor}
+        onAct={onAct}
+        surfaces={{
+          conversation: (tendy) => {
+            talked.push(tendy)
+            return <p>Talking with {tendy}</p>
+          },
+        }}
+        settings={<p>What can be set</p>}
+        archive={<p>What ended</p>}
+        ended={(_tendy, gone) => gone}
+        health={<p>How each machine is</p>}
+        terminal={(tendy) => <p>The shell of {tendy}</p>}
+        onWindow={() => {}}
+        onNotice={() => {}}
+      />
+    </ScrollContext.Provider>
   )
 }
 
 const shell = (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }) => {
   const acts: Act[] = []
   const talked: TendyId[] = []
-  const drawn = (again: number) => <Shell layout={layout} open={open} active={active} acts={acts} talked={talked} again={again} />
+  const scroll = fakeScroll()
+  const drawn = (again: number) => <Shell layout={layout} open={open} active={active} acts={acts} talked={talked} again={again} scroll={scroll} />
   const { view } = drawnWith(drawn(0))
-  return { view, acts, talked, drawnAgain: () => view.rerender(drawn(1)) }
+  return { view, acts, talked, scroll, drawnAgain: () => view.rerender(drawn(1)) }
 }
 
 const line = (id: string): HTMLElement => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
@@ -147,6 +154,50 @@ describe("one pane at a time", () => {
     expect(regions.every((region) => region.style.gridColumn === "")).toBe(true)
   })
 
+  test("a Tendy's page opens at its bottom, where the composer is, and stays there when something above the conversation grows", () => {
+    const { scroll } = shell("one")
+    fireEvent.click(line(BILLING))
+
+    const board = document.querySelector("[data-board-scroller]") as HTMLElement
+    expect(scroll.bottomed.at(-1)).toBe(board)
+    const bottomed = scroll.bottomed.length
+    scroll.resize()
+    expect(scroll.bottomed.slice(bottomed)).toEqual([board])
+  })
+
+  test("once the person scrolls the page up to read what is above, a growth leaves the page where they put it, and back at the bottom it follows again", () => {
+    const { scroll } = shell("one")
+    fireEvent.click(line(BILLING))
+    const board = document.querySelector("[data-board-scroller]") as HTMLElement
+
+    scroll.close = false
+    fireEvent.scroll(board)
+    const bottomed = scroll.bottomed.length
+    scroll.resize()
+    expect(scroll.bottomed.length).toBe(bottomed)
+
+    scroll.close = true
+    fireEvent.scroll(board)
+    scroll.resize()
+    expect(scroll.bottomed.slice(bottomed)).toEqual([board])
+  })
+
+  test("the list itself is left where the person scrolls it", () => {
+    const { scroll } = shell("one")
+
+    expect(scroll.bottomed).toEqual([])
+    expect(scroll.watched()).toBe(0)
+  })
+
+  test("that automations are off stands over the list; over a Tendy's conversation a phone leaves it out, to keep the room for the conversation", () => {
+    shell("one")
+    const band = (): HTMLElement => document.querySelector('[data-automations="off"]') as HTMLElement
+
+    expect(band().classList.contains("phone:hidden")).toBe(false)
+    fireEvent.click(line(BILLING))
+    expect(band().classList.contains("phone:hidden")).toBe(true)
+  })
+
   test("settings are reached from the list, and back leads to the list again", () => {
     const { view } = shell("one")
 
@@ -181,5 +232,6 @@ describe("at the desktop's layout", () => {
     expect(view.getByRole("button", { name: "Split right" })).toBeDefined()
     expect(document.querySelector("[data-board-tendy]")).not.toBeNull()
     expect(view.queryByRole("button", { name: "Talk to juniper" })).not.toBeNull()
+    expect((document.querySelector('[data-automations="off"]') as HTMLElement).classList.contains("phone:hidden")).toBe(false)
   })
 })

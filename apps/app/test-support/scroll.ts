@@ -4,6 +4,7 @@ export type FakeScroll = Scroll & {
   near: Scroll["near"]
   readonly held: Anchor[]
   readonly bottoms: { count: number }
+  readonly bottomed: HTMLElement[]
   readonly resize: () => void
   readonly watched: () => number
   at: Anchor | null
@@ -16,6 +17,7 @@ export const fakeScroll = (): FakeScroll => {
   const fake: FakeScroll = {
     held: [],
     bottoms: { count: 0 },
+    bottomed: [],
     at: null,
     close: true,
     shown: [],
@@ -26,8 +28,9 @@ export const fakeScroll = (): FakeScroll => {
     },
     seen: () => fake.shown,
     near: () => fake.close,
-    bottom: () => {
+    bottom: (log) => {
       fake.bottoms.count += 1
+      fake.bottomed.push(log)
     },
     resized: (_log, changed) => {
       watchers.add(changed)
