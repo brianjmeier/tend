@@ -79,7 +79,7 @@ function RuleRow({ rule, ladder, value, onChoose }: { readonly rule: Rule; reado
           {words}
         </span>
       ) : (
-        <PressMenu label={`${rule.menu}, ${ladder}: ${words}`} menuLabel={`${rule.menu}, ${ladder}`} word={words} icon={rule.icon} width={260} items={rule.choices.map((choice) => ({ kind: "item", label: choice.words, onSelect: () => onChoose(choice.value) }))} />
+        <PressMenu kind="ghost" label={`${rule.menu}, ${ladder}: ${words}`} menuLabel={`${rule.menu}, ${ladder}`} word={words} icon={rule.icon} width={260} items={rule.choices.map((choice) => ({ kind: "item", label: choice.words, onSelect: () => onChoose(choice.value) }))} />
       )}
     </div>
   )

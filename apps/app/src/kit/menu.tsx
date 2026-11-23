@@ -3,7 +3,7 @@ import { Menu as BaseMenu } from "@base-ui/react/menu"
 import { useState, type ReactElement } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
-import { iconButtonClass, Kbd, pressClass } from "./primitives"
+import { iconButtonClass, Kbd, pressClass, type PressKind } from "./primitives"
 
 export type MenuOption = { readonly value: string; readonly label: string; readonly onChoose: () => void }
 
@@ -113,11 +113,11 @@ export function MenuButton({ items, label, size, box, width, disabled }: { reado
   )
 }
 
-export function PressMenu({ items, label, menuLabel, word, icon, width }: { readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly word: string; readonly icon: IconName; readonly width: number }) {
+export function PressMenu({ kind, items, label, menuLabel, word, icon, width }: { readonly kind: PressKind; readonly items: readonly MenuEntry[]; readonly label: string; readonly menuLabel: string; readonly word: string; readonly icon: IconName; readonly width: number }) {
   const [open, setOpen] = useState(false)
   return (
     <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <BaseMenu.Trigger type="button" aria-label={label} className={cx(pressClass("ghost"), open && "bg-selected")}>
+      <BaseMenu.Trigger type="button" aria-label={label} className={cx(pressClass(kind), open && "bg-selected")}>
         <Icon name={icon} size={14} />
         {word}
       </BaseMenu.Trigger>

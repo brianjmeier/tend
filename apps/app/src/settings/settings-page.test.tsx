@@ -10,6 +10,7 @@ import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } fr
 import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
+import { pressClass } from "../kit/primitives"
 import { TimersContext } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { keptAppearance } from "./appearance"
@@ -438,6 +439,11 @@ describe("the machines this one links to", () => {
   test("no JSON is shown: with none kept it says no machine is linked yet, beside Add a machine", async () => {
     const { view } = await keptLinked(null, FAR)
     expect([view.queryByRole("textbox"), view.getByText("No machine is linked yet.").textContent, view.getByRole("button", { name: "Add a machine" }).textContent]).toEqual([null, "No machine is linked yet.", "Add a machine"])
+  })
+
+  test("Add a machine is drawn as every other add press is, outlined and quiet", async () => {
+    const { view } = await keptLinked(null, FAR)
+    expect(view.getByRole("button", { name: "Add a machine" }).className).toBe(pressClass("quiet"))
   })
 
   test("each machine kept is a row with its name, its ssh host and the state of its link in words, a failed one saying why", async () => {

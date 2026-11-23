@@ -111,6 +111,7 @@ function SelectField({ setting, options, value, words, onChoose }: { readonly se
     return <Segmented label={setting.label} value={value} options={options.map((option) => ({ value: option, label: words(option) }))} onChange={onChoose} />
   return (
     <PressMenu
+      kind="ghost"
       label={setting.label}
       menuLabel={setting.label}
       word={words(value)}
@@ -139,7 +140,7 @@ function SshHostField({ setting, value, read, onChoose }: { readonly setting: Se
     ...picks.rows.map((row): MenuItem => (row.chosen ? { kind: "glyph", label: row.host, icon: "check", onSelect: () => onChoose(row.host) } : { kind: "item", label: row.host, onSelect: () => onChoose(row.host) })),
     ...picks.notes.map((words): MenuItem => ({ kind: "note", label: words })),
   ]
-  return <PressMenu label={setting.label} menuLabel={setting.label} word={picks.word} icon="machine" width={260} items={items} />
+  return <PressMenu kind="ghost" label={setting.label} menuLabel={setting.label} word={picks.word} icon="machine" width={260} items={items} />
 }
 
 function Field({ setting, now, state, words, place }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly words: Words; readonly place: Place }): ReactNode {
