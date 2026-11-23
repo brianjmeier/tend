@@ -198,6 +198,38 @@ describe("the real build", () => {
     ])
   })
 
+  test("your folder written before a list's fields had words, when and trims: the refusal names each file and what to write in it", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })\n`)
+    const listing = (id: string, field: string): string =>
+      `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "${id}", name: "Lamp", settings: [{ id: "${id}.shades", label: "Shades", default: [], control: { kind: "list", titledBy: "tone", starts: { tone: "" }, fields: [${field}] }, refuses: () => null }], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })\n`
+    const older = {
+      worded: listing("worded", `{ path: ["tone"], label: "Tone", control: { kind: "select", options: ["warm", "cold"] }, when: null }`),
+      whened: listing("whened", `{ path: ["tone"], label: "Tone", control: { kind: "text", trims: true } }`),
+      trimmed: listing("trimmed", `{ path: ["tone"], label: "Tone", control: { kind: "text" }, when: null }`),
+    }
+    await Promise.all(
+      Object.entries(older).map(async ([folder, source]) => {
+        await mkdir(join(root, `${folder}/toolkits`), { recursive: true })
+        await writeFile(join(root, `${folder}/toolkits/lamp.ts`), source)
+      }),
+    )
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), ...Object.keys(older).map((folder) => join(root, folder))], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error("the shipped code did not load")
+    const refused = loaded.code.state().folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))
+    expect(refused).toEqual([
+      `${join(root, "worded/toolkits/lamp.ts")}: toolkit "worded": settings[0].control.fields[0].control.options[0] has no words: a select says what a person calls each option, like options: [{ value: "readOnlyGit", words: "Read-only git" }]`,
+      `${join(root, "whened/toolkits/lamp.ts")}: toolkit "whened": settings[0].control.fields[0].when is missing: a field says when it applies, null for always, or the field and values it applies at, like when: { path: ["grants", "kind"], is: ["allow", "refuse"] }`,
+      `${join(root, "trimmed/toolkits/lamp.ts")}: toolkit "trimmed": settings[0].control.fields[0].control.trims is missing: a text field says whether what is typed is trimmed, true for a name, an address or a path and false for a person's own words, like control: { kind: "text", trims: true }`,
+    ])
+  })
+
   test("your folder beside the shipped one: broken, the shipped code loads and the refusal names the file and line; built, each folder keeps its own output", async () => {
     const root = await scratch()
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
