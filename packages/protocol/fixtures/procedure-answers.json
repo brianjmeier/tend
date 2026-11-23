@@ -1050,10 +1050,11 @@
     ]
   },
   "phone.state": {
+    "on": true,
+    "relay": "https://relay.example",
     "line": {
       "kind": "up"
     },
-    "relay": "https://relay.example",
     "devices": [
       {
         "id": "abcdefghijklmnopqrstuvwxyz234567",

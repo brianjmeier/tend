@@ -825,7 +825,7 @@ export const fakeLines = (): FakeLines => {
     const origin = originOf(url)
     const answer = origin === null ? undefined : answering.get(origin)
     if (answer === undefined) return { kind: "unreachable", why: `nothing answers ${url}` }
-    const toNear = inTurn(new Promise<void>((resolve) => setImmediate(resolve)))
+    const toNear = inTurn(Promise.resolve())
     const toFar = inTurn(Promise.resolve())
     let ended: Ended | null = null
     const one: FakeLine = {

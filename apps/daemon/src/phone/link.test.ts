@@ -2,6 +2,8 @@ import { expect, test } from "bun:test"
 
 import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
+import { realWorld } from "../../../../packages/world/src/real"
+import { startRelay } from "../../../relay/src/program"
 import type { KeyPair } from "../../../../packages/world/src/index"
 import { LINK_LADDER_MS, LINK_PING_MS, relayLink, type LinkState, type PipeDoor, type RelayLink } from "./link"
 import { relayInProcess, type InProcessRelay } from "./test-support/relay"
@@ -114,4 +116,27 @@ test("a stopped link closes its line and dials nothing more", async () => {
   const dials = fake.lines.dialed().length
   await passing(fake, 120_000, 10_000)
   expect([link.state(), fake.lines.dialed().length, relay.core.liveRoutes(), fake.lines.open()]).toEqual([{ kind: "stopped" }, dials, [], 0])
+})
+
+test("over real lines to the relay program on 127.0.0.1, the link hears the relay's first words however soon they come, and comes up", async () => {
+  const real = realWorld()
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: real.clock, random: real.random, crypto: real.crypto, publicUrl: null, report: () => {} })
+  const key = await real.crypto.mint("sign")
+  const route = (await routeIdOf(real.crypto, key.publicJwk))!
+  const link = relayLink({
+    relay: relay.url,
+    key,
+    route,
+    lines: real.lines,
+    clock: real.clock,
+    crypto: real.crypto,
+    door: (): PipeDoor => ({ heard: () => {}, ended: () => {} }),
+    changed: () => {},
+    report: () => {},
+  })
+  await eventually(() => link.state().kind, "up")
+  const routes = relay.liveRoutes()
+  link.stop()
+  await relay.stop()
+  expect([link.state().kind, routes]).toEqual(["stopped", [route]])
 })

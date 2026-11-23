@@ -45,6 +45,7 @@ import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { relayInProcess } from "./phone/test-support/relay"
 import { sealedClient } from "./phone/test-support/phone"
+import { startRelay } from "../../relay/src/program"
 import type { SecretStore } from "./settings/index"
 import { fakeOAuthMcpServer, type FakeOAuthMcpServer, type FakeTool } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
@@ -389,7 +390,7 @@ describe("the composed daemon, over its socket", () => {
     ])
     const shown = await rpc(daemon, "phone.state", daemon.app, { machine: "local" })
     await daemon.stop()
-    expect([asked.map((answer) => answer.status), shown.status, shown.body]).toEqual([[401, 401, 401, 401, 401], 200, { line: { kind: "off" }, relay: "", devices: [], pairing: null }])
+    expect([asked.map((answer) => answer.status), shown.status, shown.body]).toEqual([[401, 401, 401, 401, 401], 200, { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null }])
   })
 
   test("off, a daemon dials no relay; turned on with a relay's address, it claims its route, and a phone paired from the app calls as the app on a sealed line", async () => {
@@ -4266,6 +4267,29 @@ export default defineToolkit({
     expect([data.tendies.map((one) => [one.id, one.parent, one.machine]), kept]).toEqual([[[root, null, "devbox"]], [false, true]])
     expect(again.map((one) => [kindOfBody(one.body), whyOfBody(one.body)])).toEqual(asked.map(() => ["refused invalid", ONE_ROOT]))
     expect(kindOfBody(nowhere.body)).toBe("refused invalid")
+    expect(pair.reports).toEqual([])
+  }, 30_000)
+
+  test("devbox's phone is turned on and paired from the dialing daemon's socket across the link: devbox claims the route and keeps the phone, and the dialing daemon keeps no phone of its own", async () => {
+    const pair = await devboxPair()
+    const real = realWorld()
+    const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: real.clock, random: real.random, crypto: real.crypto, publicUrl: null, report: () => {} })
+    const written = [
+      await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "phone.relay", path: [], value: relay.url }),
+      await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "phone.on", path: [], value: "on" }),
+    ]
+    const up = await until(async () => (await rpc(pair.home, "phone.state", pair.home.app, { machine: "devbox" })).body as { on: boolean; relay: string; line: { kind: string } }, (shown) => shown.line.kind === "up")
+    const started = await rpc(pair.home, "phone.pair", pair.home.app, { machine: "devbox" })
+    const link = new URL((started.body as { link: string }).link)
+    const client = await sealedClient(real.lines, real.crypto, `${relay.url}/r/${link.searchParams.get("route")}`, link.searchParams.get("seal")!)
+    const verdict = await client.pair(link.searchParams.get("code")!, await real.crypto.mint("sign"), "the far phone", link.searchParams.get("seal")!)
+    const listed = await client.request("POST", "/v1/rpc/tendies.list", {})
+    const there = (await rpc(pair.home, "phone.devices", pair.home.app, { machine: "devbox" })).body as { name: string }[]
+    const here = (await rpc(pair.home, "phone.state", pair.home.app, { machine: "local" })).body as { line: { kind: string }; devices: unknown[] }
+    client.close()
+    await pair.stop()
+    await relay.stop()
+    expect([written.map((one) => kindOfBody(one.body)), up.on, up.relay, verdict.kind, listed.status, there.map((one) => one.name), here.line.kind, here.devices]).toEqual([["done", "done"], true, relay.url, "admitted", 200, ["the far phone"], "off", []])
     expect(pair.reports).toEqual([])
   }, 30_000)
 

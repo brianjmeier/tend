@@ -55,6 +55,22 @@ test("on with a relay, the phone makes its keys once, claims its route and answe
   expect(await phoneKeys(fake.world, FOLDER)).toEqual(keys)
 })
 
+test("what the phone shows keeps the setting as written, and a change of words alone tells the window without redialling", async () => {
+  const fake = fakeWorld(FAKE_START)
+  let told = 0
+  const one = phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => (told += 1), report: () => {} })
+  await one.turn(phoneTurnOf("off", "https://relay.example/path"))
+  const off = await one.shown()
+  await one.turn(phoneTurnOf("on", "https://relay.example/path"))
+  const wrong = await one.shown()
+  expect([off, wrong, told, fake.lines.dialed()]).toEqual([
+    { on: false, relay: "https://relay.example/path", line: { kind: "off" }, devices: [], pairing: null },
+    { on: true, relay: "https://relay.example/path", line: { kind: "no-relay" }, devices: [], pairing: null },
+    2,
+    [],
+  ])
+})
+
 test("a relay's address is an http or https origin, or none", () => {
   expect(["", "https://relay.example", "http://127.0.0.1:8787", "https://relay.example/path", "ftp://relay.example", "relay.example", 3].map((value) => relayRefusal(value) === null)).toEqual([true, true, true, false, false, false, false])
 })

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useContext, useMemo, useState } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import type { From, ListedSetting, RoleId, TendyId } from "../../../../packages/protocol/src/index"
@@ -22,6 +22,8 @@ import type { UpdatesPort } from "../updates/updates"
 import type { ReadMachinePicks } from "./machine-picks"
 import { mcpProxyCalls, type McpProxyPlace } from "./mcp-proxy"
 import { ROW } from "./row"
+import { PHONE_SETTINGS, PhoneSection, phoneCalls } from "./phone-section"
+import { WordsContext } from "../transcript/markdown"
 import { HandedFolder, yourFolderOn, type YourFolderPlace } from "./your-folder"
 import { hostsOf, programsOn } from "../use-set-up"
 import { foldersOfGarden, foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "./folder-picker"
@@ -77,10 +79,12 @@ function GardenSettings({ client, garden, place }: { readonly client: Client; re
   return <DeclaredSettings settings={useDeclared(client, write, garden.name, read)} place={place} />
 }
 
-const withoutAppearance = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => one.setting.id !== APPEARANCE_SETTING) : listed)
+const shownApart = (one: ListedSetting): boolean => one.setting.id === APPEARANCE_SETTING || PHONE_SETTINGS.has(one.setting.id)
+
+const withoutShownApart = <T,>(listed: readonly ListedSetting[] | T): readonly ListedSetting[] | T => (Array.isArray(listed) ? listed.filter((one: ListedSetting) => !shownApart(one)) : listed)
 
 function MachineSettings({ client, place }: { readonly client: Client; readonly place: Place }) {
-  const read = useCallback(async () => withoutAppearance(await client.call("settings.listHere", {})), [client])
+  const read = useCallback(async () => withoutShownApart(await client.call("settings.listHere", {})), [client])
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeHere", { id, path: [], value }), [client])
   return (
     <>
@@ -99,8 +103,14 @@ function Accounts({ client, machine, now, viewer }: { readonly client: Client; r
   )
 }
 
+function Phone({ client, machine, now }: { readonly client: Client; readonly machine: string; readonly now: number }) {
+  const words = useContext(WordsContext)
+  const calls = useMemo(() => phoneCalls(client, machine, words === null ? { kind: "none" } : { kind: "clipboard", copy: words.copy }), [client, machine, words])
+  return <PhoneSection calls={calls} machine={machine} now={now} />
+}
+
 function LinkedMachine({ client, links, machine, place, facts }: { readonly client: Client; readonly links: MachineLinks; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
-  const read = useCallback(async () => withoutAppearance(await client.call("settings.listOn", { machine: machine.value })), [client, machine.value])
+  const read = useCallback(async () => withoutShownApart(await client.call("settings.listOn", { machine: machine.value })), [client, machine.value])
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeOn", { machine: machine.value, id, path: [], value }), [client, machine.value])
   const settings = useDeclared(client, write, machine.label, read)
   const daemon = <DaemonRow client={client} links={links} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
@@ -128,6 +138,7 @@ function LinkedMachine({ client, links, machine, place, facts }: { readonly clie
       <DeclaredSettings settings={settings} place={place} />
       <HandedFolder place={place.yourFolder} />
       <Accounts client={client} machine={machine.value} now={place.now} viewer={place.viewer} />
+      <Phone client={client} machine={machine.value} now={place.now} />
     </>
   )
 }
@@ -245,6 +256,7 @@ export function SettingsPage({
                 </p>
                 <MachineSettings client={client} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
                 {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
+                {here === null ? null : <Phone client={client} machine={here} now={now} />}
               </>
             ) : null}
             {section.kind === "linked" ? <LinkedMachine key={section.machine.value} client={client} links={links} machine={section.machine} place={linkedPlace(section.machine)} facts={daemons.get(section.machine.value) ?? UNHEARD} /> : null}

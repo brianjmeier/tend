@@ -232,12 +232,15 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     if (stopped || current !== null) return
     const pipes = new Map<number, Pipe>()
     let line: Line | null = null
+    const early: ((dialled: Line) => void)[] = []
     const dialing = await options.lines.dial(dialAddressOf(options.relay, options.route), {
       text: (message) => {
-        if (line !== null && current?.line === line) heardText(line, pipes, message)
+        if (line === null) early.push((dialled) => heardText(dialled, pipes, message))
+        else if (current?.line === line) heardText(line, pipes, message)
       },
       bytes: (message) => {
-        if (line !== null && current?.line === line) heardBytes(pipes, message)
+        if (line === null) early.push(() => heardBytes(pipes, message))
+        else if (current?.line === line) heardBytes(pipes, message)
       },
       closed: (code, reason) => {
         if (line === null || current?.line !== line) return
@@ -266,6 +269,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
       dialled.close(SILENT_CODE, "the relay did not greet in time")
       lose("the relay did not greet in time")
     }, LINK_HELLO_MS)
+    early.splice(0).forEach((hear) => hear(dialled))
   }
 
   const start = (): void => {
