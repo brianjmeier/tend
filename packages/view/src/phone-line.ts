@@ -72,3 +72,10 @@ export const lineShown = (state: RelayState, now: number): LineShown | null => {
   if (state.attempt <= 1) return null
   return { title: "Reaching the Mac again", words: "The line to the Mac is being opened again.", doing: `Try ${state.attempt}.`, press: null }
 }
+
+export const deviceNameOf = (agent: string, touchPoints: number): string => {
+  if (agent.includes("iPhone")) return "iPhone"
+  if (agent.includes("iPad") || (agent.includes("Macintosh") && touchPoints > 1)) return "iPad"
+  if (agent.includes("Android")) return agent.includes("Mobile") ? "Android phone" : "Android tablet"
+  return "Phone"
+}

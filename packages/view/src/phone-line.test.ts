@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { RelayState } from "../../client/src/relay"
-import { lineShown, outdatedWords, pairingShown, PAIRING_STEPS } from "./phone-line"
+import { deviceNameOf, lineShown, outdatedWords, pairingShown, PAIRING_STEPS } from "./phone-line"
 
 const AT = 1_000_000
 
@@ -72,4 +72,15 @@ test("a line that is up shows nothing; one that is down says why, what the app i
 test("the time before the next dial is said in whole seconds and never below one", () => {
   const shown = (left: number) => lineShown({ kind: "waiting", down: { kind: "away" }, attempt: 1, again: AT + left }, AT)?.doing
   expect([shown(1_000), shown(1_500), shown(0), shown(-400), shown(30_000)]).toEqual(["Dialling again in 1 second.", "Dialling again in 2 seconds.", "Dialling again now.", "Dialling again now.", "Dialling again in 30 seconds."])
+})
+
+test("a phone pairs under the name of its kind, and an iPad that says it is a Mac is named by its touch", () => {
+  expect([
+    deviceNameOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", 5),
+    deviceNameOf("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15", 5),
+    deviceNameOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", 5),
+    deviceNameOf("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile", 5),
+    deviceNameOf("Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36", 10),
+    deviceNameOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0),
+  ]).toEqual(["iPhone", "iPad", "iPad", "Android phone", "Android tablet", "Phone"])
 })
