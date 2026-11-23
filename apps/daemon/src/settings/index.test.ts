@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, SettingId, TendyId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, SettingId, TendyId, ToolkitId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl, type SettingDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../packages/tend/src/role"
@@ -866,7 +866,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
 
   test("a role's own file comes first, then each pair kept down the gardens from the nearest, each once; a pair naming what is no longer loaded, a toolkit every role holds, or one the role's file already carries, says so", async () => {
     const { settings, written } = await kept()
-    const answer = rolesCarriedOf(now, ["Working hours"], settings.listed(INNER))
+    const answer = rolesCarriedOf(now, [ToolkitId.spelled("hours")], settings.listed(INNER))
     expect(written.map(kindOf)).toEqual(["done", "done"])
     expect(answer.carriable).toEqual([{ id: "hours" as never, name: "Working hours", from: "yours" }])
     expect(answer.carried.map((one) => [one.role, one.toolkit, one.from.kind === "garden" ? one.from.at : "its file", one.fault])).toEqual([
@@ -877,6 +877,14 @@ describe("what each role carries in a garden, and where each comes from", () => 
       ["keeper", "hours", OUTER, "always"],
       ["night-owl", "hours", OUTER, "role"],
       [GARDENER, "hours", HOME, null],
+    ])
+  })
+
+  test("a toolkit is the person's by its id, so one of theirs named as a shipped one marks only itself", () => {
+    const named = registryOf([hours([]), kit("hours-mine", "Working hours", false)], [role(GARDENER, [], [])])
+    expect(rolesCarriedOf(named, [ToolkitId.spelled("hours-mine")], []).carriable).toEqual([
+      { id: "hours" as never, name: "Working hours", from: "tend" },
+      { id: "hours-mine" as never, name: "Working hours", from: "yours" },
     ])
   })
 

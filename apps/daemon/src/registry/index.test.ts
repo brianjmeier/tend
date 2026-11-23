@@ -282,15 +282,22 @@ describe("the registry over several folders", () => {
     expect([await entries(files, SHIPPED), await entries(files, { kind: "yours", path: "/mine" })]).toEqual([["/code/toolkits/shelf.ts", "/code/roles/gardener.ts"], ["/mine/toolkits/lamp.ts", "/mine/roles/keeper.ts"]])
   })
 
-  test("what came from each folder is its roles by id and its toolkits by name, and a toolkit the daemon provides came from none", async () => {
+  test("what came from each folder is its roles by id and its toolkits by name and by id, and a toolkit the daemon provides came from none", async () => {
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/mine/toolkits/lamp.ts": { default: lit }, "/mine/toolkits/clock/index.ts": { default: { ...shelf, id: ToolkitId.spelled("clock"), name: "Clock" } }, "/mine/roles/keeper.ts": { default: keeper } })
     const loaded = await loadRegistry(files, load, ["/code", "/mine"], [{ ...shelf, id: ToolkitId.spelled("proxy") }])
     if (loaded.kind === "refused") throw new Error(loaded.why)
     expect([loaded.from("/code"), loaded.from("/mine"), loaded.from("/elsewhere")]).toEqual([
-      { roles: [GARDENER], toolkits: ["Shelf"] },
-      { roles: ["keeper"], toolkits: ["Clock", "Lamp"] },
-      { roles: [], toolkits: [] },
+      { names: { roles: [GARDENER], toolkits: ["Shelf"] }, toolkits: ["shelf"] },
+      { names: { roles: ["keeper"], toolkits: ["Clock", "Lamp"] }, toolkits: ["clock", "lamp"] },
+      { names: { roles: [], toolkits: [] }, toolkits: [] },
     ] as never)
+  })
+
+  test("a toolkit of yours named exactly as a shipped one is told apart by its id", async () => {
+    const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/mine/toolkits/cupboard.ts": { default: { ...shelf, id: ToolkitId.spelled("cupboard") } } })
+    const loaded = await loadRegistry(files, load, ["/code", "/mine"], [])
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    expect([loaded.from("/code").toolkits, loaded.from("/mine").toolkits, loaded.from("/mine").names.toolkits]).toEqual([["shelf"], ["cupboard"], ["Shelf"]] as never)
   })
 
   test("a folder of yours may hold only toolkits/ or only roles/", async () => {

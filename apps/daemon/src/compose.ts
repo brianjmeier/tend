@@ -630,7 +630,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     reading("tendies.carried", "app", async (input) => {
       const at = showing.host(input.tendy)
       if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
-      const yours = loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.holds.toolkits : []))
+      const yours = loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.toolkits : []))
       return answered(rolesCarriedOf(registry(), yours, getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)))
     }),
     reading("settings.write", "app", async (input) => {

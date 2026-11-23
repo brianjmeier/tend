@@ -86,11 +86,11 @@ export const keptIn = (items: readonly ListItem[]): readonly KeptCarry[] =>
     return pair === null || item.from.kind !== "chosen" ? [] : [{ ...pair, at: item.from.at }]
   })
 
-export const rolesCarriedOf = (registry: Registry, yours: readonly string[], listed: readonly ListedSetting[]): RolesCarried => ({
+export const rolesCarriedOf = (registry: Registry, yours: readonly ToolkitId[], listed: readonly ListedSetting[]): RolesCarried => ({
   carriable: registry
     .toolkits()
     .filter(carriable)
-    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: yours.includes(toolkit.name) ? "yours" : "tend" })),
+    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: yours.includes(toolkit.id) ? "yours" : "tend" })),
   carried: carriedWhy(
     registry,
     registry.roles().map((info) => info.id),

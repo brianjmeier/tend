@@ -47,13 +47,17 @@ const lineOf = (seen: Seen, one: Carrying): CarryLine => ({
   removes: one.from.kind === "garden" && one.from.at === seen.here ? { role: one.role, toolkit: one.toolkit } : null,
 })
 
-const offerOf = (toolkit: Carriable): CarryOffer => ({ toolkit: toolkit.id, label: toolkit.from === "yours" ? `${toolkit.name}, from your folder` : toolkit.name })
+const offerOf = (seen: Seen, toolkit: Carriable): CarryOffer => {
+  const twinned = seen.carriable.some((other) => other.id !== toolkit.id && other.name === toolkit.name)
+  const named = twinned ? `${toolkit.name} (${toolkit.id})` : toolkit.name
+  return { toolkit: toolkit.id, label: toolkit.from === "yours" ? `${named}, from your folder` : named }
+}
 
 const offersFor = (seen: Seen, carried: readonly Carrying[]): readonly CarryOffer[] =>
   seen.carriable
     .filter((toolkit) => !carried.some((one) => one.toolkit === toolkit.id))
-    .map(offerOf)
-    .sort((one, other) => one.label.localeCompare(other.label))
+    .sort((one, other) => one.name.localeCompare(other.name) || one.id.localeCompare(other.id))
+    .map((toolkit) => offerOf(seen, toolkit))
 
 const addsOf = (seen: Seen, role: RoleId, gone: boolean, carried: readonly Carrying[]): CarryAdds => {
   if (gone) return { kind: "gone" }

@@ -34,7 +34,9 @@ export const toolkitsInUse = (code: Registry, holding: Holding, entries: readonl
 
 export const listedOf = (held: Holds): readonly Listed[] => toolsHeld(held).map(({ call, tool }) => ({ call, target: null, mcp: mcpName(call), says: tool.says, input: expandToJsonSchema(tool.input) }))
 
-export type CameFrom = (folder: string) => FolderNames
+export type FolderCame = { readonly names: FolderNames; readonly toolkits: readonly ToolkitId[] }
+
+export type CameFrom = (folder: string) => FolderCame
 
 export type Loaded = { readonly kind: "loaded"; readonly registry: Registry; readonly from: CameFrom } | { readonly kind: "refused"; readonly why: string }
 
@@ -214,7 +216,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
       listing: (id) => listedOf(roleHeld(registry, id)),
       supervising: () => supervising,
     }
-    return { kind: "loaded", registry, from: (code) => ({ roles: idsFrom(found, code), toolkits: namesFrom(foundToolkits, code) }) }
+    return { kind: "loaded", registry, from: (code) => ({ names: { roles: idsFrom(found, code), toolkits: namesFrom(foundToolkits, code) }, toolkits: idsFrom(foundToolkits, code) }) }
   } catch (error) {
     if (error instanceof Refused) return { kind: "refused", why: error.message }
     throw error

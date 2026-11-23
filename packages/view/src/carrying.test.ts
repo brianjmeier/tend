@@ -68,6 +68,14 @@ describe("what each role carries in a garden, as rows", () => {
     ])
   })
 
+  test("two toolkits offered under the same name each say their id after it", () => {
+    const twins: RolesCarried = { ...READ, carriable: [...READ.carriable, { id: ToolkitId.spelled("pr-mine"), name: "Pull requests", from: "yours" }], carried: [] }
+    const view = carryOf(read(twins), ROLES, HERE, nameOf, FIXER)
+    if (view.kind !== "read") throw new Error(view.kind)
+    const adds = view.rows[0]!.adds
+    expect(adds.kind === "offers" ? adds.offers.map((offer) => offer.label) : adds.kind).toEqual(["Follow-ups", "Greeting, from your folder", "Pull requests (pr)", "Pull requests (pr-mine), from your folder"])
+  })
+
   test("with nothing left to offer a role, its row says so instead", () => {
     const view = carryOf(read(READ), ROLES, HERE, nameOf, null)
     if (view.kind !== "read") throw new Error(view.kind)

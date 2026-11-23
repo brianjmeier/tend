@@ -1,11 +1,12 @@
 import type { At, FolderNames } from "../../../../packages/protocol/src/index"
 import { nameOf, nowAt, sleep, thrownWords, type World } from "../../../../packages/world/src/index"
+import type { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { entries, foldersOf, holdsCode, loadRegistry, type CameFrom, type Folder, type Registry } from "../registry/index"
 
 export type FolderState = { readonly folder: Folder; readonly kind: "current" } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
 
-export type FolderLine = FolderState & { readonly holds: FolderNames }
+export type FolderLine = FolderState & { readonly holds: FolderNames; readonly toolkits: readonly ToolkitId[] }
 
 export type CodeState = { readonly kind: "current" | "building" | "refused"; readonly since: At; readonly folders: readonly FolderLine[] }
 
@@ -221,7 +222,13 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     kind: "loaded",
     code: {
       now: () => current.registry,
-      state: () => ({ ...state, folders: state.folders.map((line): FolderLine => ({ ...line, holds: current.from(line.folder.path) })) }),
+      state: () => ({
+        ...state,
+        folders: state.folders.map((line): FolderLine => {
+          const came = current.from(line.folder.path)
+          return { ...line, holds: came.names, toolkits: came.toolkits }
+        }),
+      }),
       watch: (heard, until) => {
         if (until.aborted) return
         hearing.add(heard)
