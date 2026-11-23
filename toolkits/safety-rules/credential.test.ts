@@ -86,4 +86,27 @@ describe("the window's credential is never a Tendy's to read", () => {
     const pressed = await g.pressOn(own, { region: "canvas" as never, at: 0, tool: "asking.write", input: {} })
     expect([pressed, g.record().starts.length, g.record().mails.length]).toEqual([done("written", "person"), 0, 0])
   })
+
+  test("a press a Tendy drew that names the credential is refused by the same rule: the click is the person's, and the path is still the Tendy's", async () => {
+    const reader = defineToolkit({
+      id: "reader",
+      settings: [],
+      secrets: [],
+      tools: { read: { says: "Reads a file.", input: { path: "string" }, onlyReads: true, call: async () => done("read", "the bytes") } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: {},
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [safetyRulesToolkit, reader], roles: [defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })] })
+    g.world.env.set("HOME", HOME)
+    const tend = g.wear("builder")
+    const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId)
+    const input = { path: "~/Library/Application Support/dev.tend/credentials/app" }
+    await tend.draw("canvas", { kind: "press", label: "Read it", tool: "reader.read", input, glyph: null })
+    const pressed = await g.pressOn(own, { region: "canvas" as never, at: 0, tool: "reader.read", input })
+    expect([pressed, g.record().starts.length]).toEqual([{ kind: "refused", refusal: { kind: { kind: "denied" }, why: `safety-rules refused reader.read: ${WINDOW_CREDENTIAL}` } }, 0])
+  })
 })

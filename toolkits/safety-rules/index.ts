@@ -92,7 +92,7 @@ const answerOf = (verdict: Answered): Answer => {
 }
 
 const matched = (rule: RuleId) => async (tend: Tend, call: GatedCall): Promise<true | null> => {
-  if (call.caller.kind === "person") return null
+  if (call.caller.kind === "person" && (rule !== "window-credential" || call.madeBy.kind !== "pressed")) return null
   return ruleFor(call, tend.roster(), tend.world.env.var("HOME") ?? "") === rule ? true : null
 }
 
