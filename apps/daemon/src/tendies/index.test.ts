@@ -673,7 +673,10 @@ describe("what a Tendy was handed is kept with it", () => {
     publishes: {},
     base: false,
     supervises: null,
-    parts: { work: { tools: {}, fills: {}, listens: [], skills: [{ name: "working", description: "How to work the part.", body: "Work it." }], owes: null } },
+    parts: {
+      work: { tools: {}, fills: {}, listens: [], skills: [{ name: "working", description: "How to work the part.", body: "Work it." }], owes: null },
+      closing: { tools: { finish: { says: "Says the work is finished.", input: {}, onlyReads: false, call: async (): Promise<Answer> => ({ kind: "done", done: { finished: true } as never }) } }, fills: {}, listens: [], skills: [], owes: "crew.finish" },
+    },
     ended: async () => {},
   })
   const HANDED: Setup = { ...OPEN, registry: { ...REGISTRY, toolkit: (id) => (id === crew.id ? crew : REGISTRY.toolkit(id)) } }
@@ -718,6 +721,23 @@ describe("what a Tendy was handed is kept with it", () => {
     await again.stop()
   })
 
+  test("the turns counted for a call end with the part that owed it: taking back another part leaves the count, taking back that part clears it, and handed again it starts from nothing", async () => {
+    const b = await bench(fakeWorld(FAKE_START), HANDED)
+    const lead = await builderUnder(b, b.roster.root()!)
+    const work = { toolkit: crew.id, part: PartName.spelled("work"), by: lead }
+    const closing = { toolkit: crew.id, part: PartName.spelled("closing"), by: lead }
+    const tendy = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "build the shelf", machine: "local", route: null }, { kind: "tendy", tendy: lead }, null, [work, closing]))
+    const missed = [{ call: CallName.spelled("crew.finish"), missed: 1 }]
+    await b.roster.keepMissed(tendy, missed)
+    await b.roster.takeBack(tendy, crew.id, work.part)
+    const afterAnother = b.roster.missed(tendy)
+    await b.roster.takeBack(tendy, crew.id, closing.part)
+    const afterItsOwn = b.roster.missed(tendy)
+    await b.roster.hand(tendy, closing)
+    await b.stop()
+    expect([afterAnother, afterItsOwn, b.roster.missed(tendy), b.writer.doc().part(missedKey(tendy))]).toEqual([missed, [], [], null])
+  })
+
   test("a hand or a take-back mid-session ends the resting run at once, as a role change does, so the next turn launches holding the part and the turn after a take-back launches without it", async () => {
     const b = await bench(fakeWorld(FAKE_START), HANDED)
     const lead = await builderUnder(b, b.roster.root()!)
@@ -739,6 +759,39 @@ describe("what a Tendy was handed is kept with it", () => {
     await b.stop()
     expect([afterHand, holding.includes("working"), afterTakeBack, without.includes("working")]).toEqual([null, true, null, false])
   })
+  test("a hand while the Tendy's program is launched again waits for that launch and ends it, so its next words launch holding the part; a take-back the same, launching without it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake, HANDED)
+    const lead = await builderUnder(first, first.roster.root()!)
+    const tendy = await builderUnder(first, lead, { kind: "tendy", tendy: lead })
+    await conversed(first, tendy)
+    await first.stop()
+    const work = { toolkit: crew.id, part: PartName.spelled("work"), by: lead }
+    const again = await bench(fake, HANDED)
+    const said = async (words: string): Promise<readonly string[]> => {
+      const heard = again.program.deliveries().length
+      again.program.play([{ kind: "say", text: "on it" }])
+      await again.roster.say({ tendy, words, id: sayOf(words), goes: "now", files: [] }, [])
+      while (again.program.deliveries().length === heard) await settle()
+      return skillNames(again)
+    }
+    const waking = again.roster.wake(tendy)
+    const handed = await again.roster.hand(tendy, work)
+    await waking
+    const holding = await said("work it")
+    await again.stop()
+    const third = await bench(fake, HANDED)
+    const wakingAgain = third.roster.wake(tendy)
+    const taken = await third.roster.takeBack(tendy, crew.id, work.part)
+    await wakingAgain
+    third.program.play([{ kind: "say", text: "on it" }])
+    await third.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
+    while (third.program.deliveries().length === 0) await settle()
+    const without = skillNames(third)
+    await third.stop()
+    expect([handed.kind, holding.includes("working"), taken.kind, without.includes("working")]).toEqual(["done", true, "done", false])
+  })
+
   test("a hand and a take-back on a resting Tendy with mail held and no conversation kept answer without waiting on the relaunch, which holds the part and then does not, the mail delivered once the person resumes it", async () => {
     const b = await bench(fakeWorld(FAKE_START), { ...HANDED, names: false })
     const lead = await unbriefedUnder(b, b.roster.root()!)

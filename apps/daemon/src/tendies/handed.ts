@@ -34,4 +34,6 @@ export const missedIn = (doc: Doc, tendy: TendyId): readonly Missed[] => {
   return decoded.kind === "decoded" ? decoded.value : []
 }
 
+export const missedStillOwed = (doc: Doc, tendy: TendyId, owed: readonly CallName[]): ReadonlyMap<PartKey, readonly Missed[] | null> => missedWith(tendy, missedIn(doc, tendy).filter((one) => owed.includes(one.call)))
+
 export const missedWith = (tendy: TendyId, missed: readonly Missed[]): ReadonlyMap<PartKey, readonly Missed[] | null> => new Map([[missedKey(tendy), missed.length === 0 ? null : missed]])

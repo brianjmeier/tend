@@ -143,6 +143,12 @@ export const holding = (code: () => Code, carried: (entry: RosterEntry) => reado
 export const callsOf = (toolkit: Toolkit): readonly CallName[] =>
   [...new Set([...Object.keys(toolkit.tools), ...Object.keys(toolkit.opens), ...Object.values(toolkit.parts).flatMap((part) => Object.keys(part.tools))])].map((name) => callName(toolkit.id, name as ToolName))
 
+export const owedByHanded = (code: Code, handed: readonly Handed[]): readonly CallName[] =>
+  handed.flatMap((one) => {
+    const owes = code.toolkit(one.toolkit)?.parts[one.part]?.owes ?? null
+    return owes === null ? [] : [owes]
+  })
+
 export const skillsHanded = (code: Code, handed: readonly Handed[]): readonly Skill[] => handed.flatMap((one) => code.toolkit(one.toolkit)?.parts[one.part]?.skills ?? [])
 
 export const partRefusal = (code: Code, toolkit: ToolkitId, part: PartName): Answer | null => {

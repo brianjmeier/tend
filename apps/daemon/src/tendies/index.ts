@@ -58,8 +58,8 @@ import { done, queued, refusal, refused } from "../../../../packages/tend/src/an
 import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
-import { openPickWords, openPicksOf, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
-import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedWith } from "./handed"
+import { openPickWords, openPicksOf, owedByHanded, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
+import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
 import type { Missed } from "../../../../packages/tend/src/owing"
 import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
@@ -655,7 +655,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     if (!handedIn(writer.doc(), tendy).some((one) => one.toolkit === toolkit && one.part === part)) return refused("invalid", `${entry.name} does not hold ${toolkit}'s part ${part}`)
-    await inTurn(() => writer.commit((doc) => handedWithout(doc, tendy, { toolkit, part })))
+    await inTurn(() =>
+      writer.commit((doc) => {
+        const left = handedWithout(doc, tendy, { toolkit, part })
+        return new Map<PartKey, Json | null>([...left, ...missedStillOwed(doc, tendy, owedByHanded(registry(), left.get(handedKey(tendy)) ?? []))])
+      }),
+    )
     touched()
     await retire(tendy)
     return done("takenBack", `${toolkit}.${part}`)
@@ -1186,6 +1191,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const retire = async (tendy: TendyId): Promise<void> => {
+    await relaunching.get(tendy)?.catch(() => undefined)
     const conversation = conversations.of(tendy)
     if (conversation === null) return
     const resting = conversation.state().kind === "idle"
