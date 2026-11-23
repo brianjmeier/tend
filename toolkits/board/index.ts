@@ -27,6 +27,8 @@ const handName = (roster: Roster, hand: Hand): string => {
 
 const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")
 
+export const DRAWN_BY_A_TENDY = "board.draw draws on the board of the Tendy that calls it, so only a Tendy calls it; a toolkit's own code draws with tend.draw: nothing was drawn"
+
 const RULE = "What you draw is this garden's. Before making a new one, look for a kept component or a tool that draws it; keeping one is the person's to ask for."
 
 type Read = { readonly kind: "view"; readonly view: View } | { readonly kind: "refused"; readonly answer: Answer }
@@ -68,6 +70,7 @@ export default defineToolkit({
       input: { region: "string", view: "string" },
       onlyReads: false,
       call: async (tend, input) => {
+        if (tend.caller.kind !== "tendy") return refused("denied", DRAWN_BY_A_TENDY)
         const read = viewOf(input.view)
         return read.kind === "view" ? tend.draw(input.region, read.view) : read.answer
       },

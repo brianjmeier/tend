@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, doneAll, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
+import { defineRole, defineToolkit, doneAll, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { garden } from "tend/testing"
 
-import board from "./index"
+import board, { DRAWN_BY_A_TENDY } from "./index"
+
+const MINUTE = 60_000
 
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
@@ -73,6 +75,41 @@ describe("board.draw", () => {
     const own = tendyOf(drawer.caller.who)
     const answer = await drawer.call("board.draw", { region: "canvas", view: JSON.stringify(ready) })
     expect([answer, g.record().draws]).toEqual([done("drawn", "canvas"), [{ by: drawer.caller.who, on: own, region: "canvas", view: ready, made: { kind: "tendy", tendy: own } }]] as never)
+  })
+
+  test("a toolkit's own code and the person are refused board.draw in words, since it draws on the calling Tendy's board, and nothing is drawn", async () => {
+    const answers: Answer[] = []
+    const lamp = defineToolkit({
+      id: "lamp",
+      settings: [],
+      secrets: [],
+      tools: {},
+      listens: [],
+      publishes: {
+        lit: {
+          shape: "list",
+          every: MINUTE,
+          read: async (tend) => {
+            answers.push(await tend.call("board.draw", { region: "canvas", view: JSON.stringify(ready) }))
+            return []
+          },
+        },
+      },
+      base: false,
+      supervises: null,
+      parts: {},
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [board, lamp], roles: [role("blind", [])] })
+    await g.advance(MINUTE)
+    answers.push(await g.press(g.home).call("board.draw", { region: "canvas", view: JSON.stringify(ready) }))
+    expect([answers.map((answer) => [kindOf(answer), whyOf(answer)]), g.record().draws]).toEqual([
+      [
+        ["denied", DRAWN_BY_A_TENDY],
+        ["denied", DRAWN_BY_A_TENDY],
+      ],
+      [],
+    ])
   })
 
   test("words that are not JSON, or JSON that is not a view, are refused in words, and nothing is drawn", async () => {
