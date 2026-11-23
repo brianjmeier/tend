@@ -10,6 +10,7 @@ const P256_SCALAR_PKCS8 = Uint8Array.from([
   0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x04, 0x27, 0x30, 0x25, 0x02, 0x01, 0x01, 0x04, 0x20,
 ])
 const MOST_RANDOM_AT_ONCE = 65_536
+const MINT_TRIES = 8
 
 export const systemRandom: Random = {
   fill: (bytes) => {
@@ -76,12 +77,12 @@ const sealerOf = (key: CryptoKey): Sealer => ({
 export const cryptographyOf = (random: Random): Cryptography => ({
   mint: async (use) => {
     const scalar = new Uint8Array(SCALAR_BYTES)
-    let key: CryptoKey | null = null
-    while (key === null) {
+    for (let tries = 0; tries < MINT_TRIES; tries += 1) {
       random.fill(scalar)
-      key = await keyOfScalar(scalar, use)
+      const key = await keyOfScalar(scalar, use)
+      if (key !== null) return pairOf(key)
     }
-    return pairOf(key)
+    throw new Error(`After ${MINT_TRIES} tries, no key could be minted from this randomness.`)
   },
   point: async (publicJwk) => {
     const key = await publicKeyOf(publicJwk, ECDH, [])
