@@ -15,6 +15,8 @@ export type SealedClient = {
   firstLines(method: "GET" | "POST", path: string, body: unknown, count: number): Promise<readonly string[]>
   sendRaw(sealed: Uint8Array): void
   sendAsk(ask: LineAsk): void
+  ask(ask: LineAsk): Promise<Verdict>
+  challenge(): Promise<string>
   sendPieces(id: number, bytes: Uint8Array): void
   settled(): Promise<void>
   sentFrames(): readonly Uint8Array[]
@@ -128,14 +130,14 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   return {
     pair: async (code, device, name, signedFor) => {
       const nonce = await challenged.promise
-      const signature = base64UrlOf(await crypto.sign(device.privateJwk, pairMessage(signedFor, code, nonce)))
+      const signature = base64UrlOf(await crypto.sign(device.privateJwk, pairMessage(signedFor, opened?.session ?? "", code, nonce)))
       const heard = verdict()
       sendSealed(lineControl({ kind: "pair", code, key: keyOf(device), name, signature }))
       return heard
     },
     prove: async (device, signedFor) => {
       const nonce = await challenged.promise
-      const signature = base64UrlOf(await crypto.sign(device.privateJwk, proveMessage(signedFor, nonce)))
+      const signature = base64UrlOf(await crypto.sign(device.privateJwk, proveMessage(signedFor, opened?.session ?? "", nonce)))
       const heard = verdict()
       sendSealed(lineControl({ kind: "prove", key: keyOf(device), signature }))
       return heard
@@ -157,6 +159,12 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
       line?.send(sealed)
     },
     sendAsk: (ask) => sendSealed(lineControl(ask)),
+    ask: (ask) => {
+      const heard = verdict()
+      sendSealed(lineControl(ask))
+      return heard
+    },
+    challenge: () => challenged.promise,
     sendPieces: (id, bytes) => {
       for (const piece of linePieces(id, bytes)) sendSealed(piece)
     },

@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test"
 
 import { BuildId, type Health } from "../../../../packages/protocol/src/index"
-import { sealFingerprint } from "../../../../packages/protocol/src/seal"
+import { base64UrlOf } from "../../../../packages/protocol/src/keys"
+import { proveMessage } from "../../../../packages/protocol/src/phone"
+import { daemonSeal, phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
 import type { Data } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { KeyPair, Serve } from "../../../../packages/world/src/index"
@@ -235,6 +237,26 @@ test("a paired phone proves itself on a new line; a key never paired is refused"
   const listed = await again.request("POST", "/v1/rpc/tendies.list", {})
   const stranger = await (await side.phone(fingerprint)).prove(await side.device(), fingerprint)
   expect([proved.kind, listed.status, stranger]).toEqual(["admitted", 200, { kind: "denied", why: "this phone is not paired with this daemon: pair it in the daemon's settings" }])
+  side.owner.stop()
+})
+
+test("a proof signed for one sealed session is refused on another, even passed on by a middle that holds the daemon's own keys", async () => {
+  const side = await answering(HEALTH)
+  const { crypto } = side.fake.world
+  const { device } = await paired(side)
+  const fingerprint = await side.fingerprint()
+  const stolen = await phoneKeys(side.fake.world, FOLDER)
+  const phoneSide = await phoneHello(crypto, fingerprint)
+  const middleToPhone = await daemonSeal(crypto, stolen.agreement, phoneSide.hello)
+  if (middleToPhone.kind !== "opened") throw new Error("the middle could not seal with the stolen key")
+  const phoneSeal = await phoneSide.finish(middleToPhone.welcome)
+  const middle = await side.phone(fingerprint)
+  const nonce = await middle.challenge()
+  const key = { kty: "EC" as const, crv: "P-256" as const, x: device.publicJwk.x!, y: device.publicJwk.y! }
+  const signature = base64UrlOf(await crypto.sign(device.privateJwk, proveMessage(fingerprint, phoneSeal.session, nonce)))
+  const passedOn = await middle.ask({ kind: "prove", key, signature })
+  const listed = await middle.request("POST", "/v1/rpc/tendies.list", null)
+  expect([passedOn.kind, listed.status, side.calls]).toEqual(["denied", 401, []])
   side.owner.stop()
 })
 

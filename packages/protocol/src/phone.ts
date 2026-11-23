@@ -68,9 +68,9 @@ export const lineTold = union<LineTold>({
   denied: { why: text },
 })
 
-export const pairMessage = (fingerprint: string, code: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-pair/1.${fingerprint}.${code}.${challenge}`)
+export const pairMessage = (fingerprint: string, session: string, code: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-pair/2.${fingerprint}.${session}.${code}.${challenge}`)
 
-export const proveMessage = (fingerprint: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-line/1.${fingerprint}.${challenge}`)
+export const proveMessage = (fingerprint: string, session: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-line/2.${fingerprint}.${session}.${challenge}`)
 
 export const PAIR_SCHEME = "tend-gardens:"
 

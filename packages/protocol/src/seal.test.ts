@@ -75,6 +75,16 @@ describe("the handshake", () => {
     }
   })
 
+  test("both ends name their session by the same digest of the handshake, and another handshake with the same daemon is another session", async () => {
+    const crypto = cryptoOf()
+    const { key, phone, daemon } = await opened(crypto)
+    const again = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
+    const second = await daemonSeal(crypto, key, again.hello)
+    if (second.kind !== "opened") throw new Error(second.why)
+    const secondPhone = await again.finish(second.welcome)
+    expect([phone.session === daemon.session, secondPhone.session === second.seal.session, phone.session === secondPhone.session, phone.session]).toEqual([true, true, false, expect.stringMatching(/^[A-Za-z0-9_-]{43}$/)])
+  })
+
   test("a fake world shakes hands in the same bytes every run, so every key and nonce came from the world", async () => {
     const first = await opened(cryptoOf())
     const again = await opened(cryptoOf())

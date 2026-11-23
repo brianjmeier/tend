@@ -215,6 +215,8 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     dispatch(waiting.asked, joined(waiting.pieces, waiting.have))
   }
 
+  const sessionOf = (): string => seal?.session ?? ""
+
   const signedBy = async (key: Pair["key"], message: Uint8Array, signature: string): Promise<boolean> => {
     const bytes = fromBase64Url(signature)
     return bytes !== null && options.crypto.verify(key, message, bytes)
@@ -235,7 +237,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       await tell({ kind: "denied", why: PROVED_ALREADY })
       return
     }
-    if (challenge === null || !(await signedBy(asked.key, pairMessage(options.fingerprint, asked.code, challenge), asked.signature))) {
+    if (challenge === null || !(await signedBy(asked.key, pairMessage(options.fingerprint, sessionOf(), asked.code, challenge), asked.signature))) {
       await tell({ kind: "denied", why: NOT_SIGNED })
       return
     }
@@ -249,7 +251,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       await tell({ kind: "denied", why: PROVED_ALREADY })
       return
     }
-    if (challenge === null || !(await signedBy(asked.key, proveMessage(options.fingerprint, challenge), asked.signature))) {
+    if (challenge === null || !(await signedBy(asked.key, proveMessage(options.fingerprint, sessionOf(), challenge), asked.signature))) {
       await tell({ kind: "denied", why: NOT_SIGNED })
       return
     }

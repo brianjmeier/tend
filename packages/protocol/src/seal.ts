@@ -1,6 +1,6 @@
 import type { Cryptography, KeyPair, Sealer } from "../../world/src/index"
 import { isRecord } from "./decode"
-import { base32Of, fromBase32 } from "./keys"
+import { base32Of, base64UrlOf, fromBase32 } from "./keys"
 import { ROUTE_FRAME_BOUND } from "./relay"
 
 export const SEAL_VERSION = 1
@@ -20,6 +20,7 @@ const KIND_CHUNK = 1
 const CHUNK_HEADER_BYTES = 1 + 4
 
 export type Seal = {
+  readonly session: string
   seal(plain: Uint8Array): Promise<Uint8Array>
   open(sealed: Uint8Array): Promise<Uint8Array>
 }
@@ -69,17 +70,22 @@ const nonceFor = (counter: bigint): Uint8Array => {
 
 type Side = "daemon" | "phone"
 
-const sealersFor = async (crypto: Cryptography, side: Side, agreements: readonly Uint8Array[], transcript: Uint8Array): Promise<{ readonly send: Sealer; readonly hear: Sealer }> => {
-  const keys = await crypto.derive(concat(...agreements), await crypto.digest(transcript), INFO, 2 * KEY_BYTES)
+type Sealers = { readonly send: Sealer; readonly hear: Sealer; readonly session: string }
+
+const sealersFor = async (crypto: Cryptography, side: Side, agreements: readonly Uint8Array[], transcript: Uint8Array): Promise<Sealers> => {
+  const digest = await crypto.digest(transcript)
+  const keys = await crypto.derive(concat(...agreements), digest, INFO, 2 * KEY_BYTES)
   const phoneToDaemon = await crypto.sealer(keys.subarray(0, KEY_BYTES))
   const daemonToPhone = await crypto.sealer(keys.subarray(KEY_BYTES))
-  return side === "daemon" ? { send: daemonToPhone, hear: phoneToDaemon } : { send: phoneToDaemon, hear: daemonToPhone }
+  const session = base64UrlOf(digest)
+  return side === "daemon" ? { send: daemonToPhone, hear: phoneToDaemon, session } : { send: phoneToDaemon, hear: daemonToPhone, session }
 }
 
-const sealOf = (sealers: { readonly send: Sealer; readonly hear: Sealer }): Seal => {
+const sealOf = (sealers: Sealers): Seal => {
   let sent = 0n
   let heard = 0n
   return {
+    session: sealers.session,
     seal: async (plain) => {
       if (plain.length > SEAL_FRAME_BOUND) throw new SealBroken("a frame larger than the seal carries")
       const nonce = nonceFor(sent)
