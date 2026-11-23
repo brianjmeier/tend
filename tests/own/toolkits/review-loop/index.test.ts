@@ -17,7 +17,7 @@ import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import reviewLoop, { approvedLetter, changedLetter, changesLetter, draftLetter, READY_LOOK_MS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./index"
 
-const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } })
+const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } })
 
 const refusing = { calls: [] as readonly string[] }
 
@@ -483,5 +483,22 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
     await look(shownAs(1, DRAFT))
     await look(shownAs(1, DRAFT))
     expect([reads(), readied(), drafts()]).toEqual([0, [], []])
+  })
+})
+
+describe("the same Reviewer, handed its work by the loop or by a pull request", () => {
+  test("a Reviewer started through the loop and one started on a pull request wear the same role, read the same words and are listed the same tools, with the same words for each", async () => {
+    const { g, lead, start, reviewerOf, handIn, entry } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const looped = reviewerOf(0)
+    const onPull = startedOf(await lead.call("pr.startReviewer", { owner: "o", repo: "r", number: 1 }))
+    const listed = (id: TendyId) => {
+      const one = entry(id)!
+      return { role: one.role, words: g.role(one.role)?.skills, tools: g.holds(one).tools.map((held) => [held.call, held.tool?.says ?? null]) }
+    }
+    const [inLoop, inPull] = [listed(looped), listed(onPull)]
+    expect([inLoop.role, inLoop.tools.map(([call]) => call).filter((call) => String(call).startsWith("review."))]).toEqual(["reviewer", ["review.work", "review.post"]] as never)
+    expect(inPull).toEqual(inLoop)
   })
 })

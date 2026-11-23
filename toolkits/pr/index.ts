@@ -4,6 +4,7 @@ import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { NUDGE_AFTER_SETTING } from "./nudge"
+import { reviewerPart, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
 import { landingTools } from "./tools/landing"
@@ -18,11 +19,11 @@ export default defineToolkit({
   name: "Pull requests",
   settings: [...SETTINGS, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
   secrets: [],
-  tools: { ...readTools, ...writeTools, ...claimTools, ...landingTools },
+  tools: { ...readTools, ...writeTools, ...claimTools, ...landingTools, startReviewer },
   listens: [watching],
   publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable } },
   base: false,
   supervises: null,
-  parts: {},
+  parts: { reviewer: reviewerPart },
   ended: (tend, tendy) => endClaims(tend, tendy),
 })
