@@ -395,6 +395,41 @@ describe("the loader asks which folders on every beat", () => {
     expect([after, roleIds(loaded.code), heard]).toEqual([[["gardener"], "current", []], ["third", "gardener"], [["third", "gardener"]]])
   })
 
+  test("the first load the list changed under is built again for what is asked now, and the daemon starts on that", async () => {
+    const { fake, asked } = await sown()
+    await write(fake.files, "/third/roles/third.ts", roleFile("third", []))
+    const builds = fakeBuild(fake.files)
+    const stop = new AbortController()
+    asked.folders = ["/code", "/mine"]
+    const release = builds.hold()
+    const loading = loadCode({ files: fake.files, clock: fake.clock }, builds.build, async () => asked.folders, [], stop.signal)
+    await drain()
+    asked.folders = ["/code", "/third"]
+    release()
+    const loaded = await loading
+    stop.abort()
+    expect(loaded.kind === "loaded" ? [roleIds(loaded.code), loaded.code.state().folders.map((line) => line.folder.path)] : loaded).toEqual([["third", "gardener"], ["/code", "/third"]])
+  })
+
+  test("a build the list changed under, and changed back to before the next beat, is built again on that beat", async () => {
+    const { fake, asked } = await sown()
+    await write(fake.files, "/third/roles/third.ts", roleFile("third", []))
+    const builds = fakeBuild(fake.files)
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, builds.build, async () => asked.folders, [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    asked.folders = ["/code", "/mine"]
+    const release = builds.hold()
+    await beat(fake.clock)
+    asked.folders = ["/code", "/third"]
+    release()
+    await drain()
+    asked.folders = ["/code", "/mine"]
+    await beat(fake.clock)
+    stop.abort()
+    expect(roleIds(loaded.code)).toEqual(["lighter", "gardener"])
+  })
+
   test("asked for the shipped folder alone, the loader touches no path outside it, through the start and many beats", async () => {
     const { fake } = await sown()
     const touched: string[] = []
