@@ -36,37 +36,21 @@ export const troubleRow = (trouble: Trouble): string => [`Nobody is left to ask:
 
 export type Owed = { readonly kind: "remind"; readonly tendy: TendyId; readonly words: string } | { readonly kind: "ask"; readonly tendy: TendyId; readonly trouble: Trouble }
 
-export type OwedBook = {
-  made(tendy: TendyId, call: string): void
-  ended(entry: RosterEntry, owes: readonly CallName[], now: number): readonly Owed[]
-  forget(tendy: TendyId): void
+export type Missed = { readonly call: CallName; readonly missed: number }
+
+export type OwedAfter = { readonly missed: readonly Missed[]; readonly due: readonly Owed[] }
+
+const dueOf = (entry: RosterEntry, call: CallName, misses: number, now: number): readonly Owed[] => {
+  if (misses === 1) return [{ kind: "remind", tendy: entry.id, words: owedReminder(call) }]
+  if (misses === 2) return [{ kind: "ask", tendy: entry.id, trouble: owedTrouble(entry.name, call, now) }]
+  return []
 }
 
-export const owedBook = (): OwedBook => {
-  const made = new Map<TendyId, readonly string[]>()
-  const missed = new Map<TendyId, ReadonlyMap<CallName, number>>()
-  const dueOf = (entry: RosterEntry, call: CallName, misses: number, now: number): readonly Owed[] => {
-    if (misses === 1) return [{ kind: "remind", tendy: entry.id, words: owedReminder(call) }]
-    if (misses === 2) return [{ kind: "ask", tendy: entry.id, trouble: owedTrouble(entry.name, call, now) }]
-    return []
-  }
-  return {
-    made: (tendy, call) => {
-      made.set(tendy, [...(made.get(tendy) ?? []), call])
-    },
-    ended: (entry, owes, now) => {
-      const calls = made.get(entry.id) ?? []
-      const before = missed.get(entry.id) ?? new Map<CallName, number>()
-      const after = new Map(owes.map((call) => [call, calls.includes(call) ? 0 : (before.get(call) ?? 0) + 1]))
-      made.delete(entry.id)
-      missed.set(entry.id, after)
-      return owes.flatMap((call) => dueOf(entry, call, after.get(call) ?? 0, now))
-    },
-    forget: (tendy) => {
-      made.delete(tendy)
-      missed.delete(tendy)
-    },
-  }
+export const owedAfter = (entry: RosterEntry, counted: readonly CallName[], held: readonly CallName[], made: readonly string[], before: readonly Missed[], now: number): OwedAfter => {
+  const was = (call: CallName): number => before.find((one) => one.call === call)?.missed ?? 0
+  const missed = held.map((call): Missed => ({ call, missed: counted.includes(call) ? (made.includes(call) ? 0 : was(call) + 1) : was(call) })).filter((one) => one.missed > 0)
+  const missedNow = (call: CallName): number => missed.find((one) => one.call === call)?.missed ?? 0
+  return { missed, due: counted.filter((call) => !made.includes(call)).flatMap((call) => dueOf(entry, call, missedNow(call), now)) }
 }
 
 export type Nearest = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "board"; readonly on: TendyId } | { readonly kind: "refused"; readonly answer: Answer }

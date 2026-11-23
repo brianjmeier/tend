@@ -59,7 +59,8 @@ import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
 import { openPickWords, openPicksOf, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
-import { handedIn, handedKey, handedWith, handedWithout } from "./handed"
+import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedWith } from "./handed"
+import type { Missed } from "../../../../packages/tend/src/owing"
 import { tendiesNamed, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
@@ -110,6 +111,8 @@ export type Tendies = {
   hand(tendy: TendyId, handed: Handed): Promise<Answer>
   takeBack(tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer>
   handedTo(tendy: TendyId): readonly Handed[]
+  missed(tendy: TendyId): readonly Missed[]
+  keepMissed(tendy: TendyId, missed: readonly Missed[]): Promise<void>
   say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
   ended(ref: string): boolean
@@ -304,7 +307,7 @@ const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
-export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), ...listenerParts(doc, tendy)]
+export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), ...listenerParts(doc, tendy)]
 
 const HELD: Readonly<Record<Extract<Delivered, { readonly kind: "held" }>["why"], (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
@@ -643,6 +646,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("handed", `${handed.toolkit}.${handed.part}`)
   }
 
+  const keepMissed = async (tendy: TendyId, missed: readonly Missed[]): Promise<void> => {
+    if (!isLive(live(tendy)) || ending.has(tendy)) return
+    await writer.commit(() => missedWith(tendy, missed))
+  }
+
   const takeBack = async (tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer> => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
@@ -844,7 +852,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await runs.end(tendy, by)
       const given = entry.worktree === null ? null : await worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
       await forget(tendy)
-      await writer.commit(() => new Map<PartKey, Json | null>([[handedKey(tendy), null]]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[handedKey(tendy), null], [missedKey(tendy), null]]))
       const { kind: _live, worktree: _held, turn: _turn, interrupted: _interrupted, id, name, role, parent, startedAt, turns, result, proposedName, ...life } = entry
       await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: given, life: { kind: "kept", why: why.trim(), ...life }, turns, result, proposedName, deletion: null })
     } catch (error) {
@@ -1510,6 +1518,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     hand: (tendy, handed) => inTurn(() => hand(tendy, handed)),
     takeBack: (tendy, toolkit, part) => inTurn(() => takeBack(tendy, toolkit, part)),
     handedTo: (tendy) => handedIn(writer.doc(), tendy),
+    missed: (tendy) => missedIn(writer.doc(), tendy),
+    keepMissed,
     say,
     wake,
     ended: (ref) => tendiesNamed(ref, [...records.values()].filter((record) => record.kind === "ended")).length > 0,

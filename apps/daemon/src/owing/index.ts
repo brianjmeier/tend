@@ -2,7 +2,7 @@ import type { Answer, TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
 import type { Handed, Holding } from "../../../../packages/tend/src/holding"
 import type { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
-import { nearest, owedBook, shown, type Owed, type Trouble } from "../../../../packages/tend/src/owing"
+import { nearest, owedAfter, shown, type Missed, type Owed, type Trouble } from "../../../../packages/tend/src/owing"
 import { getTendy, type Roster } from "../../../../packages/tend/src/ports"
 import type { World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -13,6 +13,8 @@ export type OwingOptions = {
   readonly roster: () => Roster
   readonly holding: Holding
   readonly handedTo: (tendy: TendyId) => readonly Handed[]
+  readonly missed: (tendy: TendyId) => readonly Missed[]
+  readonly keepMissed: (tendy: TendyId, missed: readonly Missed[]) => Promise<void>
   readonly remind: (tendy: TendyId, words: string) => Promise<Answer>
   readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
   readonly note: (tendy: TendyId, words: string) => Promise<void>
@@ -25,8 +27,8 @@ export type Owing = {
   follow(signal: AbortSignal): Promise<void>
 }
 
-export const owing = ({ world, turns, roster, holding, handedTo, remind, raise, note, report }: OwingOptions): Owing => {
-  const book = owedBook()
+export const owing = ({ world, turns, roster, holding, handedTo, missed, keepMissed, remind, raise, note, report }: OwingOptions): Owing => {
+  const made = new Map<TendyId, readonly string[]>()
   const began = new Map<TendyId, readonly CallName[]>()
 
   const told = (due: Owed): Promise<Answer> => (due.kind === "remind" ? remind(due.tendy, due.words) : raise(due.tendy, due.trouble))
@@ -37,29 +39,37 @@ export const owing = ({ world, turns, roster, holding, handedTo, remind, raise, 
     began.set(tendy, holding.holds(entry).owes)
   }
 
-  const ended = (tendy: TendyId, event: Extract<TurnEvent, { readonly kind: "ended" }>): void => {
+  const ended = async (tendy: TendyId, event: Extract<TurnEvent, { readonly kind: "ended" }>): Promise<void> => {
     const owedAtStart = began.get(tendy)
     began.delete(tendy)
     const entry = getTendy(roster(), tendy)
-    if (entry === null) return book.forget(tendy)
+    if (entry === null) {
+      made.delete(tendy)
+      return
+    }
     if (event.of !== "work" || event.how !== "itself" || owedAtStart === undefined) return
-    const owes = holding.holds(entry).owes.filter((call) => owedAtStart.includes(call))
-    for (const due of book.ended(entry, owes, world.clock.now())) {
+    const held = holding.holds(entry).owes
+    const after = owedAfter(entry, held.filter((call) => owedAtStart.includes(call)), held, made.get(tendy) ?? [], missed(tendy), world.clock.now())
+    made.delete(tendy)
+    await keepMissed(tendy, after.missed)
+    for (const due of after.due) {
       told(due)
         .then((answer) => {
-          if (answer.kind === "refused") report(`telling ${tendy} of a call its work owes`, new Error(answer.refusal.why))
+          if (answer.kind === "refused" && answer.refusal.kind.kind !== "gone") report(`telling ${tendy} of a call its work owes`, new Error(answer.refusal.why))
         })
         .catch((error: unknown) => report(`telling ${tendy} of a call its work owes`, error))
     }
   }
 
   return {
-    made: book.made,
+    made: (tendy, call) => {
+      made.set(tendy, [...(made.get(tendy) ?? []), call])
+    },
     trouble: (owner, toolkit, named, trouble) => shown(nearest(roster(), handedTo, owner, toolkit, named), trouble, { raise, note }),
     follow: async (signal) => {
       for await (const { tendy, event } of turns.subscribe(signal)) {
         if (event.kind === "started") start(tendy)
-        if (event.kind === "ended") ended(tendy, event)
+        if (event.kind === "ended") await ended(tendy, event).catch((error: unknown) => report(`counting ${tendy}'s turn against the calls its work owes`, error))
       }
     },
   }

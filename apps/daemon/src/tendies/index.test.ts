@@ -24,9 +24,9 @@ import { type Role } from "../../../../packages/tend/src/role"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { BACK_ASKED, BACK_PERSON, DELETION_PROPOSED_BY_A_TENDY, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
-import { ListenerId, PartName, ToolkitId } from "../../../../packages/tend/src/ids"
+import { CallName, ListenerId, PartName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
-import { handedKey } from "./handed"
+import { handedKey, missedKey } from "./handed"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
 
@@ -699,6 +699,22 @@ describe("what a Tendy was handed is kept with it", () => {
     const ended = await again.roster.end(tendy, { kind: "tendy", tendy: lead }, "built")
     expect([launched.includes("working"), kept, back.kind, handed.kind, relaunched.includes("working")]).toEqual([true, [work], "done", "done", true])
     expect([ended.kind, again.roster.handedTo(tendy), again.writer.doc().part(handedKey(tendy))]).toEqual(["done", [], null])
+    await again.stop()
+  })
+
+  test("the turns a Tendy has ended without a call its work owes are kept with it through a restart, and end with it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake, HANDED)
+    const lead = await builderUnder(first, first.roster.root()!)
+    const work = { toolkit: crew.id, part: PartName.spelled("work"), by: lead }
+    const tendy = startedTendy(await first.roster.start({ name: null, role: BUILDER, parent: lead, brief: "build the shelf", machine: "local", route: null }, { kind: "tendy", tendy: lead }, null, [work]))
+    const missed = [{ call: CallName.spelled("crew.finish"), missed: 1 }]
+    await first.roster.keepMissed(tendy, missed)
+    await first.stop()
+    const again = await bench(fake, HANDED)
+    const kept = again.roster.missed(tendy)
+    await again.roster.end(tendy, { kind: "tendy", tendy: lead }, "built")
+    expect([kept, again.roster.missed(tendy), again.writer.doc().part(missedKey(tendy))]).toEqual([missed, [], null])
     await again.stop()
   })
 
@@ -2880,10 +2896,10 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     await b.stop()
   })
 
-  test("the parts a forget drops beside a Tendy's record are its board, draws and comments, the parts it was handed, and the listeners kept for it", async () => {
+  test("the parts a forget drops beside a Tendy's record are its board, draws and comments, the parts it was handed, the turns it ended without an owed call, and the listeners kept for it", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
-    expect(keptFor(b.writer.doc(), tendy)).toEqual([partKey(["boards", tendy]), partKey(["draws", tendy]), partKey(["comments", tendy]), partKey(["handed", tendy])])
+    expect(keptFor(b.writer.doc(), tendy)).toEqual([partKey(["boards", tendy]), partKey(["draws", tendy]), partKey(["comments", tendy]), partKey(["handed", tendy]), partKey(["missed", tendy])])
     await b.stop()
   })
 })

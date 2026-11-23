@@ -57,6 +57,7 @@ export type Bench = {
   carry(garden: TendyId, role: string, toolkit: string): Promise<Answer>
   letters(tendy: TendyId): Promise<readonly string[]>
   noted(tendy: TendyId): readonly string[]
+  restart(): Promise<void>
 }
 
 export type ProposingBench = {
@@ -1635,6 +1636,22 @@ export const handing = (make: MakeBench): void => {
       await b.advance(0)
       const raised = b.asks().filter((ask) => ask.from === worker)
       expect([await b.letters(worker), raised.map((ask) => [ask.askedBy, ask.context]), turnsOf(lead, tendyOf(lead))]).toEqual([[owedReminder(FINISH)], [["tendy", owedContext(name, FINISH)]], before])
+    })
+
+    test("the turns ended without the owed call are kept with the Tendy: once it is asked, a restart and a further such turn raise nothing more", async () => {
+      const b = await make([chore, turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("chore.start", {}))
+      const told = async (): Promise<readonly [readonly string[], number]> => {
+        await b.advance(0)
+        return [await b.letters(worker), b.asks().filter((ask) => ask.from === worker).length]
+      }
+      await b.endTurn(worker)
+      await b.endTurn(worker)
+      const asked = await told()
+      await b.restart()
+      await b.endTurn(worker)
+      expect([asked, await told()]).toEqual([[[owedReminder(FINISH)], 1], [[owedReminder(FINISH)], 1]])
     })
 
     test("trouble a toolkit's code shows goes to the Tendy it names, raised as that Tendy's own; once that Tendy has ended, to the next nearest Tendy holding a part the same owner handed; once all have ended, to one row on the owner's board, waking nobody", async () => {

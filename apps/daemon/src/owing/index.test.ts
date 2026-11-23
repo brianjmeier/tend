@@ -6,7 +6,7 @@ import { done, queued } from "../../../../packages/tend/src/answers"
 import { holding, type Handed } from "../../../../packages/tend/src/holding"
 import { PartName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
-import { owedReminder } from "../../../../packages/tend/src/owing"
+import { owedContext, owedReminder, type Missed } from "../../../../packages/tend/src/owing"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
@@ -46,39 +46,59 @@ const bench = () => {
   const fake = fakeWorld(FAKE_START)
   const turns = fakeTurnEvents()
   const handed = new Map<Tendy, readonly Handed[]>()
+  const kept = new Map<Tendy, readonly Missed[]>()
   const told: string[] = []
-  const life = new AbortController()
   const code = { role: (id: RoleId) => (id === worker.id ? worker : null), toolkit: (id: ToolkitId) => (id === chore.id ? chore : null) }
-  const owed = owing({
-    world: fake.world,
-    turns,
-    roster: () => ({ entries: [entry(LEAD, "lead", null), entry(WORKER, "fern", LEAD)] }),
-    holding: holding(() => code, () => [], (one) => handed.get(one.id) ?? []),
-    handedTo: (tendy) => handed.get(tendy) ?? [],
-    remind: async (tendy, words) => {
-      told.push(`${tendy} reminded: ${words}`)
-      return done("mailed", tendy)
-    },
-    raise: async (tendy, trouble) => {
-      told.push(`${tendy} asked: ${trouble.context}`)
-      return queued("the person to answer", { kind: "asks", asks: [] })
-    },
-    note: async (tendy, words) => {
-      told.push(`${tendy} noted: ${words}`)
-    },
-    report: (what, error) => {
-      throw new Error(`${what}: ${String(error)}`)
-    },
-  })
-  const following = owed.follow(life.signal)
+  const open = () =>
+    owing({
+      world: fake.world,
+      turns,
+      roster: () => ({ entries: [entry(LEAD, "lead", null), entry(WORKER, "fern", LEAD)] }),
+      holding: holding(() => code, () => [], (one) => handed.get(one.id) ?? []),
+      handedTo: (tendy) => handed.get(tendy) ?? [],
+      missed: (tendy) => kept.get(tendy) ?? [],
+      keepMissed: async (tendy, missed) => {
+        kept.set(tendy, missed)
+      },
+      remind: async (tendy, words) => {
+        told.push(`${tendy} reminded: ${words}`)
+        return done("mailed", tendy)
+      },
+      raise: async (tendy, trouble) => {
+        told.push(`${tendy} asked: ${trouble.context}`)
+        return queued("the person to answer", { kind: "asks", asks: [] })
+      },
+      note: async (tendy, words) => {
+        told.push(`${tendy} noted: ${words}`)
+      },
+      report: (what, error) => {
+        throw new Error(`${what}: ${String(error)}`)
+      },
+    })
+  let owed = open()
+  let life = new AbortController()
+  let following = owed.follow(life.signal)
+  const stop = async (): Promise<void> => {
+    life.abort()
+    await following
+  }
   const turn = async (...events: readonly TurnEvent[]): Promise<void> => {
     for (const event of events) turns.send(WORKER, event)
     await settle()
   }
-  return { handed, told, owed, turn, stop: async () => {
-    life.abort()
-    await following
-  } }
+  return {
+    handed,
+    told,
+    made: (call: CallName) => owed.made(WORKER, call),
+    turn,
+    stop,
+    restart: async () => {
+      await stop()
+      owed = open()
+      life = new AbortController()
+      following = owed.follow(life.signal)
+    },
+  }
 }
 
 describe("a call a Tendy's work owes", () => {
@@ -107,9 +127,21 @@ describe("a call a Tendy's work owes", () => {
     const b = bench()
     b.handed.set(WORKER, [JOB])
     await b.turn({ kind: "started" })
-    b.owed.made(WORKER, FINISH)
+    b.made(FINISH)
     await b.turn(ENDED_BY_ITSELF)
     await b.stop()
     expect(b.told).toEqual([])
+  })
+
+  test("the turns counted are kept, not held in memory: reminded once, a restart, and the next such turn raises the question; asked, a restart, and a further such turn raises nothing", async () => {
+    const b = bench()
+    b.handed.set(WORKER, [JOB])
+    await b.turn({ kind: "started" }, ENDED_BY_ITSELF)
+    await b.restart()
+    await b.turn({ kind: "started" }, ENDED_BY_ITSELF)
+    await b.restart()
+    await b.turn({ kind: "started" }, ENDED_BY_ITSELF)
+    await b.stop()
+    expect(b.told).toEqual([`${WORKER} reminded: ${owedReminder(FINISH)}`, `${WORKER} asked: ${owedContext("fern", FINISH)}`])
   })
 })

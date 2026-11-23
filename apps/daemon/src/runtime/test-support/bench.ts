@@ -165,11 +165,15 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
   const taught = fakeIsolate()
   const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
-  const held = codeHolding(() => registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
   }
+  const sent: Letter[] = []
+  const notes: { readonly tendy: TendyId; readonly words: string }[] = []
+  const ownPairs = new Map<TendyId, readonly Json[]>()
+  const boot = async () => {
+  const held = codeHolding(() => registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const writer = opened.writer
@@ -212,7 +216,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const following = roster.follow(life.signal)
   const lookup = rosterLookup(roster.roster, roster.ended, changes, report)
   const letters = mail({ world, lookup, roles: { roles: () => registry.roles().map((info) => info.id) }, conversations: talks, wake: roster.wake, asked: (by, letter) => letters.deliver(by, letter), under: `${UNDER}/mail`, machine, life: life.signal, report })
-  const sent: Letter[] = []
   const send = (from: Hand, to: TendyId, body: string, key: string | null): Promise<Answer> => {
     sent.push({ from, to, body, key })
     return letters.send(from, to, body, key, ABOUT_NOTHING)
@@ -221,7 +224,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
-  const starter = (tendy: TendyId) => starterOf(registry.role(getTendy(roster.roster(), tendy)?.role ?? GARDENER_ROLE.id))
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => CORE_SOURCES, touched: changes.touch })
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
@@ -231,13 +233,14 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: changes.touch })
   if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
   const settings = settingsOpening.settings
-  const notes: { readonly tendy: TendyId; readonly words: string }[] = []
   const owed = owing({
     world,
     turns: talks.events,
     roster: roster.roster,
     holding: held,
     handedTo: (tendy) => roster.handedTo(tendy),
+    missed: (tendy) => roster.missed(tendy),
+    keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed),
     remind: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
     note: async (tendy, words) => {
@@ -248,14 +251,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   })
   const owedFollowing = owed.follow(life.signal)
   const writeSetting = gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: roster.root })
-  const ownPairs = new Map<TendyId, readonly Json[]>()
-  const carry = async (garden: TendyId, role: string, toolkit: string): Promise<Answer> => {
-    const pairs = [...(ownPairs.get(garden) ?? []), { role, toolkit }]
-    const written = await writeSetting(garden, ROLES_CARRY, [], pairs)
-    if (written.kind === "done") ownPairs.set(garden, pairs)
-    await seated()
-    return written
-  }
   const calls = runtime({
     world,
     machine,
@@ -314,7 +309,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     isolate: watchedIsolate(taught, w),
     automations: lit,
   })
-  stops.push(async () => {
+  const stop = async (): Promise<void> => {
     looking.stop()
     life.abort()
     await following
@@ -323,17 +318,29 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await asks.stop()
     await scopes.dispose()
     await writer.close()
-  })
+  }
+  return { roster, home, talks, asks, calls, looking, writer, held, writeSetting, commenting, send, stop }
+  }
+  let up = await boot()
+  stops.push(() => up.stop())
+  const carry = async (garden: TendyId, role: string, toolkit: string): Promise<Answer> => {
+    const pairs = [...(ownPairs.get(garden) ?? []), { role, toolkit }]
+    const written = await up.writeSetting(garden, ROLES_CARRY, [], pairs)
+    if (written.kind === "done") ownPairs.set(garden, pairs)
+    await seated()
+    return written
+  }
+  const starter = (tendy: TendyId) => starterOf(registry.role(getTendy(up.roster.roster(), tendy)?.role ?? GARDENER_ROLE.id))
   const tendOf = (tendy: TendyId): Tend => {
-    const entry = getTendy(roster.roster(), tendy)
+    const entry = getTendy(up.roster.roster(), tendy)
     if (entry === null) throw new Error(`no Tendy ${tendy} is on the bench's roster`)
-    return openTend(calls.tendyHand(entry, { kind: "role", role: entry.role }, { kind: "caller" })).tend
+    return openTend(up.calls.tendyHand(entry, { kind: "role", role: entry.role }, { kind: "caller" })).tend
   }
   let seats = new Map<string, Seat>()
   const seated = async (): Promise<void> => {
     await settle()
     const since = fake.clock.now()
-    seats = new Map(seatsOf(registry, held, roster.roster().entries, (tendy) => writtenBy(writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
+    seats = new Map(seatsOf(registry, up.held, up.roster.roster().entries, (tendy) => writtenBy(up.writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
   }
   const looksIn = (from: number, to: number): readonly Looked[] =>
     [...seats.values()]
@@ -364,9 +371,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     return looksIn(from, target)
   }
   return {
-    home,
+    home: up.home,
     wear: async (role) => {
-      const tendy = startedOrThrown(await roster.start({ name: null, role: RoleId.spelled(role), parent: home, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },
@@ -378,26 +385,32 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       return structuredClone(w.acts)
     },
     answer: async (ask, label) => {
-      const read = await asks.answer({ ask, replies: [pickedReply(label)] })
+      const read = await up.asks.answer({ ask, replies: [pickedReply(label)] })
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
-    published: (name): Json | null => looking.published().find((one) => one.name === name)?.value ?? null,
+    published: (name): Json | null => up.looking.published().find((one) => one.name === name)?.value ?? null,
     teach: taught.teach,
-    asks: () => asks.open(),
-    press: (call, input) => calls.press(home, call, input, null),
-    board: (tendy) => shownBoard(writer.doc(), tendy, starter(tendy)),
-    proposedName: (tendy) => roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
-    comment: (letter, key) => commenting.deliver(PERSON, letter, key),
+    asks: () => up.asks.open(),
+    press: (call, input) => up.calls.press(up.home, call, input, null),
+    board: (tendy) => shownBoard(up.writer.doc(), tendy, starter(tendy)),
+    proposedName: (tendy) => up.roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
+    comment: (letter, key) => up.commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
     carry,
+    restart: async () => {
+      await up.stop()
+      up = await boot()
+      await seated()
+    },
     noted: (tendy) => notes.filter((one) => one.tendy === tendy).map((one) => one.words),
     endTurn: async (tendy) => {
-      const turnsOf = (): number => getTendy(roster.roster(), tendy)?.turns ?? 0
+      const turnsOf = (): number => getTendy(up.roster.roster(), tendy)?.turns ?? 0
       const before = turnsOf()
-      const conversation = talks.of(tendy)
+      if (up.talks.of(tendy) === null) await up.roster.wake(tendy)
+      const conversation = up.talks.of(tendy)
       if (conversation === null) throw new Error(`${tendy} has no conversation on the bench to end a turn of`)
       await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], letter: null })
-      for (let flush = 0; flush < 50 && (turnsOf() === before || roster.state(tendy).kind !== "idle"); flush += 1) await settle()
+      for (let flush = 0; flush < 50 && (turnsOf() === before || up.roster.state(tendy).kind !== "idle"); flush += 1) await settle()
       if (turnsOf() === before) throw new Error(`${tendy}'s turn did not end on the bench`)
     },
   }

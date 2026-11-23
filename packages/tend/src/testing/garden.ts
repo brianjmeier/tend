@@ -73,7 +73,7 @@ import {
 } from "../ports"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
-import { nearest, owedBook, shown, type Trouble } from "../owing"
+import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
@@ -282,7 +282,8 @@ export const garden = (planted: Planted): Garden => {
     dropKeys(sources, [`${tendy}:`])
     dropKeys(since, [`source:${tendy}:`])
     dropKeys(lastLook, [`role:${tendy}:`, `tool:${tendy}:`, `source:${tendy}:`])
-    owed.forget(tendy)
+    made.delete(tendy)
+    missed.delete(tendy)
   }
   const roleOf = (role: string): Role => {
     const found = roles.get(role as RoleId)
@@ -301,7 +302,8 @@ export const garden = (planted: Planted): Garden => {
   const handed = new Map<TendyId, readonly Handed[]>()
   const handedTo = (tendy: TendyId): readonly Handed[] => handed.get(tendy) ?? []
   const held = holding(() => code, carriedOver, (entry) => handedTo(entry.id))
-  const owed = owedBook()
+  const made = new Map<TendyId, readonly string[]>()
+  const missed = new Map<TendyId, readonly Missed[]>()
   const raiseAs = (tendy: TendyId, trouble: Trouble): Answer => {
     const id = `ask-${mint()}` as AskId
     openAsks.set(id, { kind: "tendy", tendy })
@@ -309,10 +311,14 @@ export const garden = (planted: Planted): Garden => {
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
   const madeAs = (caller: Caller, call: CallName, answer: Answer): void => {
-    if (caller.kind === "tendy" && caller.who.kind === "tendy" && answer.kind !== "refused") owed.made(caller.who.tendy, call)
+    if (caller.kind === "tendy" && caller.who.kind === "tendy" && answer.kind !== "refused") made.set(caller.who.tendy, [...(made.get(caller.who.tendy) ?? []), call])
   }
   const turnOwed = (entry: RosterEntry): void => {
-    for (const due of owed.ended(entry, held.holds(entry).owes, now())) {
+    const owes = held.holds(entry).owes
+    const after = owedAfter(entry, owes, owes, made.get(entry.id) ?? [], missed.get(entry.id) ?? [], now())
+    made.delete(entry.id)
+    missed.set(entry.id, after.missed)
+    for (const due of after.due) {
       if (due.kind === "remind") kept.mails.push({ by: { kind: "tend" }, to: due.tendy, body: due.words })
       if (due.kind === "ask") raiseAs(due.tendy, due.trouble)
     }
@@ -968,6 +974,7 @@ export const garden = (planted: Planted): Garden => {
     },
     restart: () => {
       running.clear()
+      made.clear()
     },
     swap: (declaration) => {
       if (declaration.kind === "toolkit") {
