@@ -2,7 +2,7 @@ import { compose, NO_MODEL_SETTINGS } from "../../apps/daemon/src/compose"
 import { handedLinkCredential, type LinkCredential } from "../../apps/daemon/src/link/index"
 import type { ThisMachine } from "../../apps/daemon/src/machines/here"
 import { OWN_FLAG } from "../../apps/daemon/src/machines/own"
-import { ASK, HELD, PLACE, SWEEP, UNPLACE, type Ships } from "../../apps/daemon/src/machines/placer"
+import { ASK, HANDED as POINTER, HELD, PLACE, PLACE_OWN, SWEEP, UNPLACE_OWN, type Ships } from "../../apps/daemon/src/machines/placer"
 import { TOKEN_VARIABLE } from "../../apps/daemon/src/runs/index"
 import { diagnostics } from "../../apps/daemon/src/diagnostics/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
@@ -221,9 +221,23 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
     unpacking = unpacking.then(() => unpacked(world.files, folder, handed, wanted))
     return SHELL_DONE
   }
+  const placingOwn = (words: readonly string[]): Output => {
+    const [archive = "", wanted = "", folder = "", from = ""] = words
+    const handed = fakes.pipe.landed(fakes.machine).get(archive)
+    if (handed === undefined || sha256(handed) !== wanted) return shellRefused(`the archive handed to ${archive} is not the one with sha256 ${wanted}`)
+    const pointer = `${folder}/${POINTER}`
+    const slot = (marks.get(pointer) ?? "").startsWith("a\n") ? "b" : "a"
+    const line = `${slot}\n${wanted}\n${from}\n`
+    marks.set(pointer, line)
+    unpacking = unpacking.then(async () => {
+      await unpacked(world.files, `${folder}/${slot}`, handed, wanted)
+      await world.files.writeAtomic(pointer, new TextEncoder().encode(line))
+    })
+    return SHELL_DONE
+  }
   const unplacing = (folder: string): Output => {
-    for (const marker of [...marks.keys()]) if (marker.startsWith(`${folder}/`)) marks.delete(marker)
-    unpacking = unpacking.then(() => world.files.remove(folder))
+    marks.delete(`${folder}/${POINTER}`)
+    unpacking = unpacking.then(() => world.files.remove(`${folder}/${POINTER}`))
     return SHELL_DONE
   }
   fakes.pipe.shell(fakes.machine, (bytes) => {
@@ -235,7 +249,8 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
     if (body === HELD) return shellSaid(marks.has(`${(words[0] ?? "").slice(0, (words[0] ?? "").lastIndexOf("/"))}/placed`) ? `${marks.get(words[1] ?? "") ?? ""}\n` : "")
     if (body === PLACE) return placing(words)
     if (body === SWEEP) return SHELL_DONE
-    if (body === UNPLACE) return unplacing(words[0] ?? "")
+    if (body === PLACE_OWN) return placingOwn(words)
+    if (body === UNPLACE_OWN) return unplacing(words[0] ?? "")
     const handed = handedLinkCredential(HANDED.exec(script)?.[1] ?? "")
     if (handed === null) return shellRefused(`the start script handed ${fakes.machine} no link credential on its input`)
     const started = quotedWords(first)

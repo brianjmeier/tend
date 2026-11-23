@@ -62,8 +62,36 @@ mv -- "$t" "$f"
 rm -f -- "$a"
 `
 
-export const UNPLACE = `set -eu
-rm -rf -- "$1"
+export const HANDED = "handed"
+
+export const PLACE_OWN = `set -eu
+umask 077
+a=$1
+s=$2
+f=$3
+n=$4
+if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum < "$a"); else h=$(shasum -a 256 < "$a"); fi
+h=\${h%% *}
+if [ "$h" != "$s" ]; then
+  rm -f -- "$a"
+  printf 'the archive handed to %s has sha256 %s, where the machine you sit at sent %s\\n' "$a" "$h" "$s" >&2
+  exit 1
+fi
+mkdir -p -- "$f"
+c=
+if [ -f "$f/${HANDED}" ]; then c=$(head -n 1 -- "$f/${HANDED}"); fi
+if [ "$c" = a ]; then x=b; else x=a; fi
+rm -rf -- "$f/$x"
+mkdir -- "$f/$x"
+tar -xzf "$a" -C "$f/$x"
+printf '%s\\n%s\\n%s\\n' "$x" "$s" "$n" > "$f/${HANDED}.next"
+mv -- "$f/${HANDED}.next" "$f/${HANDED}"
+rm -f -- "$a"
+`
+
+export const UNPLACE_OWN = `set -eu
+rm -f -- "$1/${HANDED}"
+rm -rf -- "$1/a" "$1/b"
 `
 
 export const SWEEP = `set -eu
@@ -125,13 +153,7 @@ type Handing = { readonly folder: string; readonly handedTo: string; readonly sh
 
 const ownPlace = (place: ProgramPlace): string => `${place.folder}/own`
 
-const ownHanding = (place: ProgramPlace, packed: Extract<OwnPacked, { readonly kind: "packed" }>): Handing => ({
-  folder: ownPlace(place),
-  handedTo: `${place.folder}/own-${packed.sha256}${ARCHIVE}`,
-  sha256: packed.sha256,
-  bytes: async () => packed.bytes,
-  what: `your folder ${packed.folder}`,
-})
+const shaHanded = (said: string): string => said.split("\n")[1] ?? ""
 
 type Where = { readonly kind: "where"; readonly home: string; readonly install: System; readonly archive: Archive } | { readonly kind: "refused"; readonly why: string }
 
@@ -174,14 +196,31 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
     return next
   }
 
+  const handedThere = async (place: ProgramPlace, signal: AbortSignal): Promise<{ readonly kind: "read"; readonly sha256: string } | { readonly kind: "refused"; readonly why: string }> => {
+    const held = await ran(scriptOf(HELD, [place.program, `${ownPlace(place)}/${HANDED}`]), signal)
+    if (held.kind === "refused") return held
+    return { kind: "read", sha256: ranOk(held.output) ? shaHanded(decoder.decode(held.output.stdout)) : "" }
+  }
+
   const takeOwn = async (place: ProgramPlace, signal: AbortSignal): Promise<string | null> => {
-    const at = ownPlace(place)
-    const held = await ran(scriptOf(HELD, [place.program, `${at}/${PLACED}`]), signal)
-    if (held.kind === "refused") return held.why
-    if (!ranOk(held.output) || decoder.decode(held.output.stdout).trim() === "") return null
-    const taken = await ran(scriptOf(UNPLACE, [at]), signal)
+    const there = await handedThere(place, signal)
+    if (there.kind === "refused") return there.why
+    if (there.sha256 === "") return null
+    const taken = await ran(scriptOf(UNPLACE_OWN, [ownPlace(place)]), signal)
     if (taken.kind === "refused") return taken.why
     return ranOk(taken.output) ? null : `your folder could not be taken off ${machine}: ${said(taken.output)}`
+  }
+
+  const giveOwn = async (place: ProgramPlace, packed: Extract<OwnPacked, { readonly kind: "packed" }>, signal: AbortSignal): Promise<string | null> => {
+    const there = await handedThere(place, signal)
+    if (there.kind === "refused") return there.why
+    if (there.sha256 === packed.sha256) return null
+    const handedTo = `${place.folder}/own-${packed.sha256}${ARCHIVE}`
+    const handed = await sh.hand(machine, packed.bytes, handedTo, signal)
+    if (handed.kind !== "handed") return faultWords(machine, handed)
+    const unpacked = await ran(scriptOf(PLACE_OWN, [handedTo, packed.sha256, ownPlace(place), packed.folder]), signal)
+    if (unpacked.kind === "refused") return unpacked.why
+    return ranOk(unpacked.output) ? null : `your folder ${packed.folder} could not be put on ${machine}: ${said(unpacked.output)}`
   }
 
   const putOwn = (place: ProgramPlace, signal: AbortSignal): Promise<string | null> =>
@@ -190,7 +229,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
       if (packed.kind === "none") return takeOwn(place, signal)
       if (packed.kind === "refused") return packed.why
       if (packed.left.length > 0) report(`your folder was put on ${machine} without what it links to outside itself`, new Error(leftWords(packed)))
-      return put(place.program, ownHanding(place, packed), signal)
+      return giveOwn(place, packed, signal)
     })
 
   const where = async (signal: AbortSignal): Promise<Where> => {

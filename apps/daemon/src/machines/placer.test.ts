@@ -7,7 +7,7 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import type { MachineId, Output } from "../../../../packages/world/src/index"
 import type { FarFile } from "./far-file"
 import { ownPacked, type Own, type OwnPacked } from "./own"
-import { ASK, HELD, PLACE, placer, readShips, SWEEP, UNPLACE, wordsOf, type Ships } from "./placer"
+import { ASK, HELD, PLACE, PLACE_OWN, placer, readShips, SWEEP, UNPLACE_OWN, wordsOf, type Ships } from "./placer"
 
 const devbox = "devbox" as MachineId
 const BUILD = BuildId.spelled("home-1")
@@ -73,8 +73,16 @@ const machine = (): Far => {
       return output(0, "", "")
     }
     if (body === SWEEP) return output(0, "", "")
-    if (body === UNPLACE) {
-      for (const marker of [...far.placed.keys()]) if (marker.startsWith(`${words[0] ?? ""}/`)) far.placed.delete(marker)
+    if (body === PLACE_OWN) {
+      const [archive, wanted, folder, from] = words
+      const handed = pipe.landed(devbox).get(archive ?? "")
+      if (handed === undefined || sha256(handed) !== wanted) return output(1, "", `the archive handed to ${archive} is not the one with sha256 ${wanted}\n`)
+      const slot = (far.placed.get(`${folder}/handed`) ?? "").startsWith("a\n") ? "b" : "a"
+      far.placed.set(`${folder}/handed`, `${slot}\n${wanted}\n${from}\n`)
+      return output(0, "", "")
+    }
+    if (body === UNPLACE_OWN) {
+      far.placed.delete(`${words[0] ?? ""}/handed`)
       return output(0, "", "")
     }
     return output(127, "", "sh: not a script the placer sends\n")
@@ -141,7 +149,7 @@ describe("placing Tend on a machine before it is started", () => {
     }
     expect(ready).toEqual({ kind: "ready", far: { helper: far.helper, daemon: far.daemon, log: far.log } })
     expect(b.lanes).toEqual([far])
-    expect(b.far.scripts.map((script) => (script === ASK ? ["ask"] : wordsGiven(script)))).toEqual([["ask"], [`${FOLDER}/tend-daemon`, `${FOLDER}/placed`], [`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER], [`${FOLDER}/tend-daemon`, `${FOLDER}/own/placed`]])
+    expect(b.far.scripts.map((script) => (script === ASK ? ["ask"] : wordsGiven(script)))).toEqual([["ask"], [`${FOLDER}/tend-daemon`, `${FOLDER}/placed`], [`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER], [`${FOLDER}/tend-daemon`, `${FOLDER}/own/handed`]])
     expect([...b.far.pipe.landed(devbox)]).toEqual([[`${FOLDER}.tar.gz`, LINUX]])
     expect(b.doing).toEqual([{ kind: "placing", build: BUILD }])
   })
@@ -231,7 +239,7 @@ describe("your folder on a machine Home puts its build on", () => {
     const b = await bench()
     const ready = await readied(b)
     expect(ready.kind === "ready" ? ready.far.daemon : ready).toEqual(DAEMON)
-    expect(b.far.scripts).toEqual([ASK, `${wordsOf([`${FOLDER}/tend-daemon`, `${FOLDER}/placed`])}\n${HELD}`, `${wordsOf([`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER])}\n${PLACE}`, `${wordsOf([`${FOLDER}/tend-daemon`, `${OWN_AT}/placed`])}\n${HELD}`])
+    expect(b.far.scripts).toEqual([ASK, `${wordsOf([`${FOLDER}/tend-daemon`, `${FOLDER}/placed`])}\n${HELD}`, `${wordsOf([`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER])}\n${PLACE}`, `${wordsOf([`${FOLDER}/tend-daemon`, `${OWN_AT}/handed`])}\n${HELD}`])
     expect([b.here.processes.ran(), await handOwn(b), b.far.scripts.length]).toEqual([[], { kind: "done" }, 5])
   })
 
@@ -244,9 +252,9 @@ describe("your folder on a machine Home puts its build on", () => {
     const [packing] = b.here.processes.ran()
     const files = decoded(packing?.stdin ?? new Uint8Array()).split("\n").filter((line) => line.includes("type=file")).map((line) => line.split(" ")[0])
     expect([packing?.program, packing?.args, packing?.cwd, packing?.env, files]).toEqual(["tar", ["--format", "ustar", "--options", "gzip:!timestamp", "-czf", "-", "@-"], "/own", [["PATH", "/usr/bin:/bin"]], ["./roles/greeter.ts", "./toolkits/greeting/index.ts", "./toolkits/greeting/words.ts"]])
-    expect(b.far.scripts.slice(3).map(wordsGiven)).toEqual([[`${FOLDER}/tend-daemon`, `${OWN_AT}/placed`], [`${FOLDER}/own-${sha256(OWN_A)}.tar.gz`, sha256(OWN_A), OWN_AT]])
+    expect(b.far.scripts.slice(3).map(wordsGiven)).toEqual([[`${FOLDER}/tend-daemon`, `${OWN_AT}/handed`], [`${FOLDER}/own-${sha256(OWN_A)}.tar.gz`, sha256(OWN_A), OWN_AT, "/own"]])
     expect([...b.far.pipe.landed(devbox)]).toEqual([[`${FOLDER}.tar.gz`, LINUX], [`${FOLDER}/own-${sha256(OWN_A)}.tar.gz`, OWN_A]])
-    expect([b.far.placed.get(`${OWN_AT}/placed`), b.reported]).toEqual([`${sha256(OWN_A)}\n`, []])
+    expect([b.far.placed.get(`${OWN_AT}/handed`), b.reported]).toEqual([`a\n${sha256(OWN_A)}\n/own\n`, []])
   })
 
   test("while the link is up, an unchanged folder is not handed again and a changed one is, into the same place", async () => {
@@ -257,7 +265,7 @@ describe("your folder on a machine Home puts its build on", () => {
     expect([await handOwn(b), b.far.pipe.landed(devbox).size]).toEqual([{ kind: "done" }, 2])
     tarGives(b, OWN_B)
     expect(await handOwn(b)).toEqual({ kind: "done" })
-    expect([b.far.pipe.landed(devbox).get(`${FOLDER}/own-${sha256(OWN_B)}.tar.gz`), b.far.placed.get(`${OWN_AT}/placed`)]).toEqual([OWN_B, `${sha256(OWN_B)}\n`])
+    expect([b.far.pipe.landed(devbox).get(`${FOLDER}/own-${sha256(OWN_B)}.tar.gz`), b.far.placed.get(`${OWN_AT}/handed`)]).toEqual([OWN_B, `b\n${sha256(OWN_B)}\n/own\n`])
     await readied(b)
     expect(b.far.pipe.landed(devbox).size).toBe(3)
   })
@@ -277,9 +285,9 @@ describe("your folder on a machine Home puts its build on", () => {
     await readied(b)
     await yours(b)
     tarGives(b, OWN_A)
-    expect([await handOwn(b), b.far.placed.get(`${OWN_AT}/placed`)]).toEqual([{ kind: "done" }, `${sha256(OWN_A)}\n`])
+    expect([await handOwn(b), b.far.placed.get(`${OWN_AT}/handed`)]).toEqual([{ kind: "done" }, `a\n${sha256(OWN_A)}\n/own\n`])
     b.own = []
-    expect([await handOwn(b), b.far.placed.has(`${OWN_AT}/placed`), wordsGiven(b.far.scripts.at(-1) ?? ""), b.far.scripts.at(-1)?.endsWith(UNPLACE)]).toEqual([{ kind: "done" }, false, [OWN_AT], true])
+    expect([await handOwn(b), b.far.placed.has(`${OWN_AT}/handed`), wordsGiven(b.far.scripts.at(-1) ?? ""), b.far.scripts.at(-1)?.endsWith(UNPLACE_OWN)]).toEqual([{ kind: "done" }, false, [OWN_AT], true])
     expect([await handOwn(b), b.far.scripts.at(-1)?.endsWith(HELD), b.doing]).toEqual([{ kind: "done" }, true, [{ kind: "placing", build: BUILD }]])
   })
 
@@ -310,7 +318,7 @@ describe("your folder on a machine Home puts its build on", () => {
       const last = packing.pop()
       if (last !== undefined) last.done(packedOf(last.bytes))
     }
-    expect([settled, far.placed.get(`${OWN_AT}/placed`)]).toEqual([true, `${sha256(OWN_C)}\n`])
+    expect([settled, far.placed.get(`${OWN_AT}/handed`)?.split("\n")[1]]).toEqual([true, sha256(OWN_C)])
   })
 })
 

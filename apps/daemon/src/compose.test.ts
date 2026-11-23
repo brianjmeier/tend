@@ -4134,9 +4134,9 @@ export default defineToolkit({
     const under = await scratch()
     const yours = await scratch()
     const nothing = await scratch()
-    await mkdir(`${yours}/roles`)
-    await writeFile(`${yours}/placed`, `${"a".repeat(64)}\n`)
-    await writeFile(`${yours}/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })\n`)
+    await mkdir(`${yours}/a/roles`, { recursive: true })
+    await writeFile(`${yours}/handed`, `a\n${"a".repeat(64)}\n/named at home\n`)
+    await writeFile(`${yours}/a/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })\n`)
     const lighter = async (own: string | null): Promise<number> => {
       const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })

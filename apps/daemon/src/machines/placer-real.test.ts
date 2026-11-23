@@ -10,7 +10,7 @@ import { BuildId } from "../../../../packages/protocol/src/index"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { ownPacked } from "./own"
-import { placer, type Ships } from "./placer"
+import { PLACE_OWN, placer, type Ships } from "./placer"
 import { shellWord } from "./start"
 
 const devbox = "devbox" as MachineId
@@ -109,7 +109,7 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     expect([(await readdir(ROOT())).sort(), await exists(`${ROOT()}/home-1/tend-daemon`)]).toEqual([["daemon.log", "home-1"], true])
   })
 
-  test("your folder is packed by the real tar, handed and unpacked owner-only into the build's folder with all but the skipped files, and is handed again only once it changes", async () => {
+  test("your folder is packed by the real tar, handed and unpacked owner-only beside the build with all but the skipped files, named by a pointer that says where it came from, and is handed again into the other slot only once it changes", async () => {
     const own = `${root}/your code`
     await mkdir(`${own}/toolkits/greeting`, { recursive: true })
     await mkdir(`${own}/.git`, { recursive: true })
@@ -124,12 +124,14 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     const reached = placedWith(ships, "tend-sha256sum", [own])
     const answer = await ready(reached)
     expect(answer.kind === "ready" ? answer.far.daemon.slice(-2) : answer).toEqual(["--own", at])
-    expect([handed, reported, (await readdir(at, { recursive: true })).sort(), (await readdir(`${ROOT()}/home-1`)).sort()]).toEqual([1, [], ["placed", "toolkits", "toolkits/greeting", "toolkits/greeting/index.ts", "toolkits/greeting/it's words.ts"], ["code", "own", "placed", "tend-daemon"]])
-    expect([await readFile(`${at}/toolkits/greeting/it's words.ts`, "utf8"), await modeOf(`${at}/toolkits/greeting/index.ts`), await modeOf(at)]).toEqual(["export const words = 1\n", 0o600, 0o700])
+    const pointer = async (): Promise<readonly string[]> => (await readFile(`${at}/handed`, "utf8")).split("\n")
+    expect([handed, reported, (await readdir(at, { recursive: true })).sort(), (await readdir(`${ROOT()}/home-1`)).sort()]).toEqual([1, [], ["a", "a/toolkits", "a/toolkits/greeting", "a/toolkits/greeting/index.ts", "a/toolkits/greeting/it's words.ts", "handed"], ["code", "own", "placed", "tend-daemon"]])
+    expect(await pointer()).toEqual(["a", expect.stringMatching(/^[0-9a-f]{64}$/), own, ""])
+    expect([await readFile(`${at}/a/toolkits/greeting/it's words.ts`, "utf8"), await modeOf(`${at}/a/toolkits/greeting/index.ts`), await modeOf(at), await modeOf(`${at}/a`), await modeOf(`${at}/handed`)]).toEqual(["export const words = 1\n", 0o600, 0o700, 0o700, 0o600])
     expect([await reached.handOwn(new AbortController().signal), handed]).toEqual([{ kind: "done" }, 1])
     await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 2\n")
-    expect([await reached.handOwn(new AbortController().signal), handed, await readFile(`${at}/toolkits/greeting/index.ts`, "utf8")]).toEqual([{ kind: "done" }, 2, "export default 2\n"])
-    expect([(await readdir(`${ROOT()}/home-1`)).sort(), reported]).toEqual([["code", "own", "placed", "tend-daemon"], []])
+    expect([await reached.handOwn(new AbortController().signal), handed, (await pointer())[0], await readFile(`${at}/b/toolkits/greeting/index.ts`, "utf8")]).toEqual([{ kind: "done" }, 2, "b", "export default 2\n"])
+    expect([(await readdir(`${ROOT()}/home-1`)).sort(), (await readdir(at)).sort(), reported]).toEqual([["code", "own", "placed", "tend-daemon"], ["a", "b", "handed"], []])
   })
 
   test("only what is inside your folder travels: a link to a file or a folder outside it is left out and named, a link to a file inside it travels as that file, and no dot name or node_modules at any depth travels", async () => {
@@ -154,13 +156,53 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     reported.length = 0
     const answer = await ready(placedWith(ships, "tend-sha256sum", [own]))
     expect(answer.kind === "ready" ? answer.far.daemon.slice(-2) : answer).toEqual(["--own", at])
-    expect((await readdir(at, { recursive: true })).sort()).toEqual(["placed", "toolkits", "toolkits/greeting", "toolkits/greeting/-a 'b' $(c);\nd.ts", "toolkits/greeting/hard.ts", "toolkits/greeting/index.ts", "toolkits/greeting/same.ts"])
-    expect([await readFile(`${at}/toolkits/greeting/same.ts`, "utf8"), await readFile(`${at}/toolkits/greeting/hard.ts`, "utf8"), await readFile(`${at}/toolkits/greeting/-a 'b' $(c);\nd.ts`, "utf8")]).toEqual(["export default 1\n", "export default 1\n", "odd\n"])
+    const slot = `${at}/${(await readFile(`${at}/handed`, "utf8")).split("\n")[0]}`
+    expect((await readdir(slot, { recursive: true })).sort()).toEqual(["toolkits", "toolkits/greeting", "toolkits/greeting/-a 'b' $(c);\nd.ts", "toolkits/greeting/hard.ts", "toolkits/greeting/index.ts", "toolkits/greeting/same.ts"])
+    expect([await readFile(`${slot}/toolkits/greeting/same.ts`, "utf8"), await readFile(`${slot}/toolkits/greeting/hard.ts`, "utf8"), await readFile(`${slot}/toolkits/greeting/-a 'b' $(c);\nd.ts`, "utf8")]).toEqual(["export default 1\n", "export default 1\n", "odd\n"])
     expect(reported).toEqual([`your folder was put on devbox without what it links to outside itself: Error: your folder ${own} links to toolkits/greeting/folder, toolkits/greeting/key.ts outside itself, and only what is inside it is handed to another machine`])
   })
 
   test("this Mac, asked as it is, is refused for want of a macOS archive, naming its system", async () => {
     const answer = await ready(placed(ships, "tend-mac"))
     expect(answer).toEqual({ kind: "refused", why: "devbox runs Darwin arm64, and the machine you sit at has Tend for linux-x64 only" })
+  })
+})
+
+describe("the far side swapping your folder, run by bash with a look at the place before every command", () => {
+  const LOOK = `look() {
+  if [ -f "$LOOK_AT/handed" ]; then
+    (cd "$LOOK_AT/$(head -n 1 "$LOOK_AT/handed")" && find . -type f | LC_ALL=C sort | while IFS= read -r p; do printf '%s=%s;' "$p" "$(cat "$p")"; done)
+  else
+    printf 'nothing'
+  fi
+  printf '\\n'
+} >> "$LOOK_LOG"
+trap look DEBUG EXIT
+`
+
+  const archiveOf = async (name: string, files: Readonly<Record<string, string>>): Promise<{ readonly path: string; readonly sha256: string; readonly seen: string }> => {
+    const from = `${root}/swap-${name}`
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(`${from}/${path.split("/").slice(0, -1).join("/")}`, { recursive: true })
+      await writeFile(`${from}/${path}`, text)
+    }
+    const path = `${root}/swap-${name}.tar.gz`
+    expect(Bun.spawnSync(["tar", "-czf", path, "-C", from, "."]).exitCode).toBe(0)
+    const seen = Object.entries(files).map(([file, text]) => `./${file}=${text};`).sort().join("")
+    return { path, sha256: sha256(new Uint8Array(await readFile(path))), seen }
+  }
+
+  test("at every step between the commands the place holds the whole old folder or the whole new one, never a part of either", async () => {
+    const place = `${root}/swap-place`
+    const log = `${root}/swap-look`
+    const old = await archiveOf("old", { "toolkits/greeting/index.ts": "old one", "toolkits/greeting/words.ts": "old two", "roles/greeter.ts": "old three" })
+    const now = await archiveOf("new", { "toolkits/greeting/index.ts": "new one", "toolkits/other/index.ts": "new two" })
+    const swap = (archive: { readonly path: string; readonly sha256: string }) =>
+      Bun.spawnSync(["/bin/bash", "-c", `${LOOK}${PLACE_OWN}`, "swap", archive.path, archive.sha256, place, "/yours"], { env: { PATH: "/usr/bin:/bin", LOOK_AT: place, LOOK_LOG: log } })
+    expect(swap(old).exitCode).toBe(0)
+    await writeFile(log, "")
+    expect(swap(now).exitCode).toBe(0)
+    const looks = (await readFile(log, "utf8")).split("\n").slice(0, -1)
+    expect([looks.length > 8, looks[0], looks.at(-1), looks.filter((look) => look !== old.seen && look !== now.seen)]).toEqual([true, old.seen, now.seen, []])
   })
 })
