@@ -116,11 +116,48 @@ export const valueAt = (item: Json, path: readonly string[]): Json | undefined =
   return isRecord(item) && Object.hasOwn(item, key) ? valueAt((item as { readonly [key: string]: Json })[key]!, rest) : undefined
 }
 
+export const appliesTo = (field: ItemField, item: Json): boolean => {
+  if (field.when === null) return true
+  const held = valueAt(item, field.when.path)
+  return typeof held === "string" && field.when.is.includes(held)
+}
+
+const EMPTY_WORDS: Readonly<Record<FieldControl["kind"], string | null>> = {
+  text: "nothing is typed yet",
+  select: "choose one",
+  folder: "choose a folder",
+  repository: "choose a repository",
+  sshHost: "choose a host",
+  machine: "choose a machine",
+  programKind: "choose a kind",
+  executable: "type its path, or use one found",
+  role: "choose a role",
+  moment: "choose a date and a time",
+  toggle: null,
+  json: null,
+  count: null,
+  duration: null,
+  mcpTools: null,
+}
+
+export const emptyWords = (control: FieldControl): string | null => EMPTY_WORDS[control.kind]
+
+export type ItemFieldRefusal = { readonly kind: "empty"; readonly words: string } | { readonly kind: "wrong"; readonly words: string }
+
+export const itemFieldRefusal = (field: ItemField, item: Json): ItemFieldRefusal | null => {
+  const value = valueAt(item, field.path)
+  if (value === undefined) return null
+  const wrong = kindRefusal(field.control, value)
+  if (wrong !== null) return { kind: "wrong", words: wrong }
+  const empty = value === "" && appliesTo(field, item) ? emptyWords(field.control) : null
+  return empty === null ? null : { kind: "empty", words: empty }
+}
+
 const fieldRefusals = (fields: readonly ItemField[], item: Json, at: number): readonly string[] =>
   fields.flatMap((field) => {
-    const value = valueAt(item, field.path)
-    const refusal = value === undefined ? null : kindRefusal(field.control, value)
-    return refusal === null ? [] : [`item ${at + 1}'s ${field.label}: ${refusal}`]
+    const refusal = itemFieldRefusal(field, item)
+    if (refusal === null) return []
+    return [refusal.kind === "empty" ? `item ${at + 1}'s ${field.label} is empty: ${refusal.words}` : `item ${at + 1}'s ${field.label}: ${refusal.words}`]
   })
 
 const listRefusal = (field: ListControl, value: Json): string | null => {
@@ -165,6 +202,7 @@ const whenRefusal = (list: ListControl, field: ItemField, named: string): string
   if (field.when.is.length === 0) return `${named} applies when ${at} is none of nothing: name a value it applies at, or write when: null`
   const on = list.fields.find((one) => spot(one.path) === at)
   if (on === undefined) return `${named} applies when ${at} is ${values}, and no field of the item is at ${at}`
+  if (on.when !== null) return `${named} applies when ${at} is ${values}, and ${at} applies only when ${spot(on.when.path)} is ${on.when.is.join(" or ")}: a field applies by one that always applies`
   const wrong = field.when.is.find((value) => kindRefusal(on.control, value) !== null)
   return wrong === undefined ? null : `${named} applies when ${at} is ${wrong}, which its ${on.control.kind} field cannot write`
 }

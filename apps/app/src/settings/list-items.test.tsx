@@ -84,15 +84,40 @@ describe("a list's item is drawn from the fields the list declares", () => {
     expect(saved).toEqual([[kept]])
   })
 
-  test("saving one item writes every other item as it was kept, in its order, and keeps a field of a type its kind does not draw", async () => {
+  test("saving one item writes every other item as it was kept, in its order, and keeps what no field of the item draws", async () => {
     const first = { name: "dawn", where: { machine: "local" }, who: null, until: "", note: { deep: [1, "two"] } }
-    const second = { name: 7, where: { machine: "devbox", rack: 3 }, who: "fixer", until: "2027-01-31T17:00:00Z", own: "kept" }
+    const second = { name: "noon", where: { machine: "devbox", rack: 3 }, who: "fixer", until: "2027-01-31T17:00:00Z", own: "kept" }
     const third = { name: "dusk", where: { machine: "devbox" }, who: null, until: "" }
     const { saved } = shown([first, second, third])
     await press((document.querySelectorAll("li")[1] as HTMLElement).querySelector("button") as HTMLElement)
     await pick("Role", "Every role")
     await press(within(entry()).getByRole("button", { name: "Save" }))
     expect(saved).toEqual([[first, { ...second, who: null }, third]])
+  })
+
+  test("a field the item holds that its kind cannot write says so on the field from the start, and Save sends nothing while it stands", async () => {
+    const kept = { name: 7, where: { machine: "devbox" }, who: null, until: "2027-01-31T17:00:00Z" }
+    const { saved } = shown([kept])
+    await press(document.querySelector("li button") as HTMLElement)
+    const name = entry().querySelector('[data-field="name"]') as HTMLElement
+    expect(within(name).getByRole("status").textContent).toBe("Its text field cannot write it.")
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    expect([saved, entry() === null]).toEqual([[], false])
+    fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), { target: { value: "noon" } })
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    expect(saved).toEqual([[{ ...kept, name: "noon" }]])
+  })
+
+  test("a new item saved with fields still empty sends nothing, and each empty field says so in words for its control until it is filled", async () => {
+    const { saved } = shown([])
+    await press(within(document.body).getByRole("button", { name: "Add" }))
+    expect(entry().querySelectorAll("[data-field-said]")).toHaveLength(0)
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    const said = (): readonly (readonly [string | null, string | null])[] => [...entry().querySelectorAll("[data-field-said]")].map((one) => [one.closest("[data-field]")!.getAttribute("data-field"), one.textContent])
+    expect([saved, said()]).toEqual([[], [["name", "Nothing is typed yet."], ["where.machine", "Choose a machine."], ["until", "Choose a date and a time."]]])
+    fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), { target: { value: "night" } })
+    await pick("Machine", "devbox")
+    expect(said()).toEqual([["until", "Choose a date and a time."]])
   })
 
   test("a field offered from the machine shows what the machine chosen last has, though an earlier machine answers after it", async () => {
@@ -118,10 +143,12 @@ describe("a list's item is drawn from the fields the list declares", () => {
     const add = within(document.body).getByRole("button", { name: "Add" })
     await press(add)
     expect(document.activeElement).toBe(within(entry()).getByRole("textbox", { name: "Name" }))
+    await pick("Machine", "devbox")
+    fireEvent.change(within(entry()).getByLabelText("Until"), { target: { value: "2027-01-31T18:00" } })
     fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), { target: { value: "night" } })
     await act(async () => void fireEvent.keyDown(within(entry()).getByRole("textbox", { name: "Name" }), { key: "Enter" }))
     await waitFor(() => expect(entry()).toBeNull())
-    expect(saved).toEqual([[{ ...STARTS, name: "night" }]])
+    expect(saved).toEqual([[{ ...STARTS, name: "night", where: { machine: "devbox" }, until: "2027-01-31T17:00:00.000Z" }]])
     expect(document.activeElement).toBe(within(document.body).getByRole("button", { name: "Add" }))
   })
 

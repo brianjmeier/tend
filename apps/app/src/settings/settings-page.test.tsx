@@ -872,23 +872,39 @@ describe("a list", () => {
     expect(sent(shown, before)).toEqual([[{ name: "wide", shape: { columns: 3 } }]])
   })
 
-  test("saved as it starts, the daemon's refusal is said under the item, which stays open with what was chosen; a later good save closes it and clears the words", async () => {
-    const REFUSED = "safety-rules.decisions cannot take that value: item 1 is not a decision: says needs words"
-    const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"says":""') ? refusedWrite(REFUSED) : null))
+  test("a whole new item the daemon refuses is said under the item, which stays open with what was chosen; a later good save closes it and clears the words", async () => {
+    const REFUSED = "safety-rules.decisions cannot take that value: \"Run the tests.\" (item 1) is not a decision: refuse needs no pattern"
+    const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"kind":"refuse"') ? refusedWrite(REFUSED) : null))
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
-    await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "Refuse" }))
+    await fill(DECISIONS.id, { ...RUN, grants: { ...RUN.grants, kind: "refuse" } })
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(entry(DECISIONS.id)).getByRole("alert").textContent).toBe(REFUSED))
     expect(within(row(DECISIONS.id)).getAllByRole("alert")).toHaveLength(1)
     expect(within(entry(DECISIONS.id)).getByRole("radio", { name: "Refuse" }).getAttribute("aria-checked")).toBe("true")
     expect(items(DECISIONS.id)).toEqual([])
-    await fill(DECISIONS.id, RUN)
+    await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "Allow" }))
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests."]))
     expect([entry(DECISIONS.id) === null, within(row(DECISIONS.id)).queryByRole("alert") === null]).toEqual([true, true])
-    expect(sent(shown, before)).toEqual([[{ ...STARTS, grants: { ...STARTS.grants, kind: "refuse" } }], [RUN]])
+    expect(sent(shown, before)).toEqual([[{ ...RUN, grants: { ...RUN.grants, kind: "refuse" } }], [RUN]])
+  })
+
+  test("a new decision saved with Until left empty sends nothing, and Until says to choose when it ends in words for its picker, not the daemon's", async () => {
+    const shown = atHome([DECISIONS], ALWAYS)
+    await openHome(shown.client)
+    const before = shown.writes().length
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
+    type(DECISIONS.id, "Says", RUN.says)
+    type(DECISIONS.id, "Pattern", RUN.grants.pattern)
+    await act(async () => void fireEvent.keyDown(typed(DECISIONS.id, "Pattern"), { key: "Enter" }))
+    const said = [...entry(DECISIONS.id).querySelectorAll("[data-field-said]")].map((one) => [one.closest("[data-field]")!.getAttribute("data-field"), one.textContent])
+    expect([sent(shown, before), said, within(row(DECISIONS.id)).queryByRole("alert")]).toEqual([[], [["until", "Choose a date and a time."]], null])
+    fireEvent.change(until(DECISIONS.id), { target: { value: RUN.until.slice(0, 16) } })
+    expect(entry(DECISIONS.id).querySelectorAll("[data-field-said]")).toHaveLength(0)
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(sent(shown, before)).toEqual([[RUN]]))
   })
 
   test("an own item that the daemon refuses says why under it and stays open with what was typed", async () => {

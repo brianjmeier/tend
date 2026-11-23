@@ -151,6 +151,18 @@ describe("MCP servers in this machine's settings", () => {
     ])
   })
 
+  test("a new server saved with no address sends nothing, and its Address says so on that field", async () => {
+    const shown = daemon([NOTES])
+    const view = await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(view.getByRole("button", { name: "Add a server" }))
+    await act(async () => void fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), { target: { value: "boards" } }))
+    await act(async () => void fireEvent.change(within(entry()).getByRole("textbox", { name: "Address" }), { target: { value: "  " } }))
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    const said = [...entry().querySelectorAll("[data-field-said]")].map((one) => [one.closest("[data-field]")!.getAttribute("data-field"), one.textContent])
+    expect([shown.called("settings.writeHere"), said]).toEqual([[], [["url", "Nothing is typed yet."]]])
+  })
+
   test("a signed-in server's tools are pinned from the tools it lists, with no name typed, and Save writes the server with them", async () => {
     const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }])
     shown.signed.add("notes")

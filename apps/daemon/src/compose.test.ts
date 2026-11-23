@@ -8021,12 +8021,12 @@ describe("what Safety learned from the person is settings on gardens", () => {
     await startUnder(pair.home, "builder", home)
     const garden = await startOn(pair.home, home, "devbox", "reviewing")
     await listedOn(pair.home, garden)
-    const undated = { ...(refusing("Not in the devbox garden.") as object), until: "" }
-    const written = (await rpc(pair.home, "settings.write", pair.home.app, { tendy: garden, id: "safety-rules.decisions", path: [], value: [undated] })).body
+    const unpatterned = { ...(refusing("Not in the devbox garden.") as object), grants: { kind: "refuse", on: "tool", pattern: " " } }
+    const written = (await rpc(pair.home, "settings.write", pair.home.app, { tendy: garden, id: "safety-rules.decisions", path: [], value: [unpatterned] })).body
     const listed = await rpcAnswer(pair.far(), "tendies.settings", pair.far().app, { tendy: garden })
     await pair.stopFar()
     await pair.home.stop()
-    expect([kindOfBody(written), whyOfBody(written)]).toEqual(["refused invalid", 'safety-rules.decisions cannot take that value: "Not in the devbox garden." (item 1) is not a decision: until needs a date and time, like 2027-01-31T17:00:00Z'])
+    expect([kindOfBody(written), whyOfBody(written)]).toEqual(["refused invalid", 'safety-rules.decisions cannot take that value: "Not in the devbox garden." (item 1) is not a decision: grants.pattern needs a pattern'])
     expect(listed.find((one) => String(one.setting.id) === "safety-rules.decisions")).toMatchObject({ chosen: false, items: [] })
   }, 90_000)
 })

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
-import { executableOffersOf, fieldsApplyingOf, itemWith, pinsWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
+import { executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, pinsWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { thrownWords } from "../../../../packages/world/src/index"
 import { cx, Icon } from "../kit/icons"
@@ -85,6 +85,14 @@ const machineOf = (drawn: Drawn, path: readonly string[]): MachineRead => {
 function ExecutableField({ drawn, on, kind }: { readonly drawn: Drawn; readonly on: MachineRead; readonly kind: Json }) {
   const value = textIn(valueAt(drawn.item, drawn.field.path))
   const offered = executableOffersOf(on, kind, value)
+  const fill = filledPathOf(on, kind, value)
+  const filled = useRef("")
+  const asked = `${on.machine}\n${textIn(kind)}`
+  useEffect(() => {
+    if (fill === null || filled.current === asked) return
+    filled.current = asked
+    drawn.onChoose(fill)
+  })
   return (
     <>
       <input type="text" aria-label={drawn.field.label} className={cx(FIELD, "flex-1 font-mono text-meta")} value={value} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
@@ -198,6 +206,14 @@ function FixedField({ value, why }: { readonly value: Json | undefined; readonly
   )
 }
 
+function FieldSaid({ words }: { readonly words: string }) {
+  return (
+    <span role="status" data-field-said="" className="basis-full break-words text-meta text-red">
+      {words}
+    </span>
+  )
+}
+
 export type ItemEntryProps = {
   readonly label: string
   readonly fields: readonly ItemField[]
@@ -212,6 +228,7 @@ export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCance
   const [item, setItem] = useState<Json>(start)
   const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [tried, setTried] = useState(false)
   const group = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (group.current !== null) firstField(group.current)?.focus()
@@ -221,9 +238,13 @@ export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCance
   const save = async (): Promise<void> => {
     const whole = withTexts(item, fields, texts)
     if (whole.kind === "broken") return setNotice({ words: whole.why, tone: "error" })
+    const trimmed = trimmedOf(fields, whole.value)
+    setTried(true)
     setNotice(null)
-    setNotice(await onSave(trimmedOf(fields, whole.value)))
+    if (fieldNotesOf(fields, trimmed).size > 0) return
+    setNotice(await onSave(trimmed))
   }
+  const notes = fieldNotesOf(fields, trimmedOf(fields, item))
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return
     if (event.key === "Escape") {
@@ -237,6 +258,7 @@ export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCance
   return (
     <div ref={group} role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
       {fieldsApplyingOf(fields, item).map((field) => {
+        const note = notes.get(spot(field.path))
         const held = fixed.find((one) => spot(one.path) === spot(field.path))
         const drawn: Drawn = {
           field,
@@ -252,6 +274,7 @@ export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCance
           <div key={spot(field.path)} data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
             <span className="w-[88px] break-words">{field.label}</span>
             {held === undefined ? controlOf(drawn) : <FixedField value={valueAt(item, field.path)} why={held.why} />}
+            {note !== undefined && (tried || note.kind === "wrong") ? <FieldSaid words={note.words} /> : null}
           </div>
         )
       })}

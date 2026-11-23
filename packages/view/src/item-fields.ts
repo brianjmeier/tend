@@ -1,4 +1,4 @@
-import { isRecord, isZonedMoment, valueAt, type ItemField, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
+import { appliesTo, isRecord, isZonedMoment, itemFieldRefusal, valueAt, type Control, type FieldControl, type ItemField, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
 import type { Choice } from "./index"
 import type { ProgramsRead } from "./set-up"
 
@@ -15,17 +15,38 @@ export const itemWith = (item: Json, path: readonly string[], value: Json): Json
 
 const textIn = (value: Json | undefined): string => (typeof value === "string" ? value : "")
 
-export const fieldsApplyingOf = (fields: readonly ItemField[], item: Json): readonly ItemField[] => fields.filter((field) => field.when === null || field.when.is.includes(textIn(valueAt(item, field.when.path))))
+export const fieldsApplyingOf = (fields: readonly ItemField[], item: Json): readonly ItemField[] => fields.filter((field) => appliesTo(field, item))
 
-const trims = (field: ItemField): boolean => (field.control.kind === "text" ? field.control.trims : field.control.kind === "executable")
+const isPath = (control: Control | FieldControl): boolean => control.kind === "executable"
+
+const trims = (control: Control | FieldControl): boolean => (control.kind === "text" ? control.trims : isPath(control))
+
+export const typedOf = (control: Control | FieldControl, text: string): string => (trims(control) ? text.trim() : text)
 
 export const trimmedOf = (fields: readonly ItemField[], item: Json): Json =>
-  fieldsApplyingOf(fields, item)
-    .filter(trims)
-    .reduce((whole, field) => {
-      const typed = valueAt(whole, field.path)
-      return typeof typed === "string" ? itemWith(whole, field.path, typed.trim()) : whole
-    }, item)
+  fieldsApplyingOf(fields, item).reduce((whole, field) => {
+    const typed = valueAt(whole, field.path)
+    return typeof typed === "string" ? itemWith(whole, field.path, typedOf(field.control, typed)) : whole
+  }, item)
+
+export type FieldNote = { readonly kind: "empty" | "wrong"; readonly words: string }
+
+const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`
+
+const noteOf = (field: ItemField, item: Json): FieldNote | null => {
+  const refusal = itemFieldRefusal(field, item)
+  if (refusal === null) return null
+  if (refusal.kind === "wrong" && field.control.kind === "moment") return { kind: "wrong", words: momentNoteOf(valueAt(item, field.path) ?? null) ?? sentence(refusal.words) }
+  return { kind: refusal.kind, words: sentence(refusal.words) }
+}
+
+export const fieldNotesOf = (fields: readonly ItemField[], item: Json): ReadonlyMap<string, FieldNote> =>
+  new Map(
+    fieldsApplyingOf(fields, item).flatMap((field) => {
+      const note = noteOf(field, item)
+      return note === null ? [] : [[field.path.join("."), note] as const]
+    }),
+  )
 
 export const CHOOSE_A_MACHINE = "Choose a machine"
 
@@ -65,7 +86,9 @@ export const CHOOSE_A_KIND = "Choose a kind"
 
 const kindsIn = (found: readonly ProgramFound[]): ReadonlyMap<string, string> => new Map(found.map((one) => [one.adapter, one.called]))
 
-const calledIn = (on: MachineRead, kind: string): string => (on.read?.kind === "read" ? (kindsIn(on.read.found).get(kind) ?? kind) : kind)
+export const kindCalledOf = (read: ProgramsRead | null | undefined, kind: string): string => (read?.kind === "read" ? (kindsIn(read.found).get(kind) ?? kind) : kind)
+
+const calledIn = (on: MachineRead, kind: string): string => kindCalledOf(on.read, kind)
 
 export const programKindPicksOf = (on: MachineRead, value: Json): Picks<string> => {
   const chosen = textIn(value)
@@ -84,9 +107,17 @@ export const executableOffersOf = (on: MachineRead, kind: Json, value: Json): Of
   if (notes !== null || on.read?.kind !== "read") return { offers: [], notes: notes ?? [] }
   const program = textIn(kind)
   if (program === "") return { offers: [], notes: ["Choose its kind first."] }
-  const paths = on.read.found.flatMap((found) => (found.kind === "found" && found.adapter === program ? [found.path] : []))
+  const paths = foundPaths(on.read.found, program)
   if (paths.length === 0) return { offers: [], notes: [`${on.named} has no ${calledIn(on, program)} on its path: type where it is.`] }
   return { offers: paths.filter((path) => path !== textIn(value)), notes: [] }
+}
+
+const foundPaths = (found: readonly ProgramFound[], kind: string): readonly string[] => found.flatMap((one) => (one.kind === "found" && one.adapter === kind ? [one.path] : []))
+
+export const filledPathOf = (on: MachineRead, kind: Json, value: Json): string | null => {
+  if (on.machine === "" || on.read?.kind !== "read" || textIn(kind) === "" || textIn(value) !== "") return null
+  const paths = foundPaths(on.read.found, textIn(kind))
+  return paths.length === 1 ? paths[0]! : null
 }
 
 export type ServerTool = { readonly name: string; readonly description: string }

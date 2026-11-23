@@ -156,7 +156,7 @@ describe("Settings › Programs", () => {
     await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
   }
 
-  test("Add asks for a name, a machine, a kind from what that machine can run and a path from what it was found to have, with nothing typed but the name; Save writes it last, its name and path trimmed", async () => {
+  test("Add asks for a name, a machine, a kind from what that machine can run and a path filled from the one it was found to have, with nothing typed but the name; Save writes it last, its name and path trimmed", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     await adding(shown)
     expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
@@ -165,7 +165,10 @@ describe("Settings › Programs", () => {
     await pick("Machine", "devbox")
     await waitFor(() => expect(notes("kind")).toBe(""))
     await pick("Kind", "Pi")
-    await press(await waitFor(() => within(form()).getByRole("button", { name: "Use /far/pi" })))
+    await waitFor(() => expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi"))
+    expect(within(form()).queryByRole("button", { name: "Use /far/pi" })).toBeNull()
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/usr/bin/pi" } })
+    await press(within(form()).getByRole("button", { name: "Use /far/pi" }))
     expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi")
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/far/pi " } })
     expect([...form().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
@@ -187,24 +190,34 @@ describe("Settings › Programs", () => {
     await waitFor(() => expect(notes("executable")).toBe("Home's machine has no Codex on its path: type where it is."))
     expect([within(form()).getByRole("button", { name: "Kind" }).textContent, notes("kind")]).toEqual(["Codex", "Home's machine was not found to have Codex: it stays chosen, and its path is typed."])
     await pick("Kind", "Claude Code")
-    await waitFor(() => expect(within(form()).getByRole("button", { name: "Use /opt/claude" })).toBeDefined())
+    await waitFor(() => expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/opt/claude"))
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/home/me/claude" } })
+    expect(within(form()).getByRole("button", { name: "Use /opt/claude" })).toBeDefined()
     expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
     expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "devbox" }, { machine: "local" }])
   })
 
   test("a refused add keeps the form open with the daemon's words; a refused switch shows its words on that program's row", async () => {
-    const shown = daemon({ programs: [CLAUDE], ladders: [] }, () => "the program spare's executable opt is not an absolute path")
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, () => "the program spare's executable /opt/other is not on Home's machine")
     await adding(shown)
     fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
     await pick("Machine", "Home's machine")
     await pick("Kind", "Claude Code")
-    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "opt" } })
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/opt/other" } })
     await press(within(form()).getByRole("button", { name: "Save" }))
-    expect(within(form()).getByRole("alert").textContent).toBe("the program spare's executable opt is not an absolute path")
+    expect(within(form()).getByRole("alert").textContent).toBe("the program spare's executable /opt/other is not on Home's machine")
     expect((within(form()).getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("spare")
     await press(within(programRow("claude")).getByRole("switch", { name: "claude is on" }))
-    expect(within(programRow("claude")).getByRole("alert").textContent).toBe("the program spare's executable opt is not an absolute path")
+    expect(within(programRow("claude")).getByRole("alert").textContent).toBe("the program spare's executable /opt/other is not on Home's machine")
+  })
+
+  test("a new program saved with no machine, kind or path sends nothing, and each of those fields says so in words for its control", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
+    await adding(shown)
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    const said = [...form().querySelectorAll("[data-field-said]")].map((one) => [one.closest("[data-field]")!.getAttribute("data-field"), one.textContent])
+    expect([shown.writes(), said]).toEqual([[], [["machine", "Choose a machine."], ["kind", "Choose a kind."], ["executable", "Type its path, or use one found."]]])
   })
 
   test("Add a program opens with the cursor in its name, and Escape closes it with focus back on Add a program", async () => {

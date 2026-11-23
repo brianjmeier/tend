@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith, type Json } from "./decode"
-import { canWrite, control, fieldsRefusal, kindRefusal, lengthWords, listedSetting, writeAt, type Control } from "./settings"
+import { canWrite, control, emptyWords, fieldsRefusal, itemFieldRefusal, kindRefusal, lengthWords, listedSetting, writeAt, type Control, type FieldControl, type ListControl } from "./settings"
 
 describe("a setting", () => {
   test("writes a value at the place its path names, the rest as it was", () => {
@@ -184,6 +184,48 @@ describe("a setting", () => {
     expect(refusal({ path: ["grants", "kind"], is: [] })).toBe("fields[2] applies when grants.kind is none of nothing: name a value it applies at, or write when: null")
     expect(refusal({ path: ["grants", "pattern"], is: ["x"] })).toBe("fields[2] applies when grants.pattern is x, which is itself")
   })
+
+  const DECISIONS: ListControl = {
+    kind: "list",
+    titledBy: "says",
+    starts: { says: "", grants: { kind: "allow", on: "command", pattern: "" }, until: "" },
+    fields: [
+      { path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null },
+      { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "readOnlyGit", words: "Read-only git" }] }, when: null },
+      { path: ["grants", "on"], label: "On", control: { kind: "select", options: [{ value: "command", words: "Commands" }] }, when: { path: ["grants", "kind"], is: ["allow"] } },
+      { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: { path: ["grants", "kind"], is: ["allow"] } },
+      { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
+    ],
+  }
+
+  test("a field applies by a field that always applies: one that depends on a field with its own when is refused, so there is no chain and no cycle", () => {
+    expect(fieldsRefusal(DECISIONS)).toBeNull()
+    const chained = DECISIONS.fields.map((field) => (field.label === "Pattern" ? { ...field, when: { path: ["grants", "on"], is: ["command"] } } : field))
+    expect(fieldsRefusal({ ...DECISIONS, fields: chained })).toBe("fields[3] applies when grants.on is command, and grants.on applies only when grants.kind is allow: a field applies by one that always applies")
+  })
+
+  test("an item holding nothing where its field applies is refused by that field, in words for its control; nothing where the field does not apply, or a field the item does not hold, is not", () => {
+    const whole = { says: "make", grants: { kind: "allow", on: "command", pattern: "make *" }, until: "2099-01-01T00:00:00Z" }
+    expect(kindRefusal(DECISIONS, [whole])).toBeNull()
+    expect(kindRefusal(DECISIONS, [whole, { ...whole, until: "" }])).toBe("item 2's Until is empty: choose a date and a time")
+    expect(kindRefusal(DECISIONS, [{ ...whole, says: "" }])).toBe("item 1's Says is empty: nothing is typed yet")
+    expect(kindRefusal(DECISIONS, [{ ...whole, grants: { kind: "readOnlyGit", on: "command", pattern: "" } }])).toBeNull()
+    expect(kindRefusal(DECISIONS, [{ says: "old", grants: { kind: "readOnlyGit" } }])).toBeNull()
+    expect(itemFieldRefusal(DECISIONS.fields[4]!, { ...whole, until: "" })).toEqual({ kind: "empty", words: "choose a date and a time" })
+    expect(itemFieldRefusal(DECISIONS.fields[4]!, { ...whole, until: "soon" })).toEqual({ kind: "wrong", words: 'a moment is a date and a time with its zone, like 2027-01-31T17:00:00Z, and "soon" is not one' })
+    expect(itemFieldRefusal(DECISIONS.fields[3]!, { ...whole, grants: { kind: "readOnlyGit", pattern: "" } })).toBeNull()
+    expect(PROGRAM_EMPTIES.map((control) => emptyWords(control))).toEqual(["choose a machine", "choose a kind", "type its path, or use one found", "choose a role", "choose one", null, null])
+  })
+
+  const PROGRAM_EMPTIES: readonly FieldControl[] = [
+    { kind: "machine" },
+    { kind: "programKind", machine: ["machine"] },
+    { kind: "executable", machine: ["machine"], program: ["kind"] },
+    { kind: "role", none: null },
+    { kind: "select", options: [{ value: "a", words: "A" }] },
+    { kind: "toggle" },
+    { kind: "mcpTools", server: ["name"] },
+  ]
 })
 
 describe("a listed setting", () => {

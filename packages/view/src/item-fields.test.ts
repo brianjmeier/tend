@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { RoleId, type ItemField } from "../../protocol/src/index"
-import { executableOffersOf, fieldsApplyingOf, itemWith, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, pinsWith, rolePicksOf, toolPicksOf, trimmedOf, TOOLS_SCREENFUL } from "./item-fields"
+import { executableOffersOf, fieldNotesOf, fieldsApplyingOf, filledPathOf, itemWith, kindCalledOf, typedOf, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, pinsWith, rolePicksOf, toolPicksOf, trimmedOf, TOOLS_SCREENFUL } from "./item-fields"
 
 const MACHINES = [
   { value: "local", label: "This machine" },
@@ -37,7 +37,34 @@ describe("the fields drawn", () => {
   })
 })
 
+describe("what an item's fields still need", () => {
+  const ALLOWS = { path: ["grants", "kind"], is: ["allow"] }
+  const FIELDS: readonly ItemField[] = [
+    { path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null },
+    { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "readOnlyGit", words: "Read-only git" }] }, when: null },
+    { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: ALLOWS },
+    { path: ["machine"], label: "Machine", control: { kind: "machine" }, when: null },
+    { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
+  ]
+
+  test("is said per field in words for its control, from the same refusal the daemon gives: what is empty where it applies, and what its kind cannot write", () => {
+    const notes = fieldNotesOf(FIELDS, { says: "", grants: { kind: "allow", pattern: "" }, machine: "", until: "2027-01-31T17:00:00" })
+    expect([...notes]).toEqual([
+      ["says", { kind: "empty", words: "Nothing is typed yet." }],
+      ["grants.pattern", { kind: "empty", words: "Nothing is typed yet." }],
+      ["machine", { kind: "empty", words: "Choose a machine." }],
+      ["until", { kind: "wrong", words: "This was kept as 2027-01-31T17:00:00 with no time zone: choose the time again." }],
+    ])
+    expect([...fieldNotesOf(FIELDS, { says: "a", grants: { kind: "readOnlyGit", pattern: "" }, machine: "local", until: "" })]).toEqual([["until", { kind: "empty", words: "Choose a date and a time." }]])
+    expect([...fieldNotesOf(FIELDS, { says: "a", grants: { kind: "readOnlyGit" }, machine: "local", until: "2099-01-01T00:00:00Z" })]).toEqual([])
+  })
+})
+
 describe("what is typed", () => {
+  test("is trimmed by one rule, for a setting and an item alike: a text that says it trims, and a program's path", () => {
+    expect([typedOf({ kind: "text", trims: true }, " tunnel\n"), typedOf({ kind: "text", trims: false }, " hi "), typedOf({ kind: "executable", machine: ["m"], program: ["k"] }, " /opt/pi ")]).toEqual(["tunnel", " hi ", "/opt/pi"])
+  })
+
   test("is trimmed where its field is a name, an address or a path, kept as typed where it is a person's own words, and left as kept where the field does not apply", () => {
     const fields: readonly ItemField[] = [
       { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
@@ -110,7 +137,20 @@ describe("a program's kind", () => {
   })
 })
 
+describe("a program's kind on its row", () => {
+  test("is the name the machine's reading calls it, and its id while that machine has not been read", () => {
+    expect([kindCalledOf(FOUND, "claude-code"), kindCalledOf({ kind: "reading" }, "claude-code"), kindCalledOf(undefined, "pi"), kindCalledOf(FOUND, "opencode")]).toEqual(["Claude Code", "claude-code", "pi", "opencode"])
+  })
+})
+
 describe("a program's path", () => {
+  test("is filled when the kind is chosen, the path is empty and the machine was found to have exactly one for that kind", () => {
+    const on = { machine: "devbox", named: "devbox", read: FOUND }
+    expect([filledPathOf(on, "pi", ""), filledPathOf(on, "pi", "/home/me/pi"), filledPathOf(on, "codex", ""), filledPathOf(on, "", ""), filledPathOf({ ...on, read: { kind: "reading" } }, "pi", "")]).toEqual(["/opt/pi", null, null, null, null])
+    const twice = { ...on, read: { kind: "read", found: [...FOUND.found, { kind: "found", adapter: "pi", called: "Pi", path: "/usr/bin/pi" }] } } as const
+    expect(filledPathOf(twice, "pi", "")).toBeNull()
+  })
+
   test("is offered from what the chosen machine was found to have for the chosen kind", () => {
     expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "pi", "")).toEqual({ offers: ["/opt/pi"], notes: [] })
     expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "pi", "/opt/pi")).toEqual({ offers: [], notes: [] })
