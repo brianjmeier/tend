@@ -1,4 +1,4 @@
-import { COMPONENTS, defineToolkit, done, getTendy, onWords, refused, type Answer, type ComponentName, type Hand, type PageBody, type Roster, type ThreadId } from "tend"
+import { COMPONENTS, decodeView, defineToolkit, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Roster, type ThreadId, type View } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -27,6 +27,27 @@ const handName = (roster: Roster, hand: Hand): string => {
 
 const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")
 
+const RULE = "What you draw is this garden's. Before making a new one, look for a kept component or a tool that draws it; keeping one is the person's to ask for."
+
+type Read = { readonly kind: "view"; readonly view: View } | { readonly kind: "refused"; readonly answer: Answer }
+
+const parsed = (written: string): Json | undefined => {
+  try {
+    return JSON.parse(written) as Json
+  } catch {
+    return undefined
+  }
+}
+
+const viewOf = (written: string): Read => {
+  const value = parsed(written)
+  if (value === undefined) return { kind: "refused", answer: refused("invalid", "view is not JSON: write the view as one JSON value, as in {\"kind\":\"prose\",\"markdown\":\"Ready\"}") }
+  const drawn = decodeView(value)
+  const [unread] = unreadIn(drawn)
+  if (unread === undefined) return { kind: "view", view: drawn }
+  return { kind: "refused", answer: refused("invalid", `view is not a view the board reads: ${JSON.stringify(unread).slice(0, 200)} names no kind it knows, or lacks a field its kind needs`) }
+}
+
 export default defineToolkit({
   id: "board",
   name: "Board",
@@ -34,7 +55,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: "Fills a region of your board with a page you wrote, as html or as markdown; the person comments on its elements.",
+      says: `Fills a region of your board with a page you wrote, as html or as markdown; the person comments on its elements. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
@@ -42,8 +63,17 @@ export default defineToolkit({
         return body === null ? oneBody() : tend.page(input.region, input.page, body)
       },
     },
+    draw: {
+      says: `Draws a view into a region of your own board, written as one JSON view: prose, a heading, a stack, row, card, list or grid of views, or a press that calls a tool with the input you fix when the person presses it. ${RULE}`,
+      input: { region: "string", view: "string" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const read = viewOf(input.view)
+        return read.kind === "view" ? tend.draw(input.region, read.view) : read.answer
+      },
+    },
     add: {
-      says: "Proposes adding a region to your board: an id, an optional title, the component that shows it, the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. The person locks or drops it.",
+      says: `Proposes adding a region to your board: an id, an optional title, the component that shows it, the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. The person locks or drops it. ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
@@ -54,13 +84,13 @@ export default defineToolkit({
       },
     },
     move: {
-      says: "Proposes moving a region of your board to a new area on the 12-column grid. The person locks or drops it.",
+      says: `Proposes moving a region of your board to a new area on the 12-column grid. The person locks or drops it. ${RULE}`,
       input: { region: "string", ...AREA },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),
     },
     remove: {
-      says: "Proposes taking a region off your board. The person locks or drops it.",
+      says: `Proposes taking a region off your board. The person locks or drops it. ${RULE}`,
       input: { region: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }),

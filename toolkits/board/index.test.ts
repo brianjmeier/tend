@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, doneAll, done, type Answer, type Hand, type Json, type TendyId } from "tend"
+import { defineRole, doneAll, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { garden } from "tend/testing"
 
 import board from "./index"
@@ -8,7 +8,7 @@ import board from "./index"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
-const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"]), role("blind", [])] })
+const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -60,7 +60,34 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "main", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "move", "page", "remove", "reopen", "reply", "resolve", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "threads"])
+  })
+})
+
+describe("board.draw", () => {
+  const ready: View = { kind: "stack", items: [{ kind: "prose", markdown: "The branch is green." }, { kind: "press", label: "Merge", tool: "pr.merge", input: { pr: 12 }, glyph: null }] }
+
+  test("draws the view it is given, written as JSON, into a region of the caller's own board, named as the caller", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const own = tendyOf(drawer.caller.who)
+    const answer = await drawer.call("board.draw", { region: "canvas", view: JSON.stringify(ready) })
+    expect([answer, g.record().draws]).toEqual([done("drawn", "canvas"), [{ by: drawer.caller.who, on: own, region: "canvas", view: ready, made: { kind: "tendy", tendy: own } }]] as never)
+  })
+
+  test("words that are not JSON, or JSON that is not a view, are refused in words, and nothing is drawn", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const notJson = await drawer.call("board.draw", { region: "canvas", view: "a merge button" })
+    const notView = await drawer.call("board.draw", { region: "canvas", view: JSON.stringify({ kind: "press", label: "Merge" }) })
+    expect([kindOf(notJson), whyOf(notJson)]).toEqual(["invalid", expect.stringContaining("is not JSON") as never])
+    expect([kindOf(notView), whyOf(notView).startsWith("view is not a view the board reads: ")]).toEqual(["invalid", true])
+    expect(g.record().draws).toEqual([])
+  })
+
+  test("the tools that draw and propose say the rule: what you draw is this garden's, look for a kept component or a tool that draws first, and keeping one is the person's to ask for", () => {
+    const says = [board.tools.draw, board.tools.page, board.tools.add, board.tools.move, board.tools.remove].map((tool) => tool.says)
+    expect(says.every((words) => words.includes("What you draw is this garden's.") && words.includes("look for a kept component or a tool that draws it") && words.includes("keeping one is the person's to ask for"))).toBe(true)
   })
 })
 
@@ -180,6 +207,7 @@ describe("admission", () => {
     const blind = g.wear("blind")
     const inputs: readonly [string, Json][] = [
       ["board.page", { region: "main", page: "plan", markdown: "a" }],
+      ["board.draw", { region: "canvas", view: JSON.stringify({ kind: "prose", markdown: "a" }) }],
       ["board.reply", { thread: "th-1", body: "b" }],
       ["board.resolve", { thread: "th-1" }],
       ["board.reopen", { thread: "th-1" }],
@@ -189,6 +217,6 @@ describe("admission", () => {
     for (const [call, input] of inputs) {
       expect(await blind.call(call, input)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `blind does not pick ${call}` } })
     }
-    expect(g.record().pages).toEqual([])
+    expect([g.record().pages, g.record().draws]).toEqual([[], []])
   })
 })

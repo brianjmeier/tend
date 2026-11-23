@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeView, pressesOf } from "./view"
+import { decodeView, pressesOf, unreadIn } from "./view"
 import type { Json } from "./decode"
 import type { TendyId } from "./ids"
 
@@ -42,6 +42,20 @@ describe("the catalogue a Tendy draws into a region", () => {
       kind: "stack",
       items: [{ kind: "prose", markdown: "ok" }, { kind: "unknown", value: { kind: "face" } }],
     })
+  })
+})
+
+describe("what a view holds that the board cannot read", () => {
+  test("each entry that names no kind or lacks a field is named with what was written, nested in stacks and grids too, and a view read whole names none", () => {
+    const drawn = decodeView({
+      kind: "stack",
+      items: [
+        { kind: "prose", markdown: "fine" },
+        { kind: "press", label: "Merge" },
+        { kind: "grid", columns: [{ label: "a", beside: [{ kind: "carousel" }] }], rows: [{ header: "r", beside: [], cells: [{ kind: "heading", text: "no level" }], press: null, menu: [] }] },
+      ],
+    })
+    expect([unreadIn(drawn), unreadIn(decodeView({ kind: "prose", markdown: "fine" }))]).toEqual([[{ kind: "press", label: "Merge" }, { kind: "carousel" }, { kind: "heading", text: "no level" }], []])
   })
 })
 
