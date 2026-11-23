@@ -673,7 +673,7 @@ describe("what a Tendy was handed is kept with it", () => {
     publishes: {},
     base: false,
     supervises: null,
-    parts: { work: { tools: {}, fills: {}, listens: [], skills: [{ name: "working", description: "How to work the part.", body: "Work it." }] } },
+    parts: { work: { tools: {}, fills: {}, listens: [], skills: [{ name: "working", description: "How to work the part.", body: "Work it." }], owes: null } },
     ended: async () => {},
   })
   const HANDED: Setup = { ...OPEN, registry: { ...REGISTRY, toolkit: (id) => (id === crew.id ? crew : REGISTRY.toolkit(id)) } }

@@ -105,7 +105,7 @@ describe("the registry", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: { work: { tools: {}, fills: { "crew.review": fill(REVIEW, async () => done("reviewed", true)) }, listens: [], skills: [] } },
+      parts: { work: { tools: {}, fills: { "crew.review": fill(REVIEW, async () => done("reviewed", true)) }, listens: [], skills: [], owes: null } },
       ended: async () => {},
     })
     const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/reviewer.ts": { default: bare("reviewer", ["crew.review"]) } })
@@ -116,7 +116,7 @@ describe("the registry", () => {
   test("a part may fill an open tool of another toolkit; a fill naming an open tool no toolkit declares, or taking another input than it, does not load", async () => {
     const crew = defineToolkit({ id: "crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
     const deskFilling = (call: string, open: Parameters<typeof fill>[0]) =>
-      defineToolkit({ id: "desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { stamp: { tools: {}, fills: { [call]: fill(open, async () => done("stamped", true)) }, listens: [], skills: [] } }, ended: async () => {} })
+      defineToolkit({ id: "desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { stamp: { tools: {}, fills: { [call]: fill(open, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } }, ended: async () => {} })
     const loading = async (desk: ReturnType<typeof deskFilling>): Promise<Loaded> => {
       const { files, load } = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/toolkits/desk.ts": { default: desk }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
       return loadRegistry(files, load, ["/code"], [])

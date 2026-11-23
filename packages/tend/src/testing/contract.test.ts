@@ -13,6 +13,8 @@ const benchOf = (g: Garden): Bench => ({
   asks: () => g.record().asks,
   endTurn: g.endTurn,
   carry: async (garden, role, toolkit) => g.carry(garden, role, toolkit),
+  letters: async (tendy) => g.record().mails.filter((one) => one.to === tendy).map((one) => one.body),
+  noted: (tendy) => g.record().notes.filter((one) => one.tendy === tendy).map((one) => one.words),
 })
 
 const fake: MakeBench = (toolkits, roles): Bench => benchOf(garden({ toolkits, roles }))

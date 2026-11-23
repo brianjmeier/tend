@@ -41,7 +41,8 @@ import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
 import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
-import { HANDED_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
+import type { Owing } from "../owing/index"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -86,6 +87,7 @@ export type RuntimeOptions = {
   readonly root: () => TendyId | null
   readonly onMachine: (machine: string, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
+  readonly owing: Pick<Owing, "made" | "trouble">
 }
 
 export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly kind: "toolkit"; readonly toolkit: ToolkitId } | { readonly kind: "written" }
@@ -161,7 +163,7 @@ const keptOf = (part: Json | null): Kept | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, automations, root, onMachine, give } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, page, propose, comments, held, listened, automations, root, onMachine, give, owing } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -271,7 +273,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     })
     live.set(check, { line: { check, caller, call: name, since: nowAt(world.clock) }, stop, settled })
     try {
-      return await settled
+      const answer = await settled
+      if (caller.kind === "tendy" && caller.who.kind === "tendy" && answer.kind !== "refused") owing.made(caller.who.tendy, name)
+      return answer
     } finally {
       live.delete(check)
     }
@@ -426,6 +430,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     resultOf: (_tend, tendy) => resultOf(tendy),
     proposeName: async (tend, name) => asTendy(tend.caller, refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (tendy) => proposeName(tendy, name)),
     ask: (tend, raised) => ask(tend.caller.who, raised),
+    trouble: async (tend, toolkit, tendy, trouble) => asTendy(tend.caller, refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT), (owner) => owing.trouble(owner, toolkit, tendy, trouble)),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => unheard(tend.caller, to) ?? mail(tend.caller.who, to, body),

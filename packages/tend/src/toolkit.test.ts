@@ -144,27 +144,37 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       listens: [{ id: "nudge", every: 60_000, when: async () => true, then: async () => ({ kind: "settled" }) as const }],
       fills: {},
       skills: [{ name: "handing-in", description: "How to hand work in.", body: "Call handIn." }],
+      owes: null,
     }
     const loaded = defineToolkit(toolkit({ tools: {}, settings: [], parts: { author } }))
     expect([Object.keys(loaded.parts), Object.keys(loaded.parts.author!.tools), loaded.parts.author!.listens.map((one) => one.id), loaded.parts.author!.skills.map((one) => one.name)]).toEqual([["author"], ["handIn"], ["nudge"], ["handing-in"]] as never)
     expect(() => defineToolkit(toolkit({ parts: { author: { ...author, tools: { now: author.tools.handIn } } } }))).toThrow('toolkit "hours": tools and parts names now twice')
     expect(() => defineToolkit(toolkit({ listens: [greet], parts: { author: { ...author, listens: [{ ...author.listens[0]!, id: "greet" }] } } }))).toThrow('toolkit "hours": listens and parts names greet twice')
-    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, fills: {}, listens: [], skills: [] } } }))).toThrow('toolkit "hours": parts.author.tools is empty, and the part holds nothing else: it must hold a tool, a fill, a listener or a skill')
+    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, fills: {}, listens: [], skills: [], owes: null } } }))).toThrow('toolkit "hours": parts.author.tools is empty, and the part holds nothing else: it must hold a tool, a fill, a listener or a skill')
     expect(() => defineToolkit(toolkit({ parts: { "two words": author } }))).toThrow('toolkit "hours": parts.two words not a PartName')
     const { parts: _parts, ...silent } = toolkit({})
     // @ts-expect-error
-    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": parts must be a record of parts, each { tools, fills, listens, skills }: {} when the toolkit hands none')
+    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": parts must be a record of parts, each { tools, fills, listens, skills, owes }: {} when the toolkit hands none')
+  })
+
+  test("a part names the one call its Tendy owes before its work is done, or null; a name that is no call is refused, and a part written before owes is told to write it", () => {
+    const author = { tools: { handIn: { says: "Hands your work in.", input: {}, onlyReads: false, call: async () => done("in", true) } }, fills: {}, listens: [], skills: [] }
+    const owing = defineToolkit(toolkit({ parts: { author: { ...author, owes: "hours.handIn" }, idle: { ...author, tools: { rest: author.tools.handIn }, owes: null } } }))
+    expect([owing.parts.author!.owes, owing.parts.idle!.owes]).toEqual(["hours.handIn", null] as never)
+    expect(() => defineToolkit(toolkit({ parts: { author: { ...author, owes: "handIn" } } }))).toThrow('toolkit "hours": parts.author.owes names no call: name the call the part owes as toolkit.tool, as hours.handIn')
+    // @ts-expect-error
+    expect(() => defineToolkit(toolkit({ parts: { author } }))).toThrow('toolkit "hours": parts.author.owes must name the call the part owes, as toolkit.tool, or be null when it owes none')
   })
 
   test("an open tool has words, an input and onlyReads and no code; a part fills one by its call name with code taking its input, its own toolkit's or another's; a fill named by no call or naming no open tool of its own toolkit is refused", () => {
     const review = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
-    const loaded = defineToolkit({ ...toolkit({}), tools: { now: toolkit({}).tools.now!, review }, parts: { author: { tools: {}, fills: { "hours.review": fill(review, async (_tend, input) => done("reviewed", input.change)) }, listens: [], skills: [] } } })
+    const loaded = defineToolkit({ ...toolkit({}), tools: { now: toolkit({}).tools.now!, review }, parts: { author: { tools: {}, fills: { "hours.review": fill(review, async (_tend, input) => done("reviewed", input.change)) }, listens: [], skills: [], owes: null } } })
     expect([Object.keys(loaded.tools), Object.keys(loaded.opens), loaded.opens.review!.says, Object.keys(loaded.parts.author!.fills), loaded.parts.author!.fills["hours.review"]!.input]).toEqual([["now"], ["review"], "Reviews the change.", ["hours.review"], { change: "string" }] as never)
-    const desk = defineToolkit({ ...toolkit({}), id: "desk", settings: [], parts: { author: { tools: {}, fills: { "hours.review": fill(review, async (_tend, input) => done("reviewed", input.change)) }, listens: [], skills: [] } } })
+    const desk = defineToolkit({ ...toolkit({}), id: "desk", settings: [], parts: { author: { tools: {}, fills: { "hours.review": fill(review, async (_tend, input) => done("reviewed", input.change)) }, listens: [], skills: [], owes: null } } })
     expect(Object.keys(desk.parts.author!.fills)).toEqual(["hours.review"])
-    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, fills: { review: fill(review, async () => done("now", 1)) }, listens: [], skills: [] } } }))).toThrow('toolkit "hours": parts.author.fills.review names no call: a part fills an open tool by its call name, as hours.review')
-    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, fills: { "hours.now": fill(review, async () => done("now", 1)) }, listens: [], skills: [] } } }))).toThrow('toolkit "hours": parts.author.fills.hours.now names no open tool of hours: a part fills only an open tool, and hours has none')
-    expect(() => defineToolkit({ ...toolkit({}), tools: { review: { ...review, input: { other: "string" } } }, parts: { author: { tools: {}, fills: { "hours.review": fill(review, async () => done("now", 1)) }, listens: [], skills: [] } } })).toThrow('toolkit "hours": parts.author.fills.hours.review takes another input than the open tool hours.review')
+    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, fills: { review: fill(review, async () => done("now", 1)) }, listens: [], skills: [], owes: null } } }))).toThrow('toolkit "hours": parts.author.fills.review names no call: a part fills an open tool by its call name, as hours.review')
+    expect(() => defineToolkit(toolkit({ parts: { author: { tools: {}, fills: { "hours.now": fill(review, async () => done("now", 1)) }, listens: [], skills: [], owes: null } } }))).toThrow('toolkit "hours": parts.author.fills.hours.now names no open tool of hours: a part fills only an open tool, and hours has none')
+    expect(() => defineToolkit({ ...toolkit({}), tools: { review: { ...review, input: { other: "string" } } }, parts: { author: { tools: {}, fills: { "hours.review": fill(review, async () => done("now", 1)) }, listens: [], skills: [], owes: null } } })).toThrow('toolkit "hours": parts.author.fills.hours.review takes another input than the open tool hours.review')
     expect(() => defineToolkit({ ...toolkit({}), tools: { review: { ...review, call: undefined } as never } })).toThrow('toolkit "hours": tools.review.call must be a function, or null for an open tool a part fills')
     // @ts-expect-error
     fill(review, async (_tend, input: { readonly other: string }) => done("reviewed", input.other))

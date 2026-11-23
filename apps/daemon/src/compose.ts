@@ -63,6 +63,7 @@ import { keptWords, openBuildWriter } from "./state/index"
 import { templates } from "./templates/index"
 import { homeRunsWords, openTendies } from "./tendies/index"
 import { releaseMinutes, RELEASE_CHOICES, releasing, NEVER_RELEASED } from "./tendies/release"
+import { owing } from "./owing/index"
 import { routing, type Routing } from "./tendies/routing"
 import { conversations } from "./turns/index"
 import { fenced, holdDoor, updates } from "./update/index"
@@ -437,6 +438,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     report,
   })
   routed = following
+  const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, handedTo: (tendy) => roster.handedTo(tendy), remind: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), raise: (tendy, trouble) => asks.raiseAs(tendy, trouble), note: (tendy, words) => talks.note(tendy, words), report })
   const releaser = releasing({
     world,
     turns: talks.events,
@@ -449,6 +451,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   followed = Promise.all([
     following.follow(unrouting.signal).catch((error: unknown) => report("routing Tendies", error)),
     releaser.follow(unrouting.signal).catch((error: unknown) => report("releasing idle Tendies", error)),
+    owed.follow(unrouting.signal).catch((error: unknown) => report("telling Tendies of calls their work owes", error)),
     roster.follow(unrouting.signal).catch((error: unknown) => report("keeping Tendies' records", error)),
   ]).then(() => undefined)
   const running = callRuntime({
@@ -498,6 +501,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const entry = getTendy(roster.roster(), tendy)
       return entry === null ? refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept on ${machine}, so it gives nothing from here`) : given.give(tendy, entry.name, path, label)
     },
+    owing: owed,
   })
   calls = running
   const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })

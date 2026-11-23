@@ -146,6 +146,17 @@ describe("raising an ask", () => {
     expect(b.asks.open()).toEqual([{ ...askOf(MOSS, BLOCKS), id, from: FERN.id, raisedAt: new Date(FAKE_START + 60_000).toISOString() }])
   })
 
+  test("code raises an ask as a Tendy's own: it is listed as that Tendy's, and its answer goes to that Tendy by mail as one the Tendy raised; one for a Tendy not on the roster is gone", async () => {
+    const mailer = recording()
+    const b = await bench(mailer.send)
+    const id = idOf(await b.asks.raiseAs(FERN.id, askOf(MOSS, BLOCKS)))
+    const gone = await b.asks.raiseAs(TendyId.spelled("t-gone"), askOf(FERN, BLOCKS))
+    const open = b.asks.open().map((ask) => [ask.id, ask.from, ask.askedBy])
+    await b.asks.answer({ ask: id, replies: [pickedReply("Nightly")] })
+    await settle()
+    expect([open, kindOf(gone), mailer.sent.map((one) => [one.from, one.to])]).toEqual([[[id, FERN.id, "tendy"]], "gone", [[TEND, FERN.id]]])
+  })
+
   test("a hand that is not a Tendy raises nothing", async () => {
     const b = await bench(recording().send)
     for (const by of [TEND, { kind: "person" } as const]) expect(kindOf(await b.asks.raise(by, askOf(FERN, BLOCKS)))).toBe("denied")

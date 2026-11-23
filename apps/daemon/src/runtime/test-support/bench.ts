@@ -37,6 +37,7 @@ import { conversations } from "../../turns/index"
 import { attached } from "../../attached/index"
 import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
+import { owing } from "../../owing/index"
 import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 import { fakeSecretStore } from "../../settings/fake"
@@ -230,6 +231,22 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: changes.touch })
   if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
   const settings = settingsOpening.settings
+  const notes: { readonly tendy: TendyId; readonly words: string }[] = []
+  const owed = owing({
+    world,
+    turns: talks.events,
+    roster: roster.roster,
+    holding: held,
+    handedTo: (tendy) => roster.handedTo(tendy),
+    remind: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
+    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
+    note: async (tendy, words) => {
+      notes.push({ tendy, words })
+      await talks.note(tendy, words)
+    },
+    report,
+  })
+  const owedFollowing = owed.follow(life.signal)
   const writeSetting = gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: roster.root })
   const ownPairs = new Map<TendyId, readonly Json[]>()
   const carry = async (garden: TendyId, role: string, toolkit: string): Promise<Answer> => {
@@ -279,6 +296,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     root: roster.root,
     onMachine: async () => refused("unreachable", "no tool runs on another machine on the daemon's bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
+    owing: owed,
   })
   const looking = listeners({
     world,
@@ -300,6 +318,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     looking.stop()
     life.abort()
     await following
+    await owedFollowing
     await calls.stop()
     await asks.stop()
     await scopes.dispose()
@@ -371,6 +390,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     comment: (letter, key) => commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
     carry,
+    noted: (tendy) => notes.filter((one) => one.tendy === tendy).map((one) => one.words),
     endTurn: async (tendy) => {
       const turnsOf = (): number => getTendy(roster.roster(), tendy)?.turns ?? 0
       const before = turnsOf()

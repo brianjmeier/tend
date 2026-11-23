@@ -81,6 +81,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     root: () => HOME,
     onMachine: async () => refused("unreachable", "no tool runs on another machine in this test"),
     give: async () => refused("unreachable", "no file is given in this test"),
+    owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
   return { calls, starts, runner, held }

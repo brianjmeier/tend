@@ -71,8 +71,9 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { HANDED_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
+import { nearest, owedBook, shown, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
@@ -88,6 +89,7 @@ export type Squashed = { readonly by: Hand; readonly base: Branch; readonly mess
 export type Listened = { readonly by: TendyId; readonly listener: ListenerSource }
 export type RanOn = { readonly machine: string; readonly call: CallName; readonly input: Json }
 export type Gave = { readonly by: Hand; readonly path: string; readonly label: string | null }
+export type Noted = { readonly tendy: TendyId; readonly words: string }
 
 export type Recorded = {
   readonly asks: readonly Ask[]
@@ -102,6 +104,7 @@ export type Recorded = {
   readonly squashes: readonly Squashed[]
   readonly ranOn: readonly RanOn[]
   readonly gives: readonly Gave[]
+  readonly notes: readonly Noted[]
 }
 
 type Kept = { -readonly [Key in keyof Recorded]: Recorded[Key][number][] }
@@ -179,6 +182,7 @@ const emptyRecord = (): Kept => ({
   squashes: [],
   ranOn: [],
   gives: [],
+  notes: [],
 })
 
 const unique = <T extends { readonly id: string }>(what: string, declared: readonly T[]): Map<T["id"], T> => {
@@ -278,6 +282,7 @@ export const garden = (planted: Planted): Garden => {
     dropKeys(sources, [`${tendy}:`])
     dropKeys(since, [`source:${tendy}:`])
     dropKeys(lastLook, [`role:${tendy}:`, `tool:${tendy}:`, `source:${tendy}:`])
+    owed.forget(tendy)
   }
   const roleOf = (role: string): Role => {
     const found = roles.get(role as RoleId)
@@ -296,6 +301,22 @@ export const garden = (planted: Planted): Garden => {
   const handed = new Map<TendyId, readonly Handed[]>()
   const handedTo = (tendy: TendyId): readonly Handed[] => handed.get(tendy) ?? []
   const held = holding(() => code, carriedOver, (entry) => handedTo(entry.id))
+  const owed = owedBook()
+  const raiseAs = (tendy: TendyId, trouble: Trouble): Answer => {
+    const id = `ask-${mint()}` as AskId
+    openAsks.set(id, { kind: "tendy", tendy })
+    kept.asks.push({ ...trouble, id, from: tendy, askedBy: "tendy", raisedAt: at() })
+    return queued("the person to answer", { kind: "asks", asks: [id] })
+  }
+  const madeAs = (caller: Caller, call: CallName, answer: Answer): void => {
+    if (caller.kind === "tendy" && caller.who.kind === "tendy" && answer.kind !== "refused") owed.made(caller.who.tendy, call)
+  }
+  const turnOwed = (entry: RosterEntry): void => {
+    for (const due of owed.ended(entry, held.holds(entry).owes, now())) {
+      if (due.kind === "remind") kept.mails.push({ by: { kind: "tend" }, to: due.tendy, body: due.words })
+      if (due.kind === "ask") raiseAs(due.tendy, due.trouble)
+    }
+  }
   const carryNow = (garden: TendyId, role: string, toolkit: string): Answer => {
     entryOf(garden)
     const pair = { role: role as RoleId, toolkit: toolkit as ToolkitId }
@@ -566,7 +587,9 @@ export const garden = (planted: Planted): Garden => {
       const found = toolFor(admission.admitted.caller, call)
       if (found === null && isOpen(code, call)) return refused("denied", unfilledWords(call))
       if (found === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
-      return supervised(admission.admitted.caller, tend.madeBy, call, found, input)
+      const answer = await supervised(admission.admitted.caller, tend.madeBy, call, found, input)
+      madeAs(admission.admitted.caller, call, answer)
+      return answer
     },
     onMachine: async (_tend, machine, call, input) => {
       const tool = toolAt(call)
@@ -599,6 +622,16 @@ export const garden = (planted: Planted): Garden => {
       openAsks.set(id, who)
       kept.asks.push({ ...ask, id, from: who.tendy, raisedAt: at() })
       return queued("the person to answer", { kind: "asks", asks: [id] })
+    },
+    trouble: async (tend, toolkit, tendy, trouble) => {
+      const owner = tend.caller.who
+      if (owner.kind !== "tendy") return refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)
+      return shown(nearest(roster.roster(), handedTo, owner.tendy, toolkit, tendy), trouble, {
+        raise: async (to, raised) => raiseAs(to, raised),
+        note: async (on, words) => {
+          kept.notes.push({ tendy: on, words })
+        },
+      })
     },
     withdraw: async (tend, ask) => withdrawNow(tend, ask),
     close: async (tend, ask, why, answeredElsewhere) => {
@@ -931,6 +964,7 @@ export const garden = (planted: Planted): Garden => {
     endTurn: (tendy) => {
       const entry = entryOf(tendy)
       roster.put({ ...entry, turns: entry.turns + 1, state: { kind: "idle" } })
+      turnOwed(entry)
     },
     restart: () => {
       running.clear()

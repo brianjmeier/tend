@@ -32,6 +32,7 @@ import type { Supervisor } from "./toolkit"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 import type { Handing } from "./holding"
+import type { Trouble } from "./owing"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -84,6 +85,7 @@ export type Tend = {
   resultOf(tendy: TendyRef): Promise<Answer>
   proposeName(name: string): Promise<Answer>
   ask(ask: Ask): Promise<Answer>
+  trouble(tendy: TendyId, trouble: Trouble): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
@@ -123,6 +125,7 @@ export type Host = {
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, name: string): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
+  trouble(tend: Tend, toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
@@ -168,6 +171,8 @@ const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes a
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
 
 export const HANDED_BY_ITS_TOOLKIT = "a part is handed by its own toolkit's code, as the Tendy that code acts as: a Tendy's agent, the person and a supervisor hand none"
+
+export const TROUBLE_SHOWN_BY_ITS_TOOLKIT = "trouble is shown by a toolkit's code, as the Tendy that code acts as: a Tendy's agent asks the person itself, and the person and a supervisor show none"
 
 export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none"
 
@@ -301,6 +306,7 @@ export const openTend = (opening: Opening): Opened => {
       notThePerson(PERSON_ASKS_NOBODY, () =>
         askerOf(caller.who) === ask.from ? act(() => host.ask(tend, ask)) : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),
       ),
+    trouble: (tendy, trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, toolkit, tendy, trouble))),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),

@@ -229,7 +229,7 @@ describe("listing", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: { "crew.review": fill(REVIEW, async () => done("reviewed", true)) }, listens: [], skills: [] } },
+      parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: { "crew.review": fill(REVIEW, async () => done("reviewed", true)) }, listens: [], skills: [], owes: null } },
       ended: async () => {},
     })
     const g = garden({ toolkits: [crew], roles: [role("lead", ["crew.start"]), role("worker", ["crew.start", "crew.review"])] })
@@ -250,7 +250,7 @@ describe("listing", () => {
       publishes: {},
       base: false,
       supervises: null,
-      parts: { stamp: { tools: {}, fills: { "crew.review": fill({ ...REVIEW, says: "Stamps the work." }, async () => done("stamped", true)) }, listens: [], skills: [] } },
+      parts: { stamp: { tools: {}, fills: { "crew.review": fill({ ...REVIEW, says: "Stamps the work." }, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } },
       ended: async () => {},
     })
     const g = garden({ toolkits: [crew, desk], roles: [role("lead", ["desk.start"]), role("reviewer", ["crew.review"])] })

@@ -369,6 +369,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`give ${tendy} ${path} ${String(label)}`)
       return done("given", path)
     },
+    owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
   })
   return {
     ...shared,

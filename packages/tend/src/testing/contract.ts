@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  CallName,
   defineRole,
   defineToolkit,
   fill,
@@ -26,10 +27,12 @@ import {
   type TendyId,
   type Toolkit,
   type ToolkitDeclaration,
+  type Trouble,
 } from "../index"
 import { PageId, type GardenBoard, type Letter } from "../../../protocol/src/index"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
+import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { Taught } from "./fakes"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
@@ -52,6 +55,8 @@ export type Bench = {
   asks(): readonly Ask[]
   endTurn(tendy: TendyId): void | Promise<void>
   carry(garden: TendyId, role: string, toolkit: string): Promise<Answer>
+  letters(tendy: TendyId): Promise<readonly string[]>
+  noted(tendy: TendyId): readonly string[]
 }
 
 export type ProposingBench = {
@@ -701,7 +706,7 @@ export const briefs = (make: MakeBench): void => {
         publishes: {},
         base: false,
         supervises: null,
-        parts: { pen: { tools: { sign: { says: "Signs the page.", input: {}, onlyReads: false, call: async () => done("signed", 1) } }, fills: {}, listens: [], skills: [] } },
+        parts: { pen: { tools: { sign: { says: "Signs the page.", input: {}, onlyReads: false, call: async () => done("signed", 1) } }, fills: {}, listens: [], skills: [], owes: null } },
         ended: async () => {},
       })
       const b = await make([notes, desk], [plain("planner", ["desk.start"]), plain("helper", []), plain("scribe", ["notes.add"])])
@@ -1413,8 +1418,9 @@ export const handing = (make: MakeBench): void => {
           },
           listens: [],
           skills: [],
+          owes: null,
         },
-        seal: { tools: {}, fills: { "crew.review": fill(review, async (_tend, input) => done("sealed", input.change)) }, listens: [], skills: [] },
+        seal: { tools: {}, fills: { "crew.review": fill(review, async (_tend, input) => done("sealed", input.change)) }, listens: [], skills: [], owes: null },
       },
     })
 
@@ -1452,13 +1458,38 @@ export const handing = (make: MakeBench): void => {
               },
             ],
             skills: [],
+            owes: null,
           },
         },
       })
 
     const turning = toolkit("turn", { take: { says: "Takes the role named, for the caller.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.takeRole(input.role) } }, [])
 
-    const roles = [plain("lead", ["crew.start", "crew.hand", "crew.back", "crew.startAs", "crew.seen", "desk.startAs", "desk.hand", "desk.startBoth", "desk.seen"]), plain("worker", ["turn.take"]), plain("builder", []), plain("reviewer", ["crew.review"])]
+    const STUCK: Trouble = {
+      context: "The job's shelf is locked.",
+      questions: [{ question: "Unlock the shelf?", options: [{ label: "Unlock it", consequence: "The job goes on.", lean: true, whole: null }, { label: "Leave it", consequence: "The job waits.", lean: false, whole: null }], several: false, ownWords: "none" }],
+      wait: { kind: "blocks" },
+      answerBy: "2030-01-01T00:00:00.000Z",
+      field: { kind: "choice" },
+    }
+
+    const chore = defineToolkit({
+      id: "chore",
+      settings: [],
+      secrets: [],
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      ended: async () => {},
+      tools: {
+        start: { says: "Starts a worker holding the job.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the job.", ["job"]) },
+        trouble: { says: "Shows trouble about the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.trouble(input.tendy as TendyId, STUCK) },
+      },
+      parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: "chore.finish" } },
+    })
+
+    const roles = [plain("lead", ["crew.start", "crew.hand", "crew.back", "crew.startAs", "crew.seen", "desk.startAs", "desk.hand", "desk.startBoth", "desk.seen", "chore.start", "chore.trouble"]), plain("worker", ["turn.take"]), plain("builder", []), plain("reviewer", ["crew.review"])]
 
     test("a part handed with a start is held from the first call: its tool is called crew.finish, gets the holder's Tend and one acting as the hander, whose work is made by crew on the holder's call; a Tendy of the same role it was not handed to is refused", async () => {
       const b = await make([crew([]), turning], roles)
@@ -1561,6 +1592,58 @@ export const handing = (make: MakeBench): void => {
         "invalid",
         true,
       ])
+    })
+
+    const FINISH = CallName.spelled("chore.finish")
+
+    const turnsOf = (tend: Tend, tendy: TendyId): number | null => getTendy(tend.roster(), tendy)?.turns ?? null
+
+    test("a part names the call its Tendy owes before its work is done: a turn that ends with the call made tells nobody, and the next turn without it is reminded again", async () => {
+      const b = await make([chore, turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("chore.start", {}))
+      const told = async (): Promise<readonly [readonly string[], number]> => {
+        await b.advance(0)
+        return [await b.letters(worker), b.asks().filter((ask) => ask.from === worker).length]
+      }
+      const before = await told()
+      const finished = await (await b.tendOf(worker)).call("chore.finish", {})
+      await b.endTurn(worker)
+      const paid = await told()
+      await b.endTurn(worker)
+      const missed = await told()
+      expect([finished, paid, missed[0].slice(paid[0].length)]).toEqual([done("finished", true), before, [owedReminder(FINISH)]])
+    })
+
+    test("a turn that ends without the owed call is reminded once, by code; the next such turn raises one question on that Tendy as its own and no further reminder; the parent's agent takes no turn", async () => {
+      const b = await make([chore, turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("chore.start", {}))
+      const name = getTendy(lead.roster(), worker)!.name
+      const before = turnsOf(lead, tendyOf(lead))
+      await b.endTurn(worker)
+      await b.endTurn(worker)
+      await b.endTurn(worker)
+      await b.advance(0)
+      const raised = b.asks().filter((ask) => ask.from === worker)
+      expect([await b.letters(worker), raised.map((ask) => [ask.askedBy, ask.context]), turnsOf(lead, tendyOf(lead))]).toEqual([[owedReminder(FINISH)], [["tendy", owedContext(name, FINISH)]], before])
+    })
+
+    test("trouble a toolkit's code shows goes to the Tendy it names, raised as that Tendy's own; once that Tendy has ended, to the next nearest Tendy holding a part the same owner handed; once all have ended, to one row on the owner's board, waking nobody", async () => {
+      const b = await make([chore, turning], roles)
+      const lead = await b.wear("lead")
+      const first = started(await lead.call("chore.start", {}))
+      const second = started(await lead.call("chore.start", {}))
+      const toFirst = await lead.call("chore.trouble", { tendy: first })
+      await lead.end(first, "done")
+      const toSecond = await lead.call("chore.trouble", { tendy: first })
+      const stuck = b.asks().filter((ask) => ask.context === STUCK.context && ask.from === second).map((ask) => ask.askedBy)
+      await lead.end(second, "done")
+      const before = turnsOf(lead, tendyOf(lead))
+      const toBoard = await lead.call("chore.trouble", { tendy: first })
+      await b.advance(0)
+      const shownOn = (answer: Answer): Json => (answer.kind === "done" ? (answer.done.on ?? null) : kindOf(answer))
+      expect([[toFirst, toSecond, toBoard].map(shownOn), stuck, b.noted(tendyOf(lead)), turnsOf(lead, tendyOf(lead))]).toEqual([[first, second, tendyOf(lead)], ["tendy"], [troubleRow(STUCK)], before])
     })
 
     test("a part's listener runs as the Tendy holding it, with a second Tend acting as the hander, and for no other Tendy", async () => {

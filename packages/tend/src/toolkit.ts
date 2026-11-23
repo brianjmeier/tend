@@ -28,6 +28,7 @@ export type Part = {
   readonly fills: { readonly [name: string]: PartTool }
   readonly listens: readonly PartListener[]
   readonly skills: readonly Skill[]
+  readonly owes: CallName | null
 }
 
 export type PartToolDeclaration<Schema extends ToolInputSchema> = {
@@ -57,6 +58,7 @@ export type PartDeclaration<A extends ToolInputs> = {
   readonly fills: { readonly [call: string]: Fill }
   readonly listens: readonly PartListenerDeclaration<unknown>[]
   readonly skills: readonly SkillDeclaration[]
+  readonly owes: string | null
 }
 
 export type PartInputs = { readonly [part: string]: ToolInputs }
@@ -142,7 +144,14 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
 
 const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor or a part"
 
-const PARTS_WORDS = "must be a record of parts, each { tools, fills, listens, skills }: {} when the toolkit hands none"
+const PARTS_WORDS = "must be a record of parts, each { tools, fills, listens, skills, owes }: {} when the toolkit hands none"
+
+const owedOf = (declared: unknown, own: Opens, fault: Fault): CallName | null => {
+  if (declared === null) return null
+  if (typeof declared !== "string") return fault("owes", "must name the call the part owes, as toolkit.tool, or be null when it owes none")
+  const parsed = CallName.parse(declared)
+  return parsed.kind === "id" ? parsed.id : fault("owes", `names no call: name the call the part owes as toolkit.tool, as ${own.toolkit}.${declared}`)
+}
 
 const coded = (name: string, tool: ToolDeclaration<ToolInputs[string]>, fault: Fault): Tool => {
   if (typeof tool.call !== "function") fault(`tools.${name}.call`, "must be a function, or null for an open tool a part fills")
@@ -193,8 +202,9 @@ const partOf = (named: string, declared: PartDeclaration<ToolInputs>, own: Opens
   const fills = fillsOf(declared.fills, own, fault)
   const listens = partListensOf(declared.listens, fault)
   const skills = skillsOf(declared.skills, fault)
+  const owes = owedOf(declared.owes, own, fault)
   if (Object.keys(tools).length === 0 && Object.keys(fills).length === 0 && listens.length === 0 && skills.length === 0) fault("tools", "is empty, and the part holds nothing else: it must hold a tool, a fill, a listener or a skill")
-  return { name, tools, fills, listens, skills }
+  return { name, tools, fills, listens, skills, owes }
 }
 
 const partsOf = (declared: unknown, own: Opens, fault: Fault): readonly Part[] => {
