@@ -7117,6 +7117,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const firstIn = await run(daemon, "handing-in", "review-loop.handIn", { words: roundOne })
     const reviewer = await reviewerStarted(daemon)
     const brief = delivered(daemon, BRIEF)
+    await run(daemon, "reviewing", "review.work", {})
     await run(daemon, "reviewing", "review.post", { verdict: "ask for changes", words: findings })
     const woken = await stepped(daemon.clock, () => lettersTo(daemon, builder, CHANGES), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
     await run(daemon, "handing-in", "review-loop.handIn", { words: roundTwo })
@@ -7192,7 +7193,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const checked = checkedCalls(daemon)
     await daemon.stop()
     expect([seen.woken.length, seen.toReviewer.length, seen.fixed.find((one) => one.id === seen.builder)?.role, seen.fixed.filter((one) => one.role === "reviewer").length, seen.next.length]).toEqual([1, 1, "fixer", 1, 1] as never)
-    expect(checked).toEqual(["review-loop.start", "review-loop.handIn", "review.post", "review-loop.handIn", "review.work", "review.post"])
+    expect(checked).toEqual(["review-loop.start", "review-loop.handIn", "review.work", "review.post", "review-loop.handIn", "review.work", "review.post"])
   }, 60_000)
 
   test("with reviewing chosen, a Reviewer reads its peers asking no check, and its read of the work it is handed and another tool's read go to its reviewer", async () => {
@@ -7266,6 +7267,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await act(daemon, "handing-in", "review-loop.handIn", { words: roundOne })
     await reviewerStarted(daemon)
     const reminded = await stepped(daemon.clock, async () => delivered(daemon, REMINDED), (seen) => seen.length >= 1, 3 * LOOK_MS / STEP_MS)
+    await act(daemon, "reviewing", "review.work", {})
     await act(daemon, "reviewing", "review.post", { verdict: "ask for changes", words: findings })
     const woken = await stepped(daemon.clock, () => lettersTo(daemon, builder, CHANGES), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
     const later = await stepped(daemon.clock, async () => delivered(daemon, REMINDED), () => false, 3 * LOOK_MS / STEP_MS)
@@ -7284,6 +7286,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const second = { ...(await openLoop(first.code, under, first.clock, first.github)), clock: first.clock, code: first.code, home: first.home }
     await rpc(second, "tendies.say", second.app, { tendy: reviewer.id, words: "Post your review.", id: sayOf("Post your review."), goes: "now", files: [] })
     await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "reviewing")), (seen) => seen, 3 * LOOK_MS / STEP_MS)
+    await act(second, "reviewing", "review.work", {})
     const answered = await act(second, "reviewing", "review.post", { verdict: "approve", words: approval })
     const isFixer = (lines: readonly TendyLine[]): boolean => lines.find((one) => one.id === builder)?.role === "fixer"
     await stepped(second.clock, () => linesOf(second), isFixer, 2 * LOOK_MS / STEP_MS)
@@ -7325,6 +7328,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await act(daemon, "handing-in", "tendy.leaveResult", { outcome: "done", words: `${PR_LINK} at abc1234: the shelf holds jars.` })
     await act(daemon, "handing-in", "review-loop.handIn", { words: `${PR_LINK} at abc1234: the shelf holds jars.` })
     await reviewerStarted(daemon)
+    await act(daemon, "reviewing", "review.work", {})
     await act(daemon, "reviewing", "review.post", { verdict: "approve", words: approval })
     await stepped(daemon.clock, () => linesOf(daemon), (lines) => lines.find((one) => one.id === builder)?.role === "fixer", 2 * LOOK_MS / STEP_MS)
     return { ...daemon, builder }

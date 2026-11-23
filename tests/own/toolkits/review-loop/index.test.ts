@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
-import reviewLoop, { approvedLetter, changedLetter, changesLetter, draftLetter, READY_LOOK_MS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./index"
+import reviewLoop, { approvedLetter, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, READY_LOOK_MS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } })
 
@@ -64,13 +64,17 @@ const loopGarden = () => {
   const mailsTo = (to: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
   const asksOf = (from: TendyId) => g.record().asks.filter((one) => one.from === from)
   const handIn = (who: TendyId, words: string): Promise<Answer> => g.tendOf(who).call("review-loop.handIn", { words })
-  const post = (who: TendyId, verdict: string, words: string): Promise<Answer> => g.tendOf(who).call("review.post", { verdict, words })
   const work = async (who: TendyId): Promise<Json> => {
     const read = await g.tendOf(who).call("review.work", {})
     return read.kind === "done" ? (read.done as Json) : kindOf(read)
   }
+  const postUnread = (who: TendyId, verdict: string, words: string): Promise<Answer> => g.tendOf(who).call("review.post", { verdict, words })
+  const post = async (who: TendyId, verdict: string, words: string): Promise<Answer> => {
+    await work(who)
+    return postUnread(who, verdict, words)
+  }
   const calls = (who: TendyId): readonly string[] => g.holds(entry(who)!).tools.map((one) => one.call)
-  return { g, lead, head, entry, start, reviewers, reviewerOf, mailsTo, asksOf, handIn, post, work, calls }
+  return { g, lead, head, entry, start, reviewers, reviewerOf, mailsTo, asksOf, handIn, post, postUnread, work, calls }
 }
 
 describe("review-loop.start, the one call the head of a garden makes", () => {
@@ -199,6 +203,28 @@ describe("review.post, the Reviewer's verdict going back to the work it reviewed
       true,
       0,
     ] as never)
+  })
+
+  test("a post of work older than the work handed in now is refused in words that say it changed since it was read, nothing is approved, and once it reads again its approve goes through", async () => {
+    const { start, reviewerOf, handIn, postUnread, work, mailsTo, entry } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    await work(reviewerOf(0))
+    await handIn(built, `${LINK} at def5678: the lid stays.`)
+    const stale = await postUnread(reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
+    const unread = await postUnread(reviewerOf(0), "ask for changes", "abc1234: drops the lid.")
+    const before = [entry(built)?.role, mailsTo(built)]
+    await work(reviewerOf(0))
+    const fresh = await postUnread(reviewerOf(0), "approve", "def5678: ran the shelf tests.")
+    expect([kindOf(stale), kindOf(unread), before, fresh.kind, entry(built)?.role]).toEqual([`invalid: ${CHANGED_SINCE_READ}`, `invalid: ${CHANGED_SINCE_READ}`, ["builder", []], "done", "fixer"] as never)
+  })
+
+  test("a post by a Reviewer that never read the work is refused in the same words", async () => {
+    const { start, reviewerOf, handIn, postUnread, mailsTo } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const posted = await postUnread(reviewerOf(0), "approve", "abc1234: looks fine.")
+    expect([kindOf(posted), mailsTo(built)]).toEqual([`invalid: ${CHANGED_SINCE_READ}`, []] as never)
   })
 
   test("two posts in the same instant are two letters", async () => {

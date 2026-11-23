@@ -1,8 +1,8 @@
 import { decodeWith, defineToolkit, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Outcome, type Tend, type TendyId } from "tend"
 
-import { approvedLetter, AUTHOR, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./words"
+import { approvedLetter, AUTHOR, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./words"
 
-export { approvedLetter, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./words"
+export { approvedLetter, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./words"
 
 export const READY_LOOK_MS = 120_000
 
@@ -18,6 +18,7 @@ const post = {
 type Loop = {
   readonly reviewer: string | null
   readonly rounds: number
+  readonly read: number | null
   readonly work: string
   readonly asked: boolean
   readonly approved: string | null
@@ -25,7 +26,7 @@ type Loop = {
   readonly drafts: { readonly [link: string]: string }
 }
 
-const loop = struct<Loop>({ reviewer: nullable(text), rounds: whole, work: text, asked: flag, approved: nullable(text), settled: flag, drafts: dict(text, text) })
+const loop = struct<Loop>({ reviewer: nullable(text), rounds: whole, read: nullable(whole), work: text, asked: flag, approved: nullable(text), settled: flag, drafts: dict(text, text) })
 
 type Kept = { readonly key: string; readonly builder: TendyId; readonly loop: Loop }
 
@@ -90,7 +91,7 @@ const handIn = async (tend: Tend, words: string, owner: Tend): Promise<Answer> =
   const head = whoOf(owner)
   if (builder === null || head === null) return NOT_A_TENDY
   const key = keyOf(head, builder)
-  const kept = (await keptAt(owner, key)) ?? { reviewer: null, rounds: 0, work: words, asked: false, approved: null, settled: false, drafts: {} }
+  const kept = (await keptAt(owner, key)) ?? { reviewer: null, rounds: 0, read: null, work: words, asked: false, approved: null, settled: false, drafts: {} }
   if (kept.rounds >= ROUNDS_AT_MOST) return askOnce(owner, key, builder, kept)
   const reviewer = valueOf(await reviewerFor(owner, kept), "started", text)
   if (reviewer.kind === "refused") return { kind: "refused", refusal: reviewer.refusal }
@@ -108,7 +109,8 @@ const isKept = (found: Kept | Answer): found is Kept => "loop" in found
 
 const workOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   const found = await reading(tend, owner)
-  return isKept(found) ? doneAll({ work: found.loop.work, round: found.loop.rounds }) : found
+  if (!isKept(found)) return found
+  return (await keep(owner, found.key, { ...found.loop, read: found.loop.rounds })) ? doneAll({ work: found.loop.work, round: found.loop.rounds }) : KEPT_NOTHING
 }
 
 const steps = async (all: readonly (() => Promise<Answer>)[]): Promise<Answer | null> => {
@@ -131,6 +133,7 @@ const postOf = async (tend: Tend, input: { readonly verdict: "approve" | "ask fo
   const found = await reading(tend, owner)
   if (!isKept(found)) return found
   if (getTendy(owner.roster(), found.builder) === null) return refused("gone", "the work you reviewed is no longer anyone's, so nothing is posted")
+  if (found.loop.read !== found.loop.rounds) return refused("invalid", CHANGED_SINCE_READ)
   if (input.verdict === "approve") return approve(owner, found, input.words)
   const mailed = await owner.mail(found.builder, changesLetter(input.words))
   return mailed.kind === "refused" ? mailed : done("posted", input.verdict)
