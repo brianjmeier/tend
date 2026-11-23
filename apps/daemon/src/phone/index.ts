@@ -34,8 +34,8 @@ export const relayRefusal = (value: Json): string | null => {
 }
 
 export const PHONE_SETTINGS: readonly SettingDecl[] = [
-  { id: PHONE_ON, label: "The phone", default: "off", control: { kind: "select", options: ["off", "on"] }, refuses: (value) => (value === "on" || value === "off" ? null : "the phone is on or off") },
-  { id: PHONE_RELAY, label: "The relay's address", default: "", control: { kind: "text" }, refuses: relayRefusal },
+  { id: PHONE_ON, label: "The phone", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: (value) => (value === "on" || value === "off" ? null : "the phone is on or off") },
+  { id: PHONE_RELAY, label: "The relay's address", default: "", control: { kind: "text", trims: true }, refuses: relayRefusal },
 ]
 
 export type PhoneTurn = { readonly on: boolean; readonly relay: string }
