@@ -1,0 +1,41 @@
+import { stampOf, type Trouble } from "tend"
+
+export const ROUNDS_AT_MOST = 3
+
+const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
+
+export const REVIEW_BRIEF = "Review the work you are handed. Read it with `review.work`, and post your review with `review.post`."
+
+export const AUTHOR = `When your pull request is open as a draft and your checks have run, hand your work in with \`review-loop.handIn\`: in its words the pull request's link, its head commit and what the change does.
+
+A review comes back to you as a letter. When it asks for changes, answer each finding, then hand your work in again with \`review-loop.handIn\`.`
+
+export const changedLetter = "The work you review changed. Read it again with `review.work`, and post your review of it with `review.post`."
+
+export const changesLetter = (words: string): string => `Your work was reviewed, and changes are asked for:\n\n${words}\n\nAnswer each finding, then hand your work in again with \`review-loop.handIn\`.`
+
+export const approvedLetter = (words: string): string => `Your work was reviewed and approved:\n\n${words}\n\nYou wear the Fixer now: what your pull request owes comes to you, and it leaves draft by itself once its checks pass.`
+
+export const draftLetter = (link: string, why: string): string => `Your pull request ${link} stays a draft: ${why}`
+
+export const handedInWords = "Your work is handed in. The review comes back to you as a letter."
+
+export const NO_MORE_ROUNDS = `${ROUNDS_AT_MOST} rounds of review ran on your work, and no more start by themselves: the person is asked what comes next.`
+
+export const roundsTrouble = (name: string, now: number): Trouble => ({
+  context: `${name} handed its work in again after ${ROUNDS_AT_MOST} rounds of review, and no fourth review starts by itself.`,
+  questions: [
+    {
+      question: `What should ${name} do?`,
+      options: [
+        { label: "Wait for me", consequence: `${name} waits while you read its work yourself.`, lean: true, whole: null },
+        { label: "Go on unreviewed", consequence: `${name} carries on, and no review starts.`, lean: false, whole: null },
+      ],
+      several: false,
+      ownWords: "shown",
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})

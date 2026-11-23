@@ -1,0 +1,487 @@
+import { describe, expect, test } from "bun:test"
+
+import { defineRole, defineToolkit, done, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { garden } from "tend/testing"
+
+import builder from "../../../../roles/builder/index"
+import fixer from "../../../../roles/fixer/index"
+import gardener from "../../../../roles/gardener/index"
+import reviewer from "../../../../roles/reviewer/index"
+import gardenToolkit from "../../../../toolkits/garden/index"
+import github from "../../../../toolkits/github/index"
+import { answer, detailOf, GRAPHQL, ok, pull, status, TEND, type Answered } from "../../../../toolkits/github/fixtures"
+import messagesToolkit from "../../../../toolkits/messages/index"
+import pr from "../../../../toolkits/pr/index"
+import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
+import review from "../../../../toolkits/review/index"
+import tendyToolkit from "../../../../toolkits/tendy/index"
+import reviewLoop, { approvedLetter, changedLetter, changesLetter, draftLetter, READY_LOOK_MS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./index"
+
+const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } })
+
+const refusing = { calls: [] as readonly string[] }
+
+const WARDEN = defineToolkit({
+  id: "warden",
+  settings: [],
+  secrets: [],
+  tools: { refusing: { says: "The calls the warden refuses today.", input: {}, onlyReads: true, call: async () => done("refusing", [...refusing.calls]) } },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: { covers: "owner", supervisors: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today." }) }], helpers: [] },
+  parts: {},
+  ended: async () => {},
+})
+
+const LINK = "https://github.com/o/r/pull/1"
+
+const WORK = `${LINK} at abc1234: the shelf holds jars.`
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+  return tend.caller.who.tendy
+}
+
+const startedOf = (answer: Answer): TendyId => {
+  if (answer.kind !== "done") throw new Error(`not started: ${JSON.stringify(answer)}`)
+  return String(answer.done["started"]) as TendyId
+}
+
+const kindOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+
+const loopGarden = () => {
+  refusing.calls = []
+  const g = garden({ toolkits: [review, reviewLoop, github, pr, gardenToolkit, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, LEAD, builder, reviewer, fixer] })
+  g.choose("github.token", "t0ken")
+  const lead = g.wear("lead")
+  const head = idOf(lead)
+  const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null
+  const start = async (brief: string): Promise<TendyId> => startedOf(await lead.call("review-loop.start", { brief }))
+  const reviewers = () => g.record().starts.filter((one) => one.role === "reviewer")
+  const reviewerOf = (n: number): TendyId => reviewers()[n]!.tendy
+  const mailsTo = (to: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
+  const asksOf = (from: TendyId) => g.record().asks.filter((one) => one.from === from)
+  const handIn = (who: TendyId, words: string): Promise<Answer> => g.tendOf(who).call("review-loop.handIn", { words })
+  const post = (who: TendyId, verdict: string, words: string): Promise<Answer> => g.tendOf(who).call("review.post", { verdict, words })
+  const work = async (who: TendyId): Promise<Json> => {
+    const read = await g.tendOf(who).call("review.work", {})
+    return read.kind === "done" ? (read.done as Json) : kindOf(read)
+  }
+  const calls = (who: TendyId): readonly string[] => g.holds(entry(who)!).tools.map((one) => one.call)
+  return { g, lead, head, entry, start, reviewers, reviewerOf, mailsTo, asksOf, handIn, post, work, calls }
+}
+
+describe("review-loop.start, the one call the head of a garden makes", () => {
+  test("it starts one Builder inside the caller's garden with the brief, holding review-loop.handIn; a Builder started without the loop holds no handIn, is refused the call, and nothing reviews it", async () => {
+    const { g, head, entry, start, reviewers, calls } = loopGarden()
+    const looped = await start("Build the shelf.")
+    const bare = g.wear("builder")
+    const refused = await bare.call("review-loop.handIn", { words: WORK })
+    await g.advance(10 * 60_000)
+    expect([entry(looped)?.role, entry(looped)?.parent, g.record().starts.at(0)?.brief, calls(looped).includes("review-loop.handIn" as never), calls(idOf(bare)).includes("review-loop.handIn" as never), kindOf(refused), reviewers()]).toEqual([
+      "builder",
+      head,
+      "Build the shelf.",
+      true,
+      false,
+      "denied: builder does not pick review-loop.handIn",
+      [],
+    ] as never)
+  })
+
+  test("the head of the garden takes one turn, the one that starts the loop: nothing after it mails it, asks as it, or wakes it", async () => {
+    const { g, head, entry, start, reviewerOf, handIn, post, mailsTo, asksOf } = loopGarden()
+    const built = await start("Build the shelf.")
+    g.endTurn(head)
+    await handIn(built, WORK)
+    await post(reviewerOf(0), "ask for changes", "src/shelf.ts:4 drops the lid.")
+    g.endTurn(reviewerOf(0))
+    await handIn(built, `${LINK} at def5678: the lid stays.`)
+    await post(reviewerOf(0), "approve", "def5678: ran the shelf tests.")
+    g.endTurn(reviewerOf(0))
+    g.endTurn(built)
+    await g.advance(10 * 60_000)
+    await g.acted()
+    expect([entry(head)?.turns, mailsTo(head), asksOf(head), entry(built)?.role]).toEqual([1, [], [], "fixer"] as never)
+  })
+})
+
+describe("review-loop.handIn, the Builder's work handed in", () => {
+  test("the first hand-in starts one Reviewer beside the Builder, briefed in words that name neither the Builder nor its work; the Reviewer reads the work with review.work", async () => {
+    const { head, entry, start, reviewers, handIn, work } = loopGarden()
+    const built = await start("Build the shelf.")
+    const handed = await handIn(built, WORK)
+    const started = reviewers()
+    const name = entry(built)!.name
+    expect([handed.kind, started.map((one) => [one.role, one.brief]), entry(started[0]!.tendy)?.parent, REVIEW_BRIEF.includes(name), REVIEW_BRIEF.includes(WORK), await work(started[0]!.tendy)]).toEqual([
+      "done",
+      [["reviewer", REVIEW_BRIEF]],
+      head,
+      false,
+      false,
+      { work: WORK, round: 1 },
+    ] as never)
+  })
+
+  test("a newer hand-in tells the same Reviewer the work changed, in words that do not name the Builder, and starts none; review.work answers the newer work", async () => {
+    const { entry, start, reviewers, reviewerOf, handIn, post, mailsTo, work } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    await post(reviewerOf(0), "ask for changes", "src/shelf.ts:4 drops the lid.")
+    await handIn(built, `${LINK} at def5678: the lid stays.`)
+    expect([reviewers().length, mailsTo(reviewerOf(0)), changedLetter.includes(entry(built)!.name), await work(reviewerOf(0))]).toEqual([1, [changedLetter], false, { work: `${LINK} at def5678: the lid stays.`, round: 2 }] as never)
+  })
+
+  test("a Reviewer gone from the roster is started anew on the next hand-in", async () => {
+    const { g, start, reviewers, reviewerOf, handIn } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    await g.leave(reviewerOf(0))
+    await handIn(built, `${LINK} at def5678.`)
+    expect(reviewers().map((one) => one.brief)).toEqual([REVIEW_BRIEF, REVIEW_BRIEF])
+  })
+
+  test(`after ${ROUNDS_AT_MOST} rounds no fourth starts: the fourth hand-in tells the Reviewer nothing and raises one question on the Builder, and a fifth raises none`, async () => {
+    const { start, reviewers, reviewerOf, handIn, post, mailsTo, asksOf, entry } = loopGarden()
+    const built = await start("Build the shelf.")
+    for (const round of [1, 2, 3]) {
+      await handIn(built, `Ready, round ${round}.`)
+      await post(reviewerOf(0), "ask for changes", `Round ${round}: src/shelf.ts:4 drops the lid.`)
+    }
+    const fourth = await handIn(built, "Ready, round 4.")
+    await handIn(built, "Ready, round 5.")
+    const raised = asksOf(built)
+    expect([fourth.kind, reviewers().length, mailsTo(reviewerOf(0)), raised.map((one) => one.context), roundsTrouble(entry(built)!.name, 0).context.includes("review")]).toEqual([
+      "done",
+      1,
+      [changedLetter, changedLetter],
+      [roundsTrouble(entry(built)!.name, 0).context],
+      true,
+    ] as never)
+  })
+})
+
+describe("review.post, the Reviewer's verdict going back to the work it reviewed", () => {
+  test("ask for changes reaches the Builder once, in the loop's words, and its role stays", async () => {
+    const { start, reviewerOf, handIn, post, mailsTo, entry } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const posted = await post(reviewerOf(0), "ask for changes", "abc1234\nsrc/shelf.ts:4 drops the lid when the jar is full.")
+    expect([posted.kind, mailsTo(built), entry(built)?.role]).toEqual(["done", [changesLetter("abc1234\nsrc/shelf.ts:4 drops the lid when the jar is full.")], "builder"] as never)
+  })
+
+  test("approve reaches the Builder, which then wears the Fixer in the same garden, holds no handIn and holds the loop's ready listener; nothing is written to GitHub", async () => {
+    const { g, start, reviewerOf, handIn, post, mailsTo, entry, calls } = loopGarden()
+    const built = await start("Build the shelf.")
+    const parent = entry(built)?.parent
+    await handIn(built, WORK)
+    const posted = await post(reviewerOf(0), "approve", "abc1234: ran the shelf tests and the typecheck.")
+    expect([posted.kind, mailsTo(built), entry(built)?.role, entry(built)?.parent, calls(built).includes("review-loop.handIn" as never), g.holds(entry(built)!).listens.map((one) => `${one.toolkit}.${one.listener.id}`).includes("review-loop.ready"), g.world.http.sent().length]).toEqual([
+      "done",
+      [approvedLetter("abc1234: ran the shelf tests and the typecheck.")],
+      "fixer",
+      parent,
+      false,
+      true,
+      0,
+    ] as never)
+  })
+
+  test("two posts in the same instant are two letters", async () => {
+    const { start, reviewerOf, handIn, post, mailsTo } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    await post(reviewerOf(0), "ask for changes", "One: src/shelf.ts:4 drops the lid.")
+    await handIn(built, `${LINK} at def5678.`)
+    await post(reviewerOf(0), "ask for changes", "Two: src/shelf.ts:9 drops the jar.")
+    expect(mailsTo(built)).toEqual([changesLetter("One: src/shelf.ts:4 drops the lid."), changesLetter("Two: src/shelf.ts:9 drops the jar.")])
+  })
+
+  test("a verdict that is not one of the two is refused, and the Builder hears nothing", async () => {
+    const { start, reviewerOf, handIn, post, mailsTo } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const posted = await post(reviewerOf(0), "approved", "abc1234.")
+    expect([posted.kind, mailsTo(built)]).toEqual(["refused", []] as never)
+  })
+
+  test("a post whose Builder has ended is refused, keeps nothing, and starts nothing", async () => {
+    const { g, start, reviewers, reviewerOf, handIn, post } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    await g.leave(built)
+    const posted = await post(reviewerOf(0), "approve", "abc1234.")
+    expect([posted.kind, reviewers().length, g.record().starts.length]).toEqual(["refused", 1, 2] as never)
+  })
+
+  test("the Reviewer cannot write to the Builder: it is refused messages.mail, and its work names no Tendy", async () => {
+    const { g, start, reviewerOf, handIn, entry, work } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, "Ready: the shelf holds jars.")
+    const tried = await g.tendOf(reviewerOf(0)).call("messages.mail", { to: entry(built)!.name, body: "Hello." })
+    expect([kindOf(tried), JSON.stringify(await work(reviewerOf(0))).includes(entry(built)!.name)]).toEqual(["denied: reviewer does not pick messages.mail", false])
+  })
+
+  test("a Reviewer whose turn ends without review.post is reminded once; a second such turn raises one question on it; a turn that posted tells nobody", async () => {
+    const { g, start, reviewerOf, handIn, post, mailsTo, asksOf } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const quiet = reviewerOf(0)
+    await post(quiet, "ask for changes", "src/shelf.ts:4 drops the lid.")
+    g.endTurn(quiet)
+    const afterPosting = [mailsTo(quiet).length, asksOf(quiet).length]
+    await handIn(built, `${LINK} at def5678.`)
+    g.endTurn(quiet)
+    g.endTurn(quiet)
+    g.endTurn(quiet)
+    expect([afterPosting, mailsTo(quiet).filter((body) => body !== changedLetter), asksOf(quiet).length]).toEqual([[0, 0], ["Your turn ended without a call to review.post, which the work you hold owes. Call review.post once that work is done."], 1])
+  })
+
+  test("a Reviewer that cannot finish posts nothing: it is reminded and then asked, is not told again while the work stays, and a newer hand-in tells it the work changed", async () => {
+    const { g, start, reviewerOf, handIn, mailsTo, asksOf } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const stuck = reviewerOf(0)
+    for (const _ of [1, 2, 3, 4]) g.endTurn(stuck)
+    await g.advance(10 * 60_000)
+    const whileStuck = [mailsTo(stuck).length, asksOf(stuck).length, mailsTo(built)]
+    await handIn(built, `${LINK} at e91c0a2.`)
+    expect([whileStuck, mailsTo(stuck).at(-1)]).toEqual([[1, 1, []], changedLetter] as never)
+  })
+})
+
+describe("two loops in one garden", () => {
+  test("each Reviewer reads its own Builder's work, and a verdict reaches only its own Builder", async () => {
+    const { start, reviewerOf, handIn, post, work, mailsTo, entry } = loopGarden()
+    const shelf = await start("Build the shelf.")
+    const lamp = await start("Build the lamp.")
+    await handIn(shelf, "The shelf holds jars.")
+    await handIn(lamp, "The lamp is lit.")
+    await post(reviewerOf(1), "approve", "The lamp is lit; checked.")
+    await post(reviewerOf(0), "ask for changes", "The shelf drops the lid.")
+    expect([await work(reviewerOf(0)), await work(reviewerOf(1)), mailsTo(shelf), mailsTo(lamp), entry(shelf)?.role, entry(lamp)?.role]).toEqual([
+      { work: "The shelf holds jars.", round: 1 },
+      { work: "The lamp is lit.", round: 1 },
+      [changesLetter("The shelf drops the lid.")],
+      [approvedLetter("The lamp is lit; checked.")],
+      "builder",
+      "fixer",
+    ] as never)
+  })
+
+  test("two heads in one garden keep their loops apart", async () => {
+    const one = loopGarden()
+    const other = one.g.wear("lead")
+    const first = await one.start("Build the shelf.")
+    const second = startedOf(await other.call("review-loop.start", { brief: "Build the lamp." }))
+    await one.handIn(first, "The shelf holds jars.")
+    await one.handIn(second, "The lamp is lit.")
+    expect([await one.work(one.reviewerOf(0)), await one.work(one.reviewerOf(1)), one.entry(one.reviewerOf(1))?.parent]).toEqual([{ work: "The shelf holds jars.", round: 1 }, { work: "The lamp is lit.", round: 1 }, idOf(other)] as never)
+  })
+})
+
+const NODE = "PR_shelf_1"
+
+type Shown = { readonly [field: string]: Json }
+
+const RED = { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }
+const RUNNING: Shown = { commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }] } }
+const FAILING: Shown = { commits: RED }
+const DRAFT: Shown = { isDraft: true }
+const ADR: Shown = { labels: { nodes: [{ name: "adr" }] } }
+
+const shownAs = (n: number, ...changes: readonly Shown[]): Answered => detailOf(Object.assign({ ...pull(n, 1), id: `${NODE}_${n}` }, ...changes), { login: TEND })
+
+const RUNS = `https://api.github.com/repos/o/r/commits/${"0".repeat(19)}1${"0".repeat(19)}1/check-runs?per_page=100&page=1`
+
+const stackedRead = detailOf({ ...pull(1, 1), id: `${NODE}_1`, isDraft: true, baseRefName: "robin/base" }, { login: TEND })
+
+const READIED = graphqlOk({ markPullRequestReadyForReview: { pullRequest: { number: 1 } } })
+
+const STACKED_WORDS = "#1 does not leave draft, so it stays one: it is stacked on robin/base: it stays a draft until its base is main"
+
+const ADR_WORDS = "#1 does not leave draft, so it stays one: it has the adr label: an ADR lands only on a person's merge"
+
+const decoder = new TextDecoder()
+
+const readyGarden = async (approved: string, result: string | null) => {
+  const loop = loopGarden()
+  const { g } = loop
+  const built = await loop.start("Build the shelf.")
+  if (result !== null) await g.tendOf(built).leaveResult("done", result)
+  await loop.handIn(built, approved)
+  await loop.post(loop.reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
+  const before = loop.mailsTo(built).length
+  const letters = (): readonly string[] => loop.mailsTo(built).slice(before)
+  const look = async (...answers: readonly Answered[]): Promise<void> => {
+    answers.forEach((answered) => answer(g.world.http, answered))
+    answers.filter((answered) => answered === stackedRead).forEach(() => g.world.http.respond("GET", RUNS, ok({ total_count: 0, check_runs: [] })))
+    await g.advance(READY_LOOK_MS)
+    await g.acted()
+  }
+  const queries = () => g.world.http.sent().filter((request) => request.url === GRAPHQL).map((request) => String((JSON.parse(decoder.decode(request.body)) as { readonly query: Json }).query))
+  const reads = (): number => queries().filter((query) => query.trimStart().startsWith("query")).length
+  const readied = (): readonly Json[] => g.world.http.sent().filter((request) => request.url === GRAPHQL && decoder.decode(request.body).includes("markPullRequestReadyForReview")).map((request) => (JSON.parse(decoder.decode(request.body)) as { readonly variables: Json }).variables)
+  const drafts = (): readonly string[] => letters().filter((body) => body.includes("stays a draft"))
+  const fixerTend = g.tendOf(built)
+  return { ...loop, built, fixerTend, letters, look, reads, readied, drafts }
+}
+
+const APPROVED_WORK = `${LINK} at abc1234: the lid stays on.`
+
+const RESULT = `${LINK} at abc1234.`
+
+describe("the loop's ready listener, held by the Fixer it made: its approved pull request leaves draft once CI is green", () => {
+  test("it looks every 120 s", () => {
+    expect([reviewLoop.parts["fixer"]?.listens.map((one) => [one.id, one.every]), READY_LOOK_MS]).toEqual([[["ready", 120_000]], 120_000] as never)
+  })
+
+  test("approved work that names no pull request asks GitHub nothing", async () => {
+    const { look, reads, readied, letters } = await readyGarden("The shelf holds jars; no pull request yet.", null)
+    await look()
+    await look()
+    expect([reads(), readied(), letters()]).toEqual([0, [], []])
+  })
+
+  test("a Fixer the person started holds no ready listener: only owed reads, and nothing is readied", async () => {
+    const { g, look, reads, readied } = await readyGarden("The shelf holds jars; no pull request yet.", null)
+    const plain = g.wear("fixer")
+    await plain.leaveResult("fixed", RESULT)
+    const before = reads()
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT))
+    await look(shownAs(1, DRAFT))
+    expect([reads() - before, readied()]).toEqual([2, []])
+  })
+
+  test("a pull request already ready is settled: nothing is sent to GitHub, and on the next looks it reads no gate", async () => {
+    const { look, reads, readied, letters } = await readyGarden(APPROVED_WORK, RESULT)
+    await look(shownAs(1), shownAs(1))
+    const first = reads()
+    await look(shownAs(1))
+    await look(shownAs(1))
+    expect([first, reads(), readied(), letters()]).toEqual([2, 4, [], []])
+  })
+
+  test("while its check runs nothing is sent and nobody is told; once green it is marked ready once, and never again", async () => {
+    const { look, readied, letters, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    await look(shownAs(1, DRAFT, RUNNING), shownAs(1, DRAFT, RUNNING))
+    await look(shownAs(1, DRAFT, RUNNING), shownAs(1, DRAFT, RUNNING))
+    const whileRunning = [readied().length, letters().length, reads()]
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
+    const once = readied().length
+    const before = reads()
+    await look(shownAs(1))
+    await look(shownAs(1))
+    expect([whileRunning, once, readied(), reads() - before, letters()]).toEqual([[0, 0, 4], 1, [{ id: `${NODE}_1` }], 2, []])
+  })
+
+  test("a red check sends nothing, and this listener writes no letter: what fails is owed's to tell", async () => {
+    const { look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    await look(shownAs(1, DRAFT, FAILING), shownAs(1, DRAFT, FAILING))
+    await look(shownAs(1, DRAFT, FAILING), shownAs(1, DRAFT, FAILING))
+    expect([readied(), drafts(), reads()]).toEqual([[], [], 4])
+  })
+
+  test("a stacked draft is told once in the refusal's own words, not on the next looks, and once its base is the default branch it is marked ready", async () => {
+    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    await look(stackedRead, stackedRead, stackedRead)
+    await look(stackedRead, stackedRead, stackedRead)
+    await look(stackedRead, stackedRead, stackedRead)
+    const whileStacked = [readied().length, drafts()]
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
+    expect([whileStacked, readied().length, drafts()]).toEqual([[0, [draftLetter(LINK, STACKED_WORDS)]], 1, [draftLetter(LINK, STACKED_WORDS)]])
+    expect(draftLetter(LINK, STACKED_WORDS)).toBe(`Your pull request ${LINK} stays a draft: ${STACKED_WORDS}`)
+  })
+
+  test("a new reason it stays a draft is told once, after the first", async () => {
+    const { look, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    const adr = shownAs(1, DRAFT, ADR)
+    await look(stackedRead, stackedRead, stackedRead)
+    await look(adr, adr, adr)
+    await look(adr, adr, adr)
+    expect(drafts()).toEqual([draftLetter(LINK, STACKED_WORDS), draftLetter(LINK, ADR_WORDS)])
+  })
+
+  test("a draft with the adr label is told once and stays a draft", async () => {
+    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    const adr = shownAs(1, DRAFT, ADR)
+    await look(adr, adr, adr)
+    await look(adr, adr, adr)
+    expect([readied(), drafts()]).toEqual([[], [draftLetter(LINK, ADR_WORDS)]])
+  })
+
+  test("a pull request the pr toolkit answers as gone, because GitHub has none or it is closed or merged, is settled: nothing is sent, nobody is told, and it is not read again", async () => {
+    const goneAs = async (...shown: readonly Answered[]): Promise<Json> => {
+      const { g, look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, RESULT)
+      await look(...shown)
+      const outcomes = (await g.acted()).filter((one) => one.listener === "ready").map((one) => one.outcome.kind)
+      const before = reads()
+      await look(shownAs(1, DRAFT))
+      return [outcomes, reads() - before, readied(), drafts()]
+    }
+    const settledQuietly = [["settled"], 1, [], []]
+    expect([await goneAs(missingPull, missingPull), await goneAs(shownAs(1, DRAFT, { state: "CLOSED" }), shownAs(1, DRAFT, { state: "CLOSED" })), await goneAs(shownAs(1, { state: "MERGED" }), shownAs(1, { state: "MERGED" }))]).toEqual([
+      settledQuietly,
+      settledQuietly,
+      settledQuietly,
+    ])
+  })
+
+  test("a pull request closed between the gates read and the ready press is settled too: nothing is sent and it is not read again", async () => {
+    const { g, look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT, { state: "CLOSED" }))
+    const outcomes = (await g.acted()).filter((one) => one.listener === "ready").map((one) => one.outcome.kind)
+    const before = reads()
+    await look(shownAs(1, DRAFT, { state: "CLOSED" }))
+    expect([outcomes, reads() - before, readied(), drafts()]).toEqual([["settled"], 1, [], []])
+  })
+
+  test("a refused pr.gates marks nothing, and the next look readies it", async () => {
+    const { look, readied, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    refusing.calls = ["pr.gates"]
+    await look(shownAs(1, DRAFT))
+    const whileRefused = [reads(), readied().length]
+    refusing.calls = []
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
+    expect([whileRefused, readied().length]).toEqual([[1, 0], 1])
+  })
+
+  test("a refused mail keeps no told words, and the next look tells it once", async () => {
+    const { look, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    refusing.calls = ["messages.mail"]
+    await look(stackedRead, stackedRead, stackedRead)
+    const whileRefused = drafts().length
+    refusing.calls = []
+    await look(stackedRead, stackedRead, stackedRead)
+    await look(stackedRead, stackedRead, stackedRead)
+    expect([whileRefused, drafts()]).toEqual([0, [draftLetter(LINK, STACKED_WORDS)]])
+  })
+
+  test("a pr.ready GitHub does not answer marks nothing, and the next look sends it again", async () => {
+    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), status(502, [], ""))
+    const whileLost = readied().length
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
+    await look(shownAs(1))
+    expect([whileLost, readied().length, drafts()]).toEqual([1, 2, []])
+  })
+
+  test("the approval is of one pull request: once it is ready, a result that names another later reads no gate and marks nothing ready", async () => {
+    const { fixerTend, look, readied, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
+    await fixerTend.leaveResult("fixed", "https://github.com/o/r/pull/2 at def5678.")
+    const before = reads()
+    await look(shownAs(2, DRAFT))
+    expect([readied(), reads() - before]).toEqual([[{ id: `${NODE}_1` }], 1])
+  })
+
+  test("a Builder in the same garden with the same result, started without the loop, reads no gate and readies nothing: the listener is the loop's Fixer's", async () => {
+    const { g, look, reads, readied, drafts } = await readyGarden("The shelf holds jars; no pull request yet.", null)
+    const plain = g.wear("builder")
+    await plain.leaveResult("done", RESULT)
+    await look(shownAs(1, DRAFT))
+    await look(shownAs(1, DRAFT))
+    expect([reads(), readied(), drafts()]).toEqual([0, [], []])
+  })
+})

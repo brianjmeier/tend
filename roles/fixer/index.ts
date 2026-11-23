@@ -1,6 +1,4 @@
-import { decodeWith, defineRole, dict, flag, getTendy, json, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
-
-import { REVIEW_APPROVED } from "../reviewer/outcomes"
+import { decodeWith, defineRole, getTendy, json, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
 
 const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, a stacked base that moved, or a rebase GitHub refused. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed.
 
@@ -37,12 +35,6 @@ export const TOLD_AT_MOST = 200
 
 export const TOLD = "fixer.told"
 
-export const READY_LOOK_MS = 120_000
-
-export const SETTLED_PULLS = "fixer.settled"
-
-export const DRAFTS_TOLD = "fixer.draftsTold"
-
 type PullRequest = { readonly link: string; readonly owner: string; readonly repo: string; readonly number: number }
 
 type Debt = { readonly owes: string; readonly to: string; readonly id: string; readonly why: string }
@@ -50,10 +42,6 @@ type Debt = { readonly owes: string; readonly to: string; readonly id: string; r
 const PULL_LINK = /https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/
 
 const SETTLED: Outcome = { kind: "settled" }
-
-type Gate = { readonly gate: string; readonly holds: boolean; readonly why: string }
-
-const gate = struct<Gate>({ gate: text, holds: flag, why: text })
 
 const debt = struct<Debt>({ owes: text, to: text, id: text, why: text })
 
@@ -141,56 +129,6 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   return SETTLED
 }
 
-export const draftLetter = (link: string, why: string): string => `Your pull request ${link} stays a draft: ${why}`
-
-const holds = (gates: readonly Gate[], name: string): boolean => gates.some((one) => one.gate === name && one.holds)
-
-const settledOf = async (tend: Tend): Promise<readonly string[]> => {
-  const kept = await tend.store.get(SETTLED_PULLS)
-  return Array.isArray(kept) ? kept.filter((one): one is string => typeof one === "string") : []
-}
-
-const draftsToldOf = async (tend: Tend): Promise<{ readonly [link: string]: string }> => {
-  const kept = decodeWith(dict(text, text), await tend.store.get(DRAFTS_TOLD))
-  return kept.kind === "decoded" ? kept.value : {}
-}
-
-const approvedPullRequest = async (tend: Tend): Promise<PullRequest | null> => {
-  const approved = await tend.store.get(REVIEW_APPROVED)
-  if (typeof approved !== "string") return null
-  const pull = await ownPullRequest(tend)
-  if (pull === null || pullRequestIn(approved)?.link !== pull.link) return null
-  return (await settledOf(tend)).includes(pull.link) ? null : pull
-}
-
-const settle = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
-  await tend.store.put(SETTLED_PULLS, [...(await settledOf(tend)), pull.link])
-  return SETTLED
-}
-
-const tellDraft = async (tend: Tend, pull: PullRequest, why: string): Promise<Outcome> => {
-  if (tend.caller.who.kind !== "tendy") return SETTLED
-  const told = await draftsToldOf(tend)
-  if (told[pull.link] === why) return SETTLED
-  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: draftLetter(pull.link, why) })
-  if (mailed.kind !== "done") return outcomeOf(mailed)
-  await tend.store.put(DRAFTS_TOLD, { ...told, [pull.link]: why })
-  return SETTLED
-}
-
-const markReady = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
-  const ref = { owner: pull.owner, repo: pull.repo, number: pull.number }
-  const read = valueOf(await tend.call("pr.gates", ref), "gates", list(gate))
-  if (read.kind === "refused" && read.refusal.kind.kind === "gone") return settle(tend, pull)
-  if (read.kind !== "value") return outcomeOf(read)
-  if (holds(read.value, "ready")) return settle(tend, pull)
-  if (!holds(read.value, "ciGreen")) return SETTLED
-  const readied = await tend.call("pr.ready", ref)
-  if (readied.kind === "done" || (readied.kind === "refused" && readied.refusal.kind.kind === "gone")) return settle(tend, pull)
-  if (readied.kind === "refused" && readied.refusal.kind.kind === "denied") return tellDraft(tend, pull, readied.refusal.why)
-  return outcomeOf(readied)
-}
-
 export default defineRole({
   id: "fixer",
   tools: [
@@ -227,7 +165,6 @@ export default defineRole({
   ],
   listens: [
     { id: "owed", every: OWED_LOOK_MS, when: ownPullRequest, then: tellOwed },
-    { id: "ready", every: READY_LOOK_MS, when: approvedPullRequest, then: markReady },
   ],
   skills: [
     { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },
