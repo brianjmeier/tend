@@ -5,7 +5,9 @@ import type { KeyPair } from "../../world/src/index"
 import { fromBase64Url } from "./keys"
 import {
   ROUTE_CONTROL_FRAME_BOUND,
+  ROUTE_PIPE_ACK_BYTES,
   ROUTE_PIPE_BACKLOG_BOUND,
+  ackBatcher,
   claimMessage,
   decodeChunk,
   encodeChunk,
@@ -196,4 +198,15 @@ test("a chunk toward an endpoint is its pipe's id in four bytes, then the bytes"
   expect(decodeChunk(chunk)).toEqual({ id: 258, data: Uint8Array.from([9, 8]) })
   expect(decodeChunk(chunk.subarray(1))).toEqual({ id: 0x00010209, data: Uint8Array.from([8]) })
   expect(decodeChunk(Uint8Array.from([0, 0, 1]))).toBeNull()
+})
+
+test("acks are sent in batches of at least 64 KiB, carrying every byte read, so a pipe never holds more than its bound unacknowledged", () => {
+  const sent: number[] = []
+  const read = ackBatcher((bytes) => sent.push(bytes))
+  read(ROUTE_PIPE_ACK_BYTES - 1)
+  expect(sent).toEqual([])
+  read(2)
+  read(ROUTE_PIPE_ACK_BYTES * 3)
+  expect(sent).toEqual([ROUTE_PIPE_ACK_BYTES + 1, ROUTE_PIPE_ACK_BYTES * 3])
+  expect(sent.every((bytes) => bytes <= ROUTE_PIPE_BACKLOG_BOUND)).toBe(true)
 })

@@ -19,6 +19,8 @@ import {
   type GroupId,
   type Http,
   type Ids,
+  type LineHeard,
+  type Lines,
   type Lock,
   type Piped,
   type Processes,
@@ -807,6 +809,83 @@ const nextWire = async (wires: ReadableStreamDefaultReader<Wire>): Promise<Wire>
 }
 
 const heardAll = async (wire: Wire): Promise<string> => text(await new Response(wire.incoming).bytes())
+
+export type LinesSubject = {
+  readonly lines: Lines
+  readonly echo: string
+  readonly nothing: string
+}
+
+export const LINE_ECHO_CLOSE = "close"
+export const LINE_ECHO_CODE = 4410
+export const LINE_ECHO_REASON = "replaced by a newer claim"
+
+type HeardLine = LineHeard & {
+  readonly heard: string[]
+  readonly ended: Promise<{ readonly code: number; readonly reason: string }>
+  heardAll(count: number): Promise<readonly string[]>
+}
+
+const hearing = (): HeardLine => {
+  const heard: string[] = []
+  const waiting: Array<() => void> = []
+  const ended = Promise.withResolvers<{ readonly code: number; readonly reason: string }>()
+  const tell = (said: string): void => {
+    heard.push(said)
+    waiting.splice(0).forEach((wake) => wake())
+  }
+  const heardAll = async (count: number): Promise<readonly string[]> => {
+    while (heard.length < count) await new Promise<void>((resolve) => waiting.push(resolve))
+    return [...heard]
+  }
+  return {
+    heard,
+    ended: ended.promise,
+    heardAll,
+    text: (message) => tell(`text ${message}`),
+    bytes: (message) => tell(`bytes ${[...message].join(",")}`),
+    closed: (code, reason) => ended.resolve({ code, reason }),
+  }
+}
+
+export const linesContract = (adapter: string, make: () => Promise<LinesSubject>): void => {
+  describe(`${adapter} lines`, () => {
+    test("a line dialled carries text and bytes each way, whole and in order", async () => {
+      const { lines, echo } = await make()
+      const heard = hearing()
+      const dialing = await lines.dial(echo, heard)
+      if (dialing.kind !== "open") throw new Error(`the line did not open: ${dialing.why}`)
+      expect([dialing.line.send("one"), dialing.line.send(Uint8Array.of(1, 2, 3)), dialing.line.send("two")]).toEqual([true, true, true])
+      expect(await heard.heardAll(3)).toEqual(["text one", "bytes 1,2,3", "text two"])
+      dialing.line.close(1000, "done")
+    })
+
+    test("a line the far end closes is heard closed with its code and reason, and takes nothing after", async () => {
+      const { lines, echo } = await make()
+      const heard = hearing()
+      const dialing = await lines.dial(echo, heard)
+      if (dialing.kind !== "open") throw new Error(`the line did not open: ${dialing.why}`)
+      dialing.line.send(LINE_ECHO_CLOSE)
+      expect(await heard.ended).toEqual({ code: LINE_ECHO_CODE, reason: LINE_ECHO_REASON })
+      expect(dialing.line.send("late")).toBe(false)
+    })
+
+    test("a line this end closes takes nothing after", async () => {
+      const { lines, echo } = await make()
+      const heard = hearing()
+      const dialing = await lines.dial(echo, heard)
+      if (dialing.kind !== "open") throw new Error(`the line did not open: ${dialing.why}`)
+      dialing.line.close(1000, "done")
+      await heard.ended
+      expect(dialing.line.send("late")).toBe(false)
+    })
+
+    test("an address nothing answers is unreachable", async () => {
+      const { lines, nothing } = await make()
+      expect((await lines.dial(nothing, hearing())).kind).toBe("unreachable")
+    })
+  })
+}
 
 const isReading = (value: number | null): boolean => value === null || (Number.isFinite(value) && value >= 0)
 

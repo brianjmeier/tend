@@ -363,6 +363,23 @@ export type Sockets = {
   dial(socket: string): Promise<Dialed>
 }
 
+export type LineHeard = {
+  text(message: string): void
+  bytes(message: Uint8Array): void
+  closed(code: number, reason: string): void
+}
+
+export type Line = {
+  send(message: string | Uint8Array): boolean
+  close(code: number, reason: string): void
+}
+
+export type LineDialed = { readonly kind: "open"; readonly line: Line } | { readonly kind: "unreachable"; readonly why: string }
+
+export type Lines = {
+  dial(url: string, heard: LineHeard): Promise<LineDialed>
+}
+
 export type Gauges = {
   heapBytes(): number | null
   cpuMs(): number | null
@@ -388,6 +405,7 @@ export type World = {
   readonly files: Files
   readonly http: Http
   readonly sockets: Sockets
+  readonly lines: Lines
 }
 
 export type NameRefusal = {

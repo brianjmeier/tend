@@ -3,8 +3,8 @@ import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { NOISY, cryptographyContract, envContract, filesContract, gaugesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
-import { fakeEnv, fakeGauges, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "./fake"
+import { LINE_ECHO_CLOSE, LINE_ECHO_CODE, LINE_ECHO_REASON, NOISY, cryptographyContract, envContract, filesContract, gaugesContract, httpContract, idsContract, linesContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
+import { fakeEnv, fakeGauges, fakeHttp, fakeLines, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds, type FarEnd } from "./fake"
 import { command, sleep, type Command } from "./index"
 import { installUnder } from "./install"
 import { realWorld } from "./real"
@@ -63,6 +63,18 @@ socketsContract("fake", async () => {
   return { sockets: fake.world.sockets, http: fake.world.http, folder: "/fake/sockets" }
 })
 
+const echoing = (far: FarEnd) => ({
+  text: (message: string) => (message === LINE_ECHO_CLOSE ? far.close(LINE_ECHO_CODE, LINE_ECHO_REASON) : far.send(message)),
+  bytes: (message: Uint8Array) => far.send(message),
+  closed: () => {},
+})
+
+linesContract("fake", async () => {
+  const lines = fakeLines()
+  lines.answer("ws://echo.test", (_url, far) => echoing(far))
+  return { lines, echo: "ws://echo.test/r/line", nothing: "ws://nothing.test/r/line" }
+})
+
 const real = realWorld()
 const folders: string[] = []
 const scratch = async (): Promise<string> => {
@@ -83,7 +95,20 @@ const server = Bun.serve({
   },
 })
 
+const echoServer = Bun.serve<null>({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch: (request, served) => (served.upgrade(request, { data: null }) ? undefined : new Response("a line", { status: 426 })),
+  websocket: {
+    message: (ws, message) => {
+      if (message === LINE_ECHO_CLOSE) ws.close(LINE_ECHO_CODE, LINE_ECHO_REASON)
+      else ws.send(message)
+    },
+  },
+})
+
 afterAll(async () => {
+  await echoServer.stop(true)
   await server.stop(true)
   await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })))
 })
@@ -104,6 +129,7 @@ processesContract("real", async () => {
 filesContract("real", async () => ({ files: real.files, root: await scratch() }))
 httpContract("real", () => ({ http: real.http, base: `http://127.0.0.1:${server.port}`, unreachable: "http://127.0.0.1:1" }))
 socketsContract("real", async () => ({ sockets: real.sockets, http: real.http, folder: await scratch() }))
+linesContract("real", async () => ({ lines: real.lines, echo: `ws://127.0.0.1:${echoServer.port}/r/line`, nothing: "ws://127.0.0.1:1/r/line" }))
 
 const HOLDER = join(import.meta.dir, "real.ts")
 

@@ -39,6 +39,7 @@ import {
   type World,
 } from "./index"
 import { systemCryptography, systemRandom } from "./crypto"
+import { realLines } from "./real-line"
 import { realSockets } from "./real-socket"
 
 const realClock: Clock = {
@@ -619,4 +620,5 @@ export const realWorld = (): World => ({
   files: realFiles(),
   http: realHttp,
   sockets: realSockets(),
+  lines: realLines,
 })

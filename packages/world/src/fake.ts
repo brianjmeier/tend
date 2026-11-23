@@ -34,6 +34,9 @@ import {
   type Sockets,
   type Wire,
   type World,
+  type LineDialed,
+  type LineHeard,
+  type Lines,
   keptErrors,
   nameOf,
 } from "./index"
@@ -774,6 +777,107 @@ export const fakeSockets = (): FakeSockets => {
   }
 }
 
+export type FarEnd = {
+  send(message: string | Uint8Array): void
+  close(code: number, reason: string): void
+}
+
+export type FarHeard = LineHeard
+
+export type Answering = (url: string, far: FarEnd) => FarHeard
+
+export type FakeLines = Lines & {
+  answer(origin: string, answering: Answering): void
+  stopAnswering(origin: string): void
+  drop(): number
+  dialed(): readonly string[]
+  open(): number
+}
+
+export const LINE_DROPPED_CODE = 1006
+
+type Ended = { readonly code: number; readonly reason: string }
+
+type FakeLine = { end(ended: Ended): void }
+
+const originOf = (url: string): string | null => {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
+
+const inTurn = (first: Promise<void>): ((work: () => void) => void) => {
+  let chain: Promise<void> = first
+  return (work) => {
+    chain = chain.then(work)
+  }
+}
+
+export const fakeLines = (): FakeLines => {
+  const answering = new Map<string, Answering>()
+  const live = new Set<FakeLine>()
+  const dialed: string[] = []
+
+  const dial = async (url: string, near: LineHeard): Promise<LineDialed> => {
+    dialed.push(url)
+    const origin = originOf(url)
+    const answer = origin === null ? undefined : answering.get(origin)
+    if (answer === undefined) return { kind: "unreachable", why: `nothing answers ${url}` }
+    const toNear = inTurn(new Promise<void>((resolve) => setImmediate(resolve)))
+    const toFar = inTurn(Promise.resolve())
+    let ended: Ended | null = null
+    const one: FakeLine = {
+      end: (closing) => {
+        if (ended !== null) return
+        ended = closing
+        live.delete(one)
+        toNear(() => near.closed(closing.code, closing.reason))
+        toFar(() => far.closed(closing.code, closing.reason))
+      },
+    }
+    live.add(one)
+    const far = answer(url, {
+      send: (message) => {
+        if (ended !== null) return
+        const kept = typeof message === "string" ? message : message.slice()
+        toNear(() => (typeof kept === "string" ? near.text(kept) : near.bytes(kept)))
+      },
+      close: (code, reason) => one.end({ code, reason }),
+    })
+    return {
+      kind: "open",
+      line: {
+        send: (message) => {
+          if (ended !== null) return false
+          const kept = typeof message === "string" ? message : message.slice()
+          toFar(() => (typeof kept === "string" ? far.text(kept) : far.bytes(kept)))
+          return true
+        },
+        close: (code, reason) => one.end({ code, reason }),
+      },
+    }
+  }
+
+  return {
+    dial,
+    answer: (origin, answer) => {
+      answering.set(origin, answer)
+    },
+    stopAnswering: (origin) => {
+      answering.delete(origin)
+    },
+    drop: () => {
+      const dropping = [...live]
+      dropping.forEach((one) => one.end({ code: LINE_DROPPED_CODE, reason: "" }))
+      return dropping.length
+    },
+    dialed: () => [...dialed],
+    open: () => live.size,
+  }
+}
+
 export type FakeWorld = {
   readonly world: World
   readonly clock: ManualClock
@@ -783,6 +887,7 @@ export type FakeWorld = {
   readonly files: MemFiles
   readonly http: FakeHttp
   readonly sockets: FakeSockets
+  readonly lines: FakeLines
 }
 
 export const fakeWorld = (startsAt: number): FakeWorld => {
@@ -793,9 +898,10 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const files = memFiles()
   const scripted = fakeHttp()
   const sockets = fakeSockets()
+  const lines = fakeLines()
   const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
-    world: { clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: seededCryptography(seededRandom(1n)), env, processes, files, http, sockets },
+    world: { clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: seededCryptography(seededRandom(1n)), env, processes, files, http, sockets, lines },
     clock,
     gauges,
     env,
@@ -803,5 +909,6 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
     files,
     http,
     sockets,
+    lines,
   }
 }

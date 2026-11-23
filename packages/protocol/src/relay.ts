@@ -13,6 +13,7 @@ export const ROUTE_CLAIM_GRACE_MS = 5_000
 export const ROUTE_PING_INTERVAL_MS = 30_000
 export const ROUTE_PONG_GRACE_MS = 60_000
 export const ROUTE_NONCE_BYTES = 32
+export const ROUTE_PIPE_ACK_BYTES = 64 * 1024
 
 export const ROUTE_MALFORMED_CODE = 4400
 export const ROUTE_REFUSED_CODE = 4403
@@ -164,6 +165,16 @@ export const parsePipeAck = (text: string): number | null => {
   const value = boundedRecordOf(text)
   if (value === null || !hasExactKeys(value, ["t", "bytes"]) || value.t !== "ack" || !isAckBytes(value.bytes)) return null
   return value.bytes
+}
+
+export const ackBatcher = (acknowledge: (bytes: number) => void): ((bytes: number) => void) => {
+  let unacknowledged = 0
+  return (bytes) => {
+    unacknowledged += bytes
+    if (unacknowledged < ROUTE_PIPE_ACK_BYTES) return
+    acknowledge(unacknowledged)
+    unacknowledged = 0
+  }
 }
 
 export const encodeChunk = (id: number, data: Uint8Array): Uint8Array => {

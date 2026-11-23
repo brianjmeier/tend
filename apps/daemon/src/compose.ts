@@ -54,6 +54,7 @@ import { codeHolding, rosterLookup } from "./runtime/ports"
 import { callsOf, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
+import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf } from "./phone/index"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
@@ -127,6 +128,7 @@ const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing },
   { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []) },
   CODE_OWN_SETTING,
+  ...PHONE_SETTINGS,
 ]
 
 const aboveOf = (roster: Roster, garden: TendyId): readonly TendyId[] => {
@@ -380,7 +382,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       machines: machines.entries(),
       automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),
     })
-  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(showing.roster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
+  const settingsOpening = await settingsOn({ writer, declarations: () => declarations, above: (garden) => aboveOf(showing.roster(), garden), root: roster.root, secrets, thisMachine: [MACHINES_LINKED, APPEARANCE, MCP_PROXY_SERVERS, CODE_OWN, PHONE_ON, PHONE_RELAY], chosenElsewhere: here.kind === "linked" ? new Map([[CODE_OWN, `your folder is named on the machine you sit at, and handed to ${here.machine}`]]) : new Map(), gardenAlone: [], hosts: (garden) => roster.known(garden), far: (garden) => farListings.settings(garden), touched: () => {
     changes.touch()
     catalogued?.heard()
   } })
@@ -893,6 +895,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     await listening.listener.close()
   })
   await world.files.writePrivate(credential, new TextEncoder().encode(app))
+  const phoneHere = phone({ world, folder: `${under}/phone`, serve: door, changed: () => changes.touch(), report })
+  runtime.scope("serve").own(async () => phoneHere.stop())
+  ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)))), signal))
   asks.resume()
   await steps.next("the revive")
   await shelf?.start()
