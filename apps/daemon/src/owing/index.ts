@@ -2,7 +2,7 @@ import type { Answer, TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
 import type { Handed, Holding } from "../../../../packages/tend/src/holding"
 import type { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
-import { nearest, owedAfter, shown, type Missed, type Owed, type Trouble } from "../../../../packages/tend/src/owing"
+import { nearest, owedAfter, shown, type Missed, type Named, type Owed, type Trouble } from "../../../../packages/tend/src/owing"
 import { getTendy, type Roster } from "../../../../packages/tend/src/ports"
 import type { World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -23,7 +23,7 @@ export type OwingOptions = {
 
 export type Owing = {
   made(tendy: TendyId, call: string): void
-  trouble(owner: TendyId, toolkit: ToolkitId, named: TendyId, trouble: Trouble): Promise<Answer>
+  trouble(owner: TendyId, toolkit: ToolkitId, named: Named, trouble: Trouble): Promise<Answer>
   follow(signal: AbortSignal): Promise<void>
 }
 

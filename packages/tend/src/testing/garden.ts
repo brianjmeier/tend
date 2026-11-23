@@ -629,10 +629,10 @@ export const garden = (planted: Planted): Garden => {
       kept.asks.push({ ...ask, id, from: who.tendy, raisedAt: at() })
       return queued("the person to answer", { kind: "asks", asks: [id] })
     },
-    trouble: async (tend, toolkit, tendy, trouble) => {
+    trouble: async (tend, toolkit, tendies, trouble) => {
       const owner = tend.caller.who
       if (owner.kind !== "tendy") return refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)
-      return shown(nearest(roster.roster(), handedTo, owner.tendy, toolkit, tendy), trouble, {
+      return shown(nearest(roster.roster(), handedTo, owner.tendy, toolkit, tendies), trouble, {
         raise: async (to, raised) => raiseAs(to, raised),
         note: async (on, words) => {
           kept.notes.push({ tendy: on, words })

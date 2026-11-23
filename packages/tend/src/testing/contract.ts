@@ -1485,7 +1485,15 @@ export const handing = (make: MakeBench): void => {
       ended: async () => {},
       tools: {
         start: { says: "Starts a worker holding the job.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the job.", ["job"]) },
-        trouble: { says: "Shows trouble about the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.trouble(input.tendy as TendyId, STUCK) },
+        trouble: {
+          says: "Shows trouble to the Tendies named, nearest first.",
+          input: { tendies: "string" },
+          onlyReads: false,
+          call: async (tend, input) => {
+            const [nearest, ...rest] = input.tendies.split(" ") as TendyId[]
+            return nearest === undefined ? refused("invalid", "name a Tendy") : tend.trouble([nearest, ...rest], STUCK)
+          },
+        },
       },
       parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: "chore.finish" } },
     })
@@ -1654,21 +1662,48 @@ export const handing = (make: MakeBench): void => {
       expect([asked, await told()]).toEqual([[[owedReminder(FINISH)], 1], [[owedReminder(FINISH)], 1]])
     })
 
-    test("trouble a toolkit's code shows goes to the Tendy it names, raised as that Tendy's own; once that Tendy has ended, to the next nearest Tendy holding a part the same owner handed; once all have ended, to one row on the owner's board, waking nobody", async () => {
+    const shownOn = (answer: Answer): Json => (answer.kind === "done" ? (answer.done.on ?? null) : kindOf(answer))
+
+    test("trouble a toolkit's code shows goes to the first Tendy it names that is alive, raised as that Tendy's own; once that one has ended, to the next it names; once all it names have ended, to one row on the owner's board, waking nobody", async () => {
       const b = await make([chore, turning], roles)
       const lead = await b.wear("lead")
       const first = started(await lead.call("chore.start", {}))
       const second = started(await lead.call("chore.start", {}))
-      const toFirst = await lead.call("chore.trouble", { tendy: first })
+      const named = { tendies: `${first} ${second}` }
+      const toFirst = await lead.call("chore.trouble", named)
       await lead.end(first, "done")
-      const toSecond = await lead.call("chore.trouble", { tendy: first })
+      const toSecond = await lead.call("chore.trouble", named)
       const stuck = b.asks().filter((ask) => ask.context === STUCK.context && ask.from === second).map((ask) => ask.askedBy)
       await lead.end(second, "done")
       const before = turnsOf(lead, tendyOf(lead))
-      const toBoard = await lead.call("chore.trouble", { tendy: first })
+      const toBoard = await lead.call("chore.trouble", named)
       await b.advance(0)
-      const shownOn = (answer: Answer): Json => (answer.kind === "done" ? (answer.done.on ?? null) : kindOf(answer))
       expect([[toFirst, toSecond, toBoard].map(shownOn), stuck, b.noted(tendyOf(lead)), turnsOf(lead, tendyOf(lead))]).toEqual([[first, second, tendyOf(lead)], ["tendy"], [troubleRow(STUCK)], before])
+    })
+
+    test("two loops under one hander never cross: trouble naming only the first loop's Tendies, all ended, is one row on the owner's board, and the second loop's Tendy holding a part the same owner handed is asked nothing", async () => {
+      const b = await make([chore, turning], roles)
+      const lead = await b.wear("lead")
+      const mine = started(await lead.call("chore.start", {}))
+      const mate = started(await lead.call("chore.start", {}))
+      const other = started(await lead.call("chore.start", {}))
+      await lead.end(mine, "done")
+      await lead.end(mate, "done")
+      const answer = await lead.call("chore.trouble", { tendies: `${mine} ${mate}` })
+      await b.advance(0)
+      expect([shownOn(answer), b.asks().filter((ask) => ask.context === STUCK.context && ask.from === other).length, b.noted(tendyOf(lead))]).toEqual([tendyOf(lead), 0, [troubleRow(STUCK)]])
+    })
+
+    test("trouble naming a Tendy that has ended and held nothing goes to no stranger: one row on the owner's board; one naming a living Tendy that holds no part the owner handed is refused, though a later one named holds one", async () => {
+      const b = await make([chore, crew([]), turning], roles)
+      const lead = await b.wear("lead")
+      const stranger = started(await lead.call("chore.start", {}))
+      const idle = started(await lead.call("crew.startAs", { role: "worker", parts: "" }))
+      const refusedAnswer = await lead.call("chore.trouble", { tendies: `${idle} ${stranger}` })
+      await lead.end(idle, "done")
+      const toBoard = await lead.call("chore.trouble", { tendies: `${idle}` })
+      await b.advance(0)
+      expect([kindOf(refusedAnswer), shownOn(toBoard), b.asks().filter((ask) => ask.context === STUCK.context && ask.from === stranger).length, b.noted(tendyOf(lead))]).toEqual(["denied", tendyOf(lead), 0, [troubleRow(STUCK)]])
     })
 
     test("a part's listener runs as the Tendy holding it, with a second Tend acting as the hander, and for no other Tendy", async () => {

@@ -32,7 +32,7 @@ import type { Supervisor } from "./toolkit"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 import type { Handing } from "./holding"
-import type { Trouble } from "./owing"
+import type { Named, Trouble } from "./owing"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -85,7 +85,7 @@ export type Tend = {
   resultOf(tendy: TendyRef): Promise<Answer>
   proposeName(name: string): Promise<Answer>
   ask(ask: Ask): Promise<Answer>
-  trouble(tendy: TendyId, trouble: Trouble): Promise<Answer>
+  trouble(tendies: Named, trouble: Trouble): Promise<Answer>
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
@@ -125,7 +125,7 @@ export type Host = {
   resultOf(tend: Tend, tendy: TendyId): Promise<Answer>
   proposeName(tend: Tend, name: string): Promise<Answer>
   ask(tend: Tend, ask: Ask): Promise<Answer>
-  trouble(tend: Tend, toolkit: ToolkitId, tendy: TendyId, trouble: Trouble): Promise<Answer>
+  trouble(tend: Tend, toolkit: ToolkitId, tendies: Named, trouble: Trouble): Promise<Answer>
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
@@ -306,7 +306,7 @@ export const openTend = (opening: Opening): Opened => {
       notThePerson(PERSON_ASKS_NOBODY, () =>
         askerOf(caller.who) === ask.from ? act(() => host.ask(tend, ask)) : Promise.resolve(refused("denied", "an ask is its asker's own: from names the Tendy raising it")),
       ),
-    trouble: (tendy, trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, toolkit, tendy, trouble))),
+    trouble: (tendies, trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, toolkit, tendies, trouble))),
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),

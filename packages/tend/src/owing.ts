@@ -55,13 +55,17 @@ export const owedAfter = (entry: RosterEntry, counted: readonly CallName[], held
 
 export type Nearest = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "board"; readonly on: TendyId } | { readonly kind: "refused"; readonly answer: Answer }
 
-export const nearest = (roster: Roster, handedTo: (tendy: TendyId) => readonly Handed[], owner: TendyId, toolkit: ToolkitId, named: TendyId): Nearest => {
-  const holders = roster.entries.filter((entry) => handedTo(entry.id).some((one) => one.toolkit === toolkit && one.by === owner)).map((entry) => entry.id)
-  const live = getTendy(roster, named)
-  if (live !== null && (named === owner || holders.includes(named))) return { kind: "tendy", tendy: named }
-  if (live !== null) return { kind: "refused", answer: refused("denied", `${live.name} holds no part of ${toolkit} handed by the Tendy its code acts as: trouble goes to that Tendy or to one holding a part it handed`) }
-  const next = holders[0]
-  return next === undefined ? { kind: "board", on: owner } : { kind: "tendy", tendy: next }
+export type Named = readonly [TendyId, ...TendyId[]]
+
+export const nearest = (roster: Roster, handedTo: (tendy: TendyId) => readonly Handed[], owner: TendyId, toolkit: ToolkitId, named: Named): Nearest => {
+  if (named.length === 0) return { kind: "refused", answer: refused("invalid", "trouble names the Tendies to show it to, nearest first: name at least one") }
+  const alive = named.flatMap((tendy) => {
+    const entry = getTendy(roster, tendy)
+    return entry === null ? [] : [entry]
+  })[0]
+  if (alive === undefined) return { kind: "board", on: owner }
+  if (alive.id === owner || handedTo(alive.id).some((one) => one.toolkit === toolkit && one.by === owner)) return { kind: "tendy", tendy: alive.id }
+  return { kind: "refused", answer: refused("denied", `${alive.name} holds no part of ${toolkit} handed by the Tendy its code acts as: trouble goes to that Tendy or to one holding a part it handed`) }
 }
 
 export type Showing = {
