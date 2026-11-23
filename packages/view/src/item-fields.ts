@@ -95,7 +95,9 @@ export type ToolsRead = { readonly kind: "unsaved" } | { readonly kind: "reading
 
 export type ToolRow = ServerTool & { readonly chosen: boolean }
 
-export type ToolPicks = { readonly rows: readonly ToolRow[]; readonly notes: readonly string[] }
+export type ToolPicks = { readonly rows: readonly ToolRow[]; readonly notes: readonly string[]; readonly filters: boolean }
+
+export const TOOLS_SCREENFUL = 12
 
 const namesIn = (value: Json): readonly string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [])
 
@@ -106,11 +108,22 @@ const toolNotes = (server: string, read: ToolsRead): readonly string[] => {
   return read.tools.length === 0 ? [`${server} lists no tools.`] : []
 }
 
-export const toolPicksOf = (server: string, read: ToolsRead, value: Json): ToolPicks => {
+const matches = (tool: ServerTool, filter: string): boolean => `${tool.name} ${tool.description}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase())
+
+export const toolPicksOf = (server: string, read: ToolsRead, value: Json, filter: string): ToolPicks => {
   const pinned = namesIn(value)
   const listed = read.kind === "read" ? read.tools : []
-  const gone = pinned.filter((name) => !listed.some((tool) => tool.name === name)).map((name) => ({ name, description: `${server} does not list it now`, chosen: true }))
-  return { rows: [...listed.map((tool) => ({ ...tool, chosen: pinned.includes(tool.name) })), ...gone], notes: toolNotes(server, read) }
+  const filters = listed.length > TOOLS_SCREENFUL
+  const firsts = pinned.map((name) => ({ name, description: listed.find((tool) => tool.name === name)?.description ?? `${server} does not list it now`, chosen: true }))
+  const rest = listed.filter((tool) => !pinned.includes(tool.name) && (!filters || matches(tool, filter))).map((tool) => ({ ...tool, chosen: false }))
+  const unmatched = filters && filter !== "" && rest.length === 0 ? [`No other tool ${server} lists matches ${filter}.`] : []
+  return { rows: [...firsts, ...rest], notes: [...toolNotes(server, read), ...unmatched], filters }
+}
+
+export const pinsWith = (value: Json, name: string, on: boolean): readonly string[] => {
+  const pinned = namesIn(value)
+  if (!on) return pinned.filter((one) => one !== name)
+  return pinned.includes(name) ? pinned : [...pinned, name]
 }
 
 const PARTS = { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" } as const

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
-import { executableOffersOf, fieldsApplyingOf, itemWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
+import { executableOffersOf, fieldsApplyingOf, itemWith, pinsWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { thrownWords } from "../../../../packages/world/src/index"
-import { cx } from "../kit/icons"
+import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
@@ -99,13 +99,30 @@ function ExecutableField({ drawn, on, kind }: { readonly drawn: Drawn; readonly 
 }
 
 function ToolsField({ drawn, server }: { readonly drawn: Drawn; readonly server: string }) {
+  const [filter, setFilter] = useState("")
   const value = valueAt(drawn.item, drawn.field.path) ?? []
   const read: ToolsRead = server === "" ? { kind: "unsaved" } : (drawn.tools.get(server) ?? { kind: "reading" })
-  const picks = toolPicksOf(server, read, value)
-  const pinned = picks.rows.filter((row) => row.chosen).map((row) => row.name)
-  const flip = (name: string, on: boolean): void => drawn.onChoose(on ? [...pinned, name] : pinned.filter((one) => one !== name))
+  const picks = toolPicksOf(server, read, value, filter)
+  const flip = (name: string, on: boolean): void => drawn.onChoose(pinsWith(value, name, on))
   return (
     <div className="flex basis-full flex-col">
+      {picks.filters ? (
+        <span className="flex h-8 items-center gap-2 border-b border-line text-muted">
+          <Icon name="search" size={14} />
+          <input
+            type="search"
+            aria-label={`Filter the tools ${server} lists`}
+            placeholder={`Filter the tools ${server} lists`}
+            autoCorrect="off"
+            autoCapitalize="off"
+            autoComplete="off"
+            spellCheck={false}
+            className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 font-mono text-ui text-ink outline-none placeholder:font-sans placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
+            value={filter}
+            onChange={(event) => setFilter(event.currentTarget.value)}
+          />
+        </span>
+      ) : null}
       {picks.rows.length === 0 ? null : (
         <ul aria-label={drawn.field.label} className="m-0 list-none p-0">
           {picks.rows.map((row) => (

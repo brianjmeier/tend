@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { RoleId, type ItemField } from "../../protocol/src/index"
-import { executableOffersOf, fieldsApplyingOf, itemWith, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, rolePicksOf, toolPicksOf, trimmedOf } from "./item-fields"
+import { executableOffersOf, fieldsApplyingOf, itemWith, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, pinsWith, rolePicksOf, toolPicksOf, trimmedOf, TOOLS_SCREENFUL } from "./item-fields"
 
 const MACHINES = [
   { value: "local", label: "This machine" },
@@ -127,21 +127,42 @@ describe("a program's path", () => {
 describe("pinned tools", () => {
   const TOOLS = { kind: "read", tools: [{ name: "search", description: "Finds notes" }, { name: "write", description: "Writes a note" }] } as const
 
-  test("are picked from the tools the server lists, and a pinned tool the server no longer lists is still shown as pinned", () => {
-    const picks = toolPicksOf("notes", TOOLS, ["write", "gone"])
+  test("are picked from the tools the server lists, the pinned first in the order they were pinned, and a pinned tool the server no longer lists is still shown as pinned", () => {
+    const picks = toolPicksOf("notes", TOOLS, ["write", "gone"], "")
     expect(picks.rows).toEqual([
-      { name: "search", description: "Finds notes", chosen: false },
       { name: "write", description: "Writes a note", chosen: true },
       { name: "gone", description: "notes does not list it now", chosen: true },
+      { name: "search", description: "Finds notes", chosen: false },
     ])
-    expect(picks.notes).toEqual([])
+    expect([picks.notes, picks.filters]).toEqual([[], false])
+  })
+
+  test("past a screenful, are filtered by name or what they do; the pinned stay listed first whatever is typed, and a filter that matches no other says so", () => {
+    const many = { kind: "read", tools: Array.from({ length: TOOLS_SCREENFUL + 1 }, (_, at) => ({ name: `tool_${at}`, description: at === 3 ? "Opens a board" : "Does a thing" })) } as const
+    expect([toolPicksOf("boards", many, [], "").filters, toolPicksOf("boards", { kind: "read", tools: many.tools.slice(1) }, [], "").filters]).toEqual([true, false])
+    const picks = toolPicksOf("boards", many, ["tool_9", "tool_2"], "BOARD")
+    expect(picks.rows.map((row) => [row.name, row.chosen])).toEqual([
+      ["tool_9", true],
+      ["tool_2", true],
+      ["tool_3", false],
+    ])
+    expect(toolPicksOf("boards", many, ["tool_9"], "zz").notes).toEqual(["No other tool boards lists matches zz."])
+  })
+
+  test("are kept in the order the person pinned them: one pinned goes last, one unpinned leaves the rest as they were", () => {
+    expect([pinsWith(["write", "gone"], "search", true), pinsWith(["write", "gone", "search"], "gone", false), pinsWith(["write"], "write", true), pinsWith(null, "write", true)]).toEqual([
+      ["write", "gone", "search"],
+      ["write", "search"],
+      ["write"],
+      ["write"],
+    ])
   })
 
   test("say in words why there is nothing to offer", () => {
-    expect(toolPicksOf("notes", { kind: "unsaved" }, []).notes).toEqual(["Its tools are offered once it is added and signed in."])
-    expect(toolPicksOf("notes", { kind: "reading" }, []).notes).toEqual(["Reading the tools notes lists."])
-    expect(toolPicksOf("notes", { kind: "refused", why: 'The MCP server "notes" is signed out' }, []).notes).toEqual(['The MCP server "notes" is signed out'])
-    expect(toolPicksOf("notes", { kind: "read", tools: [] }, []).notes).toEqual(["notes lists no tools."])
+    expect(toolPicksOf("notes", { kind: "unsaved" }, [], "").notes).toEqual(["Its tools are offered once it is added and signed in."])
+    expect(toolPicksOf("notes", { kind: "reading" }, [], "").notes).toEqual(["Reading the tools notes lists."])
+    expect(toolPicksOf("notes", { kind: "refused", why: 'The MCP server "notes" is signed out' }, [], "").notes).toEqual(['The MCP server "notes" is signed out'])
+    expect(toolPicksOf("notes", { kind: "read", tools: [] }, [], "").notes).toEqual(["notes lists no tools."])
   })
 })
 

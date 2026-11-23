@@ -45,7 +45,7 @@ const daemon = (first: readonly McpProxyServer[]) => {
         servers = mcpProxyServersIn(choice.value ?? [])
         return answered({ kind: "done", done: { written: choice.id } })
       },
-      "mcpProxy.tools": ({ server }) => (signed.has(server) ? answered(TOOLS) : failed(400, "invalid", `The MCP server "${server}" is signed out on mac: sign in under MCP servers in mac's settings.`)),
+      "mcpProxy.tools": ({ server }) => (signed.has(server) ? answered(server === "shelves" ? MANY : TOOLS) : failed(400, "invalid", `The MCP server "${server}" is signed out on mac: sign in under MCP servers in mac's settings.`)),
       "mcpProxy.list": () => answered(servers.map((one) => ({ ...one, pinned: [...one.pinned], signedIn: signed.has(one.name) }))),
       "mcpProxy.signIn.begin": ({ server }) => answered({ key: `k-${server}`, url: `https://${server}.example.test/authorize?state=s-1` }),
       "mcpProxy.signIn.complete": ({ key, landing }) => {
@@ -67,6 +67,8 @@ const TOOLS = [
   { name: "search", description: "Finds notes" },
   { name: "write", description: "Writes a note" },
 ]
+
+const MANY = Array.from({ length: 20 }, (_, at) => ({ name: `shelf_${String(at).padStart(2, "0")}`, description: at === 7 ? "Moves a book between shelves" : "Lists a shelf" }))
 
 const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
 
@@ -162,6 +164,39 @@ describe("MCP servers in this machine's settings", () => {
     await waitFor(() => expect(within(serverRow("notes")).getByText("pinned write")).toBeDefined())
     expect(shown.called("mcpProxy.tools")).toEqual([{ machine: "mac", server: "notes" }])
     expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([[{ ...NOTES, pinned: ["write"] }, { name: "boards", url: "https://boards.example/mcp", pinned: [] }]])
+  })
+
+  test("a server with more tools than a screenful offers a filter as the folder picker does; the pinned stay listed first, and pins are kept in the order they were pinned", async () => {
+    const SHELVES: McpProxyServer = { name: "shelves", url: "https://shelves.example/mcp", pinned: ["shelf_12"] }
+    const shown = daemon([SHELVES])
+    shown.signed.add("shelves")
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("shelves")).not.toBeNull())
+    await press(within(serverRow("shelves")).getByRole("button", { name: "Edit" }))
+    const pins = (): readonly string[] => within(entry()).getAllByRole("switch").map((one) => one.getAttribute("aria-label") ?? "")
+    await waitFor(() => expect(pins()).toHaveLength(20))
+    expect(pins().slice(0, 2)).toEqual(["Pin shelf_12", "Pin shelf_00"])
+    const filter = within(entry()).getByRole("searchbox", { name: "Filter the tools shelves lists" })
+    await act(async () => void fireEvent.change(filter, { target: { value: "book" } }))
+    expect(pins()).toEqual(["Pin shelf_12", "Pin shelf_07"])
+    await press(within(entry()).getByRole("switch", { name: "Pin shelf_07" }))
+    await act(async () => void fireEvent.change(filter, { target: { value: "nothing like it" } }))
+    expect([pins(), within(entry()).getByRole("status").textContent]).toEqual([["Pin shelf_12", "Pin shelf_07"], "No other tool shelves lists matches nothing like it."])
+    await act(async () => void fireEvent.change(filter, { target: { value: "" } }))
+    await press(within(entry()).getByRole("switch", { name: "Pin shelf_03" }))
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(entry()).toBeNull())
+    expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([[{ ...SHELVES, pinned: ["shelf_12", "shelf_07", "shelf_03"] }]])
+  })
+
+  test("a server with a screenful of tools or fewer has no filter", async () => {
+    const shown = daemon([NOTES])
+    shown.signed.add("notes")
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Edit" }))
+    await waitFor(() => expect(within(entry()).getAllByRole("switch")).toHaveLength(2))
+    expect(within(entry()).queryByRole("searchbox")).toBeNull()
   })
 
   test("a signed-out server says in the daemon's words why it offers no tools, and a tool pinned before is still shown pinned", async () => {
