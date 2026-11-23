@@ -86,9 +86,9 @@ export type SshHosts = { readonly hosts: readonly string[]; readonly notes: read
 
 export const sshHosts = struct<SshHosts>({ hosts: list(text), notes: list(text) })
 
-export type ProgramFound = { readonly kind: "found"; readonly adapter: string; readonly path: string } | { readonly kind: "missing"; readonly adapter: string }
+export type ProgramFound = { readonly kind: "found"; readonly adapter: string; readonly called: string; readonly path: string } | { readonly kind: "missing"; readonly adapter: string; readonly called: string }
 
-export const programFound = union<ProgramFound>({ found: { adapter: text, path: text }, missing: { adapter: text } })
+export const programFound = union<ProgramFound>({ found: { adapter: text, called: text, path: text }, missing: { adapter: text, called: text } })
 
 export type ProgramsOf = { readonly machine: string }
 

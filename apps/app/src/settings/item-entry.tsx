@@ -10,7 +10,7 @@ import { PressMenu } from "../kit/menu"
 import { FOCUS_RING, Press } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { Switch } from "../kit/switch"
-import { AS_WRITTEN, FIELD, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
+import { FIELD, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
 import type { Place } from "./declared"
 import { Note } from "./note"
 import { outcomeOf } from "../outcome"
@@ -149,7 +149,7 @@ const controlOf = (drawn: Drawn): ReactNode => {
         onChange={(event) => drawn.onText(event.currentTarget.value)}
       />
     )
-  return pickedField({ label: field.label, control, value, place: offers, words: AS_WRITTEN, onChoose: drawn.onChoose }) ?? <input type="text" aria-label={field.label} className={cx(FIELD, "flex-1")} value={textIn(value)} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
+  return pickedField({ label: field.label, control, value, place: offers, onChoose: drawn.onChoose }) ?? <input type="text" aria-label={field.label} className={cx(FIELD, "flex-1")} value={textIn(value)} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
 }
 
 const withTexts = (item: Json, fields: readonly ItemField[], texts: ReadonlyMap<string, string>): Parsed => {

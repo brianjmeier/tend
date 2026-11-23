@@ -41,13 +41,14 @@ const OFFERS: Readonly<Record<string, Pickable>> = {
 
 const FOUND: Readonly<Record<string, Json>> = {
   local: [
-    { kind: "found", adapter: "claude-code", path: "/opt/claude" },
-    { kind: "missing", adapter: "pi" },
+    { kind: "found", adapter: "claude-code", called: "Claude Code", path: "/opt/claude" },
+    { kind: "missing", adapter: "pi", called: "Pi" },
+    { kind: "missing", adapter: "codex", called: "Codex" },
   ],
   devbox: [
-    { kind: "missing", adapter: "claude-code" },
-    { kind: "found", adapter: "pi", path: "/far/pi" },
-    { kind: "missing", adapter: "codex" },
+    { kind: "missing", adapter: "claude-code", called: "Claude Code" },
+    { kind: "found", adapter: "pi", called: "Pi", path: "/far/pi" },
+    { kind: "missing", adapter: "codex", called: "Codex" },
   ],
 }
 
@@ -163,7 +164,7 @@ describe("Settings › Programs", () => {
     fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
     await pick("Machine", "devbox")
     await waitFor(() => expect(notes("kind")).toBe(""))
-    await pick("Kind", "pi")
+    await pick("Kind", "Pi")
     await press(await waitFor(() => within(form()).getByRole("button", { name: "Use /far/pi" })))
     expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi")
     expect([...form().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
@@ -178,11 +179,11 @@ describe("Settings › Programs", () => {
     const shown = daemon({ programs: [], ladders: [] }, NOBODY)
     await adding(shown)
     await pick("Machine", "devbox")
-    await pick("Kind", "codex")
-    await waitFor(() => expect(notes("executable")).toBe("devbox has no codex on its path: type where it is."))
+    await pick("Kind", "Codex")
+    await waitFor(() => expect(notes("executable")).toBe("devbox has no Codex on its path: type where it is."))
     await pick("Machine", "Home's machine")
-    await waitFor(() => expect(notes("executable")).toBe("Home's machine has no codex on its path: type where it is."))
-    await pick("Kind", "claude-code")
+    await waitFor(() => expect(notes("executable")).toBe("Home's machine has no Codex on its path: type where it is."))
+    await pick("Kind", "Claude Code")
     await waitFor(() => expect(within(form()).getByRole("button", { name: "Use /opt/claude" })).toBeDefined())
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/home/me/claude" } })
     expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
@@ -194,7 +195,7 @@ describe("Settings › Programs", () => {
     await adding(shown)
     fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
     await pick("Machine", "Home's machine")
-    await pick("Kind", "claude-code")
+    await pick("Kind", "Claude Code")
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "opt" } })
     await press(within(form()).getByRole("button", { name: "Save" }))
     expect(within(form()).getByRole("alert").textContent).toBe("the program spare's executable opt is not an absolute path")

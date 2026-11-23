@@ -106,11 +106,11 @@ describe("a list's item is drawn from the fields the list declares", () => {
     await press(document.querySelector("button") as HTMLElement)
     await pick("Machine", "devbox")
     await pick("Machine", "This machine")
-    await act(async () => answers.get("local")!({ kind: "read", found: [{ kind: "found", adapter: "pi", path: "/bin/pi" }] }))
-    await act(async () => answers.get("devbox")!({ kind: "read", found: [{ kind: "found", adapter: "codex", path: "/bin/codex" }] }))
+    await act(async () => answers.get("local")!({ kind: "read", found: [{ kind: "found", adapter: "pi", called: "Pi", path: "/bin/pi" }] }))
+    await act(async () => answers.get("devbox")!({ kind: "read", found: [{ kind: "found", adapter: "codex", called: "Codex", path: "/bin/codex" }] }))
     await press(within(entry()).getByRole("button", { name: "Kind" }))
     const menu = await waitFor(() => document.querySelector('[aria-label="Kind"][role="menu"]') as HTMLElement)
-    expect(within(menu).getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["pi"])
+    expect(within(menu).getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Pi"])
   })
 
   test("the title of a row wraps and is never cut", async () => {

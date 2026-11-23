@@ -17,7 +17,7 @@ const REASONING_LEVELS = ["off", "minimal", "low", "medium", "high"] as const
 
 const TOP_LEVELS = ["xhigh", "max"] as const
 
-const WHO = "Pi"
+export const WHO = "Pi"
 
 const levelsOf = (model: Record<string, unknown>): readonly string[] => {
   if (model.reasoning !== true) return []

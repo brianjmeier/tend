@@ -1,5 +1,5 @@
 import {
-  AUTOMATIONS_CHOICES,
+  AUTOMATIONS_OPTIONS,
   askerOf,
   canWrite,
   closest,
@@ -231,7 +231,7 @@ export const garden = (planted: Planted): Garden => {
   const roles = new Map([...given].map(([id, role]) => [id, holdingBase(role, base)]))
   const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses }> =>
     new Map([
-      [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing }] as const,
+      [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing }] as const,
       ...[...toolkits.values(), ...roles.values()].flatMap((owner) => [
         ...owner.settings.map((setting) => [setting.id, { default: setting.default, control: setting.control, refuses: setting.refuses }] as const),
         ...owner.secrets.map((secret) => [secret.id, { default: null, control: { kind: "secret" } as Control, refuses: refusesNothing }] as const),

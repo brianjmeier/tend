@@ -13,7 +13,7 @@ export const NUDGE_AFTER_SETTING: SettingDeclaration = {
   id: NUDGE_AFTER,
   label: "Minutes a head stands with green checks before the review bot is asked again",
   default: "15",
-  control: { kind: "select", options: NUDGE_AFTER_MINUTES },
+  control: { kind: "select", options: [{ value: "15", words: "15 minutes" }, { value: "30", words: "30 minutes" }, { value: "60", words: "An hour" }] },
   refuses: refusesNothing,
 }
 

@@ -36,7 +36,7 @@ const hours = (settings: readonly SettingDeclaration[]): Toolkit =>
     id: "hours",
     name: "Working hours",
     settings: [
-      { id: "hours.zone", label: "Time zone", default: "utc", control: { kind: "select", options: ["utc", "local"] }, refuses: refusesNothing },
+      { id: "hours.zone", label: "Time zone", default: "utc", control: { kind: "select", options: [{ value: "utc", words: "Utc" }, { value: "local", words: "Local" }] }, refuses: refusesNothing },
       { id: "hours.limits", label: "Limits", default: { daily: 8, weekly: 40 }, control: { kind: "json" }, refuses: refusesNothing },
       ...settings,
     ],
@@ -56,7 +56,7 @@ const role = (name: string, tools: readonly string[], settings: readonly Setting
 const builder = (): Role =>
   role("builder", ["hours.now"], [
     { id: "builder.model", label: "Model", default: "small", control: { kind: "text" }, refuses: refusesNothing },
-    { id: "builder.safety", label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing },
+    { id: "builder.safety", label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviewing" }, { value: "yolo", words: "Yolo" }] }, refuses: refusesNothing },
     { id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text" }, refuses: refusesNothing },
   ])
 
@@ -156,7 +156,7 @@ describe("declarations", () => {
   })
 
   test("Tend's own setting is declared beside the code's, under no owner's name, and code that declares the same id is refused naming both", async () => {
-    const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing }
+    const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviewing" }, { value: "yolo", words: "Yolo" }] }, refuses: refusesNothing }
     const taken = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], [])]), [own])
     expect(taken.kind).toBe("declared")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
@@ -167,7 +167,7 @@ describe("declarations", () => {
   })
 
   test("each setting is listed under the words of who declares it: Tend's own under Tend, a toolkit's under its name, a role's under the role's name, never an id", async () => {
-    const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing }
+    const own: SettingDecl = { id: id("gate.safety"), label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing }
     const found = declarationsOf(registryOf([hours([])], [role(GARDENER, ["hours.now"], []), builder()]), [own])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => found.declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [DEFAULTS], gardenAlone: [], ...ALL_HERE })

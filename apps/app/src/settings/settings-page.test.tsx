@@ -34,13 +34,13 @@ const GARDENS = [
 
 type Declared = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
 
-const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: ["reviewing", "yolo"] }, default: "reviewing" }
+const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, default: "reviewing" }
 const REPOSITORY: Declared = { id: "builder.repository", heading: "Builder", label: "The repository each Builder works in", control: { kind: "text" }, default: "" }
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
 const DECISION_FIELDS: readonly ItemField[] = [
   { path: ["says"], label: "Says", control: { kind: "text" } },
-  { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: ["allow", "refuse", "readOnlyGit"] } },
-  { path: ["grants", "on"], label: "On", control: { kind: "select", options: ["command", "tool", "edit", "read", "mcp", "web", "other"] } },
+  { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] } },
+  { path: ["grants", "on"], label: "On", control: { kind: "select", options: [{ value: "command", words: "Commands" }, { value: "tool", words: "Tend's tools" }, { value: "edit", words: "File edits" }, { value: "read", words: "File reads" }, { value: "mcp", words: "MCP tools" }, { value: "web", words: "Web requests" }, { value: "other", words: "Other calls" }] } },
   { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" } },
   { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" } },
   { path: ["until"], label: "Until", control: { kind: "moment" } },
@@ -48,8 +48,8 @@ const DECISION_FIELDS: readonly ItemField[] = [
 const DECISIONS: Declared = { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", starts: STARTS, fields: DECISION_FIELDS }, default: [] }
 const SOUND: Declared = { id: "agents.sound", heading: "Agents", label: "Sound", control: { kind: "toggle" }, default: true }
 const LAYOUT: Declared = { id: "agents.layout", heading: "Agents", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
-const PACE: Declared = { id: "agents.pace", heading: "Agents", label: "Pace", control: { kind: "select", options: ["slow", "steady", "brisk", "fast", "racing"] }, default: "steady" }
-const RELEASE: Declared = { id: "models.release", heading: "Tend", label: "Stop a rested Tendy's program", control: { kind: "select", options: ["never", "5", "15", "30", "60"] }, default: "never" }
+const PACE: Declared = { id: "agents.pace", heading: "Agents", label: "Pace", control: { kind: "select", options: [{ value: "slow", words: "Slow" }, { value: "steady", words: "Steady" }, { value: "brisk", words: "Brisk" }, { value: "fast", words: "Fast" }, { value: "racing", words: "Racing" }] }, default: "steady" }
+const RELEASE: Declared = { id: "models.release", heading: "Tend", label: "Stop a rested Tendy's program", control: { kind: "select", options: [{ value: "never", words: "Never" }, { value: "5", words: "After 5 minutes idle" }, { value: "15", words: "After 15 minutes idle" }, { value: "30", words: "After 30 minutes idle" }, { value: "60", words: "After 60 minutes idle" }] }, default: "never" }
 const TOKEN: Declared = { id: "github.token", heading: "GitHub", label: "GitHub token", control: { kind: "secret" }, default: null }
 
 type Daemon = {
@@ -227,10 +227,10 @@ describe("Home's settings, as they are declared", () => {
     expect(mark("gate.safety")).toBe("default")
   })
 
-  test("declared words are shown as they are", async () => {
+  test("a select shows the words it declares for each option, never the value it keeps", async () => {
     await openHome(atHome([SAFETY], ALWAYS).client)
     const choices = within(row("gate.safety")).getAllByRole("radio").map((radio) => radio.textContent)
-    expect(choices).toEqual(["reviewing", "yolo"])
+    expect(choices).toEqual(["Reviews each call", "Lets every call through"])
   })
 
   test("the list is read once when the page opens, and nothing polls", async () => {
@@ -251,23 +251,23 @@ describe("Home's settings, as they are declared", () => {
 })
 
 describe("writing, per control", () => {
-  test("a select of four options or fewer is a Segmented; choosing writes it to Home and the list is read again", async () => {
+  test("a select of four options or fewer is a Segmented of the words it declares; choosing writes its value to Home and the list is read again", async () => {
     const home = atHome([SAFETY], ALWAYS)
     await openHome(home.client)
-    await press(within(row("gate.safety")).getByRole("radio", { name: "yolo" }))
+    await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     await waitFor(() => expect(mark("gate.safety")).toBe("chosen here"))
     expect(home.writes()).toEqual([{ tendy: HOME, id: SettingId.spelled("gate.safety"), path: [], value: "yolo" }])
     expect(home.lists()).toBe(2)
   })
 
-  test("a select of more than four options is a menu", async () => {
+  test("a select of more than four options is a menu, named by the words of the option kept", async () => {
     const home = atHome([PACE], ALWAYS)
     await openHome(home.client)
     expect(within(row("agents.pace")).queryByRole("radiogroup")).toBeNull()
-    expect(within(row("agents.pace")).getByRole("button", { name: "Pace" }).textContent).toBe("steady")
+    expect(within(row("agents.pace")).getByRole("button", { name: "Pace" }).textContent).toBe("Steady")
   })
 
-  test("Release reads its minutes as words: never by default, and choosing after 15 minutes idle writes 15", async () => {
+  test("Release shows the words it declares: Never by default, and choosing After 15 minutes idle writes 15", async () => {
     const home = atHome([RELEASE], ALWAYS)
     await openHome(home.client)
     const trigger = within(row("models.release")).getByRole("button", { name: "Stop a rested Tendy's program" })
@@ -281,7 +281,7 @@ describe("writing, per control", () => {
     const offered = items.map((item) => item.textContent)
     await press(items[2] as HTMLElement)
     await waitFor(() => expect(mark("models.release")).toBe("chosen here"))
-    expect([shown, offered, home.writes()]).toEqual(["never", ["never", "after 5 minutes idle", "after 15 minutes idle", "after 30 minutes idle", "after 60 minutes idle"], [{ tendy: HOME, id: SettingId.spelled("models.release"), path: [], value: "15" }]])
+    expect([shown, offered, home.writes()]).toEqual(["Never", ["Never", "After 5 minutes idle", "After 15 minutes idle", "After 30 minutes idle", "After 60 minutes idle"], [{ tendy: HOME, id: SettingId.spelled("models.release"), path: [], value: "15" }]])
   })
 
   test("a toggle is a switch", async () => {
@@ -326,27 +326,27 @@ describe("writing, per control", () => {
     const home = atHome([SAFETY], ALWAYS)
     await openHome(home.client)
     expect(within(row("gate.safety")).queryByRole("button", { name: "Use the default" })).toBeNull()
-    await press(within(row("gate.safety")).getByRole("radio", { name: "yolo" }))
+    await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     await waitFor(() => expect(mark("gate.safety")).toBe("chosen here"))
     await press(within(row("gate.safety")).getByRole("button", { name: "Use the default" }))
     await waitFor(() => expect(mark("gate.safety")).toBe("default"))
     expect(home.writes().at(-1)!.value).toBeNull()
-    expect(within(row("gate.safety")).getByRole("radio", { name: "reviewing" }).getAttribute("aria-checked")).toBe("true")
+    expect(within(row("gate.safety")).getByRole("radio", { name: "Reviews each call" }).getAttribute("aria-checked")).toBe("true")
   })
 
   test("an answer of refused puts its words under the row, and the row shows what the daemon holds", async () => {
     const home = atHome([SAFETY], () => refusedWrite("gate.safety cannot take that value"))
     await openHome(home.client)
-    await press(within(row("gate.safety")).getByRole("radio", { name: "yolo" }))
+    await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     await waitFor(() => expect(within(row("gate.safety")).getByRole("alert").textContent).toBe("gate.safety cannot take that value"))
     expect(mark("gate.safety")).toBe("default")
-    expect(within(row("gate.safety")).getByRole("radio", { name: "reviewing" }).getAttribute("aria-checked")).toBe("true")
+    expect(within(row("gate.safety")).getByRole("radio", { name: "Reviews each call" }).getAttribute("aria-checked")).toBe("true")
   })
 
   test("a write that waits for a link is not refused: the row says what waits and for which link, and shows what the daemon holds", async () => {
     const home = atHome([SAFETY], () => waiting("call-9", "devbox"))
     await openHome(home.client)
-    await press(within(row("gate.safety")).getByRole("radio", { name: "yolo" }))
+    await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     await waitFor(() => expect(within(row("gate.safety")).getByRole("status").textContent).toBe("A setting for Home waits for the link to devbox."))
     expect(within(row("gate.safety")).queryByRole("alert")).toBeNull()
     expect(mark("gate.safety")).toBe("default")
@@ -700,7 +700,7 @@ describe("saving (ledger 240 #4)", () => {
     const home = atHome([SAFETY, REPOSITORY], ALWAYS)
     const gated = gatedWrites(home.client)
     await openHome(gated.client)
-    await press(within(row("gate.safety")).getByRole("radio", { name: "yolo" }))
+    await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
     const field = within(row(REPOSITORY.id)).getByRole("textbox")
     fireEvent.change(field, { target: { value: "/srv/shelf.git" } })
     await act(async () => void fireEvent.blur(field))
@@ -717,12 +717,12 @@ describe("saving (ledger 240 #4)", () => {
     const home = atHome([SAFETY], ALWAYS)
     const gated = gatedWrites(home.client)
     await openHome(gated.client)
-    await press(within(row("gate.safety")).getByRole("radio", { name: "yolo" }))
-    expect(within(row("gate.safety")).getByRole("radio", { name: "yolo" }).getAttribute("aria-checked")).toBe("true")
+    await press(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }))
+    expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
     expect(mark("gate.safety")).toBe("chosen here")
     await act(async () => gated.open())
     await waitFor(() => expect(home.lists()).toBe(2))
-    expect(within(row("gate.safety")).getByRole("radio", { name: "yolo" }).getAttribute("aria-checked")).toBe("true")
+    expect(within(row("gate.safety")).getByRole("radio", { name: "Lets every call through" }).getAttribute("aria-checked")).toBe("true")
   })
 })
 
@@ -810,10 +810,12 @@ describe("a list", () => {
 
   const until = (id: string): HTMLInputElement => within(entry(id)).getByLabelText("Until") as HTMLInputElement
 
+  const WORDS: Readonly<Record<string, string>> = { allow: "Allow", refuse: "Refuse", command: "Commands", read: "File reads" }
+
   const fill = async (id: string, decision: typeof RUN): Promise<void> => {
     type(id, "Says", decision.says)
-    await press(within(entry(id)).getByRole("radio", { name: decision.grants.kind }))
-    await pick(id, "On", decision.grants.on)
+    await press(within(entry(id)).getByRole("radio", { name: WORDS[decision.grants.kind] }))
+    await pick(id, "On", WORDS[decision.grants.on]!)
     type(id, "Pattern", decision.grants.pattern)
     fireEvent.change(until(id), { target: { value: decision.until.slice(0, 16) } })
   }
@@ -825,8 +827,8 @@ describe("a list", () => {
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
     expect(within(row(DECISIONS.id)).getByRole("group", { name: `New item for ${DECISIONS.label}` })).toBeDefined()
-    expect([typed(DECISIONS.id, "Says").value, typed(DECISIONS.id, "Pattern").value, word(DECISIONS.id, "On"), word(DECISIONS.id, "Role"), until(DECISIONS.id).value]).toEqual(["", "", "command", "Every role", ""])
-    expect(within(entry(DECISIONS.id)).getByRole("radio", { name: "allow" }).getAttribute("aria-checked")).toBe("true")
+    expect([typed(DECISIONS.id, "Says").value, typed(DECISIONS.id, "Pattern").value, word(DECISIONS.id, "On"), word(DECISIONS.id, "Role"), until(DECISIONS.id).value]).toEqual(["", "", "Commands", "Every role", ""])
+    expect(within(entry(DECISIONS.id)).getByRole("radio", { name: "Allow" }).getAttribute("aria-checked")).toBe("true")
     expect(entry(DECISIONS.id).querySelector("textarea")).toBeNull()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
     expect(entry(DECISIONS.id)).toBeNull()
@@ -875,11 +877,11 @@ describe("a list", () => {
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
-    await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "refuse" }))
+    await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "Refuse" }))
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(entry(DECISIONS.id)).getByRole("alert").textContent).toBe(REFUSED))
     expect(within(row(DECISIONS.id)).getAllByRole("alert")).toHaveLength(1)
-    expect(within(entry(DECISIONS.id)).getByRole("radio", { name: "refuse" }).getAttribute("aria-checked")).toBe("true")
+    expect(within(entry(DECISIONS.id)).getByRole("radio", { name: "Refuse" }).getAttribute("aria-checked")).toBe("true")
     expect(items(DECISIONS.id)).toEqual([])
     await fill(DECISIONS.id, RUN)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
@@ -933,7 +935,7 @@ describe("a list", () => {
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
-    expect([typed(DECISIONS.id, "Says").value, word(DECISIONS.id, "On"), typed(DECISIONS.id, "Pattern").value, until(DECISIONS.id).value]).toEqual(["Read the docs.", "read", "/docs/*", "2099-01-01T00:00"])
+    expect([typed(DECISIONS.id, "Says").value, word(DECISIONS.id, "On"), typed(DECISIONS.id, "Pattern").value, until(DECISIONS.id).value]).toEqual(["Read the docs.", "File reads", "/docs/*", "2099-01-01T00:00"])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
     expect(sent(shown, before)).toEqual([])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
@@ -951,7 +953,7 @@ describe("a list", () => {
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read-only git." }))
-    expect([within(entry(DECISIONS.id)).getByRole("radio", { name: "readOnlyGit" }).getAttribute("aria-checked"), typed(DECISIONS.id, "Pattern").value, word(DECISIONS.id, "Role")]).toEqual(["true", "", "Builder"])
+    expect([within(entry(DECISIONS.id)).getByRole("radio", { name: "Read-only git" }).getAttribute("aria-checked"), typed(DECISIONS.id, "Pattern").value, word(DECISIONS.id, "Role")]).toEqual(["true", "", "Builder"])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(sent(shown, before)).toEqual([[GIT]]))
   })

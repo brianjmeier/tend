@@ -611,14 +611,14 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
 
   describe("once Home is started, the programs found", () => {
     const home = (machine: string): Data => ({ ...fixture(), machines: [LOCAL, { kind: "connected", machine: "devbox" }], tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
-    const found = (adapter: string, path: string): ProgramFound => ({ kind: "found", adapter, path })
+    const found = (adapter: string, path: string): ProgramFound => ({ kind: "found", adapter, called: adapter, path })
     const programsIn = (shown: SetUp): Extract<SetUp, { readonly kind: "programs" }> => {
       if (shown.kind !== "programs") throw new Error(`the page is on ${shown.kind}`)
       return shown
     }
 
     test("on one machine, when Home runs where you sit: each found program by name, machine and path, none listed, with the line about settings", () => {
-      const reads: SetUpReads = { ...READING, programs: new Map([["local", { kind: "read", found: [found("claude-code", "/usr/local/bin/claude"), { kind: "missing", adapter: "pi" }, found("codex", "/opt/bin/codex")] }]]) }
+      const reads: SetUpReads = { ...READING, programs: new Map([["local", { kind: "read", found: [found("claude-code", "/usr/local/bin/claude"), { kind: "missing", adapter: "pi", called: "Pi" }, found("codex", "/opt/bin/codex")] }]]) }
       const shown = programsIn(setUpOf(home("local"), FIXTURE_NOW, reads))
       expect(setUpMachinesOf(home("local"), shown.home)).toEqual(["local"])
       expect([shown.question, shown.reading, shown.notes, shown.later]).toEqual(["Which programs should Tendies use?", false, [], "Programs can be added later in settings."])
@@ -650,7 +650,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
     test("a machine still being read says so, one that could not be read says why, and one with none found says that", () => {
       const reads: SetUpReads = { ...READING, programs: new Map<string, ProgramsRead>([["devbox", { kind: "refused", why: "the link to devbox gave no answer" }]]) }
       const reading = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, reads))
-      const none = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, { ...reads, programs: new Map<string, ProgramsRead>([...reads.programs, ["local", { kind: "read", found: [{ kind: "missing", adapter: "pi" }] }]]) }))
+      const none = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, { ...reads, programs: new Map<string, ProgramsRead>([...reads.programs, ["local", { kind: "read", found: [{ kind: "missing", adapter: "pi", called: "Pi" }] }]]) }))
       expect([reading.reading, reading.notes, none.reading, none.notes]).toEqual([
         true,
         ["The programs on devbox could not be read: the link to devbox gave no answer"],

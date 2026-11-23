@@ -126,7 +126,7 @@ describe("the tracer: set up from the ssh hosts the Mac knows, on two real daemo
   })
 
   test("the programs found on devbox name the stand-in on its launch PATH, and none other is assumed", () => {
-    expect(seen.found.find((one) => one.adapter === "claude-code")).toEqual({ kind: "found", adapter: "claude-code", path: `${root}/bin/claude` })
+    expect(seen.found.find((one) => one.adapter === "claude-code")).toEqual({ kind: "found", adapter: "claude-code", called: "Claude Code", path: `${root}/bin/claude` })
     expect(seen.entry).toEqual({ name: "claude-code", kind: "claude-code", machine: HOST, executable: `${root}/bin/claude`, on: true })
   })
 

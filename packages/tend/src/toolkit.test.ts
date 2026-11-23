@@ -136,6 +136,19 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     )
   })
 
+  test("a select whose options do not say their words is refused when declared, in words that say what to write, inside a list too", () => {
+    const UNWORDED = 'has no words: a select says what a person calls each option, like options: [{ value: "readOnlyGit", words: "Read-only git" }]'
+    const zone = { id: "hours.zone", label: "Zone", default: "utc", control: { kind: "select", options: ["utc", "local"] }, refuses: refusesNothing } as const
+    const blank = { ...zone, control: { kind: "select", options: [{ value: "utc", words: "UTC" }, { value: "local", words: " " }] } } as const
+    const fields = [{ path: ["says"], label: "Says", control: { kind: "text" } }, { path: ["on"], label: "On", control: { kind: "select", options: [{ value: "command" }] } }] as const
+    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: "", on: "command" }, fields }, refuses: refusesNothing } as const
+    const worded = { ...zone, control: { kind: "select", options: [{ value: "utc", words: "UTC" }, { value: "local", words: "This machine's clock" }] } } as const
+    expect(() => defineToolkit(toolkit({ settings: [zone as never] }))).toThrow(`toolkit "hours": settings[0].control.options[0] ${UNWORDED}`)
+    expect(() => defineToolkit(toolkit({ settings: [blank] }))).toThrow(`toolkit "hours": settings[0].control.options[1] ${UNWORDED}`)
+    expect(() => defineToolkit(toolkit({ settings: [notes as never] }))).toThrow(`toolkit "hours": settings[0].control.fields[1].control.options[0] ${UNWORDED}`)
+    expect(defineToolkit(toolkit({ settings: [worded] })).settings.map((one) => one.control)).toEqual([worded.control])
+  })
+
   test("a list whose fields the page cannot draw is refused when declared, naming the field", () => {
     const fields = [{ path: ["says"], label: "Says", control: { kind: "text" } }] as const
     const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: 7 }, fields }, refuses: refusesNothing } as const

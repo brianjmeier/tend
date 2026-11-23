@@ -10,7 +10,7 @@ export const PAGES_AT_MOST = 19
 
 export const CLIENT = { name: "tend", title: "Tend", version: "0" }
 
-const WHO = "Codex"
+export const WHO = "Codex"
 
 type Step = { readonly kind: "answer"; readonly answer: ModelsAnswer } | { readonly kind: "result"; readonly result: Fields } | { readonly kind: "gone" }
 

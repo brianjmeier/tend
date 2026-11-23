@@ -10,7 +10,7 @@ export const MODELS_ARGS = ["-p", "--safe-mode", "--no-session-persistence", "--
 
 export const modelsAsked = (): string => JSON.stringify({ type: "control_request", request_id: MODELS_REQUEST, request: { subtype: "initialize" } })
 
-const WHO = "Claude Code"
+export const WHO = "Claude Code"
 
 const offersOf = (models: unknown): ModelsAnswer => {
   if (!Array.isArray(models)) return unreadable(WHO, "its answer carries no list of models")

@@ -1206,7 +1206,7 @@ const POST_TOOL = `import { defineToolkit, done, refusesNothing } from "tend"
 export default defineToolkit({
   id: "post",
   name: "Post",
-  settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: ["grey", "blue"] }, refuses: refusesNothing }],
+  settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing }],
   secrets: [],
   tools: {
     send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as never, input.body) },
@@ -8172,16 +8172,16 @@ describe("the set-up flow's two reads: the ssh hosts the machine you sit at know
       const nowhere = await rpc(pair.home, "machines.programs", pair.home.app, { machine: "attic" })
       await pair.stop()
       expect(here.body).toEqual([
-        { kind: "found", adapter: "claude-code", path: `${shaped.bins.near}/claude` },
-        { kind: "missing", adapter: "pi" },
-        { kind: "missing", adapter: "codex" },
-        { kind: "missing", adapter: "opencode" },
+        { kind: "found", adapter: "claude-code", called: "Claude Code", path: `${shaped.bins.near}/claude` },
+        { kind: "missing", adapter: "pi", called: "Pi" },
+        { kind: "missing", adapter: "codex", called: "Codex" },
+        { kind: "missing", adapter: "opencode", called: "OpenCode" },
       ])
       expect(there.body).toEqual([
-        { kind: "missing", adapter: "claude-code" },
-        { kind: "missing", adapter: "pi" },
-        { kind: "found", adapter: "codex", path: `${shaped.bins.far}/codex` },
-        { kind: "missing", adapter: "opencode" },
+        { kind: "missing", adapter: "claude-code", called: "Claude Code" },
+        { kind: "missing", adapter: "pi", called: "Pi" },
+        { kind: "found", adapter: "codex", called: "Codex", path: `${shaped.bins.far}/codex` },
+        { kind: "missing", adapter: "opencode", called: "OpenCode" },
       ])
       expect([nowhere.status, (nowhere.body as { readonly error: { readonly why: string } }).error.why]).toEqual([404, "Tend links no machine attic, so machines.programs is not asked there"])
     } finally {

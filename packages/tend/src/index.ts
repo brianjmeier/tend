@@ -71,6 +71,7 @@ export type {
   FieldControl,
   ItemField,
   ListControl,
+  SelectOption,
   Decoder,
   Hand,
   Json,

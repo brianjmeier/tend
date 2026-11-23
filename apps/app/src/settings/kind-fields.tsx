@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-import type { FieldControl, Json, RoleId } from "../../../../packages/protocol/src/index"
+import type { FieldControl, Json, RoleId, SelectOption } from "../../../../packages/protocol/src/index"
 import type { Choice } from "../../../../packages/view/src/index"
 import { machinePicksOf, momentOf, momentShownOf, rolePicksOf, type Picks } from "../../../../packages/view/src/item-fields"
 import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
@@ -22,10 +22,6 @@ export type FieldPlace = {
   readonly hosts: ReadHosts
 }
 
-export type Words = (option: string) => string
-
-export const AS_WRITTEN: Words = (option) => option
-
 export const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
 const SEGMENTED_MOST = 4
@@ -34,9 +30,11 @@ const CHOOSE_ONE = "Choose one"
 
 const HOURS_MOST = 9_999
 
-export function SelectField({ label, options, value, words, onChoose }: { readonly label: string; readonly options: readonly string[]; readonly value: string; readonly words: Words; readonly onChoose: (value: string) => void }) {
-  if (options.length <= SEGMENTED_MOST) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option, label: words(option) }))} onChange={onChoose} />
-  return <PressMenu kind="ghost" label={label} menuLabel={label} word={value === "" ? CHOOSE_ONE : words(value)} icon="chevron_d" width={200} items={options.map((option) => ({ kind: "item", label: words(option), onSelect: () => onChoose(option) }))} />
+const optionWords = (options: readonly SelectOption[], value: string): string => (value === "" ? CHOOSE_ONE : (options.find((option) => option.value === value)?.words ?? value))
+
+export function SelectField({ label, options, value, onChoose }: { readonly label: string; readonly options: readonly SelectOption[]; readonly value: string; readonly onChoose: (value: string) => void }) {
+  if (options.length <= SEGMENTED_MOST) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option.value, label: option.words }))} onChange={onChoose} />
+  return <PressMenu kind="ghost" label={label} menuLabel={label} word={optionWords(options, value)} icon="chevron_d" width={200} items={options.map((option) => ({ kind: "item", label: option.words, onSelect: () => onChoose(option.value) }))} />
 }
 
 function DurationField({ label, value, onCommit }: { readonly label: string; readonly value: Json; readonly onCommit: (value: number) => void }) {
@@ -76,9 +74,9 @@ function MomentField({ label, value, timeZone, onChoose }: { readonly label: str
   return <input type="datetime-local" aria-label={label} className={FIELD} value={momentShownOf(value, timeZone)} onChange={(event) => onChoose(momentOf(event.currentTarget.value, timeZone))} />
 }
 
-export type Drawing = { readonly label: string; readonly control: FieldControl; readonly value: Json; readonly place: FieldPlace; readonly words: Words; readonly onChoose: (value: Json) => void }
+export type Drawing = { readonly label: string; readonly control: FieldControl; readonly value: Json; readonly place: FieldPlace; readonly onChoose: (value: Json) => void }
 
-export const pickedField = ({ label, control, value, place, words, onChoose }: Drawing): ReactNode | null => {
+export const pickedField = ({ label, control, value, place, onChoose }: Drawing): ReactNode | null => {
   if (control.kind === "count") {
     const count = countShownOf(value, control)
     return <NumberField label={label} value={count.value} least={count.least} most={count.most} unit={null} onCommit={onChoose} />
@@ -86,7 +84,7 @@ export const pickedField = ({ label, control, value, place, words, onChoose }: D
   if (control.kind === "duration") return <DurationField label={label} value={value} onCommit={onChoose} />
   if (control.kind === "sshHost") return <SshHostField label={label} value={value} read={place.hosts} onChoose={onChoose} />
   if ((control.kind === "folder" || control.kind === "repository") && place.folders.kind === "on") return <FolderField label={label} value={value} takes={control.kind} place={place.folders} onChoose={onChoose} />
-  if (control.kind === "select") return <SelectField label={label} options={control.options} value={typeof value === "string" ? value : ""} words={words} onChoose={onChoose} />
+  if (control.kind === "select") return <SelectField label={label} options={control.options} value={typeof value === "string" ? value : ""} onChoose={onChoose} />
   if (control.kind === "toggle") return <Switch label={label} on={value === true} onFlip={onChoose} />
   if (control.kind === "moment") return <MomentField label={label} value={value} timeZone={place.timeZone} onChoose={onChoose} />
   if (control.kind === "machine") {

@@ -6,7 +6,7 @@ import { personsLayer } from "./launch"
 
 export const MODELS_ARGS = ["--pure", "models"] as const
 
-const WHO = "OpenCode"
+export const WHO = "OpenCode"
 
 const MODEL_ID = /^[^/\s]+\/\S+$/
 

@@ -127,11 +127,13 @@
     {
       "kind": "found",
       "adapter": "claude-code",
+      "called": "Claude Code",
       "path": "/usr/local/bin/claude"
     },
     {
       "kind": "missing",
-      "adapter": "pi"
+      "adapter": "pi",
+      "called": "Pi"
     }
   ],
   "memory.configure": {

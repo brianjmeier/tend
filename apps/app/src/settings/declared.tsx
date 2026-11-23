@@ -14,7 +14,6 @@ import { ListRows } from "./list-items"
 import { fieldPlaceOf, offersOf, parsed } from "./item-entry"
 import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
 import { ProgramRows, PROGRAMS } from "./programs"
-import { MODELS_RELEASE, releaseWords } from "./release"
 import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy"
 import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
@@ -22,7 +21,7 @@ import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder
 import type { FolderPlace } from "./folder-picker"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "./linked-machines"
 import type { ReadHosts } from "./use-hosts"
-import { AS_WRITTEN, pickedField, type Words } from "./kind-fields"
+import { pickedField } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
 import { MARK, ROW, SECTION_BODY } from "./row"
 
@@ -99,12 +98,12 @@ function JsonField({ setting, value, onCommit, onBroken }: { readonly setting: S
   )
 }
 
-function Field({ setting, now, state, words, place }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly words: Words; readonly place: Place }): ReactNode {
+function Field({ setting, now, state, place }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly place: Place }): ReactNode {
   const choose = (value: Json): void => state.write(setting, { kind: "value", value })
   const control = setting.control
   if (control.kind === "secret" || control.kind === "list") return null
   if (control.kind === "json") return <JsonField setting={setting} value={now.value} onCommit={choose} onBroken={(why) => state.refuse(setting, why)} />
-  return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), words, onChoose: choose }) ?? <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
+  return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), onChoose: choose }) ?? <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
 }
 
 const fromWords = (from: From, place: Place): string => {
@@ -154,7 +153,7 @@ function SecretPresses({ given, entering, onClear, onEnter }: { readonly given: 
   )
 }
 
-function SettingRow({ listed, state, place, words }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly words: Words }) {
+function SettingRow({ listed, state, place }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
   const now = shown(listed, state.edits.get(setting.id), place.here)
   return (
@@ -167,7 +166,7 @@ function SettingRow({ listed, state, place, words }: { readonly listed: ListedSe
             {listed.above.kind === "chosen" ? "Use what is above" : "Use the default"}
           </Press>
         ) : null}
-        <Field setting={setting} now={now} state={state} words={words} place={place} />
+        <Field setting={setting} now={now} state={state} place={place} />
       </div>
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
@@ -206,10 +205,10 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   if (listed.setting.id === YOUR_FOLDER && place.yourFolder.kind === "here")
     return (
       <YourFolderRows place={place.yourFolder} value={listed.setting.value}>
-        <SettingRow listed={listed} state={state} place={place} words={AS_WRITTEN} />
+        <SettingRow listed={listed} state={state} place={place} />
       </YourFolderRows>
     )
-  return <SettingRow listed={listed} state={state} place={place} words={listed.setting.id === MODELS_RELEASE ? releaseWords : AS_WRITTEN} />
+  return <SettingRow listed={listed} state={state} place={place} />
 }
 
 const programItems = (listing: Listing): readonly ListItem[] => (listing.kind === "read" ? (listing.listed.find((each) => each.setting.id === PROGRAMS)?.items ?? []) : [])

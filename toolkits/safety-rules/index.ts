@@ -1,6 +1,6 @@
 import { defineToolkit, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type Ruling, type Settle, type Tend } from "tend"
 
-import { decisionsRefusal, inForce, ONS, readDecisions, type Decision, type Read } from "./decisions"
+import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
 import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
@@ -48,8 +48,8 @@ const DECISIONS_LIST: ListControl = {
   starts: { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" },
   fields: [
     { path: ["says"], label: "Says", control: { kind: "text" } },
-    { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: ["allow", "refuse", "readOnlyGit"] } },
-    { path: ["grants", "on"], label: "On", control: { kind: "select", options: ONS } },
+    { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] } },
+    { path: ["grants", "on"], label: "On", control: { kind: "select", options: ON_OPTIONS } },
     { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" } },
     { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" } },
     { path: ["until"], label: "Until", control: { kind: "moment" } },

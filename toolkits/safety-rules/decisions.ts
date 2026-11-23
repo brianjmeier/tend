@@ -4,6 +4,10 @@ export type On = "command" | "tool" | CallKind
 
 export const ONS: readonly On[] = ["command", "tool", "edit", "read", "mcp", "web", "other"]
 
+const ON_WORDS: Readonly<Record<On, string>> = { command: "Commands", tool: "Tend's tools", edit: "File edits", read: "File reads", mcp: "MCP tools", web: "Web requests", other: "Other calls" }
+
+export const ON_OPTIONS = ONS.map((on) => ({ value: on, words: ON_WORDS[on] }))
+
 export type Grants = { readonly kind: "allow" | "refuse"; readonly on: On; readonly pattern: string } | { readonly kind: "readOnlyGit" }
 
 export type Decision = {

@@ -1,4 +1,4 @@
-import { isRecord, isZonedMoment, type Json, type RoleId } from "../../protocol/src/index"
+import { isRecord, isZonedMoment, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
 import type { Choice } from "./index"
 import type { ProgramsRead } from "./set-up"
 
@@ -51,13 +51,16 @@ const unread = (on: MachineRead, what: string): readonly string[] | null => {
 
 export const CHOOSE_A_KIND = "Choose a kind"
 
+const kindsIn = (found: readonly ProgramFound[]): ReadonlyMap<string, string> => new Map(found.map((one) => [one.adapter, one.called]))
+
+const calledIn = (on: MachineRead, kind: string): string => (on.read?.kind === "read" ? (kindsIn(on.read.found).get(kind) ?? kind) : kind)
+
 export const programKindPicksOf = (on: MachineRead, value: Json): Picks<string> => {
   const chosen = textIn(value)
-  const word = chosen === "" ? CHOOSE_A_KIND : chosen
+  const word = chosen === "" ? CHOOSE_A_KIND : calledIn(on, chosen)
   const notes = unread(on, "can run")
   if (notes !== null || on.read?.kind !== "read") return { word, rows: [], notes: notes ?? [] }
-  const kinds = [...new Set(on.read.found.map((found) => found.adapter))]
-  return { word, rows: kinds.map((kind) => ({ value: kind, label: kind, chosen: kind === chosen })), notes: [] }
+  return { word, rows: [...kindsIn(on.read.found)].map(([kind, called]) => ({ value: kind, label: called, chosen: kind === chosen })), notes: [] }
 }
 
 export type Offers = { readonly offers: readonly string[]; readonly notes: readonly string[] }
@@ -68,7 +71,7 @@ export const executableOffersOf = (on: MachineRead, kind: Json, value: Json): Of
   const program = textIn(kind)
   if (program === "") return { offers: [], notes: ["Choose its kind first."] }
   const paths = on.read.found.flatMap((found) => (found.kind === "found" && found.adapter === program ? [found.path] : []))
-  if (paths.length === 0) return { offers: [], notes: [`${on.named} has no ${program} on its path: type where it is.`] }
+  if (paths.length === 0) return { offers: [], notes: [`${on.named} has no ${calledIn(on, program)} on its path: type where it is.`] }
   return { offers: paths.filter((path) => path !== textIn(value)), notes: [] }
 }
 

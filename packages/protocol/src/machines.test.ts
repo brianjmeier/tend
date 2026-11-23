@@ -96,8 +96,8 @@ describe("the ssh hosts the machine you sit at knows, and the programs a machine
   })
 
   test("a program is found at a path or missing, by the adapter's kind", () => {
-    const found = [{ kind: "found", adapter: "claude-code", path: "/usr/local/bin/claude" }, { kind: "missing", adapter: "pi" }]
+    const found = [{ kind: "found", adapter: "claude-code", called: "Claude Code", path: "/usr/local/bin/claude" }, { kind: "missing", adapter: "pi", called: "Pi" }]
     expect(found.map((one) => decodeWith(programFound, one))).toEqual(found.map((value) => ({ kind: "decoded", value }) as never))
-    expect([decodeWith(programFound, { kind: "found", adapter: "pi" }).kind, decodeWith(programFound, { kind: "missing", adapter: "pi", path: "/x" }).kind]).toEqual(["refused", "refused"])
+    expect([decodeWith(programFound, { kind: "found", adapter: "pi", called: "Pi" }).kind, decodeWith(programFound, { kind: "missing", adapter: "pi", called: "Pi", path: "/x" }).kind]).toEqual(["refused", "refused"])
   })
 })

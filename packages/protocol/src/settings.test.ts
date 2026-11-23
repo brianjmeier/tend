@@ -18,7 +18,8 @@ describe("a setting", () => {
   })
 
   test("its field writes only what it can make: a select one of its options, a toggle a boolean, text or a secret a string, JSON anything", () => {
-    expect([canWrite({ kind: "select", options: ["light", "dark"] }, "dark"), canWrite({ kind: "select", options: ["light"] }, "dark")]).toEqual([true, false])
+    const light = { value: "light", words: "Light" }
+    expect([canWrite({ kind: "select", options: [light, { value: "dark", words: "Dark" }] }, "dark"), canWrite({ kind: "select", options: [light] }, "dark"), canWrite({ kind: "select", options: [light] }, "Light")]).toEqual([true, false, false])
     expect([canWrite({ kind: "toggle" }, true), canWrite({ kind: "toggle" }, "true")]).toEqual([true, false])
     expect([canWrite({ kind: "text" }, "x"), canWrite({ kind: "secret" }, 1)]).toEqual([true, false])
     expect([canWrite({ kind: "json" }, { days: [1, 2] }), canWrite({ kind: "json" }, null)]).toEqual([true, true])
@@ -107,7 +108,7 @@ describe("a setting", () => {
       { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] } },
       { path: ["name"], label: "Name", control: { kind: "text" } },
       { path: ["pinned"], label: "Pinned tools", control: { kind: "mcpTools", server: ["name"] } },
-      { path: ["grants", "on"], label: "On", control: { kind: "select", options: ["command", "tool"] } },
+      { path: ["grants", "on"], label: "On", control: { kind: "select", options: [{ value: "command", words: "Command" }, { value: "tool", words: "Tool" }] } },
     ]
     expect(decodeWith(control, { kind: "list", titledBy: "name", starts: {}, fields }).kind).toBe("decoded")
     expect([{ kind: "list", titledBy: "x", starts: {}, fields: [] }, { kind: "secret" }].map((inner) => decodeWith(control, { kind: "list", titledBy: "name", starts: {}, fields: [{ path: ["x"], label: "X", control: inner }] }).kind)).toEqual(["refused", "refused"])
@@ -161,7 +162,7 @@ describe("a setting", () => {
 })
 
 describe("a listed setting", () => {
-  const setting = { id: "hours.zone", path: [], label: "Time zone", value: "local", control: { kind: "select", options: ["utc", "local"] } }
+  const setting = { id: "hours.zone", path: [], label: "Time zone", value: "local", control: { kind: "select", options: [{ value: "utc", words: "Utc" }, { value: "local", words: "Local" }] } }
   const kindOf = (value: unknown): string => decodeWith(listedSetting, value).kind
 
   test("says where its value comes from: chosen at a garden it names, or the default", () => {

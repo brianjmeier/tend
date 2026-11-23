@@ -191,8 +191,14 @@
     "control": {
       "kind": "select",
       "options": [
-        "light",
-        "dark"
+        {
+          "value": "light",
+          "words": "Light"
+        },
+        {
+          "value": "dark",
+          "words": "Dark"
+        }
       ]
     }
   },

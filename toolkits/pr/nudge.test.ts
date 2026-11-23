@@ -60,7 +60,7 @@ const posting = (g: Garden): void => g.world.http.respond("POST", COMMENTS, ok({
 describe("the review bot is asked again on the clock", () => {
   test("pr looks every 15 minutes and declares the age a head must reach as a setting, 15 minutes unless the person chooses another", () => {
     expect(WATCH_LOOK_MS).toBe(15 * 60_000)
-    expect([pr.settings.some((one) => one.id === NUDGE_AFTER_SETTING.id), NUDGE_AFTER_SETTING.default, NUDGE_AFTER_SETTING.control]).toEqual([true, "15", { kind: "select", options: ["15", "30", "60"] }])
+    expect([pr.settings.some((one) => one.id === NUDGE_AFTER_SETTING.id), NUDGE_AFTER_SETTING.default, NUDGE_AFTER_SETTING.control]).toEqual([true, "15", { kind: "select", options: [{ value: "15", words: "15 minutes" }, { value: "30", words: "30 minutes" }, { value: "60", words: "An hour" }] }])
   })
 
   test("a quiet pull request is asked with no event, the clock alone: green at its head, the head old enough, the bot's review older and nobody asking since the push", async () => {

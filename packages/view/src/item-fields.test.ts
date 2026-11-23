@@ -8,7 +8,7 @@ const MACHINES = [
   { value: "devbox", label: "devbox" },
 ]
 
-const FOUND = { kind: "read", found: [{ kind: "found", adapter: "pi", path: "/opt/pi" }, { kind: "missing", adapter: "codex" }, { kind: "found", adapter: "claude-code", path: "/opt/claude" }] } as const
+const FOUND = { kind: "read", found: [{ kind: "found", adapter: "pi", called: "Pi", path: "/opt/pi" }, { kind: "missing", adapter: "codex", called: "Codex" }, { kind: "found", adapter: "claude-code", called: "Claude Code", path: "/opt/claude" }] } as const
 
 describe("an item's field", () => {
   test("is written at its place, making the places it needs and keeping the rest as it was", () => {
@@ -55,13 +55,14 @@ describe("a role", () => {
 })
 
 describe("a program's kind", () => {
-  test("offers the programs Tend can run, as the chosen machine reports them", () => {
+  test("offers the programs Tend can run by the names the machine calls them, as it reports them, and keeps the kind as written", () => {
     const picks = programKindPicksOf({ machine: "devbox", named: "devbox", read: FOUND }, "pi")
-    expect(picks.rows.map((row) => [row.label, row.chosen])).toEqual([
-      ["pi", true],
-      ["codex", false],
-      ["claude-code", false],
+    expect(picks.rows.map((row) => [row.value, row.label, row.chosen])).toEqual([
+      ["pi", "Pi", true],
+      ["codex", "Codex", false],
+      ["claude-code", "Claude Code", false],
     ])
+    expect(picks.word).toBe("Pi")
     expect(programKindPicksOf({ machine: "devbox", named: "devbox", read: FOUND }, "").word).toBe("Choose a kind")
   })
 
@@ -79,7 +80,7 @@ describe("a program's path", () => {
   })
 
   test("says when nothing was found and the path is to be typed, and why else there is nothing to offer", () => {
-    expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "codex", "").notes).toEqual(["devbox has no codex on its path: type where it is."])
+    expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "codex", "").notes).toEqual(["devbox has no Codex on its path: type where it is."])
     expect(executableOffersOf({ machine: "", named: "", read: null }, "pi", "").notes).toEqual(["Choose its machine first."])
     expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "", "").notes).toEqual(["Choose its kind first."])
     expect(executableOffersOf({ machine: "devbox", named: "devbox", read: { kind: "refused", why: "it did not answer" } }, "pi", "").notes).toEqual(["What devbox has could not be read: it did not answer"])

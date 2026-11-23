@@ -2,6 +2,10 @@ import type { ProgramFound } from "../../protocol/src/index"
 import type { Files, World } from "../../world/src/index"
 import { claudeCode } from "./claude-code/index"
 import { TAKES as CLAUDE_CODE_TAKES } from "./claude-code/launch"
+import { WHO as CLAUDE_CODE } from "./claude-code/models"
+import { WHO as CODEX } from "./codex/models"
+import { WHO as OPENCODE } from "./opencode/models"
+import { WHO as PI } from "./pi/models"
 import { TAKES as CODEX_TAKES } from "./codex/launch"
 import { TAKES as OPENCODE_TAKES } from "./opencode/launch"
 import { TAKES as PI_TAKES } from "./pi/launch"
@@ -21,6 +25,7 @@ export type Adapter = {
   make(made: Made, entry: ProgramEntry): Program
   readonly door: HookDoor
   readonly command: string
+  readonly called: string
   readonly takes: Takes
 }
 
@@ -31,24 +36,28 @@ export const ADAPTERS: Adapters = {
     make: ({ world, homes }, entry) => claudeCode(world, { name: entry.name, executable: entry.executable, homes }),
     door: { call: claudeCodeHook.hookCall, answer: claudeCodeHook.hookAnswer, blocked: claudeCodeHook.hookBlocked },
     command: "claude",
+    called: CLAUDE_CODE,
     takes: CLAUDE_CODE_TAKES,
   },
   pi: {
     make: ({ world, homes }, entry) => pi(world, { name: entry.name, executable: entry.executable, homes }),
     door: { call: piHook.hookCall, answer: piHook.hookAnswer, blocked: piHook.hookBlocked },
     command: "pi",
+    called: PI,
     takes: PI_TAKES,
   },
   codex: {
     make: ({ world, homes }, entry) => codex(world, { name: entry.name, executable: entry.executable, homes }),
     door: { call: codexHook.hookCall, answer: codexHook.hookAnswer, blocked: codexHook.hookBlocked },
     command: "codex",
+    called: CODEX,
     takes: CODEX_TAKES,
   },
   opencode: {
     make: ({ world }, entry) => opencode(world, { name: entry.name, executable: entry.executable }),
     door: { call: opencodeHook.hookCall, answer: opencodeHook.hookAnswer, blocked: opencodeHook.hookBlocked },
     command: "opencode",
+    called: OPENCODE,
     takes: OPENCODE_TAKES,
   },
 }
@@ -76,7 +85,8 @@ export const programsFound = async (adapters: Adapters, files: Pick<Files, "isPr
   return Promise.all(
     KINDS.map(async (adapter): Promise<ProgramFound> => {
       const path = await foundIn(files, folders, adapters[adapter].command)
-      return path === null ? { kind: "missing", adapter } : { kind: "found", adapter, path }
+      const called = adapters[adapter].called
+      return path === null ? { kind: "missing", adapter, called } : { kind: "found", adapter, called, path }
     }),
   )
 }

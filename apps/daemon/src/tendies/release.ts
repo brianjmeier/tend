@@ -1,4 +1,4 @@
-import type { Json, TendyId } from "../../../../packages/protocol/src/index"
+import type { Json, SelectOption, TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
@@ -6,6 +6,8 @@ import type { Report } from "../scope/task"
 export const NEVER_RELEASED = "never"
 
 export const RELEASE_CHOICES: readonly string[] = [NEVER_RELEASED, "5", "15", "30", "60"]
+
+export const RELEASE_OPTIONS: readonly SelectOption[] = RELEASE_CHOICES.map((value) => ({ value, words: value === NEVER_RELEASED ? "Never" : `After ${value} minutes idle` }))
 
 const MINUTE_MS = 60_000
 

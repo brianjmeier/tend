@@ -1,8 +1,10 @@
 import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
 import { RoleId, SettingId, TendyId } from "./ids"
 
+export type SelectOption = { readonly value: string; readonly words: string }
+
 type Drawn =
-  | { readonly kind: "select"; readonly options: readonly string[] }
+  | { readonly kind: "select"; readonly options: readonly SelectOption[] }
   | { readonly kind: "toggle" }
   | { readonly kind: "text" }
   | { readonly kind: "json" }
@@ -28,7 +30,7 @@ export type ListControl = { readonly kind: "list"; readonly titledBy: string; re
 export type Control = Drawn | { readonly kind: "secret" } | ListControl
 
 const DRAWN = {
-  select: { options: list(text) },
+  select: { options: list(struct<SelectOption>({ value: text, words: text })) },
   toggle: {},
   text: {},
   json: {},
@@ -124,7 +126,7 @@ const listRefusal = (field: ListControl, value: Json): string | null => {
 
 export const kindRefusal = (field: Control | FieldControl, value: Json): string | null => {
   const cannot = `its ${field.kind} field cannot write it`
-  if (field.kind === "select") return typeof value === "string" && field.options.includes(value) ? null : cannot
+  if (field.kind === "select") return typeof value === "string" && field.options.some((option) => option.value === value) ? null : cannot
   if (field.kind === "toggle") return typeof value === "boolean" ? null : cannot
   if (field.kind === "json") return null
   if (field.kind === "list") return listRefusal(field, value)
@@ -216,6 +218,8 @@ export type SecretGiving = { readonly id: SettingId; readonly value: string | nu
 export const secretGiving = struct<SecretGiving>({ id: SettingId, value: nullable(text) })
 
 export const AUTOMATIONS_CHOICES = ["off", "on"] as const
+
+export const AUTOMATIONS_OPTIONS: readonly SelectOption[] = [{ value: "off", words: "Off" }, { value: "on", words: "On" }]
 
 export type Automations = (typeof AUTOMATIONS_CHOICES)[number]
 
