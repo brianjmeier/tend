@@ -42,7 +42,11 @@ describe("a setting", () => {
   test("a length of time is kept in milliseconds, at least its least, and refused in hours and minutes", () => {
     const idle = { kind: "duration", least: 60_000 } as const
     expect([canWrite(idle, 60_000), canWrite(idle, 7_200_000), canWrite(idle, 59_999), canWrite(idle, 90_000.5), canWrite(idle, "2h")]).toEqual([true, true, false, false, false])
-    expect(kindRefusal(idle, 30_000)).toBe("a length of time here is at least 1 minute, and 30000 milliseconds is less")
+    expect([kindRefusal(idle, 30_000), kindRefusal(idle, 0), kindRefusal({ kind: "duration", least: 7_200_000 }, 5_400_000)]).toEqual([
+      "a length of time here is at least 1 minute, and 30 seconds is shorter",
+      "a length of time here is at least 1 minute, and 0 seconds is shorter",
+      "a length of time here is at least 2 hours, and 1 hour 30 minutes is shorter",
+    ])
     expect([lengthWords(60_000), lengthWords(7_200_000), lengthWords(5_400_000), lengthWords(120_000)]).toEqual(["1 minute", "2 hours", "1 hour 30 minutes", "2 minutes"])
   })
 

@@ -31,7 +31,7 @@ const MINUTE_MS = 60_000
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`
 
 export const lengthWords = (ms: number): string => {
-  const minutes = Math.round(ms / MINUTE_MS)
+  const minutes = Math.floor(ms / MINUTE_MS)
   const hours = Math.floor(minutes / 60)
   const left = minutes % 60
   if (hours === 0) return counted(left, "minute")
@@ -39,6 +39,13 @@ export const lengthWords = (ms: number): string => {
 }
 
 const isWhole = (value: Json): value is number => typeof value === "number" && Number.isInteger(value)
+
+const timeWords = (ms: number): string => (ms < MINUTE_MS ? counted(Math.floor(ms / 1_000), "second") : lengthWords(ms))
+
+const shorterRefusal = (least: number, value: Json): string => {
+  const said = isWhole(value) ? `${timeWords(value)} is shorter` : `${JSON.stringify(value)} is not a whole number of milliseconds`
+  return `a length of time here is at least ${lengthWords(least)}, and ${said}`
+}
 
 const ONE_NAME = /^[^\s\p{Cc}-][^\s\p{Cc}]*$/u
 
@@ -56,7 +63,7 @@ export const kindRefusal = (field: Control, value: Json): string | null => {
   if (field.kind === "list") return Array.isArray(value) ? null : cannot
   if (field.kind === "folder") return folderRefusal(field.remote, value)
   if (field.kind === "count") return isWhole(value) && value >= field.least && value <= field.most ? null : `a count here is a whole number from ${field.least} to ${field.most}, and ${JSON.stringify(value)} is not`
-  if (field.kind === "duration") return isWhole(value) && value >= field.least ? null : `a length of time here is at least ${lengthWords(field.least)}, and ${isWhole(value) ? `${value} milliseconds is less` : `${JSON.stringify(value)} is not a whole number of milliseconds`}`
+  if (field.kind === "duration") return isWhole(value) && value >= field.least ? null : shorterRefusal(field.least, value)
   if (field.kind === "sshHost") return typeof value === "string" && (value === "" || ONE_NAME.test(value)) ? null : `an ssh host is one name from ~/.ssh/config, like devbox, and ${JSON.stringify(value)} is not one`
   return typeof value === "string" ? null : cannot
 }

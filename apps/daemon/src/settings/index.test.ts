@@ -255,7 +255,7 @@ describe("one write path", () => {
     ]).toEqual([
       "hours.folder cannot take that value: a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and tend-code does not start at /",
       "hours.most cannot take that value: a count here is a whole number from 1 to 100, and 0 is not",
-      "hours.idle cannot take that value: a length of time here is at least 1 minute, and 1000 milliseconds is less",
+      "hours.idle cannot take that value: a length of time here is at least 1 minute, and 1 second is shorter",
       'hours.host cannot take that value: an ssh host is one name from ~/.ssh/config, like devbox, and "dev box" is not one',
     ])
     expect(writer.doc().revision).toBe(before)
