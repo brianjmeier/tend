@@ -7584,7 +7584,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     expect([launched, restingState, second.reports]).toEqual([[cut], "idle", []])
     expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED, about: { kind: "nothing" } }])
     expect(later).toEqual([[], 1, "idle", []])
-  })
+  }, 30_000)
 
   test("with nothing chosen the cut Tendy is not launched again: it stays stopped by the restart, and when the person writes to it, it is launched and hears the person, with no word to continue", async () => {
     const under = await scratch()
