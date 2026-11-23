@@ -20,6 +20,7 @@ export const post = {
 
 export default defineToolkit({
   id: "review",
+  name: "Review",
   settings: [],
   secrets: [],
   tools: { work, post },

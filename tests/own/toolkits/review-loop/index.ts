@@ -196,6 +196,7 @@ const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
 
 export default defineToolkit({
   id: "review-loop",
+  name: "Review loop",
   settings: [],
   secrets: [],
   tools: {
