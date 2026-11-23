@@ -387,9 +387,11 @@ export const providerReason = (text: string): string | null => {
 
 export type TurnOf = "work" | "compaction"
 
+export type TurnEnding = "itself" | "stopped"
+
 export type TurnEvent =
   | { readonly kind: "started" }
-  | { readonly kind: "ended"; readonly of: TurnOf }
+  | { readonly kind: "ended"; readonly of: TurnOf; readonly how: TurnEnding }
   | { readonly kind: "interrupted" }
   | { readonly kind: "person-said" }
   | { readonly kind: "stalled"; readonly silentForMs: number }

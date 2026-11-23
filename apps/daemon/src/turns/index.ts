@@ -422,7 +422,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     }
     if (live !== null) wrote(live.aborted ? STOPPED_WRITING : null)
     if (live !== null && !life.aborted && live.of === "work" && (live.interrupted || gone)) tell(tendy, { kind: "interrupted" })
-    if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of })
+    if (live !== null && !life.aborted) tell(tendy, { kind: "ended", of: live.of, how: live.aborted || gone ? "stopped" : "itself" })
     await dispatch()
   }
 
@@ -961,7 +961,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
         quiet()
         if (live !== null) {
           ungrace(live)
-          tell(tendy, { kind: "ended", of: live.of })
+          tell(tendy, { kind: "ended", of: live.of, how: "stopped" })
         }
       }).catch(noted)
     },

@@ -569,6 +569,27 @@ describe("turn events", () => {
     expect(b.told).toContainEqual({ kind: "stopped", by: TEND })
   })
 
+  test("a turn that ends by itself is told as ended by itself, and one Tend or the person stops is told as stopped", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    await conversation.deliver(person("start"))
+    await settle()
+    for (const by of [TEND, PERSON]) {
+      b.holdCalls()
+      b.program.play([{ kind: "call", tool: "shelf_peek" }])
+      await conversation.deliver(person(`again, until ${by.kind} stops it`))
+      await settle()
+      await b.kept.events.stop(BUILDER, by)
+      b.freeCalls()
+      await settle()
+    }
+    expect(b.told.filter((event) => event.kind === "ended")).toEqual([
+      { kind: "ended", of: "work", how: "itself" },
+      { kind: "ended", of: "work", how: "stopped" },
+      { kind: "ended", of: "work", how: "stopped" },
+    ])
+  })
+
   test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
     const w = fakeWorld(FAKE_START)
     const life = new AbortController()
@@ -1411,7 +1432,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect([afterCompaction.filter((event) => event.kind === "ended" && event.of === "work"), endsOf(b.told).slice(afterCompaction.length)]).toEqual([[], [{ kind: "ended", of: "work" }, { kind: "ended", of: "work" }]])
+    expect([afterCompaction.filter((event) => event.kind === "ended" && event.of === "work"), endsOf(b.told).slice(afterCompaction.length)]).toEqual([[], [{ kind: "ended", of: "work", how: "itself" }, { kind: "ended", of: "work", how: "itself" }]])
   })
 
   test("after a compaction that failed, a turn the program begins by itself ends as work", async () => {
@@ -1423,7 +1444,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "compacting" }, { kind: "compaction-failed" }, { kind: "turn-started" }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work" }])
+    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself" }])
   })
 
   test("a turn the program begins by itself, with no compaction asked, ends as work, and so does a compaction the program runs inside a turn of work", async () => {
@@ -1434,7 +1455,7 @@ describe("which turns end as work and which as a compaction", () => {
     for (const event of [{ kind: "turn-started" }, { kind: "turn-ended" }, { kind: "turn-started" }, { kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-ended" }] as const) fed.feed(event)
     await settle()
     await settle()
-    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work" }, { kind: "ended", of: "work" }])
+    expect(endsOf(b.told)).toEqual([{ kind: "ended", of: "work", how: "itself" }, { kind: "ended", of: "work", how: "itself" }])
   })
 })
 

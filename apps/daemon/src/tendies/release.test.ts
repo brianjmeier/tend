@@ -32,7 +32,7 @@ const bench = (minutes: () => number | null) => {
 describe("idle Tendies are released", () => {
   test("a Tendy whose turn ended is released once it has rested the chosen minutes on the clock, and not a moment before", async () => {
     const b = bench(() => 15)
-    b.turns.send(TENDY, { kind: "ended", of: "work" })
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself" })
     await settle()
     b.fake.clock.advance(15 * MINUTE_MS - 1)
     await settle()
@@ -45,7 +45,7 @@ describe("idle Tendies are released", () => {
 
   test("words, a new turn or a question in between start the rest over", async () => {
     const b = bench(() => 5)
-    b.turns.send(TENDY, { kind: "ended", of: "work" })
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself" })
     await settle()
     b.fake.clock.advance(4 * MINUTE_MS)
     b.turns.send(TENDY, { kind: "started" })
@@ -53,7 +53,7 @@ describe("idle Tendies are released", () => {
     b.fake.clock.advance(10 * MINUTE_MS)
     await settle()
     const busy = [...b.released]
-    b.turns.send(TENDY, { kind: "ended", of: "work" })
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself" })
     await settle()
     b.fake.clock.advance(5 * MINUTE_MS)
     await settle()
@@ -64,7 +64,7 @@ describe("idle Tendies are released", () => {
   test("never releases when the setting is never, nor when it was changed to never after the turn ended", async () => {
     let minutes: number | null = 5
     const b = bench(() => minutes)
-    b.turns.send(TENDY, { kind: "ended", of: "work" })
+    b.turns.send(TENDY, { kind: "ended", of: "work", how: "itself" })
     await settle()
     minutes = null
     b.fake.clock.advance(60 * MINUTE_MS)
