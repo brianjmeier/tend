@@ -9,7 +9,6 @@ import { parsedJson } from "./index"
 
 export const DIAL_MS = 10_000
 export const SEAL_MS = 10_000
-export const DOOR_REFUSED_CODE = 4403
 export const LINE_DOWN = "the line to the daemon through the relay is down"
 
 export type Reach = { readonly lines: Lines; readonly crypto: Cryptography; readonly clock: Timers }
@@ -55,7 +54,6 @@ export const deviceKeyOf = (device: KeyPair): DeviceKey => ({ kty: "EC", crv: "P
 
 const closedDown = (code: number, reason: string, sealed: boolean): Down => {
   if (code === ROUTE_ENDPOINT_AWAY_CODE) return { kind: "away" }
-  if (code === DOOR_REFUSED_CODE) return { kind: "unpaired", why: reason }
   const why = reason === "" ? `the line closed with code ${code}` : reason
   return sealed ? { kind: "dropped", why } : { kind: "refused", why }
 }
