@@ -31,6 +31,7 @@ import {
   type PageBody,
   type PageId,
   type Pressed,
+  type PressKept,
   type RegionId,
   type RoleId,
   type Setting,
@@ -79,7 +80,7 @@ import { briefRefusal, type ListenerSource } from "../work"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { heldPress, notLoadedWords, type Sent, type Shown } from "../press"
+import { heldPress, notLoadedWords, pressEndedOf, type Sent, type Shown } from "../press"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -94,7 +95,7 @@ export type Listened = { readonly by: TendyId; readonly listener: ListenerSource
 export type RanOn = { readonly machine: string; readonly call: CallName; readonly input: Json }
 export type Gave = { readonly by: Hand; readonly path: string; readonly label: string | null }
 export type Noted = { readonly tendy: TendyId; readonly words: string }
-export type PressedOn = { readonly garden: TendyId; readonly pressed: Pressed }
+export type PressedOn = { readonly garden: TendyId; readonly kept: PressKept }
 
 export type Recorded = {
   readonly asks: readonly Ask[]
@@ -813,8 +814,9 @@ export const garden = (planted: Planted): Garden => {
     const parsed = CallName.parse(held.press.tool)
     if (parsed.kind === "refused" || toolAt(parsed.id) === null) return refused({ kind: "unknown", closest: [] }, notLoadedWords(held.press.label, held.press.tool))
     const pressed: Pressed = { label: held.press.label, tool: held.press.tool, input: held.press.input, region: sent.region, drawnBy: held.drawnBy, at: at() }
-    kept.presses.push({ garden: tendy, pressed })
-    return openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(), [], null)).tend.call(held.press.tool, held.press.input)
+    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(), [], null)).tend.call(held.press.tool, held.press.input)
+    kept.presses.push({ garden: tendy, kept: { pressed, ended: pressEndedOf(answer) } })
+    return answer
   }
 
   const listenerUnit = (key: string, from: number, listener: Listener, named: string, on: Opening): Unit => ({

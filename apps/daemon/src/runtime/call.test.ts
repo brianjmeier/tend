@@ -349,7 +349,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       return done("drawn", region)
     },
     pressHeld: () => ({ kind: "refused", answer: refused("unreachable", "no board is pressed in this test") }),
-    keepPressed: async () => null,
+    keepPressed: async () => undefined,
     say: async (to, words, pressed) => {
       c.events.push(`said ${to} ${words} pressed as ${pressed.label}`)
       return done("said", to)

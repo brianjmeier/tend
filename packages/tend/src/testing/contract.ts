@@ -29,7 +29,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { PageId, RegionId, type GardenBoard, type Letter, type Maker, type Pressed, type View } from "../../../protocol/src/index"
+import { PageId, RegionId, startedBy, type GardenBoard, type Letter, type Maker, type PressKept, type View } from "../../../protocol/src/index"
 import type { Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
@@ -72,7 +72,7 @@ export type PressingBench = {
   readonly home: TendyId
   wear(role: string): Tend | Promise<Tend>
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
-  pressed(tendy: TendyId): Promise<readonly Pressed[]>
+  pressed(tendy: TendyId): Promise<readonly PressKept[]>
   drawnOn(tendy: TendyId): Promise<readonly DrawnOn[]>
 }
 
@@ -1739,9 +1739,11 @@ export const handing = (make: MakeBench): void => {
 
 const ONLY_THE_PERSON = "only the person opens the vault, with their own press"
 
+const JAMMED = "the vault door is jammed, so it does not open"
+
 const HELD = "merges are held in this garden"
 
-const unstamped = (kept: readonly Pressed[]): readonly Omit<Pressed, "at">[] => kept.map(({ at: _at, ...rest }) => rest)
+const unstamped = (kept: readonly PressKept[]) => kept.map(({ pressed: { at: _at, ...rest }, ended }) => ({ ...rest, ended }))
 
 const refusedSaying = (answer: Answer, words: string): readonly [string, boolean] => [kindOf(answer), answer.kind === "refused" && answer.refusal.why.includes(words)]
 
@@ -1759,9 +1761,26 @@ export const pressing = (make: MakePressingBench): void => {
           onlyReads: false,
           call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", { door: input.door, garden: tend.caller.garden, label: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.label : null }) : refused("denied", ONLY_THE_PERSON)),
         },
+        jam: {
+          says: "Refuses every press: the vault door is jammed.",
+          input: { door: "string" },
+          onlyReads: false,
+          call: async () => refused("invalid", JAMMED),
+        },
+        hold: {
+          says: "Opens the vault once the test lets it.",
+          input: { door: "string" },
+          onlyReads: false,
+          call: async (_tend, input) => {
+            holding.entered()
+            await holding.released
+            return done("opened", { door: input.door })
+          },
+        },
       },
       [],
     )
+    const holding = { entered: (): void => undefined, released: Promise.resolve() }
     const vaulted = () => make([vault], [plain("keeper", ["vault.open"])])
 
     test("a tool that refuses every caller but the person runs from a press on what a Tendy drew, as the person in that Tendy's garden, and is refused from the Tendy's own call", async () => {
@@ -1781,7 +1800,7 @@ export const pressing = (make: MakePressingBench): void => {
       const shown = await b.drawnOn(own)
       const answer = await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })
       const kept = await b.pressed(own)
-      expect([shown, kindOf(answer), kept.map((one) => one.drawnBy)]).toEqual([[{ region: CANVAS, view: drawnOpen("vault.open", front), made: { kind: "tendy", tendy: own } }], "done", [{ kind: "tendy", tendy: own }]])
+      expect([shown, kindOf(answer), kept.map((one) => one.pressed.drawnBy)]).toEqual([[{ region: CANVAS, view: drawnOpen("vault.open", front), made: { kind: "tendy", tendy: own } }], "done", [{ kind: "tendy", tendy: own }]])
     })
 
     test("a press is kept on that Tendy with the label pressed, the tool, the input, the region and the Tendy that drew it", async () => {
@@ -1790,8 +1809,33 @@ export const pressing = (make: MakePressingBench): void => {
       const own = tendyOf(keeper)
       await keeper.draw(CANVAS, drawnOpen("vault.open", front))
       await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.open", input: front })
-      expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open the vault", tool: "vault.open", input: front, region: CANVAS, drawnBy: { kind: "tendy", tendy: own } }])
+      expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open the vault", tool: "vault.open", input: front, region: CANVAS, drawnBy: { kind: "tendy", tendy: own }, ended: { kind: "ran" } }])
       expect(await b.pressed(b.home)).toEqual([])
+    })
+
+    test("a press the tool refuses is kept as refused, with the tool's words", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, drawnOpen("vault.jam", front))
+      const answer = await b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.jam", input: front })
+      expect([refusedSaying(answer, JAMMED), (await b.pressed(own)).map((one) => one.ended)]).toEqual([["invalid", true], [{ kind: "refused", words: JAMMED }]])
+    })
+
+    test("a press is kept once its call has settled, and not while the call still runs", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, drawnOpen("vault.hold", front))
+      const entered = Promise.withResolvers<void>()
+      const released = Promise.withResolvers<void>()
+      holding.entered = () => entered.resolve()
+      holding.released = released.promise
+      const answer = b.pressOn(own, { region: CANVAS, at: 0, tool: "vault.hold", input: front })
+      await entered.promise
+      const whileRunning = await b.pressed(own)
+      released.resolve()
+      expect([whileRunning, kindOf(await answer), (await b.pressed(own)).map((one) => one.ended)]).toEqual([[], "done", [{ kind: "ran" }]])
     })
 
     test("a press for a region that holds no such press now, or for another tool or input than the one drawn, is refused in words, runs nothing and is not kept", async () => {
@@ -1895,6 +1939,20 @@ export const pressing = (make: MakePressingBench): void => {
       const told = await writer.told(own)
       const said = told.kind === "told" ? told.told.said.map((line) => [line.line, line.how.kind === "pressed" ? line.how.pressed.label : line.how.kind]) : told
       expect(said).toEqual([["ship it on Friday", "Tell it"]])
+    })
+
+    test("a Tendy a press starts is briefed with the brief the press drew, and none of what it was told reads as typed", async () => {
+      const crew = toolkit("crew", { start: { says: "Starts a writer with a brief.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start("writer", input.brief, "inside") } }, [])
+      const b = await make([crew], [plain("writer", [])])
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      const brief = { brief: "ship it on Friday" }
+      await writer.draw(CANVAS, { kind: "press", label: "Start one", tool: "crew.start", input: brief, glyph: null })
+      const started = await b.pressOn(own, { region: CANVAS, at: 0, tool: "crew.start", input: brief })
+      const tendy = startedBy(started)
+      const told = tendy === null ? null : await writer.told(tendy)
+      const typed = told !== null && told.kind === "told" ? [told.told.brief, told.told.said.filter((line) => line.how.kind === "typed").map((line) => line.line)] : told
+      expect([kindOf(started), typed]).toEqual(["done", ["ship it on Friday", []]])
     })
   })
 }

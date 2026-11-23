@@ -26,6 +26,7 @@ import {
   type Adopting,
   type Answer,
   type Pressed,
+  type PressKept,
   type ArchivedLine,
   type AskId,
   type At,
@@ -111,13 +112,14 @@ export type Tendies = {
   homeOn(): string | null
   startHome(machine: string, by: Hand): Promise<Answer>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
+  startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null): Promise<Answer>
   hand(tendy: TendyId, handed: Handed): Promise<Answer>
   takeBack(tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer>
   handedTo(tendy: TendyId): readonly Handed[]
   missed(tendy: TendyId): readonly Missed[]
   keepMissed(tendy: TendyId, missed: readonly Missed[]): Promise<void>
-  pressed(tendy: TendyId): readonly Pressed[]
-  keepPressed(tendy: TendyId, pressed: Pressed): Promise<Answer | null>
+  pressed(tendy: TendyId): readonly PressKept[]
+  keepPressed(tendy: TendyId, press: PressKept): Promise<void>
   say(saying: Saying, files: readonly KeptFile[]): Promise<Answer>
   sayPressed(tendy: TendyId, words: string, id: SayId, pressed: Pressed): Promise<Answer>
   wake(tendy: TendyId): Promise<Woken>
@@ -245,7 +247,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly handed: readonly Handed[] }
+type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly handed: readonly Handed[]; readonly pressed: Pressed | null }
 
 type Index = { readonly ids: readonly TendyId[] }
 
@@ -621,7 +623,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (picked !== null) await pinnedAtStart(latest, picked, by)
     if (latest !== written) await write(latest).catch((error: unknown) => report(`keeping the record of ${entry.name}`, error))
     touched()
-    await briefed(latest)
+    await briefed(latest, asked.pressed)
     return done("started", entry.id)
   }
 
@@ -630,18 +632,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (pinned.kind === "refused") report(`pinning ${entry.name} on the route it was started on`, new Error(pinned.refusal.why))
   }
 
-  const briefed = async (entry: Live): Promise<void> => {
+  const briefed = async (entry: Live, pressed: Pressed | null): Promise<void> => {
     if (entry.brief.trim() === "" || entry.helping !== null) return
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null
       ? refusedWith("gone", "its program ended before its brief reached it")
-      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+      : await conversation.deliver({ by: entry.startedBy, words: entry.brief, kind: "words", id: null, goes: "now", files: [], letter: null, pressed })
     if (delivered.kind !== "refused") return
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
 
-  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer> =>
-    started(start, by, { helping, handed, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
+  const startWith = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null): Promise<Answer> =>
+    started(start, by, { helping, handed, pressed, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
+
+  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer> => startWith(start, by, helping, handed, null)
 
   const hand = async (tendy: TendyId, handed: Handed): Promise<Answer> => {
     const entry = live(tendy)
@@ -657,11 +661,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await writer.commit(() => missedWith(tendy, missed))
   }
 
-  const keepPressed = async (tendy: TendyId, pressed: Pressed): Promise<Answer | null> => {
-    const entry = live(tendy)
-    if (!isLive(entry)) return entry
-    await writer.commit((doc) => pressedWith(doc, tendy, pressed))
-    return null
+  const keepPressed = async (tendy: TendyId, press: PressKept): Promise<void> => {
+    if (!isLive(live(tendy)) || ending.has(tendy)) return
+    await writer.commit((doc) => pressedWith(doc, tendy, press))
   }
 
   const takeBack = async (tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer> => {
@@ -1539,6 +1541,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     homeOn,
     startHome,
     start,
+    startWith,
     hand: (tendy, handed) => changed(tendy, hand(tendy, handed)),
     takeBack: (tendy, toolkit, part) => changed(tendy, takeBack(tendy, toolkit, part)),
     handedTo: (tendy) => handedIn(writer.doc(), tendy),

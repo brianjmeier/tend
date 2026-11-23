@@ -34,6 +34,14 @@ export type Pressed = { readonly label: string; readonly tool: string; readonly 
 
 export const pressed = struct<Pressed>({ label: text, tool: text, input: json, region: RegionId, drawnBy: maker, at })
 
+export type PressEnded = { readonly kind: "ran" } | { readonly kind: "refused"; readonly words: string }
+
+export const pressEnded = union<PressEnded>({ ran: {}, refused: { words: text } })
+
+export type PressKept = { readonly pressed: Pressed; readonly ended: PressEnded }
+
+export const pressKept = struct<PressKept>({ pressed, ended: pressEnded })
+
 export type Subject = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "settings" } | { readonly kind: "archive" } | { readonly kind: "health" } | { readonly kind: "terminal"; readonly tendy: TendyId }
 
 export const subject = union<Subject>({

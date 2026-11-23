@@ -1,4 +1,4 @@
-import { pressesOf, type Answer, type Json, type Maker, type Press, type RegionId, type View } from "../../protocol/src/index"
+import { pressesOf, type Answer, type Json, type Maker, type Press, type PressEnded, type RegionId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { canonical } from "./ports"
 
@@ -27,3 +27,5 @@ export const heldPress = (name: string, shown: Shown, sent: Sent): PressHeld => 
 export const notLoadedWords = (label: string, tool: string): string => `"${label}" calls ${tool}, and no tool ${tool} is loaded here, so the press runs nothing`
 
 export const pressElsewhereWords = (to: string): string => `${to} is not hosted on the machine that hosts this board, and a press hands words only to a Tendy hosted beside its board: nothing was said`
+
+export const pressEndedOf = (answer: Answer): PressEnded => (answer.kind === "refused" ? { kind: "refused", words: answer.refusal.why } : { kind: "ran" })

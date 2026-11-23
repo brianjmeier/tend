@@ -466,7 +466,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     worktree: worktreeActs(lookup, repo),
     report,
     holding: held,
-    start: async (by, parent, role, brief, helping, handed) => roster.start({ name: null, role, parent, brief, machine, route: null }, by, helping, handed),
+    start: async (by, parent, role, brief, helping, handed, pressed) => roster.startWith({ name: null, role, parent, brief, machine, route: null }, by, helping, handed, pressed),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
     handedTo: (tendy) => roster.handedTo(tendy),
