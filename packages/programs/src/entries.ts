@@ -27,7 +27,7 @@ export const PROGRAMS_LIST: ListControl = {
   titledBy: "name",
   starts: { name: "", kind: "", machine: "", executable: "", on: true },
   fields: [
-    { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+    { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
     { path: ["machine"], label: "Machine", control: { kind: "machine" }, when: null },
     { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] }, when: null },
     { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] }, when: null },

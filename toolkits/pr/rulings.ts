@@ -23,7 +23,7 @@ const LABELS: { readonly [K in Declared]: string } = {
 
 const idOf = (field: Declared): string => `pr.${field}`
 
-const controlOf = (value: boolean | string): Control => (typeof value === "boolean" ? { kind: "toggle" } : { kind: "text" })
+const controlOf = (value: boolean | string): Control => (typeof value === "boolean" ? { kind: "toggle" } : { kind: "text", trims: true })
 
 export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map((field) => ({
   id: idOf(field),

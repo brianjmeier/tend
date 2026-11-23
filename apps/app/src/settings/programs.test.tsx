@@ -59,7 +59,7 @@ type Held = { programs: Json; ladders: Json }
 const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) => {
   const listed = (): ListedSetting[] => [
     { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: PROGRAMS_LIST, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.programs) },
-    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Models", control: { kind: "list", titledBy: "name", starts: NEW_LADDER, fields: [{ path: ["name"], label: "Name", control: { kind: "text" }, when: null }] }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
+    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Models", control: { kind: "list", titledBy: "name", starts: NEW_LADDER, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }] }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
   ]
   const client: FakeClient = fakeClient({
     live: [],
@@ -156,17 +156,18 @@ describe("Settings › Programs", () => {
     await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
   }
 
-  test("Add asks for a name, a machine, a kind from what that machine can run and a path from what it was found to have, with nothing typed but the name; Save writes it last", async () => {
+  test("Add asks for a name, a machine, a kind from what that machine can run and a path from what it was found to have, with nothing typed but the name; Save writes it last, its name and path trimmed", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
     await adding(shown)
     expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
     expect([within(form()).getByRole("button", { name: "Machine" }).textContent, within(form()).getByRole("button", { name: "Kind" }).textContent, notes("kind"), notes("executable")]).toEqual(["Choose a machine", "Choose a kind", "Choose its machine first.", "Choose its machine first."])
-    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: " spare  " } })
     await pick("Machine", "devbox")
     await waitFor(() => expect(notes("kind")).toBe(""))
     await pick("Kind", "Pi")
     await press(await waitFor(() => within(form()).getByRole("button", { name: "Use /far/pi" })))
     expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi")
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/far/pi " } })
     expect([...form().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
     expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "devbox" }])
     await press(within(form()).getByRole("button", { name: "Save" }))

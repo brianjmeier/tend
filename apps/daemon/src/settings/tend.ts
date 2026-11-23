@@ -58,7 +58,7 @@ const ROLES_CARRY_LIST: ListControl = {
   starts: { role: "", toolkit: "" },
   fields: [
     { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },
-    { path: ["toolkit"], label: "Toolkit", control: { kind: "text" }, when: null },
+    { path: ["toolkit"], label: "Toolkit", control: { kind: "text", trims: true }, when: null },
   ],
 }
 

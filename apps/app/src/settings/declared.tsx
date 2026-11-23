@@ -53,10 +53,11 @@ export type Place = {
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
-function TextField({ setting, value, onCommit }: { readonly setting: Setting; readonly value: string; readonly onCommit: (value: string) => void }) {
+function TextField({ setting, value, trims, onCommit }: { readonly setting: Setting; readonly value: string; readonly trims: boolean; readonly onCommit: (value: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = (): void => {
-    if (draft !== null && draft !== value) onCommit(draft)
+    const typed = draft !== null && trims ? draft.trim() : draft
+    if (typed !== null && typed !== value) onCommit(typed)
     setDraft(null)
   }
   const shown = draft ?? value
@@ -103,7 +104,7 @@ function Field({ setting, now, state, place }: { readonly setting: Setting; read
   const control = setting.control
   if (control.kind === "secret" || control.kind === "list") return null
   if (control.kind === "json") return <JsonField setting={setting} value={now.value} onCommit={choose} onBroken={(why) => state.refuse(setting, why)} />
-  return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), onChoose: choose }) ?? <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
+  return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), onChoose: choose }) ?? <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} trims={control.kind === "text" && control.trims} onCommit={choose} />
 }
 
 const fromWords = (from: From, place: Place): string => {

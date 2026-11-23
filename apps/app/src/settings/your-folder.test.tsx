@@ -61,7 +61,7 @@ const daemonWith = (control: Control, named: string | null, answers: Answers) =>
   return { client, called }
 }
 
-const daemon = (named: string | null, answers: Answers) => daemonWith({ kind: "text" }, named, answers)
+const daemon = (named: string | null, answers: Answers) => daemonWith({ kind: "text", trims: false }, named, answers)
 
 const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: string) => {
   const clock = manualClock(0)

@@ -70,7 +70,7 @@ describe("the folders Tend knows on a machine", () => {
   const devbox = "devbox" as MachineId
 
   test("are the folders its settings name and the worktrees its Tendies work in, each once, never a repository's address or a setting of another kind", () => {
-    const here = [listed("code.own", { kind: "folder" }, `${HOME}/tend-code`), listed("databases.folder", { kind: "folder" }, ""), listed("pr.botNudge", { kind: "text" }, "/not/a/folder")]
+    const here = [listed("code.own", { kind: "folder" }, `${HOME}/tend-code`), listed("databases.folder", { kind: "folder" }, ""), listed("pr.botNudge", { kind: "text", trims: false }, "/not/a/folder")]
     const inGarden = [listed("builder.repository", { kind: "repository" }, `${HOME}/code/tend`), listed("fixer.repository", { kind: "repository" }, "git@github.com:you/shelf.git")]
     const entries = [
       { id: "t-shelf" as TendyId, machine: mac, worktree: null },

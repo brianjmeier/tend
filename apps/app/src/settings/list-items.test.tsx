@@ -16,7 +16,7 @@ afterEach(cleanup)
 const HOME = TendyId.spelled("t-home")
 
 const FIELDS: readonly ItemField[] = [
-  { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+  { path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null },
   { path: ["where", "machine"], label: "Machine", control: { kind: "machine" }, when: null },
   { path: ["who"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
   { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
@@ -152,7 +152,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
 
   test("every picker in the form is reached by Tab and worked by keys alone: a menu opens on ArrowDown and chooses on Enter, a choice of few moves on the arrows", async () => {
     const fields: readonly ItemField[] = [
-      { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+      { path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null },
       { path: ["shift"], label: "Shift", control: { kind: "select", options: [{ value: "day", words: "By day" }, { value: "night", words: "By night" }] }, when: null },
       { path: ["where", "machine"], label: "Machine", control: { kind: "machine" }, when: null },
       { path: ["who"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
@@ -188,6 +188,24 @@ describe("a list's item is drawn from the fields the list declares", () => {
     expect(within(until).queryByRole("status")).toBeNull()
     await press(within(entry()).getByRole("button", { name: "Save" }))
     expect(saved).toEqual([[{ ...kept, until: "2027-01-31T17:00:00.000Z" }]])
+  })
+
+  test("a field declared as a name, an address or a path is saved trimmed, and one of the person's own words as typed", async () => {
+    const fields: readonly ItemField[] = [
+      { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
+      { path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null },
+    ]
+    const saved: (readonly Json[])[] = []
+    const save = async (own: readonly Json[]): Promise<Notice | null> => {
+      saved.push(own)
+      return null
+    }
+    render(<ListRows label="Notes" titledBy="name" starts={{ name: "", says: "" }} fields={fields} offers={offers([])} items={[]} isOwn={() => true} words={() => "chosen here"} write={() => {}} save={save} />)
+    await press(within(document.body).getByRole("button", { name: "Add" }))
+    fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), { target: { value: "  night shift\t" } })
+    fireEvent.change(within(entry()).getByRole("textbox", { name: "Says" }), { target: { value: "  keep it short  " } })
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    expect(saved).toEqual([[{ name: "night shift", says: "  keep it short  " }]])
   })
 
   test("the title of a row wraps and is never cut", async () => {

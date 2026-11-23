@@ -35,14 +35,14 @@ const GARDENS = [
 type Declared = { readonly id: string; readonly heading: string; readonly label: string; readonly control: Control; readonly default: Json }
 
 const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, default: "reviewing" }
-const REPOSITORY: Declared = { id: "builder.repository", heading: "Builder", label: "The repository each Builder works in", control: { kind: "text" }, default: "" }
+const REPOSITORY: Declared = { id: "builder.repository", heading: "Builder", label: "The repository each Builder works in", control: { kind: "text", trims: false }, default: "" }
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
 const ALLOWS = { path: ["grants", "kind"], is: ["allow", "refuse"] }
 const DECISION_FIELDS: readonly ItemField[] = [
-  { path: ["says"], label: "Says", control: { kind: "text" }, when: null },
+  { path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null },
   { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] }, when: null },
   { path: ["grants", "on"], label: "On", control: { kind: "select", options: [{ value: "command", words: "Commands" }, { value: "tool", words: "Tend's tools" }, { value: "edit", words: "File edits" }, { value: "read", words: "File reads" }, { value: "mcp", words: "MCP tools" }, { value: "web", words: "Web requests" }, { value: "other", words: "Other calls" }] }, when: ALLOWS },
-  { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" }, when: ALLOWS },
+  { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: ALLOWS },
   { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" }, when: null },
   { path: ["until"], label: "Until", control: { kind: "moment" }, when: null },
 ]
@@ -728,7 +728,7 @@ describe("saving (ledger 240 #4)", () => {
 })
 
 describe("a list", () => {
-  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] }, default: [{ says: "Keep it short." }] }
+  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, default: [{ says: "Keep it short." }] }
   const RUN = { says: "Run the tests.", grants: { kind: "allow", on: "command", pattern: "bun test*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const READ = { says: "Read the docs.", grants: { kind: "allow", on: "read", pattern: "/docs/*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const DEPLOY = { says: "Never deploy.", grants: { kind: "refuse", on: "command", pattern: "deploy*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
@@ -853,7 +853,7 @@ describe("a list", () => {
   })
 
   test("a field kept as JSON that is not JSON is said under the item, which stays open with what was typed, and nothing is sent; a later good save closes it and clears the words", async () => {
-    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", starts: { name: "", shape: {} }, fields: [{ path: ["name"], label: "Name", control: { kind: "text" }, when: null }, { path: ["shape"], label: "Shape", control: { kind: "json" }, when: null }] }, default: [] }
+    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", starts: { name: "", shape: {} }, fields: [{ path: ["name"], label: "Name", control: { kind: "text", trims: false }, when: null }, { path: ["shape"], label: "Shape", control: { kind: "json" }, when: null }] }, default: [] }
     const shown = atHome([SHAPES], ALWAYS)
     await openHome(shown.client)
     const before = shown.writes().length

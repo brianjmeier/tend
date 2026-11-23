@@ -55,9 +55,9 @@ const role = (name: string, tools: readonly string[], settings: readonly Setting
 
 const builder = (): Role =>
   role("builder", ["hours.now"], [
-    { id: "builder.model", label: "Model", default: "small", control: { kind: "text" }, refuses: refusesNothing },
+    { id: "builder.model", label: "Model", default: "small", control: { kind: "text", trims: false }, refuses: refusesNothing },
     { id: "builder.safety", label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviewing" }, { value: "yolo", words: "Yolo" }] }, refuses: refusesNothing },
-    { id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text" }, refuses: refusesNothing },
+    { id: "builder.defaults", label: "New garden defaults", default: "blank", control: { kind: "text", trims: false }, refuses: refusesNothing },
   ])
 
 const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Registry => {
@@ -143,8 +143,8 @@ const docText = (writer: Writer): string => JSON.stringify(writer.doc().keys().m
 
 describe("declarations", () => {
   test("two owners declaring one id are refused, naming both", () => {
-    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {} })
-    const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text" }, refuses: refusesNothing }])
+    const pr = defineToolkit({ ...hours([]), id: "pr", settings: [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {} })
+    const prRole = role("pr", ["pr.now"], [{ id: "pr.base", label: "Base", default: "main", control: { kind: "text", trims: false }, refuses: refusesNothing }])
     const found = declarationsOf(registryOf([pr], [role(GARDENER, [], []), prRole]), [])
     expect(found).toEqual({ kind: "refused", why: "the toolkit pr and the role pr both declare pr.base: one id has one declaration" })
   })
@@ -161,7 +161,7 @@ describe("declarations", () => {
     expect(taken.kind).toBe("declared")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => (taken as { readonly declarations: Declarations }).declarations, above: () => [], root: () => HOME, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], ...ALL_HERE })
     expect(settings.listed(HOME).map((one): string => one.setting.id).sort()).toEqual(["gate.safety", "hours.limits", "hours.token", "hours.zone"])
-    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text" }, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {} })
+    const gate = defineToolkit({ ...hours([]), id: "gate", settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing }], secrets: [], publishes: {}, parts: {} })
     const clash = declarationsOf(registryOf([gate], [role(GARDENER, ["gate.now"], [])]), [own])
     expect(clash).toEqual({ kind: "refused", why: "Tend and the toolkit gate both declare gate.safety: one id has one declaration" })
   })
@@ -623,7 +623,7 @@ describe("a declaration says what it accepts", () => {
         [
           hours([
             { id: "hours.limit", label: "Limit", default: 8, control: { kind: "json" }, refuses },
-            { id: "hours.notes", label: "Notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] }, refuses },
+            { id: "hours.notes", label: "Notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, refuses },
           ]),
         ],
         [role(GARDENER, ["hours.now"], []), builder()],
@@ -684,7 +684,7 @@ describe("a declaration says what it accepts", () => {
 describe("a list grows down the gardens", () => {
   const NOTES = id("hours.notes")
   const notes = (): Declarations =>
-    declared(registryOf([hours([{ id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }] }, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]))
+    declared(registryOf([hours([{ id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]))
   const note = (says: string): Json => ({ says })
   const at = (garden: TendyId) => ({ kind: "chosen", at: garden }) as const
   const DEFAULT = { kind: "default" } as const

@@ -6,11 +6,11 @@ import { fieldsRefusal, kindRefusal } from "./settings"
 const NOTES = { name: "notes", url: "https://notes.example/mcp", pinned: ["search"] }
 
 describe("an MCP server's fields", () => {
-  test("say what each is: a name and an address typed, and its pinned tools offered from what the server named lists", () => {
+  test("say what each is: a name and an address typed and trimmed, and its pinned tools offered from what the server named lists", () => {
     expect(fieldsRefusal(MCP_PROXY_SERVERS_LIST)).toBeNull()
     expect(MCP_PROXY_SERVERS_LIST.fields.map((field) => [field.path.join("."), field.label, field.control])).toEqual([
-      ["name", "Name", { kind: "text" }],
-      ["url", "Address", { kind: "text" }],
+      ["name", "Name", { kind: "text", trims: true }],
+      ["url", "Address", { kind: "text", trims: true }],
       ["pinned", "Pinned tools", { kind: "mcpTools", server: ["name"] }],
     ])
   })

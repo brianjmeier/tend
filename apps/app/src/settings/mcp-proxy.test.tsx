@@ -124,7 +124,7 @@ describe("MCP servers in this machine's settings", () => {
 
   const entry = (): HTMLElement => document.querySelector("[data-mcp-proxy-servers] [data-list-entry]") as HTMLElement
 
-  test("adding a server asks its name and address and says its tools are pinned once it is added and signed in; a refused name is said on the form, and removing one writes the list without it", async () => {
+  test("adding a server asks its name and address, trimmed as typed, and says its tools are pinned once it is added and signed in; a refused name is said on the form, and removing one writes the list without it", async () => {
     const shown = daemon([NOTES])
     const view = await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
@@ -132,11 +132,11 @@ describe("MCP servers in this machine's settings", () => {
     expect(within(entry()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Address"])
     const name = within(entry()).getByRole("textbox", { name: "Name" })
     await act(async () => void fireEvent.change(name, { target: { value: "shelf" } }))
-    await act(async () => void fireEvent.change(within(entry()).getByRole("textbox", { name: "Address" }), { target: { value: "https://boards.example/mcp" } }))
+    await act(async () => void fireEvent.change(within(entry()).getByRole("textbox", { name: "Address" }), { target: { value: " https://boards.example/mcp  " } }))
     expect(within(entry()).getByRole("status").textContent).toBe("Its tools are offered once it is added and signed in.")
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(entry()).getByRole("alert").textContent).toBe('mcpProxy.servers cannot take that value: an MCP server cannot be named "shelf": a toolkit of Tend\'s is called that'))
-    await act(async () => void fireEvent.change(name, { target: { value: "boards" } }))
+    await act(async () => void fireEvent.change(name, { target: { value: "boards " } }))
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
     expect(entry()).toBeNull()

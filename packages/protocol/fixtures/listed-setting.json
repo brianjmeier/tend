@@ -144,7 +144,8 @@
             "path": ["says"],
             "label": "Says",
             "control": {
-              "kind": "text"
+              "kind": "text",
+              "trims": false
             },
             "when": null
           },

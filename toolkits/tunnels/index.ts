@@ -134,9 +134,9 @@ export default defineToolkit({
   id: "tunnels",
   name: "Tunnels",
   settings: [
-    { id: SCRIPT, label: "The tunnel script on this Mac", default: "tunnel", control: { kind: "text" }, refuses: refusesNothing },
+    { id: SCRIPT, label: "The tunnel script on this Mac", default: "tunnel", control: { kind: "text", trims: true }, refuses: refusesNothing },
     { id: HOST, label: "The remote machine the tunnels reach", default: "", control: { kind: "sshHost" }, refuses: refusesNothing },
-    { id: USER, label: "Your user on the remote machine", default: "", control: { kind: "text" }, refuses: refusesNothing },
+    { id: USER, label: "Your user on the remote machine", default: "", control: { kind: "text", trims: true }, refuses: refusesNothing },
   ],
   secrets: [],
   tools: {

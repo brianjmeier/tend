@@ -118,7 +118,7 @@ const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
 
 const inWorktrees = (registry: Registry): Registry =>
-  changed(registry, BUILDER, (role) => ({ ...role, settings: [{ id: REPOSITORY, label: "Repository", default: "", control: { kind: "text" }, refuses: refusesNothing }], worksIn: { kind: "worktree", repository: REPOSITORY } }))
+  changed(registry, BUILDER, (role) => ({ ...role, settings: [{ id: REPOSITORY, label: "Repository", default: "", control: { kind: "text", trims: false }, refuses: refusesNothing }], worksIn: { kind: "worktree", repository: REPOSITORY } }))
 
 const worktreeSetup = (): Setup => {
   const repo = fakeRepo()

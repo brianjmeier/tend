@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
-import { executableOffersOf, fieldsApplyingOf, itemWith, programKindPicksOf, toolPicksOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
+import { executableOffersOf, fieldsApplyingOf, itemWith, programKindPicksOf, toolPicksOf, trimmedOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
 import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { thrownWords } from "../../../../packages/world/src/index"
 import { cx } from "../kit/icons"
@@ -191,7 +191,7 @@ export function ItemEntry({ label, fields, start, offers, onSave, onCancel }: It
     const whole = withTexts(item, fields, texts)
     if (whole.kind === "broken") return setNotice({ words: whole.why, tone: "error" })
     setNotice(null)
-    setNotice(await onSave(whole.value))
+    setNotice(await onSave(trimmedOf(fields, whole.value)))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return

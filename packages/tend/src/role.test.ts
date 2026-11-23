@@ -57,7 +57,7 @@ describe("defineRole checks the declaration when the file loads", () => {
 
   test("a role says where its Tendies work: a folder of their own, or a worktree of the repository one of its own repository settings names, kept as text before folders were picked", () => {
     const repository = { id: "builder.repository", label: "Repository", default: "", control: { kind: "repository" }, refuses: refusesNothing } as const
-    const typed = { ...repository, control: { kind: "text" } } as const
+    const typed = { ...repository, control: { kind: "text", trims: false } } as const
     const onlyFolder = { ...repository, control: { kind: "folder" } } as const
     const colour = { id: "builder.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }] }, refuses: refusesNothing } as const
     expect(defineRole(role({})).worksIn).toEqual({ kind: "folder" })

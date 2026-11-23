@@ -6,7 +6,7 @@ export type SelectOption = { readonly value: string; readonly words: string }
 type Drawn =
   | { readonly kind: "select"; readonly options: readonly SelectOption[] }
   | { readonly kind: "toggle" }
-  | { readonly kind: "text" }
+  | { readonly kind: "text"; readonly trims: boolean }
   | { readonly kind: "json" }
   | { readonly kind: "folder" }
   | { readonly kind: "repository" }
@@ -34,7 +34,7 @@ export type Control = Drawn | { readonly kind: "secret" } | ListControl
 const DRAWN = {
   select: { options: list(struct<SelectOption>({ value: text, words: text })) },
   toggle: {},
-  text: {},
+  text: { trims: flag },
   json: {},
   folder: {},
   repository: {},

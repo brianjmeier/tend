@@ -76,7 +76,16 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
-const UNFIELDED = 'is missing: a list says the fields of its item, like fields: [{ path: ["says"], label: "Says", control: { kind: "text" }, when: null }]'
+const UNFIELDED = 'is missing: a list says the fields of its item, like fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }]'
+
+const UNTRIMMED = 'is missing: a text field says whether what is typed is trimmed, true for a name, an address or a path and false for a person\'s own words, like control: { kind: "text", trims: true }'
+
+const untrimmedIn = (control: unknown, at: string): string | null => {
+  if (!isRecord(control)) return null
+  if (control.kind === "text") return Object.hasOwn(control, "trims") ? null : `${at}.trims`
+  if (control.kind !== "list" || !Array.isArray(control.fields)) return null
+  return control.fields.map((one: unknown, index: number) => (isRecord(one) ? untrimmedIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
+}
 
 const UNWHENED = 'is missing: a field says when it applies, null for always, or the field and values it applies at, like when: { path: ["grants", "kind"], is: ["allow", "refuse"] }'
 
@@ -108,6 +117,8 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     if (isRecord(setting.control) && setting.control.kind === "list" && !Object.hasOwn(setting.control, "fields")) fault(`${field}.control.fields`, UNFIELDED)
     const whenless = unwhened(setting.control, `${field}.control`)
     if (whenless !== null) fault(whenless, UNWHENED)
+    const untrimmed = untrimmedIn(setting.control, `${field}.control`)
+    if (untrimmed !== null) fault(untrimmed, UNTRIMMED)
     const unworded = unwordedIn(setting.control, `${field}.control`)
     if (unworded !== null) fault(unworded, UNWORDED)
     const drawn = decodeWith(control, setting.control)

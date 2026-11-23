@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { RoleId, type ItemField } from "../../protocol/src/index"
-import { executableOffersOf, fieldsApplyingOf, itemWith, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, rolePicksOf, toolPicksOf } from "./item-fields"
+import { executableOffersOf, fieldsApplyingOf, itemWith, machinePicksOf, momentNoteOf, momentOf, momentShownOf, programKindPicksOf, rolePicksOf, toolPicksOf, trimmedOf } from "./item-fields"
 
 const MACHINES = [
   { value: "local", label: "This machine" },
@@ -23,10 +23,10 @@ describe("an item's field", () => {
 describe("the fields drawn", () => {
   const ALLOWS = { path: ["grants", "kind"], is: ["allow", "refuse"] }
   const FIELDS: readonly ItemField[] = [
-    { path: ["says"], label: "Says", control: { kind: "text" }, when: null },
+    { path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null },
     { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: [{ value: "allow", words: "Allow" }, { value: "refuse", words: "Refuse" }, { value: "readOnlyGit", words: "Read-only git" }] }, when: null },
-    { path: ["grants", "on"], label: "On", control: { kind: "text" }, when: ALLOWS },
-    { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" }, when: ALLOWS },
+    { path: ["grants", "on"], label: "On", control: { kind: "text", trims: false }, when: ALLOWS },
+    { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: ALLOWS },
   ]
   const labels = (item: unknown): readonly string[] => fieldsApplyingOf(FIELDS, item as never).map((field) => field.label)
 
@@ -34,6 +34,19 @@ describe("the fields drawn", () => {
     expect(labels({ says: "a", grants: { kind: "allow", on: "command", pattern: "make *" } })).toEqual(["Says", "Grants", "On", "Pattern"])
     expect(labels({ says: "a", grants: { kind: "readOnlyGit", on: "command", pattern: "make *" } })).toEqual(["Says", "Grants"])
     expect(labels({ says: "a" })).toEqual(["Says", "Grants"])
+  })
+})
+
+describe("what is typed", () => {
+  test("is trimmed where its field is a name, an address or a path, kept as typed where it is a person's own words, and left as kept where the field does not apply", () => {
+    const fields: readonly ItemField[] = [
+      { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
+      { path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null },
+      { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] }, when: null },
+      { path: ["url"], label: "Address", control: { kind: "text", trims: true }, when: { path: ["kind"], is: ["remote"] } },
+    ]
+    expect(trimmedOf(fields, { name: " pi ", says: " hi ", executable: " /opt/pi\n", url: " https://x ", kind: "local" })).toEqual({ name: "pi", says: " hi ", executable: "/opt/pi", url: " https://x ", kind: "local" })
+    expect(trimmedOf(fields, { name: 7, kind: "remote", url: " https://x " })).toEqual({ name: 7, kind: "remote", url: "https://x" })
   })
 })
 

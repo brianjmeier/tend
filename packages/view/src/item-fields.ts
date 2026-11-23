@@ -17,6 +17,16 @@ const textIn = (value: Json | undefined): string => (typeof value === "string" ?
 
 export const fieldsApplyingOf = (fields: readonly ItemField[], item: Json): readonly ItemField[] => fields.filter((field) => field.when === null || field.when.is.includes(textIn(valueAt(item, field.when.path))))
 
+const trims = (field: ItemField): boolean => (field.control.kind === "text" ? field.control.trims : field.control.kind === "executable")
+
+export const trimmedOf = (fields: readonly ItemField[], item: Json): Json =>
+  fieldsApplyingOf(fields, item)
+    .filter(trims)
+    .reduce((whole, field) => {
+      const typed = valueAt(whole, field.path)
+      return typeof typed === "string" ? itemWith(whole, field.path, typed.trim()) : whole
+    }, item)
+
 export const CHOOSE_A_MACHINE = "Choose a machine"
 
 export const machinePicksOf = (machines: readonly Choice<string>[], value: Json): Picks<string> => {

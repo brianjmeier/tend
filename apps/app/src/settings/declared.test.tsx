@@ -20,7 +20,7 @@ type Kept = { readonly id: string; readonly label: string; readonly control: Con
 const MOST: Kept = { id: "databases.maxRunning", label: "The most databases running at once", control: { kind: "count", least: 1, most: 100 }, value: 8 }
 const IDLE: Kept = { id: "databases.idleLimit", label: "Stop a database once it sits unused this long", control: { kind: "duration", least: 60_000 }, value: 7_200_000 }
 const HOST: Kept = { id: "tunnels.host", label: "The remote machine the tunnels reach", control: { kind: "sshHost" }, value: "" }
-const BOT: Kept = { id: "pr.botNudge", label: "The comment that asks the review bot", control: { kind: "text" }, value: "@bot resolve" }
+const BOT: Kept = { id: "pr.botNudge", label: "The comment that asks the review bot", control: { kind: "text", trims: false }, value: "@bot resolve" }
 
 type Written = { readonly id: string; readonly value: Json | null }
 
@@ -105,6 +105,21 @@ describe("a setting is drawn by what its value is", () => {
       [0, []],
     ])
     expect((within(await shownRow(BOT.id)).getByRole("textbox", { name: BOT.label }) as HTMLInputElement).value).toBe("@bot resolve")
+  })
+
+  test("a text setting declared as a name, an address or a path is written trimmed, and one of a person's own words as typed", async () => {
+    const SCRIPT: Kept = { id: "tunnels.script", label: "The tunnel script on this Mac", control: { kind: "text", trims: true }, value: "tunnel" }
+    const shown = home([SCRIPT, BOT], NO_HOSTS)
+    await opened(shown.client)
+    for (const [one, typed] of [[SCRIPT, "  /usr/local/bin/tunnel \n"], [BOT, "  @bot resolve, please  "]] as const) {
+      const box = within(await shownRow(one.id)).getByRole("textbox", { name: one.label })
+      fireEvent.change(box, { target: { value: typed } })
+      await act(async () => void fireEvent.keyDown(box, { key: "Enter" }))
+    }
+    await waitFor(() => expect(shown.written).toEqual([
+      { id: "tunnels.script", value: "/usr/local/bin/tunnel" },
+      { id: "pr.botNudge", value: "  @bot resolve, please  " },
+    ]))
   })
 
   test("a count shows its number and is set with a press, with no JSON typed", async () => {

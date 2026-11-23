@@ -33,7 +33,7 @@ export const LADDERS_LIST: ListControl = {
   titledBy: "name",
   starts: { name: "", rungs: [], onRefusal: null, serves: [] },
   fields: [
-    { path: ["name"], label: "Name", control: { kind: "text" }, when: null },
+    { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
     { path: ["rungs"], label: "Rungs", control: { kind: "json" }, when: null },
     { path: ["onRefusal"], label: "On a refusal", control: { kind: "json" }, when: null },
     { path: ["serves"], label: "Serves", control: { kind: "json" }, when: null },
