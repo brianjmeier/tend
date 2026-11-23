@@ -12,6 +12,7 @@ import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { FAKE_START, fakeWorld, manualClock, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
+import type { Lines } from "../../../../packages/world/src/index"
 import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
 import { GardenApp, HOME_OPENING } from "../garden-app"
@@ -311,6 +312,28 @@ describe("the page in the phone app's shell", () => {
     await waitFor(() => expect(gardenShown()).toBe(true))
     expect([...new Set(asked.map((one) => one.command))].sort()).toEqual(["opened_link", "shell_kind"])
     expect([channels(), document.body.textContent?.includes("not allowed")]).toEqual([0, false])
+  })
+
+  test("pairs and reads the garden with every HTTP request refused: the relay is dialled as wss, and the daemon's health rides the sealed line", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
+    const refusedHttp: string[] = []
+    const lines: Lines = { dial: (url, heard) => (/^wss?:\/\//.test(url) ? fake.lines.dial(url, heard) : Promise.resolve({ kind: "unreachable", why: `${url} is refused` })) }
+    const fetched = globalThis.fetch
+    globalThis.fetch = Object.assign(async (input: string | URL | Request) => {
+      refusedHttp.push(String(input))
+      throw new TypeError("refused by the content security policy")
+    }, fetched)
+    try {
+      const links = fakeLinks()
+      links.hand(daemon.link)
+      render(<PhoneApp keep={memoryKeep()} reach={{ lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+      await waitFor(() => expect(gardenShown()).toBe(true))
+      await waitFor(() => expect(daemon.asked.map((one) => one.path)).toContain("/v1/health"))
+    } finally {
+      globalThis.fetch = fetched
+    }
+    expect([daemon.link.includes("relay=https%3A%2F%2Frelay.test"), refusedHttp, fake.lines.dialed().every((url) => url.startsWith("wss://relay.test/"))]).toEqual([true, [], true])
   })
 
   test("a shell that refuses what kind it is is the Mac's window, and no shell is a browser", async () => {
