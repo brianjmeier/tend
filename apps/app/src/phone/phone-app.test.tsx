@@ -1,0 +1,282 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, type Script } from "../../../../packages/client/src/fake"
+import type { Client } from "../../../../packages/client/src/index"
+import { keepPairing, keptPairing, memoryKeep, type MemoryKeep } from "../../../../packages/client/src/pairing"
+import { LADDER_MS } from "../../../../packages/client/src/relay"
+import { sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
+import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
+import { FAKE_START, fakeWorld, manualClock, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
+import { NO_ALERTS } from "../asks/alerts"
+import { revealInBrowser } from "../files/downloads"
+import { GardenApp, HOME_OPENING } from "../garden-app"
+import { NOWHERE } from "../shell/tabs"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { pickingNothing } from "../../test-support/files"
+import { answersBodies } from "../../test-support/pages"
+import { heldScreens } from "../../test-support/screens"
+import { fakeScroll } from "../../test-support/scroll"
+import { PhoneApp, type Links } from "./phone-app"
+import { ThisPhoneContext, ThisPhoneSection, type ThisPhone } from "./this-phone"
+import { SettingsPage } from "../settings/settings-page"
+import { TimersContext } from "../kit/timers"
+import { TEST_VIEWER } from "../../test-support/picker"
+import { fakeClient } from "../../../../packages/client/src/fake"
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { startOf } from "./start"
+import type { Shell } from "../shell-bridge"
+
+afterEach(cleanup)
+
+const OURS: WireOurs = { wire: WIRE_MARK, version: "0.1.1" }
+
+const SCRIPT: Script = {
+  "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
+  "boards.page": answersBodies(fixtureBodies()),
+  "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
+  "palette.history": () => answered(paletteHistoryOf([])),
+}
+
+type FakeLinks = Links & { hand(link: string): void; front(): void }
+
+const fakeLinks = (): FakeLinks => {
+  let held: string | null = null
+  const shown = new Set<() => void>()
+  return {
+    take: async () => {
+      const taken = held
+      held = null
+      return taken
+    },
+    shown: (again) => {
+      shown.add(again)
+      return () => shown.delete(again)
+    },
+    hand: (link) => {
+      held = link
+    },
+    front: () => shown.forEach((again) => again()),
+  }
+}
+
+const garden = (client: Client) => (
+  <GardenApp
+    stashes={() => NOWHERE}
+    client={client}
+    clock={manualClock(FIXTURE_NOW)}
+    every={() => () => {}}
+    opening={HOME_OPENING}
+    viewer={{ timeZone: "UTC", locale: "en-US" }}
+    outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+    leaves={{ random: () => 0, still: () => false }}
+    appearance={RESTING_APPEARANCE}
+    ids={seqIds()}
+    scroll={fakeScroll()}
+    files={pickingNothing}
+    reveal={revealInBrowser}
+    alerts={NO_ALERTS}
+    updates={null}
+    screens={heldScreens("phone", "one")}
+  />
+)
+
+type Mounted = { readonly fake: FakeWorld; readonly daemon: SceneDaemon; readonly keep: MemoryKeep; readonly links: FakeLinks }
+
+const mounted = async (paired: boolean, ours: WireOurs = OURS): Promise<Mounted> => {
+  const fake = fakeWorld(FAKE_START)
+  const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
+  const keep = memoryKeep()
+  if (paired) keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" })
+  const links = fakeLinks()
+  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={ours} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+  return { fake, daemon, keep, links }
+}
+
+const body = () => within(document.body)
+
+const gardenShown = () => document.querySelector('[data-region="gardens"]') !== null
+
+describe("the phone with no pairing", () => {
+  test("shows the pairing screen: what to do on the Mac and with the camera, and a field for a link; nothing is dialled", async () => {
+    const { fake } = await mounted(false)
+    expect(body().getByRole("heading", { name: "Pair this phone with Tend" })).toBeDefined()
+    expect(body().getByText("On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.")).toBeDefined()
+    expect(body().getByRole("textbox", { name: "Or paste the pairing link" })).toBeDefined()
+    expect(fake.lines.dialed()).toEqual([])
+  })
+
+  test("a link that arrives while the app is open pairs, keeps the pairing, and the garden opens", async () => {
+    const { daemon, keep, links } = await mounted(false)
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    expect(keptPairing(keep)?.name).toBe("iPhone")
+    expect(body().queryByRole("heading", { name: "Pair this phone with Tend" })).toBeNull()
+  })
+
+  test("a link the app was opened with pairs at start", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
+    const links = fakeLinks()
+    links.hand(daemon.link)
+    const keep = memoryKeep()
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+  })
+
+  test("pasted words that are not a pairing link are said, with what to do next", async () => {
+    await mounted(false)
+    fireEvent.change(body().getByRole("textbox", { name: "Or paste the pairing link" }), { target: { value: "https://example.com" } })
+    fireEvent.click(body().getByRole("button", { name: "Pair" }))
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone."))
+  })
+
+  test("a code the Mac refuses is said in the Mac's words, and the screen stays for another try", async () => {
+    const { daemon, links } = await mounted(false)
+    links.hand(daemon.link.replace("ABCD2345", "ZZZZ2345"))
+    act(() => links.front())
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: that pairing code is spent: start pairing again in the daemon's settings."))
+    expect(body().getByRole("textbox", { name: "Or paste the pairing link" })).toBeDefined()
+  })
+})
+
+describe("the phone with a pairing", () => {
+  test("opens the garden through the relay", async () => {
+    await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    expect(document.querySelector("[data-phone-line]")).toBeNull()
+  })
+
+  test("a dropped line says so over the garden, which stays readable, with when it dials again and a press to try now", async () => {
+    const { fake } = await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    act(() => void fake.lines.drop())
+    await waitFor(() => expect(document.querySelector("[data-phone-line]")).not.toBeNull())
+    const sheet = within(document.querySelector("[data-phone-line]") as HTMLElement)
+    expect([sheet.getByRole("heading").textContent, sheet.getByRole("status").textContent, gardenShown()]).toEqual(["The line to the Mac dropped", `Dialling again in ${LADDER_MS[0]! / 1_000} second.`, true])
+    const dialled = fake.lines.dialed().length
+    fireEvent.click(sheet.getByRole("button", { name: "Try now" }))
+    await waitFor(() => expect(fake.lines.dialed().length).toBe(dialled + 1))
+    await waitFor(() => expect(document.querySelector("[data-phone-line]")).toBeNull())
+  })
+
+  test("coming back to the front tries a line that waits at once", async () => {
+    const { fake, daemon, links } = await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    daemon.answering(false)
+    act(() => void fake.lines.drop())
+    await waitFor(() => expect(document.querySelector("[data-phone-line]")).not.toBeNull())
+    daemon.answering(true)
+    act(() => links.front())
+    await waitFor(() => expect(document.querySelector("[data-phone-line]")).toBeNull())
+  })
+
+  test("a phone the Mac no longer knows says so, and pairing again forgets the pairing and shows the pairing screen", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
+    const keep = memoryKeep()
+    keepPairing(keep, { ...daemon.sealed, key: await fake.world.crypto.mint("sign"), device: "d-9", name: "iPhone" })
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    await waitFor(() => expect(body().getByRole("heading", { name: "This phone is not paired any more" })).toBeDefined())
+    fireEvent.click(body().getByRole("button", { name: "Pair again" }))
+    await waitFor(() => expect(body().getByRole("heading", { name: "Pair this phone with Tend" })).toBeDefined())
+    expect(keep.text()).toBeNull()
+  })
+
+  test("a Mac on another wire is the one sentence that says which side is behind", async () => {
+    await mounted(true, { wire: "aaaaaaaaaaaaa", version: "0.1.0" })
+    await waitFor(() => expect(body().getByRole("heading", { name: "This phone and the Mac speak different versions" })).toBeDefined())
+    expect(body().getByText("This phone's app (0.1.0) is older than Tend on the Mac (0.1.1): install the phone's app again from the same Tend as the Mac.")).toBeDefined()
+    expect(gardenShown()).toBe(false)
+  })
+})
+
+describe("this phone in settings", () => {
+  test("names the phone and its relay, and forgetting the pairing is one press", () => {
+    const forgot: string[] = []
+    render(<ThisPhoneSection phone={{ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") }} />)
+    expect([body().getByText("iPhone"), body().getByText("https://relay.test")].length).toBe(2)
+    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    expect(forgot).toEqual(["forgot"])
+  })
+})
+
+type Asked = { readonly command: string; readonly args: Readonly<Record<string, unknown>> }
+
+const phoneShell = (opened: () => string | null) => {
+  const asked: Asked[] = []
+  let channels = 0
+  const shell: Shell = {
+    invoke: async (command, args) => {
+      asked.push({ command, args })
+      if (command === "shell_kind") return "phone"
+      if (command === "opened_link") return opened()
+      throw new Error(`${command} not allowed. Plugin not found`)
+    },
+    lines: () => {
+      channels += 1
+      return { id: channels, channel: null }
+    },
+  }
+  return { shell, asked, channels: () => channels }
+}
+
+describe("the page in the phone app's shell", () => {
+  test("asks the shell only what kind it is and the link it was opened with, never draws a refusal, and pairs from that link to the garden", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
+    let link: string | null = daemon.link
+    const { shell, asked, channels } = phoneShell(() => {
+      const taken = link
+      link = null
+      return taken
+    })
+    const start = await startOf(shell, () => () => {})
+    if (start.kind !== "phone") throw new Error(`the start was ${start.kind}`)
+    render(<PhoneApp keep={memoryKeep()} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={start.links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    expect([...new Set(asked.map((one) => one.command))].sort()).toEqual(["opened_link", "shell_kind"])
+    expect([channels(), document.body.textContent?.includes("not allowed")]).toEqual([0, false])
+  })
+
+  test("a shell that refuses what kind it is is the Mac's window, and no shell is a browser", async () => {
+    const refusing: Shell = { invoke: async () => Promise.reject(new Error("shell_kind not allowed")), lines: () => ({ id: 0, channel: null }) }
+    expect([(await startOf(refusing, () => () => {})).kind, (await startOf(null, () => () => {})).kind]).toEqual(["window", "browser"])
+  })
+
+  test("a refused opened link is no link, not words on the screen", async () => {
+    const { shell } = phoneShell(() => {
+      throw new Error("opened_link not allowed")
+    })
+    const start = await startOf(shell, () => () => {})
+    expect(start.kind === "phone" ? await start.links.take() : "window").toBeNull()
+  })
+})
+
+describe("settings on the phone", () => {
+  const settingsAs = (phone: ThisPhone | null) =>
+    render(
+      <TimersContext.Provider value={manualClock(0)}>
+        <ThisPhoneContext.Provider value={phone}>
+          <SettingsPage first="appearance" client={fakeClient({ reachable: true, script: {}, stream: [], live: [] })} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
+        </ThisPhoneContext.Provider>
+      </TimersContext.Provider>,
+    )
+
+  test("on the phone, settings opens on this phone, where its pairing is forgotten; on the Mac there is no such section", () => {
+    const forgot: string[] = []
+    settingsAs({ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") })
+    const nav = within(body().getByRole("navigation", { name: "Settings sections" }))
+    expect(nav.getAllByRole("button")[0]!.textContent).toBe("This phone")
+    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    expect(forgot).toEqual(["forgot"])
+    cleanup()
+    settingsAs(null)
+    expect(within(body().getByRole("navigation", { name: "Settings sections" })).queryByRole("button", { name: "This phone" })).toBeNull()
+  })
+})

@@ -1,5 +1,5 @@
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys"
-import { lineControl, linePieces, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
+import { lineControl, linePieces, pairingLinkOf, pairMessage, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
 import { daemonSeal, readSealed, sealFingerprint, type Seal } from "../../protocol/src/seal"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import type { FakeWorld, FarEnd } from "../../world/src/fake"
@@ -11,6 +11,8 @@ import type { Sealed } from "../src/relay"
 export const RELAY = "https://relay.test"
 export const ROUTE = "abcdefghijklmnopqrstuvwxyz"
 export const BUILD = "0.1.1+scene"
+export const CODE = "ABCD2345"
+export const SPENT = "that pairing code is spent: start pairing again in the daemon's settings"
 
 export type Asked = { readonly method: string; readonly path: string; readonly body: string }
 
@@ -18,6 +20,7 @@ export type SceneDaemon = {
   readonly sealed: Sealed
   readonly asked: readonly Asked[]
   readonly pipes: () => number
+  readonly link: string
   tell(line: string): void
   wire(mark: string | null): void
   answering(on: boolean): void
@@ -40,6 +43,8 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   const streams = new Set<(line: string) => void>()
   let pipes = 0
   let mark: string | null = WIRE_MARK
+  const known = new Set<string>([device.publicJwk.x!])
+  let spent = false
 
   const answer = (_url: string, far: FarEnd) => {
     pipes += 1
@@ -76,10 +81,18 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
       const said = readLineAsk(text)
       if (said?.kind === "request" && said.bytes === 0) return served(said, "")
       if (said?.kind === "request") return void filling.set(said.id, { asked: said, pieces: [], have: 0 })
+      if (said?.kind === "pair") {
+        const signature = fromBase64Url(said.signature)
+        const signed = signature !== null && (await crypto.verify(said.key, pairMessage(fingerprint, seal!.session, said.code, challenge), signature))
+        if (!signed || spent || said.code !== CODE) return tell({ kind: "denied", why: SPENT })
+        spent = true
+        known.add(said.key.x)
+        return tell({ kind: "admitted", device: "d-2", name: said.name })
+      }
       if (said?.kind !== "prove") return
       const signature = fromBase64Url(said.signature)
       const signed = signature !== null && (await crypto.verify(said.key, proveMessage(fingerprint, seal!.session, challenge), signature))
-      tell(signed && said.key.x === device.publicJwk.x ? { kind: "admitted", device: "d-1", name: "iPhone" } : { kind: "denied", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
+      tell(signed && known.has(said.key.x) ? { kind: "admitted", device: "d-1", name: "iPhone" } : { kind: "denied", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
     }
     const heard = async (bytes: Uint8Array): Promise<void> => {
       if (seal === null) {
@@ -125,6 +138,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     sealed: { relay: RELAY, route: ROUTE, seal: fingerprint, key: device },
     asked,
     pipes: () => pipes,
+    link: pairingLinkOf({ relay: RELAY, route: ROUTE, code: CODE, seal: fingerprint }),
     tell: (line) => streams.forEach((send) => send(line)),
     wire: (next) => {
       mark = next

@@ -4,15 +4,27 @@ import "@xterm/xterm/css/xterm.css"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 
+import type { Client } from "../../../packages/client/src/index"
 import { realClient } from "../../../packages/client/src/real"
+import { WIRE_MARK } from "../../../packages/protocol/src/wire"
+import { deviceNameOf } from "../../../packages/view/src/phone-line"
 import { shellCommandsIn, shellIn } from "../../desktop/src/shell"
+import { systemCryptography } from "../../../packages/world/src/crypto"
+import { VERSION_PIN } from "../../../packages/world/src/install"
+import { realLines } from "../../../packages/world/src/real-line"
 import type { Clock, Ids } from "../../../packages/world/src/index"
 import type { Every } from "./conversation/transcript"
 import type { FilePorts } from "./composer/attachments"
 import { stashKey, type Stashes } from "./composer/stash"
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts"
 import { GardenApp } from "./garden-app"
-import { bindingsOf } from "./shell-bridge"
+import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
+import { devPhoneShell } from "./phone/dev-shell"
+import { PAIRING_KEY, storageKeep } from "./phone/keep"
+import { PhoneApp, type Links } from "./phone/phone-app"
+import { startOf } from "./phone/start"
+import type { Appearances } from "./settings/appearance"
+import type { UpdatesPort } from "./updates/updates"
 import { appearanceKept, keptAppearance } from "./settings/appearance"
 import { boardOfQuery, boardWindowAddress, ownWindowOpening, OWN_WINDOW_SIZE } from "./shell/own-window"
 import { revealInBrowser } from "./files/downloads"
@@ -101,7 +113,7 @@ const browserWindows: BoardWindows = {
   },
 }
 
-const { client, outside, windows, reveal, notifier } = bindingsOf(shellIn(window), { client: realClient(window.location.origin), outside: browserOutside, windows: browserWindows, reveal: revealInBrowser, notifier: QUIET_NOTIFIER }, (why) => console.error(why))
+const browserBindings = (client: Client): Bindings => ({ client, outside: browserOutside, windows: browserWindows, reveal: revealInBrowser, notifier: QUIET_NOTIFIER })
 
 const focus: WindowFocus = {
   focused: () => document.hasFocus(),
@@ -111,11 +123,7 @@ const focus: WindowFocus = {
   },
 }
 
-const alerts: Alerts = boardOfQuery(window.location.search) === null ? { kind: "main", notifier, focus } : { kind: "none" }
-
-const commands = shellCommandsIn(window)
-
-const updates = commands === null || boardOfQuery(window.location.search) !== null ? null : updatesPortOf(commands)
+const alertsOf = (notifier: Bindings["notifier"]): Alerts => (boardOfQuery(window.location.search) === null ? { kind: "main", notifier, focus } : { kind: "none" })
 
 const entries = (log: HTMLElement): readonly HTMLElement[] => [...log.querySelectorAll<HTMLElement>("[data-entry-key]")]
 
@@ -166,27 +174,74 @@ const files: FilePorts = {
   read: async (file) => new Uint8Array(await file.arrayBuffer()),
 }
 
-const opening = ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
-
-const shownAgain = (shown: () => void): void => {
-  window.addEventListener("focus", shown)
-  document.addEventListener("visibilitychange", () => {
+const shownAgain: Links["shown"] = (shown) => {
+  const visible = (): void => {
     if (document.visibilityState === "visible") shown()
-  })
+  }
+  window.addEventListener("focus", shown)
+  document.addEventListener("visibilitychange", visible)
+  return () => {
+    window.removeEventListener("focus", shown)
+    document.removeEventListener("visibilitychange", visible)
+  }
 }
 
-void keptAppearance({
-  ...appearanceKept(client.call),
+const painted = {
   machineDark: () => dark.matches,
-  onMachine: (changed) => dark.addEventListener("change", changed),
-  onShown: shownAgain,
-  paint: (face) => {
+  onMachine: (changed: () => void) => dark.addEventListener("change", changed),
+  onShown: (shown: () => void) => void shownAgain(shown),
+  paint: (face: string) => {
     document.documentElement.dataset.appearance = face
   },
-}).then((appearance) =>
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <GardenApp stashes={stashes} client={client} clock={clock} every={every} opening={opening} viewer={viewer} outside={outside} leaves={leaves} appearance={appearance} ids={ids} scroll={scroll} files={files} reveal={reveal} alerts={alerts} updates={updates} screens={screens} />
-    </StrictMode>,
-  ),
+}
+
+const PHONE_APPEARANCE = "On a phone, Tend follows the phone's own light and dark."
+
+const garden = (bindings: Bindings, appearance: Appearances, updates: UpdatesPort | null) => (
+  <GardenApp
+    stashes={stashes}
+    client={bindings.client}
+    clock={clock}
+    every={every}
+    opening={ownWindowOpening(window.location.search, { keptAt, windows: bindings.windows, reload: () => window.location.reload() })}
+    viewer={viewer}
+    outside={bindings.outside}
+    leaves={leaves}
+    appearance={appearance}
+    ids={ids}
+    scroll={scroll}
+    files={files}
+    reveal={bindings.reveal}
+    alerts={alertsOf(bindings.notifier)}
+    updates={updates}
+    screens={screens}
+  />
 )
+
+const drawn = (page: ReturnType<typeof garden>): void => createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>)
+
+const startWindow = async (shell: Shell | null): Promise<void> => {
+  const bindings = bindingsOf(shell, browserBindings(realClient(window.location.origin)), (why) => console.error(why))
+  const commands = shell === null ? null : shellCommandsIn(window)
+  const updates = commands === null || boardOfQuery(window.location.search) !== null ? null : updatesPortOf(commands)
+  const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...painted })
+  drawn(garden(bindings, appearance, updates))
+}
+
+const startPhone = async (links: Links): Promise<void> => {
+  const appearance = await keptAppearance({ read: async () => null, write: async () => PHONE_APPEARANCE, ...painted })
+  drawn(
+    <PhoneApp
+      keep={storageKeep(window.localStorage, PAIRING_KEY)}
+      reach={{ lines: realLines, crypto: systemCryptography, clock }}
+      ours={{ wire: WIRE_MARK, version: VERSION_PIN }}
+      name={deviceNameOf(navigator.userAgent, navigator.maxTouchPoints)}
+      links={links}
+      clock={clock}
+      every={every}
+      garden={(client) => garden(browserBindings(client), appearance, null)}
+    />,
+  )
+}
+
+void startOf(shellIn(window) ?? devPhoneShell(window.location.search), shownAgain).then((start) => (start.kind === "phone" ? startPhone(start.links) : startWindow(start.kind === "window" ? start.shell : null)))
