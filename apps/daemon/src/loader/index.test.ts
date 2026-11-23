@@ -98,7 +98,7 @@ const planted = async (extra: Readonly<Record<string, string>>, provided: readon
   for (const [path, text] of Object.entries(extra)) await write(files, path, text)
   const builds = fakeBuild(files)
   const stop = new AbortController()
-  const loaded = await loadCode({ files, clock: fake.clock }, builds.build, () => folders, provided, stop.signal)
+  const loaded = await loadCode({ files, clock: fake.clock }, builds.build, async () => folders, provided, stop.signal)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return { files, clock: fake.clock, builds, code: loaded.code, stop }
 }
@@ -118,7 +118,7 @@ describe("the loader", () => {
   test("starts with the registry loadRegistry answers for the same code", async () => {
     const stop = new AbortController()
     const world = realWorld()
-    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), () => [ACCEPTANCE], [], stop.signal)
+    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), async () => [ACCEPTANCE], [], stop.signal)
     stop.abort()
     const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [])
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")
@@ -194,7 +194,7 @@ describe("the loader", () => {
     await write(files, "/code/roles/gardener.ts", roleFile("gardener", []))
     await write(files, "/code/notes/long.md", "notes")
     const stop = new AbortController()
-    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(fake.files).build, () => ["/code"], [], stop.signal)
+    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(fake.files).build, async () => ["/code"], [], stop.signal)
     reads.length = 0
     for (let beats = 0; beats < 10; beats += 1) await beat(fake.clock)
     const quiet = [...reads]
@@ -318,7 +318,7 @@ describe("the loader over your folder beside the shipped one", () => {
     await write(fake.files, "/code/roles/gardener.ts", roleFile("gardener", []))
     await write(fake.files, "/mine/toolkits/lamp.ts", LAMP)
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => BOTH, [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, async () => BOTH, [], stop.signal)
     stop.abort()
     expect(loaded.kind === "refused" ? loaded.why.split(":")[0] : loaded.kind).toBe("/code/toolkits/shelf.ts")
   })
@@ -360,7 +360,7 @@ describe("the loader asks which folders on every beat", () => {
   test("a folder added to the list is joined on the next beat and heard; taken off it again, its roles are gone", async () => {
     const { fake, asked } = await sown()
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => asked.folders, [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, async () => asked.folders, [], stop.signal)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const heard: Registry[] = []
     loaded.code.watch((registry) => heard.push(registry), stop.signal)
@@ -379,7 +379,7 @@ describe("the loader asks which folders on every beat", () => {
     const touched: string[] = []
     const files = recorded(fake.files, touched)
     const stop = new AbortController()
-    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(files).build, () => ["/code"], [], stop.signal)
+    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(files).build, async () => ["/code"], [], stop.signal)
     for (let beats = 0; beats < 10; beats += 1) await beat(fake.clock)
     stop.abort()
     expect([loaded.kind, touched.length > 0, touched.filter((path) => path !== "/code" && !path.startsWith("/code/"))]).toEqual(["loaded", true, []])
@@ -389,7 +389,7 @@ describe("the loader asks which folders on every beat", () => {
     const { fake, asked } = await sown()
     asked.folders = ["/code", "/mine"]
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => asked.folders, [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, async () => asked.folders, [], stop.signal)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     asked.folders = ["/code", "/other"]
     await beat(fake.clock)
@@ -400,7 +400,7 @@ describe("the loader asks which folders on every beat", () => {
   test("a folder named that is not there yet is refused, and joined on the beat after it appears", async () => {
     const { fake } = await sown()
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => ["/code", "/later"], [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, async () => ["/code", "/later"], [], stop.signal)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const before = refusalsIn(loaded.code.state())
     await write(fake.files, "/later/roles/lighter.ts", roleFile("later", ["shelf.peek"]))
@@ -413,7 +413,7 @@ describe("the loader asks which folders on every beat", () => {
     const { fake, asked } = await sown()
     asked.folders = ["/code", "/later"]
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => asked.folders, [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, async () => asked.folders, [], stop.signal)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const before = loaded.code.state().kind
     asked.folders = ["/code"]
@@ -426,7 +426,7 @@ describe("the loader asks which folders on every beat", () => {
     const { fake, asked } = await sown()
     asked.folders = ["/code", "/mine"]
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => asked.folders, [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, async () => asked.folders, [], stop.signal)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const heard: Registry[] = []
     loaded.code.watch((registry) => heard.push(registry), stop.signal)
@@ -445,7 +445,7 @@ describe("the loader asks which folders on every beat", () => {
     const touched: string[] = []
     const files = recorded(fake.files, touched)
     const stop = new AbortController()
-    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(files).build, () => ["/code", "/big"], [], stop.signal)
+    const loaded = await loadCode({ files, clock: fake.clock }, fakeBuild(files).build, async () => ["/code", "/big"], [], stop.signal)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     for (let beats = 0; beats < 3; beats += 1) await beat(fake.clock)
     stop.abort()
@@ -455,7 +455,7 @@ describe("the loader asks which folders on every beat", () => {
   test("a folder named that is not there, then made with nothing in it, says what it lacks on the next beat", async () => {
     const { fake } = await sown()
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, () => ["/code", "/later"], [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, fakeBuild(fake.files).build, async () => ["/code", "/later"], [], stop.signal)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const before = refusalsIn(loaded.code.state())
     await fake.files.createDirAll("/later")

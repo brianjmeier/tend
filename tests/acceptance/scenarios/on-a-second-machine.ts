@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 
-import { SayId, type TendyId } from "../../../packages/protocol/src/index"
+import { SayId, SettingId, type TendyId } from "../../../packages/protocol/src/index"
 import { prompt } from "../../../packages/programs/src/index"
 import type { Data } from "../../../packages/view/src/index"
 import { OWN_FOLDER, type Daemons } from "../harness"
@@ -45,11 +45,19 @@ const yoursOnTheDevbox = async (daemons: Daemons): Promise<void> => {
   await daemons.world(0).files.writeAtomic(`${OWN_FOLDER}/toolkits/greeting/words.ts`, new TextEncoder().encode("export const greetingFor = (name: string): string => `Good day, ${name}.`\n"))
   expect(await eventually(daemons, greeted, (said) => said === "Good day, Ada.")).toBe("Good day, Ada.")
   expect([archives().length, daemons.program(1).launches().length]).toEqual([2, 2])
+  const named = async (folder: string): Promise<void> => {
+    expect(await home.call("settings.writeHere", { id: SettingId.spelled("code.own"), path: [], value: folder }, PERSON)).toMatchObject({ kind: "done" })
+  }
+  const answered = async (): Promise<string> => (await callAs(devbox, greeter, "greeting.greet", { name: "Ada" })).kind
+  await named("")
+  expect(await eventually(daemons, answered, (kind) => kind === "refused")).toBe("refused")
+  await named(OWN_FOLDER)
+  expect(await eventually(daemons, greeted, (said) => said === "Good day, Ada.")).toBe("Good day, Ada.")
 }
 
 export const onASecondMachine: Scenario = {
   name: "on-a-second-machine",
-  proves: "The same on a second machine. The Tendy runs there; calls reach it by Tendy, with no other address. A tool from your folder is called there, and a change to the folder reaches it.",
+  proves: "The same on a second machine. The Tendy runs there; calls reach it by Tendy, with no other address. A tool from your folder is called there, and a change to the folder, taking it away and naming it again each reach it with no start of the daemon there.",
   needs: [
     "state/state",
     "state/boot",

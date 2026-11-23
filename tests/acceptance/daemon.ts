@@ -2,7 +2,7 @@ import { compose, NO_MODEL_SETTINGS } from "../../apps/daemon/src/compose"
 import { handedLinkCredential, type LinkCredential } from "../../apps/daemon/src/link/index"
 import type { ThisMachine } from "../../apps/daemon/src/machines/here"
 import { OWN_FLAG } from "../../apps/daemon/src/machines/own"
-import { ASK, HELD, PLACE, SWEEP, type Ships } from "../../apps/daemon/src/machines/placer"
+import { ASK, HELD, PLACE, SWEEP, UNPLACE, type Ships } from "../../apps/daemon/src/machines/placer"
 import { TOKEN_VARIABLE } from "../../apps/daemon/src/runs/index"
 import { diagnostics } from "../../apps/daemon/src/diagnostics/index"
 import { createDaemonRuntime } from "../../apps/daemon/src/scope/daemon-runtime"
@@ -207,7 +207,7 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
   let far: Far = { kind: "not-started" }
   const marks = new Map<string, string>()
   let unpacking: Promise<void> = Promise.resolve()
-  const startOn = (credential: LinkCredential, own: readonly string[]): Promise<Composed> =>
+  const startOn = (credential: LinkCredential, own: string | null): Promise<Composed> =>
     unpacking.then(() => composedOn(world, install, fakes, code, { kind: "linked", machine: fakes.machine, credential, askToStop: () => {}, own })).then((composed) => {
       void bridged(fakes.pipe.serve(fakes.machine), world.sockets, installUnder(composed.under).linkSocket, life.signal)
       return composed
@@ -221,6 +221,11 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
     unpacking = unpacking.then(() => unpacked(world.files, folder, handed, wanted))
     return SHELL_DONE
   }
+  const unplacing = (folder: string): Output => {
+    for (const marker of [...marks.keys()]) if (marker.startsWith(`${folder}/`)) marks.delete(marker)
+    unpacking = unpacking.then(() => world.files.remove(folder))
+    return SHELL_DONE
+  }
   fakes.pipe.shell(fakes.machine, (bytes) => {
     const script = new TextDecoder().decode(bytes)
     if (script === ASK) return shellSaid(`${HOME_FOLDER}\nLinux x86_64\n`)
@@ -230,11 +235,12 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
     if (body === HELD) return shellSaid(marks.has(`${(words[0] ?? "").slice(0, (words[0] ?? "").lastIndexOf("/"))}/placed`) ? `${marks.get(words[1] ?? "") ?? ""}\n` : "")
     if (body === PLACE) return placing(words)
     if (body === SWEEP) return SHELL_DONE
+    if (body === UNPLACE) return unplacing(words[0] ?? "")
     const handed = handedLinkCredential(HANDED.exec(script)?.[1] ?? "")
     if (handed === null) return shellRefused(`the start script handed ${fakes.machine} no link credential on its input`)
     const started = quotedWords(first)
     const at = started.indexOf(OWN_FLAG)
-    if (far.kind === "not-started") far = { kind: "starting", started: startOn(handed, at < 0 ? [] : started.slice(at + 1, at + 2)) }
+    if (far.kind === "not-started") far = { kind: "starting", started: startOn(handed, at < 0 ? null : (started[at + 1] ?? null)) }
     return SHELL_DONE
   })
   const started = (): Promise<Daemon> => {

@@ -34,6 +34,7 @@ import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { ownPacked } from "./machines/own"
+import { handedAt, handedFolders } from "./machines/handed"
 import { FAR_BUILD } from "./machines/linking"
 import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
 import type { LiveNext } from "./turns/live"
@@ -241,8 +242,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await steps.next("the code")
   const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
   const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
-  const own = (): readonly string[] => (here.kind === "linked" ? here.own : ownFoldersOf(chosenHere(writer.doc(), CODE_OWN)))
-  const codeAsked = (): readonly string[] => [code, ...own()]
+  const named = (): readonly string[] => ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))
+  const codeAsked = async (): Promise<readonly string[]> => [code, ...(here.kind === "linked" ? handedFolders(await handedAt(world.files, here.own)) : named())]
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const registry = (): Registry => loaded.code.now()
@@ -286,7 +287,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const instance = world.ids.mint()
   const listedAt = (): ListedAt => ({ instance, revision: changes.sequence() })
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
-  const machines = machinesHere(here, { world, own: ownPacked(world, own), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
+  const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const laddersFor = (garden: TendyId): readonly Ladder[] => laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)))
   const standing = (tendy: TendyId): TendyId => {
@@ -681,7 +682,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("mcpProxy.signIn.begin", "app", async (input) => mcpProxyRead(await proxying.beginSignIn(input.server))),
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
-      procedure("code.yours", "app", async () => yoursOf(codeAsked(), loaded.code.state())),
+      procedure("code.yours", "app", async () => yoursOf(await codeAsked(), loaded.code.state())),
       reading("folders.list", "app", async (input) => {
         const known = () => knownFoldersOf({ machine, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)

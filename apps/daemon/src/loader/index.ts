@@ -138,8 +138,8 @@ const shippedRefused = (before: readonly FolderState[], paths: readonly string[]
 
 const sameList = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((path, at) => other[at] === path)
 
-export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, asking: () => readonly string[], provided: readonly Toolkit[], signal: AbortSignal): Promise<Loaded> => {
-  let asked = asking()
+export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, asking: () => Promise<readonly string[]>, provided: readonly Toolkit[], signal: AbortSignal): Promise<Loaded> => {
+  let asked = await asking()
   let seen = await fingerprintIn(world.files, asked, new Map())
   const first = await attempt(world.files, build, asked, provided, signal)
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }
@@ -181,7 +181,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
 
   const beats = async (): Promise<void> => {
     while (await beat()) {
-      const paths = asking()
+      const paths = await asking()
       const now = await fingerprintIn(world.files, paths, seen)
       const changed = !sameList(paths, asked) || !same(now, seen)
       seen = now

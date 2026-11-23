@@ -23,7 +23,7 @@ const loaded = async (): Promise<Code> => {
   const builds = await mkdtemp(join(tmpdir(), "tend-own-"))
   scratches.push(builds)
   const stop = new AbortController()
-  const answer = await loadCode({ files: realWorld().files, clock: fakeWorld(FAKE_START).clock }, realBuild(builds, { tend: sdk }), () => [SHIPPED, OWN], [], stop.signal)
+  const answer = await loadCode({ files: realWorld().files, clock: fakeWorld(FAKE_START).clock }, realBuild(builds, { tend: sdk }), async () => [SHIPPED, OWN], [], stop.signal)
   stop.abort()
   if (answer.kind === "refused") throw new Error(answer.why)
   return answer.code

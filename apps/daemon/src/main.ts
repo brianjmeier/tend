@@ -35,7 +35,7 @@ const usageOf = (itself: Itself): string => {
 
 type Told = { readonly kind: "far"; readonly file: string } | { readonly kind: "ships"; readonly folder: string } | { readonly kind: "not-told" }
 
-type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId; readonly own: readonly string[] }
+type Here = { readonly kind: "dialing"; readonly told: Told } | { readonly kind: "linked"; readonly machine: MachineId; readonly own: string | null }
 
 type Flags = { readonly under: string; readonly code: string; readonly build: BuildId; readonly here: Here }
 
@@ -72,7 +72,7 @@ const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   const machine = parseMachineId(named)
   if (typeof machine !== "string") return `${MACHINE_FLAG} ${named} is not a machine's name: letters, digits, dots and dashes, at most 64`
   const own = read.get(OWN_FLAG) ?? ""
-  return { ...flags, here: { kind: "linked", machine, own: own === "" ? [] : [resolve(own)] } }
+  return { ...flags, here: { kind: "linked", machine, own: own === "" ? null : resolve(own) } }
 }
 
 export const runDaemon = async (args: readonly string[], itself: Itself): Promise<void> => {

@@ -1858,7 +1858,7 @@ const daemonOf = async (made: Awaited<ReturnType<typeof composedAs>>, under: str
 
 const linkedAs = (credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => linkedOn(DEVBOX, credential, askToStop)
 
-const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop, own: [] })
+const linkedOn = (machine: MachineId, credential: LinkCredential, askToStop: (pid: number) => void): ThisMachine => ({ kind: "linked", machine, credential, askToStop, own: null })
 
 const socketPipe = (socket: string): Pipe => ({
   hand: async () => ({ kind: "unreachable" }),
@@ -4130,12 +4130,14 @@ export default defineToolkit({
     expect([listed.body, reports]).toEqual([[], []])
   })
 
-  test("a linked daemon loads the folder Home told it and never the one its own code.own names", async () => {
+  test("a linked daemon loads what Home handed to the place --own names, Tend's own code alone while nothing is handed there, and never the folder its own code.own names", async () => {
     const under = await scratch()
     const yours = await scratch()
+    const nothing = await scratch()
     await mkdir(`${yours}/roles`)
+    await writeFile(`${yours}/placed`, `${"a".repeat(64)}\n`)
     await writeFile(`${yours}/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })\n`)
-    const lighter = async (own: readonly string[]): Promise<number> => {
+    const lighter = async (own: string | null): Promise<number> => {
       const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
       const words = await rpc(daemon, "roles.words", daemon.app, { role: "lighter" })
@@ -4143,7 +4145,7 @@ export default defineToolkit({
       expect(kindOfBody(written.body)).toBe("done")
       return words.status
     }
-    expect([await lighter([]), await lighter([]), await lighter([yours])]).toEqual([404, 404, 200])
+    expect([await lighter(null), await lighter(nothing), await lighter(`${nothing}/not-there`), await lighter(yours)]).toEqual([404, 404, 404, 200])
   })
 
   const devboxPair = async (): Promise<Severable> => linkedPairOn(await rootCode(), BUILT, FAKE_REPO, "yolo", "devbox")

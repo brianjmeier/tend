@@ -23,7 +23,7 @@ export type Told =
 
 export type ThisMachine =
   | { readonly kind: "dialing"; readonly far: Told }
-  | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void; readonly own: readonly string[] }
+  | { readonly kind: "linked"; readonly machine: MachineId; readonly credential: LinkCredential; readonly askToStop: (pid: number) => void; readonly own: string | null }
 
 export const machineOf = (here: ThisMachine): MachineId => (here.kind === "dialing" ? DIALING : here.machine)
 

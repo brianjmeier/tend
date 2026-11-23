@@ -24,7 +24,7 @@ export type PlacerOptions = {
   readonly report: Report
 }
 
-const PLACED = "placed"
+export const PLACED = "placed"
 
 const SYSTEMS: Readonly<Record<string, { readonly archive: string; readonly install: System }>> = {
   "Darwin arm64": { archive: "macos-arm64", install: "macos" },
@@ -60,6 +60,10 @@ printf '%s\\n' "$s" > "$t/${PLACED}"
 rm -rf -- "$f"
 mv -- "$t" "$f"
 rm -f -- "$a"
+`
+
+export const UNPLACE = `set -eu
+rm -rf -- "$1"
 `
 
 export const SWEEP = `set -eu
@@ -115,9 +119,7 @@ const ranOk = (output: Output): boolean => output.exit.kind === "code" && output
 
 type Asked = { readonly kind: "asked"; readonly home: string; readonly system: string } | { readonly kind: "refused"; readonly why: string }
 
-type Placed = { readonly place: ProgramPlace; readonly far: FarFile; readonly own: string | null }
-
-type OwnPut = { readonly kind: "none" } | { readonly kind: "put"; readonly why: string | null }
+type Placed = { readonly place: ProgramPlace; readonly far: FarFile }
 
 type Handing = { readonly folder: string; readonly handedTo: string; readonly sha256: string; readonly bytes: () => Promise<Uint8Array>; readonly what: string }
 
@@ -172,21 +174,24 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
     return next
   }
 
-  const putOwn = (place: ProgramPlace, signal: AbortSignal): Promise<OwnPut> =>
+  const takeOwn = async (place: ProgramPlace, signal: AbortSignal): Promise<string | null> => {
+    const at = ownPlace(place)
+    const held = await ran(scriptOf(HELD, [place.program, `${at}/${PLACED}`]), signal)
+    if (held.kind === "refused") return held.why
+    if (!ranOk(held.output) || decoder.decode(held.output.stdout).trim() === "") return null
+    const taken = await ran(scriptOf(UNPLACE, [at]), signal)
+    if (taken.kind === "refused") return taken.why
+    return ranOk(taken.output) ? null : `your folder could not be taken off ${machine}: ${said(taken.output)}`
+  }
+
+  const putOwn = (place: ProgramPlace, signal: AbortSignal): Promise<string | null> =>
     inTurn(async () => {
       const packed = await own(signal)
-      if (packed.kind === "none") return { kind: "none" }
-      if (packed.kind === "refused") return { kind: "put", why: packed.why }
+      if (packed.kind === "none") return takeOwn(place, signal)
+      if (packed.kind === "refused") return packed.why
       if (packed.left.length > 0) report(`your folder was put on ${machine} without what it links to outside itself`, new Error(leftWords(packed)))
-      return { kind: "put", why: await put(place.program, ownHanding(place, packed), signal) }
+      return put(place.program, ownHanding(place, packed), signal)
     })
-
-  const placedOwn = async (place: ProgramPlace, signal: AbortSignal): Promise<string | null> => {
-    const putting = await putOwn(place, signal)
-    if (putting.kind === "none") return null
-    if (putting.why !== null) report(`your folder was not put on ${machine}`, new Error(putting.why))
-    return ownPlace(place)
-  }
 
   const where = async (signal: AbortSignal): Promise<Where> => {
     const told = await asked(signal)
@@ -214,10 +219,10 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
       doing({ kind: "placing", build: ships.build })
       const why = await put(place.program, { folder: place.folder, handedTo: `${place.folder}${ARCHIVE}`, sha256: archive.sha256, bytes: () => files.read(`${ships.folder}/${archive.path}`), what: "Tend" }, signal)
       if (why !== null) return refusal(why)
-      const ownAt = await placedOwn(place, signal)
-      const told = ownAt === null ? [] : [OWN_FLAG, ownAt]
-      const far: FarFile = { helper: [place.program, "helper"], daemon: [place.program, "--under", install.install.dataDir, "--code", place.code, ...told], log: place.log, socket: install.install.linkSocket }
-      placed = { place, far, own: ownAt }
+      const owned = await putOwn(place, signal)
+      if (owned !== null) report(`your folder was not put on ${machine}`, new Error(owned))
+      const far: FarFile = { helper: [place.program, "helper"], daemon: [place.program, "--under", install.install.dataDir, "--code", place.code, OWN_FLAG, ownPlace(place)], log: place.log, socket: install.install.linkSocket }
+      placed = { place, far }
       opens = lanes(far)(alias)
       return { kind: "ready", far: { helper: far.helper, daemon: far.daemon, log: far.log } }
     },
@@ -235,9 +240,9 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
       return ranOk(swept.output) ? { kind: "done" } : refusal(`the builds the machine you sit at no longer runs could not be removed from ${machine}: ${said(swept.output)}`)
     },
     handOwn: async (signal): Promise<Swept> => {
-      if (placed === null || placed.own === null) return { kind: "done" }
-      const putting = await putOwn(placed.place, signal)
-      return putting.kind === "put" && putting.why !== null ? refusal(putting.why) : { kind: "done" }
+      if (placed === null) return { kind: "done" }
+      const why = await putOwn(placed.place, signal)
+      return why === null ? { kind: "done" } : refusal(why)
     },
   }
 }
