@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import { mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { LANDED_LABEL } from "./mcp-proxy"
@@ -62,7 +64,11 @@ const daemon = (first: readonly McpProxyServer[]) => {
 const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
 
 const opened = async (client: ReturnType<typeof daemon>["client"]) => {
-  const view = await act(async () => render(<SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />))
+  const view = await act(async () => render(
+      <TimersContext.Provider value={manualClock(0)}>
+        <SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
+      </TimersContext.Provider>,
+    ))
   return view
 }
 

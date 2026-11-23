@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { SettingId, TendyId, type ListedSetting } from "../../../../packages/protocol/src/index"
+import { SettingId, TendyId, type Control, type ListedSetting } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
@@ -22,19 +22,19 @@ const SHIPPED = { roles: ["builder", "fixer", "gardener", "reviewer"], toolkits:
 
 type Answers = { readonly [machine: string]: readonly unknown[] }
 
-const daemon = (named: string, answers: Answers) => {
-  let own = named
+const daemonWith = (control: Control, named: string | null, answers: Answers) => {
+  let own = named ?? ""
   const asked = new Map<string, number>()
-  const listedOn = (): ListedSetting[] => [
+  const listedOn = (): ListedSetting[] => (named === null ? [] : [
     {
-      setting: { id: SettingId.spelled("code.own"), path: [], label: LABEL, control: { kind: "text" }, value: own },
+      setting: { id: SettingId.spelled("code.own"), path: [], label: LABEL, control, value: own },
       chosen: own !== "",
       from: own === "" ? { kind: "default" } : { kind: "machine" },
       above: { kind: "default" },
       default: "",
       items: null,
     },
-  ]
+  ])
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -60,22 +60,24 @@ const daemon = (named: string, answers: Answers) => {
   return { client, called }
 }
 
-const opened = async (client: ReturnType<typeof daemon>["client"]) => {
+const daemon = (named: string | null, answers: Answers) => daemonWith({ kind: "text" }, named, answers)
+
+const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: string) => {
   const clock = manualClock(0)
   const page = (now: number) => (
     <TimersContext.Provider value={clock}>
       <SettingsPage
         first="machine"
         client={client}
-        here="mac"
+        here={here}
         home={HOME}
         gardens={[]}
         appearance={RESTING_APPEARANCE}
         heard={null}
         secrets={{ given: "given", notGiven: "not given" }}
         machines={[
-          { value: "mac", label: "This machine" },
-          { value: "devbox", label: "devbox" },
+          { value: "mac", label: here === "mac" ? "This machine" : "mac" },
+          { value: "devbox", label: here === "devbox" ? "This machine" : "devbox" },
         ]}
         daemons={new Map()}
         roles={[]}
@@ -90,6 +92,8 @@ const opened = async (client: ReturnType<typeof daemon>["client"]) => {
   const ticked = (now: number) => act(async () => void view.rerender(page(now)))
   return { view, clock, ticked }
 }
+
+const opened = (client: ReturnType<typeof daemonWith>["client"]) => openedAt(client, "mac")
 
 const folderOf = (machine: string): HTMLElement => document.querySelector(`[data-your-folder="${machine}"]`) as HTMLElement
 
@@ -110,7 +114,7 @@ describe("your folder in this machine's settings", () => {
   })
 
   test("naming a folder writes the setting, says it is loading, and asks again until the machine says the roles and toolkits that came from it", async () => {
-    const shown = daemon("", { mac: [{ kind: "unnamed", from: "here" }, { kind: "loading", from: "here", folder: FOLDER }, { kind: "current", from: "here", folder: FOLDER, roles: ["greeter", "lighter"], toolkits: ["lamp"] }] })
+    const shown = daemon("", { mac: [{ kind: "unnamed", from: "here" }, { kind: "unnamed", from: "here" }, { kind: "loading", from: "here", folder: FOLDER }, { kind: "current", from: "here", folder: FOLDER, roles: ["greeter", "lighter"], toolkits: ["lamp"] }] })
     const { clock } = await opened(shown.client)
     await waitFor(() => expect(within(folderOf("mac")).queryByRole("status")).toBeNull())
     const field = within(folderOf("mac")).getByRole("textbox", { name: LABEL })
@@ -127,7 +131,7 @@ describe("your folder in this machine's settings", () => {
 
   test("a page left open learns that the folder became refused: it asks on the beat while it is shown, and no more once it is closed", async () => {
     const current = { kind: "current", from: "here", folder: FOLDER, roles: ["lighter"], toolkits: [] }
-    const shown = daemon(FOLDER, { mac: [current, current, { kind: "refused", from: "here", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: [], shipped: SHIPPED }] })
+    const shown = daemon(FOLDER, { mac: [current, current, current, { kind: "refused", from: "here", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: [], shipped: SHIPPED }] })
     const { view, clock } = await opened(shown.client)
     await said("mac", "Loaded.")
     await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
@@ -136,7 +140,7 @@ describe("your folder in this machine's settings", () => {
     const asked = shown.called("mac")
     view.unmount()
     await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS * 3))
-    expect([asked, shown.called("mac"), clock.pending()]).toEqual([3, 3, []])
+    expect([asked, shown.called("mac"), clock.pending()]).toEqual([4, 4, []])
   })
 
   test("the field is as wide as the path it holds, so the folder reads whole", async () => {
@@ -180,13 +184,15 @@ describe("your folder on a linked machine", () => {
   test("its section says what it was handed from the machine you sit at, under the path named there, asking that machine alone, and holds no field to type a folder in", async () => {
     const { view, shown, macBefore } = await onDevbox({ kind: "current", from: "handed", folder: FOLDER, roles: ["lighter"], toolkits: [] })
     const folder = await said("devbox", "Loaded.")
-    expect([within(folder).getByText("Your folder").textContent, linesIn("devbox"), within(folder).queryByRole("textbox"), view.queryByRole("textbox", { name: LABEL }), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
+    expect([within(folder).getByText("Your folder").textContent, linesIn("devbox"), within(folder).queryByRole("textbox"), within(folder).queryByRole("button"), view.queryByRole("textbox", { name: LABEL }), view.queryByRole("button", { name: "Browse" }), shown.called("devbox"), shown.called("mac") - macBefore]).toEqual([
       "Your folder",
       [
         ["Handed from the machine you sit at", FOLDER],
         ["Roles from your folder", "lighter"],
         ["Toolkits from your folder", "none"],
       ],
+      null,
+      null,
       null,
       null,
       1,
@@ -208,5 +214,37 @@ describe("your folder on a linked machine", () => {
     await ticked(1_000)
     await ticked(2_000)
     expect(shown.called("devbox")).toBe(1)
+  })
+})
+
+describe("your folder on a linked machine's own page, as an app talking straight to its daemon sees it", () => {
+  test("This machine shows what was handed from the machine you sit at, with no field and no Browse, though its settings list no folder of yours", async () => {
+    const shown = daemon(null, { devbox: [{ kind: "current", from: "handed", folder: FOLDER, roles: ["lighter"], toolkits: [] }] })
+    const { view } = await openedAt(shown.client, "devbox")
+    const folder = await said("devbox", "Loaded.")
+    expect([within(folder).getByText("Your folder").textContent, linesIn("devbox"), within(folder).queryByRole("textbox"), view.queryByRole("button", { name: "Browse" })]).toEqual([
+      "Your folder",
+      [
+        ["Handed from the machine you sit at", FOLDER],
+        ["Roles from your folder", "lighter"],
+        ["Toolkits from your folder", "none"],
+      ],
+      null,
+      null,
+    ])
+  })
+
+  test("with nothing handed, This machine there says so", async () => {
+    await openedAt(daemon(null, { devbox: [{ kind: "unnamed", from: "handed" }] }).client, "devbox")
+    expect((await said("devbox", "Nothing is handed from the machine you sit at.")).querySelectorAll("[data-your-folder-line]").length).toBe(0)
+  })
+
+  test("on the machine you sit at, whose daemon names its own folder, the folder is its field with Browse alone, and no handed section is drawn as the page stays open", async () => {
+    const shown = daemonWith({ kind: "folder" }, FOLDER, { mac: [{ kind: "current", from: "here", folder: FOLDER, roles: ["lighter"], toolkits: [] }] })
+    const { view, clock } = await openedAt(shown.client, "mac")
+    await said("mac", "Loaded.")
+    await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
+    await act(async () => clock.advance(YOUR_FOLDER_EVERY_MS))
+    expect([document.querySelectorAll("[data-your-folder]").length, view.queryByText("Handed from the machine you sit at"), view.getAllByRole("button", { name: "Browse" }).length]).toEqual([1, null, 1])
   })
 })

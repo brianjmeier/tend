@@ -17,7 +17,11 @@ export type YourFolderPlace = { readonly kind: "none" } | { readonly kind: "here
 
 export const yourFolderOn = (client: Client, machine: string): YourFolderPlace => ({ kind: "here", machine, read: () => client.call("code.yours", { machine }) })
 
-const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value: Json): YourFolderReading => {
+const NEVER_SETTLED = (): boolean => false
+
+const NAMED_HERE = (folder: YourFolder): boolean => folder.from === "here"
+
+const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value: Json, settled: (folder: YourFolder) => boolean): YourFolderReading => {
   const timers = useTimers()
   const [reading, setReading] = useState<YourFolderReading>({ kind: "reading" })
   useEffect(() => {
@@ -28,6 +32,7 @@ const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value:
       if (!live) return
       const heard: YourFolderReading = outcome.kind === "answer" ? { kind: "read", folder: outcome.answer } : { kind: "refused", why: outcome.why }
       setReading(heard)
+      if (heard.kind === "read" && settled(heard.folder)) return
       timer = timers.setTimeout(() => void ask(), YOUR_FOLDER_EVERY_MS)
     }
     void ask()
@@ -35,7 +40,7 @@ const useYourFolder = (read: () => Promise<YourFolder | Refused | Waits>, value:
       live = false
       timers.clearTimeout(timer)
     }
-  }, [read, timers, value])
+  }, [read, timers, value, settled])
   return reading
 }
 
@@ -60,7 +65,7 @@ function Lines({ view }: { readonly view: YourFolderView }) {
 }
 
 export function YourFolderRows({ place, value, children }: { readonly place: Extract<YourFolderPlace, { kind: "here" }>; readonly value: Json; readonly children: ReactNode }) {
-  const view = yourFolderView(useYourFolder(place.read, value))
+  const view = yourFolderView(useYourFolder(place.read, value, NEVER_SETTLED))
   return (
     <div data-your-folder={place.machine} className="flex flex-col gap-1">
       {children}
@@ -76,7 +81,9 @@ export function HandedFolder({ place }: { readonly place: YourFolderPlace }) {
 }
 
 function HandedRows({ place }: { readonly place: Extract<YourFolderPlace, { kind: "here" }> }) {
-  const view = yourFolderView(useYourFolder(place.read, null))
+  const reading = useYourFolder(place.read, null, NAMED_HERE)
+  if (reading.kind === "reading" || (reading.kind === "read" && reading.folder.from === "here")) return null
+  const view = yourFolderView(reading)
   return (
     <section aria-label="Your folder" data-your-folder={place.machine} className="flex flex-col gap-1 px-[10px]">
       <div className={ROW}>

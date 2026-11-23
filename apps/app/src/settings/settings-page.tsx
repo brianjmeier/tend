@@ -75,7 +75,12 @@ const withoutAppearance = <T,>(listed: readonly ListedSetting[] | T): readonly L
 function MachineSettings({ client, place }: { readonly client: Client; readonly place: Place }) {
   const read = useCallback(async () => withoutAppearance(await client.call("settings.listHere", {})), [client])
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeHere", { id, path: [], value }), [client])
-  return <DeclaredSettings settings={useDeclared(client, write, THIS_MACHINE, read)} place={place} />
+  return (
+    <>
+      <DeclaredSettings settings={useDeclared(client, write, THIS_MACHINE, read)} place={place} />
+      <HandedFolder place={place.yourFolder} />
+    </>
+  )
 }
 
 function Accounts({ client, machine, now, viewer }: { readonly client: Client; readonly machine: string; readonly now: number; readonly viewer: ViewerClock }) {
