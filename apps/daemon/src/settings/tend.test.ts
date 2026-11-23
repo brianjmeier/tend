@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { kindRefusal } from "../../../../packages/protocol/src/index"
-import { CODE_OWN, CODE_OWN_SETTING, ownFoldersOf } from "./tend"
+import { fieldsRefusal, kindRefusal } from "../../../../packages/protocol/src/index"
+import { CODE_OWN, CODE_OWN_SETTING, ownFoldersOf, ROLES_CARRY_SETTING } from "./tend"
 
 describe("your folder, code.own", () => {
   test("is a folder named code.own, never a repository's address, whose default is empty", () => {
@@ -18,5 +18,19 @@ describe("your folder, code.own", () => {
       null,
       null,
     ])
+  })
+})
+
+describe("what a garden's roles carry, roles.carry", () => {
+  test("each pair's role is picked from the roles Tend has and its toolkit is typed until a toolkit is a kind, and every pair kept before reads", () => {
+    const control = ROLES_CARRY_SETTING.control
+    expect(control.kind === "list" ? [fieldsRefusal(control), control.fields.map((field) => [field.path.join("."), field.control.kind])] : null).toEqual([
+      null,
+      [
+        ["role", "role"],
+        ["toolkit", "text"],
+      ],
+    ])
+    expect([kindRefusal(control, [{ role: "fixer", toolkit: "follow-ups" }]), kindRefusal(control, [{ role: "Night Owl", toolkit: "follow-ups" }])]).toEqual([null, 'item 1\'s Role: a role here is one of the roles Tend has, like builder, and "Night Owl" is not one'])
   })
 })

@@ -1,4 +1,4 @@
-import { decodeWith, flag, isRecord, ProgramName, struct, text, type Decoder, type Json } from "../../protocol/src/index"
+import { decodeWith, flag, isRecord, ProgramName, struct, text, type Decoder, type Json, type ListControl } from "../../protocol/src/index"
 import { parseMachineId, type MachineId } from "../../world/src/index"
 import type { AdapterKind } from "./index"
 
@@ -21,6 +21,19 @@ const machine: Decoder<MachineId> = {
 const LISTED: Decoder<Listed> = struct({ name: ProgramName, machine, executable: text, on: flag })
 
 export const KINDS = ["claude-code", "pi", "codex", "opencode"] as const
+
+export const PROGRAMS_LIST: ListControl = {
+  kind: "list",
+  titledBy: "name",
+  starts: { name: "", kind: "", machine: "", executable: "", on: true },
+  fields: [
+    { path: ["name"], label: "Name", control: { kind: "text" } },
+    { path: ["machine"], label: "Machine", control: { kind: "machine" } },
+    { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] } },
+    { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] } },
+    { path: ["on"], label: "Turned on", control: { kind: "toggle" } },
+  ],
+}
 
 const KINDS_SAID = `${KINDS.slice(0, -1).join(", ")} and ${KINDS.at(-1)}`
 

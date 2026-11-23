@@ -1,10 +1,13 @@
 import { flag, isRecord, list, struct, text, type Json } from "./decode"
+import type { ListControl } from "./settings"
 
 export type McpProxyServer = { readonly name: string; readonly url: string; readonly pinned: readonly string[] }
 
 export type McpProxyServerRow = McpProxyServer & { readonly signedIn: boolean }
 
 export type McpProxySignInStarted = { readonly key: string; readonly url: string }
+
+export type McpProxyToolListed = { readonly name: string; readonly description: string }
 
 export type McpProxyOn = { readonly machine: string }
 
@@ -13,6 +16,8 @@ export type McpProxyServerOn = { readonly machine: string; readonly server: stri
 export type McpProxyLanding = { readonly machine: string; readonly key: string; readonly landing: string }
 
 export const mcpProxyServerRow = struct<McpProxyServerRow>({ name: text, url: text, pinned: list(text), signedIn: flag })
+
+export const mcpProxyToolListed = struct<McpProxyToolListed>({ name: text, description: text })
 
 export const mcpProxySignInStarted = struct<McpProxySignInStarted>({ key: text, url: text })
 
@@ -30,7 +35,16 @@ const MCP_PROXY_NAME = /^[A-Za-z0-9_-]{1,64}$/
 
 const KEPT_FOR_TEND = ["tend", "mcp_proxy"]
 
-export const NEW_MCP_PROXY_SERVER: Json = { name: "", url: "", pinned: [] }
+export const MCP_PROXY_SERVERS_LIST: ListControl = {
+  kind: "list",
+  titledBy: "name",
+  starts: { name: "", url: "", pinned: [] },
+  fields: [
+    { path: ["name"], label: "Name", control: { kind: "text" } },
+    { path: ["url"], label: "Address", control: { kind: "text" } },
+    { path: ["pinned"], label: "Pinned tools", control: { kind: "mcpTools", server: ["name"] } },
+  ],
+}
 
 export const mcpProxyNameRefusal = (name: string, toolIds: readonly string[]): string | null => {
   if (!MCP_PROXY_NAME.test(name)) return `an MCP server's name is letters, digits, - and _, at most ${MCP_PROXY_NAME_AT_MOST} characters, and "${name}" is not`

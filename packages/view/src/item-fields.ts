@@ -1,0 +1,123 @@
+import { isRecord, type Json, type RoleId } from "../../protocol/src/index"
+import type { Choice } from "./index"
+import type { ProgramsRead } from "./set-up"
+
+export type PickRow<V> = { readonly value: V; readonly label: string; readonly chosen: boolean }
+
+export type Picks<V> = { readonly word: string; readonly rows: readonly PickRow<V>[]; readonly notes: readonly string[] }
+
+export const itemWith = (item: Json, path: readonly string[], value: Json): Json => {
+  if (path.length === 0) return value
+  const [key, ...rest] = path as [string, ...string[]]
+  const fields: { readonly [key: string]: Json } = isRecord(item) ? (item as { readonly [key: string]: Json }) : {}
+  return { ...fields, [key]: itemWith(fields[key] ?? null, rest, value) }
+}
+
+const textIn = (value: Json): string => (typeof value === "string" ? value : "")
+
+export const CHOOSE_A_MACHINE = "Choose a machine"
+
+export const machinePicksOf = (machines: readonly Choice<string>[], value: Json): Picks<string> => {
+  const chosen = textIn(value)
+  const known = machines.find((one) => one.value === chosen)
+  const word = chosen === "" ? CHOOSE_A_MACHINE : (known?.label ?? chosen)
+  const notes = chosen === "" || known !== undefined ? [] : [`${chosen} is not linked: link it under This machine, or choose another.`]
+  return { word, rows: machines.map((one) => ({ value: one.value, label: one.label, chosen: one.value === chosen })), notes }
+}
+
+export const CHOOSE_A_ROLE = "Choose a role"
+
+const noneRows = (none: string | null, value: Json): readonly PickRow<RoleId | null>[] => (none === null ? [] : [{ value: null, label: none, chosen: value === null }])
+
+export const rolePicksOf = (roles: readonly Choice<RoleId>[], none: string | null, value: Json): Picks<RoleId | null> => {
+  const chosen = textIn(value)
+  const known = roles.find((one) => one.value === chosen)
+  const rows = [...noneRows(none, value), ...roles.map((one) => ({ value: one.value as RoleId | null, label: one.label, chosen: one.value === chosen }))]
+  if (value === null) return { word: none ?? CHOOSE_A_ROLE, rows, notes: [] }
+  if (known !== undefined) return { word: known.label, rows, notes: [] }
+  return { word: chosen === "" ? CHOOSE_A_ROLE : chosen, rows, notes: chosen === "" ? [] : [`${chosen} is not a role Tend has now.`] }
+}
+
+export type MachineRead = { readonly machine: string; readonly named: string; readonly read: ProgramsRead | null }
+
+const FIRST_THE_MACHINE = "Choose its machine first."
+
+const unread = (on: MachineRead, what: string): readonly string[] | null => {
+  if (on.machine === "" || on.read === null) return [FIRST_THE_MACHINE]
+  if (on.read.kind === "reading") return [`Reading what ${on.named} ${what}.`]
+  if (on.read.kind === "refused") return [`What ${on.named} ${what} could not be read: ${on.read.why}`]
+  return null
+}
+
+export const CHOOSE_A_KIND = "Choose a kind"
+
+export const programKindPicksOf = (on: MachineRead, value: Json): Picks<string> => {
+  const chosen = textIn(value)
+  const word = chosen === "" ? CHOOSE_A_KIND : chosen
+  const notes = unread(on, "can run")
+  if (notes !== null || on.read?.kind !== "read") return { word, rows: [], notes: notes ?? [] }
+  const kinds = [...new Set(on.read.found.map((found) => found.adapter))]
+  return { word, rows: kinds.map((kind) => ({ value: kind, label: kind, chosen: kind === chosen })), notes: [] }
+}
+
+export type Offers = { readonly offers: readonly string[]; readonly notes: readonly string[] }
+
+export const executableOffersOf = (on: MachineRead, kind: Json, value: Json): Offers => {
+  const notes = unread(on, "has")
+  if (notes !== null || on.read?.kind !== "read") return { offers: [], notes: notes ?? [] }
+  const program = textIn(kind)
+  if (program === "") return { offers: [], notes: ["Choose its kind first."] }
+  const paths = on.read.found.flatMap((found) => (found.kind === "found" && found.adapter === program ? [found.path] : []))
+  if (paths.length === 0) return { offers: [], notes: [`${on.named} has no ${program} on its path: type where it is.`] }
+  return { offers: paths.filter((path) => path !== textIn(value)), notes: [] }
+}
+
+export type ServerTool = { readonly name: string; readonly description: string }
+
+export type ToolsRead = { readonly kind: "unsaved" } | { readonly kind: "reading" } | { readonly kind: "read"; readonly tools: readonly ServerTool[] } | { readonly kind: "refused"; readonly why: string }
+
+export type ToolRow = ServerTool & { readonly chosen: boolean }
+
+export type ToolPicks = { readonly rows: readonly ToolRow[]; readonly notes: readonly string[] }
+
+const namesIn = (value: Json): readonly string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [])
+
+const toolNotes = (server: string, read: ToolsRead): readonly string[] => {
+  if (read.kind === "unsaved") return ["Its tools are offered once it is added and signed in."]
+  if (read.kind === "reading") return [`Reading the tools ${server} lists.`]
+  if (read.kind === "refused") return [read.why]
+  return read.tools.length === 0 ? [`${server} lists no tools.`] : []
+}
+
+export const toolPicksOf = (server: string, read: ToolsRead, value: Json): ToolPicks => {
+  const pinned = namesIn(value)
+  const listed = read.kind === "read" ? read.tools : []
+  const gone = pinned.filter((name) => !listed.some((tool) => tool.name === name)).map((name) => ({ name, description: `${server} does not list it now`, chosen: true }))
+  return { rows: [...listed.map((tool) => ({ ...tool, chosen: pinned.includes(tool.name) })), ...gone], notes: toolNotes(server, read) }
+}
+
+const PARTS = { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" } as const
+
+const wallClockOf = (ms: number, timeZone: string): number => {
+  const parts = new Intl.DateTimeFormat("en-US", { ...PARTS, timeZone }).formatToParts(new Date(ms))
+  const part = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((one) => one.type === type)?.value ?? 0)
+  return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"))
+}
+
+const offsetAt = (ms: number, timeZone: string): number => wallClockOf(ms, timeZone) - ms
+
+const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
+
+export const momentShownOf = (value: Json, timeZone: string): string => {
+  const ms = typeof value === "string" && value !== "" ? Date.parse(value) : Number.NaN
+  return Number.isNaN(ms) ? "" : new Date(wallClockOf(ms, timeZone)).toISOString().slice(0, 16)
+}
+
+export const momentOf = (local: string, timeZone: string): string => {
+  const read = LOCAL.exec(local)
+  if (read === null) return ""
+  const [, year, month, day, hour, minute] = read.map(Number) as [number, number, number, number, number, number]
+  const wall = Date.UTC(year, month - 1, day, hour, minute)
+  const guess = wall - offsetAt(wall, timeZone)
+  return new Date(wall - offsetAt(guess, timeZone)).toISOString()
+}

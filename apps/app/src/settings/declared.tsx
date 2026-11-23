@@ -1,20 +1,17 @@
 import { useState, type ReactNode } from "react"
 
-import type { From, Json, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
+import type { From, Json, ListControl, ListedSetting, ListItem, RoleId, Setting, TendyId } from "../../../../packages/protocol/src/index"
 import type { SecretWords } from "../../../../packages/view/src/machines"
 import type { Choice } from "../../../../packages/view/src/index"
-import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
+import type { ProgramsRead } from "../../../../packages/view/src/set-up"
 import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { cx } from "../kit/icons"
 import type { Recents } from "../kit/route-picker"
 import type { ViewerClock } from "../transcript/turn-time"
-import { PressMenu, type MenuItem } from "../kit/menu"
-import { NumberField } from "../kit/number-field"
-import { Segmented } from "../kit/segmented"
-import { Switch } from "../kit/switch"
 import { groupsOf, isHere, shown, shownItems, type Shown } from "./edits"
 import { LadderRows, MODELS_LADDERS } from "./ladders"
-import { ListRows, parsed } from "./list-items"
+import { ListRows } from "./list-items"
+import { fieldPlaceOf, offersOf, parsed } from "./item-entry"
 import { machinesNamed, useMachinePicks, type MachinePicks, type ReadMachinePicks } from "./machine-picks"
 import { ProgramRows, PROGRAMS } from "./programs"
 import { MODELS_RELEASE, releaseWords } from "./release"
@@ -22,13 +19,12 @@ import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy
 import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
 import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
-import { FolderField, type FolderPlace } from "./folder-picker"
+import type { FolderPlace } from "./folder-picker"
 import { LinkedMachineRows, MACHINES_LINKED, type LinkingPlace } from "./linked-machines"
-import { useHosts, type ReadHosts } from "./use-hosts"
+import type { ReadHosts } from "./use-hosts"
+import { AS_WRITTEN, pickedField, type Words } from "./kind-fields"
 import type { DeclaredState, Listing } from "./use-declared"
 import { MARK, ROW, SECTION_BODY } from "./row"
-
-const SEGMENTED_MOST = 4
 
 export type SecretsOn = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string }
 
@@ -53,6 +49,7 @@ export type Place = {
   readonly folders: FolderPlace
   readonly hosts: ReadHosts
   readonly linking: LinkingPlace
+  readonly programsOn: (machine: string) => Promise<ProgramsRead>
 }
 
 const FIELD = cx("h-7 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
@@ -102,63 +99,12 @@ function JsonField({ setting, value, onCommit, onBroken }: { readonly setting: S
   )
 }
 
-type Words = (option: string) => string
-
-const AS_WRITTEN: Words = (option) => option
-
-function SelectField({ setting, options, value, words, onChoose }: { readonly setting: Setting; readonly options: readonly string[]; readonly value: string; readonly words: Words; readonly onChoose: (value: string) => void }) {
-  if (options.length <= SEGMENTED_MOST)
-    return <Segmented label={setting.label} value={value} options={options.map((option) => ({ value: option, label: words(option) }))} onChange={onChoose} />
-  return (
-    <PressMenu
-      kind="ghost"
-      label={setting.label}
-      menuLabel={setting.label}
-      word={words(value)}
-      icon="chevron_d"
-      width={200}
-      items={options.map((option) => ({ kind: "item", label: words(option), onSelect: () => onChoose(option) }))}
-    />
-  )
-}
-
-const HOURS_MOST = 9_999
-
-function DurationField({ setting, value, onCommit }: { readonly setting: Setting; readonly value: Json; readonly onCommit: (value: number) => void }) {
-  const parts = lengthPartsOf(value)
-  return (
-    <span className="inline-flex items-center gap-2">
-      <NumberField label={`Hours: ${setting.label}`} value={parts.hours} least={0} most={HOURS_MOST} unit="hours" onCommit={(hours) => onCommit(lengthOf({ ...parts, hours }))} />
-      <NumberField label={`Minutes: ${setting.label}`} value={parts.minutes} least={0} most={59} unit="minutes" onCommit={(minutes) => onCommit(lengthOf({ ...parts, minutes }))} />
-    </span>
-  )
-}
-
-function SshHostField({ setting, value, read, onChoose }: { readonly setting: Setting; readonly value: Json; readonly read: ReadHosts; readonly onChoose: (host: string) => void }) {
-  const picks = hostPicksOf(useHosts(read), value)
-  const items: readonly MenuItem[] = [
-    ...picks.rows.map((row): MenuItem => (row.chosen ? { kind: "glyph", label: row.host, icon: "check", onSelect: () => onChoose(row.host) } : { kind: "item", label: row.host, onSelect: () => onChoose(row.host) })),
-    ...picks.notes.map((words): MenuItem => ({ kind: "note", label: words })),
-  ]
-  return <PressMenu kind="ghost" label={setting.label} menuLabel={setting.label} word={picks.word} icon="machine" width={260} items={items} />
-}
-
 function Field({ setting, now, state, words, place }: { readonly setting: Setting; readonly now: Shown; readonly state: DeclaredState; readonly words: Words; readonly place: Place }): ReactNode {
   const choose = (value: Json): void => state.write(setting, { kind: "value", value })
   const control = setting.control
-  if (control.kind === "count") {
-    const count = countShownOf(now.value, control)
-    return <NumberField label={setting.label} value={count.value} least={count.least} most={count.most} unit={null} onCommit={choose} />
-  }
-  if (control.kind === "duration") return <DurationField setting={setting} value={now.value} onCommit={choose} />
-  if (control.kind === "sshHost") return <SshHostField setting={setting} value={now.value} read={place.hosts} onChoose={choose} />
-  if ((control.kind === "folder" || control.kind === "repository") && place.folders.kind === "on") return <FolderField label={setting.label} value={now.value} takes={control.kind} place={place.folders} onChoose={choose} />
-  if (control.kind === "folder" || control.kind === "repository") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
-  if (control.kind === "select") return <SelectField setting={setting} options={control.options} value={String(now.value)} words={words} onChoose={choose} />
-  if (control.kind === "toggle") return <Switch label={setting.label} on={now.value === true} onFlip={choose} />
-  if (control.kind === "text") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
+  if (control.kind === "secret" || control.kind === "list") return null
   if (control.kind === "json") return <JsonField setting={setting} value={now.value} onCommit={choose} onBroken={(why) => state.refuse(setting, why)} />
-  return null
+  return pickedField({ label: setting.label, control, value: now.value, place: fieldPlaceOf(place), words, onChoose: choose }) ?? <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
 }
 
 const fromWords = (from: From, place: Place): string => {
@@ -228,14 +174,16 @@ function SettingRow({ listed, state, place, words }: { readonly listed: ListedSe
   )
 }
 
-function ListRow({ listed, titledBy, starts, state, place }: { readonly listed: ListedSetting; readonly titledBy: string; readonly starts: Json; readonly state: DeclaredState; readonly place: Place }) {
+function ListRow({ listed, control, state, place }: { readonly listed: ListedSetting; readonly control: ListControl; readonly state: DeclaredState; readonly place: Place }) {
   const { setting } = listed
   return (
     <div data-setting={setting.id}>
       <ListRows
         label={setting.label}
-        titledBy={titledBy}
-        starts={starts}
+        titledBy={control.titledBy}
+        starts={control.starts}
+        fields={control.fields}
+        offers={offersOf(place)}
         items={shownItems(listed, state.edits.get(setting.id), place.here)}
         isOwn={(from) => isHere(from, place.here)}
         words={(from) => fromWords(from, place)}
@@ -251,10 +199,10 @@ function SettingAt({ listed, state, place, picks }: { readonly listed: ListedSet
   const control = listed.setting.control
   if (control.kind === "list" && listed.setting.id === PROGRAMS) return <ProgramRows listed={listed} state={state} place={place} picks={picks} now={place.now} words={(item) => fromWords(item.from, place)} />
   if (control.kind === "list" && listed.setting.id === MODELS_LADDERS) return <LadderRows listed={listed} state={state} place={place} picks={picks} words={(item) => fromWords(item.from, place)} />
-  if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} />
+  if (control.kind === "list" && listed.setting.id === MCP_PROXY_SERVERS && place.mcpProxy.kind === "here") return <McpProxyRows listed={listed} state={state} calls={place.mcpProxy.calls} place={place} />
   if (listed.setting.id === MACHINES_LINKED && place.linking.kind !== "none") return <LinkedMachineRows listed={listed} state={state} place={place} linking={place.linking} />
   if (control.kind === "secret") return <SecretRow listed={listed} state={state} place={place} />
-  if (control.kind === "list") return <ListRow listed={listed} titledBy={control.titledBy} starts={control.starts} state={state} place={place} />
+  if (control.kind === "list") return <ListRow listed={listed} control={control} state={state} place={place} />
   if (listed.setting.id === YOUR_FOLDER && place.yourFolder.kind === "here")
     return (
       <YourFolderRows place={place.yourFolder} value={listed.setting.value}>

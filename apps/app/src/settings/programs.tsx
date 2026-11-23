@@ -1,17 +1,16 @@
 import { useState } from "react"
 
 import { isRecord, SettingId, type Json, type ListedSetting, type ListItem } from "../../../../packages/protocol/src/index"
-import { KINDS } from "../../../../packages/programs/src/entries"
 import { ageOf } from "../../../../packages/view/src/age"
 import { cx } from "../kit/icons"
-import { FOCUS_RING, IconButton, Press } from "../kit/primitives"
+import { FOCUS_RING, IconButton } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { failedLast, type Picks } from "../kit/route-picker"
-import { Segmented } from "../kit/segmented"
 import { Switch } from "../kit/switch"
 import type { Place } from "./declared"
 import type { DeclaredState } from "./use-declared"
 import { AddableRows } from "./list-items"
+import { ItemEntry, offersOf } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { MARK } from "./row"
@@ -50,59 +49,17 @@ function ProgramRow({ item, at, own, place, picks, now, words, save }: { readonl
   return (
     <li data-program={name} className="border-b border-line py-[6px] pl-3">
       <div className="flex min-h-7 items-center gap-3 text-ui text-ink">
-        <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+        <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
         {at === null ? <span className={MARK}>{words}</span> : null}
         {at === null ? <span className={MARK}>{on ? "on" : "off"}</span> : <Switch label={`${name} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />}
         {at === null ? null : <IconButton name="trash" label={`Remove ${name}`} size={14} box={24} className="" onClick={() => void written(own.filter((_, index) => index !== at))} />}
       </div>
-      <div className="truncate text-meta text-muted">{[kind, machineName(place, machine), textOf(item.value, "executable")].join(" · ")}</div>
+      <div className="break-words text-meta text-muted">{[kind, machineName(place, machine), textOf(item.value, "executable")].join(" · ")}</div>
       <p role="status" className={cx("m-0 text-meta", state.failed ? "text-red" : "text-faint")}>
         {state.words}
       </p>
       <Note notice={notice} />
     </li>
-  )
-}
-
-type Adding = { readonly name: string; readonly kind: string; readonly machine: string; readonly path: string }
-
-function NewProgram({ starts, place, onSave, onCancel }: { readonly starts: Json; readonly place: Place; readonly onSave: (entry: Json) => Promise<Notice | null>; readonly onCancel: () => void }) {
-  const [draft, setDraft] = useState<Adding>({ name: "", kind: "", machine: "", path: "" })
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const edit = (change: Partial<Adding>): void => setDraft((was) => ({ ...was, ...change }))
-  const save = async (): Promise<void> => {
-    const base = isRecord(starts) ? starts : {}
-    const entry: Json = { ...base, name: draft.name.trim(), kind: draft.kind, machine: draft.machine, executable: draft.path.trim() }
-    setNotice(await onSave(entry))
-  }
-  return (
-    <div role="group" aria-label="New program" className="flex flex-col gap-2 border-b border-line py-2 pl-3">
-      <label className="flex items-center gap-2 text-meta text-muted">
-        <span className="w-[72px]">Name</span>
-        <input type="text" aria-label="Name" autoFocus className={cx(FIELD, "flex-1")} value={draft.name} onChange={(event) => edit({ name: event.currentTarget.value })} />
-      </label>
-      <div className="flex items-center gap-2 text-meta text-muted">
-        <span className="w-[72px]">Kind</span>
-        <Segmented label="Kind" value={draft.kind} options={KINDS.map((kind) => ({ value: kind, label: kind }))} onChange={(kind) => edit({ kind })} />
-      </div>
-      <div className="flex items-center gap-2 text-meta text-muted">
-        <span className="w-[72px]">Machine</span>
-        <Segmented label="Machine" value={draft.machine} options={place.machines} onChange={(machine) => edit({ machine })} />
-      </div>
-      <label className="flex items-center gap-2 text-meta text-muted">
-        <span className="w-[72px]">Path</span>
-        <input type="text" aria-label="Path" className={cx(FIELD, "flex-1 font-mono text-meta")} value={draft.path} placeholder="/usr/local/bin/…" onChange={(event) => edit({ path: event.currentTarget.value })} />
-      </label>
-      <Note notice={notice} />
-      <div className="flex items-center gap-2">
-        <Press kind="primary" icon="check" onClick={() => void save()}>
-          Save
-        </Press>
-        <Press kind="ghost" icon="x" onClick={onCancel}>
-          Cancel
-        </Press>
-      </div>
-    </div>
   )
 }
 
@@ -114,7 +71,7 @@ export function ProgramRows({ listed, state, place, picks, now, words }: { reado
       place={place}
       addLabel="Add a program"
       row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} place={place} picks={picks} now={now} words={words(item)} save={save} />}
-      adding={({ starts, onSave, onCancel }) => <NewProgram starts={starts} place={place} onSave={onSave} onCancel={onCancel} />}
+      adding={({ starts, onSave, onCancel }) => (listed.setting.control.kind === "list" ? <ItemEntry label="New program" fields={listed.setting.control.fields} start={starts} offers={offersOf(place)} onSave={onSave} onCancel={onCancel} /> : null)}
     />
   )
 }

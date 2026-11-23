@@ -1,6 +1,6 @@
-import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, NEW_MCP_PROXY_SERVER, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, CORE_SOURCES, type Automations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_CHOICES, closest, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, CORE_SOURCES, type Automations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
-import { chosenEntry, entriesIn, programsRefusal, type ProgramEntry } from "../../../packages/programs/src/entries"
+import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { done, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
@@ -43,7 +43,7 @@ import { foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
-import { ANYTHING, laddersIn, laddersRefusal, models, type Ladder, type ModelsOptions, type Usable } from "./models/index"
+import { ANYTHING, LADDERS_LIST, laddersIn, laddersRefusal, models, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
 import { listedOf, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
@@ -113,22 +113,18 @@ export type Composed =
 
 const CREDENTIAL_BYTES = 32
 
-const NEW_PROGRAM = { name: "", kind: "", machine: "", executable: "", on: true }
-
-const NEW_LADDER = { name: "", rungs: [], onRefusal: null, serves: [] }
-
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
 const TEND_SETTINGS: readonly SettingDecl[] = [
   { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: ["reviewing", "yolo"] }, refuses: refusesNothing },
   { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_CHOICES }, refuses: refusesNothing },
-  { id: PROGRAMS, label: "Programs", default: [], control: { kind: "list", titledBy: "name", starts: NEW_PROGRAM }, refuses: programsRefusal },
-  { id: MODELS_LADDERS, label: "Models", default: [], control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, refuses: laddersRefusal },
+  { id: PROGRAMS, label: "Programs", default: [], control: PROGRAMS_LIST, refuses: programsRefusal },
+  { id: MODELS_LADDERS, label: "Models", default: [], control: LADDERS_LIST, refuses: laddersRefusal },
   { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_CHOICES }, refuses: refusesNothing },
   ROLES_CARRY_SETTING,
   LINKED_SETTING,
   { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: ["light", "dark", "system"] }, refuses: refusesNothing },
-  { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: { kind: "list", titledBy: "name", starts: NEW_MCP_PROXY_SERVER }, refuses: (value) => mcpProxyServersRefusal(value, []) },
+  { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []) },
   CODE_OWN_SETTING,
 ]
 
@@ -679,6 +675,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("accounts.remove", "app", (input) => accountsHere.remove(input.program, input.name)),
       procedure("accounts.schedule", "app", (input) => accountsHere.schedule(input.program, input.name, input.reset)),
       reading("mcpProxy.list", "app", async () => mcpProxyRead(await proxying.rows())),
+      reading("mcpProxy.tools", "app", async (input) => mcpProxyRead(await proxying.listing(input.server))),
       reading("mcpProxy.signIn.begin", "app", async (input) => mcpProxyRead(await proxying.beginSignIn(input.server))),
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),

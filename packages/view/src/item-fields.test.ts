@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test"
+
+import { RoleId } from "../../protocol/src/index"
+import { executableOffersOf, itemWith, machinePicksOf, momentOf, momentShownOf, programKindPicksOf, rolePicksOf, toolPicksOf } from "./item-fields"
+
+const MACHINES = [
+  { value: "local", label: "This machine" },
+  { value: "devbox", label: "devbox" },
+]
+
+const FOUND = { kind: "read", found: [{ kind: "found", adapter: "pi", path: "/opt/pi" }, { kind: "missing", adapter: "codex" }, { kind: "found", adapter: "claude-code", path: "/opt/claude" }] } as const
+
+describe("an item's field", () => {
+  test("is written at its place, making the places it needs and keeping the rest as it was", () => {
+    const kept = { says: "git", grants: { kind: "readOnlyGit" }, role: null }
+    expect(itemWith(kept, ["grants", "pattern"], "git *")).toEqual({ says: "git", grants: { kind: "readOnlyGit", pattern: "git *" }, role: null })
+    expect(itemWith(kept, ["role"], "builder")).toEqual({ ...kept, role: "builder" })
+    expect(itemWith(7, ["says"], "a")).toEqual({ says: "a" })
+    expect(kept.grants).toEqual({ kind: "readOnlyGit" })
+  })
+})
+
+describe("a machine", () => {
+  test("offers the machines Tend knows by the names people use, and says when the one kept is not among them", () => {
+    expect(machinePicksOf(MACHINES, "devbox")).toEqual({ word: "devbox", rows: [{ value: "local", label: "This machine", chosen: false }, { value: "devbox", label: "devbox", chosen: true }], notes: [] })
+    expect(machinePicksOf(MACHINES, "").word).toBe("Choose a machine")
+    expect(machinePicksOf(MACHINES, "local").word).toBe("This machine")
+    expect(machinePicksOf(MACHINES, "attic").notes).toEqual(["attic is not linked: link it under This machine, or choose another."])
+  })
+})
+
+describe("a role", () => {
+  const ROLES = [
+    { value: RoleId.spelled("builder"), label: "Builder" },
+    { value: RoleId.spelled("fixer"), label: "Fixer" },
+  ]
+
+  test("offers none first where the field says what none means, then the roles Tend has by their names", () => {
+    const picks = rolePicksOf(ROLES, "Every role", null)
+    expect(picks.word).toBe("Every role")
+    expect(picks.rows.map((row) => [row.label, row.chosen])).toEqual([
+      ["Every role", true],
+      ["Builder", false],
+      ["Fixer", false],
+    ])
+    expect(rolePicksOf(ROLES, null, "fixer").rows.map((row) => row.label)).toEqual(["Builder", "Fixer"])
+    expect(rolePicksOf(ROLES, null, "fixer").word).toBe("Fixer")
+    expect(rolePicksOf(ROLES, null, null).word).toBe("Choose a role")
+  })
+
+  test("says when the role kept is not one Tend has now, and still shows it", () => {
+    const picks = rolePicksOf(ROLES, "Every role", "night-owl")
+    expect([picks.word, picks.notes]).toEqual(["night-owl", ["night-owl is not a role Tend has now."]])
+  })
+})
+
+describe("a program's kind", () => {
+  test("offers the programs Tend can run, as the chosen machine reports them", () => {
+    const picks = programKindPicksOf({ machine: "devbox", named: "devbox", read: FOUND }, "pi")
+    expect(picks.rows.map((row) => [row.label, row.chosen])).toEqual([
+      ["pi", true],
+      ["codex", false],
+      ["claude-code", false],
+    ])
+    expect(programKindPicksOf({ machine: "devbox", named: "devbox", read: FOUND }, "").word).toBe("Choose a kind")
+  })
+
+  test("says in words why there is nothing to offer: no machine yet, still reading, or the machine did not answer", () => {
+    expect(programKindPicksOf({ machine: "", named: "", read: null }, "").notes).toEqual(["Choose its machine first."])
+    expect(programKindPicksOf({ machine: "devbox", named: "devbox", read: { kind: "reading" } }, "").notes).toEqual(["Reading what devbox can run."])
+    expect(programKindPicksOf({ machine: "devbox", named: "devbox", read: { kind: "refused", why: "devbox is not linked" } }, "").notes).toEqual(["What devbox can run could not be read: devbox is not linked"])
+  })
+})
+
+describe("a program's path", () => {
+  test("is offered from what the chosen machine was found to have for the chosen kind", () => {
+    expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "pi", "")).toEqual({ offers: ["/opt/pi"], notes: [] })
+    expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "pi", "/opt/pi")).toEqual({ offers: [], notes: [] })
+  })
+
+  test("says when nothing was found and the path is to be typed, and why else there is nothing to offer", () => {
+    expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "codex", "").notes).toEqual(["devbox has no codex on its path: type where it is."])
+    expect(executableOffersOf({ machine: "", named: "", read: null }, "pi", "").notes).toEqual(["Choose its machine first."])
+    expect(executableOffersOf({ machine: "devbox", named: "devbox", read: FOUND }, "", "").notes).toEqual(["Choose its kind first."])
+    expect(executableOffersOf({ machine: "devbox", named: "devbox", read: { kind: "refused", why: "it did not answer" } }, "pi", "").notes).toEqual(["What devbox has could not be read: it did not answer"])
+  })
+})
+
+describe("pinned tools", () => {
+  const TOOLS = { kind: "read", tools: [{ name: "search", description: "Finds notes" }, { name: "write", description: "Writes a note" }] } as const
+
+  test("are picked from the tools the server lists, and a pinned tool the server no longer lists is still shown as pinned", () => {
+    const picks = toolPicksOf("notes", TOOLS, ["write", "gone"])
+    expect(picks.rows).toEqual([
+      { name: "search", description: "Finds notes", chosen: false },
+      { name: "write", description: "Writes a note", chosen: true },
+      { name: "gone", description: "notes does not list it now", chosen: true },
+    ])
+    expect(picks.notes).toEqual([])
+  })
+
+  test("say in words why there is nothing to offer", () => {
+    expect(toolPicksOf("notes", { kind: "unsaved" }, []).notes).toEqual(["Its tools are offered once it is added and signed in."])
+    expect(toolPicksOf("notes", { kind: "reading" }, []).notes).toEqual(["Reading the tools notes lists."])
+    expect(toolPicksOf("notes", { kind: "refused", why: 'The MCP server "notes" is signed out' }, []).notes).toEqual(['The MCP server "notes" is signed out'])
+    expect(toolPicksOf("notes", { kind: "read", tools: [] }, []).notes).toEqual(["notes lists no tools."])
+  })
+})
+
+describe("a moment", () => {
+  test("is shown as a date and time on the viewer's clock and kept as the moment it names", () => {
+    expect(momentShownOf("2027-01-31T17:00:00.000Z", "Europe/Madrid")).toBe("2027-01-31T18:00")
+    expect(momentOf("2027-01-31T18:00", "Europe/Madrid")).toBe("2027-01-31T17:00:00.000Z")
+    expect(momentOf("2027-07-01T09:30", "America/New_York")).toBe("2027-07-01T13:30:00.000Z")
+    expect(momentShownOf("2027-07-01T13:30:00.000Z", "America/New_York")).toBe("2027-07-01T09:30")
+  })
+
+  test("left empty is shown empty and kept empty", () => {
+    expect([momentShownOf("", "UTC"), momentShownOf(null, "UTC"), momentOf("", "UTC")]).toEqual(["", "", ""])
+  })
+})

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { SettingId, TendyId, type Control, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
+import { RoleId, SettingId, TendyId, type Control, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { manualClock } from "../../../../packages/world/src/fake"
@@ -69,9 +69,12 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
           appearance={RESTING_APPEARANCE}
           heard={null}
           secrets={{ given: "given", notGiven: "not given" }}
-          machines={[{ value: "mac", label: "This machine" }]}
+          machines={[
+            { value: "mac", label: "This machine" },
+            { value: "devbox", label: "devbox" },
+          ]}
           daemons={new Map()}
-          roles={[]}
+          roles={[{ value: RoleId.spelled("fixer"), label: "Fixer" }]}
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}}
@@ -145,5 +148,27 @@ describe("a setting is drawn by what its value is", () => {
     await act(async () => void fireEvent.click(within(row).getByRole("button", { name: HOST.label })))
     const menu = await waitFor(() => document.querySelector(`[aria-label="${HOST.label}"][role="menu"]`) as HTMLElement)
     expect(menu.textContent).toBe("~/.ssh/config names no ssh host Tend can connect to.")
+  })
+
+  test("a machine, a role and a moment are drawn by their kind: a machine and a role are picked by the names people use, and a moment is a date and time on the viewer's clock", async () => {
+    const MACHINE: Kept = { id: "hours.machine", label: "Where the hours are kept", control: { kind: "machine" }, value: "" }
+    const ROLE: Kept = { id: "hours.role", label: "Who keeps the hours", control: { kind: "role", none: "Nobody" }, value: null }
+    const UNTIL: Kept = { id: "hours.until", label: "Kept until", control: { kind: "moment" }, value: "2027-01-31T17:00:00.000Z" }
+    const shown = home([MACHINE, ROLE, UNTIL], NO_HOSTS)
+    await opened(shown.client)
+    const pickIn = async (id: string, label: string, option: string): Promise<void> => {
+      const row = await shownRow(id)
+      await act(async () => void fireEvent.click(within(row).getByRole("button", { name: label })))
+      const menu = await waitFor(() => document.querySelector(`[aria-label="${label}"][role="menu"]`) as HTMLElement)
+      await act(async () => void fireEvent.click(within(menu).getByRole("menuitem", { name: option })))
+    }
+    expect([within(await shownRow(MACHINE.id)).getByRole("button", { name: MACHINE.label }).textContent, within(await shownRow(ROLE.id)).getByRole("button", { name: ROLE.label }).textContent]).toEqual(["Choose a machine", "Nobody"])
+    expect((within(await shownRow(UNTIL.id)).getByLabelText(UNTIL.label) as HTMLInputElement).value).toBe("2027-01-31T17:00")
+    await pickIn(MACHINE.id, MACHINE.label, "devbox")
+    await waitFor(() => expect(shown.written).toEqual([{ id: MACHINE.id, value: "devbox" }]))
+    await pickIn(ROLE.id, ROLE.label, "Fixer")
+    await waitFor(() => expect(shown.written.at(-1)).toEqual({ id: ROLE.id, value: "fixer" }))
+    await act(async () => void fireEvent.change(within(await shownRow(UNTIL.id)).getByLabelText(UNTIL.label), { target: { value: "2027-02-01T09:30" } }))
+    await waitFor(() => expect(shown.written.at(-1)).toEqual({ id: UNTIL.id, value: "2027-02-01T09:30:00.000Z" }))
   })
 })

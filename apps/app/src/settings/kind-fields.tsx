@@ -1,0 +1,111 @@
+import type { ReactNode } from "react"
+
+import type { FieldControl, Json, RoleId } from "../../../../packages/protocol/src/index"
+import type { Choice } from "../../../../packages/view/src/index"
+import { machinePicksOf, momentOf, momentShownOf, rolePicksOf, type Picks } from "../../../../packages/view/src/item-fields"
+import { countShownOf, hostPicksOf, lengthOf, lengthPartsOf } from "../../../../packages/view/src/setting-kinds"
+import { cx } from "../kit/icons"
+import { PressMenu, type MenuItem } from "../kit/menu"
+import { NumberField } from "../kit/number-field"
+import { FOCUS_RING } from "../kit/primitives"
+import { Segmented } from "../kit/segmented"
+import { Switch } from "../kit/switch"
+import { FolderField, type FolderPlace } from "./folder-picker"
+import { useHosts, type ReadHosts } from "./use-hosts"
+
+
+export type FieldPlace = {
+  readonly machines: readonly Choice<string>[]
+  readonly roles: readonly Choice<RoleId>[]
+  readonly timeZone: string
+  readonly folders: FolderPlace
+  readonly hosts: ReadHosts
+}
+
+export type Words = (option: string) => string
+
+export const AS_WRITTEN: Words = (option) => option
+
+export const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
+
+const SEGMENTED_MOST = 4
+
+const CHOOSE_ONE = "Choose one"
+
+const HOURS_MOST = 9_999
+
+export function SelectField({ label, options, value, words, onChoose }: { readonly label: string; readonly options: readonly string[]; readonly value: string; readonly words: Words; readonly onChoose: (value: string) => void }) {
+  if (options.length <= SEGMENTED_MOST) return <Segmented label={label} value={value} options={options.map((option) => ({ value: option, label: words(option) }))} onChange={onChoose} />
+  return <PressMenu kind="ghost" label={label} menuLabel={label} word={value === "" ? CHOOSE_ONE : words(value)} icon="chevron_d" width={200} items={options.map((option) => ({ kind: "item", label: words(option), onSelect: () => onChoose(option) }))} />
+}
+
+function DurationField({ label, value, onCommit }: { readonly label: string; readonly value: Json; readonly onCommit: (value: number) => void }) {
+  const parts = lengthPartsOf(value)
+  return (
+    <span className="inline-flex items-center gap-2">
+      <NumberField label={`Hours: ${label}`} value={parts.hours} least={0} most={HOURS_MOST} unit="hours" onCommit={(hours) => onCommit(lengthOf({ ...parts, hours }))} />
+      <NumberField label={`Minutes: ${label}`} value={parts.minutes} least={0} most={59} unit="minutes" onCommit={(minutes) => onCommit(lengthOf({ ...parts, minutes }))} />
+    </span>
+  )
+}
+
+function SshHostField({ label, value, read, onChoose }: { readonly label: string; readonly value: Json; readonly read: ReadHosts; readonly onChoose: (host: string) => void }) {
+  const picks = hostPicksOf(useHosts(read), value)
+  const items: readonly MenuItem[] = [
+    ...picks.rows.map((row): MenuItem => (row.chosen ? { kind: "glyph", label: row.host, icon: "check", onSelect: () => onChoose(row.host) } : { kind: "item", label: row.host, onSelect: () => onChoose(row.host) })),
+    ...picks.notes.map((words): MenuItem => ({ kind: "note", label: words })),
+  ]
+  return <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} icon="machine" width={260} items={items} />
+}
+
+export const pickItems = <V,>(picks: Picks<V>, onChoose: (value: V) => void): readonly MenuItem[] => [
+  ...picks.rows.map((row): MenuItem => (row.chosen ? { kind: "glyph", label: row.label, icon: "check", onSelect: () => onChoose(row.value) } : { kind: "item", label: row.label, onSelect: () => onChoose(row.value) })),
+  ...(picks.rows.length === 0 ? picks.notes.map((words): MenuItem => ({ kind: "note", label: words })) : []),
+]
+
+export function PickNotes({ notes }: { readonly notes: readonly string[] }) {
+  if (notes.length === 0) return null
+  return (
+    <span role="status" className="basis-full break-words text-meta text-muted">
+      {notes.join(" ")}
+    </span>
+  )
+}
+
+function MomentField({ label, value, timeZone, onChoose }: { readonly label: string; readonly value: Json; readonly timeZone: string; readonly onChoose: (value: string) => void }) {
+  return <input type="datetime-local" aria-label={label} className={FIELD} value={momentShownOf(value, timeZone)} onChange={(event) => onChoose(momentOf(event.currentTarget.value, timeZone))} />
+}
+
+export type Drawing = { readonly label: string; readonly control: FieldControl; readonly value: Json; readonly place: FieldPlace; readonly words: Words; readonly onChoose: (value: Json) => void }
+
+export const pickedField = ({ label, control, value, place, words, onChoose }: Drawing): ReactNode | null => {
+  if (control.kind === "count") {
+    const count = countShownOf(value, control)
+    return <NumberField label={label} value={count.value} least={count.least} most={count.most} unit={null} onCommit={onChoose} />
+  }
+  if (control.kind === "duration") return <DurationField label={label} value={value} onCommit={onChoose} />
+  if (control.kind === "sshHost") return <SshHostField label={label} value={value} read={place.hosts} onChoose={onChoose} />
+  if ((control.kind === "folder" || control.kind === "repository") && place.folders.kind === "on") return <FolderField label={label} value={value} takes={control.kind} place={place.folders} onChoose={onChoose} />
+  if (control.kind === "select") return <SelectField label={label} options={control.options} value={typeof value === "string" ? value : ""} words={words} onChoose={onChoose} />
+  if (control.kind === "toggle") return <Switch label={label} on={value === true} onFlip={onChoose} />
+  if (control.kind === "moment") return <MomentField label={label} value={value} timeZone={place.timeZone} onChoose={onChoose} />
+  if (control.kind === "machine") {
+    const picks = machinePicksOf(place.machines, value)
+    return (
+      <>
+        <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} icon="machine" width={240} items={pickItems(picks, onChoose)} />
+        <PickNotes notes={picks.notes} />
+      </>
+    )
+  }
+  if (control.kind === "role") {
+    const picks = rolePicksOf(place.roles, control.none, value)
+    return (
+      <>
+        <PressMenu kind="ghost" label={label} menuLabel={label} word={picks.word} icon="users" width={240} items={pickItems(picks, onChoose)} />
+        <PickNotes notes={picks.notes} />
+      </>
+    )
+  }
+  return null
+}

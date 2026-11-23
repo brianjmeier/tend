@@ -3,8 +3,8 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
+import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
+import { MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
@@ -23,7 +23,7 @@ const daemon = (first: readonly McpProxyServer[]) => {
   const signed = new Set<string>()
   const listedHere = (): ListedSetting[] => [
     {
-      setting: { id: SettingId.spelled("mcpProxy.servers"), path: [], label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, value: servers },
+      setting: { id: SettingId.spelled("mcpProxy.servers"), path: [], label: "MCP servers", control: MCP_PROXY_SERVERS_LIST, value: servers },
       heading: "Tend",
       chosen: servers.length > 0,
       from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
@@ -45,6 +45,7 @@ const daemon = (first: readonly McpProxyServer[]) => {
         servers = mcpProxyServersIn(choice.value ?? [])
         return answered({ kind: "done", done: { written: choice.id } })
       },
+      "mcpProxy.tools": ({ server }) => (signed.has(server) ? answered(TOOLS) : failed(400, "invalid", `The MCP server "${server}" is signed out on mac: sign in under MCP servers in mac's settings.`)),
       "mcpProxy.list": () => answered(servers.map((one) => ({ ...one, pinned: [...one.pinned], signedIn: signed.has(one.name) }))),
       "mcpProxy.signIn.begin": ({ server }) => answered({ key: `k-${server}`, url: `https://${server}.example.test/authorize?state=s-1` }),
       "mcpProxy.signIn.complete": ({ key, landing }) => {
@@ -61,6 +62,11 @@ const daemon = (first: readonly McpProxyServer[]) => {
   const called = (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
   return { client, called, signed }
 }
+
+const TOOLS = [
+  { name: "search", description: "Finds notes" },
+  { name: "write", description: "Writes a note" },
+]
 
 const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
 
@@ -82,7 +88,7 @@ describe("MCP servers in this machine's settings", () => {
     const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }])
     await opened(shown.client)
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
-    expect([within(serverRow("boards")).getByText("https://boards.example/mcp").title, within(serverRow("boards")).getByText("pinned list_boards, open_board").title, serverRow("notes").textContent?.includes("pinned")]).toEqual(["https://boards.example/mcp", "list_boards, open_board", false])
+    expect([within(serverRow("boards")).getByText("https://boards.example/mcp").className.includes("truncate"), within(serverRow("boards")).queryByText("pinned list_boards, open_board") !== null, serverRow("notes").textContent?.includes("pinned")]).toEqual([false, true, false])
   })
 
   test("a server says whether it is signed in, and its Sign in press takes the address the sign-in landed on, asked of the machine named", async () => {
@@ -116,29 +122,56 @@ describe("MCP servers in this machine's settings", () => {
     expect([serverRow("notes").dataset.mcpProxySignedIn, within(serverRow("notes")).queryByLabelText(LANDED_LABEL) !== null]).toEqual(["no", true])
   })
 
-  test("adding a server writes this machine's list, a refused name is said beside the form, and removing one writes the list without it", async () => {
+  const entry = (): HTMLElement => document.querySelector("[data-mcp-proxy-servers] [data-list-entry]") as HTMLElement
+
+  test("adding a server asks its name and address and says its tools are pinned once it is added and signed in; a refused name is said on the form, and removing one writes the list without it", async () => {
     const shown = daemon([NOTES])
     const view = await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
     await press(view.getByRole("button", { name: "Add a server" }))
-    const name = view.getByRole("textbox", { name: "Server name" })
-    const address = view.getByRole("textbox", { name: "Server address" })
+    expect(within(entry()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Address"])
+    const name = within(entry()).getByRole("textbox", { name: "Name" })
     await act(async () => void fireEvent.change(name, { target: { value: "shelf" } }))
-    await act(async () => void fireEvent.change(address, { target: { value: "https://boards.example/mcp" } }))
-    await press(view.getByRole("button", { name: "Add server" }))
-    await waitFor(() => expect(within(document.querySelector("[data-mcp-proxy-adding]") as HTMLElement).getByRole("alert").textContent).toBe('mcpProxy.servers cannot take that value: an MCP server cannot be named "shelf": a toolkit of Tend\'s is called that'))
+    await act(async () => void fireEvent.change(within(entry()).getByRole("textbox", { name: "Address" }), { target: { value: "https://boards.example/mcp" } }))
+    expect(within(entry()).getByRole("status").textContent).toBe("Its tools are offered once it is added and signed in.")
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(entry()).getByRole("alert").textContent).toBe('mcpProxy.servers cannot take that value: an MCP server cannot be named "shelf": a toolkit of Tend\'s is called that'))
     await act(async () => void fireEvent.change(name, { target: { value: "boards" } }))
-    await act(async () => void fireEvent.change(view.getByRole("textbox", { name: "Pinned tools" }), { target: { value: "list_boards, open_board" } }))
-    await press(view.getByRole("button", { name: "Add server" }))
+    await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
-    expect(document.querySelector("[data-mcp-proxy-adding]")).toBeNull()
+    expect(entry()).toBeNull()
     await press(within(serverRow("notes")).getByRole("button", { name: "Remove notes" }))
     await waitFor(() => expect(serverRow("notes")).toBeNull())
     expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([
       [NOTES, { name: "shelf", url: "https://boards.example/mcp", pinned: [] }],
-      [NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }],
-      [{ name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }],
+      [NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }],
+      [{ name: "boards", url: "https://boards.example/mcp", pinned: [] }],
     ])
+  })
+
+  test("a signed-in server's tools are pinned from the tools it lists, with no name typed, and Save writes the server with them", async () => {
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }])
+    shown.signed.add("notes")
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Edit" }))
+    await waitFor(() => expect(within(entry()).getAllByRole("switch").map((one) => one.getAttribute("aria-label"))).toEqual(["Pin search", "Pin write"]))
+    expect(within(entry()).getByText("Finds notes")).toBeDefined()
+    await press(within(entry()).getByRole("switch", { name: "Pin write" }))
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(serverRow("notes")).getByText("pinned write")).toBeDefined())
+    expect(shown.called("mcpProxy.tools")).toEqual([{ machine: "mac", server: "notes" }])
+    expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([[{ ...NOTES, pinned: ["write"] }, { name: "boards", url: "https://boards.example/mcp", pinned: [] }]])
+  })
+
+  test("a signed-out server says in the daemon's words why it offers no tools, and a tool pinned before is still shown pinned", async () => {
+    const shown = daemon([{ ...NOTES, pinned: ["search"] }])
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Edit" }))
+    await waitFor(() => expect(within(entry()).getByRole("status").textContent).toBe("The MCP server \"notes\" is signed out on mac: sign in under MCP servers in mac's settings."))
+    expect(within(entry()).getByRole("switch", { name: "Pin search" }).getAttribute("aria-checked")).toBe("true")
+    expect(within(entry()).getByText("notes does not list it now")).toBeDefined()
   })
 
   test("every press in the rows carries a glyph", async () => {

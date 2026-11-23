@@ -11,7 +11,7 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 
-import { pinnedToolsOf, SettingId, type Json, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted } from "../../../../packages/protocol/src/index"
+import { pinnedToolsOf, SettingId, type Json, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Listed } from "../registry/index"
@@ -37,6 +37,7 @@ export type Proxying<T> = { readonly kind: "answered"; readonly value: T } | { r
 export type McpProxy = {
   readonly machine: string
   rows(): Promise<Proxying<readonly McpProxyServerRow[]>>
+  listing(server: string): Promise<Proxying<readonly McpProxyToolListed[]>>
   beginSignIn(server: string): Promise<Proxying<McpProxySignInStarted>>
   completeSignIn(key: string, landing: string): Promise<Proxying<McpProxyServerRow>>
   signOut(server: string): Promise<Proxying<string>>
@@ -337,6 +338,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   return {
     machine,
     rows: () => caught(() => Promise.all(options.servers().map((one) => one.name).sort().map(rowOf))),
+    listing: (server) => caught(() => withClient(server, async (client) => (await listed(client)).map((tool) => ({ name: tool.name, description: tool.description })))),
     beginSignIn: (server) => caught(() => beginSignIn(server)),
     completeSignIn: (key, landing) => caught(() => completeSignIn(key, landing)),
     signOut: (server) => caught(() => signOut(server)),

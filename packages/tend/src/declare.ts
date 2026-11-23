@@ -1,4 +1,4 @@
-import { canWrite, control, decodeWith, idRefusalWords, SettingId, type Control, type IdKind, type Json } from "../../protocol/src/index"
+import { canWrite, control, decodeWith, fieldsRefusal, idRefusalWords, isRecord, SettingId, type Control, type IdKind, type Json } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { ListenerId } from "./ids"
 import type { Tend } from "./tend"
@@ -76,13 +76,18 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
+const UNFIELDED = 'is missing: a list says the fields of its item, like fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }]'
+
 const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly SettingDecl[] =>
   listed<SettingDeclaration>(settings, "settings", fault).map((setting, index) => {
     const field = `settings[${index}]`
     const id = spelledAs(SettingId, setting.id, `${field}.id`, fault)
     if (!isUnder(owner, id)) fault(`${field}.id`, `${id} is not declared under ${owner}: name it ${owner} or ${owner}.<name>`)
+    if (isRecord(setting.control) && setting.control.kind === "list" && !Object.hasOwn(setting.control, "fields")) fault(`${field}.control.fields`, UNFIELDED)
     const drawn = decodeWith(control, setting.control)
     if (drawn.kind === "refused") fault(`${field}.control`, drawn.why)
+    const undrawn = setting.control.kind === "list" ? fieldsRefusal(setting.control) : null
+    if (undrawn !== null) fault(`${field}.control`, undrawn)
     if (!canWrite(setting.control, setting.default)) fault(`${field}.default`, `cannot be written by its own ${setting.control.kind} field`)
     const refuses = fn(setting.refuses, `${field}.refuses`, fault)
     const refusal = refuses(setting.default)

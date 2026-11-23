@@ -42,7 +42,28 @@ const declaredAs = (id: string) => {
 
 test("the decisions are a list setting the person chooses on a garden, titled by what each says, empty until chosen, and a new one starts as a decision with nothing filled in", () => {
   const declared = declaredAs("safety-rules.decisions")
-  expect([declared.default, declared.control]).toEqual([[], { kind: "list", titledBy: "says", starts: STARTS }])
+  expect([declared.default, declared.control.kind === "list" ? [declared.control.titledBy, declared.control.starts] : null]).toEqual([[], ["says", STARTS]])
+})
+
+test("a decision's fields say what they are: its words and its pattern are typed, what it grants and on what are chosen, its role is a role or every role, and until is a moment", () => {
+  const { control } = declaredAs("safety-rules.decisions")
+  const fields = control.kind === "list" ? control.fields : []
+  expect(fields.map((field) => [field.path.join("."), field.label, field.control.kind])).toEqual([
+    ["says", "Says", "text"],
+    ["grants.kind", "Grants", "select"],
+    ["grants.on", "On", "select"],
+    ["grants.pattern", "Pattern", "text"],
+    ["role", "Role", "role"],
+    ["until", "Until", "moment"],
+  ])
+  expect(fields.find((field) => field.path[0] === "role")?.control).toEqual({ kind: "role", none: "Every role" })
+})
+
+test("a decision kept before its fields were declared is written back as it is, and one whose role is not a role's id is refused by its field, naming it", () => {
+  const { g } = planted()
+  const kept = [READ_ONLY_GIT, { ...READ_ONLY_GIT, says: "Fixers may read git.", role: "fixer" }]
+  g.choose("safety-rules.decisions", kept)
+  expect(() => g.choose("safety-rules.decisions", [...kept, { ...READ_ONLY_GIT, role: "Night Owl" }])).toThrow("the setting safety-rules.decisions is edited with a list field, which cannot write")
 })
 
 test("the decisions accept a list in which every item is a decision, one whose time has passed too", () => {

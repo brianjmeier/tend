@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { canWrite, control, kindRefusal, lengthWords, listedSetting, writeAt } from "./settings"
+import { canWrite, control, fieldsRefusal, kindRefusal, lengthWords, listedSetting, writeAt, type Control } from "./settings"
 
 describe("a setting", () => {
   test("writes a value at the place its path names, the rest as it was", () => {
@@ -68,11 +68,90 @@ describe("a setting", () => {
     expect([{ kind: "count", least: 1 }, { kind: "count", most: 8 }, { kind: "duration" }].map((one) => decodeWith(control, one).kind)).toEqual(["refused", "refused", "refused"])
   })
 
-  test("a list writes an array and nothing else, names the field that titles its rows, and says what a new item starts as", () => {
-    const decisions = { kind: "list", titledBy: "says", starts: { says: "" } } as const
+  test("a list writes an array and nothing else, names the field that titles its rows, says what a new item starts as and the fields of its item", () => {
+    const decisions = { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] } as const
     expect([canWrite(decisions, []), canWrite(decisions, [{ says: "a" }, 2]), canWrite(decisions, { says: "a" }), canWrite(decisions, null), canWrite(decisions, "[]")]).toEqual([true, true, false, false, false])
-    expect([decodeWith(control, decisions).kind, decodeWith(control, { kind: "list", titledBy: "says" }).kind, decodeWith(control, { kind: "list", starts: {} }).kind]).toEqual(["decoded", "refused", "refused"])
+    expect([decodeWith(control, decisions).kind, decodeWith(control, { kind: "list", titledBy: "says", fields: [] }).kind, decodeWith(control, { kind: "list", starts: {}, fields: [] }).kind, decodeWith(control, { kind: "list", titledBy: "says", starts: {} }).kind]).toEqual(["decoded", "refused", "refused", "refused"])
     expect(decodeWith(control, decisions)).toEqual({ kind: "decoded", value: decisions } as never)
+  })
+
+  test("a machine is one name, or left empty while none is chosen", () => {
+    const machine = { kind: "machine" } as const
+    expect([canWrite(machine, ""), canWrite(machine, "local"), canWrite(machine, "devbox"), canWrite(machine, "dev box"), canWrite(machine, 1)]).toEqual([true, true, true, false, false])
+    expect(kindRefusal(machine, "dev box")).toBe('a machine is local or the name of a linked machine, like devbox, and "dev box" is not one')
+  })
+
+  test("a role is a role's id, or left empty while none is chosen, and none only where the field says what none means", () => {
+    const role = { kind: "role", none: "Every role" } as const
+    const one = { kind: "role", none: null } as const
+    expect([canWrite(role, "builder"), canWrite(role, null), canWrite(one, "builder"), canWrite(one, null), canWrite(one, ""), canWrite(role, "Has Space"), canWrite(role, 7)]).toEqual([true, true, true, false, true, false, false])
+    expect(kindRefusal(one, null)).toBe("a role here is one of the roles Tend has, like builder, and null is not one")
+    expect(kindRefusal(role, "Has Space")).toBe('a role here is one of the roles Tend has, like builder, or none, and "Has Space" is not one')
+  })
+
+  test("a moment is a date and time, or left empty while none is chosen", () => {
+    const until = { kind: "moment" } as const
+    expect([canWrite(until, ""), canWrite(until, "2027-01-31T17:00:00.000Z"), canWrite(until, "next week"), canWrite(until, 1)]).toEqual([true, true, false, false])
+    expect(kindRefusal(until, "next week")).toBe('a moment is a date and a time, like 2027-01-31T17:00:00Z, and "next week" is not one')
+  })
+
+  test("a list's field is any kind a setting has, or one offered from another field of the same item", () => {
+    const fields = [
+      { path: ["machine"], label: "Machine", control: { kind: "machine" } },
+      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] } },
+      { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] } },
+      { path: ["name"], label: "Name", control: { kind: "text" } },
+      { path: ["pinned"], label: "Pinned tools", control: { kind: "mcpTools", server: ["name"] } },
+      { path: ["grants", "on"], label: "On", control: { kind: "select", options: ["command", "tool"] } },
+    ]
+    expect(decodeWith(control, { kind: "list", titledBy: "name", starts: {}, fields }).kind).toBe("decoded")
+    expect([{ kind: "list", titledBy: "x", starts: {}, fields: [] }, { kind: "secret" }].map((inner) => decodeWith(control, { kind: "list", titledBy: "name", starts: {}, fields: [{ path: ["x"], label: "X", control: inner }] }).kind)).toEqual(["refused", "refused"])
+    expect(["programKind", "executable", "mcpTools"].map((kind) => decodeWith(control, { kind, machine: ["m"], program: ["p"], server: ["s"] }).kind)).toEqual(["refused", "refused", "refused"])
+  })
+
+  test("a program's path is named from the root, and pinned tools are a list of names", () => {
+    const path = { kind: "executable", machine: ["machine"], program: ["kind"] } as const
+    const pinned = { kind: "mcpTools", server: ["name"] } as const
+    expect([canWrite(path, ""), canWrite(path, "/opt/pi"), canWrite(path, "pi")]).toEqual([true, true, false])
+    expect(kindRefusal(path, "pi")).toBe("a program's path is named from the root, like /usr/local/bin/pi, and pi does not start at /")
+    expect([canWrite(pinned, []), canWrite(pinned, ["search"]), canWrite(pinned, [""]), canWrite(pinned, "search")]).toEqual([true, true, false, false])
+    expect(kindRefusal(pinned, "search")).toBe('pinned tools are a list of the names a server lists, and "search" is not a list')
+    expect([canWrite({ kind: "programKind", machine: ["machine"] }, "pi"), canWrite({ kind: "programKind", machine: ["machine"] }, "has space")]).toEqual([true, false])
+  })
+
+  const PROGRAMS: Control = {
+    kind: "list",
+    titledBy: "name",
+    starts: { name: "", machine: "", kind: "", executable: "", on: true },
+    fields: [
+      { path: ["name"], label: "Name", control: { kind: "text" } },
+      { path: ["machine"], label: "Machine", control: { kind: "machine" } },
+      { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["machine"] } },
+      { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["kind"] } },
+    ],
+  }
+
+  test("a list refuses an item whose field is written outside its kind, naming the item and the field, and leaves a field an item does not hold to the list's own check", () => {
+    const kept = { name: "pi", machine: "local", kind: "pi", executable: "/opt/pi", on: true }
+    expect(kindRefusal(PROGRAMS, [kept, { name: "far", machine: "local", kind: "pi", executable: "/opt/pi" }])).toBeNull()
+    expect(kindRefusal(PROGRAMS, [kept, { ...kept, name: "two", executable: "opt/pi" }])).toBe("item 2's Path: a program's path is named from the root, like /usr/local/bin/pi, and opt/pi does not start at /")
+    expect(kindRefusal(PROGRAMS, [{ ...kept, machine: "dev box" }])).toBe('item 1\'s Machine: a machine is local or the name of a linked machine, like devbox, and "dev box" is not one')
+    expect(kindRefusal(PROGRAMS, [{ name: "pi" }, 7])).toBeNull()
+    expect(kindRefusal(PROGRAMS, [{ name: 7 }])).toBe("item 1's Name: its text field cannot write it")
+  })
+
+  test("a list's fields are drawable: each names a place its new item holds, writable by its kind, and a field offered from another names one of the kind it needs", () => {
+    expect(fieldsRefusal(PROGRAMS)).toBeNull()
+    const list = PROGRAMS as Extract<Control, { readonly kind: "list" }>
+    const changed = (change: Partial<typeof list>): string | null => fieldsRefusal({ ...list, ...change })
+    expect(changed({ fields: [] })).toBe("fields names none: a list says the fields of its item")
+    expect(changed({ starts: { name: "" } })).toBe("fields[1] at machine names a place its new item, starts, does not hold")
+    expect(changed({ starts: { ...(list.starts as object), machine: "dev box" } })).toBe('fields[1] at machine starts as "dev box", which its machine field cannot write')
+    expect(changed({ fields: [...list.fields, { path: ["name"], label: "Again", control: { kind: "text" } }] })).toBe("fields names name twice")
+    expect(changed({ fields: [{ path: [], label: "Whole", control: { kind: "text" } }] })).toBe("fields[0] names no place in the item")
+    expect(changed({ fields: [list.fields[0]!, { path: ["kind"], label: "Kind", control: { kind: "programKind", machine: ["name"] } }] })).toBe("fields[1] is offered from name, which is not a machine field")
+    expect(changed({ fields: [list.fields[0]!, list.fields[1]!, { path: ["executable"], label: "Path", control: { kind: "executable", machine: ["machine"], program: ["name"] } }] })).toBe("fields[2] is offered from name, which is not a programKind field")
+    expect(changed({ fields: [list.fields[0]!, { path: ["pinned"], label: "Pinned", control: { kind: "mcpTools", server: ["nowhere"] } }], starts: { name: "", pinned: [] } })).toBe("fields[1] is offered from nowhere, which is not a text field")
   })
 })
 
@@ -101,7 +180,7 @@ describe("a listed setting", () => {
   })
 
   test("a list says where each of its items was chosen; any other setting has no items, and says so", () => {
-    const decisions = { id: "safety-rules.decisions", path: [], label: "Decisions", value: [{ says: "a" }, { says: "b" }], control: { kind: "list", titledBy: "says", starts: { says: "" } } }
+    const decisions = { id: "safety-rules.decisions", path: [], label: "Decisions", value: [{ says: "a" }, { says: "b" }], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] } }
     const items = [{ value: { says: "a" }, from: { kind: "chosen", at: "t-outer" } }, { value: { says: "b" }, from: { kind: "default" } }]
     const here = { kind: "chosen", at: "t-outer" }
     expect(kindOf({ setting: decisions, heading: "Safety rules", chosen: true, from: here, above: { kind: "default" }, default: [{ says: "b" }], items })).toBe("decoded")

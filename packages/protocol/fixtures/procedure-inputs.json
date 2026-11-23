@@ -467,6 +467,10 @@
   "mcpProxy.list": {
     "machine": "mac"
   },
+  "mcpProxy.tools": {
+    "machine": "mac",
+    "server": "notes"
+  },
   "mcpProxy.signIn.begin": {
     "machine": "mac",
     "server": "notes"

@@ -1008,6 +1008,12 @@
       "signedIn": true
     }
   ],
+  "mcpProxy.tools": [
+    {
+      "name": "search",
+      "description": "Finds notes"
+    }
+  ],
   "mcpProxy.signIn.begin": {
     "key": "key-1",
     "url": "https://notes.example/authorize?client_id=c-1"

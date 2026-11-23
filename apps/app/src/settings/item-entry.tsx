@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState, type ReactNode } from "react"
+
+import type { Refused, Waits } from "../../../../packages/client/src/index"
+import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { executableOffersOf, itemWith, programKindPicksOf, toolPicksOf, type MachineRead, type ToolsRead } from "../../../../packages/view/src/item-fields"
+import type { ProgramsRead } from "../../../../packages/view/src/set-up"
+import { thrownWords } from "../../../../packages/world/src/index"
+import { cx } from "../kit/icons"
+import { PressMenu } from "../kit/menu"
+import { FOCUS_RING, Press } from "../kit/primitives"
+import type { Notice } from "../kit/refusal"
+import { Switch } from "../kit/switch"
+import { AS_WRITTEN, FIELD, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
+import type { Place } from "./declared"
+import { Note } from "./note"
+import { outcomeOf } from "../outcome"
+
+type Parsed = { readonly kind: "parsed"; readonly value: Json } | { readonly kind: "broken"; readonly why: string }
+
+export const parsed = (text: string): Parsed => {
+  try {
+    return { kind: "parsed", value: JSON.parse(text) as Json }
+  } catch (error) {
+    return { kind: "broken", why: `This is not JSON, so nothing was sent: ${thrownWords(error)}` }
+  }
+}
+
+export type ItemOffers = FieldPlace & {
+  readonly programsOn: (machine: string) => Promise<ProgramsRead>
+  readonly toolsOf: (server: string) => Promise<ToolsRead>
+}
+
+export const fieldPlaceOf = (place: Place): FieldPlace => ({ machines: place.machines, roles: place.roles, timeZone: place.viewer.timeZone, folders: place.folders, hosts: place.hosts })
+
+export const toolsRead = (answer: readonly McpProxyToolListed[] | Refused | Waits): ToolsRead => {
+  const outcome = outcomeOf(answer)
+  return outcome.kind === "answer" ? { kind: "read", tools: outcome.answer } : { kind: "refused", why: outcome.why }
+}
+
+const NO_SERVERS: ToolsRead = { kind: "refused", why: "An MCP server's tools are offered in the settings of the machine it is kept on." }
+
+export const offersOf = (place: Place): ItemOffers => ({
+  ...fieldPlaceOf(place),
+  programsOn: place.programsOn,
+  toolsOf: async (server) => (place.mcpProxy.kind === "here" ? toolsRead(await place.mcpProxy.calls.tools(server)) : NO_SERVERS),
+})
+
+const textIn = (value: Json | undefined): string => (typeof value === "string" ? value : "")
+
+const spot = (path: readonly string[]): string => path.join(".")
+
+const useReadings = <T,>(keys: readonly string[], read: (key: string) => Promise<T>): ReadonlyMap<string, T> => {
+  const [held, setHeld] = useState<ReadonlyMap<string, T>>(new Map())
+  const reading = useRef(read)
+  reading.current = read
+  const asked = [...new Set(keys)].filter((key) => key !== "").join("\n")
+  useEffect(() => {
+    let live = true
+    const each = asked === "" ? [] : asked.split("\n")
+    each.forEach((key) => {
+      void reading.current(key).then((answer) => {
+        if (live) setHeld((was) => new Map(was).set(key, answer))
+      })
+    })
+    return () => {
+      live = false
+    }
+  }, [asked])
+  return held
+}
+
+const machinesAsked = (fields: readonly ItemField[], item: Json): readonly string[] =>
+  fields.flatMap((field) => (field.control.kind === "programKind" || field.control.kind === "executable" ? [textIn(valueAt(item, field.control.machine))] : []))
+
+const serversAsked = (fields: readonly ItemField[], item: Json): readonly string[] => fields.flatMap((field) => (field.control.kind === "mcpTools" ? [textIn(valueAt(item, field.control.server))] : []))
+
+type Drawn = { readonly field: ItemField; readonly item: Json; readonly offers: ItemOffers; readonly programs: ReadonlyMap<string, ProgramsRead>; readonly tools: ReadonlyMap<string, ToolsRead>; readonly text: string | null; readonly onText: (text: string) => void; readonly onChoose: (value: Json) => void }
+
+const machineOf = (drawn: Drawn, path: readonly string[]): MachineRead => {
+  const machine = textIn(valueAt(drawn.item, path))
+  const named = drawn.offers.machines.find((one) => one.value === machine)?.label ?? machine
+  return { machine, named, read: machine === "" ? null : (drawn.programs.get(machine) ?? { kind: "reading" }) }
+}
+
+function ExecutableField({ drawn, on, kind }: { readonly drawn: Drawn; readonly on: MachineRead; readonly kind: Json }) {
+  const value = textIn(valueAt(drawn.item, drawn.field.path))
+  const offered = executableOffersOf(on, kind, value)
+  return (
+    <>
+      <input type="text" aria-label={drawn.field.label} className={cx(FIELD, "flex-1 font-mono text-meta")} value={value} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
+      {offered.offers.map((path) => (
+        <Press key={path} kind="quiet" icon="program" onClick={() => drawn.onChoose(path)}>
+          {`Use ${path}`}
+        </Press>
+      ))}
+      <PickNotes notes={offered.notes} />
+    </>
+  )
+}
+
+function ToolsField({ drawn, server }: { readonly drawn: Drawn; readonly server: string }) {
+  const value = valueAt(drawn.item, drawn.field.path) ?? []
+  const read: ToolsRead = server === "" ? { kind: "unsaved" } : (drawn.tools.get(server) ?? { kind: "reading" })
+  const picks = toolPicksOf(server, read, value)
+  const pinned = picks.rows.filter((row) => row.chosen).map((row) => row.name)
+  const flip = (name: string, on: boolean): void => drawn.onChoose(on ? [...pinned, name] : pinned.filter((one) => one !== name))
+  return (
+    <div className="flex basis-full flex-col">
+      {picks.rows.length === 0 ? null : (
+        <ul aria-label={drawn.field.label} className="m-0 list-none p-0">
+          {picks.rows.map((row) => (
+            <li key={row.name} data-tool={row.name} className="flex min-h-7 items-center gap-2 text-ui text-ink">
+              <Switch label={`Pin ${row.name}`} on={row.chosen} onFlip={(on) => flip(row.name, on)} />
+              <span className="font-mono">{row.name}</span>
+              <span className="min-w-0 flex-1 break-words text-meta text-muted">{row.description}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <PickNotes notes={picks.notes} />
+    </div>
+  )
+}
+
+const controlOf = (drawn: Drawn): ReactNode => {
+  const { field, item, offers } = drawn
+  const control = field.control
+  const held = valueAt(item, field.path)
+  const absent: Json = control.kind === "json" ? null : ""
+  const value = held === undefined ? absent : held
+  if (control.kind === "programKind") {
+    const picks = programKindPicksOf(machineOf(drawn, control.machine), value)
+    return (
+      <>
+        <PressMenu kind="ghost" label={field.label} menuLabel={field.label} word={picks.word} icon="program" width={240} items={pickItems(picks, drawn.onChoose)} />
+        <PickNotes notes={picks.notes} />
+      </>
+    )
+  }
+  if (control.kind === "executable") return <ExecutableField drawn={drawn} on={machineOf(drawn, control.machine)} kind={valueAt(item, control.program) ?? null} />
+  if (control.kind === "mcpTools") return <ToolsField drawn={drawn} server={textIn(valueAt(item, control.server))} />
+  if (control.kind === "json")
+    return (
+      <textarea
+        aria-label={field.label}
+        rows={3}
+        className={cx("basis-full resize-y rounded-card border border-line-strong bg-card px-[10px] py-2 font-mono text-meta text-ink outline-none", FOCUS_RING)}
+        value={drawn.text ?? JSON.stringify(value, null, 2)}
+        onChange={(event) => drawn.onText(event.currentTarget.value)}
+      />
+    )
+  return pickedField({ label: field.label, control, value, place: offers, words: AS_WRITTEN, onChoose: drawn.onChoose }) ?? <input type="text" aria-label={field.label} className={cx(FIELD, "flex-1")} value={textIn(value)} onChange={(event) => drawn.onChoose(event.currentTarget.value)} />
+}
+
+const withTexts = (item: Json, fields: readonly ItemField[], texts: ReadonlyMap<string, string>): Parsed => {
+  let whole = item
+  for (const field of fields) {
+    const text = texts.get(spot(field.path))
+    const read = text === undefined ? null : parsed(text)
+    if (read?.kind === "broken") return { kind: "broken", why: `${field.label}: ${read.why}` }
+    if (read?.kind === "parsed") whole = itemWith(whole, field.path, read.value)
+  }
+  return { kind: "parsed", value: whole }
+}
+
+export type ItemEntryProps = {
+  readonly label: string
+  readonly fields: readonly ItemField[]
+  readonly start: Json
+  readonly offers: ItemOffers
+  readonly onSave: (item: Json) => Promise<Notice | null>
+  readonly onCancel: () => void
+}
+
+export function ItemEntry({ label, fields, start, offers, onSave, onCancel }: ItemEntryProps) {
+  const [item, setItem] = useState<Json>(start)
+  const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const programs = useReadings(machinesAsked(fields, item), offers.programsOn)
+  const tools = useReadings(serversAsked(fields, item), offers.toolsOf)
+  const save = async (): Promise<void> => {
+    const whole = withTexts(item, fields, texts)
+    if (whole.kind === "broken") return setNotice({ words: whole.why, tone: "error" })
+    setNotice(null)
+    setNotice(await onSave(whole.value))
+  }
+  return (
+    <div role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 pl-3">
+      {fields.map((field) => (
+        <div key={spot(field.path)} data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
+          <span className="w-[88px] break-words">{field.label}</span>
+          {controlOf({
+            field,
+            item,
+            offers,
+            programs,
+            tools,
+            text: texts.get(spot(field.path)) ?? null,
+            onText: (text) => setTexts((was) => new Map(was).set(spot(field.path), text)),
+            onChoose: (value) => setItem((was) => itemWith(was, field.path, value)),
+          })}
+        </div>
+      ))}
+      <Note notice={notice} />
+      <div className="flex items-center gap-2">
+        <Press kind="primary" icon="check" onClick={() => void save()}>
+          Save
+        </Press>
+        <Press kind="ghost" icon="x" onClick={onCancel}>
+          Cancel
+        </Press>
+      </div>
+    </div>
+  )
+}

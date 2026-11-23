@@ -623,7 +623,7 @@ describe("a declaration says what it accepts", () => {
         [
           hours([
             { id: "hours.limit", label: "Limit", default: 8, control: { kind: "json" }, refuses },
-            { id: "hours.notes", label: "Notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: "" }, refuses },
+            { id: "hours.notes", label: "Notes", default: ["from the code"], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] }, refuses },
           ]),
         ],
         [role(GARDENER, ["hours.now"], []), builder()],
@@ -684,7 +684,7 @@ describe("a declaration says what it accepts", () => {
 describe("a list grows down the gardens", () => {
   const NOTES = id("hours.notes")
   const notes = (): Declarations =>
-    declared(registryOf([hours([{ id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says", starts: { says: "" } }, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]))
+    declared(registryOf([hours([{ id: "hours.notes", label: "Notes", default: [{ says: "from the code" }], control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] }, refuses: refusesNothing }])], [role(GARDENER, ["hours.now"], []), builder()]))
   const note = (says: string): Json => ({ says })
   const at = (garden: TendyId) => ({ kind: "chosen", at: garden }) as const
   const DEFAULT = { kind: "default" } as const
@@ -693,6 +693,15 @@ describe("a list grows down the gardens", () => {
     made.declarations = notes()
     return made
   }
+
+  test("an item whose field is written outside its kind is refused in words naming the item and the field, and nothing is kept; an item holding no such field is the list's own to judge", async () => {
+    const { settings, writer } = await listBench()
+    const before = writer.doc().revision
+    const answer = await settings.write(garden(OUTER), NOTES, [], [note("fine"), { says: 7 }])
+    expect([kindOf(answer), answer.kind === "refused" ? answer.refusal.why : ""]).toEqual(["refused invalid", "hours.notes cannot take that value: item 2's Says: its text field cannot write it"])
+    expect([writer.doc().revision, settings.read(OUTER, NOTES)?.chosen]).toEqual([before, null])
+    expect(kindOf(await settings.write(garden(OUTER), NOTES, [], [note("fine"), { kept: "before its fields" }]))).toBe("done")
+  })
 
   test("with nothing chosen it reads the default's items, and listed says each came from the default", async () => {
     const { settings } = await listBench()

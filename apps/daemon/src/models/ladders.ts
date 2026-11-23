@@ -1,4 +1,4 @@
-import { decodeWith, flag, list, ModelId, nullable, ProgramName, RoleId, struct, union, words, type Decoder, type Json } from "../../../../packages/protocol/src/index"
+import { decodeWith, flag, list, ModelId, nullable, ProgramName, RoleId, struct, union, words, type Decoder, type Json, type ListControl } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { BACK_AFTER_REFUSAL, LadderName, malformed, ON_WARNING, type Ladder, type OnRefusal } from "./routing"
 
@@ -26,6 +26,18 @@ export const readLadders = (value: Json): ReadLadders => {
     ladders.push(read.value)
   }
   return { kind: "read", ladders }
+}
+
+export const LADDERS_LIST: ListControl = {
+  kind: "list",
+  titledBy: "name",
+  starts: { name: "", rungs: [], onRefusal: null, serves: [] },
+  fields: [
+    { path: ["name"], label: "Name", control: { kind: "text" } },
+    { path: ["rungs"], label: "Rungs", control: { kind: "json" } },
+    { path: ["onRefusal"], label: "On a refusal", control: { kind: "json" } },
+    { path: ["serves"], label: "Serves", control: { kind: "json" } },
+  ],
 }
 
 export const laddersRefusal = (value: Json): string | null => {

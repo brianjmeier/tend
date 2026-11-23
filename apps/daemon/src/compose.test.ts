@@ -891,9 +891,9 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     await daemon.stop()
     expect(answers.map((one) => one.join(": "))).toEqual([
       "refused invalid: programs cannot take that value: its list field cannot write it",
-      "refused invalid: programs cannot take that value: program 1 does not read: value.on must be a boolean",
+      "refused invalid: programs cannot take that value: item 1's Turned on: its toggle field cannot write it",
       'refused invalid: programs cannot take that value: program 1 is of the kind "made-up", and Tend has an adapter for claude-code, pi, codex and opencode only',
-      "refused invalid: programs cannot take that value: the program mine's executable bin/mine is not an absolute path",
+      "refused invalid: programs cannot take that value: item 1's Path: a program's path is named from the root, like /usr/local/bin/pi, and bin/mine does not start at /",
       "refused invalid: programs cannot take that value: two programs are named mine: give each its own name",
       'refused invalid: programs cannot take that value: program 1 does not read: value carries an unknown key "passes"',
       "done",
@@ -8021,7 +8021,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
     await startUnder(pair.home, "builder", home)
     const garden = await startOn(pair.home, home, "devbox", "reviewing")
     await listedOn(pair.home, garden)
-    const undated = { ...(refusing("Not in the devbox garden.") as object), until: "soon" }
+    const undated = { ...(refusing("Not in the devbox garden.") as object), until: "" }
     const written = (await rpc(pair.home, "settings.write", pair.home.app, { tendy: garden, id: "safety-rules.decisions", path: [], value: [undated] })).body
     const listed = await rpcAnswer(pair.far(), "tendies.settings", pair.far().app, { tendy: garden })
     await pair.stopFar()
@@ -8799,6 +8799,27 @@ describe("MCP servers through the composed daemon", () => {
       "mcpProxy.servers cannot take that value: the address of notes must be an http(s) address",
     ])
     expect([good, here, rows]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, ["mcpProxy.servers", [NOTES_SERVER([])], true], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: false }]])
+  })
+
+  test("the tools a server lists are read for the settings page by the names it gives them: signed out it says so, signed in it lists them, and a Tendy's own credential is refused it", async () => {
+    const daemon = await proxyingDaemon("yolo")
+    await serversWritten(daemon, [NOTES_SERVER([])])
+    const asked = { machine: "local", server: "notes" }
+    const signedOut = await rpc(daemon, "mcpProxy.tools", daemon.app, asked)
+    await signedIn(daemon)
+    const listed = (await rpc(daemon, "mcpProxy.tools", daemon.app, asked)).body
+    const nameless = await rpc(daemon, "mcpProxy.tools", daemon.app, { machine: "local", server: "attic" })
+    await startUnder(daemon, "prober", await homeOf(daemon))
+    const byTendy = await rpc(daemon, "mcpProxy.tools", tendyToken(daemon, 0), asked)
+    await daemon.stop()
+    const why = (answer: { readonly body: unknown }): string => (answer.body as { readonly error: { readonly why: string } }).error.why
+    expect([signedOut.status, why(signedOut)]).toEqual([400, SIGNED_OUT])
+    expect(listed).toEqual([
+      { name: RUN_QUERY.name, description: RUN_QUERY.description },
+      { name: LIST_BOARDS.name, description: LIST_BOARDS.description },
+    ])
+    expect(why(nameless)).toBe('No MCP server is named "attic" on local: add it under MCP servers in local\'s settings.')
+    expect([byTendy.status, why(byTendy)]).toEqual([401, "mcpProxy.tools is the app's to call, with its own credential"])
   })
 
   test("removing a server forgets its sign-in, so adding it again starts signed out", async () => {

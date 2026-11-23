@@ -1,6 +1,6 @@
-import { defineToolkit, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type Ruling, type Settle, type Tend } from "tend"
+import { defineToolkit, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type Ruling, type Settle, type Tend } from "tend"
 
-import { decisionsRefusal, inForce, readDecisions, type Decision, type Read } from "./decisions"
+import { decisionsRefusal, inForce, ONS, readDecisions, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
 import { decodeRules, narrowing, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
@@ -42,7 +42,19 @@ const ownRules = async (tend: Tend, cwd: string | null): Promise<Rules | null | 
 
 const NO_TIERS = { allow: [], deny: [], check: [], denyAbsolute: [] }
 
-const NEW_DECISION = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
+const DECISIONS_LIST: ListControl = {
+  kind: "list",
+  titledBy: "says",
+  starts: { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" },
+  fields: [
+    { path: ["says"], label: "Says", control: { kind: "text" } },
+    { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: ["allow", "refuse", "readOnlyGit"] } },
+    { path: ["grants", "on"], label: "On", control: { kind: "select", options: ONS } },
+    { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" } },
+    { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" } },
+    { path: ["until"], label: "Until", control: { kind: "moment" } },
+  ],
+}
 
 const NO_RULES = { bash: NO_TIERS, tend: { edit: NO_TIERS, read: NO_TIERS, mcp: NO_TIERS, web: NO_TIERS, other: NO_TIERS, tend: NO_TIERS } }
 
@@ -86,7 +98,7 @@ export default defineToolkit({
   name: "Safety rules",
   settings: [
     { id: RULES, label: "The rules Safety judges every call by", default: NO_RULES, control: { kind: "json" }, refuses: rulesRefusal },
-    { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: { kind: "list", titledBy: "says", starts: NEW_DECISION }, refuses: decisionsRefusal },
+    { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: DECISIONS_LIST, refuses: decisionsRefusal },
   ],
   secrets: [],
   tools: {

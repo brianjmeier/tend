@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { ProgramName, type Json } from "../../protocol/src/index"
+import { fieldsRefusal, kindRefusal, ProgramName, type Json } from "../../protocol/src/index"
 import { parseMachineId, type MachineId } from "../../world/src/index"
-import { chosenEntry, entriesIn, KINDS, programsRefusal, readPrograms, type ProgramEntry } from "./entries"
+import { chosenEntry, entriesIn, KINDS, programsRefusal, PROGRAMS_LIST, readPrograms, type ProgramEntry } from "./entries"
 
 const machine = (name: string): MachineId => parseMachineId(name) as MachineId
 
@@ -87,5 +87,23 @@ describe("the entry chosen for a machine and a name", () => {
   test("a name that is not listed is refused, saying where to list it", () => {
     expect(chosenEntry(entries, LOCAL, named("codex"))).toEqual({ kind: "refused", why: "the program codex is not listed: list it under Programs in the garden's settings" })
     expect(chosenEntry([], LOCAL, named("claude")).kind).toBe("refused")
+  })
+})
+
+describe("a program's fields", () => {
+  test("say what each is: a name typed, a machine, a kind offered from that machine, a path offered from what it has, and on or off", () => {
+    expect(fieldsRefusal(PROGRAMS_LIST)).toBeNull()
+    expect(PROGRAMS_LIST.fields.map((field) => [field.path.join("."), field.control.kind])).toEqual([
+      ["name", "text"],
+      ["machine", "machine"],
+      ["kind", "programKind"],
+      ["executable", "executable"],
+      ["on", "toggle"],
+    ])
+  })
+
+  test("take every program kept before they were declared, and refuse a path not from the root by its field before the programs' own check", () => {
+    expect(kindRefusal(PROGRAMS_LIST, [claude, { ...claude, name: "far", machine: "devbox" }])).toBeNull()
+    expect(kindRefusal(PROGRAMS_LIST, [claude, { ...claude, name: "two", executable: "claude" }])).toBe("item 2's Path: a program's path is named from the root, like /usr/local/bin/pi, and claude does not start at /")
   })
 })

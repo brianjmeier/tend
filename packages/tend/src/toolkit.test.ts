@@ -129,6 +129,21 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ settings: [dial as never] }))).toThrow('toolkit "hours": settings[0].control value.kind is unknown')
   })
 
+  test("a list written before its fields were declared is refused when declared, in words that say what to write", () => {
+    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: "" } }, refuses: refusesNothing } as const
+    expect(() => defineToolkit(toolkit({ settings: [notes as never] }))).toThrow(
+      'toolkit "hours": settings[0].control.fields is missing: a list says the fields of its item, like fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }]',
+    )
+  })
+
+  test("a list whose fields the page cannot draw is refused when declared, naming the field", () => {
+    const fields = [{ path: ["says"], label: "Says", control: { kind: "text" } }] as const
+    const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: 7 }, fields }, refuses: refusesNothing } as const
+    const drawn = { ...notes, control: { ...notes.control, starts: { says: "" } } } as const
+    expect(() => defineToolkit(toolkit({ settings: [notes] }))).toThrow('toolkit "hours": settings[0].control fields[0] at says starts as 7, which its text field cannot write')
+    expect(defineToolkit(toolkit({ settings: [drawn] })).settings.map((one) => String(one.id))).toEqual(["hours.notes"])
+  })
+
   test("a declaration that still names its tools actions is refused, naming the field and its new name", () => {
     const { tools, ...rest } = toolkit({})
     expect(() => defineToolkit({ ...rest, actions: tools } as never)).toThrow('toolkit "hours": actions is named tools now: a toolkit holds tools, and each is what an agent calls')

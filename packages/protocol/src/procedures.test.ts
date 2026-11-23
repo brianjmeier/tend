@@ -305,6 +305,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "accounts.remove": machine("mac"),
   "accounts.schedule": machine("mac"),
   "mcpProxy.list": machine("mac"),
+  "mcpProxy.tools": machine("mac"),
   "mcpProxy.signIn.begin": machine("mac"),
   "mcpProxy.signIn.complete": machine("mac"),
   "mcpProxy.signOut": machine("mac"),

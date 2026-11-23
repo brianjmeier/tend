@@ -11,7 +11,7 @@ import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, secretGiving, settingChoice, settingHere } from "./settings"
-import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted } from "./mcp-proxy"
+import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
 import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
@@ -305,6 +305,7 @@ export const PROCEDURES = {
   "accounts.remove": procedure(accountOn, answer, itsMachine, unkept),
   "accounts.schedule": procedure(accountSchedule, answer, itsMachine, unkept),
   "mcpProxy.list": procedure(mcpProxyOn, list(mcpProxyServerRow), itsMachine, unkept),
+  "mcpProxy.tools": procedure(mcpProxyServerOn, list(mcpProxyToolListed), itsMachine, unkept),
   "mcpProxy.signIn.begin": procedure(mcpProxyServerOn, mcpProxySignInStarted, itsMachine, unkept),
   "mcpProxy.signIn.complete": procedure(mcpProxyLanding, answer, itsMachine, unkept),
   "mcpProxy.signOut": procedure(mcpProxyServerOn, answer, itsMachine, unkept),

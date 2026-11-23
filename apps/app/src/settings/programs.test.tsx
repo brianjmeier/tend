@@ -6,6 +6,7 @@ import { frame, openMenu } from "../../test-support/dom"
 
 import { answered, fakeClient, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
 import { Effort, ModelId, ProgramName, RoleId, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { PROGRAMS_LIST } from "../../../../packages/programs/src/entries"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER, UNSAID } from "../../test-support/picker"
 import { manualClock } from "../../../../packages/world/src/fake"
@@ -18,7 +19,6 @@ const HOME = TendyId.spelled("t-home")
 const NOW = Date.parse("2026-11-18T10:00:00.000Z")
 const CHECKED = "2026-11-18T09:55:00.000Z"
 
-const NEW_PROGRAM = { name: "", kind: "", machine: "", executable: "", on: true }
 const NEW_LADDER = { name: "", rungs: [], onRefusal: null, serves: [] }
 
 const CLAUDE = { name: "claude", kind: "claude-code", machine: "local", executable: "/opt/claude", on: true }
@@ -39,14 +39,26 @@ const OFFERS: Readonly<Record<string, Pickable>> = {
   devbox: { entries: [{ name: ProgramName.spelled("far-pi"), kind: "pi", on: true, models: null, accounts: [] }], ladders: [] },
 }
 
+const FOUND: Readonly<Record<string, Json>> = {
+  local: [
+    { kind: "found", adapter: "claude-code", path: "/opt/claude" },
+    { kind: "missing", adapter: "pi" },
+  ],
+  devbox: [
+    { kind: "missing", adapter: "claude-code" },
+    { kind: "found", adapter: "pi", path: "/far/pi" },
+    { kind: "missing", adapter: "codex" },
+  ],
+}
+
 const own = (value: Json): ListedSetting["items"] => (value as Json[]).map((item) => ({ value: item, from: { kind: "chosen", at: HOME } }))
 
 type Held = { programs: Json; ladders: Json }
 
 const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) => {
   const listed = (): ListedSetting[] => [
-    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: { kind: "list", titledBy: "name", starts: NEW_PROGRAM }, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.programs) },
-    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Models", control: { kind: "list", titledBy: "name", starts: NEW_LADDER }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
+    { setting: { id: SettingId.spelled("programs"), path: [], label: "Programs", control: PROGRAMS_LIST, value: held.programs }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.programs) },
+    { setting: { id: SettingId.spelled("models.ladders"), path: [], label: "Models", control: { kind: "list", titledBy: "name", starts: NEW_LADDER, fields: [{ path: ["name"], label: "Name", control: { kind: "text" } }] }, value: held.ladders }, heading: "Tend", chosen: true, from: { kind: "chosen", at: HOME }, above: { kind: "default" }, default: [], items: own(held.ladders) },
   ]
   const client: FakeClient = fakeClient({
     live: [],
@@ -62,6 +74,7 @@ const daemon = (held: Held, refuse: (choice: SettingChoice) => string | null) =>
         return answered({ kind: "done", done: { written: choice.id } })
       },
       "tendies.picks": (asked: PicksOf) => answered(asked.kind === "garden" ? OFFERS[asked.machine] : { entries: [], ladders: [] }),
+      "machines.programs": (asked: { readonly machine: string }) => answered(FOUND[asked.machine] ?? []),
     },
   })
   const writes = (): readonly SettingChoice[] => client.calls.filter((call) => call.name === "settings.write").map((call) => call.input as SettingChoice)
@@ -122,41 +135,70 @@ describe("Settings › Programs", () => {
     await waitFor(() => expect(within(programRow("claude")).getByRole("switch", { name: "claude is off" }).getAttribute("aria-checked")).toBe("false"))
   })
 
-  test("Add asks for a name, a kind from the kinds there are, a machine and a path, and nothing else for any kind; Save writes it last", async () => {
+  const form = (): HTMLElement => document.querySelector('[role="group"][aria-label="New program"]') as HTMLElement
+
+  const pick = async (label: string, option: string): Promise<void> => {
+    await act(async () => {
+      openMenu(within(form()).getByRole("button", { name: label }))
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(await waitFor(() => [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === option) as HTMLElement))
+      await frame()
+    })
+  }
+
+  const notes = (field: string): string => form().querySelector(`[data-field="${field}"] [role="status"]`)?.textContent ?? ""
+
+  const adding = async (shown: ReturnType<typeof daemon>) => {
+    await opened(shown.client)
+    await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
+  }
+
+  test("Add asks for a name, a machine, a kind from what that machine can run and a path from what it was found to have, with nothing typed but the name; Save writes it last", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY)
-    const view = await opened(shown.client)
-    const programs = document.querySelector('[data-setting="programs"]') as HTMLElement
-    await press(within(programs).getByRole("button", { name: "Add a program" }))
-    const form = within(view.getByRole("group", { name: "New program" }))
-    expect(form.getAllByRole("radio").map((one) => one.textContent)).toEqual(["claude-code", "pi", "codex", "opencode", "Home's machine", "devbox"])
-    const fields = (): readonly string[] => form.getAllByRole("textbox").map((one) => one.getAttribute("aria-label") ?? "")
-    for (const kind of ["claude-code", "pi", "codex", "opencode"]) {
-      await press(form.getByRole("radio", { name: kind }))
-      expect(fields()).toEqual(["Name", "Path"])
-    }
-    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
-    await press(form.getByRole("radio", { name: "pi" }))
-    await press(form.getByRole("radio", { name: "devbox" }))
-    fireEvent.change(form.getByRole("textbox", { name: "Path" }), { target: { value: "/opt/spare" } })
-    expect([...form.getAllByRole("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
-    await press(form.getByRole("button", { name: "Save" }))
-    expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { ...NEW_PROGRAM, name: "spare", kind: "pi", machine: "devbox", executable: "/opt/spare" }]])
+    await adding(shown)
+    expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
+    expect([within(form()).getByRole("button", { name: "Machine" }).textContent, within(form()).getByRole("button", { name: "Kind" }).textContent, notes("kind"), notes("executable")]).toEqual(["Choose a machine", "Choose a kind", "Choose its machine first.", "Choose its machine first."])
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
+    await pick("Machine", "devbox")
+    await waitFor(() => expect(notes("kind")).toBe(""))
+    await pick("Kind", "pi")
+    await press(await waitFor(() => within(form()).getByRole("button", { name: "Use /far/pi" })))
+    expect((within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement).value).toBe("/far/pi")
+    expect([...form().querySelectorAll("button")].every((one) => one.querySelector("svg") !== null)).toBe(true)
+    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "devbox" }])
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    expect(shown.writes().map((write) => write.value)).toEqual([[CLAUDE, { name: "spare", kind: "pi", machine: "devbox", executable: "/far/pi", on: true }]])
     await waitFor(() => expect(programRow("spare")).not.toBeNull())
-    expect(view.queryByRole("group", { name: "New program" })).toBeNull()
+    expect(form()).toBeNull()
+  })
+
+  test("the kinds and paths are asked again when the machine changes, and a kind the machine was not found to have says the path is typed, in the same field", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    await pick("Machine", "devbox")
+    await pick("Kind", "codex")
+    await waitFor(() => expect(notes("executable")).toBe("devbox has no codex on its path: type where it is."))
+    await pick("Machine", "Home's machine")
+    await waitFor(() => expect(notes("executable")).toBe("Home's machine has no codex on its path: type where it is."))
+    await pick("Kind", "claude-code")
+    await waitFor(() => expect(within(form()).getByRole("button", { name: "Use /opt/claude" })).toBeDefined())
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/home/me/claude" } })
+    expect(within(form()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label"))).toEqual(["Name", "Path"])
+    expect(shown.client.calls.filter((call) => call.name === "machines.programs").map((call) => call.input)).toEqual([{ machine: "devbox" }, { machine: "local" }])
   })
 
   test("a refused add keeps the form open with the daemon's words; a refused switch shows its words on that program's row", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, () => "the program spare's executable opt is not an absolute path")
-    const view = await opened(shown.client)
-    await press(within(document.querySelector('[data-setting="programs"]') as HTMLElement).getByRole("button", { name: "Add a program" }))
-    const form = within(view.getByRole("group", { name: "New program" }))
-    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
-    await press(form.getByRole("radio", { name: "claude-code" }))
-    await press(form.getByRole("radio", { name: "Home's machine" }))
-    fireEvent.change(form.getByRole("textbox", { name: "Path" }), { target: { value: "opt" } })
-    await press(form.getByRole("button", { name: "Save" }))
-    expect(form.getByRole("alert").textContent).toBe("the program spare's executable opt is not an absolute path")
-    expect((form.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("spare")
+    await adding(shown)
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Name" }), { target: { value: "spare" } })
+    await pick("Machine", "Home's machine")
+    await pick("Kind", "claude-code")
+    fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "opt" } })
+    await press(within(form()).getByRole("button", { name: "Save" }))
+    expect(within(form()).getByRole("alert").textContent).toBe("the program spare's executable opt is not an absolute path")
+    expect((within(form()).getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("spare")
     await press(within(programRow("claude")).getByRole("switch", { name: "claude is on" }))
     expect(within(programRow("claude")).getByRole("alert").textContent).toBe("the program spare's executable opt is not an absolute path")
   })

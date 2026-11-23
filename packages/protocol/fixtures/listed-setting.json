@@ -129,8 +129,34 @@
         "kind": "list",
         "titledBy": "says",
         "starts": {
-          "says": ""
-        }
+          "says": "",
+          "role": null,
+          "until": ""
+        },
+        "fields": [
+          {
+            "path": ["says"],
+            "label": "Says",
+            "control": {
+              "kind": "text"
+            }
+          },
+          {
+            "path": ["role"],
+            "label": "Role",
+            "control": {
+              "kind": "role",
+              "none": "Every role"
+            }
+          },
+          {
+            "path": ["until"],
+            "label": "Until",
+            "control": {
+              "kind": "moment"
+            }
+          }
+        ]
       }
     },
     "heading": "Safety rules",

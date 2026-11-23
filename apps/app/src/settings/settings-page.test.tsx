@@ -7,7 +7,7 @@ import type { ReactElement } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { SettingId, TendyId, type Control, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type ItemField, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
 import { pressClass } from "../kit/primitives"
@@ -21,6 +21,10 @@ import { SettingsPage } from "./settings-page"
 afterEach(cleanup)
 
 const HOME = TendyId.spelled("t-home")
+const ROLES = [
+  { value: RoleId.spelled("builder"), label: "Builder" },
+  { value: RoleId.spelled("fixer"), label: "Fixer" },
+]
 const BUILDER = TendyId.spelled("t-builder")
 const INNER = TendyId.spelled("t-inner")
 const GARDENS = [
@@ -33,7 +37,15 @@ type Declared = { readonly id: string; readonly heading: string; readonly label:
 const SAFETY: Declared = { id: "gate.safety", heading: "Tend", label: "Safety", control: { kind: "select", options: ["reviewing", "yolo"] }, default: "reviewing" }
 const REPOSITORY: Declared = { id: "builder.repository", heading: "Builder", label: "The repository each Builder works in", control: { kind: "text" }, default: "" }
 const STARTS = { says: "", grants: { kind: "allow", on: "command", pattern: "" }, role: null, until: "" }
-const DECISIONS: Declared = { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", starts: STARTS }, default: [] }
+const DECISION_FIELDS: readonly ItemField[] = [
+  { path: ["says"], label: "Says", control: { kind: "text" } },
+  { path: ["grants", "kind"], label: "Grants", control: { kind: "select", options: ["allow", "refuse", "readOnlyGit"] } },
+  { path: ["grants", "on"], label: "On", control: { kind: "select", options: ["command", "tool", "edit", "read", "mcp", "web", "other"] } },
+  { path: ["grants", "pattern"], label: "Pattern", control: { kind: "text" } },
+  { path: ["role"], label: "Role", control: { kind: "role", none: "Every role" } },
+  { path: ["until"], label: "Until", control: { kind: "moment" } },
+]
+const DECISIONS: Declared = { id: "safety-rules.decisions", heading: "Safety rules", label: "What Safety allows or refuses", control: { kind: "list", titledBy: "says", starts: STARTS, fields: DECISION_FIELDS }, default: [] }
 const SOUND: Declared = { id: "agents.sound", heading: "Agents", label: "Sound", control: { kind: "toggle" }, default: true }
 const LAYOUT: Declared = { id: "agents.layout", heading: "Agents", label: "Layout", control: { kind: "json" }, default: { columns: 2 } }
 const PACE: Declared = { id: "agents.pace", heading: "Agents", label: "Pace", control: { kind: "select", options: ["slow", "steady", "brisk", "fast", "racing"] }, default: "steady" }
@@ -131,7 +143,7 @@ const pageSaying = async (client: Client, secrets: SecretWords) => {
   const view = await act(async () =>
     render(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
+        <SettingsPage first="appearance" client={client} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
       </TimersContext.Provider>,
     ),
   )
@@ -715,7 +727,7 @@ describe("saving (ledger 240 #4)", () => {
 })
 
 describe("a list", () => {
-  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" } }, default: [{ says: "Keep it short." }] }
+  const NOTES: Declared = { id: "agents.notes", heading: "Agents", label: "Notes", control: { kind: "list", titledBy: "says", starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text" } }] }, default: [{ says: "Keep it short." }] }
   const RUN = { says: "Run the tests.", grants: { kind: "allow", on: "command", pattern: "bun test*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const READ = { says: "Read the docs.", grants: { kind: "allow", on: "read", pattern: "/docs/*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
   const DEPLOY = { says: "Never deploy.", grants: { kind: "refuse", on: "command", pattern: "deploy*" }, role: null, until: "2099-01-01T00:00:00.000Z" }
@@ -780,84 +792,120 @@ describe("a list", () => {
 
   const entry = (id: string): HTMLElement => row(id).querySelector("[data-list-entry]") as HTMLElement
 
-  test("Add opens the field holding what a new item starts as, pretty-printed: Save sends the garden's own items whole with the new one last, Cancel sends nothing", async () => {
+  const typed = (id: string, label: string): HTMLInputElement => within(entry(id)).getByRole("textbox", { name: label }) as HTMLInputElement
+
+  const type = (id: string, label: string, value: string): void => void fireEvent.change(typed(id, label), { target: { value } })
+
+  const word = (id: string, label: string): string => within(entry(id)).getByRole("button", { name: label }).textContent ?? ""
+
+  const pick = async (id: string, label: string, option: string): Promise<void> => {
+    openMenu(within(entry(id)).getByRole("button", { name: label }))
+    const item = await waitFor(() => {
+      const found = [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === option)
+      expect(found).toBeDefined()
+      return found as HTMLElement
+    })
+    await press(item)
+  }
+
+  const until = (id: string): HTMLInputElement => within(entry(id)).getByLabelText("Until") as HTMLInputElement
+
+  const fill = async (id: string, decision: typeof RUN): Promise<void> => {
+    type(id, "Says", decision.says)
+    await press(within(entry(id)).getByRole("radio", { name: decision.grants.kind }))
+    await pick(id, "On", decision.grants.on)
+    type(id, "Pattern", decision.grants.pattern)
+    fireEvent.change(until(id), { target: { value: decision.until.slice(0, 16) } })
+  }
+
+  test("Add draws each field of a new item by its kind, as the item starts, and nothing as JSON: Save sends the garden's own items whole with the new one last, Cancel sends nothing", async () => {
     const shown = atHome([DECISIONS], ALWAYS)
     await chosenFirst(shown, HOME, DECISIONS.id, [RUN])
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
-    const field = within(row(DECISIONS.id)).getByRole("textbox", { name: `New item for ${DECISIONS.label}` }) as HTMLTextAreaElement
-    expect(field.value).toBe(JSON.stringify(STARTS, null, 2))
-    expect(field.getAttribute("rows")).toBe(String(field.value.split("\n").length))
+    expect(within(row(DECISIONS.id)).getByRole("group", { name: `New item for ${DECISIONS.label}` })).toBeDefined()
+    expect([typed(DECISIONS.id, "Says").value, typed(DECISIONS.id, "Pattern").value, word(DECISIONS.id, "On"), word(DECISIONS.id, "Role"), until(DECISIONS.id).value]).toEqual(["", "", "command", "Every role", ""])
+    expect(within(entry(DECISIONS.id)).getByRole("radio", { name: "allow" }).getAttribute("aria-checked")).toBe("true")
+    expect(entry(DECISIONS.id).querySelector("textarea")).toBeNull()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
-    expect(within(row(DECISIONS.id)).queryByRole("textbox")).toBeNull()
+    expect(entry(DECISIONS.id)).toBeNull()
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
-    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(DEPLOY) } })
+    await fill(DECISIONS.id, DEPLOY)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests.", "Never deploy."]))
     expect(sent(shown, before)).toEqual([[RUN, DEPLOY]])
   })
 
-  test("JSON that is not JSON is said under the field, which stays open with what was typed, and nothing is sent; a later good save closes the field and clears the words", async () => {
+  test("a decision's role is picked from the roles Tend has, by their names, or left as every role", async () => {
     const shown = atHome([DECISIONS], ALWAYS)
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
-    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: "{ says: " } })
+    await fill(DECISIONS.id, RUN)
+    await pick(DECISIONS.id, "Role", "Fixer")
+    expect(word(DECISIONS.id, "Role")).toBe("Fixer")
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
-    expect(within(entry(DECISIONS.id)).getByRole("alert").textContent).toStartWith("This is not JSON, so nothing was sent")
-    expect(within(row(DECISIONS.id)).getAllByRole("alert")).toHaveLength(1)
-    expect((within(entry(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement).value).toBe("{ says: ")
-    expect(sent(shown, before)).toEqual([])
-    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(RUN) } })
-    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests."]))
-    expect([entry(DECISIONS.id) === null, within(row(DECISIONS.id)).queryByRole("alert") === null]).toEqual([true, true])
-    expect(sent(shown, before)).toEqual([[RUN]])
+    await waitFor(() => expect(sent(shown, before)).toEqual([[{ ...RUN, role: "fixer" }]]))
   })
 
-  test("saved as it starts, the daemon's refusal is said under the field, which stays open with what was typed; a later good save closes it and clears the words", async () => {
+  test("a field kept as JSON that is not JSON is said under the item, which stays open with what was typed, and nothing is sent; a later good save closes it and clears the words", async () => {
+    const SHAPES: Declared = { id: "agents.shapes", heading: "Agents", label: "Shapes", control: { kind: "list", titledBy: "name", starts: { name: "", shape: {} }, fields: [{ path: ["name"], label: "Name", control: { kind: "text" } }, { path: ["shape"], label: "Shape", control: { kind: "json" } }] }, default: [] }
+    const shown = atHome([SHAPES], ALWAYS)
+    await openHome(shown.client)
+    const before = shown.writes().length
+    await press(within(row(SHAPES.id)).getByRole("button", { name: "Add" }))
+    type(SHAPES.id, "Name", "wide")
+    fireEvent.change(within(entry(SHAPES.id)).getByRole("textbox", { name: "Shape" }), { target: { value: "{ columns: " } })
+    await press(within(row(SHAPES.id)).getByRole("button", { name: "Save" }))
+    expect(within(entry(SHAPES.id)).getByRole("alert").textContent).toStartWith("Shape: This is not JSON, so nothing was sent")
+    expect(within(row(SHAPES.id)).getAllByRole("alert")).toHaveLength(1)
+    expect((within(entry(SHAPES.id)).getByRole("textbox", { name: "Shape" }) as HTMLTextAreaElement).value).toBe("{ columns: ")
+    expect(sent(shown, before)).toEqual([])
+    fireEvent.change(within(entry(SHAPES.id)).getByRole("textbox", { name: "Shape" }), { target: { value: '{ "columns": 3 }' } })
+    await press(within(row(SHAPES.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(seen(SHAPES.id).map(([title]) => title)).toEqual(["wide"]))
+    expect([entry(SHAPES.id) === null, within(row(SHAPES.id)).queryByRole("alert") === null]).toEqual([true, true])
+    expect(sent(shown, before)).toEqual([[{ name: "wide", shape: { columns: 3 } }]])
+  })
+
+  test("saved as it starts, the daemon's refusal is said under the item, which stays open with what was chosen; a later good save closes it and clears the words", async () => {
     const REFUSED = "safety-rules.decisions cannot take that value: item 1 is not a decision: says needs words"
     const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"says":""') ? refusedWrite(REFUSED) : null))
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
+    await press(within(entry(DECISIONS.id)).getByRole("radio", { name: "refuse" }))
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(entry(DECISIONS.id)).getByRole("alert").textContent).toBe(REFUSED))
     expect(within(row(DECISIONS.id)).getAllByRole("alert")).toHaveLength(1)
-    expect((within(entry(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement).value).toBe(JSON.stringify(STARTS, null, 2))
+    expect(within(entry(DECISIONS.id)).getByRole("radio", { name: "refuse" }).getAttribute("aria-checked")).toBe("true")
     expect(items(DECISIONS.id)).toEqual([])
-    const typed = JSON.stringify({ ...STARTS, says: "" }, null, 1)
-    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: typed } })
-    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(sent(shown, before)).toHaveLength(2))
-    expect((within(entry(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement).value).toBe(typed)
-    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(RUN) } })
+    await fill(DECISIONS.id, RUN)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests."]))
     expect([entry(DECISIONS.id) === null, within(row(DECISIONS.id)).queryByRole("alert") === null]).toEqual([true, true])
-    expect(sent(shown, before)).toEqual([[STARTS], [STARTS], [RUN]])
+    expect(sent(shown, before)).toEqual([[{ ...STARTS, grants: { ...STARTS.grants, kind: "refuse" } }], [RUN]])
   })
 
-  test("an own item's field that the daemon refuses says why under that field and stays open with what was typed", async () => {
-    const REFUSED = "safety-rules.decisions cannot take that value: \"Read the docs.\" (item 2) is not a decision: until needs a date and time, like 2027-01-31T17:00:00Z"
-    const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"soon"') ? refusedWrite(REFUSED) : null))
+  test("an own item that the daemon refuses says why under it and stays open with what was typed", async () => {
+    const REFUSED = "safety-rules.decisions cannot take that value: \"Read the docs.\" (item 2) is not a decision: grants.pattern needs a pattern"
+    const shown = atHome([DECISIONS], (choice) => (JSON.stringify(choice.value).includes('"pattern":" "') ? refusedWrite(REFUSED) : null))
     await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
     await openHome(shown.client)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
-    const typed = JSON.stringify({ ...READ, until: "soon" })
-    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: typed } })
+    type(DECISIONS.id, "Pattern", " ")
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(entry(DECISIONS.id)).getByRole("alert").textContent).toBe(REFUSED))
-    expect((within(entry(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement).value).toBe(typed)
+    expect(typed(DECISIONS.id, "Pattern").value).toBe(" ")
     expect([items(DECISIONS.id).length, items(DECISIONS.id)[1]!.contains(entry(DECISIONS.id)), within(row(DECISIONS.id)).getAllByRole("alert").length]).toEqual([2, true, 1])
   })
 
-  test("a new item that waits for a link is not refused: the field closes and the list says what waits and for which link", async () => {
+  test("a new item that waits for a link is not refused: the item closes and the list says what waits and for which link", async () => {
     const shown = atHome([DECISIONS], () => waiting("call-9", "devbox"))
     await openHome(shown.client)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Add" }))
-    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(RUN) } })
+    await fill(DECISIONS.id, RUN)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(row(DECISIONS.id)).getByRole("status").textContent).toBe("A setting for Home waits for the link to devbox."))
     expect([entry(DECISIONS.id) === null, within(row(DECISIONS.id)).queryByRole("alert") === null]).toEqual([true, true])
@@ -879,22 +927,33 @@ describe("a list", () => {
     ])
   })
 
-  test("an own item opens to its JSON: Save sends the garden's own items whole with that one changed, Cancel sends nothing", async () => {
+  test("an own item opens to its fields as it was kept: Save sends the garden's own items whole with that one changed, Cancel sends nothing", async () => {
     const shown = atHome([DECISIONS], ALWAYS)
     await chosenFirst(shown, HOME, DECISIONS.id, [RUN, READ])
     await openHome(shown.client)
     const before = shown.writes().length
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
-    const field = within(row(DECISIONS.id)).getByRole("textbox") as HTMLTextAreaElement
-    expect(JSON.parse(field.value)).toEqual(READ)
+    expect([typed(DECISIONS.id, "Says").value, word(DECISIONS.id, "On"), typed(DECISIONS.id, "Pattern").value, until(DECISIONS.id).value]).toEqual(["Read the docs.", "read", "/docs/*", "2099-01-01T00:00"])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Cancel" }))
     expect(sent(shown, before)).toEqual([])
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read the docs." }))
     const changed = { ...READ, says: "Read the docs and the notes." }
-    fireEvent.change(within(row(DECISIONS.id)).getByRole("textbox"), { target: { value: JSON.stringify(changed) } })
+    type(DECISIONS.id, "Says", changed.says)
     await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(seen(DECISIONS.id).map(([title]) => title)).toEqual(["Run the tests.", "Read the docs and the notes."]))
     expect(sent(shown, before)).toEqual([[RUN, changed]])
+  })
+
+  test("a decision kept before its fields were declared, with no place for some of them, opens, is drawn, and is written back as it was where nothing was changed", async () => {
+    const GIT = { says: "Read-only git.", grants: { kind: "readOnlyGit" }, role: "builder", until: "2099-01-01T00:00:00.000Z" }
+    const shown = atHome([DECISIONS], ALWAYS)
+    await chosenFirst(shown, HOME, DECISIONS.id, [GIT])
+    await openHome(shown.client)
+    const before = shown.writes().length
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Read-only git." }))
+    expect([within(entry(DECISIONS.id)).getByRole("radio", { name: "readOnlyGit" }).getAttribute("aria-checked"), typed(DECISIONS.id, "Pattern").value, word(DECISIONS.id, "Role")]).toEqual(["true", "", "Builder"])
+    await press(within(row(DECISIONS.id)).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(sent(shown, before)).toEqual([[GIT]]))
   })
 })
 
@@ -1024,7 +1083,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
   })
 
   test("a linked machine's MCP servers are its own rows, asked of that machine once however often the app draws the page again", async () => {
-    const MCP_PROXY: Declared = { id: "mcpProxy.servers", heading: "Tend", label: "MCP servers", control: { kind: "list", titledBy: "name", starts: { name: "", url: "", pinned: [] } }, default: [] }
+    const MCP_PROXY: Declared = { id: "mcpProxy.servers", heading: "Tend", label: "MCP servers", control: MCP_PROXY_SERVERS_LIST, default: [] }
     const servers = [{ name: "notes", url: "https://notes.example.test/mcp", pinned: [] }]
     const client = fakeClient({
       live: [],

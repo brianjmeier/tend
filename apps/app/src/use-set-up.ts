@@ -17,7 +17,7 @@ export const hostsOf = async (client: Client): Promise<HostsRead> => {
   return outcome.kind === "answer" ? { kind: "read", hosts: outcome.answer } : { kind: "refused", why: outcome.why }
 }
 
-const programsOn = async (client: Client, machine: string): Promise<ProgramsRead> => {
+export const programsOn = async (client: Client, machine: string): Promise<ProgramsRead> => {
   const outcome = outcomeOf(await client.call("machines.programs", { machine }))
   return outcome.kind === "answer" ? { kind: "read", found: outcome.answer } : { kind: "refused", why: outcome.why }
 }

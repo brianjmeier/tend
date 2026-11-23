@@ -1,31 +1,60 @@
-import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Json } from "./decode"
-import { SettingId, TendyId } from "./ids"
+import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
+import { RoleId, SettingId, TendyId } from "./ids"
 
-export type Control =
+type Drawn =
   | { readonly kind: "select"; readonly options: readonly string[] }
   | { readonly kind: "toggle" }
   | { readonly kind: "text" }
-  | { readonly kind: "secret" }
   | { readonly kind: "json" }
-  | { readonly kind: "list"; readonly titledBy: string; readonly starts: Json }
   | { readonly kind: "folder" }
   | { readonly kind: "repository" }
   | { readonly kind: "count"; readonly least: number; readonly most: number }
   | { readonly kind: "duration"; readonly least: number }
   | { readonly kind: "sshHost" }
+  | { readonly kind: "machine" }
+  | { readonly kind: "role"; readonly none: string | null }
+  | { readonly kind: "moment" }
 
-export const control = union<Control>({
+export type FieldControl =
+  | Drawn
+  | { readonly kind: "programKind"; readonly machine: readonly string[] }
+  | { readonly kind: "executable"; readonly machine: readonly string[]; readonly program: readonly string[] }
+  | { readonly kind: "mcpTools"; readonly server: readonly string[] }
+
+export type ItemField = { readonly path: readonly string[]; readonly label: string; readonly control: FieldControl }
+
+export type ListControl = { readonly kind: "list"; readonly titledBy: string; readonly starts: Json; readonly fields: readonly ItemField[] }
+
+export type Control = Drawn | { readonly kind: "secret" } | ListControl
+
+const DRAWN = {
   select: { options: list(text) },
   toggle: {},
   text: {},
-  secret: {},
   json: {},
-  list: { titledBy: text, starts: json },
   folder: {},
   repository: {},
   count: { least: whole, most: whole },
   duration: { least: whole },
   sshHost: {},
+  machine: {},
+  role: { none: nullable(text) },
+  moment: {},
+} as const
+
+export const fieldControl = union<FieldControl>({
+  ...DRAWN,
+  programKind: { machine: list(text) },
+  executable: { machine: list(text), program: list(text) },
+  mcpTools: { server: list(text) },
+})
+
+const itemField: Decoder<ItemField> = struct<ItemField>({ path: list(text), label: text, control: fieldControl })
+
+export const control = union<Control>({
+  ...DRAWN,
+  secret: {},
+  list: { titledBy: text, starts: json, fields: list(itemField) },
 })
 
 const MINUTE_MS = 60_000
@@ -51,28 +80,92 @@ const shorterRefusal = (least: number, value: Json): string => {
 
 const ONE_NAME = /^[^\s\p{Cc}-][^\s\p{Cc}]*$/u
 
+const said = (value: Json): string => (typeof value === "string" ? value : JSON.stringify(value))
+
 const repositoryRefusal = (value: Json): string | null => (typeof value === "string" ? null : `a repository is a folder named from the root, like /Users/you/code, or the address git fetches it from, and ${JSON.stringify(value)} is not text`)
 
-const folderRefusal = (value: Json): string | null => {
-  if (typeof value === "string" && (value === "" || value.startsWith("/"))) return null
-  return `a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and ${typeof value === "string" ? value : JSON.stringify(value)} does not start at /`
+const fromRoot = (value: Json): boolean => typeof value === "string" && (value === "" || value.startsWith("/"))
+
+const folderRefusal = (value: Json): string | null => (fromRoot(value) ? null : `a folder is named from the root, like /Users/you/code, or left empty while none is chosen, and ${said(value)} does not start at /`)
+
+const oneName = (value: Json): boolean => typeof value === "string" && (value === "" || ONE_NAME.test(value))
+
+const roleRefusal = (none: string | null, value: Json): string | null => {
+  if (value === null && none !== null) return null
+  if (typeof value === "string" && (value === "" || RoleId.parse(value).kind === "id")) return null
+  return `a role here is one of the roles Tend has, like builder${none === null ? "" : ", or none"}, and ${JSON.stringify(value)} is not one`
 }
 
-export const kindRefusal = (field: Control, value: Json): string | null => {
+const isMoment = (value: Json): boolean => typeof value === "string" && (value === "" || !Number.isNaN(Date.parse(value)))
+
+const isNames = (value: Json): boolean => Array.isArray(value) && value.every((one) => typeof one === "string" && one !== "")
+
+export const valueAt = (item: Json, path: readonly string[]): Json | undefined => {
+  if (path.length === 0) return item
+  const [key, ...rest] = path as [string, ...string[]]
+  return isRecord(item) && Object.hasOwn(item, key) ? valueAt((item as { readonly [key: string]: Json })[key]!, rest) : undefined
+}
+
+const fieldRefusals = (fields: readonly ItemField[], item: Json, at: number): readonly string[] =>
+  fields.flatMap((field) => {
+    const value = valueAt(item, field.path)
+    const refusal = value === undefined ? null : kindRefusal(field.control, value)
+    return refusal === null ? [] : [`item ${at + 1}'s ${field.label}: ${refusal}`]
+  })
+
+const listRefusal = (field: ListControl, value: Json): string | null => {
+  if (!Array.isArray(value)) return `its ${field.kind} field cannot write it`
+  return value.flatMap((item, at) => fieldRefusals(field.fields, item, at))[0] ?? null
+}
+
+export const kindRefusal = (field: Control | FieldControl, value: Json): string | null => {
   const cannot = `its ${field.kind} field cannot write it`
   if (field.kind === "select") return typeof value === "string" && field.options.includes(value) ? null : cannot
   if (field.kind === "toggle") return typeof value === "boolean" ? null : cannot
   if (field.kind === "json") return null
-  if (field.kind === "list") return Array.isArray(value) ? null : cannot
+  if (field.kind === "list") return listRefusal(field, value)
   if (field.kind === "folder") return folderRefusal(value)
   if (field.kind === "repository") return repositoryRefusal(value)
   if (field.kind === "count") return isWhole(value) && value >= field.least && value <= field.most ? null : `a count here is a whole number from ${field.least} to ${field.most}, and ${JSON.stringify(value)} is not`
   if (field.kind === "duration") return isWhole(value) && value >= field.least ? null : shorterRefusal(field.least, value)
-  if (field.kind === "sshHost") return typeof value === "string" && (value === "" || ONE_NAME.test(value)) ? null : `an ssh host is one name from ~/.ssh/config, like devbox, and ${JSON.stringify(value)} is not one`
+  if (field.kind === "sshHost") return oneName(value) ? null : `an ssh host is one name from ~/.ssh/config, like devbox, and ${JSON.stringify(value)} is not one`
+  if (field.kind === "machine") return oneName(value) ? null : `a machine is local or the name of a linked machine, like devbox, and ${JSON.stringify(value)} is not one`
+  if (field.kind === "programKind") return oneName(value) ? null : `a program's kind is one of the programs Tend can run, like pi, and ${JSON.stringify(value)} is not one`
+  if (field.kind === "role") return roleRefusal(field.none, value)
+  if (field.kind === "moment") return isMoment(value) ? null : `a moment is a date and a time, like 2027-01-31T17:00:00Z, and ${JSON.stringify(value)} is not one`
+  if (field.kind === "executable") return fromRoot(value) ? null : `a program's path is named from the root, like /usr/local/bin/pi, and ${said(value)} does not start at /`
+  if (field.kind === "mcpTools") return isNames(value) ? null : `pinned tools are a list of the names a server lists, and ${JSON.stringify(value)} is not a list`
   return typeof value === "string" ? null : cannot
 }
 
-export const canWrite = (field: Control, value: Json): boolean => kindRefusal(field, value) === null
+const offeredFrom = (field: FieldControl): readonly (readonly [readonly string[], FieldControl["kind"]])[] => {
+  if (field.kind === "programKind") return [[field.machine, "machine"]]
+  if (field.kind === "executable") return [[field.machine, "machine"], [field.program, "programKind"]]
+  if (field.kind === "mcpTools") return [[field.server, "text"]]
+  return []
+}
+
+const spot = (path: readonly string[]): string => path.join(".")
+
+const fieldRefusal = (list: ListControl, field: ItemField, at: number): string | null => {
+  const named = `fields[${at}]`
+  if (field.path.length === 0) return `${named} names no place in the item`
+  const starts = valueAt(list.starts, field.path)
+  if (starts === undefined) return `${named} at ${spot(field.path)} names a place its new item, starts, does not hold`
+  if (kindRefusal(field.control, starts) !== null) return `${named} at ${spot(field.path)} starts as ${JSON.stringify(starts)}, which its ${field.control.kind} field cannot write`
+  const wrong = offeredFrom(field.control).find(([path, kind]) => list.fields.find((one) => spot(one.path) === spot(path))?.control.kind !== kind)
+  return wrong === undefined ? null : `${named} is offered from ${spot(wrong[0])}, which is not a ${wrong[1]} field`
+}
+
+export const fieldsRefusal = (list: ListControl): string | null => {
+  if (list.fields.length === 0) return "fields names none: a list says the fields of its item"
+  const spots = list.fields.map((field) => spot(field.path))
+  const twice = spots.find((one, at) => spots.indexOf(one) !== at)
+  if (twice !== undefined) return `fields names ${twice} twice`
+  return list.fields.map((field, at) => fieldRefusal(list, field, at)).find((refusal) => refusal !== null) ?? null
+}
+
+export const canWrite = (field: Control | FieldControl, value: Json): boolean => kindRefusal(field, value) === null
 
 export type Setting = {
   readonly id: SettingId

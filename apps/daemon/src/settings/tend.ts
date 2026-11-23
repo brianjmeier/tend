@@ -1,4 +1,4 @@
-import { isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -52,7 +52,17 @@ export const carriedPairsRefusal = (value: Json): string | null => {
   return bad === -1 ? null : `pair ${bad + 1} is not one: ${PAIR_WORDS}`
 }
 
-export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: "Roles carry", default: [], control: { kind: "list", titledBy: "role", starts: { role: "", toolkit: "" } }, refuses: carriedPairsRefusal }
+const ROLES_CARRY_LIST: ListControl = {
+  kind: "list",
+  titledBy: "role",
+  starts: { role: "", toolkit: "" },
+  fields: [
+    { path: ["role"], label: "Role", control: { kind: "role", none: null } },
+    { path: ["toolkit"], label: "Toolkit", control: { kind: "text" } },
+  ],
+}
+
+export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: "Roles carry", default: [], control: ROLES_CARRY_LIST, refuses: carriedPairsRefusal }
 
 export const carriedIn = (value: SettingValue | null): readonly Carried[] => {
   const read = valueOf(value)
