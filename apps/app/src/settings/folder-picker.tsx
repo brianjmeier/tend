@@ -74,7 +74,7 @@ function FolderPicker({ title, value, remote, place, onTake, onClose }: PickerPr
       event.stopPropagation()
       return trap(event)
     }
-    const moves: Readonly<Record<string, number>> = { ArrowDown: at + 1, ArrowUp: at - 1 }
+    const moves: Readonly<Record<string, number>> = { ArrowDown: at + 1, ArrowUp: Math.max(at, 0) - 1 }
     const to = moves[event.key]
     const moving = to !== undefined && rows.length > 0
     const entering = event.key === "Enter" && !event.nativeEvent.isComposing

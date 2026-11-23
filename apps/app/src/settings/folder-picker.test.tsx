@@ -172,6 +172,19 @@ describe("a folder is browsed, on the machine it is on", () => {
     await waitFor(() => expect(shown.written).toEqual([{ id: OWN.id, value: `${ME}/code/shelf` }]))
   })
 
+  test("ArrowUp from no row marks the last one, and Escape gives focus back to Browse", async () => {
+    const shown = page({ mac: TREE }, [OWN], [], [])
+    await opened(shown.client, "machine")
+    const row = await rowOf(OWN.id)
+    within(row).getByRole("button", { name: "Browse" }).focus()
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "code")
+    await key(dialog, "ArrowUp", false)
+    expect(within(dialog).getByRole("option", { selected: true }).textContent).toBe("Music")
+    await key(dialog, "Escape", false)
+    expect(document.activeElement).toBe(within(row).getByRole("button", { name: "Browse" }))
+  })
+
   test("a folder whose name starts with a dot is listed once the typed text starts with one, and a path can still be typed whole and taken", async () => {
     const shown = page({ mac: TREE }, [OWN], [], [])
     await opened(shown.client, "machine")
