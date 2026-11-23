@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import { forgetPairing, keptPairing, pairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
+import { forgetPairing, keptPairing, linkRead, pairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
 import { lineShown, PAIRING_STEPS, pairingShown, type LineShown, type Pairing as PairingProgress } from "../../../../packages/view/src/phone-line"
@@ -149,8 +149,11 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
 
   const pairWith = useCallback(
     (link: string): void => {
-      setProgress({ kind: "working", step: "dialling" })
-      void pairFrom(link, name, reach, ours, keep, (step) => setProgress({ kind: "working", step })).then((paired) => {
+      const read = linkRead(link)
+      if (read.kind !== "link") return setProgress({ kind: "ended", ended: read })
+      const { relay } = read.link
+      setProgress({ kind: "working", step: "dialling", relay })
+      void pairFrom(link, name, reach, ours, keep, (step) => setProgress({ kind: "working", step, relay })).then((paired) => {
         if (paired.kind !== "paired") return setProgress({ kind: "ended", ended: paired })
         setProgress(null)
         setPairing(paired.pairing)

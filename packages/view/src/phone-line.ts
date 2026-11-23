@@ -6,14 +6,16 @@ export const PAIRING_STEPS: readonly string[] = ["On the Mac, open Settings, the
 
 export type PairingTone = "working" | "refused"
 
-export type Pairing = { readonly kind: "working"; readonly step: PairStep } | { readonly kind: "ended"; readonly ended: Exclude<Paired, { readonly kind: "paired" }> }
+export type Pairing = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: Exclude<Paired, { readonly kind: "paired" }> }
 
 export type PairingShown = { readonly tone: PairingTone; readonly words: string }
 
-const STEP_WORDS: Readonly<Record<PairStep, string>> = {
-  dialling: "Reaching the relay.",
-  sealing: "Opening a sealed line to the Mac.",
-  proving: "Pairing with the Mac.",
+const hostOf = (relay: string): string => (URL.canParse(relay) ? new URL(relay).host : relay)
+
+const STEP_WORDS: Readonly<Record<PairStep, (host: string) => string>> = {
+  dialling: (host) => `Reaching the relay at ${host}.`,
+  sealing: (host) => `Opening a sealed line to the Mac through ${host}.`,
+  proving: (host) => `Pairing with the Mac through ${host}.`,
 }
 
 const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`)
@@ -26,6 +28,8 @@ export const outdatedWords = (met: Differs): string => {
 
 const AGAIN = "then open the link again."
 
+const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new link on this phone."
+
 const downWords = (down: Down): string => {
   if (down.kind === "no-relay") return `The relay cannot be reached (${down.why}). Check this phone is online, ${AGAIN}`
   if (down.kind === "away") return `The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, ${AGAIN}`
@@ -35,13 +39,33 @@ const downWords = (down: Down): string => {
 }
 
 const endedWords = (ended: Extract<Pairing, { readonly kind: "ended" }>["ended"]): string => {
-  if (ended.kind === "not-a-link") return "That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone."
+  if (ended.kind === "not-a-link") return `That is not a pairing link. ${NEW_LINK}`
+  if (ended.kind === "too-long") return `That link is too long to be a pairing link. ${NEW_LINK}`
   if (ended.kind === "name") return sentence(`This phone's name was refused: ${ended.why}`)
   if (ended.kind === "denied") return sentence(`The Mac refused the pairing: ${ended.why}`)
   return downWords(ended.down)
 }
 
-export const pairingShown = (pairing: Pairing): PairingShown => (pairing.kind === "working" ? { tone: "working", words: STEP_WORDS[pairing.step] } : { tone: "refused", words: endedWords(pairing.ended) })
+export const pairingShown = (pairing: Pairing): PairingShown => (pairing.kind === "working" ? { tone: "working", words: STEP_WORDS[pairing.step](hostOf(pairing.relay)) } : { tone: "refused", words: endedWords(pairing.ended) })
+
+export type Offer = { readonly kind: "offered"; readonly relay: string } | Pairing
+
+export type OfferPress = "replace" | "keep" | "close"
+
+export type OfferShown = { readonly title: string; readonly words: string; readonly tone: PairingTone; readonly presses: readonly OfferPress[] }
+
+const offeredWords = (relay: string, kept: string): string => {
+  const host = hostOf(relay)
+  const keptHost = hostOf(kept)
+  return host === keptHost ? `It would pair this phone again through ${host}.` : `It would pair this phone through ${host} instead of ${keptHost}.`
+}
+
+export const offerShown = (offer: Offer, kept: string): OfferShown => {
+  if (offer.kind === "offered") return { title: "A pairing link arrived", words: offeredWords(offer.relay, kept), tone: "working", presses: ["replace", "keep"] }
+  const { tone, words } = pairingShown(offer)
+  if (offer.kind === "working") return { title: "Pairing with the new link", words, tone, presses: [] }
+  return { title: "This phone stays paired as it was", words, tone, presses: ["close"] }
+}
 
 export type LinePress = "try" | "pair"
 

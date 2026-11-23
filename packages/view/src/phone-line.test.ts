@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test"
 
 import type { RelayState } from "../../client/src/relay"
-import { deviceNameOf, lineShown, outdatedWords, pairingShown, PAIRING_STEPS } from "./phone-line"
+import { deviceNameOf, lineShown, offerShown, outdatedWords, pairingShown, PAIRING_STEPS } from "./phone-line"
+
+const RELAY = "https://relay.example:8443"
 
 const AT = 1_000_000
 
@@ -12,20 +14,22 @@ test("the pairing screen says what to do on the Mac and with the camera, step by
 test("while pairing, each step is said; each way it can end is said with what to do next", () => {
   const met = { kind: "differs", behind: "phone", ours: "0.1.1", theirs: "0.1.4" } as const
   expect([
-    pairingShown({ kind: "working", step: "dialling" }),
-    pairingShown({ kind: "working", step: "sealing" }),
-    pairingShown({ kind: "working", step: "proving" }),
+    pairingShown({ kind: "working", step: "dialling", relay: RELAY }),
+    pairingShown({ kind: "working", step: "sealing", relay: RELAY }),
+    pairingShown({ kind: "working", step: "proving", relay: RELAY }),
     pairingShown({ kind: "ended", ended: { kind: "not-a-link" } }),
+    pairingShown({ kind: "ended", ended: { kind: "too-long", bytes: 5000 } }),
     pairingShown({ kind: "ended", ended: { kind: "name", why: "a phone's name holds no control characters" } }),
     pairingShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay", why: "nothing answers" } } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "away" } } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "outdated", met } } }),
   ]).toEqual([
-    { tone: "working", words: "Reaching the relay." },
-    { tone: "working", words: "Opening a sealed line to the Mac." },
-    { tone: "working", words: "Pairing with the Mac." },
+    { tone: "working", words: "Reaching the relay at relay.example:8443." },
+    { tone: "working", words: "Opening a sealed line to the Mac through relay.example:8443." },
+    { tone: "working", words: "Pairing with the Mac through relay.example:8443." },
     { tone: "refused", words: "That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone." },
+    { tone: "refused", words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone." },
     { tone: "refused", words: "This phone's name was refused: a phone's name holds no control characters." },
     { tone: "refused", words: "The Mac refused the pairing: that pairing code is spent: start pairing again in the daemon's settings." },
     { tone: "refused", words: "The relay cannot be reached (nothing answers). Check this phone is online, then open the link again." },
@@ -83,4 +87,21 @@ test("a phone pairs under the name of its kind, and an iPad that says it is a Ma
     deviceNameOf("Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36", 10),
     deviceNameOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0),
   ]).toEqual(["iPhone", "iPad", "iPad", "Android phone", "Android tablet", "Phone"])
+})
+
+test("a pairing link that arrives over a kept pairing names both relays and waits for a press; pairing with it, and how that ends, are said over the kept one", () => {
+  const kept = "https://relay.tend.dev"
+  expect([
+    offerShown({ kind: "offered", relay: RELAY }, kept),
+    offerShown({ kind: "offered", relay: kept }, kept),
+    offerShown({ kind: "working", step: "sealing", relay: RELAY }, kept),
+    offerShown({ kind: "ended", ended: { kind: "too-long", bytes: 5000 } }, kept),
+    offerShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent" } }, kept),
+  ]).toEqual([
+    { title: "A pairing link arrived", words: "It would pair this phone through relay.example:8443 instead of relay.tend.dev.", tone: "working", presses: ["replace", "keep"] },
+    { title: "A pairing link arrived", words: "It would pair this phone again through relay.tend.dev.", tone: "working", presses: ["replace", "keep"] },
+    { title: "Pairing with the new link", words: "Opening a sealed line to the Mac through relay.example:8443.", tone: "working", presses: [] },
+    { title: "This phone stays paired as it was", words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone.", tone: "refused", presses: ["close"] },
+    { title: "This phone stays paired as it was", words: "The Mac refused the pairing: that pairing code is spent.", tone: "refused", presses: ["close"] },
+  ])
 })

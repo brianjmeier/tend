@@ -1,5 +1,5 @@
 import { decodeWith, struct, text, words } from "../../protocol/src/decode"
-import { deviceNameRefusal, readPairingLink } from "../../protocol/src/phone"
+import { deviceNameRefusal, readPairingLink, type PairingLink } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { KeyPair } from "../../world/src/index"
 import { parsedJson } from "./index"
@@ -52,9 +52,22 @@ export const keepPairing = (keep: Keep, kept: Pairing): void => keep.write(JSON.
 
 export const forgetPairing = (keep: Keep): void => keep.clear()
 
+export const PAIRING_LINK_MAX_BYTES = 4096
+
+export type LinkRefused = { readonly kind: "too-long"; readonly bytes: number } | { readonly kind: "not-a-link" }
+
+export type LinkRead = { readonly kind: "link"; readonly link: PairingLink } | LinkRefused
+
+export const linkRead = (said: string): LinkRead => {
+  const bytes = new TextEncoder().encode(said).length
+  if (bytes > PAIRING_LINK_MAX_BYTES) return { kind: "too-long", bytes }
+  const link = readPairingLink(said.trim())
+  return link === null ? { kind: "not-a-link" } : { kind: "link", link }
+}
+
 export type Paired =
   | { readonly kind: "paired"; readonly pairing: Pairing }
-  | { readonly kind: "not-a-link" }
+  | LinkRefused
   | { readonly kind: "name"; readonly why: string }
   | { readonly kind: "denied"; readonly why: string }
   | { readonly kind: "down"; readonly down: Down }
@@ -62,15 +75,15 @@ export type Paired =
 export type PairStep = "dialling" | Stage
 
 export const pairFrom = async (link: string, name: string, reach: Reach, ours: WireOurs, keep: Keep, step: (step: PairStep) => void): Promise<Paired> => {
-  const read = readPairingLink(link.trim())
-  if (read === null) return { kind: "not-a-link" }
+  const read = linkRead(link)
+  if (read.kind !== "link") return read
   const named = name.trim()
   const refused = deviceNameRefusal(named)
   if (refused !== null) return { kind: "name", why: refused }
   step("dialling")
   const key: KeyPair = await reach.crypto.mint("sign")
-  const place = { relay: read.relay, route: read.route, seal: read.seal }
-  const opening = await openLine(reach, place, key, { kind: "pair", code: read.code, name: named }, ours, step)
+  const place = { relay: read.link.relay, route: read.link.route, seal: read.link.seal }
+  const opening = await openLine(reach, place, key, { kind: "pair", code: read.link.code, name: named }, ours, step)
   if (opening.kind === "denied") return { kind: "denied", why: opening.why }
   if (opening.kind === "down") return { kind: "down", down: opening.down }
   opening.line.close()
