@@ -72,7 +72,9 @@ export const programKindPicksOf = (on: MachineRead, value: Json): Picks<string> 
   const word = chosen === "" ? CHOOSE_A_KIND : calledIn(on, chosen)
   const notes = unread(on, "can run")
   if (notes !== null || on.read?.kind !== "read") return { word, rows: [], notes: notes ?? [] }
-  return { word, rows: [...kindsIn(on.read.found)].map(([kind, called]) => ({ value: kind, label: called, chosen: kind === chosen })), notes: [] }
+  const had = chosen === "" || on.read.found.some((found) => found.kind === "found" && found.adapter === chosen)
+  const unfound = had ? [] : [`${on.named} was not found to have ${word}: it stays chosen, and its path is typed.`]
+  return { word, rows: [...kindsIn(on.read.found)].map(([kind, called]) => ({ value: kind, label: called, chosen: kind === chosen })), notes: unfound }
 }
 
 export type Offers = { readonly offers: readonly string[]; readonly notes: readonly string[] }

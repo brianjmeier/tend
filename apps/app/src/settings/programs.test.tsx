@@ -176,14 +176,16 @@ describe("Settings › Programs", () => {
     expect(form()).toBeNull()
   })
 
-  test("the kinds and paths are asked again when the machine changes, and a kind the machine was not found to have says the path is typed, in the same field", async () => {
+  test("the kinds and paths are asked again when the machine changes, and a kind the machine was not found to have stays chosen and says so on the kind, and that the path is typed on the path", async () => {
     const shown = daemon({ programs: [], ladders: [] }, NOBODY)
     await adding(shown)
     await pick("Machine", "devbox")
     await pick("Kind", "Codex")
     await waitFor(() => expect(notes("executable")).toBe("devbox has no Codex on its path: type where it is."))
+    expect(notes("kind")).toBe("devbox was not found to have Codex: it stays chosen, and its path is typed.")
     await pick("Machine", "Home's machine")
     await waitFor(() => expect(notes("executable")).toBe("Home's machine has no Codex on its path: type where it is."))
+    expect([within(form()).getByRole("button", { name: "Kind" }).textContent, notes("kind")]).toEqual(["Codex", "Home's machine was not found to have Codex: it stays chosen, and its path is typed."])
     await pick("Kind", "Claude Code")
     await waitFor(() => expect(within(form()).getByRole("button", { name: "Use /opt/claude" })).toBeDefined())
     fireEvent.change(within(form()).getByRole("textbox", { name: "Path" }), { target: { value: "/home/me/claude" } })

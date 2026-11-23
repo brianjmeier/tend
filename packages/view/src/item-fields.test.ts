@@ -96,6 +96,13 @@ describe("a program's kind", () => {
     expect(programKindPicksOf({ machine: "devbox", named: "devbox", read: FOUND }, "").word).toBe("Choose a kind")
   })
 
+  test("says when the machine was not found to have the kind chosen, and keeps it chosen", () => {
+    const on = { machine: "devbox", named: "devbox", read: FOUND }
+    expect([programKindPicksOf(on, "codex").word, programKindPicksOf(on, "codex").notes]).toEqual(["Codex", ["devbox was not found to have Codex: it stays chosen, and its path is typed."]])
+    expect(programKindPicksOf(on, "opencode").notes).toEqual(["devbox was not found to have opencode: it stays chosen, and its path is typed."])
+    expect([programKindPicksOf(on, "pi").notes, programKindPicksOf(on, "").notes]).toEqual([[], []])
+  })
+
   test("says in words why there is nothing to offer: no machine yet, still reading, or the machine did not answer", () => {
     expect(programKindPicksOf({ machine: "", named: "", read: null }, "").notes).toEqual(["Choose its machine first."])
     expect(programKindPicksOf({ machine: "devbox", named: "devbox", read: { kind: "reading" } }, "").notes).toEqual(["Reading what devbox can run."])
