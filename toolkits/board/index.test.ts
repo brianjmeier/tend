@@ -112,6 +112,19 @@ describe("board.draw", () => {
     ])
   })
 
+  test("a view nested deeper than 16 views is refused in words saying how deep a view may be, and one 16 deep is drawn", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const nested = (views: number): Json => {
+      let drawn: Json = { kind: "prose", markdown: "ready" }
+      for (let at = 1; at < views; at += 1) drawn = { kind: "stack", items: [drawn] }
+      return drawn
+    }
+    const deeper = await drawer.call("board.draw", { region: "canvas", view: JSON.stringify(nested(17)) })
+    const sixteen = await drawer.call("board.draw", { region: "canvas", view: JSON.stringify(nested(16)) })
+    expect([kindOf(deeper), whyOf(deeper), kindOf(sixteen), g.record().draws.length]).toEqual(["invalid", "view is nested more than 16 views deep, and the board reads none deeper: draw it flatter", "done", 1])
+  })
+
   test("words that are not JSON, or JSON that is not a view, are refused in words, and nothing is drawn", async () => {
     const g = planted()
     const drawer = g.wear("drawer")

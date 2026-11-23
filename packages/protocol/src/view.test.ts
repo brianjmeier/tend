@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeView, pressesOf, unreadIn } from "./view"
+import { decodeView, pressesOf, unreadIn, VIEW_DEPTH, type View } from "./view"
 import type { Json } from "./decode"
 import type { TendyId } from "./ids"
 
@@ -73,5 +73,24 @@ describe("a press drawn in a view", () => {
     const row = (label: string): Json => ({ header: label, beside: [], cells: [press(`${label}-cell`)], press: { label: `${label}-row`, tool: "t.row", input: null, glyph: null }, menu: [{ label: `${label}-menu`, tool: "t.menu", input: null, glyph: null }] })
     const drawn = decodeView({ kind: "stack", items: [press("first"), { kind: "card", items: [press("inner")] }, { kind: "grid", columns: [{ label: "c", beside: [press("column")] }], rows: [row("a")] }, press("last")] })
     expect(pressesOf(drawn).map((one) => one.label)).toEqual(["first", "inner", "column", "a-cell", "a-row", "a-menu", "last"])
+  })
+})
+
+describe("how deep a view may be", () => {
+  const nested = (views: number): Json => {
+    let drawn: Json = { kind: "prose", markdown: "ready" }
+    for (let at = 1; at < views; at += 1) drawn = { kind: "stack", items: [drawn] }
+    return drawn
+  }
+
+  test("a view 16 views deep reads whole; one deeper, however deep, reads as a view the board does not read, saying how deep it may be", () => {
+    const deeper: View = { kind: "unknown", value: "a view nested more than 16 views deep, which the board does not read" }
+    expect([VIEW_DEPTH, unreadIn(decodeView(nested(16))), decodeView(nested(17)), decodeView(nested(100_000))]).toEqual([16, [], deeper, deeper])
+  })
+
+  test("a grid's cells and the views beside its rows and columns count as nested in it", () => {
+    const inGrid = (cell: Json): Json => ({ kind: "grid", columns: [], rows: [{ header: "a", beside: [], cells: [cell], press: null, menu: [] }] })
+    const besideColumn = (view: Json): Json => ({ kind: "grid", columns: [{ label: "c", beside: [view] }], rows: [] })
+    expect([decodeView(inGrid(nested(15))).kind, decodeView(inGrid(nested(16))).kind, decodeView(besideColumn(nested(16))).kind]).toEqual(["grid", "unknown", "unknown"])
   })
 })

@@ -1,4 +1,4 @@
-import { COMPONENTS, decodeView, defineToolkit, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Roster, type ThreadId, type View } from "tend"
+import { COMPONENTS, decodeView, defineToolkit, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Roster, type ThreadId, type View } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -44,6 +44,7 @@ const parsed = (written: string): Json | undefined => {
 const viewOf = (written: string): Read => {
   const value = parsed(written)
   if (value === undefined) return { kind: "refused", answer: refused("invalid", "view is not JSON: write the view as one JSON value, as in {\"kind\":\"prose\",\"markdown\":\"Ready\"}") }
+  if (viewTooDeep(value)) return { kind: "refused", answer: refused("invalid", `view is nested more than ${VIEW_DEPTH} views deep, and the board reads none deeper: draw it flatter`) }
   const drawn = decodeView(value)
   const [unread] = unreadIn(drawn)
   if (unread === undefined) return { kind: "view", view: drawn }

@@ -92,7 +92,7 @@ export type View =
 
 type Entry<K extends View["kind"]> = Omit<Extract<View, { readonly kind: K }>, "kind">
 
-const views = lazy(() => list(view))
+const views = lazy(() => list(nestedView))
 
 const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
   stack: struct({ items: views }),
@@ -125,7 +125,27 @@ const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
 
 const isKnown = (kind: unknown): kind is View["kind"] => typeof kind === "string" && Object.hasOwn(ENTRIES, kind)
 
-export const decodeView = (value: unknown): View => {
+export const VIEW_DEPTH = 16
+
+const DEEPER = `a view nested more than ${VIEW_DEPTH} views deep, which the board does not read`
+
+const rawList = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
+
+const rawField = (value: unknown, field: string): unknown => (isRecord(value) ? value[field] : undefined)
+
+const nestedIn = (value: unknown): readonly unknown[] => [
+  ...rawList(rawField(value, "items")),
+  ...rawList(rawField(value, "columns")).flatMap((column) => rawList(rawField(column, "beside"))),
+  ...rawList(rawField(value, "rows")).flatMap((row) => [...rawList(rawField(row, "beside")), ...rawList(rawField(row, "cells"))]),
+]
+
+export const viewTooDeep = (value: unknown): boolean => {
+  let level: readonly unknown[] = [value]
+  for (let depth = 1; depth <= VIEW_DEPTH && level.length > 0; depth += 1) level = level.flatMap(nestedIn)
+  return level.length > 0
+}
+
+const decodeNested = (value: unknown): View => {
   const raw: Json = decodeWith(json, value).kind === "decoded" ? (value as Json) : null
   const unknown: View = { kind: "unknown", value: raw }
   if (!isRecord(value) || !isKnown(value.kind)) return unknown
@@ -133,6 +153,10 @@ export const decodeView = (value: unknown): View => {
   const entry = decodeWith(ENTRIES[kind] as Decoder<object>, rest)
   return entry.kind === "decoded" ? ({ kind, ...entry.value } as View) : unknown
 }
+
+const nestedView: Decoder<View> = { decode: (value) => decodeNested(value) }
+
+export const decodeView = (value: unknown): View => (viewTooDeep(value) ? { kind: "unknown", value: DEEPER } : decodeNested(value))
 
 export const view: Decoder<View> = { decode: (value) => decodeView(value) }
 

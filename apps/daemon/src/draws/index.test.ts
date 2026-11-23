@@ -376,6 +376,21 @@ describe("a drawing says what made it", () => {
   })
 })
 
+describe("a kept drawing deeper than the board reads", () => {
+  test("a drawing kept from before nested deeper than 16 views reads after a restart as a view the board does not read, in words, and the rest loads", async () => {
+    const bench = await opened()
+    let deep: Json = { kind: "prose", markdown: "deep" }
+    for (let at = 0; at < 3000; at += 1) deep = { kind: "stack", items: [deep] }
+    await bench.draws.draw(MOSS, CANVAS, prose("moss's"), byTendy(MOSS))
+    await bench.writer.commit(() => new Map([[drawsKey(FERN), { revision: 0, draws: [{ region: "canvas", view: deep, made: { kind: "tendy", tendy: FERN } }], pages: [] }]]))
+    const again = await bench.restart()
+    expect(again.draws.drawn().map((one) => [one.by, one.view])).toEqual([
+      [FERN, { kind: "unknown", value: "a view nested more than 16 views deep, which the board does not read" }],
+      [MOSS, prose("moss's")],
+    ])
+  })
+})
+
 describe("only what decodes is kept", () => {
   test("a view is kept as the protocol reads it: an entry it cannot read is kept as unknown", async () => {
     const bench = await opened()
