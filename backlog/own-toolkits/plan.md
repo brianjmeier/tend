@@ -2,8 +2,9 @@
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
-NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, PICK-1, PICK-2, EX-1, PR-1,
-PR-3, PR-4, PR-5 and the letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
+NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, PICK-1, PICK-2, CARRY-1,
+CARRY-2, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5 and the
+letter of PR-6. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -509,6 +510,15 @@ not a block yet: how a checkout is pointed at its database
 - **Check:** `packages/tend/src/admission.test.ts`; the `listeners` and
   `roles` suites of `packages/tend/src/testing/contract.ts`, which run on
   the fake and on the real daemon.
+- **Built on 23 November.** The one function is `holding`
+  (`packages/tend/src/holding.ts`). Asked about a Tendy it answers the
+  toolkits, the tools, the listeners and the owed calls, from three
+  sources joined: the role's file, the garden's setting, what was handed.
+  Asked about a start that has not happened yet it answers the same, so a
+  start is refused before anything is made. `toolkitsInUse` and
+  `roleBookOf` are gone: nothing else reads a role's `tools`.
+  - A role in your folder written before `carries` existed is refused in
+    words that say to write `carries: []`.
 
 ### CARRY-2. A garden adds to what its roles carry
 
@@ -519,6 +529,8 @@ not a block yet: how a checkout is pointed at its database
   garden beside it does not. A pair naming a role or toolkit that does not
   exist is refused when written.
 - **Check:** `apps/daemon/src/settings/index.test.ts`; one contract case.
+- **Built on 23 November.** Until CARRY-3 the setting is written as a
+  list of pairs in the settings page's box of JSON.
 - **Needs:** CARRY-1.
 
 ### CARRY-3. The settings page sets it
@@ -558,6 +570,16 @@ not a block yet: how a checkout is pointed at its database
 - **Check:** `packages/tend/src/toolkit.test.ts`,
   `packages/tend/src/admission.test.ts`; a `handing` suite in
   `packages/tend/src/testing/contract.ts`, on the fake and the real daemon.
+- **Built on 23 November.** Code calls `tend.hand(tendy, part)` and
+  `tend.takeBack(tendy, part)`, and `tend.startHanded(role, brief, parts)`
+  starts a Tendy already holding them. A toolkit hands only its own parts.
+  - **"One level below" is inside only.** The Tendy handed to stands in
+    the garden of the Tendy the code acts as. A Tendy beside it is refused.
+  - **A hand in the middle of a session** ends the Tendy's resting run at
+    once, as a role change does. A hand to a Tendy in a turn takes hold at
+    its next turn. The hand does not wait for the next launch: it did, and
+    that waited on the hand itself. A hand that lands while the Tendy's
+    program is being launched again waits for that launch and ends it.
 - **Needs:** CARRY-1. **Ticket:** OWN-04.
 
 ### HAND-2. A parent changes the role of a Tendy one level down
@@ -574,6 +596,8 @@ not a block yet: how a checkout is pointed at its database
 - **Check:** `apps/daemon/src/tendies/index.test.ts`; in the contract,
   beside "a Tendy takes a role for itself" and "a Tendy tends its own
   garden, one level down".
+- **Built on 23 November,** as `tend.changeRole(tendy, role)`. One level
+  below is inside only, as for a hand.
 - **Ticket:** OWN-04.
 
 ### HAND-3. An open tool is declared once and filled by a part
@@ -595,6 +619,14 @@ not a block yet: how a checkout is pointed at its database
   found by the open tool's name.
 - **Check:** `packages/tend/src/toolkit.test.ts`; the `handing` suite of the
   contract; the Spawn dialog reads `pickable` from the registry.
+- **Built on 23 November.** Where the build differs from the lines above:
+  - **A part of any toolkit fills an open tool,** not only a part of the
+    toolkit that declared it. A fill is keyed by the open tool's call name
+    and written `fill(openTool, code)`, which is what makes a different
+    input fail to compile.
+  - **A fill counts only where the role picks the open tool.** Handed to a
+    Tendy whose role does not pick it, the part's other tools are held and
+    the fill gives nothing.
 - **Needs:** HAND-1. **Ticket:** OWN-04.
 
 ### HAND-4. A call that is owed, and trouble shown where it is
@@ -619,6 +651,25 @@ not a block yet: how a checkout is pointed at its database
   the loop is one, no code can.
 - **Check:** the `handing` suite of the contract;
   `apps/daemon/src/asks` beside its tests.
+- **Built on 23 November.** A part says `owes: "<call>"`. What the lines
+  above left open, and how it was built:
+  - **Which turns count.** Only a turn of work that began with the call
+    already owed and ended by itself. A turn you stopped does not count,
+    nor one in whose middle the part was handed, nor a turn that is not
+    work.
+  - **What pays.** The call, once it is admitted and Safety allows it. A
+    call that was refused pays nothing.
+  - **The count is kept with the Tendy** and survives a restart: reminded
+    before a restart, the next such turn raises the question, not a second
+    reminder. It ends with the Tendy, and with the part that owed the
+    call: a part taken back and handed again starts from nothing.
+  - **Trouble names who is asked.** `tend.trouble(tendies, trouble)` takes
+    the Tendies to show it to, nearest first, and at least one. It is
+    shown as a question of the first of them still alive, which must be
+    the Tendy the code acts as or one holding a part that Tendy handed;
+    any other is refused in words. It never goes up to a parent the code
+    did not name. With none of them alive it is one row on the board of
+    the Tendy the code acts as.
 - **Needs:** HAND-1. **Ticket:** OWN-04.
 
 ## Loops

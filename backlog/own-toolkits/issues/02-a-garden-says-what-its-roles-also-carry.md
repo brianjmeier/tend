@@ -15,3 +15,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `packages/tend/src/admission.ts:33`, `apps/daemon/src/compose.ts:268`, `apps/daemon/src/compose.ts:452`, `apps/daemon/src/listeners/index.ts:119`, `apps/daemon/src/settings/index.ts:163`.
 
 ## Comments
+- 2026-11-23: CARRY-1 and CARRY-2 are built: a role carries whole toolkits, a garden adds to what its roles carry with `roles.carry`, and one function (`holding`) answers what a Tendy holds. Left: CARRY-3, the picker on the settings page; until then the setting is a list written as JSON.
