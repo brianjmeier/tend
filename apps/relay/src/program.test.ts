@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { ROUTE_ENDPOINT_AWAY_CODE, ROUTE_REFUSED_CODE, decodeChunk, encodeChunk, encodeRouteControl, routeIdOf, signClaim } from "../../../packages/protocol/src/relay"
 import { command, within, type KeyPair } from "../../../packages/world/src/index"
 import { realWorld } from "../../../packages/world/src/real"
-import { endpointAddressOf, relayArgsOf, startRelay, type RunningRelay } from "./program"
+import { endpointAddressOf, relayArgsOf, routeSocketOf, startRelay, type RunningRelay } from "./program"
 
 const world = realWorld()
 const { crypto, clock } = world
@@ -160,4 +160,14 @@ test("the program on this machine listens on 127.0.0.1 at the port it is given, 
   } finally {
     await piped.group.kill()
   }
+})
+
+test("a line that drops what is sent to it is closed, so its bytes are never lost in silence; one that takes them or queues them stays", () => {
+  const lineThat = (answers: number) => {
+    const closes: number[] = []
+    const line = routeSocketOf({ send: () => answers, close: (code) => closes.push(code ?? 0), ping: () => 0 })
+    line.send(new Uint8Array([1]))
+    return closes
+  }
+  expect([lineThat(0), lineThat(-1), lineThat(1)]).toEqual([[1013], [], []])
 })

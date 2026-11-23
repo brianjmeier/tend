@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { ROUTE_ENDPOINT_AWAY_CODE, decodeChunk } from "../../../packages/protocol/src/relay"
+import { ROUTE_CHUNK_HEADER_BYTES, ROUTE_ENDPOINT_AWAY_CODE, ROUTE_FRAME_BOUND, decodeChunk } from "../../../packages/protocol/src/relay"
 import { realWorld } from "../../../packages/world/src/real"
 import type { RouteSocketFacts } from "./core"
 import { RouteDoor } from "./worker"
@@ -72,4 +72,15 @@ test("a door woken from hibernation carries its daemon's held pipes, refuses one
   expect(phone.facts()).toEqual({ role: "retired" })
   await door.webSocketMessage(phone, new Uint8Array([9]).buffer)
   expect(daemon.sent).toHaveLength(1)
+})
+
+test("a frame past the bound is not passed on, and the line that sent it is closed as too large", async () => {
+  const daemon = heldSocket({ role: "endpoint", route: ROUTE, phase: "claimed", generation: "now", nextPipeId: 2, heardAt: 0 })
+  const phone = heldSocket({ role: "pipe", route: ROUTE, generation: "now", id: 1, admitted: true })
+  const door = wokenDoor([phone, daemon])
+  await door.webSocketMessage(phone, new Uint8Array(ROUTE_FRAME_BOUND + ROUTE_CHUNK_HEADER_BYTES).buffer)
+  const chunks = (): number => daemon.sent.filter((one) => typeof one !== "string").length
+  const atTheBound = chunks()
+  await door.webSocketMessage(phone, new Uint8Array(ROUTE_FRAME_BOUND + ROUTE_CHUNK_HEADER_BYTES + 1).buffer)
+  expect([atTheBound, chunks(), phone.closes]).toEqual([1, 1, [1009]])
 })

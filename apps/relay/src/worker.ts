@@ -1,5 +1,5 @@
-import { parseRoutePath } from "../../../packages/protocol/src/relay"
-import { cryptographyOf, systemRandom } from "../../../packages/world/src/crypto"
+import { ROUTE_CHUNK_HEADER_BYTES, ROUTE_FRAME_BOUND, parseRoutePath } from "../../../packages/protocol/src/relay"
+import { systemCryptography, systemRandom } from "../../../packages/world/src/crypto"
 import { thrownWords } from "../../../packages/world/src/index"
 import { alarmTimers, type AlarmStorage, type AlarmTimers } from "./alarm"
 import {
@@ -40,6 +40,8 @@ type SocketPair = new () => { readonly 0: WorkerSocket; readonly 1: WorkerSocket
 
 const HEALTH = { relay: "tend" }
 
+const TOO_LARGE_CODE = 1009
+
 const report = (line: string): void => {
   console.error(`tend relay: ${line}`)
 }
@@ -62,7 +64,7 @@ export class RouteDoor {
     this.core = createRelayCore({
       clock: this.timers,
       random: systemRandom,
-      crypto: cryptographyOf(systemRandom),
+      crypto: systemCryptography,
       remember: (socket, facts) => this.remember(socket, facts),
       report,
     })
@@ -123,6 +125,11 @@ export class RouteDoor {
     if (typeof message === "string") {
       this.pipes.get(ws)?.text(message)
       await this.endpoints.get(ws)?.text(message)
+      return
+    }
+    if (message.byteLength > ROUTE_FRAME_BOUND + ROUTE_CHUNK_HEADER_BYTES) {
+      ws.close(TOO_LARGE_CODE, "a frame past the relay's bound")
+      this.forget(ws)
       return
     }
     this.pipes.get(ws)?.bytes(new Uint8Array(message))

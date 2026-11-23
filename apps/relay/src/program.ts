@@ -79,9 +79,13 @@ const socketDataOf = (request: Request, publicUrl: string | null): SocketData | 
   return null
 }
 
-const routeSocketOf = (ws: Bun.ServerWebSocket<SocketData>): RouteSocket => ({
+const DROPPED = 0
+
+const OVERRUN_CODE = 1013
+
+export const routeSocketOf = (ws: Pick<Bun.ServerWebSocket<SocketData>, "send" | "close" | "ping">): RouteSocket => ({
   send: (data) => {
-    ws.send(data)
+    if (ws.send(data) === DROPPED) ws.close(OVERRUN_CODE, "the line could not take the bytes sent to it")
   },
   close: (code, reason) => {
     ws.close(code, reason)

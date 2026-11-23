@@ -74,8 +74,13 @@ const sealerOf = (key: CryptoKey): Sealer => ({
   },
 })
 
-export const cryptographyOf = (random: Random): Cryptography => ({
-  mint: async (use) => {
+type Mint = (use: KeyUse) => Promise<KeyPair>
+
+const generated: Mint = async (use) => pairOf((await crypto.subtle.generateKey(algorithmOf(use), true, use === "agree" ? ["deriveBits"] : ["sign", "verify"])).privateKey)
+
+const drawnFrom =
+  (random: Random): Mint =>
+  async (use) => {
     const scalar = new Uint8Array(SCALAR_BYTES)
     for (let tries = 0; tries < MINT_TRIES; tries += 1) {
       random.fill(scalar)
@@ -83,7 +88,10 @@ export const cryptographyOf = (random: Random): Cryptography => ({
       if (key !== null) return pairOf(key)
     }
     throw new Error(`After ${MINT_TRIES} tries, no key could be minted from this randomness.`)
-  },
+  }
+
+const cryptographyWith = (mint: Mint): Cryptography => ({
+  mint,
   point: async (publicJwk) => {
     const key = await publicKeyOf(publicJwk, ECDH, [])
     return key === null ? null : new Uint8Array(await crypto.subtle.exportKey("raw", key))
@@ -110,3 +118,7 @@ export const cryptographyOf = (random: Random): Cryptography => ({
   },
   sealer: async (key) => sealerOf(await crypto.subtle.importKey("raw", owned(key), "AES-GCM", false, ["encrypt", "decrypt"])),
 })
+
+export const systemCryptography: Cryptography = cryptographyWith(generated)
+
+export const seededCryptography = (random: Random): Cryptography => cryptographyWith(drawnFrom(random))

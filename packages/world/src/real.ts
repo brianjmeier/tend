@@ -38,7 +38,7 @@ import {
   type SpawnFault,
   type World,
 } from "./index"
-import { cryptographyOf, systemRandom } from "./crypto"
+import { systemCryptography, systemRandom } from "./crypto"
 import { realSockets } from "./real-socket"
 
 const realClock: Clock = {
@@ -613,7 +613,7 @@ export const realWorld = (): World => ({
   gauges: realGauges(process),
   ids: realIds,
   random: systemRandom,
-  crypto: cryptographyOf(systemRandom),
+  crypto: systemCryptography,
   env: realEnv,
   processes: realProcesses(bootOf()),
   files: realFiles(),
