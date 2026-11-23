@@ -58,9 +58,18 @@ export const devices = async (world: Pick<World, "clock" | "crypto" | "files" | 
   let kept = [...(await readDevices(world.files, folder))]
   let live: Live | null = null
 
-  const write = async (): Promise<void> => {
-    await world.files.createDirAll(folder)
-    await world.files.writePrivate(devicesAt(folder), new TextEncoder().encode(JSON.stringify(kept)))
+  let writing: Promise<void> = Promise.resolve()
+
+  const write = (): Promise<void> => {
+    const turn = writing.then(async () => {
+      await world.files.createDirAll(folder)
+      await world.files.writePrivate(devicesAt(folder), new TextEncoder().encode(JSON.stringify(kept)))
+    })
+    writing = turn.then(
+      () => undefined,
+      () => undefined,
+    )
+    return turn
   }
 
   const drawn = (): string => {
