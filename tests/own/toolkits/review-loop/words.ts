@@ -24,6 +24,24 @@ export const handedInWords = "Your work is handed in. The review comes back to y
 
 export const NO_MORE_ROUNDS = `${ROUNDS_AT_MOST} rounds of review ran on your work, and no more start by themselves: the person is asked what comes next.`
 
+export const reviewerGoneTrouble = (name: string, now: number): Trouble => ({
+  context: `The Reviewer of ${name}'s work ended before it posted its review, so that work is not reviewed.`,
+  questions: [
+    {
+      question: `What should ${name} do?`,
+      options: [
+        { label: "Hand it in again", consequence: `${name} hands its work in again, and a new Reviewer reads it.`, lean: true, whole: null },
+        { label: "Go on unreviewed", consequence: `${name} carries on, and no review starts.`, lean: false, whole: null },
+      ],
+      several: false,
+      ownWords: "shown",
+    },
+  ],
+  wait: { kind: "blocks" },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
+
 export const roundsTrouble = (name: string, now: number): Trouble => ({
   context: `${name} handed its work in again after ${ROUNDS_AT_MOST} rounds of review, and no fourth review starts by itself.`,
   questions: [

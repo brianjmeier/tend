@@ -7145,7 +7145,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect(seen.read).toEqual({ kind: "done", done: { work: roundTwo, round: 2 } } as never)
     expect([seen.woken.length, seen.woken[0]?.includes(`${CHANGES}\n\n${findings}`)]).toEqual([1, true])
     expect([seen.toReviewer.length, seen.reviewersMidway.map((one) => one.id)]).toEqual([1, [seen.reviewer.id]])
-    expect([builderLine?.role, finalLines.filter((one) => one.role === "reviewer").map((one) => one.id), finalLines.some((one) => one.id === seen.builder && one.parent === daemon.head), toHead]).toEqual(["fixer", [seen.reviewer.id], true, []] as never)
+    expect([builderLine?.role, finalLines.filter((one) => one.role === "reviewer").map((one) => one.id), finalLines.some((one) => one.id === seen.builder && one.parent === daemon.head), toHead]).toEqual(["fixer", [], true, []] as never)
     expect(later.map((words) => words.slice(0, words.indexOf(":\n\n") + 1))).toEqual([CHANGES, APPROVED])
     expect([seen.approvedLetter.length, seen.next.length, seen.next.concat(seen.approvedLetter).some((text) => text.includes(CHANGED_ROLE)), plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined]).toEqual([1, 1, true, ["fixing", "delegating"], "continue"])
   }, 60_000)
@@ -7192,7 +7192,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const seen = await wholeLoop(daemon, judging(daemon))
     const checked = checkedCalls(daemon)
     await daemon.stop()
-    expect([seen.woken.length, seen.toReviewer.length, seen.fixed.find((one) => one.id === seen.builder)?.role, seen.fixed.filter((one) => one.role === "reviewer").length, seen.next.length]).toEqual([1, 1, "fixer", 1, 1] as never)
+    expect([seen.woken.length, seen.toReviewer.length, seen.fixed.find((one) => one.id === seen.builder)?.role, seen.reviewersMidway.length, seen.next.length]).toEqual([1, 1, "fixer", 1, 1] as never)
     expect(checked).toEqual(["review-loop.start", "review-loop.handIn", "review.work", "review.post", "review-loop.handIn", "review.work", "review.post"])
   }, 60_000)
 
@@ -7293,7 +7293,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const fixed = await until(() => linesOf(second), isFixer)
     const letters = await lettersTo(second, builder, APPROVED)
     await second.stop()
-    expect([answered.kind, fixed.find((one) => one.id === builder)?.role, fixed.filter((one) => one.role === "reviewer").map((one) => one.id)]).toEqual(["done", "fixer", [reviewer.id]] as never)
+    expect([answered.kind, fixed.find((one) => one.id === builder)?.role, fixed.filter((one) => one.role === "reviewer").map((one) => one.id), letters.length]).toEqual(["done", "fixer", [], 1] as never)
     expect(letters.map((words) => words.slice(words.indexOf(APPROVED)))).toEqual([`${APPROVED}\n\n${approval}\n\nYou wear the Fixer now: what your pull request owes comes to you, and it leaves draft by itself once its checks pass.`])
   }, 60_000)
 

@@ -87,7 +87,7 @@ import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWord
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
-export type Breakable = "keep" | "mail" | "changeRole" | "hand" | "takeBack"
+export type Breakable = "keep" | "mail" | "changeRole" | "hand" | "takeBack" | "end"
 export type RoleChanged = { readonly tendy: TendyId; readonly role: RoleId; readonly by: Hand }
 export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
@@ -647,6 +647,7 @@ export const garden = (planted: Planted): Garden => {
     takeBack: async (tend, toolkit, tendy, part) => (brokeOnce("takeBack") ? BROKE : takeBackNow(tend, toolkit, tendy, part)),
     holds: (_tend, toolkit, tendy) => handedTo(tendy).filter((one) => one.toolkit === toolkit).map((one) => one.part),
     end: async (tend, tendy, why) => {
+      if (brokeOnce("end")) return BROKE
       if (getTendy(roster.roster(), tendy) === null) return refused("gone", `${tendy} has ended already`)
       if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} stands outside the caller's own garden`)
       const caller = toolkitCaller(standsIn(entryOf(tendy)))

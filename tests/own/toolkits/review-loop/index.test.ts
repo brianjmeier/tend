@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
-import reviewLoop, { approvedLetter, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, READY_LOOK_MS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./index"
+import reviewLoop, { approvedLetter, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } })
 
@@ -104,7 +104,6 @@ describe("review-loop.start, the one call the head of a garden makes", () => {
     g.endTurn(reviewerOf(0))
     await handIn(built, `${LINK} at def5678: the lid stays.`)
     await post(reviewerOf(0), "approve", "def5678: ran the shelf tests.")
-    g.endTurn(reviewerOf(0))
     g.endTurn(built)
     await g.advance(10 * 60_000)
     await g.acted()
@@ -339,6 +338,60 @@ describe("review.post, the Reviewer's verdict going back to the work it reviewed
   })
 })
 
+describe("a Reviewer ends with the work it reviews", () => {
+  const ended = (g: ReturnType<typeof loopGarden>["g"]) => g.record().ends.map((one) => one.tendy)
+
+  test("approve ends the Reviewer once its letter is sent, and the Builder hears one letter", async () => {
+    const { g, start, reviewerOf, handIn, post, mailsTo, entry } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const reviewer = reviewerOf(0)
+    await post(reviewer, "approve", "abc1234: ran the shelf tests.")
+    expect([ended(g), entry(reviewer), mailsTo(built)]).toEqual([[reviewer], null, [approvedLetter("abc1234: ran the shelf tests.")]] as never)
+  })
+
+  test("a Reviewer whose end failed after approving cannot post again, and is ended on its next look", async () => {
+    const { g, start, reviewerOf, handIn, post, mailsTo, entry } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const reviewer = reviewerOf(0)
+    g.breakOnce("end", 0)
+    const approved = await post(reviewer, "approve", "abc1234: ran the shelf tests.")
+    const again = await post(reviewer, "ask for changes", "abc1234: one more thing.")
+    const alive = entry(reviewer) !== null
+    await g.advance(LOOK_MS)
+    await g.acted()
+    expect([approved.kind, kindOf(again).split(":")[0], alive, ended(g), mailsTo(built)]).toEqual(["done", "gone", true, [reviewer], [approvedLetter("abc1234: ran the shelf tests.")]] as never)
+  })
+
+  test("when the Builder ends, the loop ends its Reviewer on its next look", async () => {
+    const { g, start, reviewerOf, handIn } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const reviewer = reviewerOf(0)
+    await g.leave(built)
+    await g.advance(LOOK_MS)
+    await g.acted()
+    expect(ended(g)).toEqual([reviewer])
+  })
+
+  test("a Reviewer that ends with a review pending raises one question on the Builder, saying what happened and what the person can do; one that ended after posting raises none", async () => {
+    const { g, start, reviewerOf, handIn, post, asksOf, entry } = loopGarden()
+    const pending = await start("Build the shelf.")
+    const answered = await start("Build the lamp.")
+    await handIn(pending, WORK)
+    await handIn(answered, "The lamp is lit.")
+    await post(reviewerOf(1), "ask for changes", "The lamp flickers.")
+    await g.leave(reviewerOf(0))
+    await g.leave(reviewerOf(1))
+    await g.advance(LOOK_MS)
+    await g.acted()
+    await g.advance(LOOK_MS)
+    await g.acted()
+    expect([asksOf(pending).map((one) => one.context), asksOf(answered)]).toEqual([[reviewerGoneTrouble(entry(pending)!.name, 0).context], []] as never)
+  })
+})
+
 describe("two loops in one garden", () => {
   test("each Reviewer reads its own Builder's work, and a verdict reaches only its own Builder", async () => {
     const { start, reviewerOf, handIn, post, work, mailsTo, entry } = loopGarden()
@@ -346,9 +399,10 @@ describe("two loops in one garden", () => {
     const lamp = await start("Build the lamp.")
     await handIn(shelf, "The shelf holds jars.")
     await handIn(lamp, "The lamp is lit.")
+    const read = [await work(reviewerOf(0)), await work(reviewerOf(1))]
     await post(reviewerOf(1), "approve", "The lamp is lit; checked.")
     await post(reviewerOf(0), "ask for changes", "The shelf drops the lid.")
-    expect([await work(reviewerOf(0)), await work(reviewerOf(1)), mailsTo(shelf), mailsTo(lamp), entry(shelf)?.role, entry(lamp)?.role]).toEqual([
+    expect([...read, mailsTo(shelf), mailsTo(lamp), entry(shelf)?.role, entry(lamp)?.role]).toEqual([
       { work: "The shelf holds jars.", round: 1 },
       { work: "The lamp is lit.", round: 1 },
       [changesLetter("The shelf drops the lid.")],
