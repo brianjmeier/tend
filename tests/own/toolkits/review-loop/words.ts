@@ -6,7 +6,7 @@ const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
 export const REVIEW_BRIEF = "Review the work you are handed. Read it with `review.work`, and post your review with `review.post`."
 
-export const AUTHOR = `When your pull request is open as a draft and your checks have run, hand your work in with \`review-loop.handIn\`: in its words the pull request's link, its head commit and what the change does.
+export const AUTHOR = `When your pull request is open as a draft and your checks have run, hand your work in with \`review-loop.handIn\`: the pull request's link as its pullRequest, or none when the work has none, and in its words the head commit and what the change does.
 
 A review comes back to you as a letter. When it asks for changes, answer each finding, then hand your work in again with \`review-loop.handIn\`.`
 
@@ -15,6 +15,28 @@ export const changedLetter = "The work you review changed. Read it again with `r
 export const changesLetter = (words: string): string => `Your work was reviewed, and changes are asked for:\n\n${words}\n\nAnswer each finding, then hand your work in again with \`review-loop.handIn\`.`
 
 export const approvedLetter = (words: string): string => `Your work was reviewed and approved:\n\n${words}\n\nYou wear the Fixer now: what your pull request owes comes to you, and it leaves draft by itself once its checks pass.`
+
+export const approvedUnpulledLetter = (words: string): string => `Your work was reviewed and approved:\n\n${words}\n\nYou wear the Fixer now. Your work has no pull request, so nothing leaves draft by itself.`
+
+export const NOT_A_PULL_REQUEST = "pullRequest is the link of your work's pull request, as https://github.com/<owner>/<repository>/pull/<number>, or the word none when the work has none: nothing is handed in"
+
+export const approvedNoPullTrouble = (name: string, now: number): Trouble => ({
+  context: `${name}'s work was reviewed and approved. It was handed in with no pull request, so nothing is marked ready.`,
+  questions: [
+    {
+      question: `What comes next for ${name}'s approved work?`,
+      options: [
+        { label: "Nothing more", consequence: `${name}'s work stays as it is.`, lean: true, whole: null },
+        { label: "I will land it", consequence: "You land the approved work yourself.", lean: false, whole: null },
+      ],
+      several: false,
+      ownWords: "shown",
+    },
+  ],
+  wait: { kind: "assumption", assumption: "Nothing more is done with it." },
+  answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  field: { kind: "choice" },
+})
 
 export const draftLetter = (link: string, why: string): string => `Your pull request ${link} stays a draft: ${why}`
 

@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
-import reviewLoop, { approvedLetter, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble } from "./index"
+import reviewLoop, { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } })
 
@@ -63,7 +63,8 @@ const loopGarden = () => {
   const reviewerOf = (n: number): TendyId => reviewers()[n]!.tendy
   const mailsTo = (to: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
   const asksOf = (from: TendyId) => g.record().asks.filter((one) => one.from === from)
-  const handIn = (who: TendyId, words: string): Promise<Answer> => g.tendOf(who).call("review-loop.handIn", { words })
+  const handInWith = (who: TendyId, words: string, pullRequest: string): Promise<Answer> => g.tendOf(who).call("review-loop.handIn", { words, pullRequest })
+  const handIn = (who: TendyId, words: string): Promise<Answer> => handInWith(who, words, LINK)
   const work = async (who: TendyId): Promise<Json> => {
     const read = await g.tendOf(who).call("review.work", {})
     return read.kind === "done" ? (read.done as Json) : kindOf(read)
@@ -74,7 +75,7 @@ const loopGarden = () => {
     return postUnread(who, verdict, words)
   }
   const calls = (who: TendyId): readonly string[] => g.holds(entry(who)!).tools.map((one) => one.call)
-  return { g, lead, head, entry, start, reviewers, reviewerOf, mailsTo, asksOf, handIn, post, postUnread, work, calls }
+  return { g, lead, head, entry, start, reviewers, reviewerOf, mailsTo, asksOf, handIn, handInWith, post, postUnread, work, calls }
 }
 
 describe("review-loop.start, the one call the head of a garden makes", () => {
@@ -82,7 +83,7 @@ describe("review-loop.start, the one call the head of a garden makes", () => {
     const { g, head, entry, start, reviewers, calls } = loopGarden()
     const looped = await start("Build the shelf.")
     const bare = g.wear("builder")
-    const refused = await bare.call("review-loop.handIn", { words: WORK })
+    const refused = await bare.call("review-loop.handIn", { words: WORK, pullRequest: LINK })
     await g.advance(10 * 60_000)
     expect([entry(looped)?.role, entry(looped)?.parent, g.record().starts.at(0)?.brief, calls(looped).includes("review-loop.handIn" as never), calls(idOf(bare)).includes("review-loop.handIn" as never), kindOf(refused), reviewers()]).toEqual([
       "builder",
@@ -447,12 +448,12 @@ const ADR_WORDS = "#1 does not leave draft, so it stays one: it has the adr labe
 
 const decoder = new TextDecoder()
 
-const readyGarden = async (approved: string, result: string | null) => {
+const readyGarden = async (approved: string, pullRequest: string, result: string | null) => {
   const loop = loopGarden()
   const { g } = loop
   const built = await loop.start("Build the shelf.")
   if (result !== null) await g.tendOf(built).leaveResult("done", result)
-  await loop.handIn(built, approved)
+  await loop.handInWith(built, approved, pullRequest)
   await loop.post(loop.reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
   const before = loop.mailsTo(built).length
   const letters = (): readonly string[] => loop.mailsTo(built).slice(before)
@@ -479,15 +480,35 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
     expect([reviewLoop.parts["fixer"]?.listens.map((one) => [one.id, one.every]), READY_LOOK_MS]).toEqual([[["ready", 120_000]], 120_000] as never)
   })
 
-  test("approved work that names no pull request asks GitHub nothing", async () => {
-    const { look, reads, readied, letters } = await readyGarden("The shelf holds jars; no pull request yet.", null)
+  test("approved work handed in with no pull request asks GitHub nothing, is told so in its letter, and tells the person once, on the Builder, that nothing is marked ready", async () => {
+    const { g, built, look, reads, readied, letters, mailsTo, asksOf, entry } = await readyGarden("The shelf holds jars; it has no pull request.", "none", null)
     await look()
     await look()
-    expect([reads(), readied(), letters()]).toEqual([0, [], []])
+    expect([reads(), readied(), letters(), mailsTo(built).at(-1), asksOf(built).map((one) => one.context), g.world.http.sent().length]).toEqual([
+      0,
+      [],
+      [],
+      approvedUnpulledLetter("abc1234: ran the shelf tests."),
+      [approvedNoPullTrouble(entry(built)!.name, 0).context],
+      0,
+    ] as never)
+  })
+
+  test("the pull request readied is the one handed in, not the first link in the words: a stacked parent named first is not marked ready", async () => {
+    const { look, readied } = await readyGarden("Stacked on https://github.com/o/r/pull/9; the lid stays on.", LINK, RESULT)
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
+    expect(readied()).toEqual([{ id: `${NODE}_1` }])
+  })
+
+  test("a hand-in whose pullRequest is neither a pull request's link nor none is refused in words, and nothing starts", async () => {
+    const { start, reviewers, handInWith } = loopGarden()
+    const built = await start("Build the shelf.")
+    const handed = await handInWith(built, WORK, "PR 1")
+    expect([kindOf(handed), reviewers()]).toEqual([`invalid: ${NOT_A_PULL_REQUEST}`, []] as never)
   })
 
   test("a Fixer the person started holds no ready listener: only owed reads, and nothing is readied", async () => {
-    const { g, look, reads, readied } = await readyGarden("The shelf holds jars; no pull request yet.", null)
+    const { g, look, reads, readied } = await readyGarden("The shelf holds jars; it has no pull request.", "none", null)
     const plain = g.wear("fixer")
     await plain.leaveResult("fixed", RESULT)
     const before = reads()
@@ -497,7 +518,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a pull request already ready is settled: nothing is sent to GitHub, and on the next looks it reads no gate", async () => {
-    const { look, reads, readied, letters } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, reads, readied, letters } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     await look(shownAs(1), shownAs(1))
     const first = reads()
     await look(shownAs(1))
@@ -506,7 +527,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("while its check runs nothing is sent and nobody is told; once green it is marked ready once, and never again", async () => {
-    const { look, readied, letters, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, readied, letters, reads } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     await look(shownAs(1, DRAFT, RUNNING), shownAs(1, DRAFT, RUNNING))
     await look(shownAs(1, DRAFT, RUNNING), shownAs(1, DRAFT, RUNNING))
     const whileRunning = [readied().length, letters().length, reads()]
@@ -519,14 +540,14 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a red check sends nothing, and this listener writes no letter: what fails is owed's to tell", async () => {
-    const { look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     await look(shownAs(1, DRAFT, FAILING), shownAs(1, DRAFT, FAILING))
     await look(shownAs(1, DRAFT, FAILING), shownAs(1, DRAFT, FAILING))
     expect([readied(), drafts(), reads()]).toEqual([[], [], 4])
   })
 
   test("a stacked draft is told once in the refusal's own words, not on the next looks, and once its base is the default branch it is marked ready", async () => {
-    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     await look(stackedRead, stackedRead, stackedRead)
     await look(stackedRead, stackedRead, stackedRead)
     await look(stackedRead, stackedRead, stackedRead)
@@ -537,7 +558,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a new reason it stays a draft is told once, after the first", async () => {
-    const { look, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, drafts } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     const adr = shownAs(1, DRAFT, ADR)
     await look(stackedRead, stackedRead, stackedRead)
     await look(adr, adr, adr)
@@ -546,7 +567,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a draft with the adr label is told once and stays a draft", async () => {
-    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     const adr = shownAs(1, DRAFT, ADR)
     await look(adr, adr, adr)
     await look(adr, adr, adr)
@@ -555,7 +576,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
 
   test("a pull request the pr toolkit answers as gone, because GitHub has none or it is closed or merged, is settled: nothing is sent, nobody is told, and it is not read again", async () => {
     const goneAs = async (...shown: readonly Answered[]): Promise<Json> => {
-      const { g, look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, RESULT)
+      const { g, look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, LINK, RESULT)
       await look(...shown)
       const outcomes = (await g.acted()).filter((one) => one.listener === "ready").map((one) => one.outcome.kind)
       const before = reads()
@@ -571,7 +592,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a pull request closed between the gates read and the ready press is settled too: nothing is sent and it is not read again", async () => {
-    const { g, look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    const { g, look, readied, drafts, reads } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT, { state: "CLOSED" }))
     const outcomes = (await g.acted()).filter((one) => one.listener === "ready").map((one) => one.outcome.kind)
     const before = reads()
@@ -580,7 +601,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a refused pr.gates marks nothing, and the next look readies it", async () => {
-    const { look, readied, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, readied, reads } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     refusing.calls = ["pr.gates"]
     await look(shownAs(1, DRAFT))
     const whileRefused = [reads(), readied().length]
@@ -590,7 +611,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a refused mail keeps no told words, and the next look tells it once", async () => {
-    const { look, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, drafts } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     refusing.calls = ["messages.mail"]
     await look(stackedRead, stackedRead, stackedRead)
     const whileRefused = drafts().length
@@ -601,7 +622,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a pr.ready GitHub does not answer marks nothing, and the next look sends it again", async () => {
-    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, RESULT)
+    const { look, readied, drafts } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), status(502, [], ""))
     const whileLost = readied().length
     await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
@@ -610,7 +631,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("the approval is of one pull request: once it is ready, a result that names another later reads no gate and marks nothing ready", async () => {
-    const { fixerTend, look, readied, reads } = await readyGarden(APPROVED_WORK, RESULT)
+    const { fixerTend, look, readied, reads } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
     await fixerTend.leaveResult("fixed", "https://github.com/o/r/pull/2 at def5678.")
     const before = reads()
@@ -619,7 +640,7 @@ describe("the loop's ready listener, held by the Fixer it made: its approved pul
   })
 
   test("a Builder in the same garden with the same result, started without the loop, reads no gate and readies nothing: the listener is the loop's Fixer's", async () => {
-    const { g, look, reads, readied, drafts } = await readyGarden("The shelf holds jars; no pull request yet.", null)
+    const { g, look, reads, readied, drafts } = await readyGarden("The shelf holds jars; it has no pull request.", "none", null)
     const plain = g.wear("builder")
     await plain.leaveResult("done", RESULT)
     await look(shownAs(1, DRAFT))

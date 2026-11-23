@@ -7106,6 +7106,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     return listed[0]!
   }
 
+  const ROUND_PULL = "none"
   const roundOne = "https://github.test/shelf/pull/7 at abc1234: the shelf holds jars."
   const roundTwo = "https://github.test/shelf/pull/7 at def5678: the lid stays on a full jar."
   const findings = "abc1234\nsrc/shelf.ts:4 drops the lid when the jar is full."
@@ -7114,13 +7115,13 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const wholeLoop = async (daemon: Loop & { readonly head: TendyId }, run: Act) => {
     const builder = await startLoop(daemon, run)
     const name = await nameOn(daemon, builder)
-    const firstIn = await run(daemon, "handing-in", "review-loop.handIn", { words: roundOne })
+    const firstIn = await run(daemon, "handing-in", "review-loop.handIn", { words: roundOne, pullRequest: ROUND_PULL })
     const reviewer = await reviewerStarted(daemon)
     const brief = delivered(daemon, BRIEF)
     await run(daemon, "reviewing", "review.work", {})
     await run(daemon, "reviewing", "review.post", { verdict: "ask for changes", words: findings })
     const woken = await stepped(daemon.clock, () => lettersTo(daemon, builder, CHANGES), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
-    await run(daemon, "handing-in", "review-loop.handIn", { words: roundTwo })
+    await run(daemon, "handing-in", "review-loop.handIn", { words: roundTwo, pullRequest: ROUND_PULL })
     const toReviewer = await stepped(daemon.clock, () => lettersTo(daemon, reviewer.id, CHANGED), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
     const reviewersMidway = await reviewersOn(daemon)
     const read = await run(daemon, "reviewing", "review.work", {})
@@ -7200,7 +7201,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const daemon = await looping("reviewing")
     const run = judging(daemon)
     await startLoop(daemon, run)
-    await run(daemon, "handing-in", "review-loop.handIn", { words: roundOne })
+    await run(daemon, "handing-in", "review-loop.handIn", { words: roundOne, pullRequest: ROUND_PULL })
     await reviewerStarted(daemon)
     const before = checkedCalls(daemon)
     const peers = await act(daemon, "reviewing", "garden.peers", {})
@@ -7264,7 +7265,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   test("a Reviewer whose turn ends without review.post is reminded once by code, not by any Tendy, and the review it then posts reaches the Builder", async () => {
     const daemon = await looping("yolo")
     const builder = await startLoop(daemon, act)
-    await act(daemon, "handing-in", "review-loop.handIn", { words: roundOne })
+    await act(daemon, "handing-in", "review-loop.handIn", { words: roundOne, pullRequest: ROUND_PULL })
     await reviewerStarted(daemon)
     const reminded = await stepped(daemon.clock, async () => delivered(daemon, REMINDED), (seen) => seen.length >= 1, 3 * LOOK_MS / STEP_MS)
     await act(daemon, "reviewing", "review.work", {})
@@ -7280,7 +7281,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const first = await looping("yolo")
     const under = first.under
     const builder = await startLoop(first, act)
-    await act(first, "handing-in", "review-loop.handIn", { words: roundOne })
+    await act(first, "handing-in", "review-loop.handIn", { words: roundOne, pullRequest: ROUND_PULL })
     const reviewer = await reviewerStarted(first)
     await first.stop()
     const second = { ...(await openLoop(first.code, under, first.clock, first.github)), clock: first.clock, code: first.code, home: first.home }
@@ -7294,7 +7295,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(second, builder, APPROVED)
     await second.stop()
     expect([answered.kind, fixed.find((one) => one.id === builder)?.role, fixed.filter((one) => one.role === "reviewer").map((one) => one.id), letters.length]).toEqual(["done", "fixer", [], 1] as never)
-    expect(letters.map((words) => words.slice(words.indexOf(APPROVED)))).toEqual([`${APPROVED}\n\n${approval}\n\nYou wear the Fixer now: what your pull request owes comes to you, and it leaves draft by itself once its checks pass.`])
+    expect(letters.map((words) => words.slice(words.indexOf(APPROVED)))).toEqual([`${APPROVED}\n\n${approval}\n\nYou wear the Fixer now. Your work has no pull request, so nothing leaves draft by itself.`])
   }, 60_000)
 
   const OWED_LOOK_MS = 120_000
@@ -7326,7 +7327,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const builder = await startLoop(daemon, act)
     await stepped(daemon.clock, async () => daemon.program.launches().filter((plan) => plan.skills.some((one) => String(one.name) === "pull-requests")).length, (seen) => seen >= 2, LOOK_MS / STEP_MS)
     await act(daemon, "handing-in", "tendy.leaveResult", { outcome: "done", words: `${PR_LINK} at abc1234: the shelf holds jars.` })
-    await act(daemon, "handing-in", "review-loop.handIn", { words: `${PR_LINK} at abc1234: the shelf holds jars.` })
+    await act(daemon, "handing-in", "review-loop.handIn", { words: `${PR_LINK} at abc1234: the shelf holds jars.`, pullRequest: PR_LINK })
     await reviewerStarted(daemon)
     await act(daemon, "reviewing", "review.work", {})
     await act(daemon, "reviewing", "review.post", { verdict: "approve", words: approval })

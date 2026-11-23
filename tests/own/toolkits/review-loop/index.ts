@@ -1,8 +1,8 @@
 import { decodeWith, defineToolkit, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
-import { approvedLetter, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./words"
+import { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./words"
 
-export { approvedLetter, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble } from "./words"
+export { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble } from "./words"
 
 export const READY_LOOK_MS = 120_000
 
@@ -17,6 +17,10 @@ const post = {
   call: null,
 } as const
 
+type PullRequest = { readonly link: string; readonly owner: string; readonly repo: string; readonly number: number }
+
+const pullRequest = struct<PullRequest>({ link: text, owner: text, repo: text, number: whole })
+
 type Loop = {
   readonly reviewer: string | null
   readonly starting: number | null
@@ -24,7 +28,9 @@ type Loop = {
   readonly read: number | null
   readonly work: string
   readonly asked: boolean
+  readonly pull: PullRequest | null
   readonly approved: string | null
+  readonly noted: boolean
   readonly posted: number | null
   readonly told: boolean
   readonly warned: number | null
@@ -32,17 +38,16 @@ type Loop = {
   readonly drafts: { readonly [link: string]: string }
 }
 
-const loop = struct<Loop>({ reviewer: nullable(text), starting: nullable(whole), rounds: whole, read: nullable(whole), work: text, asked: flag, approved: nullable(text), posted: nullable(whole), told: flag, warned: nullable(whole), settled: flag, drafts: dict(text, text) })
+const loop = struct<Loop>({ reviewer: nullable(text), starting: nullable(whole), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), settled: flag, drafts: dict(text, text) })
 
 type Kept = { readonly key: string; readonly builder: TendyId; readonly loop: Loop }
 
-type PullRequest = { readonly link: string; readonly owner: string; readonly repo: string; readonly number: number }
 
 type Gate = { readonly gate: string; readonly holds: boolean; readonly why: string }
 
 const gate = struct<Gate>({ gate: text, holds: flag, why: text })
 
-const PULL_LINK = /https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/
+const PULL_LINK = /^https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)\/?$/
 
 const SETTLED: Outcome = { kind: "settled" }
 
@@ -80,9 +85,13 @@ const reviewedBy = async (owner: Tend, reviewer: TendyId): Promise<Kept | null> 
   return null
 }
 
-const pullRequestIn = (words: string): PullRequest | null => {
-  const found = PULL_LINK.exec(words)
-  return found === null ? null : { link: found[0], owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
+type Handed = { readonly kind: "pull"; readonly pull: PullRequest } | { readonly kind: "none" } | { readonly kind: "neither" }
+
+const handedOf = (said: string): Handed => {
+  const trimmed = said.trim()
+  if (trimmed === "none") return { kind: "none" }
+  const found = PULL_LINK.exec(trimmed)
+  return found === null ? { kind: "neither" } : { kind: "pull", pull: { link: trimmed.replace(/\/$/, ""), owner: found[1]!, repo: found[2]!, number: Number(found[3]) } }
 }
 
 const KEPT_NOTHING = refused("unreachable", "the review loop could not keep what it did, so nothing changed: call it again")
@@ -125,14 +134,17 @@ const askOnce = async (owner: Tend, key: string, builder: TendyId, kept: Loop): 
   return (await keep(owner, key, { ...kept, asked: true })) ? done("handedIn", NO_MORE_ROUNDS) : KEPT_NOTHING
 }
 
-const freshLoop = (words: string): Loop => ({ reviewer: null, starting: null, rounds: 0, read: null, work: words, asked: false, approved: null, posted: null, told: false, warned: null, settled: false, drafts: {} })
+const freshLoop = (words: string): Loop => ({ reviewer: null, starting: null, rounds: 0, read: null, work: words, asked: false, pull: null, approved: null, noted: false, posted: null, told: false, warned: null, settled: false, drafts: {} })
 
 type Claim = "start" | "tell" | "wait"
 
-const handIn = async (tend: Tend, words: string, owner: Tend): Promise<Answer> => {
+const handIn = async (tend: Tend, words: string, said: string, owner: Tend): Promise<Answer> => {
   const builder = whoOf(tend)
   const head = whoOf(owner)
   if (builder === null || head === null) return NOT_A_TENDY
+  const handed = handedOf(said)
+  if (handed.kind === "neither") return refused("invalid", NOT_A_PULL_REQUEST)
+  const pull = handed.kind === "pull" ? handed.pull : null
   const key = keyOf(head, builder)
   const before = (await keptAt(owner, key)) ?? freshLoop(words)
   if (before.rounds >= ROUNDS_AT_MOST) return askOnce(owner, key, builder, before)
@@ -142,7 +154,7 @@ const handIn = async (tend: Tend, words: string, owner: Tend): Promise<Answer> =
     const was = loopIn(raw) ?? freshLoop(words)
     const held = was.starting !== null && now - was.starting < CLAIM_MS
     claim = alive(owner, was.reviewer) ? "tell" : held ? "wait" : "start"
-    return { ...was, rounds: was.rounds + 1, work: words, starting: claim === "start" ? now : was.starting }
+    return { ...was, rounds: was.rounds + 1, work: words, pull, starting: claim === "start" ? now : was.starting }
   })
   if (written.kind !== "written") return KEPT_NOTHING
   const after = await keptAt(owner, key)
@@ -180,6 +192,16 @@ const APPROVED_ENDS = "it approved the work it reviewed, and its author was told
 
 const keptAs = async (owner: Tend, key: string, change: (now: Loop) => Loop): Promise<Answer> => ((await changed(owner, key, change)) ? ALREADY : KEPT_NOTHING)
 
+const notedOnce = async (owner: Tend, found: Kept): Promise<Answer> => {
+  if (found.loop.pull !== null || found.loop.noted) return ALREADY
+  if (!(await changed(owner, found.key, (now) => ({ ...now, noted: true })))) return KEPT_NOTHING
+  const name = getTendy(owner.roster(), found.builder)?.name ?? found.builder
+  const raised = await owner.trouble([found.builder], approvedNoPullTrouble(name, owner.world.clock.now()))
+  if (raised.kind !== "refused") return ALREADY
+  await changed(owner, found.key, (now) => ({ ...now, noted: false }))
+  return raised
+}
+
 const approve = async (owner: Tend, found: Kept, words: string): Promise<Answer> => {
   const builder = found.builder
   const failed = await steps([
@@ -187,7 +209,8 @@ const approve = async (owner: Tend, found: Kept, words: string): Promise<Answer>
     async () => (getTendy(owner.roster(), builder)?.role === "fixer" ? ALREADY : owner.changeRole(builder, "fixer")),
     async () => (owner.holds(builder).includes("fixer") ? ALREADY : owner.hand(builder, "fixer")),
     async () => (owner.holds(builder).includes("author") ? owner.takeBack(builder, "author") : ALREADY),
-    () => owner.mail(builder, approvedLetter(words)),
+    () => notedOnce(owner, found),
+    () => owner.mail(builder, found.loop.pull === null ? approvedUnpulledLetter(words) : approvedLetter(words)),
     () => keptAs(owner, found.key, (now) => ({ ...now, told: true })),
   ])
   if (failed !== null) return failed
@@ -253,7 +276,7 @@ const fixing = async (tend: Tend, owner: Tend): Promise<{ readonly key: string; 
 const approvedPullRequest = async (tend: Tend, owner: Tend): Promise<PullRequest | null> => {
   const found = await fixing(tend, owner)
   if (found === null || found.loop.approved === null || found.loop.settled) return null
-  return pullRequestIn(found.loop.approved)
+  return found.loop.pull
 }
 
 const settle = async (tend: Tend, owner: Tend): Promise<Outcome> => {
@@ -326,7 +349,14 @@ export default defineToolkit({
   supervises: null,
   parts: {
     author: {
-      tools: { handIn: { says: "Hands your work in for review: in words, the pull request's link, its head commit and what the change does.", input: { words: "string" }, onlyReads: false, call: (tend, input, owner) => handIn(tend, String(input.words), owner) } },
+      tools: {
+        handIn: {
+          says: "Hands your work in for review: its pull request, and in words its head commit and what the change does.",
+          input: { words: "string", pullRequest: { type: "string", description: "The link of your work's pull request, or none when the work has none." } },
+          onlyReads: false,
+          call: (tend, input, owner) => handIn(tend, String(input.words), String(input.pullRequest), owner),
+        },
+      },
       fills: {},
       skills: [{ name: "handing-in", description: "How your work is handed in for review. Read it before you open a pull request.", body: AUTHOR }],
       listens: [{ id: "unreviewed", every: LOOK_MS, when: unreviewed, then: warnThen }],
