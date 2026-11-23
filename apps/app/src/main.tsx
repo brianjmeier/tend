@@ -49,11 +49,13 @@ const screenWindow: ScreenWindow = {
   },
   onChange: (changed) => {
     const seen = window.visualViewport
+    window.addEventListener("load", changed)
     window.addEventListener("resize", changed)
     coarse.addEventListener("change", changed)
     seen?.addEventListener("resize", changed)
     seen?.addEventListener("scroll", changed)
     return () => {
+      window.removeEventListener("load", changed)
       window.removeEventListener("resize", changed)
       coarse.removeEventListener("change", changed)
       seen?.removeEventListener("resize", changed)

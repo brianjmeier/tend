@@ -110,6 +110,14 @@ describe("the composer box", () => {
     expect(own.view.getByRole("button", { name: "Runs on: work-pi · the program's own choice" }).textContent).toBe("work-pi · the program's own choice")
   })
 
+  test("on touch, what it runs on is never cut: the words wrap and the press grows with them to a finger's height", () => {
+    const { view } = composing(false, { program: "stand-in", model: null, effort: null })
+    const press = view.getByRole("button", { name: "Runs on: stand-in · the program's own choice" })
+    const words = press.querySelector("span") as HTMLElement
+    expect([words.textContent, words.classList.contains("touch:whitespace-normal"), words.classList.contains("touch:text-left")]).toEqual(["stand-in · the program's own choice", true, true])
+    expect([press.classList.contains("touch:h-auto"), press.classList.contains("touch:min-h-11")]).toEqual([true, true])
+  })
+
   test("while the Tendy works and the box is empty, the send press is a red Stop; words make it Send again", () => {
     const { view, sent, stops, field } = composing(true)
     const stop = view.getByRole("button", { name: "Stop" })

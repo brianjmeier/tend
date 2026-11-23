@@ -28,7 +28,7 @@ export const menuGroups = (...groups: readonly (readonly MenuItem[])[]): MenuEnt
 const NOTE = "flex min-h-7 w-full items-center rounded-row px-[10px] py-1 text-left text-meta text-muted outline-none"
 
 const ITEM =
-  "flex h-7 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
+  "flex h-7 touch:min-h-11 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
 
 function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "choice" }> }) {
   const current = item.options.find((option) => option.value === item.value)

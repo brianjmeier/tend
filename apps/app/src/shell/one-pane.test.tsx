@@ -1,7 +1,7 @@
-import "../../test-support/dom"
+import { frame, openMenu } from "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
 import { starterBoard, type Subject, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Act, Board } from "../../../../packages/view/src/index"
@@ -196,6 +196,22 @@ describe("one pane at a time", () => {
     expect(band().classList.contains("phone:hidden")).toBe(false)
     fireEvent.click(line(BILLING))
     expect(band().classList.contains("phone:hidden")).toBe(true)
+  })
+
+  test("a row's More holds what can be done to that Tendy, none of it a pane or a window; on touch it is centred on the whole row, so it stays inside it, and each of its rows is a finger's height", async () => {
+    const { view } = shell("one")
+    const more = within(line(BILLING)).getByRole("button", { name: "More" })
+    expect((more.parentElement as HTMLElement).parentElement!.classList.contains("touch:static")).toBe(true)
+
+    await act(async () => {
+      openMenu(more)
+      await frame()
+    })
+    const rows = within(view.getByRole("menu", { name: "More" })).getAllByRole("menuitem")
+    expect(rows.every((row) => row.classList.contains("touch:min-h-11"))).toBe(true)
+    const items = rows.map((item) => item.textContent)
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.filter((item) => /split|window|pane/i.test(item ?? ""))).toEqual([])
   })
 
   test("settings are reached from the list, and back leads to the list again", () => {

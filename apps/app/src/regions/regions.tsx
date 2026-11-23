@@ -33,11 +33,11 @@ import { cx, Icon } from "../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../kit/menu"
 import { DownloadsDialog, downloadsOf, useDownloads } from "../files/downloads"
 import { Loader } from "../kit/loader"
-import { EmptyState, FOCUS_RING, IconButton, pressClass, STATE_WORD, StateDot, type DotState } from "../kit/primitives"
+import { EmptyState, FOCUS_RING, IconButton, pressClass, StateDot, type DotState } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
-import { gardenLines, pressingAmong, pressingIn, shownOf, startedLines, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
+import { gardenLines, pressingAmong, pressingIn, shownOf, startedLines, STATE_WORDS, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 
 export const Acting = createContext<Acts>(() => {})
 
@@ -406,7 +406,7 @@ function TendyLine({ line, placed, stop, onStop }: { readonly line: ListedLine; 
       <StateDot state={ROW_STATE[shown.state]} size={6} className="" />
       <Sprite palette={row.palette} size="mini" pose={POSE_OF[shown.state]} ahead={null} />
       <span className="w-[92px] flex-none truncate font-medium text-ink @[560px]:w-[128px]">{row.name}</span>
-      <span className="sr-only">{STATE_WORD[ROW_STATE[shown.state]]}</span>
+      <span className="sr-only">{shown.stateWords}</span>
       <RoleChip role={row.role} palette={row.palette} />
       <span className={cx("min-w-0 flex-1 truncate", shown.state === "needs" ? "text-ink" : "text-muted")}>{placed ? `in ${row.place} · ${shown.words}` : shown.words}</span>
       {row.machine === null ? null : (
@@ -448,7 +448,7 @@ const STAGGER_MS = 400
 
 const startedWords = (count: number): string => (count === 0 ? "" : ` · started ${count}`)
 
-const saidOf = (row: TendyRowView): string => `${row.role} · ${row.line === "" ? STATE_WORD[ROW_STATE[row.state]] : row.line}${startedWords(countTendies(row.started))}`
+const saidOf = (row: TendyRowView): string => `${row.role} · ${row.line === "" ? STATE_WORDS[row.state] : row.line}${startedWords(countTendies(row.started))}`
 
 function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
   const act = useAct()
@@ -579,7 +579,7 @@ const GIVEN_WAY = "group-hover/line:opacity-0 group-focus-within/line:opacity-0 
 
 function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: boolean }) {
   return (
-    <span className="relative ml-[6px] flex h-5 w-[30px] flex-none items-center justify-end">
+    <span className="relative ml-[6px] flex h-5 w-[30px] flex-none items-center justify-end touch:static">
       <span data-age="" className={cx("hidden tabular-nums @[168px]:inline", GIVEN_WAY, waits ? "text-amber" : "text-muted")}>
         {row.age}
       </span>
@@ -593,7 +593,7 @@ function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: b
 function GardenLine(props: LineProps) {
   const { row, fold } = props.line
   const { fold: folding } = useListing()
-  const { words, state, waiting, item, ground } = useItem(props)
+  const { words, state, stateWords, waiting, item, ground } = useItem(props)
   const pressing = pressingIn(row)
   return (
     <div {...item} title={tipOf(row)} className={cx(ground, "py-[3px] touch:min-h-11")} style={{ paddingLeft: GARDEN_INSET }}>
@@ -608,12 +608,13 @@ function GardenLine(props: LineProps) {
         <NeedsCount count={waiting} />
         <LineEnd row={row} waits={state === "needs"} />
       </div>
-      {words === "" ? null : (
-        <div data-said={state} className={cx("truncate", state === "needs" ? "text-amber" : "text-muted")} style={{ marginLeft: WORDS_INSET }}>
-          {words}
-        </div>
-      )}
-      <span className="sr-only">{STATE_WORD[ROW_STATE[state]]}</span>
+      <div className={cx("truncate", state === "needs" ? "text-amber" : "text-muted", words === "" && "hidden touch:block")} style={{ marginLeft: WORDS_INSET }}>
+        <span data-state-words="" aria-hidden="true" className="hidden touch:inline">
+          {words === "" ? stateWords : `${stateWords} · `}
+        </span>
+        {words === "" ? null : <span data-said={state}>{words}</span>}
+      </div>
+      <span className="sr-only">{stateWords}</span>
     </div>
   )
 }
@@ -625,7 +626,7 @@ const Rule = () => <span aria-hidden="true" className="absolute inset-y-0 w-px b
 function InsideLine(props: LineProps) {
   const { row, fold, depth } = props.line
   const { fold: folding } = useListing()
-  const { words, state, waiting, item, ground } = useItem(props)
+  const { words, state, stateWords, waiting, item, ground } = useItem(props)
   return (
     <div {...item} title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center touch:h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
@@ -633,7 +634,7 @@ function InsideLine(props: LineProps) {
       <span data-said={state} className={cx("min-w-0 flex-1 truncate", WORDS_VOICE[state])}>
         {words === "" ? row.name : words}
       </span>
-      <span className="sr-only">{STATE_WORD[ROW_STATE[state]]}</span>
+      <span className="sr-only">{stateWords}</span>
       <WaitingCount row={row} />
       <NeedsCount count={waiting} />
       <LineEnd row={row} waits={state === "needs"} />
@@ -643,7 +644,7 @@ function InsideLine(props: LineProps) {
 
 function HelperLine(props: LineProps) {
   const { row, depth } = props.line
-  const { state, item, ground } = useItem(props)
+  const { state, stateWords, item, ground } = useItem(props)
   return (
     <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex h-[26px] items-center gap-[6px] touch:h-11")} style={{ paddingLeft: insetOf(depth) }}>
       <Rule />
@@ -651,7 +652,7 @@ function HelperLine(props: LineProps) {
         {row.name}
       </span>
       <span className={cx(FACT, "min-w-0 flex-1 truncate")}>{row.role}</span>
-      <span className="sr-only">{STATE_WORD[ROW_STATE[state]]}</span>
+      <span className="sr-only">{stateWords}</span>
       <LineEnd row={row} waits={state === "needs"} />
     </div>
   )

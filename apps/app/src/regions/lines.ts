@@ -1,5 +1,6 @@
 import type { TendyId } from "../../../../packages/protocol/src/index"
 import type { FaceState, TendyRowView } from "../../../../packages/view/src/index"
+import { STATE_WORD } from "../kit/primitives"
 
 export type Fold = "leaf" | "open" | "folded"
 
@@ -45,18 +46,23 @@ export const gardenLines = (rows: readonly TendyRowView[], folds: Folds): readon
 export const startedLines = (rows: readonly TendyRowView[], depth: number, folds: Folds): readonly ListedLine[] =>
   rows.flatMap((row) => [...withHelpers(row, depth, [], folds), ...startedLines(row.started, depth + 1, folds)])
 
+export const STATE_WORDS: Readonly<Record<FaceState, string>> = { needs: STATE_WORD.needs, working: STATE_WORD.working, idle: STATE_WORD.resting }
+
 export type Shown = {
   readonly words: string
   readonly state: FaceState
+  readonly stateWords: string
   readonly marked: boolean
   readonly waiting: number
 }
 
 export const shownOf = ({ row, hides }: ListedLine, current: TendyId | null): Shown => {
   const asking = [row, ...hides].find((each) => each.state === "needs")
+  const state = pressingAmong([row, ...hides])
   return {
     words: (asking ?? row).line,
-    state: pressingAmong([row, ...hides]),
+    state,
+    stateWords: STATE_WORDS[state],
     marked: row.id === current || hides.some((each) => each.id === current),
     waiting: hides.filter((each) => each.state === "needs").length,
   }

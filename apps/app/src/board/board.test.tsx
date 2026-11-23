@@ -287,6 +287,22 @@ describe("a garden's board", () => {
     expect(gardenLine("pairing").textContent).toContain("Phone pairing")
   })
 
+  test("on touch, a garden's line under its name starts with the word for its state that the tree already reads out, before its own words or alone", () => {
+    drawn(listing(homeOn(STARTER_HOME), (rows) => rows.map((row) => ({ ...row, line: "", started: row.started.map((kid) => ({ ...kid, line: "", started: [] })) }))))
+
+    const alone = gardenLine("pairing").querySelector("[data-state-words]") as HTMLElement
+    expect(alone.textContent).toBe(gardenLine("pairing").querySelector(".sr-only")!.textContent)
+    expect([alone.classList.contains("hidden"), alone.classList.contains("touch:inline"), alone.getAttribute("aria-hidden")]).toEqual([true, true, "true"])
+    expect([alone.parentElement!.classList.contains("hidden"), alone.parentElement!.classList.contains("touch:block")]).toEqual([true, true])
+
+    cleanup()
+    drawn(homeOn(STARTER_HOME))
+    const before = gardenLine("billing").querySelector("[data-state-words]") as HTMLElement
+    expect(before.textContent).toBe(`${gardenLine("billing").querySelector(".sr-only")!.textContent} · `)
+    expect(before.parentElement!.classList.contains("hidden")).toBe(false)
+    expect(said("billing")[0]).toBe("2 of 6 shipped")
+  })
+
   test("a garden stands open unasked only where something inside waits on you or where you were last; either is the person's to change", () => {
     const working = homeOn(STARTER_HOME, { gone: [TIDAL_WREN] })
     drawn(working)

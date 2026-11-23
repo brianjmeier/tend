@@ -176,10 +176,10 @@ function RoutePress({ route, open, onPress }: { readonly route: Route | null; re
       aria-expanded={open}
       title={words}
       data-route-press=""
-      className={cx("flex h-6 min-w-0 max-w-[320px] cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] text-ui text-ink", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
+      className={cx("flex h-6 min-w-0 max-w-[320px] cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] text-ui text-ink touch:h-auto touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
       onClick={onPress}
     >
-      <span className="truncate">{words}</span>
+      <span className="truncate touch:whitespace-normal touch:text-left">{words}</span>
       <Icon name="chevron_d" size={10} />
     </button>
   )
