@@ -5,7 +5,7 @@ import { useState } from "react"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { fakeClient } from "../../../../packages/client/src/fake"
-import { AskId, own, PageId, RoleId, starterBoard, TendyId, type Download, type Region, type Template } from "../../../../packages/protocol/src/index"
+import { AskId, own, PageId, RegionId, RoleId, starterBoard, TendyId, type Download, type Region, type Template } from "../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, ProposalView, SourceView, TendyRowView } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -596,7 +596,7 @@ describe("a garden's board", () => {
     const note: Region = { id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } }
     drawn({
       ...BILLING_BOARD,
-      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "view", view: { kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off." }] } } } }, proposals: [] }],
+      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "view", pieces: [{ kind: "words", words: "Retries" }, { kind: "words", words: "Retries back off." }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, proposals: [] }],
     })
 
     expect(region("note").querySelector("header")!.textContent).toBe("Notedrawn by tidal-wren")

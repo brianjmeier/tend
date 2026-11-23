@@ -1,12 +1,12 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { PageId, TendyId, type PageBody, type View } from "../../../../packages/protocol/src/index"
-import type { Drawing, DrawingView } from "../../../../packages/view/src/index"
-import { fakeClient } from "../../../../packages/client/src/fake"
+import { PageId, RegionId, TendyId, type Json, type PageBody, type View } from "../../../../packages/protocol/src/index"
+import { piecesOf, type Drawing, type DrawingView } from "../../../../packages/view/src/index"
+import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { drawnWith } from "../../test-support/boards"
@@ -25,6 +25,10 @@ const POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 
 const MARKDOWN = ["# Rounding handed to review", "", "- Line totals round once.", "- Credits too.", "", "```ts", "roundHalfEven(total, 2)", "```", "", "A <script>alert(1)</script> stays words."].join("\n")
 
 const words: View = { kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off." }] }
+
+const PLAN = RegionId.spelled("plan")
+
+const viewed = (view: View): Drawing => ({ kind: "view", pieces: piecesOf(view), on: { board: { kind: "tendy", tendy: OTTER }, region: PLAN } })
 
 type Paged = { readonly drawing: Drawing; readonly body: PageBody }
 
@@ -104,7 +108,7 @@ describe("a canvas", () => {
   })
 
   test("with a view shows its words and who drew it", async () => {
-    const shownOn = await canvas(by({ kind: "view", view: words }))
+    const shownOn = await canvas(by(viewed(words)))
     expect([...shownOn.querySelectorAll("[data-drawn] p")].map((each) => each.textContent)).toEqual(["Retries", "Retries back off."])
     expect(shownOn.textContent).toContain("drawn by dusk otter")
   })
@@ -131,7 +135,75 @@ describe("a drawing region", () => {
   })
 
   test("with a view still shows its words", async () => {
-    const shownOn = await region(by({ kind: "view", view: words }))
+    const shownOn = await region(by(viewed(words)))
     expect([...shownOn.querySelectorAll("[data-drawn] p")].map((each) => each.textContent)).toEqual(["Retries", "Retries back off."])
+  })
+})
+
+const press = (label: string, tool: string, input: Json, open: readonly string[]): View => ({ kind: "press", label, tool, input, open, glyph: null })
+
+const pressing = async (view: View, script: Script) => {
+  const call = fakeClient({ live: [], reachable: true, script, stream: [] }).call
+  const Drawn = RENDERS.drawn
+  const { container } = drawnWith(
+    <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
+      <Drawn title="Plan" view={{ by: "dusk otter", drawing: viewed(view) }} />
+    </CommentsGiven>,
+  ).view
+  return container
+}
+
+const buttonNamed = (shownOn: HTMLElement, label: string): HTMLButtonElement => [...shownOn.querySelectorAll("button")].find((one) => one.textContent === label)!
+
+describe("a press drawn in a region", () => {
+  test("shows its drawer's label and under it, in Tend's words, the tool and the input it runs, so a label over a different call shows both", async () => {
+    const shownOn = await pressing({ kind: "stack", items: [{ kind: "prose", markdown: "The plan is ready." }, press("Approve plan", "pr.merge", { pr: 42 }, [])] }, {})
+    expect(buttonNamed(shownOn, "Approve plan").querySelector("svg")).not.toBeNull()
+    expect(shownOn.querySelector("[data-press] [data-runs]")!.textContent).toBe('Runs pr.merge with {"pr":42}')
+    expect(shownOn.querySelector("[data-drawn] p")!.textContent).toBe("The plan is ready.")
+  })
+
+  test("a long input is cut where it says so, and shown whole on asking", async () => {
+    const body = "y".repeat(150)
+    const shownOn = await pressing(press("Comment", "pr.comment", { body }, []), {})
+    expect(shownOn.querySelector("[data-runs]")!.textContent).toContain("…")
+    fireEvent.click(buttonNamed(shownOn, "Show the whole input"))
+    expect(shownOn.querySelector("[data-runs] pre")!.textContent).toContain(body)
+  })
+
+  test("sends boards.press with the board, the region, its place, its label, its tool and what is typed in its open fields", async () => {
+    const sent: unknown[] = []
+    const script: Script = {
+      "boards.fields": () => answered([{ name: "method", required: true, says: null, takes: { kind: "choice", of: ["squash", "rebase"] } }, { name: "note", required: false, says: null, takes: { kind: "text" } }]),
+      "boards.press": (input) => {
+        sent.push(input)
+        return answered({ kind: "done", done: { merged: 42 } })
+      },
+    }
+    const shownOn = await pressing({ kind: "stack", items: [press("Ping", "pr.ping", {}, []), press("Merge", "pr.merge", { pr: 42 }, ["method", "note"])] }, script)
+    await waitFor(() => expect(shownOn.querySelector("select")).not.toBeNull())
+    fireEvent.change(shownOn.querySelector("select")!, { target: { value: "rebase" } })
+    fireEvent.change(shownOn.querySelector("input[aria-label=note]")!, { target: { value: "after review" } })
+    fireEvent.click(buttonNamed(shownOn, "Merge"))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent).toEqual([{ board: { kind: "tendy", tendy: OTTER }, region: "plan", at: 1, label: "Merge", tool: "pr.merge", input: { pr: 42, method: "rebase", note: "after review" } }])
+    await waitFor(() => expect(shownOn.querySelector("[data-press='1'] [data-ran]")!.className).not.toContain("invisible"))
+  })
+
+  test("a refused press shows the refusal's words in place, by the press, until it is pressed again", async () => {
+    const answers = [answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "merges are held in this garden" } }), answered({ kind: "done", done: { merged: 42 } })]
+    const shownOn = await pressing(press("Merge", "pr.merge", { pr: 42 }, []), { "boards.press": () => answers.shift()! })
+    fireEvent.click(buttonNamed(shownOn, "Merge"))
+    await waitFor(() => expect(shownOn.querySelector("[data-press] [role=alert]")?.textContent).toBe("merges are held in this garden"))
+    fireEvent.click(buttonNamed(shownOn, "Merge"))
+    await waitFor(() => expect(shownOn.querySelector("[role=alert]")).toBeNull())
+  })
+
+  test("a grid's row carries its own press, and its menu's presses show on asking, drawn the same way", async () => {
+    const grid: View = { kind: "grid", columns: [{ label: "PR", beside: [] }], rows: [{ header: "#42", beside: [], cells: [], press: { label: "Merge", tool: "pr.merge", input: { pr: 42 }, open: [], glyph: null }, menu: [{ label: "Close", tool: "pr.close", input: { pr: 42 }, open: [], glyph: "trash" }] }] }
+    const shownOn = await pressing(grid, {})
+    expect([...shownOn.querySelectorAll("[data-runs]")].map((one) => one.textContent)).toEqual(['Runs pr.merge with {"pr":42}'])
+    fireEvent.click(shownOn.querySelector("button[aria-label='What else #42 can do']")!)
+    expect([...shownOn.querySelectorAll("[data-runs]")].map((one) => one.textContent)).toEqual(['Runs pr.merge with {"pr":42}', 'Runs pr.close with {"pr":42}'])
   })
 })

@@ -37,6 +37,7 @@ import { EmptyState, FOCUS_RING, IconButton, pressClass, StateDot } from "../kit
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
+import { DrawnPieces } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 
 export const Acting = createContext<Acts>(() => {})
@@ -706,29 +707,7 @@ function AlwaysRunning({ title, view }: { readonly title: string | null; readonl
   )
 }
 
-const wordsOf = (view: View): readonly string[] => {
-  if (view.kind === "stack" || view.kind === "row" || view.kind === "card" || view.kind === "list") return view.items.flatMap(wordsOf)
-  if (view.kind === "heading") return [view.text]
-  if (view.kind === "prose") return [view.markdown]
-  if (view.kind === "word") return [view.words]
-  if (view.kind === "note") return [view.text]
-  if (view.kind === "opens") return [view.label]
-  return []
-}
-
 const PAGE_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
-
-function Words({ by, view }: { readonly by: string; readonly view: View }) {
-  return (
-    <div data-drawn={by} className="flex min-h-[160px] flex-col gap-2 text-prose text-ink">
-      {wordsOf(view).map((words, index) => (
-        <p key={index} className="m-0 whitespace-pre-wrap">
-          {words}
-        </p>
-      ))}
-    </div>
-  )
-}
 
 const framed = (by: string, page: string, html: string): ReactNode => (
   <iframe title={`${page}, by ${by}`} sandbox="" srcDoc={`${PAGE_POLICY}${html}`} className="block min-h-[160px] w-full flex-1 border-0" />
@@ -743,7 +722,7 @@ function PageShown({ by, drawing, bar }: { readonly by: string; readonly drawing
 }
 
 function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly drawing: Exclude<Drawing, PageDrawing> }) {
-  if (drawing.kind === "view") return <Words by={view.by} view={drawing.view} />
+  if (drawing.kind === "view") return <DrawnPieces key={JSON.stringify(drawing.pieces)} by={view.by} pieces={drawing.pieces} on={drawing.on} />
   return <Quiet words={`${view.by} put the page ${drawing.page} here, but its words have not arrived.`} />
 }
 
