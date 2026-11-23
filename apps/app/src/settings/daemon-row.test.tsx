@@ -164,6 +164,18 @@ describe("the daemon row on a linked machine's page", () => {
     expect([before, view.getByText(`Running Tend b1d2, connected since ${time(AT)}`).textContent, pressesIn(view)]).toEqual([null, `Running Tend b1d2, connected since ${time(AT)}`, ["Stop:glyph", "Restart:glyph"]])
   })
 
+  test("it reads the link again on each beat while it is shown, and no more once it leaves the page", async () => {
+    const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: {} }))
+    const asked = (): number => client.calls.filter((one) => one.name === "machines.links").length
+    const view = shown(<DaemonRow client={client} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    await waitFor(() => expect(asked()).toBe(1))
+    await act(async () => clock.advance(LINK_EVERY_MS))
+    await waitFor(() => expect(asked()).toBe(2))
+    view.unmount()
+    await act(async () => clock.advance(LINK_EVERY_MS * 3))
+    expect(asked()).toBe(2)
+  })
+
   test("on a second machine's own page, where Home's machine is no link this daemon keeps, the row reads its state and offers no press", async () => {
     const client = daemonOn(() => [], () => ({ kind: "done", done: {} }))
     const view = shown(<DaemonRow client={client} machine="local" name="Home's machine" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
