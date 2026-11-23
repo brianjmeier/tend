@@ -3,6 +3,8 @@ import { readdir, readFile } from "node:fs/promises"
 import { resolve, relative, dirname } from "node:path"
 import ts from "typescript"
 
+import { checkRoles } from "./check-boundaries-roles"
+
 export type BoundaryFilesystem = {
   readonly readdir: (path: string, options: { withFileTypes: true }) => Promise<Dirent[]>
   readonly readFile: (path: string, encoding: "utf8") => Promise<string>
@@ -122,6 +124,7 @@ for (const file of sources) {
     trail.pop(); active.delete(file); complete.add(file)
   }
   for (const source of sources) visitGraph(source)
+  violations.push(...(await checkRoles(root, files)))
   return { violations, modules: sources.length + runtimeOnly.length }
 }
 

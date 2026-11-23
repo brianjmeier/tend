@@ -250,3 +250,55 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
     "packages/tend/src/diagram-parse.ts: only packages/renderer/src/boards/mermaid-render.ts may import @mermaid-js/parser",
   ])
 })
+
+const anApp = { "apps/daemon/src/main.ts": `export const main = 1\n` }
+
+const roleFile = (id: string, tools: readonly string[], body: string, head = "", carries: readonly string[] = []) =>
+  `import { defineRole } from "tend"\n${head}\nconst WORDS = \`${body}\`\n\nexport default defineRole({\n  id: "${id}",\n  tools: ${JSON.stringify(tools)},\n  listens: [],\n  skills: [{ name: "work", description: "How you work.", body: WORDS }],\n  settings: [],\n  secrets: [],\n  template: "garden",\n  helpers: [],\n  carries: ${JSON.stringify(carries)},\n  worksIn: { kind: "folder" },\n})\n`
+
+const shelf = `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "shelf", base: true, tools: {} })\n`
+
+test("a role's file that imports another role's file fails the check, naming the file and the line", async () => {
+  const root = await tree({
+    ...anApp,
+    "roles/keeper/index.ts": roleFile("keeper", [], "Keep the shelf.", `import { WORDS as THEIRS } from "../lender/index"\n`),
+    "roles/lender/index.ts": roleFile("lender", [], "Lend the jars."),
+  })
+  const result = await cli(root)
+  expect([result.exit, result.violations]).toEqual([1, ["roles/keeper/index.ts:2: imports ../lender/index: a role's file imports no other role's file: only a toolkit's file names two roles together"]])
+})
+
+test("a role's file that imports a toolkit's file, where its parts are, fails the check", async () => {
+  const root = await tree({
+    ...anApp,
+    "toolkits/loop/index.ts": `export const parts = {}\n`,
+    "roles/keeper.ts": roleFile("keeper", [], "Keep the shelf.", `import { parts } from "../toolkits/loop/index"\n`),
+  })
+  expect((await check(root)).violations).toEqual(["roles/keeper.ts:2: imports ../toolkits/loop/index: a role's file imports no toolkit's file, where its parts and code are: a role names tools by their call"])
+})
+
+test("a role's words that name a tool it does not pick fail the check at that line; a tool it picks, a toolkit it carries and a toolkit every role holds pass", async () => {
+  const root = await tree({
+    ...anApp,
+    "toolkits/shelf/index.ts": shelf,
+    "roles/keeper/index.ts": roleFile("keeper", ["jars.count"], "Count with \\`jars.count\\`, look with \\`shelf.look\\`, lend with \\`loans.lend\\`.\n\nThen hand it in with \\`review-loop.handIn\\`.", "", ["loans"]),
+  })
+  expect((await check(root)).violations).toEqual(["roles/keeper/index.ts:5: names review-loop.handIn, which the role does not pick, carry or hold from a toolkit every role holds: a role's words name only the tools it is listed"])
+})
+
+test("a role's words that name another role fail the check at each line, in any case and in the plural; its own name and a longer role's name holding it pass", async () => {
+  const root = await tree({
+    ...anApp,
+    "roles/reviewer/index.ts": roleFile("reviewer", [], "You are a Reviewer.\nThe safety-reviewer judges calls.\nThe Builders wait for you."),
+    "roles/builder/index.ts": roleFile("builder", [], "Build the shelf."),
+    "roles/safety-reviewer/index.ts": roleFile("safety-reviewer", [], "Judge calls."),
+  })
+  expect((await check(root)).violations).toEqual([
+    "roles/reviewer/index.ts:5: names the role builder: a role's words name no other role: what it hands on and who receives it is a toolkit's to say",
+    "roles/reviewer/index.ts:4: names the role safety-reviewer: a role's words name no other role: what it hands on and who receives it is a toolkit's to say",
+  ].sort())
+})
+
+test("the roles in the tree and in tests/own keep apart: no rule about roles fails on them", async () => {
+  expect((await check(repository)).violations.filter((one) => /^(roles|tests\/own\/roles)\//.test(one))).toEqual([])
+})
