@@ -1,4 +1,4 @@
-import { kindRefusal, type At, type CallKind, type GatedCall, type Json, type RoleId } from "tend"
+import { type At, type CallKind, type GatedCall, type Json, type RoleId } from "tend"
 
 export type On = "command" | "tool" | CallKind
 
@@ -48,20 +48,11 @@ const decisionOf = (value: Json): Decision | string => {
 
 const named = (value: Json, at: number): string => (isFields(value) && isText(value.says) ? `"${value.says}" (item ${at + 1})` : `item ${at + 1}`)
 
-const MOMENT = { kind: "moment" } as const
-
-const newRefusal = (value: Json): string | null => {
-  const decision = decisionOf(value)
-  if (typeof decision === "string") return decision
-  const unzoned = kindRefusal(MOMENT, decision.until)
-  return unzoned === null ? null : `until: ${unzoned}`
-}
-
 export const decisionsRefusal = (value: Json): string | null => {
   if (!Array.isArray(value)) return "the decisions must be a list"
   const refusals = value.flatMap((item: Json, at: number) => {
-    const refusal = newRefusal(item)
-    return refusal === null ? [] : [`${named(item, at)} is not a decision: ${refusal}`]
+    const decision = decisionOf(item)
+    return typeof decision === "string" ? [`${named(item, at)} is not a decision: ${decision}`] : []
   })
   return refusals[0] ?? null
 }

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import type { RoleId } from "tend"
 
 import { AT, callerIn, command, commands, HOME } from "./calls"
-import { decisionsRefusal, readDecisions, standing, type Decision, type Grants } from "./decisions"
+import { readDecisions, standing, type Decision, type Grants } from "./decisions"
 import { ruleOn, UNVOUCHED, type Answered } from "./rules"
 
 const UNTIL = "2026-02-01T00:00:00.000Z"
@@ -79,10 +79,8 @@ test("an item that is not a decision is skipped and named, and the others still 
   expect(readDecisions([])).toEqual({ decisions: [], skipped: [] })
 })
 
-test("a new decision whose until names no zone is refused in the words a moment's field uses, while one kept that way is still read and in force", () => {
+test("a decision kept with an until that names no zone is still read and in force", () => {
   const unzoned = { ...allowMake(null), until: "2099-01-31T17:00:00" }
-  expect(decisionsRefusal([allowMake(null), unzoned])).toBe('"make is fine" (item 2) is not a decision: until: a moment is a date and a time with its zone, like 2027-01-31T17:00:00Z, and "2099-01-31T17:00:00" is not one')
-  expect(decisionsRefusal([allowMake(null), { ...unzoned, until: "2099-01-31T17:00:00+01:00" }])).toBeNull()
   expect(readDecisions([unzoned])).toEqual({ decisions: [unzoned], skipped: [] })
   expect(rule("make test", readDecisions([unzoned]).decisions).kind).toBe("ruled")
 })

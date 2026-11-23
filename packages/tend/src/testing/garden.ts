@@ -1,10 +1,10 @@
 import {
   AUTOMATIONS_OPTIONS,
   askerOf,
-  canWrite,
   closest,
   CORE_SOURCES,
   GARDENER,
+  kindRefusal,
   letterRefusal,
   letterWords,
   nameRefusal,
@@ -919,7 +919,8 @@ export const garden = (planted: Planted): Garden => {
       chosen.delete(setting as SettingId)
       return
     }
-    if (!canWrite(declared.control, value)) throw new Error(`the setting ${setting} is edited with a ${declared.control.kind} field, which cannot write ${JSON.stringify(value)}`)
+    const unwritable = kindRefusal(declared.control, value)
+    if (unwritable !== null) throw new Error(`the setting ${setting} is edited with a ${declared.control.kind} field, which cannot write ${JSON.stringify(value)}: ${unwritable}`)
     chosen.set(setting as SettingId, value)
   }
 
@@ -949,7 +950,8 @@ export const garden = (planted: Planted): Garden => {
     write: (field, value) => {
       const declared = settings.get(field.id)
       if (declared === undefined) throw new Error(`nothing declares the setting ${field.id}`)
-      if (!canWrite(field.control, value)) throw new Error(`the field on ${field.id} at ${JSON.stringify(field.path)} is a ${field.control.kind} field, which cannot write ${JSON.stringify(value)}`)
+      const unwritable = kindRefusal(field.control, value)
+      if (unwritable !== null) throw new Error(`the field on ${field.id} at ${JSON.stringify(field.path)} is a ${field.control.kind} field, which cannot write ${JSON.stringify(value)}: ${unwritable}`)
       const written = writeAt(chosen.get(field.id) ?? declared.default, field.path, value)
       if (written === null) throw new Error(`the setting ${field.id} holds no place ${JSON.stringify(field.path)}`)
       const refusal = declared.refuses(written)

@@ -79,6 +79,15 @@ test("a decision kept before its fields were declared is written back as it is, 
   expect(() => g.choose("safety-rules.decisions", [...kept, { ...READ_ONLY_GIT, role: "Night Owl" }])).toThrow("the setting safety-rules.decisions is edited with a list field, which cannot write")
 })
 
+test("a new decision whose until names no zone is refused when written, in the words its Until field uses, and one with its zone is written", () => {
+  const { g } = planted()
+  const declared = declaredAs("safety-rules.decisions")
+  const whole = { id: declared.id, path: [], label: declared.label, value: [], control: declared.control }
+  const unzoned = { ...READ_ONLY_GIT, says: "Zoneless.", until: "2099-01-31T17:00:00" }
+  expect(() => g.write(whole, [READ_ONLY_GIT, unzoned])).toThrow(`item 2's Until: a moment is a date and a time with its zone, like 2027-01-31T17:00:00Z, and "2099-01-31T17:00:00" is not one`)
+  g.write(whole, [READ_ONLY_GIT, { ...unzoned, until: "2099-01-31T17:00:00+01:00" }])
+})
+
 test("the decisions accept a list in which every item is a decision, one whose time has passed too", () => {
   const { refuses } = declaredAs("safety-rules.decisions")
   const passed = { ...READ_ONLY_GIT, says: "Git was fine last year.", until: "2025-01-01T00:00:00.000Z" }
