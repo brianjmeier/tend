@@ -1,0 +1,123 @@
+import { BUILT_PAGE, confOf, SHELL, type Conf } from "../../pack/src/app"
+import { handedOn, nameOf, outputWords, succeeded, type Command, type Env, type Files, type Processes } from "../../../packages/world/src/index"
+
+export type PhoneWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
+
+export type BuildAsked = { readonly repo: string; readonly node: string | null; readonly plutil: string }
+
+export type Built = { readonly kind: "built"; readonly app: string } | { readonly kind: "refused"; readonly why: string }
+
+export const SCHEME = "tend-gardens"
+
+export const TAURI_CLI = "node_modules/@tauri-apps/cli/tauri.js"
+
+export const GENERATED = `${SHELL}/gen/apple`
+
+const PROJECT = `${GENERATED}/project.yml`
+
+const LAUNCHER = `${GENERATED}/tauri`
+
+const RUST_PHASE = "node tauri ios xcode-script"
+
+const APP_ICONS = `${GENERATED}/Assets.xcassets/AppIcon.appiconset`
+
+const ICON = `${SHELL}/icons/icon.png`
+
+const ICON_GROUND = "#F8F5EE"
+
+const SCRATCH_ICONS = ".cache/phone/icons"
+
+const SIMULATOR_TARGET = "aarch64-sim"
+
+const SIMULATOR_BUILD = `${GENERATED}/build/arm64-sim`
+
+export const HANDED_ON = ["PATH", "HOME", "USER", "TMPDIR", "DEVELOPER_DIR", "CARGO_HOME", "RUSTUP_HOME"] as const
+
+const BOTH_FAMILIES = [1, 2] as const
+
+const ARBITRARY_LOADS = "NSAllowsArbitraryLoads"
+
+const TEAM_KEYS = ["AppIdentifierPrefix", "TeamIdentifier", "com.apple.developer.team-identifier"] as const
+
+export const appOf = (repo: string, conf: Conf): string => `${repo}/${SIMULATOR_BUILD}/${conf.name}.app`
+
+const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+const refused = (why: string): Built => ({ kind: "refused", why })
+
+const recordOf = (value: unknown): Record<string, unknown> | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null)
+
+const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
+
+const registers = (info: Record<string, unknown>, scheme: string): boolean =>
+  listOf(info.CFBundleURLTypes).some((type) => listOf(recordOf(type)?.CFBundleURLSchemes).includes(scheme))
+
+export const infoRefusals = (plist: unknown, conf: Conf): readonly string[] => {
+  const info = recordOf(plist)
+  if (info === null) return ["it is not a dictionary"]
+  const transport = recordOf(info.NSAppTransportSecurity) ?? {}
+  const needs: readonly (readonly [boolean, string])[] = [
+    [info.CFBundleIdentifier === conf.identifier, `its bundle id is not ${conf.identifier}`],
+    [info.CFBundleName === conf.name, `its name is not ${conf.name}`],
+    [registers(info, SCHEME), `it does not register the ${SCHEME} link, so a pairing link would not open it`],
+    [transport.NSAllowsLocalNetworking === true, "it does not allow local networking, so the simulator could not reach a relay on this Mac"],
+    [BOTH_FAMILIES.every((family) => listOf(info.UIDeviceFamily).includes(family)), "it is not built for both the iPhone and the iPad"],
+    [!Object.entries(transport).some(([key, value]) => key.startsWith(ARBITRARY_LOADS) && value === true), "it allows arbitrary loads, and only local networking is allowed"],
+    [!("NSCameraUsageDescription" in info), "it asks for the camera, and a pairing link is opened by the phone's own camera, not the app"],
+  ]
+  const teams = TEAM_KEYS.filter((key) => key in info).map((key) => `it names an Apple team (${key}), and a simulator build is made for none`)
+  return [...needs.flatMap(([held, why]) => (held ? [] : [why])), ...teams]
+}
+
+const tauri = (node: string, cli: string, cwd: string, args: readonly string[], env: Command["env"]): Command => ({ program: node, args: [cli, ...args], cwd, env, stdin: new Uint8Array() })
+
+const launcherOf = (cli: string): string => `#!/usr/bin/env node\nimport(${JSON.stringify(cli)})\n`
+
+const withLauncher = async (files: Files, repo: string, cli: string): Promise<string | null> => {
+  const project = new TextDecoder().decode(await files.read(`${repo}/${PROJECT}`))
+  if (!project.includes(RUST_PHASE)) return `${repo}/${PROJECT} no longer builds its Rust code with "${RUST_PHASE}", so the launcher Tend gives it would not be called: the Tauri template moved, and apps/phone/src/build.ts must follow it.`
+  await files.writeAtomic(`${repo}/${LAUNCHER}`, encoded(launcherOf(cli)))
+  return null
+}
+
+const withTendIcons = async (files: Files, repo: string): Promise<void> => {
+  for (const icon of await files.list(`${repo}/${SCRATCH_ICONS}/ios`)) await files.writeAtomic(`${repo}/${APP_ICONS}/${nameOf(icon)}`, await files.read(icon))
+}
+
+export const buildForSimulator = async (world: PhoneWorld, asked: BuildAsked): Promise<Built> => {
+  const { files, processes } = world
+  const { repo } = asked
+  const shell = `${repo}/${SHELL}`
+  const cli = `${repo}/${TAURI_CLI}`
+  if ((await files.kind(`${repo}/${BUILT_PAGE}/index.html`)).kind !== "file") return refused(`The page is not built at ${repo}/${BUILT_PAGE}: run bun run build:phone-sim, which builds it first.`)
+  if ((await files.kind(cli)).kind !== "file") return refused(`The Tauri CLI is not at ${cli}: run bun install.`)
+  const node = asked.node
+  if (node === null) return refused("The Tauri CLI runs on Node, and node is not on the PATH.")
+  const conf = await confOf(files, repo)
+  if (typeof conf === "string") return refused(conf)
+  const env = handedOn(world.env, HANDED_ON)
+  const run = (args: readonly string[]) => processes.run(tauri(node, cli, shell, args, env), null)
+  const made = await run(["ios", "init", "--ci"])
+  if (!succeeded(made)) return refused(`The Xcode project was not made: ${outputWords(made)}`)
+  const drifted = await withLauncher(files, repo, cli)
+  if (drifted !== null) return refused(drifted)
+  const drawn = await run(["icon", `${repo}/${ICON}`, "--output", `${repo}/${SCRATCH_ICONS}`, "--ios-color", ICON_GROUND])
+  if (!succeeded(drawn)) return refused(`Tend's icon was not drawn for the phone: ${outputWords(drawn)}`)
+  await withTendIcons(files, repo)
+  const app = appOf(repo, conf)
+  await files.remove(app)
+  const built = await run(["ios", "build", "--debug", "--target", SIMULATOR_TARGET, "--ci"])
+  if (!succeeded(built)) return refused(`The app did not build for the simulator: ${outputWords(built)}`)
+  const read = await processes.run({ program: asked.plutil, args: ["-convert", "json", "-o", "-", `${app}/Info.plist`], cwd: repo, env, stdin: new Uint8Array() }, null)
+  if (!succeeded(read)) return refused(`${app}/Info.plist could not be read: ${outputWords(read)}`)
+  const plist = ((): unknown => {
+    try {
+      return JSON.parse(new TextDecoder().decode(read.stdout)) as unknown
+    } catch {
+      return null
+    }
+  })()
+  const refusals = infoRefusals(plist, conf)
+  if (refusals.length > 0) return refused(`${app}/Info.plist is not what ${conf.name} needs:\n${refusals.map((why) => `- ${why}`).join("\n")}`)
+  return { kind: "built", app }
+}

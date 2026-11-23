@@ -7,6 +7,7 @@
     "dev": "vite --config apps/app/vite.config.ts",
     "build": "bun run build:page && bun run apps/pack/src/main.ts",
     "build:page": "vite build --config apps/app/vite.config.ts",
+    "build:phone-sim": "bun run build:page && bun run apps/phone/src/main.ts build",
     "install:gardens": "bun run apps/install/src/main.ts",
     "rollback:gardens": "bun run apps/install/src/rollback-main.ts",
     "test": "bun test ./apps ./packages ./roles ./toolkits ./tests ./tooling",
