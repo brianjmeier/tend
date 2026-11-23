@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react"
+import { useId, useRef, useState, type KeyboardEvent } from "react"
 
 import { chose, NOTHING_CHOSEN, repliesOf, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView } from "../../../../packages/view/src/index"
@@ -11,7 +11,9 @@ import { useWaitEnds } from "./wait-ends"
 
 const FACT = "font-mono text-fact text-muted"
 
-const FIELD = cx("h-7 w-full min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
+const FIELD = cx("h-7 touch:min-h-11 w-full min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
+
+const CHOICE_ON_TOUCH = "touch:h-auto touch:w-full touch:items-start touch:whitespace-normal touch:py-[10px] touch:text-left"
 
 type Cursor = { readonly question: number; readonly option: number }
 
@@ -43,37 +45,47 @@ type QuestionProps = {
 function QuestionBlock({ ask, question, at, chosen, cursor, held, pressed, onPick, onWords }: QuestionProps) {
   const shown = ask.questions.length > 1 || question.words !== ask.title
   const words = question.ownWords === "masked" ? "Your answer, hidden as you type" : "Your own words"
+  const drawn = useId()
   return (
     <div data-ask-question={question.key} className="mt-2 first:mt-1">
       {shown ? <p className="m-0 whitespace-pre-wrap break-words text-ui text-ink">{question.words}</p> : null}
       {question.several ? <p className="m-0 mt-[2px] text-meta text-muted">Pick any that apply.</p> : null}
       {question.options.length === 0 ? null : (
-        <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="mt-1 flex flex-wrap items-center gap-1">
+        <div role={question.several ? "group" : "radiogroup"} aria-label={question.words} className="mt-1 flex flex-wrap items-center gap-1 touch:flex-col touch:items-stretch">
           {question.options.map((option, index) => {
             const on = chosen.picked.includes(option.label)
             const sending = ask.sendsOnPick && pressed === option.key && !held
             const here = cursor !== null && cursor.question === at && cursor.option === index
+            const leadsTo = `${drawn}-${option.key}`
+            const leads = option.consequence !== ""
             return (
-              <button
-                key={option.key}
-                type="button"
-                data-option={option.key}
-                aria-pressed={ask.sendsOnPick ? undefined : on}
-                aria-busy={sending || undefined}
-                title={option.consequence === "" ? undefined : option.consequence}
-                disabled={held || (ask.sendsOnPick && pressed !== null && pressed !== option.key)}
-                className={cx(pressClass(on ? "primary" : "quiet"), here ? "outline-2 outline-accent" : "")}
-                onClick={() => onPick(at, option.label)}
-              >
-                {sending ? (
-                  <span className="-mx-[3px] inline-flex">
-                    <Loader />
-                  </span>
-                ) : (
-                  <Icon name={glyphOf(on || ask.sendsOnPick, question.several)} size={14} />
-                )}
-                {option.key} · {option.label}
-              </button>
+              <div key={option.key} className="contents touch:flex touch:flex-col touch:gap-[2px]">
+                <button
+                  type="button"
+                  data-option={option.key}
+                  aria-pressed={ask.sendsOnPick ? undefined : on}
+                  aria-busy={sending || undefined}
+                  aria-describedby={leads ? leadsTo : undefined}
+                  title={leads ? option.consequence : undefined}
+                  disabled={held || (ask.sendsOnPick && pressed !== null && pressed !== option.key)}
+                  className={cx(pressClass(on ? "primary" : "quiet"), CHOICE_ON_TOUCH, here ? "outline-2 outline-accent" : "")}
+                  onClick={() => onPick(at, option.label)}
+                >
+                  {sending ? (
+                    <span className="-mx-[3px] inline-flex">
+                      <Loader />
+                    </span>
+                  ) : (
+                    <Icon name={glyphOf(on || ask.sendsOnPick, question.several)} size={14} />
+                  )}
+                  {option.key} · {option.label}
+                </button>
+                {leads ? (
+                  <p id={leadsTo} className="m-0 hidden px-3 text-meta text-muted touch:block">
+                    {option.consequence}
+                  </p>
+                ) : null}
+              </div>
             )
           })}
         </div>

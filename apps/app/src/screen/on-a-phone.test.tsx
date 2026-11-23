@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
+import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
@@ -33,8 +34,8 @@ const SCRIPT: Script = {
   "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }),
 }
 
-const mountedAt = (kind: ScreenKind, layout: Layout, opening: Opening = HOME_OPENING) => {
-  const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: SCRIPT })
+const mountedAt = (kind: ScreenKind, layout: Layout, opening: Opening = HOME_OPENING, data: Data = fixture()) => {
+  const client = fakeClient({ live: [], reachable: true, stream: [data], script: SCRIPT })
   const clock = manualClock(FIXTURE_NOW)
   const view = render(
     <GardenApp
@@ -124,6 +125,48 @@ describe("the page on a phone", () => {
       await frame()
     })
     expect(client.calls.filter((call) => call.name === "asks.answer").map((call) => call.input)).toEqual([{ ask: ask.id, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
+  })
+})
+
+const LONG = "Cap each endpoint on its own, so that a burst of calls on one endpoint never slows down any of the others"
+
+const longChoice = (data: Data): Data => ({
+  ...data,
+  asks: data.asks.map((ask, at) => {
+    const [question] = ask.questions
+    if (at !== 0 || question === undefined) return ask
+    return { ...ask, questions: [{ ...question, ownWords: "shown", options: question.options.map((option, index) => (index === 0 ? { ...option, label: LONG } : option)) }] }
+  }),
+})
+
+describe("an ask on a phone", () => {
+  const shownAsk = async () => {
+    const ask = fixture().asks[0]!
+    mountedAt("phone", "one", HOME_OPENING, longChoice(fixture()))
+    return await waitFor(() => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement)
+  }
+
+  test("a long choice is shown whole: on touch it wraps, grows as tall as its words, and reads from the left", async () => {
+    const card = await shownAsk()
+
+    const choice = within(card).getByRole("button", { name: `A · ${LONG}` })
+    expect(choice.textContent).toBe(`A · ${LONG}`)
+    for (const touch of ["touch:whitespace-normal", "touch:h-auto", "touch:w-full", "touch:text-left"]) expect(choice.classList.contains(touch)).toBe(true)
+    expect((choice.parentElement?.parentElement as HTMLElement).classList.contains("touch:flex-col")).toBe(true)
+  })
+
+  test("what a choice leads to is a quiet line under it on touch, not a hover tip alone", async () => {
+    const card = await shownAsk()
+
+    const leads = within(card).getByText("Each endpoint gets its own limit.")
+    expect([leads.classList.contains("hidden"), leads.classList.contains("touch:block"), leads.classList.contains("text-muted")]).toEqual([true, true, true])
+    expect(within(card).getByRole("button", { name: `A · ${LONG}` }).getAttribute("aria-describedby")).toBe(leads.id)
+  })
+
+  test("the field for one's own words is a finger's height on touch", async () => {
+    const card = await shownAsk()
+
+    expect(within(card).getByRole("textbox").classList.contains("touch:min-h-11")).toBe(true)
   })
 })
 
