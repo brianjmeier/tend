@@ -113,6 +113,16 @@ describe("seeded random bytes and ids", () => {
     expect(draw(7n)).not.toEqual(draw(8n))
   })
 
+  test("a fake world mints the same keys in every run", async () => {
+    const minted = async (): Promise<readonly JsonWebKey[]> => {
+      const { crypto } = fakeWorld(FAKE_START).world
+      return [(await crypto.mint("agree")).privateJwk, (await crypto.mint("sign")).privateJwk]
+    }
+    const first = await minted()
+    expect(await minted()).toEqual(first)
+    expect(first[0]).not.toEqual(first[1])
+  })
+
   test("ids come in order: id-1, id-2, …", () => {
     const ids = seqIds()
     expect([ids.mint(), ids.mint(), ids.mint()]).toEqual(["id-1", "id-2", "id-3"])

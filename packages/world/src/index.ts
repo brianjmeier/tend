@@ -59,6 +59,29 @@ export type Random = {
   fill(bytes: Uint8Array): void
 }
 
+export type KeyUse = "agree" | "sign"
+
+export type KeyPair = {
+  readonly privateJwk: JsonWebKey
+  readonly publicJwk: JsonWebKey
+}
+
+export type Sealer = {
+  seal(nonce: Uint8Array, plain: Uint8Array): Promise<Uint8Array>
+  open(nonce: Uint8Array, sealed: Uint8Array): Promise<Uint8Array | null>
+}
+
+export type Cryptography = {
+  mint(use: KeyUse): Promise<KeyPair>
+  point(publicJwk: JsonWebKey): Promise<Uint8Array | null>
+  agree(privateJwk: JsonWebKey, point: Uint8Array): Promise<Uint8Array | null>
+  sign(privateJwk: JsonWebKey, message: Uint8Array): Promise<Uint8Array>
+  verify(publicJwk: JsonWebKey, message: Uint8Array, signature: Uint8Array): Promise<boolean>
+  digest(bytes: Uint8Array): Promise<Uint8Array>
+  derive(secret: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Promise<Uint8Array>
+  sealer(key: Uint8Array): Promise<Sealer>
+}
+
 export const hexOf = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
 export const tokenOf = (random: Random, bytes: number): string => {
@@ -359,6 +382,7 @@ export type World = {
   readonly gauges: Gauges
   readonly ids: Ids
   readonly random: Random
+  readonly crypto: Cryptography
   readonly env: Env
   readonly processes: Processes
   readonly files: Files

@@ -35,10 +35,10 @@ import {
   type Locking,
   type Output,
   type Processes,
-  type Random,
   type SpawnFault,
   type World,
 } from "./index"
+import { cryptographyOf, systemRandom } from "./crypto"
 import { realSockets } from "./real-socket"
 
 const realClock: Clock = {
@@ -73,16 +73,6 @@ const realGauges = (cpu: ProcessCpu): Gauges => {
 }
 
 const realIds: Ids = { mint: () => crypto.randomUUID() }
-
-const MOST_RANDOM_AT_ONCE = 65_536
-
-const realRandom: Random = {
-  fill: (bytes) => {
-    for (let at = 0; at < bytes.length; at += MOST_RANDOM_AT_ONCE) {
-      crypto.getRandomValues(bytes.subarray(at, at + MOST_RANDOM_AT_ONCE))
-    }
-  },
-}
 
 const textVars = (): Record<string, string> =>
   Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
@@ -622,7 +612,8 @@ export const realWorld = (): World => ({
   clock: realClock,
   gauges: realGauges(process),
   ids: realIds,
-  random: realRandom,
+  random: systemRandom,
+  crypto: cryptographyOf(systemRandom),
   env: realEnv,
   processes: realProcesses(bootOf()),
   files: realFiles(),

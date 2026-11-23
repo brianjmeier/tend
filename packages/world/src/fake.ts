@@ -37,6 +37,7 @@ import {
   keptErrors,
   nameOf,
 } from "./index"
+import { cryptographyOf } from "./crypto"
 
 export const FAKE_START = 1_767_603_600_000
 
@@ -794,7 +795,7 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const sockets = fakeSockets()
   const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
-    world: { clock, gauges, ids: seqIds(), random: seededRandom(0n), env, processes, files, http, sockets },
+    world: { clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: cryptographyOf(seededRandom(1n)), env, processes, files, http, sockets },
     clock,
     gauges,
     env,

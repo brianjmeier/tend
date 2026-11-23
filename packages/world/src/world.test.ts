@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { NOISY, envContract, filesContract, gaugesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
+import { NOISY, cryptographyContract, envContract, filesContract, gaugesContract, httpContract, idsContract, processesContract, randomContract, socketsContract, timeContract, type Programs } from "./contract"
 import { fakeEnv, fakeGauges, fakeHttp, fakeProcesses, fakeWorld, FAKE_START, manualClock, memFiles, seededRandom, seqIds } from "./fake"
 import { command, sleep, type Command } from "./index"
 import { installUnder } from "./install"
@@ -21,6 +21,7 @@ timeContract("fake", () => {
 idsContract("fake", seqIds)
 gaugesContract("fake", fakeGauges)
 randomContract("fake", () => seededRandom(0n))
+cryptographyContract("fake", () => fakeWorld(FAKE_START).world.crypto)
 envContract("fake", () => {
   const env = fakeEnv()
   env.set("TEND_WORLD_SET", "set")
@@ -94,6 +95,7 @@ timeContract("real", () => ({ clock: real.clock, pass: (ms) => sleep(real.clock,
 idsContract("real", () => real.ids)
 gaugesContract("real", () => real.gauges)
 randomContract("real", () => real.random)
+cryptographyContract("real", () => real.crypto)
 envContract("real", () => ({ env: real.env, set: ["TEND_WORLD_SET", "set"], unset: "TEND_WORLD_UNSET" }))
 processesContract("real", async () => {
   const cwd = await scratch()

@@ -10,6 +10,7 @@ import {
   sleep,
   succeeded,
   type Clock,
+  type Cryptography,
   type Env,
   type FileErrorKind,
   type Files,
@@ -131,6 +132,79 @@ export const randomContract = (adapter: string, make: () => Random): void => {
       const draw = new Uint8Array(70_000)
       make().fill(draw)
       expect(draw.subarray(draw.length - 64).some((byte) => byte !== 0)).toBe(true)
+    })
+  })
+}
+
+const hex = (bytes: Uint8Array | null): string | null => (bytes === null ? null : [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join(""))
+
+const unhex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16))
+
+export const cryptographyContract = (adapter: string, make: () => Cryptography): void => {
+  describe(`${adapter} cryptography`, () => {
+    test("two keys minted to agree reach the same secret from either side, and are two keys", async () => {
+      const crypto = make()
+      const one = await crypto.mint("agree")
+      const other = await crypto.mint("agree")
+      const onePoint = await crypto.point(one.publicJwk)
+      const otherPoint = await crypto.point(other.publicJwk)
+      if (onePoint === null || otherPoint === null) throw new Error("a minted key has no point")
+      expect([onePoint.length, onePoint[0]]).toEqual([65, 4])
+      expect(hex(onePoint)).not.toBe(hex(otherPoint))
+      const mine = await crypto.agree(one.privateJwk, otherPoint)
+      expect(mine?.length).toBe(32)
+      expect(hex(mine)).toBe(hex(await crypto.agree(other.privateJwk, onePoint)))
+      expect(Object.keys(one.publicJwk).sort()).toEqual(["crv", "kty", "x", "y"])
+      expect(Object.keys(one.privateJwk).sort()).toEqual(["crv", "d", "kty", "x", "y"])
+    })
+
+    test("a point off the curve does not agree, and only a public key has a point", async () => {
+      const crypto = make()
+      const key = await crypto.mint("agree")
+      const point = await crypto.point(key.publicJwk)
+      if (point === null) throw new Error("a minted key has no point")
+      const off = point.slice()
+      off[64] = (off[64] ?? 0) ^ 1
+      expect(await crypto.agree(key.privateJwk, off)).toBeNull()
+      expect(await crypto.agree(key.privateJwk, new Uint8Array([4, 1, 2]))).toBeNull()
+      expect(await crypto.point(key.privateJwk)).toBeNull()
+      expect(await crypto.point({ kty: "EC", crv: "P-256", x: "AA", y: "AA" })).toBeNull()
+    })
+
+    test("a signature checks only against its own key and its own words", async () => {
+      const crypto = make()
+      const key = await crypto.mint("sign")
+      const other = await crypto.mint("sign")
+      const words = new TextEncoder().encode("these words")
+      const signature = await crypto.sign(key.privateJwk, words)
+      expect(signature.length).toBe(64)
+      expect(await crypto.verify(key.publicJwk, words, signature)).toBe(true)
+      expect(await crypto.verify(other.publicJwk, words, signature)).toBe(false)
+      expect(await crypto.verify(key.publicJwk, new TextEncoder().encode("other words"), signature)).toBe(false)
+      expect(await crypto.verify(key.publicJwk, words, signature.subarray(1))).toBe(false)
+      expect(await crypto.verify({ kty: "EC", crv: "P-256", x: "AA", y: "AA" }, words, signature)).toBe(false)
+    })
+
+    test("a digest and a derived key are the published answers", async () => {
+      const crypto = make()
+      expect(hex(await crypto.digest(new TextEncoder().encode("abc")))).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+      const derived = await crypto.derive(unhex("0b".repeat(22)), unhex("000102030405060708090a0b0c"), unhex("f0f1f2f3f4f5f6f7f8f9"), 42)
+      expect(hex(derived)).toBe("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")
+    })
+
+    test("what is sealed under a key and a nonce opens only under both, and a changed byte does not open", async () => {
+      const crypto = make()
+      const key = new Uint8Array(32).fill(7)
+      const nonce = new Uint8Array(12).fill(1)
+      const sealer = await crypto.sealer(key)
+      const sealed = await sealer.seal(nonce, new TextEncoder().encode("hidden"))
+      expect(sealed.length).toBe(6 + 16)
+      expect(new TextDecoder().decode((await sealer.open(nonce, sealed)) ?? new Uint8Array())).toBe("hidden")
+      expect(await sealer.open(new Uint8Array(12).fill(2), sealed)).toBeNull()
+      expect(await (await crypto.sealer(new Uint8Array(32).fill(8))).open(nonce, sealed)).toBeNull()
+      const changed = sealed.slice()
+      changed[0] = (changed[0] ?? 0) ^ 1
+      expect(await sealer.open(nonce, changed)).toBeNull()
     })
   })
 }
