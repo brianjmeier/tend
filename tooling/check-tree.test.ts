@@ -128,6 +128,15 @@ test("a link is refused, since it can point anywhere", async () => {
   ])
 })
 
+test("the shell's generated projects are not read, since Tauri makes them, git ignores them, and they hold built programs; a folder of that name elsewhere is", async () => {
+  expect(await violations({
+    "packages/a/src/a.ts": `export const a = 1\n`,
+    "native/shell/gen/apple/build/arm64-sim/Tend Gardens.app/Tend Gardens": `old_station_symbol\n`,
+    "native/shell/gen/apple/tauri": `#!/usr/bin/env node\nimport("/elsewhere/tauri.js")\n`,
+    "native/other/gen/notes.md": `the station\n`,
+  }, ["native/shell/gen/apple/assets"])).toEqual([`native/other/gen/notes.md:1: says "station"`])
+})
+
 test("a tree that is not there, or holds no code, does not pass", async () => {
   expect(await checkTree(ROOT, memory({ "tooling/a.ts": "export const a = 1\n" }))).toEqual({ kind: "missing", why: `/repo: holds none of ${TREE}` })
   expect(await checkTree(ROOT, memory({ "packages/notes.md": "# Notes\n", "apps/site/page.ts": "export const page = 1\n" }))).toEqual({ kind: "missing", why: `/repo: ${TREE} hold no TypeScript to check` })

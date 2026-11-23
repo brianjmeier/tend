@@ -28,6 +28,7 @@ export type TreeCheck =
 
 const FOLDERS = ["apps", "packages", "native", "roles", "toolkits", "tests"]
 const APART = ["apps/site"]
+const GENERATED = ["native/shell/gen"]
 const TREE = "apps/, packages/, native/, roles/, toolkits/ and tests/"
 const ROOT_SETTINGS = "tsconfig.json"
 const OLD_WORD = "station"
@@ -57,13 +58,14 @@ const settingsStrings = (settings: Record<string, unknown>): string[] => {
 export const checkTree = async (root: string, files: TreeFiles): Promise<TreeCheck> => {
   const folders = FOLDERS.map((name) => resolve(root, name))
   const apart = APART.map((name) => resolve(root, name))
+  const generated = GENERATED.map((name) => resolve(root, name))
   const under = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`)
   const inside = (path: string): boolean => folders.some((folder) => under(path, folder)) && !apart.some((folder) => under(path, folder))
   const found: string[] = []
   const violations: string[] = []
   const walk = async (directory: string): Promise<void> => {
     const entries = [...(await files.list(directory))]
-      .filter((entry) => !SKIPPED.has(entry.name) && !apart.includes(resolve(directory, entry.name)))
+      .filter((entry) => !SKIPPED.has(entry.name) && ![...apart, ...generated].includes(resolve(directory, entry.name)))
       .sort((a, b) => a.name.localeCompare(b.name))
     for (const entry of entries) {
       const path = resolve(directory, entry.name)
