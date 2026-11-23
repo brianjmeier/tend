@@ -49,7 +49,7 @@ function PairingScreen({ progress, onLink }: { readonly progress: PairingProgres
         ))}
       </ol>
       {shown === null ? null : (
-        <p role={shown.tone === "refused" ? "alert" : "status"} className={cx("m-0 text-ui", shown.tone === "refused" ? "text-red" : "text-muted")}>
+        <p role={shown.tone === "refused" ? "alert" : "status"} className={cx("m-0 text-ui wrap-anywhere", shown.tone === "refused" ? "text-red" : "text-muted")}>
           {shown.words}
         </p>
       )}
@@ -84,7 +84,7 @@ function LineWords({ shown, heading, onTry, onPair }: { readonly shown: LineShow
   return (
     <>
       <Heading className={cx("m-0 font-semibold", heading === "h1" ? "text-page-heading" : "text-row-title")}>{shown.title}</Heading>
-      <p className="m-0 text-ui">{shown.words}</p>
+      <p className="m-0 text-ui wrap-anywhere">{shown.words}</p>
       {shown.doing === null ? null : (
         <p role="status" className="m-0 text-meta text-muted">
           {shown.doing}
@@ -154,7 +154,7 @@ function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly o
   return (
     <section data-phone-offer="" aria-label={shown.title} className="fixed inset-x-0 top-0 z-50 flex flex-col gap-2 border-b border-line-strong bg-surface pt-[max(env(safe-area-inset-top),16px)] pr-[max(env(safe-area-inset-right),20px)] pb-4 pl-[max(env(safe-area-inset-left),20px)] text-ink">
       <h2 className="m-0 text-row-title font-semibold">{shown.title}</h2>
-      <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui">
+      <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
         {shown.words}
       </p>
       {shown.presses.length === 0 ? null : (
