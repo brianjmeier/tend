@@ -42,7 +42,7 @@ import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
-import { carriedIn, gardenWrite, ROLES_CARRY, ROLES_CARRY_SETTING } from "../../settings/tend"
+import { gardenWrite, keptIn, ROLES_CARRY, ROLES_CARRY_SETTING } from "../../settings/tend"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
@@ -173,7 +173,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const notes: { readonly tendy: TendyId; readonly words: string }[] = []
   const ownPairs = new Map<TendyId, readonly Json[]>()
   const boot = async () => {
-  const held = codeHolding(() => registry, (entry) => carriedIn(settings.read(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
+  const held = codeHolding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
   if (opened.kind !== "opened") throw new Error(`the bench state did not open: ${opened.kind}`)
   const writer = opened.writer

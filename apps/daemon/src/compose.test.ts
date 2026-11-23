@@ -696,6 +696,43 @@ describe("the composed daemon, while its code changes", () => {
     expect([after, counted]).toEqual([["crew_start", "crew_mail", "crew_takeRole", "files_give", "shelf_peek", "shelf_put", "shelf_count", "mcp_proxy_search", "mcp_proxy_describe", "mcp_proxy_call"], { kind: "done", done: { count: 0 } }])
     expect(listed.filter((one) => one.id === tendy).map((one): string => one.role)).toEqual(["builder"])
   })
+  test("what a role carries in a garden is what its Tendy there is given: its file's, one inherited, and none of a pair gone stale", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    const kit = (id: string, tool: string): string =>
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })\n`
+    await writeFile(`${code}/toolkits/lamp.ts`, kit("lamp", "light"))
+    await writeFile(`${code}/toolkits/dusk.ts`, kit("dusk", "fall"))
+    const role = `${code}/roles/fixer.ts`
+    await writeFile(role, (await readFile(role, "utf8")).replace("carries: [],", 'carries: ["pantry"],'))
+    const clock = manualClock(FAKE_START)
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK), NONE, "yolo")
+    const home = await homeOf(daemon)
+    const garden = await startUnder(daemon, "builder", home)
+    const written = [
+      await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "roles.carry", path: [], value: [{ role: "fixer", toolkit: "lamp" }] }),
+      await rpc(daemon, "settings.write", daemon.app, { tendy: garden, id: "roles.carry", path: [], value: [{ role: "fixer", toolkit: "dusk" }] }),
+    ]
+    await rm(`${code}/toolkits/dusk.ts`)
+    clock.advance(BEAT_MS)
+    type Line = { readonly role: string; readonly toolkit: string; readonly fault: string | null }
+    const carried = async (): Promise<readonly Line[]> => ((await rpc(daemon, "tendies.carried", daemon.app, { tendy: garden })).body as { readonly carried: readonly Line[] }).carried.filter((one) => one.role === "fixer")
+    const lines = await until(carried, (seen) => seen.some((one) => one.toolkit === "dusk" && one.fault === "toolkit"))
+    const launched = daemon.program.launches().length
+    await startUnder(daemon, "fixer", garden)
+    await until(async () => daemon.program.launches().length, (count) => count > launched)
+    const given = await mcpTools(daemon, tendyToken(daemon, launched))
+    await daemon.stop()
+    const toolkitsGiven = (toolkits: readonly string[]): readonly string[] => toolkits.filter((toolkit) => given.some((name) => name.startsWith(`${toolkit}_`)))
+    expect(written.map((one) => kindOfBody(one.body))).toEqual(["done", "done"])
+    expect(lines.map((one) => [one.toolkit, one.fault])).toEqual([
+      ["pantry", null],
+      ["dusk", "toolkit"],
+      ["lamp", null],
+    ])
+    expect(toolkitsGiven(lines.map((one) => one.toolkit))).toEqual(lines.filter((one) => one.fault === null).map((one) => one.toolkit))
+  })
+
   test("roles.words reads the registry as it stands, so a reload shows in it", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })

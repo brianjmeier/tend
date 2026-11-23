@@ -45,7 +45,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { belowRefusal, callsOf, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, listenerOfHeld, openPicksOf, partRefusal, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
+import { belowRefusal, callsOf, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, openPicksOf, partRefusal, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -315,7 +315,7 @@ export const garden = (planted: Planted): Garden => {
 
   const code: Code = { role: (id) => roles.get(id) ?? null, toolkit: (id) => toolkits.get(id) ?? null }
   const carried = new Map<TendyId, readonly Carried[]>()
-  const carriedOver = (entry: RosterEntry): readonly Carried[] => [entry.id, ...gardensAbove(roster.roster(), entry.id)].flatMap((at) => carried.get(at) ?? [])
+  const carriedOver = (entry: RosterEntry): readonly KeptCarry[] => [entry.id, ...gardensAbove(roster.roster(), entry.id)].flatMap((at) => (carried.get(at) ?? []).map((pair) => ({ ...pair, at })))
   const handed = new Map<TendyId, readonly Handed[]>()
   const handedTo = (tendy: TendyId): readonly Handed[] => handed.get(tendy) ?? []
   const held = holding(() => code, carriedOver, (entry) => handedTo(entry.id))

@@ -1,4 +1,4 @@
-import { isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type ListItem, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -80,8 +80,8 @@ const carriedWritten = (registry: Registry, kept: readonly Carried[], whole: Jso
 const keptAt = (settings: Pick<Settings, "items">, garden: TendyId): readonly Carried[] =>
   settings.items(garden, ROLES_CARRY).flatMap((item) => (item.from.kind === "chosen" && item.from.at === garden ? (pairOf(item.value) ?? []) : []))
 
-const keptOf = (listed: readonly ListedSetting[]): readonly KeptCarry[] =>
-  (listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? []).flatMap((item) => {
+export const keptIn = (items: readonly ListItem[]): readonly KeptCarry[] =>
+  items.flatMap((item) => {
     const pair = pairOf(item.value)
     return pair === null || item.from.kind !== "chosen" ? [] : [{ ...pair, at: item.from.at }]
   })
@@ -94,7 +94,7 @@ export const rolesCarriedOf = (registry: Registry, yours: readonly string[], lis
   carried: carriedWhy(
     registry,
     registry.roles().map((info) => info.id),
-    keptOf(listed),
+    keptIn(listed.find((one) => one.setting.id === ROLES_CARRY)?.items ?? []),
   ),
 })
 

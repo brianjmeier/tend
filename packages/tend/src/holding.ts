@@ -48,15 +48,22 @@ export const heldOf = (code: Code, picks: readonly CallName[], carries: readonly
   return { toolkits, tools: [...picks.map((call) => picked(code, call)), ...carried.flatMap(toolsOf)], listens: listening, owes: [] }
 }
 
-export const roleHeld = (code: Code, role: RoleId): Held => {
+const carriedBy = (code: Code, role: RoleId, kept: readonly KeptCarry[]): readonly ToolkitId[] =>
+  carriedWhy(code, [role], kept)
+    .filter((one) => one.role === role && one.fault === null)
+    .map((one) => one.toolkit)
+
+const wornHeld = (code: Code, role: RoleId, kept: readonly KeptCarry[]): Held => {
   const worn = code.role(role)
-  return worn === null ? NOTHING_HELD : heldOf(code, worn.tools, worn.carries)
+  return worn === null ? NOTHING_HELD : heldOf(code, worn.tools, carriedBy(code, role, kept))
 }
 
-const byRole =
-  (code: () => Code): Source =>
+export const roleHeld = (code: Code, role: RoleId): Held => wornHeld(code, role, [])
+
+const byCarrying =
+  (code: () => Code, carried: (entry: RosterEntry) => readonly KeptCarry[]): Source =>
   (entry) =>
-    roleHeld(code(), entry.role)
+    wornHeld(code(), entry.role, carried(entry))
 
 const firstBy = <T>(items: readonly T[], key: (item: T) => string): readonly T[] => {
   const seen = new Set<string>()
@@ -84,17 +91,6 @@ const joined = (helds: readonly Held[]): Held => ({
 })
 
 export type Carried = { readonly role: RoleId; readonly toolkit: ToolkitId }
-
-const byGarden =
-  (code: () => Code, carried: (entry: RosterEntry) => readonly Carried[]): Source =>
-  (entry) =>
-    heldOf(
-      code(),
-      [],
-      carried(entry)
-        .filter((pair) => pair.role === entry.role)
-        .map((pair) => pair.toolkit),
-    )
 
 export const carriedRefusal = (roles: readonly Role[], toolkits: readonly Toolkit[], pair: Carried): string | null => {
   const role = roles.find((one) => one.id === pair.role)
@@ -149,14 +145,13 @@ const byHand =
     return joined(handedTo(entry).map((handed) => partHeld(now, handed, entry.role)))
   }
 
-export const holding = (code: () => Code, carried: (entry: RosterEntry) => readonly Carried[], handedTo: (entry: RosterEntry) => readonly Handed[]): Holding => {
-  const sources = [byRole(code), byGarden(code, carried), byHand(code, handedTo)]
-  const garden = byGarden(code, carried)
+export const holding = (code: () => Code, carried: (entry: RosterEntry) => readonly KeptCarry[], handedTo: (entry: RosterEntry) => readonly Handed[]): Holding => {
+  const sources = [byCarrying(code, carried), byHand(code, handedTo)]
   return {
     holds: (entry) => joined(sources.map((source) => source(entry))),
     starting: (role, under, handed) => {
       const now = code()
-      return joined([roleHeld(now, role), under === null ? NOTHING_HELD : garden({ ...under, role }), ...handed.map((one) => partHeld(now, one, role))])
+      return joined([wornHeld(now, role, under === null ? [] : carried({ ...under, role })), ...handed.map((one) => partHeld(now, one, role))])
     },
   }
 }
