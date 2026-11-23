@@ -502,6 +502,19 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(selected()).toBe("sprout"))
   })
 
+  test("Spawn a Tendy does not offer a role that is not pickable, such as one a toolkit starts by handing it a part, and offers the same kind of role when it is", async () => {
+    const data = fixture()
+    const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", slot: 6, pickable: false }
+    const free = { id: RoleId.spelled("note-taker"), name: "Note taker", slot: 7, pickable: true }
+    mounted({ stream: [{ ...data, roles: [...data.roles, handedOnly, free] }] })
+    await waitFor(() => gardenLine(MOSS))
+    fromTheBoardTendy("Spawn a Tendy")
+    const dialog = body().getByRole("dialog", { name: "Spawn a Tendy in Home" })
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: "Builder" })))
+    const offered = body().getAllByRole("menuitem").map((item) => item.textContent)
+    expect([offered.includes("Loop worker"), offered.includes("Note taker")]).toEqual([false, true])
+  })
+
   test("the tab strip's + starts a Tendy in the garden on screen, and a refused start stays in the dialog with the daemon's words", async () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(404, "unknown", "no procedure tendies.start") } })
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))
