@@ -16,7 +16,7 @@ const HELD_UDID = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 
 type Listed = { readonly name: string; readonly udid: string; readonly state: string; readonly isAvailable: boolean }
 
-const runtime = (version: string, types: readonly string[], isAvailable = true) => ({
+const runtime = (version: string, types: readonly string[], isAvailable: boolean) => ({
   identifier: `com.apple.CoreSimulator.SimRuntime.iOS-${version.replace(".", "-")}`,
   version,
   platform: "iOS",
@@ -26,22 +26,22 @@ const runtime = (version: string, types: readonly string[], isAvailable = true) 
 
 const RUNTIMES = {
   runtimes: [
-    runtime("18.4", ["iPhone 16", "iPad Air 11-inch (M2)"]),
-    runtime("26.5", ["iPhone 17 Pro", "iPhone 17", "iPad Pro 13-inch (M5)", "iPad Air 11-inch (M3)"]),
+    runtime("18.4", ["iPhone 16", "iPad Air 11-inch (M2)"], true),
+    runtime("26.5", ["iPhone 17 Pro", "iPhone 17", "iPad Pro 13-inch (M5)", "iPad Air 11-inch (M3)"], true),
     runtime("27.0", ["iPhone 17", "iPad Air 11-inch (M3)"], false),
-    { ...runtime("26.0", ["Apple Watch Series 11 (46mm)"]), platform: "watchOS" },
+    { ...runtime("26.0", ["Apple Watch Series 11 (46mm)"], true), platform: "watchOS" },
   ],
 }
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
-const said = (stdout: string, code = 0, stderr = ""): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
+const said = (stdout: string, code: number, stderr: string): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
 
 type Setup = { readonly listed: readonly Listed[]; readonly built: boolean; readonly failing: string | null }
 
 const SETUP: Setup = { listed: [], built: true, failing: null }
 
-const benched = async (setup: Setup = SETUP) => {
+const benched = async (setup: Setup) => {
   const bench = fakeWorld(FAKE_START)
   bench.env.set("PATH", "/usr/bin:/bin")
   bench.env.set("HOME", "/Users/someone")
@@ -55,10 +55,10 @@ const benched = async (setup: Setup = SETUP) => {
       ran.push(cmd)
       const verb = cmd.args[1] ?? ""
       if (setup.failing === verb) return said("", 1, `simctl ${verb} failed: Unable to boot device in current state`)
-      if (verb === "list" && cmd.args[2] === "devices") return said(JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-26-5": setup.listed, "com.apple.CoreSimulator.SimRuntime.iOS-17-0": [] } }))
-      if (verb === "list") return said(JSON.stringify(RUNTIMES))
-      if (verb === "create") return said(`${NEW_UDID}\n`)
-      return said("")
+      if (verb === "list" && cmd.args[2] === "devices") return said(JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-26-5": setup.listed, "com.apple.CoreSimulator.SimRuntime.iOS-17-0": [] } }), 0, "")
+      if (verb === "list") return said(JSON.stringify(RUNTIMES), 0, "")
+      if (verb === "create") return said(`${NEW_UDID}\n`, 0, "")
+      return said("", 0, "")
     },
   }
   const world: PhoneWorld = { files: bench.files, processes, env: bench.env }
@@ -84,7 +84,7 @@ describe("Tend Gardens' own simulator devices", () => {
 
 describe("starting the app in a simulator", () => {
   test("a device that is not there is made on the newest iOS runtime that has its kind, then booted, given the app, and the app started", async () => {
-    const { ran, world } = await benched()
+    const { ran, world } = await benched(SETUP)
     const answer = await startOn(world, { repo: REPO, xcrun: XCRUN, device: IPAD })
     expect(answer).toEqual({ kind: "started", name: "Tend Gardens iPad", udid: NEW_UDID, made: true })
     expect(argsOf(ran)).toEqual([
@@ -117,7 +117,7 @@ describe("starting the app in a simulator", () => {
   })
 
   test("refuses, naming what there is, when no iOS runtime offers the device's kind", async () => {
-    const { world } = await benched()
+    const { world } = await benched(SETUP)
     const odd: Device = { key: "iphone", name: "Tend Gardens iPhone", type: "iPhone 3G" }
     expect(why(await startOn(world, { repo: REPO, xcrun: XCRUN, device: odd }))).toBe(
       "No iOS runtime on this Mac offers an iPhone 3G to make Tend Gardens iPhone from. iOS 26.5 offers iPhone 17 Pro, iPhone 17, iPad Pro 13-inch (M5), iPad Air 11-inch (M3); iOS 18.4 offers iPhone 16, iPad Air 11-inch (M2).",
@@ -151,7 +151,7 @@ describe("opening a link in the app in a simulator", () => {
   })
 
   test("refuses a device that is not there or not booted, and says how to start it", async () => {
-    const missing = await benched()
+    const missing = await benched(SETUP)
     expect(why(await openOn(missing.world, { xcrun: XCRUN, device: IPHONE, link: LINK }))).toBe("Tend Gardens iPhone is not running: start it with bun run start:phone-sim iphone.")
     const shut = await benched({ ...SETUP, listed: [{ ...booted[0]!, state: "Shutdown" }] })
     expect(why(await openOn(shut.world, { xcrun: XCRUN, device: IPHONE, link: LINK }))).toBe("Tend Gardens iPhone is not running: start it with bun run start:phone-sim iphone.")

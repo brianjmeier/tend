@@ -1,11 +1,12 @@
 import { BUILT_PAGE, confOf, SHELL, type Conf } from "../../pack/src/app"
 import { handedOn, nameOf, outputWords, succeeded, type Command, type Env, type Files, type Processes } from "../../../packages/world/src/index"
+import { jsonOf, refused, type Refused } from "./answers"
 
 export type PhoneWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
 
 export type BuildAsked = { readonly repo: string; readonly node: string | null; readonly plutil: string; readonly codesign: string }
 
-export type Built = { readonly kind: "built"; readonly app: string } | { readonly kind: "refused"; readonly why: string }
+export type Built = { readonly kind: "built"; readonly app: string } | Refused
 
 export const SCHEME = "tend-gardens"
 
@@ -50,8 +51,6 @@ const NO_TEAM = "not set"
 export const appOf = (repo: string, conf: Conf): string => `${repo}/${SIMULATOR_BUILD}/${conf.name}.app`
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
-
-const refused = (why: string): Built => ({ kind: "refused", why })
 
 const recordOf = (value: unknown): Record<string, unknown> | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null)
 
@@ -126,14 +125,9 @@ export const buildForSimulator = async (world: PhoneWorld, asked: BuildAsked): P
   if (!succeeded(built)) return refused(`The app did not build for the simulator: ${outputWords(built)}`)
   const read = await processes.run({ program: asked.plutil, args: ["-convert", "json", "-o", "-", `${app}/Info.plist`], cwd: repo, env, stdin: new Uint8Array() }, null)
   if (!succeeded(read)) return refused(`${app}/Info.plist could not be read: ${outputWords(read)}`)
-  const plist = ((): unknown => {
-    try {
-      return JSON.parse(new TextDecoder().decode(read.stdout)) as unknown
-    } catch {
-      return null
-    }
-  })()
-  const refusals = infoRefusals(plist, conf)
+  const plist = jsonOf<unknown>(read, `${app}/Info.plist, as plutil read it,`)
+  if (plist.kind === "refused") return plist
+  const refusals = infoRefusals(plist.value, conf)
   if (refusals.length > 0) return refused(`${app}/Info.plist is not what ${conf.name} needs:\n${refusals.map((why) => `- ${why}`).join("\n")}`)
   const signature = await processes.run({ program: asked.codesign, args: ["-dv", app], cwd: repo, env, stdin: new Uint8Array() }, null)
   if (!succeeded(signature)) return refused(`The signature of ${app} could not be read: ${outputWords(signature)}`)

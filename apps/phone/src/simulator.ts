@@ -1,5 +1,6 @@
 import { confOf } from "../../pack/src/app"
 import { handedOn, outputWords, succeeded, type Command, type Output } from "../../../packages/world/src/index"
+import { jsonOf, refused, type Found, type Refused } from "./answers"
 import { appOf, HANDED_ON, SCHEME, type PhoneWorld } from "./build"
 
 export type Device = { readonly key: "iphone" | "ipad"; readonly name: string; readonly type: string }
@@ -15,9 +16,9 @@ export type StartAsked = { readonly repo: string; readonly xcrun: string; readon
 
 export type OpenAsked = { readonly xcrun: string; readonly device: Device; readonly link: string }
 
-export type Started = { readonly kind: "started"; readonly name: string; readonly udid: string; readonly made: boolean } | { readonly kind: "refused"; readonly why: string }
+export type Started = { readonly kind: "started"; readonly name: string; readonly udid: string; readonly made: boolean } | Refused
 
-export type Opened = { readonly kind: "opened"; readonly name: string; readonly udid: string } | { readonly kind: "refused"; readonly why: string }
+export type Opened = { readonly kind: "opened"; readonly name: string; readonly udid: string } | Refused
 
 type Listed = { readonly name: string; readonly udid: string; readonly state: string; readonly isAvailable: boolean }
 
@@ -27,29 +28,17 @@ type Runtime = { readonly identifier: string; readonly version: string; readonly
 
 type Simctl = (args: readonly string[]) => Promise<Output>
 
-type Found<T> = { readonly kind: "found"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
-
 const BOOTED = "Booted"
-
-const refused = (why: string): { readonly kind: "refused"; readonly why: string } => ({ kind: "refused", why })
 
 const simctlOf = (world: PhoneWorld, xcrun: string): Simctl => {
   const env = handedOn(world.env, HANDED_ON)
   return (args) => world.processes.run({ program: xcrun, args: ["simctl", ...args], cwd: "/", env, stdin: new Uint8Array() } satisfies Command, null)
 }
 
-const jsonOf = <T>(output: Output, what: string): Found<T> => {
-  try {
-    return { kind: "found", value: JSON.parse(new TextDecoder().decode(output.stdout)) as T }
-  } catch {
-    return refused(`simctl's list of ${what} is not JSON`)
-  }
-}
-
 const listed = async (simctl: Simctl, device: Device): Promise<Found<Listed | null>> => {
   const output = await simctl(["list", "devices", "--json"])
   if (!succeeded(output)) return refused(`The simulator's devices could not be listed: ${outputWords(output)}`)
-  const devices = jsonOf<{ readonly devices: Readonly<Record<string, readonly Listed[]>> }>(output, "devices")
+  const devices = jsonOf<{ readonly devices: Readonly<Record<string, readonly Listed[]>> }>(output, "simctl's list of devices")
   if (devices.kind === "refused") return devices
   const held = Object.values(devices.value.devices).flat().find((one) => one.name === device.name && one.isAvailable)
   return { kind: "found", value: held ?? null }
@@ -65,7 +54,7 @@ const newest = (one: Runtime, other: Runtime): number => {
 const made = async (simctl: Simctl, device: Device): Promise<Found<string>> => {
   const output = await simctl(["list", "runtimes", "--json"])
   if (!succeeded(output)) return refused(`The simulator's runtimes could not be listed: ${outputWords(output)}`)
-  const runtimes = jsonOf<{ readonly runtimes: readonly Runtime[] }>(output, "runtimes")
+  const runtimes = jsonOf<{ readonly runtimes: readonly Runtime[] }>(output, "simctl's list of runtimes")
   if (runtimes.kind === "refused") return runtimes
   const ios = runtimes.value.runtimes.filter((runtime) => runtime.platform === "iOS" && runtime.isAvailable).sort(newest)
   const offer = ios.flatMap((runtime) => runtime.supportedDeviceTypes.filter((type) => type.name === device.type).map((type) => ({ runtime, type })))[0]

@@ -34,17 +34,17 @@ const GOOD_INFO = {
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
-const said = (stdout: string, code = 0, stderr = ""): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
+const said = (stdout: string, code: number, stderr: string): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
 
 type Fails = { readonly init: boolean; readonly build: boolean }
 
 type Bench = { readonly bench: FakeWorld; readonly world: PhoneWorld; readonly ran: Command[] }
 
-type Setup = { readonly fails: Fails; readonly info: unknown; readonly project: string; readonly signedFor: string }
+type Setup = { readonly fails: Fails; readonly plist: string; readonly project: string; readonly signedFor: string }
 
-const SETUP: Setup = { fails: { init: false, build: false }, info: GOOD_INFO, project: PROJECT, signedFor: "not set" }
+const SETUP: Setup = { fails: { init: false, build: false }, plist: JSON.stringify(GOOD_INFO), project: PROJECT, signedFor: "not set" }
 
-const benched = async (setup: Setup = SETUP): Promise<Bench> => {
+const benched = async (setup: Setup): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START)
   for (const [name, value] of ENV) bench.env.set(name, value)
   const write = (path: string, text: string) => bench.files.writeAtomic(path, encoded(text))
@@ -58,7 +58,7 @@ const benched = async (setup: Setup = SETUP): Promise<Bench> => {
     run: async (cmd) => {
       ran.push(cmd)
       const [first, second] = cmd.args
-      if (cmd.program === PLUTIL) return said(JSON.stringify(setup.info))
+      if (cmd.program === PLUTIL) return said(setup.plist, 0, "")
       if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend Gardens\nIdentifier=dev.tend.gardens\nSignature=adhoc\nTeamIdentifier=${setup.signedFor}\n`)
       if (first !== CLI) return said("", 127, `${cmd.program} was not expected`)
       if (second === "ios" && cmd.args[2] === "init") {
@@ -66,18 +66,18 @@ const benched = async (setup: Setup = SETUP): Promise<Bench> => {
         await write(`${GENERATED}/project.yml`, setup.project)
         await write(`${APP_ICONS}/Contents.json`, "{}")
         await write(`${APP_ICONS}/AppIcon-60x60@3x.png`, "the Tauri logo")
-        return said("Project generated successfully!")
+        return said("Project generated successfully!", 0, "")
       }
       if (second === "icon") {
         await write(`${SCRATCH_ICONS}/ios/AppIcon-60x60@3x.png`, "the leaf at 180")
         await write(`${SCRATCH_ICONS}/ios/AppIcon-76x76@2x.png`, "the leaf at 152")
         await write(`${SCRATCH_ICONS}/icon.icns`, "a Mac icon")
-        return said("")
+        return said("", 0, "")
       }
       if (setup.fails.build) return said("", 1, "error[E0425]: cannot find value `x` in this scope")
       if ((await bench.files.kind(APP)).kind !== "missing") return said("", 1, `failed to rename app ${APP}: Directory not empty (os error 66)`)
       await write(`${APP}/Info.plist`, "binary plist")
-      return said(`Finished 1 iOS Bundle at:\n    ${APP}`)
+      return said(`Finished 1 iOS Bundle at:\n    ${APP}`, 0, "")
     },
   }
   return { bench, world: { files: bench.files, processes, env: bench.env }, ran }
@@ -92,7 +92,7 @@ const refusedWith = (answer: Awaited<ReturnType<typeof buildForSimulator>>): str
 
 describe("the build for the iOS simulator", () => {
   test("makes the Xcode project, gives it Tend's icon, builds for the simulator, reads the Info.plist, and answers where the app is", async () => {
-    const { ran, world } = await benched()
+    const { ran, world } = await benched(SETUP)
     const answer = await buildForSimulator(world, ASKED)
     expect(answer).toEqual({ kind: "built", app: APP })
     expect(ran.map((cmd) => [cmd.program, ...cmd.args])).toEqual([
@@ -106,13 +106,13 @@ describe("the build for the iOS simulator", () => {
   })
 
   test("hands on who runs it, for xcodegen, and no package manager's words and no Apple team, so the project calls the CLI and nothing is signed for a team", async () => {
-    const { ran, world } = await benched()
+    const { ran, world } = await benched(SETUP)
     await buildForSimulator(world, ASKED)
     for (const cmd of ran) expect(cmd.env).toEqual([["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["USER", "someone"]])
   })
 
   test("gives the generated project the tauri launcher its build phase calls, and Tend's icon in place of Tauri's", async () => {
-    const { bench, world } = await benched()
+    const { bench, world } = await benched(SETUP)
     await buildForSimulator(world, ASKED)
     expect(await read(bench, `${GENERATED}/tauri`)).toBe(`#!/usr/bin/env node\nimport(${JSON.stringify(CLI)})\n`)
     expect(await read(bench, `${APP_ICONS}/AppIcon-60x60@3x.png`)).toBe("the leaf at 180")
@@ -122,7 +122,7 @@ describe("the build for the iOS simulator", () => {
   })
 
   test("building again patches the project as building once did, and replaces the app the first build made", async () => {
-    const { bench, world } = await benched()
+    const { bench, world } = await benched(SETUP)
     await buildForSimulator(world, ASKED)
     const paths = [`${GENERATED}/tauri`, `${GENERATED}/project.yml`, ...(await bench.files.list(APP_ICONS))]
     const once = await Promise.all(paths.map((path) => read(bench, path)))
@@ -132,13 +132,13 @@ describe("the build for the iOS simulator", () => {
   })
 
   test("refuses, before any build, a page that is not built, a CLI that is not installed, or no node", async () => {
-    const unbuilt = await benched()
+    const unbuilt = await benched(SETUP)
     await unbuilt.bench.files.remove(`${REPO}/.cache/gardens/page/index.html`)
     expect(refusedWith(await buildForSimulator(unbuilt.world, ASKED))).toBe(`The page is not built at ${REPO}/.cache/gardens/page: run bun run build:phone-sim, which builds it first.`)
-    const uninstalled = await benched()
+    const uninstalled = await benched(SETUP)
     await uninstalled.bench.files.remove(CLI)
     expect(refusedWith(await buildForSimulator(uninstalled.world, ASKED))).toBe(`The Tauri CLI is not at ${CLI}: run bun install.`)
-    const nodeless = await benched()
+    const nodeless = await benched(SETUP)
     expect(refusedWith(await buildForSimulator(nodeless.world, { ...ASKED, node: null }))).toBe("The Tauri CLI runs on Node, and node is not on the PATH.")
     for (const bench of [unbuilt, uninstalled, nodeless]) expect(bench.ran).toEqual([])
   })
@@ -168,6 +168,11 @@ describe("the build for the iOS simulator", () => {
     expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(`${APP} is signed for the Apple team ABCDE12345, and a simulator build is signed for none.`)
   })
 
+  test("refuses an Info.plist that plutil did not hand back as JSON", async () => {
+    const { world } = await benched({ ...SETUP, plist: "plutil: Property List error" })
+    expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(`${APP}/Info.plist, as plutil read it, is not JSON`)
+  })
+
   test("says in words a project that was not made and a build that failed", async () => {
     const init = await benched({ ...SETUP, fails: { init: true, build: false } })
     expect(refusedWith(await buildForSimulator(init.world, ASKED))).toBe("The Xcode project was not made: xcodegen is missing")
@@ -176,7 +181,7 @@ describe("the build for the iOS simulator", () => {
   })
 
   test("refuses a built app whose Info.plist lacks what the app needs or holds what it must not", async () => {
-    const { world } = await benched({ ...SETUP, info: { ...GOOD_INFO, NSCameraUsageDescription: "Scan the code" } })
+    const { world } = await benched({ ...SETUP, plist: JSON.stringify({ ...GOOD_INFO, NSCameraUsageDescription: "Scan the code" }) })
     expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(
       `${APP}/Info.plist is not what Tend Gardens needs:\n- it asks for a permission with NSCameraUsageDescription, and the phone app asks for none (a pairing link is opened by the phone's own camera): remove it`,
     )
