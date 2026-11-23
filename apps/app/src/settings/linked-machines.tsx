@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 import { SettingId, type Json, type ListedSetting, type MachineEntry, type MachineLink } from "../../../../packages/protocol/src/index"
 import { linkedMachinesOf, linkedNamed, linkedWithout, nameTaken, unlinkLines, type HostOffer, type HostsRead, type LinkedRow, type LinkedSeen, type LinkStage } from "../../../../packages/view/src/set-up"
@@ -7,7 +7,6 @@ import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
-import { useTimers } from "../kit/timers"
 import type { Place } from "./declared"
 import { shown } from "./edits"
 import { Note } from "./note"
@@ -17,11 +16,7 @@ import { useHosts, type ReadHosts } from "./use-hosts"
 
 export const MACHINES_LINKED = SettingId.spelled("machines.linked")
 
-export const LINKS_EVERY_MS = 1_000
-
-export type ReadLinks = () => Promise<readonly MachineLink[] | null>
-
-export type LinkingPlace = { readonly kind: "here"; readonly readLinks: ReadLinks; readonly entries: readonly MachineEntry[] } | { readonly kind: "away"; readonly machine: string } | { readonly kind: "none" }
+export type LinkingPlace = { readonly kind: "here"; readonly links: readonly MachineLink[]; readonly entries: readonly MachineEntry[] } | { readonly kind: "away"; readonly machine: string } | { readonly kind: "none" }
 
 type Seeing = Exclude<LinkingPlace, { readonly kind: "none" }>
 
@@ -29,30 +24,7 @@ type Naming = { readonly host: string; readonly why: string }
 
 const NOT_ASKED: ReadHosts = async (): Promise<HostsRead> => ({ kind: "reading" })
 
-const useLinks = (linking: Seeing): readonly MachineLink[] => {
-  const timers = useTimers()
-  const [links, setLinks] = useState<readonly MachineLink[]>([])
-  const read = linking.kind === "here" ? linking.readLinks : null
-  useEffect(() => {
-    if (read === null) return () => {}
-    let live = true
-    let timer: unknown = null
-    const beat = async (): Promise<void> => {
-      const heard = await read()
-      if (!live) return
-      if (heard !== null) setLinks(heard)
-      timer = timers.setTimeout(() => void beat(), LINKS_EVERY_MS)
-    }
-    void beat()
-    return () => {
-      live = false
-      timers.clearTimeout(timer)
-    }
-  }, [read, timers])
-  return links
-}
-
-const seenOf = (linking: Seeing, links: readonly MachineLink[]): LinkedSeen => (linking.kind === "here" ? { kind: "here", links, entries: linking.entries } : { kind: "away", machine: linking.machine })
+const seenOf = (linking: Seeing): LinkedSeen => (linking.kind === "here" ? { kind: "here", links: linking.links, entries: linking.entries } : { kind: "away", machine: linking.machine })
 
 function StageWords({ stage }: { readonly stage: LinkStage | null }) {
   if (stage === null) return null
@@ -140,12 +112,11 @@ const offerItem = (offer: HostOffer, onChoose: (offer: HostOffer) => void): Menu
 
 export function LinkedMachineRows({ listed, state, place, linking }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly linking: Seeing }) {
   const { setting } = listed
-  const links = useLinks(linking)
   const hosts = useHosts(linking.kind === "here" ? place.hosts : NOT_ASKED)
   const [naming, setNaming] = useState<Naming | null>(null)
   const [removing, setRemoving] = useState<LinkedRow | null>(null)
   const value: Json = shown(listed, state.edits.get(setting.id), place.here).value
-  const view = linkedMachinesOf(value, seenOf(linking, links), hosts, place.now)
+  const view = linkedMachinesOf(value, seenOf(linking), hosts, place.now)
 
   const link = async (name: string, host: string): Promise<void> => {
     setNaming(null)

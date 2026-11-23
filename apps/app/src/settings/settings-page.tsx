@@ -26,13 +26,16 @@ import { HandedFolder, yourFolderOn, type YourFolderPlace } from "./your-folder"
 import { hostsOf } from "../use-set-up"
 import { foldersOfGarden, foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } from "./folder-picker"
 import type { LinkingPlace } from "./linked-machines"
-import { outcomeOf } from "../outcome"
+import { useEvery } from "../kit/timers"
+import { useMachineLinks, type MachineLinks } from "../use-machine-links"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
 type Section = { readonly kind: "appearance" } | { readonly kind: "keyboard" } | { readonly kind: "updates"; readonly port: UpdatesPort } | { readonly kind: "machine" } | { readonly kind: "linked"; readonly machine: Choice<string> } | { readonly kind: "home" } | { readonly kind: "garden"; readonly garden: Garden }
 
 const SETTINGS_MEASURE_PX = 560
+
+const ALWAYS = (): boolean => true
 
 const keyOf = (section: Section): string => {
   if (section.kind === "garden") return section.garden.id
@@ -96,11 +99,11 @@ function Accounts({ client, machine, now, viewer }: { readonly client: Client; r
   )
 }
 
-function LinkedMachine({ client, machine, place, facts }: { readonly client: Client; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
+function LinkedMachine({ client, links, machine, place, facts }: { readonly client: Client; readonly links: MachineLinks; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
   const read = useCallback(async () => withoutAppearance(await client.call("settings.listOn", { machine: machine.value })), [client, machine.value])
   const write = useCallback<WriteSetting>((id, value) => client.call("settings.writeOn", { machine: machine.value, id, path: [], value }), [client, machine.value])
   const settings = useDeclared(client, write, machine.label, read)
-  const daemon = <DaemonRow client={client} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
+  const daemon = <DaemonRow client={client} links={links} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
   if (settings.listing.kind === "refused")
     return (
       <>
@@ -186,11 +189,10 @@ export function SettingsPage({
     }
   }, [client, here])
   const keptIn = (garden: TendyId, name: string): AskedOn => ({ ...ASKED_NOWHERE, folders: foldersOfGarden(client, garden, `${name}'s machine`) })
-  const readLinks = useCallback(async () => {
-    const outcome = outcomeOf(await client.call("machines.links", {}))
-    return outcome.kind === "answer" ? outcome.answer : null
-  }, [client])
-  const linkingHere: LinkingPlace = { kind: "here", readLinks, entries: [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry])) }
+  const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
+  const every = useEvery()
+  const links = useMachineLinks(client, every, JSON.stringify(entries), ALWAYS)
+  const linkingHere: LinkingPlace = { kind: "here", links: links.links, entries }
   const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, nameOf: placeName, secrets, secretsOn, machines, roles, now, viewer, recents, readPicks: picks, hosts, linking, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.name), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
@@ -244,7 +246,7 @@ export function SettingsPage({
                 {here === null ? null : <Accounts client={client} machine={here} now={now} viewer={viewer} />}
               </>
             ) : null}
-            {section.kind === "linked" ? <LinkedMachine key={section.machine.value} client={client} machine={section.machine} place={linkedPlace(section.machine)} facts={daemons.get(section.machine.value) ?? UNHEARD} /> : null}
+            {section.kind === "linked" ? <LinkedMachine key={section.machine.value} client={client} links={links} machine={section.machine} place={linkedPlace(section.machine)} facts={daemons.get(section.machine.value) ?? UNHEARD} /> : null}
             {section.kind === "home" ? (
               <>
                 {heard === null ? null : (

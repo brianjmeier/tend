@@ -128,6 +128,13 @@ const rowOf = (entry: MachineEntry, links: readonly MachineLink[], now: number):
   return { kind: "linked", machine: entry.machine, label: entry.machine, stage: stageOf(entry.machine, entry, links.find((one) => one.machine === entry.machine) ?? null, now) }
 }
 
+export const linksSettling = (data: Data, now: number, links: readonly MachineLink[]): boolean =>
+  homeOf(data) === null &&
+  data.machines.some((entry) => {
+    const row = rowOf(entry, links, now)
+    return row.kind === "linked" && row.stage.kind !== "connected"
+  })
+
 const pressOf = (row: PlaceRow): PlacePress => {
   if (row.kind === "here") return { kind: "start", machine: row.machine, words: "Start Home here" }
   if (row.kind === "host") return { kind: "connect", host: row.machine, words: `Connect to ${row.machine}` }

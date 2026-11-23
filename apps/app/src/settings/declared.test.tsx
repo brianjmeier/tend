@@ -7,6 +7,8 @@ import { answered, fakeClient, type Frame } from "../../../../packages/client/sr
 import { SettingId, TendyId, type Control, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
 import { SettingsPage } from "./settings-page"
 
 afterEach(cleanup)
@@ -57,23 +59,25 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
 const opened = async (client: ReturnType<typeof home>["client"]) =>
   act(async () =>
     render(
-      <SettingsPage
-        first="home"
-        client={client}
-        here="mac"
-        home={HOME}
-        gardens={[]}
-        appearance={RESTING_APPEARANCE}
-        heard={null}
-        secrets={{ given: "given", notGiven: "not given" }}
-        machines={[{ value: "mac", label: "This machine" }]}
-        daemons={new Map()}
-        roles={[]}
-        now={0}
-        viewer={TEST_VIEWER}
-        onHealth={() => {}}
-        updates={null}
-      />,
+      <TimersContext.Provider value={manualClock(0)}>
+        <SettingsPage
+          first="home"
+          client={client}
+          here="mac"
+          home={HOME}
+          gardens={[]}
+          appearance={RESTING_APPEARANCE}
+          heard={null}
+          secrets={{ given: "given", notGiven: "not given" }}
+          machines={[{ value: "mac", label: "This machine" }]}
+          daemons={new Map()}
+          roles={[]}
+          now={0}
+          viewer={TEST_VIEWER}
+          onHealth={() => {}}
+          updates={null}
+        />
+      </TimersContext.Provider>,
     ),
   )
 

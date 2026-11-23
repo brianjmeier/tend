@@ -14,6 +14,7 @@ import { TimersContext } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { keptAppearance } from "./appearance"
 import type { SecretWords } from "../../../../packages/view/src/fill"
+import { LINKS_EVERY_MS } from "../use-machine-links"
 import { SettingsPage } from "./settings-page"
 
 afterEach(cleanup)
@@ -940,6 +941,33 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
   test("each linked machine has a section after This machine, by its name", async () => {
     const view = await openOn(linked("answers").client, "Appearance")
     expect(within(view.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Keyboard", "This machine", "devbox", "Home"])
+  })
+
+  test("one list of links answers the page: it is asked once a beat, and a linked machine's daemon row picks its own from it without asking again", async () => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "settings.listHere": () => answered([listedOn(LINKED, { devbox: "devbox" }, false)]),
+        "settings.listOn": () => answered([]),
+        "accounts.list": () => answered([]),
+        "mcpProxy.list": () => answered([]),
+        "machines.hosts": () => answered({ hosts: [], notes: [] }),
+        "machines.links": () => answered([linkOf("devbox", "devbox", { kind: "connected" }, { kind: "steady" })]),
+      },
+    })
+    const asked = (): number => client.calls.filter((one) => one.name === "machines.links").length
+    const view = await openOn(client, "This machine")
+    await waitFor(() => expect(document.querySelector('[data-linked-machine="devbox"]')?.textContent).toContain("connected"))
+    await act(async () => clock.advance(LINKS_EVERY_MS))
+    await waitFor(() => expect(asked()).toBe(2))
+    await press(view.getByRole("button", { name: "devbox" }))
+    const daemon = document.querySelector('[data-daemon-row="devbox"]') as HTMLElement
+    expect([within(daemon).getAllByRole("button").map((one) => one.textContent), asked()]).toEqual([["Stop", "Restart"], 2])
+    await act(async () => clock.advance(LINKS_EVERY_MS))
+    await waitFor(() => expect(asked()).toBe(3))
   })
 
   test("on a linked machine's section, its linked machines are rows with no Remove, nothing is offered to add, and the words say machines are linked from the machine you sit at", async () => {

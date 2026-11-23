@@ -9,9 +9,9 @@ import { Press, type PressKind } from "../kit/primitives"
 import { noticeOf } from "../outcome"
 import { stoppedWords } from "../reach/away"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
+import { linkOn, type MachineLinks } from "../use-machine-links"
 import { Note } from "./note"
 import { ROW } from "./row"
-import { useMachineLink } from "./use-machine-link"
 
 export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
 
@@ -83,8 +83,8 @@ type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly
 
 const ASKS_NOTHING: Asking = { kind: "none" }
 
-export function DaemonRow({ client, machine, name, entry, atWork, now, viewer }: { readonly client: Client; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
-  const { link, readLink } = useMachineLink(client, machine, JSON.stringify(entry))
+export function DaemonRow({ client, links, machine, name, entry, atWork, now, viewer }: { readonly client: Client; readonly links: MachineLinks; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
+  const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
 
@@ -92,9 +92,9 @@ export function DaemonRow({ client, machine, name, entry, atWork, now, viewer }:
     setAsking(ASKS_NOTHING)
     setRefusal(null)
     const answering = client.call("machines.press", { machine, verb })
-    await readLink()
+    await links.read()
     setRefusal(noticeOf(await answering))
-    await readLink()
+    await links.read()
   }
 
   const press = (verb: DaemonPress): void => {

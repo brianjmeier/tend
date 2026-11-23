@@ -8,6 +8,8 @@ import { answered, fakeClient, type FakeClient, type Frame } from "../../../../p
 import { Effort, ModelId, ProgramName, RoleId, SettingId, TendyId, type Json, type ListedSetting, type Pickable, type PicksOf, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER, UNSAID } from "../../test-support/picker"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
 import { SettingsPage } from "./settings-page"
 
 afterEach(cleanup)
@@ -80,7 +82,7 @@ const ROLES = [
 
 const opened = async (client: FakeClient) => {
   const view = await act(async () =>
-    render(<SettingsPage first="home" client={client} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />),
+    render(<TimersContext.Provider value={manualClock(0)}><SettingsPage first="home" client={client} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} /></TimersContext.Provider>),
   )
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
   return view

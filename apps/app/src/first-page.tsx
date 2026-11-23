@@ -13,7 +13,7 @@ import { FOCUS_RING, pressClass } from "./kit/primitives"
 import { noticeOf, outcomeOf } from "./outcome"
 import { PROGRAMS, useSetUp, valueIn } from "./use-set-up"
 
-export { LINKS_EVERY_MS } from "./use-set-up"
+export { LINKS_EVERY_MS } from "./use-machine-links"
 
 const MACHINES_LINKED = SettingId.spelled("machines.linked")
 
