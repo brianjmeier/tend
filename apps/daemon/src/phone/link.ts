@@ -21,9 +21,13 @@ import type { Report } from "../scope/task"
 export const LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const LINK_PING_MS = 25_000
 export const LINK_HELLO_MS = 20_000
+export const LINK_DIAL_MS = 10_000
+export const LINK_WORDS_KEPT = 300
 
 const STOPPING_CODE = 1001
 const SILENT_CODE = 4408
+const BROKEN_CODE = 4400
+const ANOTHER_LINE = "another line to the relay is open"
 
 export type LinkState =
   | { readonly kind: "dialling"; readonly attempt: number; readonly why: string | null }
@@ -72,7 +76,11 @@ type Pipe = {
   readonly waiting: Array<() => void>
 }
 
-type Current = { readonly line: Line; readonly pipes: Map<number, Pipe>; greeted: boolean }
+type Current = { readonly line: Line; readonly pipes: Map<number, Pipe>; greeted: boolean; claimed: boolean }
+
+export const keptWords = (words: string): string => (words.length > LINK_WORDS_KEPT ? `${words.slice(0, LINK_WORDS_KEPT)}…` : words)
+
+const CHALLENGED_TWICE = "the relay challenged this daemon twice on one line"
 
 const UNCLAIMED = "the route is not claimed on this line yet"
 const PIPES_FULL = "this daemon holds no more pipes on its route now"
@@ -96,6 +104,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
   let ticking: unknown = null
   let pinged: number | null = null
   let nonce = 0
+  let attempt = 0
 
   const become = (next: LinkState): void => {
     state = next
@@ -139,7 +148,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
   const lose = (why: string): void => {
     retire()
     if (stopped || state.kind === "taken") return
-    if (state.kind !== "refused") become({ kind: "dialling", attempt: failures + 1, why })
+    if (state.kind !== "refused") become({ kind: "dialling", attempt: failures + 1, why: keptWords(why) })
     scheduleRedial()
   }
 
@@ -211,6 +220,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     ticking = clock.setTimeout(() => {
       ticking = null
       if (current?.line !== line) return
+      failures = 0
       if (pinged !== null) {
         line.close(SILENT_CODE, "the relay stopped answering")
         lose("the relay stopped answering")
@@ -239,11 +249,15 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     const { line, pipes } = here
     const control = parseRouteControl(message)
     if (control === null) return
-    if (control.t === "challenge") claim(line, control.nonce)
-    else if (control.t === "hello") {
+    if (control.t === "challenge" && here.claimed) {
+      line.close(BROKEN_CODE, CHALLENGED_TWICE)
+      lose(CHALLENGED_TWICE)
+    } else if (control.t === "challenge") {
+      here.claimed = true
+      claim(line, control.nonce)
+    } else if (control.t === "hello") {
       hello = clear(hello)
       here.greeted = true
-      failures = 0
       become({ kind: "up", pipes: `${control.origin}${control.base}` })
       tick(line)
     } else if (control.t === "pong" && control.nonce === pinged) pinged = null
@@ -257,7 +271,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
       if (pipe === undefined) return
       pipe.toPhone = Math.max(0, pipe.toPhone - control.bytes)
       pipe.waiting.splice(0).forEach((wake) => wake())
-    } else if (control.t === "refused") become({ kind: "refused", why: control.reason })
+    } else if (control.t === "refused") become({ kind: "refused", why: keptWords(control.reason) })
   }
 
   const heardBytes = (here: Current, message: Uint8Array): void => {
@@ -271,6 +285,13 @@ export const relayLink = (options: LinkOptions): RelayLink => {
 
   const open = async (): Promise<void> => {
     if (stopped || current !== null) return
+    attempt += 1
+    const mine = attempt
+    const late = clock.setTimeout(() => {
+      if (mine !== attempt || current !== null || stopped) return
+      attempt += 1
+      lose(`the relay did not answer within ${LINK_DIAL_MS / 1000} s`)
+    }, LINK_DIAL_MS)
     let here: Current | null = null
     const early: ((now: Current) => void)[] = []
     const dialing = await options.lines.dial(dialAddressOf(options.relay, options.route), {
@@ -292,15 +313,20 @@ export const relayLink = (options: LinkOptions): RelayLink => {
         lose(reason === "" ? `the relay closed the line (${code})` : reason)
       },
     })
+    clock.clearTimeout(late)
     if (dialing.kind === "unreachable") {
-      lose(dialing.why)
+      if (mine === attempt) lose(dialing.why)
       return
     }
     if (stopped) {
       dialing.line.close(STOPPING_CODE, "the phone is off")
       return
     }
-    const now: Current = { line: dialing.line, pipes: new Map<number, Pipe>(), greeted: false }
+    if (mine !== attempt || current !== null) {
+      dialing.line.close(STOPPING_CODE, ANOTHER_LINE)
+      return
+    }
+    const now: Current = { line: dialing.line, pipes: new Map<number, Pipe>(), greeted: false, claimed: false }
     here = now
     current = now
     hello = clock.setTimeout(() => {
