@@ -600,6 +600,7 @@ const PRESSER = `import { defineToolkit, done } from "tend"
 
 export default defineToolkit({
   id: "presser",
+  name: "Presser",
   settings: [],
   secrets: [],
   tools: {

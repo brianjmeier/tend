@@ -1891,6 +1891,7 @@ export const pressing = (make: MakePressingBench): void => {
       const heard: Json[] = []
       const merges = defineToolkit({
         id: "merges",
+        name: "Merges",
         settings: [],
         secrets: [],
         tools: {

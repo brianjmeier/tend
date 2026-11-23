@@ -81,6 +81,7 @@ describe("board.draw", () => {
     const answers: Answer[] = []
     const lamp = defineToolkit({
       id: "lamp",
+      name: "Lamp",
       settings: [],
       secrets: [],
       tools: {},

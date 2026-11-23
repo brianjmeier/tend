@@ -77,6 +77,7 @@ describe("the window's credential is never a Tendy's to read", () => {
   test("a rule and a decision that allow the read do not let it through, no reviewer is asked, and the refusal says why without the credential", async () => {
     const reader = defineToolkit({
       id: "reader",
+      name: "Reader",
       settings: [],
       secrets: [],
       tools: { read: { says: "Reads a file.", input: { path: "string" }, onlyReads: true, call: async () => done("read", "the bytes") } },
@@ -99,6 +100,7 @@ describe("the window's credential is never a Tendy's to read", () => {
   test("the person's own press is never Safety's to judge: what the rules would hand a reviewer runs from it, and no reviewer is started", async () => {
     const asking = defineToolkit({
       id: "asking",
+      name: "Asking",
       settings: [],
       secrets: [],
       tools: { write: { says: "Writes.", input: {}, onlyReads: false, call: async (tend) => done("written", tend.caller.kind) } },
@@ -121,6 +123,7 @@ describe("the window's credential is never a Tendy's to read", () => {
   test("a press a Tendy drew that names the credential is refused by the same rule: the click is the person's, and the path is still the Tendy's", async () => {
     const reader = defineToolkit({
       id: "reader",
+      name: "Reader",
       settings: [],
       secrets: [],
       tools: { read: { says: "Reads a file.", input: { path: "string" }, onlyReads: true, call: async () => done("read", "the bytes") } },
