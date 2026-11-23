@@ -54,5 +54,6 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })

@@ -32,11 +32,12 @@ const echo = defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 type Bench = { readonly g: Garden; readonly tend: Tend }
 

@@ -1,4 +1,4 @@
-import { isStarterBoardName, RoleId, SkillName, STARTER_BOARD_NAMES, type SettingId, type Skill, type StarterBoardName } from "../../protocol/src/index"
+import { ComponentId, isOneWord, RoleId, SkillName, type SettingId, type Skill } from "../../protocol/src/index"
 import { declared, listed, listensOf, once, oneLine, ownedBy, spelledAs, words, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ToolkitId } from "./ids"
 
@@ -14,7 +14,7 @@ export type Role = {
   readonly skills: readonly Skill[]
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
-  readonly template: StarterBoardName
+  readonly board: ComponentId
   readonly helpers: readonly RoleId[]
   readonly worksIn: WorksIn
 }
@@ -28,7 +28,7 @@ export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[]> 
   readonly skills: readonly SkillDeclaration[]
   readonly settings: readonly SettingDeclaration[]
   readonly secrets: readonly SecretDeclaration[]
-  readonly template: string
+  readonly board: string
   readonly helpers: readonly string[]
   readonly carries: readonly string[]
   readonly worksIn: WorksInDeclaration
@@ -36,8 +36,18 @@ export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[]> 
 
 const skillFile = (name: string, description: string, body: string): string => `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`
 
-const templateOf = (template: unknown, fault: Fault): StarterBoardName =>
-  isStarterBoardName(template) ? template : fault("template", `${JSON.stringify(template)} names no starter board: name one of ${STARTER_BOARD_NAMES.join(", ")}`)
+const BOARD_WORDS = 'must name the component the board starts from, with its toolkit, as board: "board.garden"'
+
+const RENAMED_BOARD = 'is named board now, and names the component the board starts from with its toolkit: write board: "board.garden" where you wrote template: "garden"'
+
+const boardOf = (declaration: object, fault: Fault): ComponentId => {
+  if ("template" in declaration) return fault("template", RENAMED_BOARD)
+  const board = (declaration as { readonly board?: unknown }).board
+  if (typeof board !== "string") return fault("board", BOARD_WORDS)
+  if (isOneWord(board)) return fault("board", `${JSON.stringify(board)} names a component without its toolkit: write it as toolkit.name, as board.${board}`)
+  const parsed = ComponentId.parse(board)
+  return parsed.kind === "id" ? parsed.id : fault("board", `${JSON.stringify(board)} names no component: ${BOARD_WORDS}`)
+}
 
 const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fault): WorksIn => {
   const declared = worksIn as { readonly kind?: unknown; readonly repository?: unknown } | null | undefined
@@ -81,7 +91,7 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
       skills,
       settings,
       secrets,
-      template: templateOf(declaration.template, fault),
+      board: boardOf(declaration, fault),
       helpers,
       worksIn: worksInOf(declaration.worksIn, settings, fault),
     }

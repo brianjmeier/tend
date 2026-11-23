@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
-import { AskId, Effort, GARDENER, ModelId, ProgramName, RoleId, SettingId, SkillName, starterBoard, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { AskId, Effort, GARDENER, ModelId, ProgramName, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -29,6 +29,7 @@ import { defineToolkit } from "../../../../packages/tend/src/toolkit"
 import { handedKey, missedKey } from "./handed"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
+import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
 
@@ -423,8 +424,8 @@ describe("the roster", () => {
     const byLead = startedTendy(await b.roster.start({ name: null, role: GARDENER, parent: lead, brief: "oversee the pantry", machine: "local", route: null }, { kind: "tendy", tendy: lead }, null, []))
     const shown = (tendy: TendyId) => b.roster.data().tendies.find((one) => one.id === tendy)
     expect([byPerson, byLead].map((tendy) => [shown(tendy)?.role, shown(tendy)?.parent, shown(tendy)?.board])).toEqual([
-      [GARDENER, root, starterBoard("home")],
-      [GARDENER, lead, starterBoard("home")],
+      [GARDENER, root, startingBoard("home")],
+      [GARDENER, lead, startingBoard("home")],
     ] as never)
     await b.stop()
   })
@@ -433,7 +434,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const data = b.roster.data()
     expect(data.tendies.map((tendy) => [tendy.id, tendy.role, tendy.parent])).toEqual([[b.roster.root()!, GARDENER, null]])
-    expect([data.tendies[0]!.board, data.roles.at(-1)!.id, data.asks, data.drawn, data.pages, data.threads, data.published]).toEqual([starterBoard("home"), GARDENER, [], [], [], [], []])
+    expect([data.tendies[0]!.board, data.roles.at(-1)!.id, data.asks, data.drawn, data.pages, data.threads, data.published]).toEqual([startingBoard("home"), GARDENER, [], [], [], [], []])
     await b.stop()
   })
 
@@ -441,7 +442,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const started = b.roster.data().tendies.find((one) => one.id === tendy)!
-    expect([started.parent, started.role, started.board, started.state, b.program.launches().length, b.touches() > 0]).toEqual([b.roster.root()!, BUILDER, starterBoard("garden"), { kind: "idle" }, 1, true])
+    expect([started.parent, started.role, started.board, started.state, b.program.launches().length, b.touches() > 0]).toEqual([b.roster.root()!, BUILDER, startingBoard("garden"), { kind: "idle" }, 1, true])
     await b.stop()
   })
 
@@ -678,6 +679,7 @@ describe("what a Tendy was handed is kept with it", () => {
       work: { tools: {}, fills: {}, listens: [], skills: [{ name: "working", description: "How to work the part.", body: "Work it." }], owes: null },
       closing: { tools: { finish: { says: "Says the work is finished.", input: {}, onlyReads: false, call: async (): Promise<Answer> => ({ kind: "done", done: { finished: true } as never }) } }, fills: {}, listens: [], skills: [], owes: "crew.finish" },
     },
+    components: {},
     ended: async () => {},
   })
   const HANDED: Setup = { ...OPEN, registry: { ...REGISTRY, toolkit: (id) => (id === crew.id ? crew : REGISTRY.toolkit(id)) } }

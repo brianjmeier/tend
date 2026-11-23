@@ -87,7 +87,7 @@ export default defineRole({
   ],
   settings: [{ id: "builder.repository", label: "The repository each Builder works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: ["builder"],
   carries: [],
   worksIn: { kind: "worktree", repository: "builder.repository" },

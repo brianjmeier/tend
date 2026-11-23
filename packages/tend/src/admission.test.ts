@@ -19,7 +19,7 @@ type Verdict = "admitted" | Refusal
 type Made = { readonly caller: Caller; readonly answers: { readonly [call: string]: Answer } }
 
 const carrying = (id: string, tools: readonly string[], carries: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries, worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" } })
 
 const role = (id: string, tools: readonly string[]): Role => carrying(id, tools, [])
 
@@ -49,6 +49,7 @@ const planted = () => {
     base: false,
     supervises: null,
     parts: {},
+    components: {},
     ended: async (tend) => {
       byTool.push(await callAll(tend, ["shelf.put", "shelf.count"]))
     },
@@ -72,6 +73,7 @@ const planted = () => {
     base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: [] },
     parts: {},
+    components: {},
     ended: async () => {},
   })
   const g: Garden = garden({
@@ -233,6 +235,7 @@ describe("listing", () => {
       base: false,
       supervises: null,
       parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: { "crew.review": fill(REVIEW, async () => done("reviewed", true)) }, listens: [], skills: [], owes: null } },
+      components: {},
       ended: async () => {},
     })
     const g = garden({ toolkits: [crew], roles: [role("lead", ["crew.start"]), role("worker", ["crew.start", "crew.review"])] })
@@ -243,7 +246,7 @@ describe("listing", () => {
   })
 
   test("an open tool filled by another toolkit's part is listed once, under the open tool's name and in the words of the toolkit that declared it", async () => {
-    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
     const desk = defineToolkit({
       id: "desk",
       name: "Desk",
@@ -255,6 +258,7 @@ describe("listing", () => {
       base: false,
       supervises: null,
       parts: { stamp: { tools: {}, fills: { "crew.review": fill({ ...REVIEW, says: "Stamps the work." }, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } },
+      components: {},
       ended: async () => {},
     })
     const g = garden({ toolkits: [crew, desk], roles: [role("lead", ["desk.start"]), role("reviewer", ["crew.review"])] })
@@ -265,7 +269,7 @@ describe("listing", () => {
   })
 
   test("a part's fill of an open tool its Tendy's role does not pick gives that Tendy nothing: the open tool is neither listed nor admitted", async () => {
-    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
     const desk = defineToolkit({
       id: "desk",
       name: "Desk",
@@ -277,6 +281,7 @@ describe("listing", () => {
       base: false,
       supervises: null,
       parts: { stamp: { tools: {}, fills: { "crew.review": fill(REVIEW, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } },
+      components: {},
       ended: async () => {},
     })
     const g = garden({ toolkits: [crew, desk], roles: [role("lead", ["desk.start"]), role("worker", [])] })

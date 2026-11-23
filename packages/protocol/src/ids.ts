@@ -69,7 +69,6 @@ export type AskId = Id<"AskId">
 export type RoleId = Id<"RoleId">
 export type ProgramName = Id<"ProgramName">
 export type CheckId = Id<"CheckId">
-export type BoardId = Id<"BoardId">
 export type PageId = Id<"PageId">
 export type ThreadId = Id<"ThreadId">
 export type SettingId = Id<"SettingId">
@@ -82,14 +81,22 @@ export type SayId = Id<"SayId">
 export type ResultId = Id<"ResultId">
 
 export const ToolkitId = idKind<ToolkitId>("ToolkitId", ONE_WORD, isOneWord)
-export const ComponentId = common<ComponentId>("ComponentId")
+export const ComponentId = idKind<ComponentId>("ComponentId", "a toolkit's id, a dot and one of its components: board.garden", (text) => {
+  const dot = text.indexOf(".")
+  return dot > 0 && isOneWord(text.slice(0, dot)) && isOneWord(text.slice(dot + 1))
+})
+export const componentId = (toolkit: ToolkitId, name: string): ComponentId => `${toolkit}.${name}` as ComponentId
+
+export const toolkitOfComponent = (component: ComponentId): ToolkitId => component.slice(0, component.indexOf(".")) as ToolkitId
+
+export const nameOfComponent = (component: ComponentId): string => component.slice(component.indexOf(".") + 1)
+
 export const RegionId = common<RegionId>("RegionId")
 export const TendyId = common<TendyId>("TendyId")
 export const AskId = common<AskId>("AskId")
 export const RoleId = common<RoleId>("RoleId")
 export const ProgramName = common<ProgramName>("ProgramName")
 export const CheckId = common<CheckId>("CheckId")
-export const BoardId = common<BoardId>("BoardId")
 export const PageId = common<PageId>("PageId")
 export const ThreadId = common<ThreadId>("ThreadId")
 export const LadderName = common<LadderName>("LadderName")

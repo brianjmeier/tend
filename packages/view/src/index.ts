@@ -13,6 +13,7 @@ import {
   type PageId,
   type Published,
   type Region,
+  type RegionTrouble,
   type RegionId,
   type RoleId,
   type RoleInfo,
@@ -36,6 +37,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly startedAt: At
   readonly activeAt: At
   readonly board: GardenBoard
+  readonly troubles: readonly RegionTrouble[]
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -230,7 +232,7 @@ export type FloatingTendy = {
 
 export type ProposalView = { readonly id: string; readonly change: "add" | "move" | "remove"; readonly by: string }
 
-export type BoardRegion = { readonly region: Region; readonly view: SourceView | null; readonly proposals: readonly ProposalView[] }
+export type BoardRegion = { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null; readonly proposals: readonly ProposalView[] }
 
 export type Board = {
   readonly of: TendyId

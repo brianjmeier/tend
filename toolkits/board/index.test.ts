@@ -3,12 +3,14 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, doneAll, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { garden } from "tend/testing"
 
+import { STARTING } from "../../packages/protocol/test-support/garden-boards"
+
 import board, { DRAWN_BY_A_TENDY } from "./index"
 
 const MINUTE = 60_000
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"]), role("blind", [])] })
 
@@ -99,6 +101,7 @@ describe("board.draw", () => {
       base: false,
       supervises: null,
       parts: {},
+      components: {},
       ended: async () => {},
     })
     const g = garden({ toolkits: [board, lamp], roles: [role("blind", [])] })
@@ -269,5 +272,12 @@ describe("admission", () => {
       expect(await blind.call(call, input)).toEqual({ kind: "refused", refusal: { kind: { kind: "denied" }, why: `blind does not pick ${call}` } })
     }
     expect([g.record().pages, g.record().draws]).toEqual([[], []])
+  })
+})
+
+describe("the board toolkit's components", () => {
+  test("holds the five boards a Tendy starts from, and the sample the app's tests draw is the same as the three it shows", () => {
+    expect(Object.keys(board.components)).toEqual(["home", "garden", "blank", "agent", "code-tendy"])
+    expect([board.components.home, board.components.garden, board.components.blank]).toEqual([STARTING.home.regions, STARTING.garden.regions, STARTING.blank.regions] as never)
   })
 })

@@ -20,17 +20,18 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
 
 const LIGHTER = `import { defineRole } from "tend"
 
-export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 `
 
 const OLDER = `import { defineRole } from "tend"
-export default defineRole({ id: "older", tools: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "older", tools: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], worksIn: { kind: "folder" } })
 `
 
 const READS = 200

@@ -7,7 +7,7 @@ export default defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },

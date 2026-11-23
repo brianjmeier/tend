@@ -146,29 +146,6 @@
       "kind": "home"
     }
   },
-  "templates.list": {},
-  "templates.write": {
-    "template": {
-      "id": "billing",
-      "regions": [
-        {
-          "id": "asks",
-          "title": "Needs you",
-          "area": {
-            "column": 1,
-            "row": 1,
-            "columns": 4,
-            "rows": 1
-          },
-          "component": "needs-you",
-          "source": {
-            "name": "garden.asks",
-            "params": {}
-          }
-        }
-      ]
-    }
-  },
   "roles.list": {},
   "roles.words": {
     "role": "builder"

@@ -1,6 +1,7 @@
 import {
   at as atCodec,
   closest,
+  troublesOf,
   decodeWith,
   deletion as deletionCodec,
   flag,
@@ -66,17 +67,18 @@ import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, mi
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
 import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import { startedBoard } from "../../../../packages/tend/src/starts"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
 import type { Cut, Revived } from "../boot/revive"
-import { boardKey, shownBoardOr, starterOf, type Place as BoardPlace } from "../boards/index"
+import { boardKey, shownBoardOr, type Place as BoardPlace } from "../boards/index"
 import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
 import { nowAt, parseBranch, parseRefName, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import type { Models } from "../models/index"
-import type { Registry } from "../registry/index"
+import { loadedSources, type Registry } from "../registry/index"
 import type { History, RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -1509,7 +1511,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const tendyOf = (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, board: shownBoardOr(writer.doc(), entry.id, () => starterOf(registry().role(entry.role))) }
+    const code = registry()
+    const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, []))
+    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, board, troubles: troublesOf(board, loadedSources(code.toolkits())) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {
@@ -1534,7 +1538,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const record = find(tendy)
     if (record === null) return { kind: "unknown" }
     if (record.kind === "ended") return { kind: "ended", name: record.name }
-    return { kind: "here", name: record.name, starter: starterOf(registry().role(record.role)) }
+    return { kind: "here", name: record.name, starter: startedBoard(registry(), record.role, []) }
   }
 
   return {

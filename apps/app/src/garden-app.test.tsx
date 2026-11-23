@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
-import { AskId, GIVE_CALL, NO_EDITS, RoleId, starterBoard, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { AskId, GIVE_CALL, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -22,6 +22,7 @@ import { pickingNothing } from "../test-support/files"
 import { revealInBrowser } from "./files/downloads"
 import { NO_ALERTS, type Alerts, type AskNote } from "./asks/alerts"
 import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
+import { startingBoard } from "../../../packages/protocol/test-support/garden-boards"
 
 afterEach(cleanup)
 
@@ -58,7 +59,8 @@ const sprout: Tendy = {
   line: "",
   startedAt: "2026-11-11T11:30:00.000Z",
   activeAt: "2026-11-11T11:30:00.000Z",
-  board: starterBoard("garden"),
+  board: startingBoard("garden"),
+  troubles: [],
 }
 
 const HOME_PROPOSAL = "p-home-1"

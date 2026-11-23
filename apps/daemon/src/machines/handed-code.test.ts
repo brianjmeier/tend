@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole } from "../../../../packages/tend/src/index"
+import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { fakeWorld, FAKE_START, type ManualClock } from "../../../../packages/world/src/fake"
 import type { Files } from "../../../../packages/world/src/index"
 import { BEAT_MS, loadCode, type Build, type Code } from "../loader/index"
@@ -35,6 +35,8 @@ const handOff = async (files: Files, handing: Handing): Promise<void> => {
   await write(files, `${PLACE}/handed`, `${handing.name}\n${"a".repeat(64)}\n/Users/you/tend-code\n`)
 }
 
+const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { garden: [] }, ended: async () => {} })
+
 type Gate = { readonly build: Build; hold(): () => void }
 
 const gated = (files: Files): Gate => {
@@ -44,7 +46,7 @@ const gated = (files: Files): Gate => {
     for (const [at, entry] of entries.entries()) {
       if (at === 1 && gate.held !== null) await gate.held
       const spec = JSON.parse(new TextDecoder().decode(await files.read(entry))) as { readonly role: string }
-      modules.set(entry, { default: defineRole({ id: spec.role, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } }) })
+      modules.set(entry, { default: defineRole({ id: spec.role, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } }) })
     }
     return { kind: "built", modules }
   }
@@ -75,7 +77,7 @@ const far = async (first: Handing): Promise<Far> => {
   await handOff(files, first)
   const gate = gated(files)
   const stop = new AbortController()
-  const loaded = await loadCode({ files, clock: fake.clock }, gate.build, async () => [CODE, ...handedFolders(await handedAt(files, PLACE))], [], stop.signal)
+  const loaded = await loadCode({ files, clock: fake.clock }, gate.build, async () => [CODE, ...handedFolders(await handedAt(files, PLACE))], [BOARD_KIT], stop.signal)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const served: (readonly string[])[] = []
   loaded.code.watch((registry) => served.push(idsOf(registry)), stop.signal)

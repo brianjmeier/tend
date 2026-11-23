@@ -1,33 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import {
-  addRegion,
-  AskId,
-  lockedBoard,
-  own,
-  PageId,
-  RegionId,
-  RoleId,
-  starterBoard,
-  TendyId,
-  ToolkitId,
-  type GardenBoard,
-  type Proposal,
-  type Region,
-  type Shape,
-  type Subject,
-  type View,
-  type WaitingCall,
-  type Json,
-  pressesOf,
-  type MachineEntry,
-  type MachineLink,
-  type ProgramFound,
-} from "../../protocol/src/index"
+import { addRegion, AskId, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES } from "./fake"
 import { piecesOf } from "./press"
 import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
+import { startingBoard } from "../../protocol/test-support/garden-boards"
 
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
@@ -87,7 +65,7 @@ describe("the board filled for Home", () => {
 
   test("is Home's Tendy's board, its regions in reading order, every core source bound", () => {
     expect(home.of).toBe(JUNIPER)
-    expect(home.id).toBe("home")
+    expect(home.id).toBe("board.home")
     expect(home.regions.map(({ region }) => region.id)).toEqual(["gardens", "asks", "databases"])
     expect(home.layout).toEqual({ kind: "locked" })
     expect(ids(viewOf(home, "gardens", "tendies").tendies)).toEqual([
@@ -176,7 +154,7 @@ describe("the board filled for Home", () => {
   test("a Gardener inside Home's garden has the home starter board, its corner Tendy talks with it where the board draws no conversation, it may spawn, and the Gardener is among the roles to pick", () => {
     const data = gardenerInsideFixture()
     const board = filled(data, opened(HAZEL))
-    expect([boardOf(data, opened(HAZEL)), board.tendy.name, board.tendy.talk, board.tendy.canSpawn, data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([starterBoard("home"), "hazel", { kind: "tendy", tendy: HAZEL }, true, true] as never)
+    expect([boardOf(data, opened(HAZEL)), board.tendy.name, board.tendy.talk, board.tendy.canSpawn, data.roles.filter((role) => role.pickable).map((role) => role.id).includes(RoleId.spelled("gardener"))]).toEqual([startingBoard("home"), "hazel", { kind: "tendy", tendy: HAZEL }, true, true] as never)
   })
 
   test("what stays of a deleted Tendy is said in words: nothing, its commits at the archive ref, or its checkout and why", () => {
@@ -255,7 +233,7 @@ describe("the board filled for a Tendy", () => {
     })
     expect(moss.tendy).toEqual({ name: "moss", palette: "role-1", role: "Builder", facts: ["working", "in Home", "5 Tendies"], heard: null, bubble: "2 asks wait on you.", talk: null, canSpawn: true, automations: "on" })
     expect(filled(data, opened(REED)).tendy.facts).toEqual(["idle", "in moss"])
-    expect(filled(onBoard(data, REED, starterBoard("blank")), opened(REED)).tendy.talk).toEqual({ kind: "tendy", tendy: REED })
+    expect(filled(onBoard(data, REED, startingBoard("blank")), opened(REED)).tendy.talk).toEqual({ kind: "tendy", tendy: REED })
   })
 
   test("a Tendy on another machine than Home's is marked with its machine", () => {
@@ -272,6 +250,13 @@ describe("the board filled for a Tendy", () => {
     const reed = filled({ ...onBoard(data, REED, unfed), published: [] }, opened(REED))
     expect(pairedOf(reed, "sketch").view).toBeNull()
     expect(pairedOf(reed, "unpublished").view).toBeNull()
+  })
+
+  test("a region the daemon says is in trouble carries why and no view; the Tendy's other regions fill as before", () => {
+    const why = "pr.landable is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
+    const troubled = { ...data, tendies: data.tendies.map((each) => (each.id === JUNIPER ? { ...each, troubles: [{ region: "gardens", why }] } : each)) }
+    const home = filled(troubled, HOME)
+    expect([pairedOf(home, "gardens").trouble, pairedOf(home, "gardens").view, pairedOf(home, "asks").trouble, pairedOf(home, "asks").view?.shape]).toEqual([why, null, null, "asks"])
   })
 
   test("a published value that is not a list stays empty in a list region", () => {
@@ -476,7 +461,7 @@ describe("where a row may move", () => {
 describe("proposals on a board", () => {
   const data = fixture()
   const proposal = (id: string, edit: Proposal["edit"], by: Proposal["by"]): Proposal => ({ id, edit, by, at: "2026-11-11T11:10:00Z" })
-  const proposed = (proposals: readonly Proposal[]): Board => filled(onBoard(data, REED, { template: starterBoard("garden").template, proposals }), opened(REED))
+  const proposed = (proposals: readonly Proposal[]): Board => filled(onBoard(data, REED, { template: startingBoard("garden").template, proposals }), opened(REED))
 
   test("draw in place: an added region joins the board, a moved one stands where it would go, a removed one stays until the lock, and the board counts the changes", () => {
     const note: Region = { ...regionAt("note", 3, "drawn", "garden.drawing"), area: { column: 1, row: 3, columns: 6, rows: 1 }, source: { name: "garden.drawing", params: { drawing: "note" } } }
@@ -495,7 +480,7 @@ describe("proposals on a board", () => {
   })
 
   test("a region removed and added again under the same id draws once, where the add puts it, with both proposals on it", () => {
-    const readded: Region = { ...starterBoard("garden").template.regions.find((each) => each.id === "asks")!, area: { column: 1, row: 3, columns: 12, rows: 1 } }
+    const readded: Region = { ...startingBoard("garden").template.regions.find((each) => each.id === "asks")!, area: { column: 1, row: 3, columns: 12, rows: 1 } }
     const board = proposed([proposal("p-1", { kind: "remove", region: "asks" }, { kind: "person" }), proposal("p-2", { kind: "add", region: readded }, { kind: "tendy", tendy: MOSS })])
     const asks = board.regions.filter(({ region }) => region.id === "asks")
     expect(asks.map(({ region }) => region)).toEqual([readded])
@@ -523,7 +508,7 @@ describe("filling is a function of its arguments", () => {
 
   test("a subject whose Tendy the data does not hold fills nothing it could be blamed for: it is refused", () => {
     const data = fixture()
-    expect(() => fillBoard(opened(TendyId.spelled("t-gone")), starterBoard("garden"), data, FIXTURE_NOW)).toThrow("t-gone")
+    expect(() => fillBoard(opened(TendyId.spelled("t-gone")), startingBoard("garden"), data, FIXTURE_NOW)).toThrow("t-gone")
   })
 })
 

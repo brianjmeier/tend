@@ -68,7 +68,7 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
   })
 
   test("it says nothing of who judges it, as the Builder does not, and has no listener and no helper", () => {
-    expect([reviewer.template, reviewer.listens, reviewer.helpers, "supervises" in reviewer, "supervisedBy" in builder]).toEqual(["garden", [], [], false, false] as never)
+    expect([reviewer.board, reviewer.listens, reviewer.helpers, "supervises" in reviewer, "supervisedBy" in builder]).toEqual(["board.garden", [], [], false, false] as never)
   })
 
   test("it declares reviewer.repository, a folder or a repository's address left empty until the person names one, keeps no secret, and works in a worktree of it", () => {

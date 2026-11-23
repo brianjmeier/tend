@@ -17,7 +17,7 @@ export default defineRole({
   skills: [{ name: "reviewing", description: "How you review a piece of work and post your review. Read it before you start.", body: REVIEWING }],
   settings: [{ id: "reviewer.repository", label: "The repository each Reviewer works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "worktree", repository: "reviewer.repository" },

@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, starterBoard, TendyId, type ArchivedLine } from "../../protocol/src/index"
+import { GARDENER, RoleId, TendyId, type ArchivedLine } from "../../protocol/src/index"
 import type { Tendy } from "./index"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, PALETTE_RUNS_KEPT, withRun, type PaletteHistory, type PaletteRunRecord } from "./palette-history"
 import { paletteView, type PaletteRun, type PaletteWorld } from "./palette"
+import { startingBoard } from "../../protocol/test-support/garden-boards"
 
 const NOW = Date.parse("2026-11-11T11:30:00.000Z")
 const MINUTE = 60_000
@@ -24,7 +25,8 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   line: "",
   startedAt: "2026-11-11T09:00:00.000Z",
   activeAt: "2026-11-11T09:00:00.000Z",
-  board: starterBoard("garden"),
+  board: startingBoard("garden"),
+  troubles: [],
 })
 
 const home = tendy("t-juniper", "juniper", null, GARDENER)

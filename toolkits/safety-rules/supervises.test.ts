@@ -28,10 +28,11 @@ const pr = defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 
-const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.result", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const builder = defineRole({ id: "builder", tools: [VIEW, "tendy.result", "tendy.listen", "pr.requestReview"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 type Planted = { readonly g: Garden; readonly tend: Tend; readonly id: TendyId }
 
@@ -85,13 +86,13 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
   })
 
   test("the reviewer picks only its verdict, wears no skill, starts nobody, works in a folder, and its board shows its conversation", () => {
-    expect([reviewer.id, reviewer.tools, reviewer.skills, reviewer.settings, reviewer.helpers, reviewer.template, reviewer.worksIn]).toEqual([
+    expect([reviewer.id, reviewer.tools, reviewer.skills, reviewer.settings, reviewer.helpers, reviewer.board, reviewer.worksIn]).toEqual([
       "safety-reviewer",
       ["safety-rules.verdict"],
       [],
       [],
       [],
-      "garden",
+      "board.garden",
       { kind: "folder" },
     ] as never)
   })

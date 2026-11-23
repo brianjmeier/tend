@@ -5,7 +5,7 @@ export { COVERS, defineToolkit, fill } from "./toolkit"
 export type { Listener, ListenerDeclaration, Refuses, SecretDecl, SecretDeclaration, SettingDecl, SettingDeclaration } from "./declare"
 export type { Role, RoleDeclaration, SkillDeclaration, WorksIn, WorksInDeclaration } from "./role"
 export type { Tool, ToolDeclaration, ToolInputs } from "./tool"
-export type { Covers, Fill, PublishDeclaration, Published, Supervisor, SupervisorDeclaration, Supervising, SupervisingDeclaration, Toolkit, ToolkitDeclaration } from "./toolkit"
+export type { Components, Covers, Fill, PublishDeclaration, Published, Supervisor, SupervisorDeclaration, Supervising, SupervisingDeclaration, Toolkit, ToolkitDeclaration } from "./toolkit"
 export { done, doneAll, outcomeOf, queued, refusal, refused, valueOf } from "./answers"
 export type { Got, Outcome, Refusing, Waiting } from "./answers"
 export type { ToolInputSchema, InferToolInput, SchemaNode, ToolJsonSchema } from "./tool-schema"
@@ -58,7 +58,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { closest, COMPONENTS, onWords, decodeWith, decodedOr, dict, flag, isRecord, json, kindRefusal, list, nullable, real, struct, text, decodeView, PRESS_LABEL_CHARS, unreadIn, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
+export { closest, COMPONENTS, own, onWords, decodeWith, decodedOr, dict, flag, isRecord, json, kindRefusal, list, nullable, real, struct, text, decodeView, PRESS_LABEL_CHARS, unreadIn, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
@@ -87,7 +87,8 @@ export type {
   Setting,
   Shape,
   Skill,
-  StarterBoardName,
+  Region,
+  ComponentId,
   On,
   TendyId,
   TendyResult,

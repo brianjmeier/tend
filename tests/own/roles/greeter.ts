@@ -7,7 +7,7 @@ export default defineRole({
   skills: [{ name: "greeting", description: "How the greeter works. Read it before you start.", body: "Greet whoever you are asked to with `greeting.greet`, and mail the greeting on with `messages.mail`." }],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "greeting.desk",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },

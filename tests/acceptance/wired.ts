@@ -21,7 +21,6 @@ export const WIRED: readonly ModuleId[] = [
   "conversations/asks",
   "gardens/gardens",
   "gardens/settings",
-  "gardens/templates",
   "gardens/boards",
   "runtime/listeners",
   "runtime/isolate",

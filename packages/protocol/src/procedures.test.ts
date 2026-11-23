@@ -172,13 +172,11 @@ describe("the procedures the acceptance run drives", () => {
     expect("boards.pages" in PROCEDURES).toBe(false)
   })
 
-  test("a setting and a template are written by the person, and answer as every call does: done, or refused with why", () => {
+  test("a setting is written by the person, and answers as every call does: done, or refused with why; no template is written over the wire", () => {
     const refused = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no such setting" } }
-    const answers = (["settings.write", "templates.write"] as const).map((name) => PROCEDURES[name].answer)
-    expect(answers.map((answer) => [decodes(decodeWith(answer, { kind: "done", done: { written: "gate.safety" } })), decodes(decodeWith(answer, refused)), decodes(decodeWith(answer, { written: "gate.safety" }))])).toEqual([
-      [true, true, false],
-      [true, true, false],
-    ])
+    const answer = PROCEDURES["settings.write"].answer
+    expect([decodes(decodeWith(answer, { kind: "done", done: { written: "gate.safety" } })), decodes(decodeWith(answer, refused)), decodes(decodeWith(answer, { written: "gate.safety" }))]).toEqual([true, true, false])
+    expect(["templates.list", "templates.write"].filter((name) => name in PROCEDURES)).toEqual([])
   })
 
   test("a secret is given by its id and its words, or null to clear it, and answers as every call does", () => {
@@ -331,8 +329,6 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.drop": ROOT,
   "boards.discard": ROOT,
   "boards.lock": ROOT,
-  "templates.list": DAEMON,
-  "templates.write": DAEMON,
   "roles.list": DAEMON,
   "roles.words": DAEMON,
   "tendies.list": DAEMON,

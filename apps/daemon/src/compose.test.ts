@@ -269,7 +269,7 @@ describe("the composed daemon, over its socket", () => {
     await daemon.stop()
     const home = data.tendies.find((one) => one.parent === null)!
     const builder = data.tendies.find((one) => one.id === tendy)!
-    expect([home.role, builder.parent, builder.role, builder.board.template.id, data.roles.map((role): string => role.id)] as readonly unknown[]).toEqual([GARDENER, home.id, "builder", "garden", ["builder", "fixer", "reviewer", "safety-reviewer", "gardener"]])
+    expect([home.role, builder.parent, builder.role, builder.board.template.id, data.roles.map((role): string => role.id)] as readonly unknown[]).toEqual([GARDENER, home.id, "builder", "board.garden", ["builder", "fixer", "reviewer", "safety-reviewer", "gardener"]])
   })
 
   test("words said reach the program; the transcript holds them once, a shelf.put row done and the agent's words once, from exactly one run", async () => {
@@ -607,6 +607,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } },
+  components: {},
   ended: async () => {},
 })
 `,
@@ -648,6 +649,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -703,7 +705,7 @@ describe("the composed daemon, while its code changes", () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     const kit = (id: string, tool: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`
     await writeFile(`${code}/toolkits/lamp.ts`, kit("lamp", "light"))
     await writeFile(`${code}/toolkits/dusk.ts`, kit("dusk", "fall"))
     const role = `${code}/roles/fixer.ts`
@@ -1342,6 +1344,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -1355,7 +1358,7 @@ export default defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
@@ -1590,6 +1593,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -1660,25 +1664,6 @@ describe("the gate reads Tend's own gate.safety", () => {
   })
 })
 
-describe("the composed daemon serves templates", () => {
-  test("templates.list answers the shipped ones, then the person's own written through templates.write; a template the rules refuse answers refused and is not listed", async () => {
-    const daemon = await started("yolo")
-    const billing = { id: "billing", regions: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }] }
-    const before = await rpc(daemon, "templates.list", daemon.app, {})
-    const written = await rpc(daemon, "templates.write", daemon.app, { template: billing })
-    const crowded = await rpc(daemon, "templates.write", daemon.app, { template: { id: "crowded", regions: [billing.regions[0]!, { ...billing.regions[0]!, id: "again" }] } })
-    const after = await rpc(daemon, "templates.list", daemon.app, {})
-    const ids = (body: Json): readonly string[] => decoded(ANSWERS["templates.list"].answer, body).map((one) => one.id)
-    await daemon.stop()
-    expect([ids(before.body), written.body, kindOfBody(crowded.body), ids(after.body)]).toEqual([
-      ["home", "garden", "agent", "code-tendy"],
-      { kind: "done", done: { template: "billing" } },
-      "refused invalid",
-      ["home", "garden", "agent", "code-tendy", "billing"],
-    ])
-  })
-})
-
 describe("the composed daemon carries mail", () => {
   test("a Tendy's mail reaches another's program as mail from it, and mail to an ended Tendy is gone, not unknown", async () => {
     const daemon = await posted(POST_TOOL)
@@ -1720,6 +1705,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -1854,13 +1840,14 @@ export default defineToolkit({
     helpers: ["aide"],
   },
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
 
 const plainRole = (id: string, tools: readonly string[]): string => `import { defineRole } from "tend"
 
-export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 `
 
 describe("the composed daemon starts a supervisor's helper", () => {
@@ -2515,6 +2502,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -2669,6 +2657,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -4125,6 +4114,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -4276,7 +4266,7 @@ export default defineToolkit({
     const nothing = await scratch()
     await mkdir(`${yours}/Hx7Qa2Lm9P/roles`, { recursive: true })
     await writeFile(`${yours}/handed`, `Hx7Qa2Lm9P\n${"a".repeat(64)}\n/named at home\n`)
-    await writeFile(`${yours}/Hx7Qa2Lm9P/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })\n`)
+    await writeFile(`${yours}/Hx7Qa2Lm9P/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })\n`)
     const seenOn = async (own: string | null) => {
       const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
@@ -4406,7 +4396,7 @@ export default defineRole({
   skills: [],
   settings: [{ id: "keeper.repository", label: "The repository a keeper works in", default: "", control: { kind: "text", trims: false }, refuses: refusesNothing }],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "worktree", repository: "keeper.repository" },
@@ -4921,7 +4911,7 @@ export default defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
@@ -5948,6 +5938,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -5961,7 +5952,7 @@ export default defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
@@ -6123,6 +6114,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -6136,7 +6128,7 @@ export default defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
@@ -6258,6 +6250,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -6271,7 +6264,7 @@ export default defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
@@ -7457,6 +7450,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -7708,7 +7702,7 @@ export default defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
@@ -8211,7 +8205,7 @@ describe("the call a program's tool spelling names", () => {
   })
 
   test("a tool a Tendy holds only by a hand reads as its call too, as a tool its role picks does", () => {
-    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } }, ended: async () => {} })
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } }, components: {}, ended: async () => {} })
     const named = callOf(() => ({ toolkits: () => [crew] }))
     expect(["crew_finish", "mcp__tend_0123456789abcdef__crew_finish"].map(named)).toEqual(["crew.finish", "crew.finish"])
   })
@@ -8569,6 +8563,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `
@@ -8882,6 +8877,7 @@ export default defineToolkit({
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "mcpProxy-calls", when: mcpProxyCall, then: judge }], helpers: [] },
   parts: {},
+  components: {},
   ended: async () => {},
 })
 `

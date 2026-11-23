@@ -1,11 +1,12 @@
-import { closest, GARDENER, isRecord, type FolderNames, type RoleId, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, parseTemplate, type ComponentId, type FolderNames, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { openPicksOf, roleHeld, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
-import { callName, toolOf, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
+import { componentOf } from "../../../../packages/tend/src/starts"
+import { callName, sourceName, toolOf, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 
@@ -186,6 +187,26 @@ const fillRefusals = (toolkits: ReadonlyMap<string, Toolkit>, filler: Toolkit): 
   )
 }
 
+export const loadedSources = (toolkits: Iterable<Toolkit>): SourceCatalogue => ({
+  ...Object.fromEntries([...toolkits].flatMap((toolkit) => toolkit.publishes.map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: [] }] as const))),
+  ...CORE_SOURCES,
+})
+
+const componentsOf = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => [...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => componentId(toolkit.id, name)))
+
+const componentRefusals = (toolkit: Toolkit, sources: SourceCatalogue): readonly string[] =>
+  Object.keys(toolkit.components).flatMap((name) => {
+    const id = componentId(toolkit.id, name)
+    const regions = toolkit.components[name]!
+    const unbound = regions.flatMap((region) => {
+      const bound = isRecord(region.source) && typeof region.source.name === "string" ? region.source.name : null
+      return bound === null || Object.hasOwn(sources, bound) ? [] : [`the component ${id} binds ${bound} in its region "${region.id}", which no loaded toolkit publishes: the closest are ${closest(bound, Object.keys(sources)).join(", ")}`]
+    })
+    if (unbound.length > 0) return unbound
+    const parsed = parseTemplate({ id, regions }, sources)
+    return parsed.kind === "refused" ? [`the component ${id} is no board: ${parsed.reasons.join(" ")}`] : []
+  })
+
 export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[]): Promise<Loaded> => {
   try {
     const layouts: Layout[] = []
@@ -194,6 +215,9 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     const toolkits = withProvided(foundToolkits, provided)
     const misfilled = [...foundToolkits.values()].flatMap(({ path, value }) => fillRefusals(toolkits, value).map((why) => `${path}: ${why}`))
     if (misfilled.length > 0) throw new Refused(misfilled.join("; "))
+    const sources = loadedSources(toolkits.values())
+    const unbound = [...foundToolkits.values()].flatMap(({ path, value }) => componentRefusals(value, sources).map((why) => `${path}: ${why}`))
+    if (unbound.length > 0) throw new Refused(unbound.join("; "))
     const found = await loaded(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles })), ROLE)
     const base = baseCalls(toolkits.values())
     const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))
@@ -205,6 +229,8 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     if (held.length > 0) throw new Refused(held.join("; "))
     const carried = [...found.values()].flatMap(({ path, value }) => value.carries.flatMap((id) => carryRefusal(toolkits, value.id, id).map((why) => `${path}: ${why}`)))
     if (carried.length > 0) throw new Refused(carried.join("; "))
+    const unstarted = [...found.values()].flatMap(({ path, value }) => (componentOf({ toolkit: (id) => toolkits.get(id) ?? null }, value.board) === null ? [`${path}: ${value.id} starts its board from ${value.board}, which no toolkit declares: the closest are ${closest(value.board, componentsOf(toolkits.values())).join(", ")}`] : []))
+    if (unstarted.length > 0) throw new Refused(unstarted.join("; "))
     const infos = roleInfos(roles, toolkits)
     const supervising = [...toolkits.values()].filter((toolkit) => toolkit.supervises !== null).sort((a, b) => a.id.localeCompare(b.id))
     const registry: Registry = {

@@ -1,33 +1,6 @@
-import {
-  type At,
-  addRegion,
-  AskId,
-  CORE_SOURCES,
-  GARDENER,
-  lockedBoard,
-  PageId,
-  RegionId,
-  RoleId,
-  starterBoard,
-  TendyId,
-  ThreadId,
-  ToolkitId,
-  withProposal,
-  type ArchivedLine,
-  type Ask,
-  type Changed,
-  type GardenBoard,
-  type PageAsked,
-  type PageRead,
-  type Parsed,
-  type Region,
-  type RoleInfo,
-  type SourceCatalogue,
-  type Template,
-  type WaitingCall,
-  type WorkState,
-} from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, lockedBoard, PageId, RegionId, RoleId, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type SourceCatalogue, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
+import { startingBoard } from "../../protocol/test-support/garden-boards"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
 
@@ -115,13 +88,13 @@ const boardOf = (outcome: Changed): GardenBoard => {
 const withRegion = (board: GardenBoard, region: Region): GardenBoard => lockedBoard(templateOf(addRegion(board.template, region, CATALOGUE)))
 
 const homeBoard = (): GardenBoard =>
-  withRegion(starterBoard("home"), { id: RegionId.spelled("databases"), title: "Databases", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-list", source: { name: LEASES, params: {} } })
+  withRegion(startingBoard("home"), { id: RegionId.spelled("databases"), title: "Databases", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-list", source: { name: LEASES, params: {} } })
 
 const withPlan = (): GardenBoard =>
-  withRegion(starterBoard("garden"), { id: PLAN_REGION, title: "Plan", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } })
+  withRegion(startingBoard("garden"), { id: PLAN_REGION, title: "Plan", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } })
 
 const withRemoval = (): GardenBoard =>
-  boardOf(withProposal(starterBoard("garden"), { kind: "remove", region: "canvas" }, { id: "p-pairing-1", by: { kind: "tendy", tendy: FERN }, at: "2026-11-11T11:10:00Z" }, CATALOGUE))
+  boardOf(withProposal(startingBoard("garden"), { kind: "remove", region: "canvas" }, { id: "p-pairing-1", by: { kind: "tendy", tendy: FERN }, at: "2026-11-11T11:10:00Z" }, CATALOGUE))
 
 type Planted = Omit<Tendy, "name" | "startedAt">
 
@@ -137,7 +110,8 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   activeAt: "2026-11-11T11:20:00.000Z",
   helping: null,
   proposedName: null,
-  board: starterBoard("garden"),
+  board: startingBoard("garden"),
+  troubles: [],
 })
 
 const tendies = (): readonly Tendy[] =>
@@ -375,5 +349,5 @@ export const HAZEL = TendyId.spelled("t-hazel")
 
 export const gardenerInsideFixture = (): Data => {
   const data = fixture()
-  return { ...data, tendies: [...data.tendies, tendyOf({ ...plant(HAZEL, GARDENER, JUNIPER, { kind: "idle" }), board: starterBoard("home") })] }
+  return { ...data, tendies: [...data.tendies, tendyOf({ ...plant(HAZEL, GARDENER, JUNIPER, { kind: "idle" }), board: startingBoard("home") })] }
 }

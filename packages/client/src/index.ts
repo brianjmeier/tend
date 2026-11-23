@@ -5,6 +5,7 @@ import {
   PROCEDURES,
   at,
   decodeGardenBoard,
+  regionTrouble,
   list,
   machineEntry,
   gardenAutomations,
@@ -107,6 +108,7 @@ export const tendy = struct<Tendy>({
   startedAt: at,
   activeAt: at,
   board: gardenBoard,
+  troubles: list(regionTrouble),
 })
 
 export const drawn = madeOrUnknown(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker }))

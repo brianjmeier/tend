@@ -3,7 +3,7 @@ import { frame, openMenu } from "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { starterBoard, type Subject, type TendyId } from "../../../../packages/protocol/src/index"
+import { type Subject, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Act, Board } from "../../../../packages/view/src/index"
 import { BILLING, drawnWith, DUSK_OTTER, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_SCENE, TIDAL_WREN, type Scene } from "../../test-support/boards"
 import type { Layout } from "../screen/screen"
@@ -11,6 +11,7 @@ import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { GardenShell } from "./shell"
 import { openingOf, useTabs, type OpenTab } from "./tabs"
+import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 afterEach(cleanup)
 
@@ -21,9 +22,9 @@ const automationsOff = (board: Board): Board => ({ ...board, tendy: { ...board.t
 const boardsIn =
   (scene: Scene) =>
   (tab: Subject): Board | null => {
-    if (tab.kind === "home") return automationsOff(homeBoard(scene, starterBoard("home").template))
+    if (tab.kind === "home") return automationsOff(homeBoard(scene, startingBoard("home").template))
     if (tab.kind !== "tendy" || names(tab.tendy) === null) return null
-    return automationsOff(gardenBoard(scene, tab.tendy, starterBoard("garden").template))
+    return automationsOff(gardenBoard(scene, tab.tendy, startingBoard("garden").template))
   }
 
 type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number; readonly scroll: FakeScroll; readonly scene: Scene }

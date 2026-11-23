@@ -1,6 +1,5 @@
-import { at, decodeWith, dict, flag, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
-import type { SourceBinding } from "./garden-template"
-import { AskId, BoardId, ComponentId, PageId, RegionId, TendyId, ToolkitId } from "./ids"
+import { at, decodeWith, flag, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { AskId, PageId, RegionId, TendyId, ToolkitId } from "./ids"
 import { settingFields, type Setting } from "./settings"
 import { workState, type WorkState } from "./state"
 
@@ -63,8 +62,6 @@ export const subject = union<Subject>({
   terminal: { tendy: TendyId },
 })
 
-export const sourceBinding = struct<SourceBinding>({ name: text, params: dict(text, text) })
-
 export type GridColumn = { readonly label: string; readonly beside: readonly View[] }
 
 export type GridRow = {
@@ -88,7 +85,6 @@ export type View =
   | { readonly kind: "ask"; readonly from: TendyId; readonly ask: AskId }
   | { readonly kind: "note"; readonly by: string; readonly at: At; readonly text: string }
   | { readonly kind: "progress"; readonly value: number; readonly max: number }
-  | { readonly kind: "board"; readonly tendy: TendyId; readonly board: BoardId }
   | { readonly kind: "conversation"; readonly tendy: TendyId }
   | { readonly kind: "desk"; readonly tendy: TendyId }
   | ({ readonly kind: "setting" } & Setting)
@@ -97,7 +93,6 @@ export type View =
   | { readonly kind: "opens"; readonly label: string; readonly subject: Subject }
   | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId }
   | { readonly kind: "word"; readonly words: string; readonly tone: Tone }
-  | { readonly kind: "placed"; readonly component: ComponentId; readonly source: SourceBinding }
   | { readonly kind: "unknown"; readonly value: Json }
 
 type Entry<K extends View["kind"]> = Omit<Extract<View, { readonly kind: K }>, "kind">
@@ -120,7 +115,6 @@ const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
   ask: struct({ from: TendyId, ask: AskId }),
   note: struct({ by: text, at, text }),
   progress: struct({ value: whole, max: whole }),
-  board: struct({ tendy: TendyId, board: BoardId }),
   conversation: struct({ tendy: TendyId }),
   desk: struct({ tendy: TendyId }),
   setting: struct(settingFields),
@@ -129,7 +123,6 @@ const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
   opens: struct({ label: text, subject }),
   page: struct({ tendy: TendyId, page: PageId }),
   word: struct({ words: text, tone: words<Tone>(["calm", "amber", "red"]) }),
-  placed: struct({ component: ComponentId, source: sourceBinding }),
   unknown: struct({ value: json }),
 }
 

@@ -18,7 +18,7 @@ export default defineRole({
   skills: [{ name: "gardening", description: "How the Tendy at the head of a garden works. Read it before your first action.", body: GARDENING }],
   settings: [],
   secrets: [],
-  template: "home",
+  board: "board.home",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },

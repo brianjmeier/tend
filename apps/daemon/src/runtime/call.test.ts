@@ -105,6 +105,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     base: false,
     supervises: null,
     parts: {},
+    components: {},
     ended: async (tend) => c.byTool(tend),
   })
   const probe = defineToolkit({
@@ -171,6 +172,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     base: false,
     supervises: null,
     parts: {},
+    components: {},
     ended: async () => {},
   })
   const git = defineToolkit({
@@ -187,6 +189,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     base: false,
     supervises: null,
     parts: {},
+    components: {},
     ended: async () => {},
   })
   const look: Supervisor = {
@@ -202,7 +205,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     },
   }
   const role = (id: string, tools: readonly string[]): Role =>
-    defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
   const watch = defineToolkit({
     id: "watch",
     name: "Watch",
@@ -217,6 +220,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
     parts: {},
+    components: {},
     ended: async () => {},
   })
   const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash"]

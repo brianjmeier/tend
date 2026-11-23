@@ -130,7 +130,7 @@ const viewOf = (scene: Scene, of: TendyId, region: Region, header: SourceView): 
 const ordered = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
 
 const regionsOf = (scene: Scene, of: TendyId, template: Template, header: SourceView): readonly BoardRegion[] =>
-  ordered(template.regions).map((region) => ({ region, view: viewOf(scene, of, region, header), proposals: [] }))
+  ordered(template.regions).map((region) => ({ region, view: viewOf(scene, of, region, header), trouble: null, proposals: [] }))
 
 const talkOn = (regions: readonly BoardRegion[], of: TendyId): FloatingTendy["talk"] => (regions.some(({ view }) => view?.shape === "conversation") ? null : { kind: "tendy", tendy: of })
 

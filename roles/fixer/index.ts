@@ -172,7 +172,7 @@ export default defineRole({
   ],
   settings: [{ id: "fixer.repository", label: "The repository each Fixer works in, in a worktree of its own", default: "", control: { kind: "repository" }, refuses: refusesNothing }],
   secrets: [],
-  template: "pull-request",
+  board: "pr.pull-request",
   helpers: [],
   carries: [],
   worksIn: { kind: "worktree", repository: "fixer.repository" },

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { lockedBoard, PageId, RegionId, starterBoard, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
+import { lockedBoard, PageId, RegionId, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, type Place } from "../boards/index"
 import { openWriter, type Writer } from "../state/index"
 import { drawsKey, draws, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
+import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
 const FERN = TendyId.spelled("t-fern")
@@ -46,9 +47,9 @@ type Bench = {
 
 const PLACES = (): Map<TendyId, Place> =>
   new Map<TendyId, Place>([
-    [FERN, { kind: "here", name: "fern", starter: starterBoard("garden") }],
-    [MOSS, { kind: "here", name: "moss", starter: starterBoard("garden") }],
-    [HOME, { kind: "here", name: "home", starter: starterBoard("home") }],
+    [FERN, { kind: "here", name: "fern", starter: startingBoard("garden") }],
+    [MOSS, { kind: "here", name: "moss", starter: startingBoard("garden") }],
+    [HOME, { kind: "here", name: "home", starter: startingBoard("home") }],
     [REED, { kind: "ended", name: "reed" }],
   ])
 
@@ -238,7 +239,7 @@ describe("one page's words are read by its Tendy and its id", () => {
     await bench.draws.page(FERN, CANVAS, NOTES, md("kept"))
     await keepBoard(bench, FERN, boardOf([region("plan", 1, "garden.drawing")]))
     const offBoard = bench.draws.read(FERN, NOTES)
-    await keepBoard(bench, FERN, starterBoard("garden"))
+    await keepBoard(bench, FERN, startingBoard("garden"))
     await bench.draws.draw(FERN, CANVAS, prose("over"), byTendy(FERN))
     const drawnOver = bench.draws.read(FERN, NOTES)
     const words = 'fern does not show a page "notes" now'
@@ -300,7 +301,7 @@ describe("only a region left to its Tendy is filled", () => {
     const part = partOf(bench, FERN)
     await keepBoard(bench, FERN, boardOf([region("plan", 1, "garden.drawing")]))
     const gone = [bench.draws.drawn(), bench.draws.pages(), partOf(bench, FERN)]
-    await keepBoard(bench, FERN, starterBoard("garden"))
+    await keepBoard(bench, FERN, startingBoard("garden"))
     expect(gone).toEqual([[], [], part])
     expect(bench.draws.drawn().map((one) => one.region)).toEqual([CANVAS])
   })

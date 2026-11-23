@@ -1,15 +1,18 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { CORE_SOURCES, GARDENER, parseTemplate, PROPOSALS_PER_BOARD, RoleId, shownRegions, starterBoard, TendyId, type GardenBoard, type Json, type Proposer, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, type GardenBoard, type Json, type Proposer, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
 import { fixture, FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { fillBoard } from "../../../../packages/view/src/fill"
 import { loadRegistry, toolkitsPicked, type Registry } from "../registry/index"
+import { partKey } from "../runtime/stores"
 import { openWriter, type Writer } from "../state/index"
-import { boardKey, boards, catalogueOf, shownBoard, starterOf, type Boards, type Place } from "./index"
+import { startedBoard } from "../../../../packages/tend/src/starts"
+import { boardKey, boards, catalogueOf, forgetSavedTemplates, shownBoard, type Boards, type Place } from "./index"
+import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
 const HOME = TendyId.spelled("t-home")
@@ -37,8 +40,8 @@ type Bench = {
 
 const PLACES = (): Map<TendyId, Place> =>
   new Map<TendyId, Place>([
-    [HOME, { kind: "here", name: "home", starter: starterBoard("home") }],
-    [FERN, { kind: "here", name: "fern", starter: starterBoard("garden") }],
+    [HOME, { kind: "here", name: "home", starter: startingBoard("home") }],
+    [FERN, { kind: "here", name: "fern", starter: startingBoard("garden") }],
     [REED, { kind: "ended", name: "reed" }],
   ])
 
@@ -233,11 +236,11 @@ describe("a kept board", () => {
     on.board(HOME)
     on.board(FERN)
     expect(boardParts(on.writer)).toEqual([])
-    on.places.set(FERN, { kind: "here", name: "fern", starter: starterBoard("blank") })
-    expect(on.board(FERN).template.id).toBe("blank")
+    on.places.set(FERN, { kind: "here", name: "fern", starter: startingBoard("blank") })
+    expect(on.board(FERN).template.id).toBe("board.blank")
     await proposalOf(on, FERN_BOARD, running, PERSON)
     await on.boards.lock(FERN_BOARD)
-    on.places.set(FERN, { kind: "here", name: "fern", starter: starterBoard("home") })
+    on.places.set(FERN, { kind: "here", name: "fern", starter: startingBoard("home") })
     expect(ids(on.board(FERN).template.regions)).toEqual(["running"])
     expect(boardParts(on.writer)).toEqual([boardKey(FERN)])
   })
@@ -253,8 +256,40 @@ describe("a kept board", () => {
   test("a board kept in a shape this version cannot read shows the role's starter, and a change to it is refused in words", async () => {
     const on = await bench()
     await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), { template: "torn" }]]))
-    expect(on.board(HOME)).toEqual(starterBoard("home"))
+    expect(on.board(HOME)).toEqual(startingBoard("home"))
     expect(await on.boards.propose(HOME_BOARD, { kind: "add", region: running }, PERSON)).toEqual({ kind: "refused", reasons: ["home's board is kept in a shape this version cannot read, so it is left as it is."] })
+  })
+
+  test("a board kept in the shape main writes, with a region naming a component this version does not draw, reads as it was: that one region is in trouble in words, and the rest of the board still changes", async () => {
+    const on = await bench()
+    const queue = { id: "queue", title: "Queue", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "pr-queue", source: { name: "garden.tendies", params: {} } }
+    const kept = { template: { id: "home", regions: [...startingBoard("home").template.regions, queue] }, proposals: [] }
+    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
+    expect(on.board(HOME)).toEqual(kept as never)
+    expect(troublesOf(on.board(HOME), CORE_SOURCES)).toEqual([{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }])
+    await proposalOf(on, HOME_BOARD, running, PERSON)
+    expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "queue", "running"])
+  })
+
+  test("a region whose source no loaded toolkit publishes is the one region in trouble, saying so", async () => {
+    const on = await bench()
+    await proposalOf(on, HOME_BOARD, pantry, PERSON)
+    await on.boards.lock(HOME_BOARD)
+    expect([troublesOf(on.board(HOME), STOCKED), troublesOf(on.board(HOME), CORE_SOURCES)]).toEqual([
+      [],
+      [{ region: "pantry", why: "pantry.stocked is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." }],
+    ])
+  })
+
+  test("templates main saved in the state document are removed on first start, and every other part is kept", async () => {
+    const on = await bench()
+    const saved = { template: { id: "billing", regions: [] }, from: null, first: 0 }
+    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[partKey(["templates", "billing"]), saved], [partKey(["templates", "desk"]), { ...saved, first: 1 }]]))
+    await proposalOf(on, HOME_BOARD, running, PERSON)
+    await forgetSavedTemplates(on.writer)
+    const again = await reopened(on)
+    expect(again.writer.doc().keys().filter((key) => key.startsWith("templates/") || key.startsWith("boards/"))).toEqual([boardKey(HOME)])
   })
 
   test("a board the state document cannot take is refused in words", async () => {
@@ -329,17 +364,21 @@ const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     base: false,
     supervises: null,
     parts: {},
+    components: {},
     ended: async () => {},
   })
 
-const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { garden: [] }, ended: async () => {} })
+
+const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const registryOf = async (modules: Readonly<Record<string, unknown>>): Promise<Registry> => {
   const files = memFiles()
   await files.createDirAll("/code/toolkits")
   await files.createDirAll("/code/roles")
-  for (const path of Object.keys(modules)) await files.writeAtomic(path, new Uint8Array())
-  const loaded = await loadRegistry(files, async (path) => modules[path], ["/code"], [])
+  const all: Readonly<Record<string, unknown>> = { "/code/toolkits/board.ts": { default: BOARD_KIT }, ...modules }
+  for (const path of Object.keys(all)) await files.writeAtomic(path, new Uint8Array())
+  const loaded = await loadRegistry(files, async (path) => all[path], ["/code"], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }
@@ -366,7 +405,7 @@ describe("the stock board a Fixer gets", () => {
   test("shows the pull requests at their bar as pr lists them, with nothing set by the person", async () => {
     const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
     if (loaded.kind === "refused") throw new Error(loaded.why)
-    const board = starterOf(loaded.registry.role(RoleId.spelled("fixer")))
+    const board = startedBoard(loaded.registry, RoleId.spelled("fixer"), [])
     const region = board.template.regions.find((one) => one.source.name === "pr.landable")
     expect([region?.title, region?.component, parseTemplate(board.template, catalogueOf(loaded.registry, toolkitsPicked(loaded.registry))).kind]).toEqual(["May merge", "bound-list", "template"])
     const data = fixture()

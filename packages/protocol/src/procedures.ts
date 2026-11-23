@@ -3,8 +3,8 @@ import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
 import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
 import { filter, boardFilter } from "./filters"
-import { decodeEdit, decodeTemplate } from "./garden-board"
-import type { BoardEdit, Template } from "./garden-template"
+import { decodeEdit } from "./garden-board"
+import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { daemonReport, reportAsked } from "./health"
 import { landing } from "./landing"
@@ -178,11 +178,6 @@ export const resolving = struct<Resolving>({ thread: ThreadId, resolved: flag })
 export type ReplyOn = { readonly thread: ThreadId; readonly body: string }
 export const replyOn = struct<ReplyOn>({ thread: ThreadId, body: text })
 
-const template: Decoder<Template> = { decode: decodeTemplate }
-
-export type TemplateWriting = { readonly template: Template }
-export const templateWriting = struct<TemplateWriting>({ template })
-
 export type Goes = "now" | "after"
 export const goes = words<Goes>(["now", "after"])
 
@@ -339,8 +334,6 @@ export const PROCEDURES = {
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),
   "boards.discard": procedure(boardOf, boardChanged, itsBoard, unkept),
   "boards.lock": procedure(boardOf, boardChanged, itsBoard, unkept),
-  "templates.list": procedure(noInput, list(template), daemon, unkept),
-  "templates.write": procedure(templateWriting, answer, daemon, unkept),
   "roles.list": procedure(noInput, list(roleInfo), daemon, unkept),
   "roles.words": procedure(roleOf, roleWords, daemon, unkept),
   "tendies.list": procedure(noInput, list(tendyLine), daemon, unkept),

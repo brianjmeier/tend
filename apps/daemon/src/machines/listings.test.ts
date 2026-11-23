@@ -44,6 +44,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   startedAt: new Date(FAKE_START).toISOString(),
   activeAt: new Date(FAKE_START).toISOString(),
   board: BOARD,
+  troubles: [],
 })
 
 const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()

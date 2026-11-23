@@ -17,7 +17,7 @@ const NUDGE = "@review-bot please resolve the threads you opened"
 
 const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const onWords = defineToolkit({
   id: "words-safety",
@@ -40,6 +40,7 @@ const onWords = defineToolkit({
     helpers: [],
   },
   parts: {},
+  components: {},
   ended: async () => {},
 })
 
@@ -66,6 +67,7 @@ const lander = (heard: Heard) =>
       },
     },
     parts: {},
+    components: {},
     ended: async () => {},
   })
 

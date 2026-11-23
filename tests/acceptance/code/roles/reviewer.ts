@@ -7,7 +7,7 @@ export default defineRole({
   skills: [{ name: "reviewing", description: "How a Reviewer works. Read it before you start.", body: "Review what the Tendy that started you built, and mail it what you found with `crew.mail`." }],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },

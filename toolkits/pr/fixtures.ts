@@ -11,7 +11,7 @@ export const ONE = { owner: "o", repo: "r", number: 1 }
 
 const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pulls"]
 
-const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const allowing = (id: string, rule: (call: GatedCall) => Ruling): Toolkit =>
   defineToolkit({
@@ -25,6 +25,7 @@ const allowing = (id: string, rule: (call: GatedCall) => Ruling): Toolkit =>
     base: false,
     supervises: { covers: "owner", supervisors: [{ id: "reviewer-requests", when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.requestReview" ? call : null), then: async (_tend: Tend, call: GatedCall) => rule(call) }], helpers: [] },
     parts: {},
+    components: {},
     ended: async () => {},
   })
 

@@ -10,7 +10,7 @@ import { MCP_PROXY_REDIRECT_URL, mcpProxy } from "./index"
 import { mcpProxyToolkit } from "./toolkit"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const runQuery: FakeTool = {
   name: "run_query",

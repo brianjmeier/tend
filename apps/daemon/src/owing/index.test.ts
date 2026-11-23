@@ -28,10 +28,11 @@ const chore = defineToolkit({
   base: false,
   supervises: null,
   parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: "chore.finish" } },
+  components: {},
   ended: async () => {},
 })
 
-const worker = defineRole({ id: "worker", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const worker = defineRole({ id: "worker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const entry = (id: Tendy, name: string, parent: Tendy | null): RosterEntry => ({ id, name, role: parent === null ? GARDENER : RoleId.spelled("worker"), parent, machine: "local" as RosterEntry["machine"], worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null })
 

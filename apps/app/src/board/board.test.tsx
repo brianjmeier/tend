@@ -5,7 +5,7 @@ import { useState } from "react"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { fakeClient } from "../../../../packages/client/src/fake"
-import { AskId, own, PageId, RegionId, RoleId, starterBoard, TendyId, type Download, type Region, type Template } from "../../../../packages/protocol/src/index"
+import { AskId, own, PageId, RegionId, RoleId, TendyId, type Download, type Region, type Template } from "../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, ProposalView, SourceView, TendyRowView } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -31,6 +31,7 @@ import { answersBodies, namedBy } from "../../test-support/pages"
 import { ListingKept, Surfacing } from "../regions/regions"
 import { DownloadsShelf, type DownloadsView } from "../files/downloads"
 import { GardenBoard, type Seat } from "./board"
+import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 afterEach(cleanup)
 
@@ -108,7 +109,7 @@ const proposing = (board: Board, id: string, proposals: readonly ProposalView[])
 
 const BILLING_BOARD = gardenBoard(SAMPLE_SCENE, BILLING, SAMPLE_GARDEN)
 
-const STARTER_HOME = starterBoard("home").template
+const STARTER_HOME = startingBoard("home").template
 
 const moved = (template: Template, moves: Readonly<Record<string, Region["area"]>>): Template => ({
   ...template,
@@ -160,7 +161,7 @@ describe("a garden's board", () => {
   })
 
   test("the board a Tendy starts with is its canvas, two thirds wide, beside what needs you over its conversation; its Tendy rests in the corner the conversation does not take", () => {
-    drawn(gardenBoard(SAMPLE_SCENE, BILLING, starterBoard("garden").template))
+    drawn(gardenBoard(SAMPLE_SCENE, BILLING, startingBoard("garden").template))
 
     expect(regionIds()).toEqual(["canvas", "asks", "conversation"])
     expect([region("canvas").style.gridColumn, region("canvas").style.gridRow]).toEqual(["1 / span 8", "1 / span 2"])
@@ -174,7 +175,7 @@ describe("a garden's board", () => {
   test("a conversation takes the height its region is given and no more, so a long one scrolls inside it and never pushes the box to write in off the board", () => {
     drawnWith(
       <Surfacing.Provider value={{ conversation: (tendy) => <div data-surface={tendy} /> }}>
-        <GardenBoard board={gardenBoard(SAMPLE_SCENE, BILLING, starterBoard("garden").template)} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
+        <GardenBoard board={gardenBoard(SAMPLE_SCENE, BILLING, startingBoard("garden").template)} onAct={() => {}} seat={null} onSeat={NO_SEAT} arranged="grid" />
       </Surfacing.Provider>,
     )
 
@@ -421,6 +422,15 @@ describe("a garden's board", () => {
     expect(within(region("running")).getByRole("alert").textContent).toBe("Always running could not draw: garden.running sent list, and always-running shows running.")
   })
 
+  test("a region in trouble says why inside that region alone, and the rest of the board still draws", () => {
+    const queue: Region = { id: "queue", title: "Queue", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "pr-queue", source: { name: "garden.tendies", params: {} } }
+    const why = "pr-queue is a component this version of Tend does not draw."
+    drawn({ ...HOME_BOARD, regions: [...HOME_BOARD.regions, { region: queue, view: null, trouble: why, proposals: [] }] })
+
+    expect(within(region("queue")).getByRole("alert").textContent).toBe(`Queue cannot be drawn: ${why}`)
+    expect(within(region("running")).queryByRole("alert")).toBeNull()
+  })
+
   test("Tendies stand side by side with no names, one level only, each in its role's colour and holding the pose of its state; a press opens that Tendy and hovering says its role, what it is doing and how many it started", async () => {
     const { view, acts } = drawn(BILLING_BOARD)
     const tendies = region("tendies")
@@ -596,7 +606,7 @@ describe("a garden's board", () => {
     const note: Region = { id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } }
     drawn({
       ...BILLING_BOARD,
-      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "view", pieces: [{ kind: "words", words: "Retries" }, { kind: "words", words: "Retries back off." }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, proposals: [] }],
+      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "view", pieces: [{ kind: "words", words: "Retries" }, { kind: "words", words: "Retries back off." }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, trouble: null, proposals: [] }],
     })
 
     expect(region("note").querySelector("header")!.textContent).toBe("Notedrawn by tidal-wren")
@@ -762,7 +772,7 @@ describe("a garden's board", () => {
   test("the foot of a page under the resting Tendy scrolls clear of it: padded by the Tendy's height, by less once it is tucked away, and by nothing once it is carried to the top or over another region", async () => {
     const notes = PageId.spelled("notes")
     const bodies = [{ tendy: BILLING, page: notes, revision: 1, body: { kind: "markdown" as const, markdown: "# Notes\n\nWe ship on Friday." } }]
-    const paged = withView(gardenBoard(SAMPLE_SCENE, BILLING, starterBoard("garden").template), "canvas", {
+    const paged = withView(gardenBoard(SAMPLE_SCENE, BILLING, startingBoard("garden").template), "canvas", {
       shape: "canvas",
       view: { tendy: BILLING, drawn: { by: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, format: "markdown", revision: 1 } } },
     })
@@ -832,7 +842,7 @@ describe("a garden's board", () => {
   test("a proposed region says who proposed it and what it changes, and Keep and Drop each carry a glyph: Keep settles it in place and calls nothing, Drop sends the drop with the Tendy and the proposal", () => {
     const note: Region = { id: "note", title: "Always running", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") }
     const { view, acts } = drawn(
-      changing({ ...HOME_BOARD, regions: [...HOME_BOARD.regions, { region: note, view: null, proposals: [{ id: "proposal-1", change: "add", by: "tidal-wren" }] }] }),
+      changing({ ...HOME_BOARD, regions: [...HOME_BOARD.regions, { region: note, view: null, trouble: null, proposals: [{ id: "proposal-1", change: "add", by: "tidal-wren" }] }] }),
     )
     const proposed = region("note")
 

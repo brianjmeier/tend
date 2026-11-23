@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { STARTER_BOARDS, type WorkState } from "../../protocol/src/index"
+import { type WorkState } from "../../protocol/src/index"
 import { dataContract } from "./contract"
 import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture, LEASES, linkDownFixture, waitingFixture } from "./fake"
 import { homeOf } from "./index"
+import { STARTING } from "../../protocol/test-support/garden-boards"
 
 dataContract("the fixture", fixture)
 
@@ -60,9 +61,9 @@ describe("the fixture", () => {
 
   test("opens Home on the home starter board with a region for what a tool Home holds publishes, and its gardens on the garden starter board", () => {
     const home = homeOf(data)!
-    expect(home.board.template.regions.slice(0, STARTER_BOARDS.home.regions.length)).toEqual([...STARTER_BOARDS.home.regions])
+    expect(home.board.template.regions.slice(0, STARTING.home.regions.length)).toEqual([...STARTING.home.regions])
     expect(home.board.template.regions.map((region) => region.source.name)).toContain(LEASES)
-    below(home.id).forEach((tendy) => expect(tendy.board.template.id).toBe(STARTER_BOARDS.garden.id))
+    below(home.id).forEach((tendy) => expect(tendy.board.template.id).toBe(STARTING.garden.id))
   })
 
   test("gives every region of its boards something to show", () => {

@@ -1,6 +1,6 @@
 import {
   CORE_SOURCES,
-  COMPONENTS,
+  shapeOfComponent,
   decodeWith,
   growsFrom,
   list,
@@ -247,7 +247,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const publishedIn = (region: Region): SourceView | null => {
     const value = publishedAs(data, region.source.name)
-    if (value === null || COMPONENTS[region.component] !== "list") return null
+    if (value === null || shapeOfComponent(region.component) !== "list") return null
     const read = decodeWith(listView, value.value)
     return read.kind === "decoded" ? { shape: "list", view: read.value } : null
   }
@@ -260,11 +260,14 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const proposalOf = (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by) })
 
-  const regions: readonly BoardRegion[] = inOrder(shownRegions(board)).map((region) => ({
-    region,
-    view: CORE_SOURCES[region.source.name] === undefined ? publishedIn(region) : core(region),
-    proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf),
-  }))
+  const troubleIn = (region: Region): string | null => owner.troubles.find((one) => one.region === region.id)?.why ?? null
+
+  const viewIn = (region: Region): SourceView | null => (CORE_SOURCES[region.source.name] === undefined ? publishedIn(region) : core(region))
+
+  const regions: readonly BoardRegion[] = inOrder(shownRegions(board)).map((region) => {
+    const trouble = troubleIn(region)
+    return { region, view: trouble === null ? viewIn(region) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
+  })
 
   const tendy: FloatingTendy = {
     name: owner.name,

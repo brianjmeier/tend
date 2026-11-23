@@ -11,9 +11,9 @@ import { defineToolkit, type Toolkit } from "./toolkit"
 const GARDEN = TendyId.spelled("t-garden")
 
 const kit = (id: string, base: boolean): Toolkit =>
-  defineToolkit({ id, name: id, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, ended: async () => {} })
+  defineToolkit({ id, name: id, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, components: {}, ended: async () => {} })
 
-const role = (id: string, carries: readonly string[]): Role => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries, worksIn: { kind: "folder" } })
+const role = (id: string, carries: readonly string[]): Role => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" } })
 
 const codeOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Code => ({ role: (id) => roles.find((one) => one.id === id) ?? null, toolkit: (id) => toolkits.find((one) => one.id === id) ?? null })
 

@@ -25,7 +25,7 @@ export default defineRole({
   skills: [{ name: "fixing", description: "How a Fixer works. Read it before you start.", body: "Fix what the review found, then mail the reviewer with `crew.mail`." }],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: ["reviewer"],
   carries: [],
   worksIn: { kind: "folder" },

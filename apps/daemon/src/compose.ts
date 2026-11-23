@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, CORE_SOURCES, type Automations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import type { Repo } from "../../../packages/repo/src/index"
@@ -15,7 +15,7 @@ import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
 import { catalogs, type Catalogs } from "./catalogs/index"
-import { answerOf, boards, catalogueOf, type Place } from "./boards/index"
+import { answerOf, boards, catalogueOf, forgetSavedTemplates, type Place } from "./boards/index"
 import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
@@ -64,7 +64,6 @@ import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxyi
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
-import { templates } from "./templates/index"
 import { homeRunsWords, openTendies } from "./tendies/index"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
@@ -217,6 +216,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
   const writer = opened.writer
+  await forgetSavedTemplates(writer)
   if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
@@ -393,7 +393,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const entry = getTendy(showing.roster(), tendy)
     return entry === null ? "off" : automationsOf(settings.read(standsIn(entry), AUTOMATIONS))
   }
-  const kept = templates({ writer, catalogue: CORE_SOURCES })
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
@@ -703,8 +702,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)
         return read.kind === "listed" ? answered(read.listing) : { kind: "refused", error: "invalid", why: read.why }
       }),
-      procedure("templates.list", "app", async () => kept.list()),
-      procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),
       procedure("boards.drop", "app", (input) => layouts.drop(input.board, input.proposal)),
       procedure("boards.discard", "app", (input) => layouts.discard(input.board)),

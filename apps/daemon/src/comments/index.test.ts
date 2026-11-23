@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
-import { BODY_CHARS, PageId, REPLIES_KEPT, starterBoard, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment } from "../../../../packages/protocol/src/index"
+import { BODY_CHARS, PageId, REPLIES_KEPT, TendyId, THREADS_KEPT, ThreadId, type Answer, type Hand, type Json, type Letter, type MailAbout, type NewComment } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Place } from "../boards/index"
 import { openWriter, type PartKey, type Writer } from "../state/index"
 import { comments, commentsKey, PART_BYTES, type Comments } from "./index"
+import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
 const WREN = TendyId.spelled("t-wren")
@@ -35,7 +36,7 @@ type Bench = {
 }
 
 
-const here = (name: string): Place => ({ kind: "here", name, starter: starterBoard("garden") })
+const here = (name: string): Place => ({ kind: "here", name, starter: startingBoard("garden") })
 
 const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, pages: DrawnPage[], mailed: Mailed[]): Promise<Bench> => {
   const answer = await openWriter({ files: fake.files, clock: fake.clock }, DIR, "comments test")

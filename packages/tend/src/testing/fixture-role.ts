@@ -16,7 +16,7 @@ export default defineRole({
   skills: [{ name: "building", description: "How a Builder runs its tests. Read it before you run them.", body: "Lease a database with `databases.lease` before you run the tests, and give it back with `databases.release`." }],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: ["reviewer"],
   carries: [],
   worksIn: { kind: "folder" },

@@ -172,11 +172,6 @@
     "max": 100
   },
   {
-    "kind": "board",
-    "tendy": "t-quiet-heron",
-    "board": "plan"
-  },
-  {
     "kind": "conversation",
     "tendy": "t-quiet-heron"
   },
@@ -276,17 +271,6 @@
     "kind": "page",
     "tendy": "t-quiet-heron",
     "page": "report"
-  },
-  {
-    "kind": "placed",
-    "component": "lease-count",
-    "source": {
-      "name": "tendy.drawing",
-      "params": {
-        "tendy": "t-larder",
-        "drawing": "state"
-      }
-    }
   },
   {
     "kind": "press",

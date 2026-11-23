@@ -212,18 +212,6 @@
       "The proposal \"proposal-2\" no longer applies: The region \"running\" is not on the board. Drop it, then lock."
     ]
   },
-  "templates.list": [
-    {
-      "id": "blank",
-      "regions": []
-    }
-  ],
-  "templates.write": {
-    "kind": "done",
-    "done": {
-      "template": "billing"
-    }
-  },
   "roles.list": [
     {
       "id": "builder",

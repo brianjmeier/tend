@@ -6,7 +6,7 @@ import { garden as planting } from "tend/testing"
 import gardenToolkit from "./index"
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const ALL = ["garden.start", "garden.startOnce", "garden.peers", "garden.end", "garden.rename", "garden.changeRole", "garden.archived", "garden.proposeDeletion"]
 

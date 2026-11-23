@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover"
 import { Component, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
-import { COMPONENTS, GRID_COLUMNS, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
+import { COMPONENTS, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
@@ -41,9 +41,11 @@ function RegionTrouble({ words }: { readonly words: string }) {
   )
 }
 
-function RegionBody({ region, view }: { readonly region: Region; readonly view: SourceView | null }) {
+function RegionBody({ region, view, trouble }: { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null }) {
   const name = region.title ?? region.id
-  if (view === null) {
+  if (trouble !== null) return <RegionTrouble words={`${name} cannot be drawn: ${trouble}`} />
+  const component = region.component
+  if (view === null || !isComponent(component)) {
     return (
       <>
         <RegionHeading title={region.title} count={null} voice="quiet" end={null} />
@@ -54,10 +56,10 @@ function RegionBody({ region, view }: { readonly region: Region; readonly view: 
       </>
     )
   }
-  if (view.shape !== COMPONENTS[region.component]) {
-    return <RegionTrouble words={`${name} could not draw: ${region.source.name} sent ${view.shape}, and ${region.component} shows ${COMPONENTS[region.component]}.`} />
+  if (view.shape !== COMPONENTS[component]) {
+    return <RegionTrouble words={`${name} could not draw: ${region.source.name} sent ${view.shape}, and ${component} shows ${COMPONENTS[component]}.`} />
   }
-  const Render = RENDERS[region.component] as (props: { readonly title: string | null; readonly view: unknown }) => ReactNode
+  const Render = RENDERS[component] as (props: { readonly title: string | null; readonly view: unknown }) => ReactNode
   return (
     <RegionBoundary name={name}>
       <Render title={region.title} view={view.view} />
@@ -319,9 +321,9 @@ function Floating({
   )
 }
 
-const FILLS: ReadonlySet<ComponentName> = new Set(["canvas", "conversation", "gardens", "drawn"])
+const FILLS: ReadonlySet<string> = new Set<ComponentName>(["canvas", "conversation", "gardens", "drawn"])
 
-const PADDING: Readonly<Partial<Record<ComponentName, string>>> = { "tendy-header": "px-4 py-1", conversation: "px-2 py-2" }
+const PADDING: Readonly<Partial<Record<string, string>>> = { "tendy-header": "px-4 py-1", conversation: "px-2 py-2" }
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
@@ -418,7 +420,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
         <div ref={setScroller} className={placing.scroller} data-board-scroller="">
           <div ref={setContent} className={placing.content} style={placing.contentStyle}>
             {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}
-            {board.regions.map(({ region, view, proposals }) => {
+            {board.regions.map(({ region, view, trouble, proposals }) => {
               const leaving = proposals.at(-1)?.change === "remove" && proposals.every((proposal) => kept.has(proposal.id))
               const placed = placing.region(region)
               return (
@@ -447,7 +449,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
                     className={cx("flex min-h-0 min-w-0 flex-1 flex-col", region.component === "canvas" && view !== null ? "" : (PADDING[region.component] ?? "px-4 py-3"), leaving && "opacity-60")}
                   >
                     <FootRoom.Provider value={region.id === under ? footRoom(rests) : 0}>
-                      <RegionBody region={region} view={view} />
+                      <RegionBody region={region} view={view} trouble={trouble} />
                     </FootRoom.Provider>
                   </div>
                 </section>

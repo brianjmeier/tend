@@ -42,7 +42,7 @@ const watched = async (nudge: string): Promise<Watched> => {
   return { g, ...(await holding(g, "fixer")) }
 }
 
-const READS_ONLY = defineRole({ id: "reader", tools: ["pr.view", "pr.owes"], listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const READS_ONLY = defineRole({ id: "reader", tools: ["pr.view", "pr.owes"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const lettersTo = (g: Garden, tendy: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === tendy).map((mail) => mail.body)
 

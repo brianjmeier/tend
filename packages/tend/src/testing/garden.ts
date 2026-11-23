@@ -10,7 +10,6 @@ import {
   nameRefusal,
   replyRefusal,
   replyWords,
-  starterBoard,
   ThreadId,
   tidiedName,
   withProposal,
@@ -78,6 +77,7 @@ import {
 } from "../ports"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
+import { startedBoard } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -158,7 +158,7 @@ const HOST: MachineId = parseMachineId("mac") as MachineId
 
 const HOME = TendyId.spelled("t-home")
 
-const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const CLOSED: Written = { kind: "closed" }
 
@@ -620,7 +620,7 @@ export const garden = (planted: Planted): Garden => {
 
   const toolSources = (): SourceCatalogue =>
     Object.fromEntries([...toolkits.values()].flatMap((toolkit) => toolkit.publishes.map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: [] }] as const)))
-  const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? starterBoard(roles.get(entryOf(tendy).role)?.template ?? "blank")
+  const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, [])
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
     roles: () => [...roles.keys()].sort(),

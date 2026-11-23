@@ -1,4 +1,5 @@
 import { own } from "../src/garden-starter-boards"
+import { lockedBoard, type GardenBoard } from "../src/garden-board"
 import { editTemplate, type Edited, type Parsed, type SourceCatalogue, type Template } from "../src/garden-template"
 
 export const CATALOGUE: SourceCatalogue = {
@@ -52,3 +53,24 @@ export const addedOneByOne = (template: { readonly id: string; readonly regions:
     const outcome = editTemplate(built.template, { kind: "add", region }, catalogue)
     return outcome.kind === "refused" ? outcome : { kind: "template", template: outcome.template }
   }, { kind: "template", template: { id: template.id, regions: [] } })
+
+export const STARTING = {
+  home: {
+    id: "board.home",
+    regions: [
+      { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
+      { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    ],
+  },
+  garden: {
+    id: "board.garden",
+    regions: [
+      { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
+      { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+      { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+    ],
+  },
+  blank: { id: "board.blank", regions: [] },
+} as const satisfies Readonly<Record<string, Template>>
+
+export const startingBoard = (name: keyof typeof STARTING): GardenBoard => lockedBoard(structuredClone(STARTING[name]) as Template)

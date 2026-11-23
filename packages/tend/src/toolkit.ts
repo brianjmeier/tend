@@ -1,4 +1,4 @@
-import { RoleId, SHAPES, type Answer, type Json, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, isRecord, RoleId, SHAPES, type Answer, type Json, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
@@ -82,6 +82,8 @@ export type Published = {
   read(tend: Tend): Promise<Json>
 }
 
+export type Components = { readonly [name: string]: readonly Region[] }
+
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
   readonly name: string
@@ -94,6 +96,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly base: boolean
   readonly supervises: Supervising | null
   readonly parts: { readonly [name: string]: Part }
+  readonly components: Components
   ended(tend: Tend, tendy: TendyId): Promise<void>
 }
 
@@ -120,6 +123,7 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly base: boolean
   readonly supervises: SupervisingDeclaration<Ss> | null
   readonly parts: { readonly [Part in keyof Ps]: PartDeclaration<Ps[Part]> }
+  readonly components: Components
   readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
 }
 
@@ -138,18 +142,34 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const base = typeof declaration.base === "boolean" ? declaration.base : fault("base", "must be true, for a toolkit every role holds, or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
     const parts = partsOf(declaration.parts, { toolkit: id, opens }, fault)
+    const components = componentsOf(declaration.components, id, fault)
     const name = namedOf(declaration.name, fault)
     once([...names, ...parts.flatMap((part) => Object.keys(part.tools))], "tools and parts", fault)
     once([...listens, ...parts.flatMap((part) => part.listens)].map((listener) => listener.id), "listens and parts", fault)
-    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && parts.length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), ended: fn(declaration.ended, "ended", fault) }
+    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && parts.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
+    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), components, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
 
 const namedOf = (declared: unknown, fault: Fault): string => (typeof declared === "string" && declared.trim() !== "" ? oneLine(declared, "name", fault) : fault("name", NAME_WORDS))
 
-const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor or a part"
+const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor, a part or a component"
+
+const COMPONENTS_WORDS = "must be a record of components, each a list of regions: {} when the toolkit declares none"
+
+const componentsOf = (declared: unknown, toolkit: ToolkitId, fault: Fault): Components => {
+  if (!isRecord(declared)) return fault("components", COMPONENTS_WORDS)
+  return Object.fromEntries(
+    Object.keys(declared).map((name) => {
+      const field = `components.${name}`
+      if (ComponentId.parse(`${toolkit}.${name}`).kind === "refused") return fault(field, "names no component: a component's name is one word, with no '.'")
+      const regions = declared[name]
+      if (!Array.isArray(regions) || !regions.every(isRecord)) return fault(field, "must be a list of regions, each { id, title, area, component, source }")
+      return [name, regions as unknown as readonly Region[]]
+    }),
+  )
+}
 
 const PARTS_WORDS = "must be a record of parts, each { tools, fills, listens, skills, owes }: {} when the toolkit hands none"
 

@@ -43,6 +43,7 @@ export const keeper = defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 
@@ -53,7 +54,7 @@ const planner = defineRole({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },

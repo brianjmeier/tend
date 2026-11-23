@@ -52,6 +52,7 @@ export const CAN: Capabilities = {
 export const CODE_FOLDER = "/code"
 
 export const CODE_FILES = [
+  "toolkits/board.ts",
   "toolkits/crew.ts",
   "toolkits/shelf.ts",
   "toolkits/pantry.ts",

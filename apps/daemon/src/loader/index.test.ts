@@ -22,12 +22,12 @@ const toolkitFile = (id: string, tools: readonly string[], says: string | null):
 
 const moduleOf = async (files: Files, text: string): Promise<unknown> => {
   const spec = JSON.parse(text) as Spec
-  if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], skills: [], settings: [], secrets: [], template: "garden", helpers: [], carries: [], worksIn: { kind: "folder" } }) }
+  if ("role" in spec) return { default: defineRole({ id: spec.role, tools: spec.tools, listens: [], skills: [], settings: [], secrets: [], board: "shelf.garden", helpers: [], carries: [], worksIn: { kind: "folder" } }) }
   const says = spec.says === null ? "Counts." : new TextDecoder().decode(await files.read(spec.says))
   const tools = Object.fromEntries(
     spec.tools.map((name) => [name, { says, input: {}, onlyReads: true, call: async () => done("count", 0) }]),
   )
-  return { default: defineToolkit({ id: spec.toolkit, name: `Toolkit ${spec.toolkit}`, settings: [], secrets: [], tools, listens: [], publishes: {}, base: false, supervises: null, parts: {}, ended: async () => {} }) }
+  return { default: defineToolkit({ id: spec.toolkit, name: `Toolkit ${spec.toolkit}`, settings: [], secrets: [], tools, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { garden: [] }, ended: async () => {} }) }
 }
 
 type Builds = {
@@ -219,7 +219,7 @@ describe("the loader", () => {
   })
 
   test("a toolkit the daemon provides is held after a reload as before it", async () => {
-    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, parts: {}, ended: async () => {} })
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { light: { says: "Lights the lamp.", input: {}, onlyReads: false, call: async () => done("lit", true) } }, listens: [], publishes: {}, base: true, supervises: null, parts: {}, components: {}, ended: async () => {} })
     const { files, clock, code, stop } = await planted({}, [lamp], ["/code"])
     const before = builderCalls(code.now())
     await write(files, "/code/roles/builder.ts", roleFile("builder", ["shelf.count"]))

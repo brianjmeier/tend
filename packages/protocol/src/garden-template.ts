@@ -33,6 +33,10 @@ export const COMPONENTS = {
 
 export type ComponentName = keyof typeof COMPONENTS
 
+export const isComponent = (name: string): name is ComponentName => Object.hasOwn(COMPONENTS, name)
+
+export const shapeOfComponent = (name: string): Shape | null => (isComponent(name) ? COMPONENTS[name] : null)
+
 export type GridArea = { readonly column: number; readonly row: number; readonly columns: number; readonly rows: number }
 
 export type SourceBinding = { readonly name: string; readonly params: Readonly<Record<string, string>> }
@@ -41,7 +45,7 @@ export type Region = {
   readonly id: string
   readonly title: string | null
   readonly area: GridArea
-  readonly component: ComponentName
+  readonly component: string
   readonly source: SourceBinding
 }
 
@@ -55,7 +59,6 @@ export const REGION_KEYS = ["id", "title", "area", "component", "source"]
 export const AREA_KEYS = ["column", "row", "columns", "rows"]
 export const SOURCE_KEYS = ["name", "params"]
 
-const isComponent = (name: string): name is ComponentName => Object.hasOwn(COMPONENTS, name)
 const names = (record: object): string => Object.keys(record).sort().join(", ")
 const isWhole = (value: unknown, least: number, most: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= least && value <= most
@@ -168,7 +171,7 @@ const regionOf = (input: Record<string, unknown>, catalogue: SourceCatalogue): R
     id: input.id as string,
     title: input.title as string | null,
     area: { column: area.column, row: area.row, columns: area.columns, rows: area.rows },
-    component: input.component as ComponentName,
+    component: input.component as string,
     source: { name: source.name, params: Object.fromEntries(catalogue[source.name]!.params.map((param) => [param, source.params[param]!])) },
   }
 }

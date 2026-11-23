@@ -52,7 +52,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
 }
 
 const declaring = (id: string, tools: readonly string[], listens: readonly ListenerDeclaration<unknown>[]): Role =>
-  defineRole({ id, tools, listens, skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens, skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const picking = (id: string, tools: readonly string[]): Role => declaring(id, tools, [])
 
@@ -68,6 +68,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     base: false,
     supervises: { covers: "owner", supervisors, helpers: [] },
     parts: {},
+    components: {},
     ended: async () => {},
   })
 
@@ -113,6 +114,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
     base: false,
     supervises: null,
     parts: {},
+    components: {},
     ended: async () => {},
   })
 
@@ -919,6 +921,7 @@ const bell = defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })
 

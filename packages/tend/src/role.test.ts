@@ -12,7 +12,7 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: ["builder"],
   carries: [],
   worksIn: { kind: "folder" },
@@ -30,14 +30,18 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ id: "" }))).toThrow('role "": id not a RoleId')
     expect(() => defineRole(role({ tools: ["hours"] }))).toThrow('role "builder": tools[0] not a CallName')
     expect(() => defineRole(role({ tools: ["hours.now@noon"] }))).toThrow('role "builder": tools[0] not a CallName')
-    expect(() => defineRole(role({ template: "agent" }))).toThrow('role "builder": template "agent" names no starter board: name one of home, garden, pull-request, blank')
     expect(() => defineRole(role({ settings: [{ id: "hours.week", label: "Week", default: 1, control: { kind: "json" }, refuses: refusesNothing }] }))).toThrow(
       'role "builder": settings[0].id hours.week is not declared under builder',
     )
   })
 
-  test("a role's template names a starter board that exists", () => {
-    expect(["home", "garden", "blank"].map((template) => defineRole(role({ template })).template)).toEqual(["home", "garden", "blank"])
+  test("a role names the component its board starts from with its toolkit; a name without its toolkit, or a role written before board, is told what to write", () => {
+    expect(["board.garden", "pr.pull-request"].map((board) => defineRole(role({ board })).board)).toEqual(["board.garden", "pr.pull-request"] as never)
+    expect(() => defineRole(role({ board: "garden" }))).toThrow('role "builder": board "garden" names a component without its toolkit: write it as toolkit.name, as board.garden')
+    expect(() => defineRole(role({ board: "board.two words" }))).toThrow('role "builder": board "board.two words" names no component: must name the component the board starts from, with its toolkit, as board: "board.garden"')
+    const { board: _board, ...before } = role({})
+    // @ts-expect-error
+    expect(() => defineRole({ ...before, template: "garden" })).toThrow('role "builder": template is named board now, and names the component the board starts from with its toolkit: write board: "board.garden" where you wrote template: "garden"')
   })
 
   test("two listeners with one name are refused", () => {

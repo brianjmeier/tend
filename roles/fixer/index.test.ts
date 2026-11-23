@@ -120,7 +120,7 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
   })
 
   test("it says nothing of who judges it, has no helper, and starts on the pull-request board", () => {
-    expect([fixer.template, "supervises" in fixer, "supervisedBy" in fixer, fixer.helpers]).toEqual(["pull-request", false, false, []] as never)
+    expect([fixer.board, "supervises" in fixer, "supervisedBy" in fixer, fixer.helpers]).toEqual(["pr.pull-request", false, false, []] as never)
   })
 
   test("it declares one listener, owed, looking every 120 s: nothing in the Fixer's own file marks its pull request ready", () => {
@@ -227,6 +227,7 @@ const WARDEN = defineToolkit({
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today." }) }], helpers: [] },
   parts: {},
+  components: {},
   ended: async () => {},
 })
 

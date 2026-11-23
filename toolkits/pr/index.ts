@@ -1,4 +1,4 @@
-import { defineToolkit } from "tend"
+import { defineToolkit, own } from "tend"
 
 import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
@@ -25,6 +25,14 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: { reviewer: reviewerPart },
+  components: {
+    "pull-request": [
+      { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
+      { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+      { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+      { id: "landable", title: "May merge", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own(`pr.${LANDABLE}`) },
+    ],
+  },
   ended: async (tend, tendy) => {
     await endClaims(tend, tendy)
     await endReviewing(tend, tendy)

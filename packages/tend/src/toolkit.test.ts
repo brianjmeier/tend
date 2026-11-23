@@ -16,6 +16,7 @@ const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclar
   base: false,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
   ...change,
 })
@@ -29,7 +30,7 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   skills: [],
   settings: [],
   secrets: [],
-  template: "garden",
+  board: "board.garden",
   helpers: ["builder"],
   carries: [],
   worksIn: { kind: "folder" },
@@ -193,13 +194,24 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ settings: [week, week] }))).toThrow('toolkit "hours": settings and secrets names hours.week twice')
     const dated = { now: { says: "Now.", input: { when: { type: "date" } } as never, onlyReads: true, call: async () => done("working", true) } }
     expect(() => defineToolkit(toolkit({ tools: dated }))).toThrow('toolkit "hours": tools.now.input')
-    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor or a part')
+    expect(() => defineToolkit(toolkit({ tools: {} }))).toThrow('toolkit "hours": tools is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor, a part or a component')
   })
 
   test("a toolkit that holds a listener, a published value or a supervisor and no tool loads, for a role to carry", () => {
     expect(Object.keys(defineToolkit(toolkit({ tools: {}, listens: [greet] })).tools)).toEqual([])
     expect(defineToolkit(toolkit({ tools: {}, publishes: { hours: { shape: "list", every: 60_000, read: async () => [] } } })).publishes).toHaveLength(1)
     expect(defineToolkit(toolkit({ tools: {}, supervises: { covers: "owner", supervisors: [judge], helpers: [] } })).supervises?.covers).toBe("owner")
+  })
+
+  test("a toolkit declares components, each a list of regions; a toolkit of one component alone loads; a name that is no word, a component that is no list, or a toolkit written before components is told what to write", () => {
+    const canvas = { id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
+    const loaded = defineToolkit(toolkit({ tools: {}, settings: [], components: { desk: [canvas], empty: [] } }))
+    expect([Object.keys(loaded.components), loaded.components.desk, loaded.components.empty]).toEqual([["desk", "empty"], [canvas], []] as never)
+    expect(() => defineToolkit(toolkit({ components: { "two.words": [canvas] } }))).toThrow("toolkit \"hours\": components.two.words names no component: a component's name is one word, with no '.'")
+    expect(() => defineToolkit(toolkit({ components: { desk: canvas as never } }))).toThrow('toolkit "hours": components.desk must be a list of regions, each { id, title, area, component, source }')
+    const { components: _components, ...before } = toolkit({})
+    // @ts-expect-error
+    expect(() => defineToolkit(before)).toThrow('toolkit "hours": components must be a record of components, each a list of regions: {} when the toolkit declares none')
   })
 
   test("a toolkit declares parts, each with tools, listeners and skills for one Tendy to hold, and a toolkit of one part alone loads", () => {
@@ -278,6 +290,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       base: false,
       supervises: null,
       parts: {},
+      components: {},
       ended: async () => {},
     })
   })
@@ -308,6 +321,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       base: false,
       supervises: null,
       parts: {},
+      components: {},
       ended: async () => {},
     })
   })

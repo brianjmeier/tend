@@ -6,6 +6,7 @@ import { join, resolve } from "node:path"
 import { decodeView, pressesOf, RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import * as sdk from "../../packages/tend/src/index"
+import { startedBoard } from "../../packages/tend/src/starts"
 import { fakeWorld, FAKE_START } from "../../packages/world/src/fake"
 import { realWorld } from "../../packages/world/src/real"
 import { loadCode, type Code } from "../../apps/daemon/src/loader/index"
@@ -56,5 +57,11 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
       ["Merge #41", "presses.merge", []],
       ["Close #41", "presses.close", []],
     ])
+  }, 30_000)
+
+  test("two of its roles start their boards from one component its own toolkit declares, and a shipped role still starts from the board toolkit's", async () => {
+    const registry = (await loaded()).now()
+    const regionsOf = (role: string): readonly string[] => startedBoard(registry, RoleId.spelled(role), []).template.regions.map((region) => region.id)
+    expect([startedBoard(registry, RoleId.spelled("greeter"), []).template.id, regionsOf("greeter"), regionsOf("welcomer"), regionsOf("builder")]).toEqual(["greeting.desk", ["asks", "conversation"], ["asks", "conversation"], ["canvas", "asks", "conversation"]])
   }, 30_000)
 })

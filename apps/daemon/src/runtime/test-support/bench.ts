@@ -9,6 +9,8 @@ import { admission } from "../../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../../packages/tend/src/answers"
 import { type Listener } from "../../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../../packages/tend/src/role"
+import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
+import board from "../../../../../toolkits/board/index"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { startersOf } from "../../../../../packages/tend/src/helpers"
 import { toolOf, ListenerId, toolkitOf } from "../../../../../packages/tend/src/ids"
@@ -21,7 +23,8 @@ import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, Ma
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
-import { answerOf, boards, shownBoard, starterOf } from "../../boards/index"
+import { answerOf, boards, shownBoard } from "../../boards/index"
+import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
 import { draws } from "../../draws/index"
 import { listeners } from "../../listeners/index"
@@ -44,7 +47,7 @@ import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
 import { gardenWrite, keptIn, ROLES_CARRY, ROLES_CARRY_SETTING } from "../../settings/tend"
 
-const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], template: "home", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
@@ -52,7 +55,12 @@ const UNDER = "/bench"
 
 const PERSON: Hand = { kind: "person" }
 
-const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Registry => {
+const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: board.components, ended: async () => {} })
+
+const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_KIT.id) ? toolkits : [...toolkits, BOARD_KIT])
+
+const registryOf = (given: readonly Toolkit[], roles: readonly Role[]): Registry => {
+  const toolkits = withBoards(given)
   const byToolkit = new Map(toolkits.map((toolkit) => [toolkit.id, toolkit]))
   const byRole = new Map(roles.map((role) => [role.id, role]))
   return {
@@ -333,7 +341,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await seated()
     return written
   }
-  const starter = (tendy: TendyId) => starterOf(registry.role(getTendy(up.roster.roster(), tendy)?.role ?? GARDENER_ROLE.id))
+  const starter = (tendy: TendyId) => startedBoard(registry, getTendy(up.roster.roster(), tendy)?.role ?? GARDENER_ROLE.id, [])
   const tendOf = (tendy: TendyId): Tend => {
     const entry = getTendy(up.roster.roster(), tendy)
     if (entry === null) throw new Error(`no Tendy ${tendy} is on the bench's roster`)

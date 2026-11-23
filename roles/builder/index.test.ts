@@ -76,7 +76,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   })
 
   test("it says nothing of who judges it, starts Builders as helpers, and draws a garden's board", () => {
-    expect([builder.template, "supervises" in builder, "supervisedBy" in builder, builder.helpers]).toEqual(["garden", false, false, ["builder"]] as never)
+    expect([builder.board, "supervises" in builder, "supervisedBy" in builder, builder.helpers]).toEqual(["board.garden", false, false, ["builder"]] as never)
   })
 
   test("it declares no listener: a Builder started without a loop is reviewed by nothing", () => {

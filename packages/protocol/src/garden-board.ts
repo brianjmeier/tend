@@ -1,5 +1,5 @@
-import { AREA_KEYS, COMPONENTS, EDIT_KEYS, editTemplate, GRID_COLUMNS, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type ComponentName, type GridArea, type Refused, type Region, type SourceCatalogue, type Template } from "./garden-template"
-import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, type Refuse } from "./decode"
+import { AREA_KEYS, COMPONENTS, EDIT_KEYS, editTemplate, isComponent, GRID_COLUMNS, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type GridArea, type Refused, type Region, type SourceCatalogue, type Template } from "./garden-template"
+import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, struct, text, type Refuse } from "./decode"
 
 export type Proposer =
   | { readonly kind: "person" }
@@ -71,6 +71,22 @@ export const withoutProposal = (board: GardenBoard, id: string, by: Proposer): C
   return { kind: "board", board: { ...board, proposals: onShownRegions(board, board.proposals.filter((candidate) => candidate.id !== id)) } }
 }
 
+export type RegionTrouble = { readonly region: string; readonly why: string }
+
+export const regionTrouble = struct<RegionTrouble>({ region: text, why: text })
+
+const troubleOf = (region: Region, sources: SourceCatalogue): string | null => {
+  if (!isComponent(region.component)) return `${region.component} is a component this version of Tend does not draw.`
+  if (!Object.hasOwn(sources, region.source.name)) return `${region.source.name} is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.`
+  return null
+}
+
+export const troublesOf = (board: GardenBoard, sources: SourceCatalogue): readonly RegionTrouble[] =>
+  shownRegions(board).flatMap((region) => {
+    const why = troubleOf(region, sources)
+    return why === null ? [] : [{ region: region.id, why }]
+  })
+
 export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
 
 export const locked = (board: GardenBoard, catalogue: SourceCatalogue): Changed => {
@@ -78,8 +94,6 @@ export const locked = (board: GardenBoard, catalogue: SourceCatalogue): Changed 
   if (pending.stale.length > 0) return refused(`${pending.stale.join(" ")} Drop it, then lock.`)
   return { kind: "board", board: lockedBoard(pending.template) }
 }
-
-const COMPONENT_NAMES = Object.keys(COMPONENTS) as ComponentName[]
 
 const expectWhole = (value: unknown, least: number, most: number, where: string, refuse: Refuse): number => {
   if (typeof value !== "number" || !Number.isInteger(value) || value < least || value > most) refuse(`${where} must be a whole number from ${least} to ${most}`)
@@ -99,6 +113,12 @@ const decodeArea = (value: unknown, where: string, refuse: Refuse): GridArea => 
 const decodeParams = (value: unknown, where: string, refuse: Refuse): Record<string, string> =>
   Object.fromEntries(Object.entries(expectRecord(value, where, refuse)).map(([key, param]) => [key, expectString(param, `${where}.${key}`, refuse)]))
 
+const decodeDrawnRegion = (value: unknown, where: string, refuse: Refuse): Region => {
+  const region = decodeRegion(value, where, refuse)
+  if (!isComponent(region.component)) refuse(`${where}.component must be one of ${Object.keys(COMPONENTS).join(", ")}`)
+  return region
+}
+
 const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => {
   const record = expectExactRecord(value, REGION_KEYS, where, refuse)
   const source = expectExactRecord(record.source, SOURCE_KEYS, `${where}.source`, refuse)
@@ -106,7 +126,7 @@ const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => 
     id: expectNonEmptyString(record.id, `${where}.id`, refuse),
     title: expectNullableString(record.title, `${where}.title`, refuse),
     area: decodeArea(record.area, `${where}.area`, refuse),
-    component: expectOneOf(record.component, COMPONENT_NAMES, `${where}.component`, refuse),
+    component: expectNonEmptyString(record.component, `${where}.component`, refuse),
     source: { name: expectNonEmptyString(source.name, `${where}.source.name`, refuse), params: decodeParams(source.params, `${where}.source.params`, refuse) },
   }
 }
@@ -121,7 +141,7 @@ const EDIT_KINDS = Object.keys(EDIT_KEYS) as (keyof typeof EDIT_KEYS)[]
 export const decodeEdit = (value: unknown, where: string, refuse: Refuse): BoardEdit => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, EDIT_KINDS, `${where}.kind`, refuse)
   const record = expectExactRecord(value, EDIT_KEYS[kind], where, refuse)
-  if (kind === "add") return { kind, region: decodeRegion(record.region, `${where}.region`, refuse) }
+  if (kind === "add") return { kind, region: decodeDrawnRegion(record.region, `${where}.region`, refuse) }
   const region = expectNonEmptyString(record.region, `${where}.region`, refuse)
   if (kind === "move") return { kind, region, area: decodeArea(record.area, `${where}.area`, refuse) }
   return { kind, region }

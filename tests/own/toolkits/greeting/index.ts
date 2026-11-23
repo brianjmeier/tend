@@ -1,4 +1,4 @@
-import { defineToolkit, done } from "tend"
+import { defineToolkit, done, own } from "tend"
 
 import { greetingFor } from "./words"
 
@@ -15,5 +15,11 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  components: {
+    desk: [
+      { id: "asks", title: "Needs you", area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+      { id: "conversation", title: null, area: { column: 5, row: 1, columns: 8, rows: 2 }, component: "conversation", source: own("garden.conversation") },
+    ],
+  },
   ended: async () => {},
 })

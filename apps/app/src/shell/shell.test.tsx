@@ -4,11 +4,12 @@ import { afterEach, describe, expect, test } from "bun:test"
 import type { ReactNode } from "react"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
-import { starterBoard, TendyId, type Subject } from "../../../../packages/protocol/src/index"
+import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Act, Board } from "../../../../packages/view/src/index"
 import { BILLING, drawnWith, DUSK_OTTER, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_GARDEN, SAMPLE_HOME, SAMPLE_SCENE, TIDAL_WREN, type Scene } from "../../test-support/boards"
 import { GardenShell } from "./shell"
 import { openingOf, useTabs, type OpenTab, type Opening } from "./tabs"
+import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 afterEach(cleanup)
 
@@ -18,7 +19,7 @@ type World = { readonly scene: Scene; readonly names: (tendy: TendyId) => string
 
 const SAMPLE: World = { scene: SAMPLE_SCENE, names: nameIn(SAMPLE_SCENE), home: homeBoard(SAMPLE_SCENE, SAMPLE_HOME) }
 
-const STARTER_HOME: World = { ...SAMPLE, home: homeBoard(SAMPLE_SCENE, starterBoard("home").template) }
+const STARTER_HOME: World = { ...SAMPLE, home: homeBoard(SAMPLE_SCENE, startingBoard("home").template) }
 
 const boardFor = (world: World, tab: Subject): Board | null => {
   if (tab.kind === "home") return world.home

@@ -110,5 +110,6 @@ export default defineToolkit({
   base: true,
   supervises: null,
   parts: {},
+  components: {},
   ended: async () => {},
 })

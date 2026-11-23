@@ -4,7 +4,6 @@ import {
   decodeWith,
   discarded,
   locked,
-  starterBoard,
   withoutProposal,
   withProposal,
   type Answer,
@@ -21,7 +20,6 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { Role } from "../../../../packages/tend/src/role"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { type Registry } from "../registry/index"
@@ -71,7 +69,12 @@ export const shownBoardOr = (doc: Doc, tendy: TendyId, starter: () => GardenBoar
 
 export const shownBoard = (doc: Doc, tendy: TendyId, starter: GardenBoard): GardenBoard => shownBoardOr(doc, tendy, () => starter)
 
-export const starterOf = (role: Role | null): GardenBoard => starterBoard(role?.template ?? "blank")
+const SAVED_TEMPLATES = "templates/"
+
+export const forgetSavedTemplates = async (writer: Writer): Promise<void> => {
+  const saved = writer.doc().keys().filter((key) => key.startsWith(SAVED_TEMPLATES))
+  if (saved.length > 0) await writer.commit(() => new Map(saved.map((key) => [key, null])))
+}
 
 export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): SourceCatalogue => ({
   ...Object.fromEntries(inUse.flatMap((id) => (registry.toolkit(id)?.publishes ?? []).map((one) => [sourceName(id, one.name), { shape: one.shape, params: [] }] as const))),

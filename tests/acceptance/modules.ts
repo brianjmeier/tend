@@ -6,7 +6,7 @@ export const MODULES = {
   conversations: ["turns", "mail", "asks"],
   programs: ["pi", "claude-code", "codex", "opencode", "models"],
   link: ["serve", "helper", "link", "machines", "phone-gateway"],
-  gardens: ["gardens", "boards", "settings", "templates", "comments", "workflows"],
+  gardens: ["gardens", "boards", "settings", "comments", "workflows"],
   app: ["tokens", "view-model", "catalogue", "board", "face", "shell", "regions", "asks", "transcript", "composer", "palette", "settings"],
   toolkits: ["github", "pr", "tickets", "databases", "tunnels", "push", "safety-rules", "messages", "board", "tendy"],
   roles: ["builder", "fixer", "reviewer", "plan", "spec-writer", "safety-reviewer", "upkeep", "gardener"],
