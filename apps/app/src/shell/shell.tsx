@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Acts, Board } from "../../../../packages/view/src/index"
@@ -6,7 +6,7 @@ import type { Layout } from "../screen/screen"
 import { GardenBoard, type Arranged, type Seat } from "../board/board"
 import { cx, Icon, type IconName } from "../kit/icons"
 import type { MenuEntry } from "../kit/menu"
-import { EmptyState, FOCUS_RING, IconButton, Kbd, Press } from "../kit/primitives"
+import { BackPress, EmptyState, FOCUS_RING, IconButton, Kbd, Press, TOUCHED } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, Surfacing, type Surfaces } from "../regions/regions"
 import { dropWords, washRectOf } from "./drag-target"
@@ -332,12 +332,10 @@ const treeRowAt = (target: Element): TendyId | null => {
   return parsed.kind === "id" ? parsed.id : null
 }
 
-const TOUCHED = 44
-
 function Bar({ title, back, end }: { readonly title: string; readonly back: (() => void) | null; readonly end: ReactNode }) {
   return (
     <header className="flex h-12 flex-none items-center gap-1 border-b border-line bg-paper px-1">
-      {back === null ? <span className="w-3 flex-none" /> : <IconButton name="chevron_l" label="Back to Home" size={16} box={TOUCHED} className="" onClick={back} />}
+      {back === null ? <span className="w-3 flex-none" /> : <BackPress onBack={back} />}
       <h1 className="m-0 min-w-0 flex-1 truncate text-pane-title font-semibold text-ink">{title}</h1>
       {end}
     </header>
@@ -402,10 +400,6 @@ export function GardenShell(props: ShellProps) {
   })
   const all = leaves(workspace.panes)
   const wash = drag.target === null ? null : washRectOf(drag.target)
-  const [opensOnTheList] = useState(props.layout === "one")
-  useEffect(() => {
-    if (opensOnTheList) held.change(backHome)
-  }, [opensOnTheList])
   const shown = shownIn(workspace, props.layout)
   const seated = { seats, onSeat: (key: string, seat: Seat) => setSeats(new Map([...seats, [key, seat]])) }
   if (shown.kind === "one")

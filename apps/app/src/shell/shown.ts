@@ -18,3 +18,5 @@ export const shownIn = (workspace: Workspace, layout: Layout): Shown => {
 }
 
 export const backHome = (workspace: Workspace): Workspace => (sameTab(focusedLeaf(workspace).active, HOME) ? workspace : opened(workspace, HOME))
+
+export const startedIn = (left: Workspace, layout: Layout): Workspace => (layout === "one" ? backHome(left) : left)

@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
-import { starterBoard, type Subject } from "../../../../packages/protocol/src/index"
+import { starterBoard, type Subject, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Act, Board } from "../../../../packages/view/src/index"
 import { BILLING, drawnWith, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_SCENE } from "../../test-support/boards"
 import type { Layout } from "../screen/screen"
@@ -22,8 +22,10 @@ const boardFor = (tab: Subject): Board | null => {
   return gardenBoard(SAMPLE_SCENE, tab.tendy, starterBoard("garden").template)
 }
 
-function Shell({ layout, open, active, acts }: { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[] }) {
-  const held = useTabs(openingOf(open, active), names, HOME, true)
+type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number }
+
+function Shell({ layout, open, active, acts, talked, again }: Drawn) {
+  const held = useTabs(openingOf(open, active), names, HOME, true, layout)
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
     if (act.kind === "close") return held.close(act.subject)
@@ -31,12 +33,18 @@ function Shell({ layout, open, active, acts }: { readonly layout: Layout; readon
   }
   return (
     <GardenShell
+      key={again}
       layout={layout}
       held={held}
       home={HOME}
       boardOf={boardFor}
       onAct={onAct}
-      surfaces={{ conversation: (tendy) => <p>Talking with {tendy}</p> }}
+      surfaces={{
+        conversation: (tendy) => {
+          talked.push(tendy)
+          return <p>Talking with {tendy}</p>
+        },
+      }}
       settings={<p>What can be set</p>}
       archive={<p>What ended</p>}
       ended={(_tendy, gone) => gone}
@@ -50,8 +58,10 @@ function Shell({ layout, open, active, acts }: { readonly layout: Layout; readon
 
 const shell = (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }) => {
   const acts: Act[] = []
-  const { view } = drawnWith(<Shell layout={layout} open={open} active={active} acts={acts} />)
-  return { view, acts }
+  const talked: TendyId[] = []
+  const drawn = (again: number) => <Shell layout={layout} open={open} active={active} acts={acts} talked={talked} again={again} />
+  const { view } = drawnWith(drawn(0))
+  return { view, acts, talked, drawnAgain: () => view.rerender(drawn(1)) }
 }
 
 const line = (id: string): HTMLElement => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
@@ -68,7 +78,7 @@ describe("one pane at a time", () => {
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     expect(view.queryByRole("button", { name: /Jump to a garden or a Tendy/ })).toBeNull()
     for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
-    expect(view.queryByRole("button", { name: "Back to Home" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
     expect(view.getByRole("heading", { name: "Home" })).toBeDefined()
   })
 
@@ -97,7 +107,7 @@ describe("one pane at a time", () => {
     expect(view.queryByRole("tablist")).toBeNull()
     expect(view.queryByRole("button", { name: "Talk to Billing rewrite" })).toBeNull()
 
-    fireEvent.click(view.getByRole("button", { name: "Back to Home" }))
+    fireEvent.click(view.getByRole("button", { name: "Back to the list" }))
     expect(line(BILLING)).not.toBeNull()
     expect(view.queryByText(`Talking with ${BILLING}`)).toBeNull()
   })
@@ -106,8 +116,24 @@ describe("one pane at a time", () => {
     const { view } = shell("one", [{ kind: "tendy", tendy: BILLING }], { kind: "tendy", tendy: BILLING })
 
     expect(line(BILLING)).not.toBeNull()
-    expect(view.queryByRole("button", { name: "Back to Home" })).toBeNull()
-    expect(line(BILLING).getAttribute("aria-current")).toBe("true")
+    expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
+    fireEvent.click(line(BILLING))
+    expect(view.getByRole("heading", { name: "Billing rewrite" })).toBeDefined()
+  })
+
+  test("the Tendy that was open when the page was left is not drawn, not even for a moment, before the list", () => {
+    const { talked } = shell("one", [{ kind: "tendy", tendy: BILLING }], { kind: "tendy", tendy: BILLING })
+
+    expect(talked).toEqual([])
+  })
+
+  test("drawn again while the page stays, as when Tend comes back after a drop, the person stays in the Tendy they were reading", () => {
+    const { view, drawnAgain } = shell("one")
+    fireEvent.click(line(BILLING))
+
+    drawnAgain()
+    expect(view.getByRole("heading", { name: "Billing rewrite" })).toBeDefined()
+    expect(line(BILLING)).toBeNull()
   })
 
   test("the board's regions are drawn as a list, one under the other, not on the grid", () => {
@@ -127,7 +153,7 @@ describe("one pane at a time", () => {
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     expect(view.getByText("What can be set")).toBeDefined()
     expect(view.getByRole("heading", { name: "Settings" })).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Back to Home" }))
+    fireEvent.click(view.getByRole("button", { name: "Back to the list" }))
     expect(line(BILLING)).not.toBeNull()
   })
 })
@@ -141,7 +167,7 @@ describe("the list beside the conversation", () => {
     expect(line(BILLING).getAttribute("aria-current")).toBe("true")
     expect(view.getByText(`Talking with ${BILLING}`)).toBeDefined()
     expect(view.queryByRole("tablist")).toBeNull()
-    expect(view.queryByRole("button", { name: "Back to Home" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Back to the list" })).toBeNull()
     for (const chrome of PANE_CHROME) expect(view.queryByRole("button", { name: chrome })).toBeNull()
   })
 })

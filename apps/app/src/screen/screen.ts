@@ -42,22 +42,29 @@ const screenOf = ({ width, touch }: Measured): Screen => {
 
 const keyboardUp = (measured: Measured): boolean => measured.touch && measured.seen.height < measured.height - KEYBOARD_LEAST
 
-const MARKS = ["phone", "tablet"] as const
+type Marked = { readonly kind: ScreenKind; readonly height: string | null; readonly top: string | null; readonly bottom: string | null }
 
-const SPACE = ["--screen-height", "--screen-top", "--screen-bottom"] as const
+const UNMARKED: Marked = { kind: "desktop", height: null, top: null, bottom: null }
 
-const unmarked = (root: HTMLElement): void => {
-  MARKS.forEach((mark) => delete root.dataset[mark])
-  SPACE.forEach((name) => root.style.removeProperty(name))
-}
+const SPACE = [
+  ["--screen-height", "height"],
+  ["--screen-top", "top"],
+  ["--screen-bottom", "bottom"],
+] as const
 
-const marked = (root: HTMLElement, screen: Screen, measured: Measured, keyboard: boolean): void => {
-  unmarked(root)
-  if (screen.kind === "desktop") return
-  root.dataset[screen.kind] = ""
-  root.style.setProperty("--screen-height", `${measured.seen.height}px`)
-  root.style.setProperty("--screen-top", `${measured.seen.top}px`)
-  if (keyboard) root.style.setProperty("--screen-bottom", "0px")
+const markOf = (screen: Screen, measured: Measured, keyboard: boolean): Marked =>
+  screen.kind === "desktop" ? UNMARKED : { kind: screen.kind, height: `${measured.seen.height}px`, top: `${measured.seen.top}px`, bottom: keyboard ? "0px" : null }
+
+const written = (root: HTMLElement, was: Marked, now: Marked): Marked => {
+  if (was.kind !== now.kind && was.kind !== "desktop") delete root.dataset[was.kind]
+  if (was.kind !== now.kind && now.kind !== "desktop") root.dataset[now.kind] = ""
+  SPACE.forEach(([name, key]) => {
+    const value = now[key]
+    if (value === was[key]) return
+    if (value === null) root.style.removeProperty(name)
+    else root.style.setProperty(name, value)
+  })
+  return now
 }
 
 export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
@@ -65,12 +72,12 @@ export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
   const first = window.measure()
   let screen = screenOf(first)
   let keyboard = keyboardUp(first)
-  marked(root, screen, first, keyboard)
+  let mark = written(root, UNMARKED, markOf(screen, first, keyboard))
   const changed = (): void => {
     const measured = window.measure()
     const next = screenOf(measured)
     const opened = keyboardUp(measured)
-    marked(root, next, measured, opened)
+    mark = written(root, mark, markOf(next, measured, opened))
     if (opened && !keyboard) window.reveal()
     keyboard = opened
     if (next === screen) return
@@ -87,7 +94,7 @@ export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
     stop: () => {
       unlisten()
       watchers.clear()
-      unmarked(root)
+      mark = written(root, mark, UNMARKED)
     },
   }
 }

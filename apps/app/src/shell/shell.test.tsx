@@ -27,7 +27,7 @@ const boardFor = (world: World, tab: Subject): Board | null => {
 }
 
 function Shell({ opening, world, acts, settings }: { readonly opening: Opening; readonly world: World; readonly acts: Act[]; readonly settings: ReactNode }) {
-  const held = useTabs(opening, world.names, HOME, true)
+  const held = useTabs(opening, world.names, HOME, true, "panes")
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
     if (act.kind === "close") return held.close(act.subject)

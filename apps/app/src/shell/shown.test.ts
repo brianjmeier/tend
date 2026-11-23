@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { HOME, focusedLeaf, opened, splitWith, tabsOf, workspaceOf, type Workspace } from "./layout"
-import { backHome, shownIn } from "./shown"
+import { backHome, shownIn, startedIn } from "./shown"
 
 const MOSS: Subject = { kind: "tendy", tendy: TendyId.spelled("t-moss") }
 const REED: Subject = { kind: "tendy", tendy: TendyId.spelled("t-reed") }
@@ -59,5 +59,19 @@ describe("going back", () => {
 
   test("back at the list leaves everything as it was", () => {
     expect(backHome(atHome)).toBe(atHome)
+  })
+})
+
+describe("what a page shows when it starts", () => {
+  test("one pane at a time starts on the list, keeping what was open", () => {
+    const start = startedIn(opened(atHome, MOSS), "one")
+    expect(shownIn(start, "one")).toEqual({ kind: "one", shown: HOME, back: false })
+    expect(tabsOf(start)).toEqual([HOME, MOSS])
+  })
+
+  test("panes, and the list beside, start where the page was left", () => {
+    const left = opened(atHome, MOSS)
+    expect(startedIn(left, "panes")).toBe(left)
+    expect(startedIn(left, "beside")).toBe(left)
   })
 })

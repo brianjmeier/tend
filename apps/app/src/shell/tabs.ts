@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
+import type { Layout } from "../screen/screen"
 import { closedEverywhere, focusedLeaf, HOME, opened, pruned, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
+import { startedIn } from "./shown"
 
 export { tabKey } from "./layout"
 
@@ -47,14 +49,14 @@ const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive", h
 
 type Kept = { readonly workspace: Workspace; readonly read: boolean }
 
-const keptOf = (opening: Opening): Kept => {
+const keptOf = (opening: Opening, layout: Layout): Kept => {
   const text = opening.place.read()
   const read = text === null ? null : workspaceRead(text)
-  return read === null ? { workspace: opening.start, read: false } : { workspace: read, read: true }
+  return read === null ? { workspace: startedIn(opening.start, layout), read: false } : { workspace: startedIn(read, layout), read: true }
 }
 
-export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, home: TendyId | null, known: boolean): HeldTabs => {
-  const [kept] = useState(() => keptOf(opening))
+export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, home: TendyId | null, known: boolean, layout: Layout): HeldTabs => {
+  const [kept] = useState(() => keptOf(opening, layout))
   const [workspace, setWorkspace] = useState<Workspace>(kept.workspace)
   const [seen, setSeen] = useState(NONE_SEEN)
   const [given, setGiven] = useState(NONE_SEEN)

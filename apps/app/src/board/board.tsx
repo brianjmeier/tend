@@ -6,7 +6,7 @@ import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView,
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, IconButton, Press, StateDot } from "../kit/primitives"
+import { BackPress, FOCUS_RING, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 import { FootRoom } from "./foot"
 
@@ -374,7 +374,7 @@ function TalkSheet({ tendy, talk, act, onBack }: { readonly tendy: FloatingTendy
   return (
     <div data-talk-sheet="" className="absolute inset-0 z-[var(--z-menu)] flex flex-col bg-paper">
       <header className="flex h-12 flex-none items-center gap-2 border-b border-line pl-1 pr-4">
-        <IconButton name="chevron_l" label="Back to the list" size={16} box={44} className="" onClick={onBack} />
+        <BackPress onBack={onBack} />
         <Sprite palette={tendy.palette} size="mini" pose="quiet" ahead={null} />
         <h2 className="m-0 min-w-0 truncate text-pane-title font-semibold text-ink">{tendy.name}</h2>
       </header>

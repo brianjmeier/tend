@@ -502,7 +502,7 @@ export function GardenApp(props: GardenAppProps) {
   const { shown: data, archiving } = useLeaving(listed)
   const tendies = listed === null ? NO_TENDIES : listed.tendies
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
-  const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null)
+  const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, layout)
   const [holds, setHolds] = useState<Holds>(new Map())
   const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)

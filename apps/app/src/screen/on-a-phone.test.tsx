@@ -4,14 +4,15 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
-import { TendyId } from "../../../../packages/protocol/src/index"
+import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
 import { GardenApp, HOME_OPENING } from "../garden-app"
-import { NOWHERE } from "../shell/tabs"
+import { HOME, workspaceOf, workspaceText } from "../shell/layout"
+import { NOWHERE, type Opening } from "../shell/tabs"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { frame } from "../../test-support/dom"
 import { pickingNothing } from "../../test-support/files"
@@ -32,15 +33,16 @@ const SCRIPT: Script = {
   "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }),
 }
 
-const mountedAt = (kind: ScreenKind, layout: Layout) => {
+const mountedAt = (kind: ScreenKind, layout: Layout, opening: Opening = HOME_OPENING) => {
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: SCRIPT })
+  const clock = manualClock(FIXTURE_NOW)
   const view = render(
     <GardenApp
       stashes={() => NOWHERE}
       client={client}
-      clock={manualClock(FIXTURE_NOW)}
+      clock={clock}
       every={() => () => {}}
-      opening={HOME_OPENING}
+      opening={opening}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
       leaves={{ random: () => 0, still: () => false }}
@@ -54,8 +56,10 @@ const mountedAt = (kind: ScreenKind, layout: Layout) => {
       screens={heldScreens(kind, layout)}
     />,
   )
-  return { view, client }
+  return { view, client, clock }
 }
+
+const leftIn = (tab: Subject): Opening => ({ ...HOME_OPENING, place: { read: () => workspaceText(workspaceOf([HOME, tab], tab)), write: () => {} } })
 
 const body = () => within(document.body)
 const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
@@ -83,8 +87,32 @@ describe("the page on a phone", () => {
     expect(within(talk).getByRole("textbox", { name: "Message" })).toBeDefined()
     expect(gardenLine(MOSS)).toBeNull()
 
-    fireEvent.click(body().getByRole("button", { name: "Back to Home" }))
+    fireEvent.click(body().getByRole("button", { name: "Back to the list" }))
     expect(gardenLine(MOSS)).not.toBeNull()
+  })
+
+  test("a page started where a Tendy was left open starts on the list", async () => {
+    mountedAt("phone", "one", leftIn({ kind: "tendy", tendy: MOSS }))
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+
+    expect(body().queryByRole("region", { name: "Conversation with moss" })).toBeNull()
+    expect(body().queryByRole("button", { name: "Back to the list" })).toBeNull()
+  })
+
+  test("when Tend drops and comes back, the person is still in the Tendy they were reading", async () => {
+    const { client, clock } = mountedAt("phone", "one")
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
+    fireEvent.click(gardenLine(MOSS)!)
+    await waitFor(() => body().getByRole("region", { name: "Conversation with moss" }))
+
+    client.reaches(false)
+    await act(async () => client.breaks("the daemon ended the data stream"))
+    expect(document.querySelector("[data-board-lost]")).not.toBeNull()
+    client.reaches(true)
+    for (const wait of [1_000, 2_000]) await act(async () => clock.advance(wait))
+    await waitFor(() => expect(document.querySelector("[data-board-lost]")).toBeNull())
+    expect(body().getByRole("region", { name: "Conversation with moss" })).toBeDefined()
+    expect(gardenLine(MOSS)).toBeNull()
   })
 
   test("an ask is answered where the list shows it", async () => {

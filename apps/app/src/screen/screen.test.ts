@@ -35,6 +35,12 @@ const rootOf = (): HTMLElement => document.createElement("div")
 
 const marks = (root: HTMLElement) => ({ phone: root.dataset.phone, tablet: root.dataset.tablet })
 
+const writesTo = (root: HTMLElement): (() => readonly (string | null)[]) => {
+  const observer = new MutationObserver(() => {})
+  observer.observe(root, { attributes: true })
+  return () => observer.takeRecords().map((record) => record.attributeName)
+}
+
 describe("the kind of screen", () => {
   test("a Mac's window is the desktop and keeps its panes, whatever its width", () => {
     for (const width of [1440, 900, 640]) {
@@ -127,6 +133,34 @@ describe("the part of the screen the page may use", () => {
     expect(root.style.getPropertyValue("--screen-height")).toBe("844px")
     expect(root.style.getPropertyValue("--screen-bottom")).toBe("")
     expect(held.revealed()).toBe(1)
+  })
+
+  test("a scroll of what is seen that changes nothing writes nothing to the page's root", () => {
+    const held = controlled(PHONE)
+    const root = rootOf()
+    screensOf(held.window, root)
+    const written = writesTo(root)
+    held.measured = { ...PHONE }
+    held.changed()
+    expect(written()).toEqual([])
+  })
+
+  test("only what changed is written: a new height is one write, and the screen's mark stays put until the kind of screen changes", () => {
+    const held = controlled(TABLET_PORTRAIT)
+    const root = rootOf()
+    screensOf(held.window, root)
+    const written = writesTo(root)
+    held.measured = { ...TABLET_PORTRAIT, seen: { height: 1100, top: 0 } }
+    held.changed()
+    expect(written()).toEqual(["style"])
+    expect(root.style.getPropertyValue("--screen-height")).toBe("1100px")
+    held.measured = TABLET_LANDSCAPE
+    held.changed()
+    expect(written()).toEqual(["style"])
+    held.measured = PHONE
+    held.changed()
+    expect(written()).toEqual(["data-tablet", "data-phone", "style"])
+    expect(marks(root)).toEqual({ phone: "", tablet: undefined })
   })
 
   test("a Mac's page is left to its own height", () => {
