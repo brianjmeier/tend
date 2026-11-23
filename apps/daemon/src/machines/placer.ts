@@ -166,6 +166,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
   let opens: Pipe | null = null
   let owning: Promise<unknown> = Promise.resolve()
   let handOff: OwnHandOff = { kind: "clear" }
+  let nothingThere = false
 
   const ran = async (script: Uint8Array, signal: AbortSignal): Promise<{ readonly kind: "ran"; readonly output: Output } | { readonly kind: "refused"; readonly why: string }> => {
     const answer = await sh.run(machine, script, signal)
@@ -205,12 +206,14 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
   }
 
   const takenOff = async (place: ProgramPlace, signal: AbortSignal): Promise<string | null> => {
+    if (nothingThere) return null
     const there = await handedThere(place, signal)
     if (there.kind === "refused") return there.why
-    if (there.sha256 === "") return null
-    const taken = await ran(scriptOf(UNPLACE_OWN, [ownPlace(place)]), signal)
-    if (taken.kind === "refused") return taken.why
-    return ranOk(taken.output) ? null : said(taken.output)
+    const taken = there.sha256 === "" ? null : await ran(scriptOf(UNPLACE_OWN, [ownPlace(place)]), signal)
+    if (taken?.kind === "refused") return taken.why
+    if (taken !== null && !ranOk(taken.output)) return said(taken.output)
+    nothingThere = true
+    return null
   }
 
   const takeOwn = async (place: ProgramPlace, signal: AbortSignal): Promise<string | null> => {
@@ -219,6 +222,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
   }
 
   const given = async (place: ProgramPlace, packed: Extract<OwnPacked, { readonly kind: "packed" }>, signal: AbortSignal): Promise<string | null> => {
+    nothingThere = false
     const there = await handedThere(place, signal)
     if (there.kind === "refused") return there.why
     if (there.sha256 === packed.sha256) return null
@@ -277,6 +281,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
       doing({ kind: "placing", build: ships.build })
       const why = await put(place.program, { folder: place.folder, handedTo: `${place.folder}${ARCHIVE}`, sha256: archive.sha256, bytes: () => files.read(`${ships.folder}/${archive.path}`), what: "Tend" }, signal)
       if (why !== null) return refusal(why)
+      nothingThere = false
       await putOwn(place, signal)
       const far: FarFile = { helper: [place.program, "helper"], daemon: [place.program, "--under", install.install.dataDir, "--code", place.code, OWN_FLAG, ownPlace(place)], log: place.log, socket: install.install.linkSocket }
       placed = { place, far }

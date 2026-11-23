@@ -245,7 +245,18 @@ describe("your folder on a machine Home puts its build on", () => {
     const ready = await readied(b)
     expect(ready.kind === "ready" ? ready.far.daemon : ready).toEqual(DAEMON)
     expect(b.far.scripts).toEqual([ASK, `${wordsOf([`${FOLDER}/tend-daemon`, `${FOLDER}/placed`])}\n${HELD}`, `${wordsOf([`${FOLDER}.tar.gz`, sha256(LINUX), FOLDER])}\n${PLACE}`, `${wordsOf([`${FOLDER}/tend-daemon`, `${OWN_AT}/handed`])}\n${HELD}`])
-    expect([b.here.processes.ran(), await handOwn(b), b.far.scripts.length]).toEqual([[], { kind: "done" }, 5])
+    expect([b.here.processes.ran(), await handOwn(b), b.far.scripts.length]).toEqual([[], { kind: "done" }, 4])
+  })
+
+  test("with no folder named, three reloads of Home's code send nothing to the machine; placed again, it is asked once more whether anything of yours is there", async () => {
+    const b = await bench()
+    await readied(b)
+    const placed = b.far.scripts.length
+    const reloads = [await handOwn(b), await handOwn(b), await handOwn(b)]
+    const reloaded = b.far.scripts.length
+    await readied(b)
+    const asked = b.far.scripts.slice(reloaded).filter((script) => wordsGiven(script)[1] === `${OWN_AT}/handed`).length
+    expect([reloads, reloaded - placed, asked]).toEqual([[{ kind: "done" }, { kind: "done" }, { kind: "done" }], 0, 1])
   })
 
   test("your folder is packed from the files the loader reads, handed after the build as one archive named by its sha256, placed in the build's folder, and the daemon is told it with --own", async () => {
@@ -306,7 +317,7 @@ describe("your folder on a machine Home puts its build on", () => {
     ])
   })
 
-  test("a folder named while the daemon runs is handed to it with no start, and once it is un-named what was handed is taken off, again with no start", async () => {
+  test("a folder named while the daemon runs is handed to it with no start, and once it is un-named what was handed is taken off, again with no start, and reloads after that send nothing", async () => {
     const b = await bench()
     await readied(b)
     await yours(b)
@@ -314,7 +325,8 @@ describe("your folder on a machine Home puts its build on", () => {
     expect([await handOwn(b), b.far.placed.get(`${OWN_AT}/handed`)]).toEqual([{ kind: "done" }, `${MINTED(1)}\n${sha256(OWN_A)}\n/own\n`])
     b.own = []
     expect([await handOwn(b), b.far.placed.has(`${OWN_AT}/handed`), wordsGiven(b.far.scripts.at(-1) ?? ""), b.far.scripts.at(-1)?.endsWith(UNPLACE_OWN)]).toEqual([{ kind: "done" }, false, [OWN_AT], true])
-    expect([await handOwn(b), b.far.scripts.at(-1)?.endsWith(HELD), b.doing]).toEqual([{ kind: "done" }, true, [{ kind: "placing", build: BUILD }]])
+    const taken = b.far.scripts.length
+    expect([await handOwn(b), await handOwn(b), b.far.scripts.length - taken, b.doing]).toEqual([{ kind: "done" }, { kind: "done" }, 0, [{ kind: "placing", build: BUILD }]])
   })
 
   test("two hand-offs at once leave the folder as it was packed last, whichever pack ends first", async () => {
