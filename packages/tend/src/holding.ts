@@ -115,8 +115,10 @@ const faultOf = (code: Code, pair: Carried): CarryFault | null => {
 
 export const carriedWhy = (code: Code, roles: readonly RoleId[], kept: readonly KeptCarry[]): readonly Carrying[] => {
   const own = roles.flatMap((role) => (code.role(role)?.carries ?? []).map((toolkit): Carrying => ({ role, toolkit, from: { kind: "role" }, fault: null })))
-  const added = kept.map((pair): Carrying => ({ role: pair.role, toolkit: pair.toolkit, from: { kind: "garden", at: pair.at }, fault: faultOf(code, pair) }))
-  return [...own, ...firstBy(added, (one) => `${one.role} ${one.toolkit}`)]
+  const keyOf = (pair: Carried): string => `${pair.role} ${pair.toolkit}`
+  const also = (pair: KeptCarry): readonly TendyId[] => [...new Set(kept.filter((one) => keyOf(one) === keyOf(pair) && one.at !== pair.at).map((one) => one.at))]
+  const added = firstBy(kept, keyOf).map((pair): Carrying => ({ role: pair.role, toolkit: pair.toolkit, from: { kind: "garden", at: pair.at, also: also(pair) }, fault: faultOf(code, pair) }))
+  return [...own, ...added]
 }
 
 const partHeld = (code: Code, handed: Handed, role: RoleId): Held => {

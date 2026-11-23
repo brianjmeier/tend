@@ -858,7 +858,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     const write = gardenWrite({ settings, registry: () => then, programsIn: () => [], root: () => HOME })
     const written = [
-      await write(HOME, ROLES_CARRY, [], [{ role: GARDENER, toolkit: "hours" }]),
+      await write(HOME, ROLES_CARRY, [], [{ role: GARDENER, toolkit: "hours" }, { role: "builder", toolkit: "hours" }]),
       await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hours" }, { role: "builder", toolkit: "tally" }, { role: "builder", toolkit: "dusk" }, { role: "keeper", toolkit: "hours" }, { role: "night-owl", toolkit: "hours" }]),
     ]
     return { settings, written }
@@ -869,6 +869,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const answer = rolesCarriedOf(now, [ToolkitId.spelled("hours")], settings.listed(INNER))
     expect(written.map(kindOf)).toEqual(["done", "done"])
     expect(answer.carriable).toEqual([{ id: "hours" as never, name: "Working hours", from: "yours" }])
+    expect(answer.carried.filter((one) => one.role === "builder" && one.toolkit === "hours").map((one) => one.from)).toEqual([{ kind: "garden", at: OUTER, also: [HOME] }])
     expect(answer.roles).toEqual([
       { id: GARDENER, name: `The ${GARDENER}` },
       { id: "builder", name: "The builder" },

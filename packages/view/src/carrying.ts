@@ -27,9 +27,12 @@ const roleName = (seen: Seen, role: RoleId): string => seen.roles.find((one) => 
 
 const toolkitName = (seen: Seen, toolkit: ToolkitId): string => seen.carriable.find((one) => one.id === toolkit)?.name ?? toolkit
 
+const placeWords = (seen: Seen, at: TendyId): string => (at === seen.here ? "here" : `in ${seen.nameOf(at)}`)
+
 const sourceWords = (seen: Seen, one: Carrying): string => {
   if (one.from.kind === "role") return `Always carried by ${roleName(seen, one.role)}`
-  return one.from.at === seen.here ? "Added here" : `Added in ${seen.nameOf(one.from.at)}: remove it there`
+  const added = `Added ${[one.from.at, ...one.from.also].map((at) => placeWords(seen, at)).join(" and ")}`
+  return one.from.at === seen.here ? added : `${added}: remove it there`
 }
 
 const faultWords = (seen: Seen, one: Carrying): string | null => {

@@ -59,7 +59,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[]) => {
     carried: [
       { role: FIXER, toolkit: ToolkitId.spelled("pr"), from: { kind: "role" }, fault: null },
       ...items().flatMap((item): Carrying[] =>
-        isRecord(item.value) && item.from.kind === "chosen" ? [{ role: item.value.role as RoleId, toolkit: item.value.toolkit as ToolkitId, from: { kind: "garden", at: item.from.at }, fault: null }] : [],
+        isRecord(item.value) && item.from.kind === "chosen" ? [{ role: item.value.role as RoleId, toolkit: item.value.toolkit as ToolkitId, from: { kind: "garden", at: item.from.at, also: [] }, fault: null }] : [],
       ),
     ],
   })

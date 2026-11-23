@@ -1487,7 +1487,7 @@ describe("the composed daemon reads and serves settings", () => {
     await daemon.stop()
     const body = there.body as { readonly carriable: readonly { readonly id: string; readonly from: string }[]; readonly carried: readonly Json[] }
     expect([kindOfBody(written.body), there.status, body.carriable.find((one) => one.id === "post")?.from]).toEqual(["done", 200, "tend"])
-    expect(body.carried).toContainEqual({ role: "poster", toolkit: "post", from: { kind: "garden", at: home }, fault: null })
+    expect(body.carried).toContainEqual({ role: "poster", toolkit: "post", from: { kind: "garden", at: home, also: [] }, fault: null })
     expect([byTendy.status, (byTendy.body as { readonly error: { readonly why: string } }).error.why]).toEqual([401, "tendies.carried is the app's to call, with its own credential"])
   })
 

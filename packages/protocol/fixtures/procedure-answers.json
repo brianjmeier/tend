@@ -790,7 +790,8 @@
         "toolkit": "follow-ups",
         "from": {
           "kind": "garden",
-          "at": "t-home"
+          "at": "t-home",
+          "also": []
         },
         "fault": null
       },
@@ -799,7 +800,8 @@
         "toolkit": "hum",
         "from": {
           "kind": "garden",
-          "at": "t-quiet-heron"
+          "at": "t-quiet-heron",
+          "also": ["t-home"]
         },
         "fault": "role"
       }

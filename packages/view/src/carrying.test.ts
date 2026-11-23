@@ -26,7 +26,7 @@ const READ: RolesCarried = {
     { id: FOLLOW, name: "Follow-ups", from: "tend" },
     { id: GREETING, name: "Greeting", from: "yours" },
   ],
-  carried: [carriedBy(FIXER, PR, { kind: "role" }, null), carriedBy(FIXER, FOLLOW, { kind: "garden", at: HERE }, null), carriedBy(FIXER, GREETING, { kind: "garden", at: HOME }, null)],
+  carried: [carriedBy(FIXER, PR, { kind: "role" }, null), carriedBy(FIXER, FOLLOW, { kind: "garden", at: HERE, also: [] }, null), carriedBy(FIXER, GREETING, { kind: "garden", at: HOME, also: [] }, null)],
 }
 
 const read = (carried: RolesCarried): CarriedReading => ({ kind: "read", carried })
@@ -51,6 +51,13 @@ describe("what each role carries in a garden, as rows", () => {
     ])
   })
 
+  test("a pair kept here and in a garden above says both, and its Remove takes this garden's alone", () => {
+    const both: RolesCarried = { ...READ, carried: [carriedBy(FIXER, FOLLOW, { kind: "garden", at: HERE, also: [HOME] }, null)] }
+    const view = carryOf(read(both), HERE, nameOf, null)
+    if (view.kind !== "read") throw new Error(view.kind)
+    expect(view.rows[0]!.lines.map((line) => [line.words, line.removes])).toEqual([["Added here and in Home", { role: FIXER, toolkit: FOLLOW }]])
+  })
+
   test("a toolkit is offered to a role only while that role carries it nowhere, by its name, and one from the person's folder says so", () => {
     const fewer: RolesCarried = { ...READ, carried: [carriedBy(FIXER, PR, { kind: "role" }, null)] }
     const view = carryOf(read(fewer), HERE, nameOf, null)
@@ -71,7 +78,7 @@ describe("what each role carries in a garden, as rows", () => {
 
   test("roles are named and offered as the machine keeping the garden has them, a role a toolkit starts as well as one a person starts", () => {
     const greeter = RoleId.spelled("greeter")
-    const kept: RolesCarried = { ...READ, roles: [...ROLES, { id: greeter, name: "Greeter" }], carried: [carriedBy(greeter, PR, { kind: "garden", at: HERE }, null)] }
+    const kept: RolesCarried = { ...READ, roles: [...ROLES, { id: greeter, name: "Greeter" }], carried: [carriedBy(greeter, PR, { kind: "garden", at: HERE, also: [] }, null)] }
     const view = carryOf(read(kept), HERE, nameOf, null)
     if (view.kind !== "read") throw new Error(view.kind)
     expect([view.rows.map((row) => row.name), view.roles.map((one) => one.label)]).toEqual([["Greeter"], ["Builder", "Fixer"]])
@@ -109,7 +116,7 @@ describe("what each role carries in a garden, as rows", () => {
     const owl = RoleId.spelled("night-owl")
     const dusk = ToolkitId.spelled("dusk")
     const clock = ToolkitId.spelled("clock")
-    const gone: RolesCarried = { ...READ, carried: [carriedBy(FIXER, dusk, { kind: "garden", at: HERE }, "toolkit"), carriedBy(FIXER, clock, { kind: "garden", at: HOME }, "base"), carriedBy(owl, PR, { kind: "garden", at: HERE }, "role")] }
+    const gone: RolesCarried = { ...READ, carried: [carriedBy(FIXER, dusk, { kind: "garden", at: HERE, also: [] }, "toolkit"), carriedBy(FIXER, clock, { kind: "garden", at: HOME, also: [] }, "base"), carriedBy(owl, PR, { kind: "garden", at: HERE, also: [] }, "role")] }
     const view = carryOf(read(gone), HERE, nameOf, null)
     if (view.kind !== "read") throw new Error(view.kind)
     expect(view.rows.map((row) => [row.name, row.gone, row.adds.kind, row.lines.map((line) => [line.name, line.fault, line.removes !== null])])).toEqual([
@@ -127,7 +134,7 @@ describe("what each role carries in a garden, as rows", () => {
   })
 
   test("a pair added here that the role's own file already carries is its own line, saying so, and is removed here", () => {
-    const twice: RolesCarried = { ...READ, carried: [carriedBy(FIXER, PR, { kind: "role" }, null), carriedBy(FIXER, PR, { kind: "garden", at: HERE }, "always")] }
+    const twice: RolesCarried = { ...READ, carried: [carriedBy(FIXER, PR, { kind: "role" }, null), carriedBy(FIXER, PR, { kind: "garden", at: HERE, also: [] }, "always")] }
     const view = carryOf(read(twice), HERE, nameOf, null)
     if (view.kind !== "read") throw new Error(view.kind)
     expect(view.rows[0]!.lines.map((line) => [line.name, line.words, line.fault, line.removes])).toEqual([
