@@ -1,9 +1,9 @@
 import { at, decodeWith, list, struct, text, type At } from "../../../../packages/protocol/src/decode"
-import { deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, type CodeEnded, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
+import { deviceKey, deviceNameRefusal, PAIRING_CODE_LETTERS, PAIRING_MINUTES, type CodeEnded, type DeviceKey, type PhoneDevice } from "../../../../packages/protocol/src/phone"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { FileError, nowAt, type World } from "../../../../packages/world/src/index"
 
-export const PAIRING_MS = 10 * 60_000
+export const PAIRING_MS = PAIRING_MINUTES * 60_000
 export const PAIRING_TRIES = 5
 export const SEEN_EVERY_MS = 60_000
 

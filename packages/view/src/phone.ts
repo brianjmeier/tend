@@ -1,4 +1,4 @@
-import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
+import { PAIRING_MINUTES, type CodeEnded, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../protocol/src/phone"
 import { ageOf } from "./age"
 import { qrCodeOf, type QrCode } from "./qr"
 
@@ -44,7 +44,10 @@ const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone;
   return { tone: "quiet", words: `Paired with ${phones(paired)}.` }
 }
 
-const minutesLeft = (ends: string, now: number): number => Math.ceil((Date.parse(ends) - now) / 60_000)
+const minutesLeft = (ends: string, now: number): number => {
+  const left = Date.parse(ends) - now
+  return left > 0 ? Math.min(PAIRING_MINUTES, Math.max(1, Math.floor(left / 60_000))) : 0
+}
 
 const pairingView = (shown: PhoneShown, now: number): PhonePairingView | null => {
   const { pairing } = shown

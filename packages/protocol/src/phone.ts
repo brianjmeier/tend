@@ -10,6 +10,7 @@ export const LINE_PATH_BOUND = 2048
 
 export const DEVICE_NAME_BOUND = 64
 export const PAIRING_CODE_LETTERS = 8
+export const PAIRING_MINUTES = 10
 export const PAIRING_CODE = /^[A-Z2-7]{8}$/
 export const DEVICE_NAME_WORDS = "a phone's name holds no control or direction characters: name the phone again in letters, digits and spaces"
 

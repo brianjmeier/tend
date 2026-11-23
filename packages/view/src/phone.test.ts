@@ -68,7 +68,7 @@ describe("the phone, as a machine's settings say it", () => {
   })
 
   test("a live pairing code comes as a code to scan, the link and how long it works; an ended one, or one with the line down, is not shown", () => {
-    const pairing = { code: "ABCD2345", link: LINK, ends: "2026-11-23T10:09:30.000Z" }
+    const pairing = { code: "ABCD2345", link: LINK, ends: "2026-11-23T10:10:40.000Z" }
     const live = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing } }, NOW).pairing
     const ended = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing: { ...pairing, ends: "2026-11-23T09:59:59.000Z" } } }, NOW).pairing
     const down = phoneView({ kind: "read", shown: { ...shown({ kind: "dialling", attempt: 2, why: "dropped" }), pairing } }, NOW).pairing
@@ -82,6 +82,16 @@ describe("the phone, as a machine's settings say it", () => {
       "Someone tried the last code 5 times without the right letters, so it stopped working and they were not let in.",
       "The last code ran out of time before a phone used it.",
       null,
+    ])
+  })
+
+  test("the minutes a code still works are whole ones it has left, never more than it has, and one while less than a minute is left", () => {
+    const left = (ends: string): string | undefined => phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing: { code: "ABCD2345", link: LINK, ends } } }, NOW).pairing?.ends
+    expect([left("2026-11-23T10:10:40.000Z"), left("2026-11-23T10:09:30.000Z"), left("2026-11-23T10:01:59.000Z"), left("2026-11-23T10:00:20.000Z")]).toEqual([
+      "The code works for 10 more minutes.",
+      "The code works for 9 more minutes.",
+      "The code works for 1 more minute.",
+      "The code works for 1 more minute.",
     ])
   })
 
