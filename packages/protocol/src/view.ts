@@ -1,6 +1,6 @@
 import { at, decodeWith, dict, isRecord, json, lazy, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import type { SourceBinding } from "./garden-template"
-import { ActionId, AskId, BoardId, ComponentId, PageId, TendyId } from "./ids"
+import { AskId, BoardId, ComponentId, PageId, RegionId, TendyId } from "./ids"
 import { settingFields, type Setting } from "./settings"
 import { workState, type WorkState } from "./state"
 
@@ -8,11 +8,25 @@ export type Tone = "calm" | "amber" | "red"
 
 export type PressGlyph = "trash" | "play" | "on" | "off"
 
-export type Press = { readonly label: string; readonly action: ActionId; readonly input: Json; readonly glyph: PressGlyph | null }
+export type Press = { readonly label: string; readonly tool: string; readonly input: Json; readonly glyph: PressGlyph | null }
 
-const pressFields = { label: text, action: ActionId, input: json, glyph: nullable(words<PressGlyph>(["trash", "play", "on", "off"])) }
+const pressStruct = struct<Press>({ label: text, tool: text, input: json, glyph: nullable(words<PressGlyph>(["trash", "play", "on", "off"])) })
 
-export const press = struct<Press>(pressFields)
+const keptAsAction = (value: unknown): unknown => {
+  if (!isRecord(value) || !Object.hasOwn(value, "action") || Object.hasOwn(value, "tool")) return value
+  const { action, ...rest } = value
+  return { ...rest, tool: action }
+}
+
+export const press: Decoder<Press> = { decode: (value, where, refuse) => pressStruct.decode(keptAsAction(value), where, refuse) }
+
+export type Maker = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "unknown" }
+
+export const maker = union<Maker>({ tendy: { tendy: TendyId }, unknown: {} })
+
+export type Pressed = { readonly label: string; readonly tool: string; readonly input: Json; readonly region: RegionId; readonly drawnBy: Maker; readonly at: At }
+
+export const pressed = struct<Pressed>({ label: text, tool: text, input: json, region: RegionId, drawnBy: maker, at })
 
 export type Subject = { readonly kind: "home" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "settings" } | { readonly kind: "archive" } | { readonly kind: "health" } | { readonly kind: "terminal"; readonly tendy: TendyId }
 
@@ -86,7 +100,7 @@ const ENTRIES: { readonly [K in View["kind"]]: Decoder<Entry<K>> } = {
   conversation: struct({ tendy: TendyId }),
   desk: struct({ tendy: TendyId }),
   setting: struct(settingFields),
-  press: struct(pressFields),
+  press,
   timeLeft: struct({ startedAt: at, ms: whole }),
   opens: struct({ label: text, subject }),
   page: struct({ tendy: TendyId, page: PageId }),
@@ -107,6 +121,15 @@ export const decodeView = (value: unknown): View => {
 }
 
 export const view: Decoder<View> = { decode: (value) => decodeView(value) }
+
+const rowPresses = (row: GridRow): readonly Press[] => [...row.beside.flatMap(pressesOf), ...row.cells.flatMap(pressesOf), ...(row.press === null ? [] : [row.press]), ...row.menu]
+
+export const pressesOf = (drawn: View): readonly Press[] => {
+  if (drawn.kind === "press") return [{ label: drawn.label, tool: drawn.tool, input: drawn.input, glyph: drawn.glyph }]
+  if (drawn.kind === "stack" || drawn.kind === "row" || drawn.kind === "card" || drawn.kind === "list") return drawn.items.flatMap(pressesOf)
+  if (drawn.kind === "grid") return [...drawn.columns.flatMap((column) => column.beside.flatMap(pressesOf)), ...drawn.rows.flatMap(rowPresses)]
+  return []
+}
 
 export type PageBody = { readonly kind: "html"; readonly html: string } | { readonly kind: "markdown"; readonly markdown: string }
 

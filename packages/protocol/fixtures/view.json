@@ -126,7 +126,7 @@
         ],
         "press": {
           "label": "Open",
-          "action": "open",
+          "tool": "open",
           "input": {
             "item": "PAY-12"
           },
@@ -135,7 +135,7 @@
         "menu": [
           {
             "label": "Give back",
-            "action": "give-back",
+            "tool": "give-back",
             "input": {
               "item": "PAY-12"
             },
@@ -236,7 +236,7 @@
   {
     "kind": "press",
     "label": "Retry",
-    "action": "retry",
+    "tool": "retry",
     "input": {
       "step": "build"
     },
@@ -288,7 +288,7 @@
   {
     "kind": "press",
     "label": "Delete",
-    "action": "delete",
+    "tool": "delete",
     "input": null,
     "glyph": "trash"
   },

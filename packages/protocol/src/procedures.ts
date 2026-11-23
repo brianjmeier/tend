@@ -5,7 +5,7 @@ import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
 import { filter, boardFilter } from "./filters"
 import { decodeEdit, decodeTemplate } from "./garden-board"
 import type { BoardEdit, Template } from "./garden-template"
-import { ActionId, AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
+import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { daemonReport, reportAsked } from "./health"
 import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
@@ -151,8 +151,8 @@ export const pinning = struct<Pinning>({ tendy: TendyId, on: pinnedOn })
 export type RoleWords = { readonly tools: readonly string[]; readonly listens: readonly string[] }
 export const roleWords = struct<RoleWords>({ tools: list(text), listens: list(text) })
 
-export type BoardPress = { readonly board: Subject; readonly action: ActionId; readonly input: Json }
-export const boardPress = struct<BoardPress>({ board: subject, action: ActionId, input: json })
+export type BoardPress = { readonly board: Subject; readonly region: RegionId; readonly at: number; readonly tool: string; readonly input: Json }
+export const boardPress = struct<BoardPress>({ board: subject, region: RegionId, at: whole, tool: text, input: json })
 
 export type FileWrite = { readonly tendy: TendyId; readonly path: string; readonly text: string }
 export const fileWrite = struct<FileWrite>({ tendy: TendyId, path: text, text })

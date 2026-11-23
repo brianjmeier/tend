@@ -93,7 +93,9 @@
     "board": {
       "kind": "home"
     },
-    "action": "databases.release",
+    "region": "canvas",
+    "at": 0,
+    "tool": "databases.release",
     "input": {
       "database": "db-3"
     }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeView } from "./view"
+import { decodeView, pressesOf } from "./view"
 import type { Json } from "./decode"
 import type { TendyId } from "./ids"
 
@@ -42,5 +42,22 @@ describe("the catalogue a Tendy draws into a region", () => {
       kind: "stack",
       items: [{ kind: "prose", markdown: "ok" }, { kind: "unknown", value: { kind: "face" } }],
     })
+  })
+})
+
+describe("a press drawn in a view", () => {
+  test("a press names the tool it calls, and one kept before, with the action id it was drawn with, reads that action as its tool", () => {
+    const drawn = { kind: "press", label: "Approve", tool: "plan.approve", input: { plan: "p-1" }, glyph: null }
+    expect(decodeView(drawn)).toEqual(drawn as never)
+    expect(decodeView({ kind: "press", label: "Approve", action: "plan.approve", input: { plan: "p-1" }, glyph: null })).toEqual(drawn as never)
+    const both = { kind: "press", label: "Approve", tool: "plan.approve", action: "plan.reject", input: null, glyph: null }
+    expect(decodeView(both)).toEqual({ kind: "unknown", value: both })
+  })
+
+  test("the presses of a view are read in the order it is read, a row's cells before its own press and its menu", () => {
+    const press = (label: string): Json => ({ kind: "press", label, tool: `t.${label}`, input: null, glyph: null })
+    const row = (label: string): Json => ({ header: label, beside: [], cells: [press(`${label}-cell`)], press: { label: `${label}-row`, tool: "t.row", input: null, glyph: null }, menu: [{ label: `${label}-menu`, tool: "t.menu", input: null, glyph: null }] })
+    const drawn = decodeView({ kind: "stack", items: [press("first"), { kind: "card", items: [press("inner")] }, { kind: "grid", columns: [{ label: "c", beside: [press("column")] }], rows: [row("a")] }, press("last")] })
+    expect(pressesOf(drawn).map((one) => one.label)).toEqual(["first", "inner", "column", "a-cell", "a-row", "a-menu", "last"])
   })
 })
