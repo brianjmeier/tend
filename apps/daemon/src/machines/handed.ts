@@ -8,7 +8,7 @@ export type Handed = { readonly kind: "none" } | { readonly kind: "handed"; read
 
 const NONE: Handed = { kind: "none" }
 
-const SLOTS = ["a", "b"]
+const HANDED_FOLDER = /^[A-Za-z0-9]{10}$/
 
 const said = async (files: Pick<Files, "read">, path: string): Promise<string | null> => files.read(path).then((bytes) => new TextDecoder().decode(bytes), () => null)
 
@@ -16,8 +16,8 @@ export const handedAt = async (files: Pick<Files, "read">, place: string | null)
   if (place === null) return NONE
   const pointer = await said(files, `${place}/${HANDED}`)
   if (pointer === null) return NONE
-  const [slot = "", , ...from] = pointer.replace(/\n$/, "").split("\n")
-  return SLOTS.includes(slot) ? { kind: "handed", at: `${place}/${slot}`, from: from.join("\n") } : NONE
+  const [folder = "", , ...from] = pointer.replace(/\n$/, "").split("\n")
+  return HANDED_FOLDER.test(folder) ? { kind: "handed", at: `${place}/${folder}`, from: from.join("\n") } : NONE
 }
 
 export const handedFolders = (handed: Handed): readonly string[] => (handed.kind === "handed" ? [handed.at] : [])

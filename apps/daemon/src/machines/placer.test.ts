@@ -30,6 +30,8 @@ const SHIPS: Ships = {
   ],
 }
 
+const MINTED = (count: number): string => `H${String(count).padStart(9, "0")}`
+
 const output = (code: number, stdout: string, stderr: string): Output => ({ exit: { kind: "code", code }, stdout: encoded(stdout), stderr: encoded(stderr) })
 
 const wordsGiven = (script: string): readonly string[] => {
@@ -48,11 +50,12 @@ type Far = {
   home: string
   readonly placed: Map<string, string>
   failsPlacing: string | null
+  minted: number
 }
 
 const machine = (): Far => {
   const pipe = fakePipe()
-  const far: Far = { pipe, scripts: [], uname: "Linux x86_64", home: HOME, placed: new Map(), failsPlacing: null }
+  const far: Far = { pipe, scripts: [], uname: "Linux x86_64", home: HOME, placed: new Map(), failsPlacing: null, minted: 0 }
   pipe.shell(devbox, (bytes) => {
     const script = decoded(bytes)
     far.scripts.push(script)
@@ -77,8 +80,8 @@ const machine = (): Far => {
       const [archive, wanted, folder, from] = words
       const handed = pipe.landed(devbox).get(archive ?? "")
       if (handed === undefined || sha256(handed) !== wanted) return output(1, "", `the archive handed to ${archive} is not the one with sha256 ${wanted}\n`)
-      const slot = (far.placed.get(`${folder}/handed`) ?? "").startsWith("a\n") ? "b" : "a"
-      far.placed.set(`${folder}/handed`, `${slot}\n${wanted}\n${from}\n`)
+      far.minted += 1
+      far.placed.set(`${folder}/handed`, `${MINTED(far.minted)}\n${wanted}\n${from}\n`)
       return output(0, "", "")
     }
     if (body === UNPLACE_OWN) {
@@ -256,7 +259,7 @@ describe("your folder on a machine Home puts its build on", () => {
     expect([packing?.program, packing?.args, packing?.cwd, packing?.env, files]).toEqual(["tar", ["--format", "ustar", "--options", "gzip:!timestamp", "-czf", "-", "@-"], "/own", [["PATH", "/usr/bin:/bin"]], ["./roles/greeter.ts", "./toolkits/greeting/index.ts", "./toolkits/greeting/words.ts"]])
     expect(b.far.scripts.slice(3).map(wordsGiven)).toEqual([[`${FOLDER}/tend-daemon`, `${OWN_AT}/handed`], [`${FOLDER}/own-${sha256(OWN_A)}.tar.gz`, sha256(OWN_A), OWN_AT, "/own"]])
     expect([...b.far.pipe.landed(devbox)]).toEqual([[`${FOLDER}.tar.gz`, LINUX], [`${FOLDER}/own-${sha256(OWN_A)}.tar.gz`, OWN_A]])
-    expect([b.far.placed.get(`${OWN_AT}/handed`), b.reported]).toEqual([`a\n${sha256(OWN_A)}\n/own\n`, []])
+    expect([b.far.placed.get(`${OWN_AT}/handed`), b.reported]).toEqual([`${MINTED(1)}\n${sha256(OWN_A)}\n/own\n`, []])
   })
 
   test("while the link is up, an unchanged folder is not handed again and a changed one is, into the same place", async () => {
@@ -267,7 +270,7 @@ describe("your folder on a machine Home puts its build on", () => {
     expect([await handOwn(b), b.far.pipe.landed(devbox).size]).toEqual([{ kind: "done" }, 2])
     tarGives(b, OWN_B)
     expect(await handOwn(b)).toEqual({ kind: "done" })
-    expect([b.far.pipe.landed(devbox).get(`${FOLDER}/own-${sha256(OWN_B)}.tar.gz`), b.far.placed.get(`${OWN_AT}/handed`)]).toEqual([OWN_B, `b\n${sha256(OWN_B)}\n/own\n`])
+    expect([b.far.pipe.landed(devbox).get(`${FOLDER}/own-${sha256(OWN_B)}.tar.gz`), b.far.placed.get(`${OWN_AT}/handed`)]).toEqual([OWN_B, `${MINTED(2)}\n${sha256(OWN_B)}\n/own\n`])
     await readied(b)
     expect(b.far.pipe.landed(devbox).size).toBe(3)
   })
@@ -298,7 +301,7 @@ describe("your folder on a machine Home puts its build on", () => {
       { kind: "failed", why: "your folder /own could not be put on devbox: the bulk lane to devbox closed while the archive was on its way" },
       { kind: "done" },
       { kind: "clear" },
-      `a\n${sha256(OWN_A)}\n/own\n`,
+      `${MINTED(1)}\n${sha256(OWN_A)}\n/own\n`,
       [],
     ])
   })
@@ -308,7 +311,7 @@ describe("your folder on a machine Home puts its build on", () => {
     await readied(b)
     await yours(b)
     tarGives(b, OWN_A)
-    expect([await handOwn(b), b.far.placed.get(`${OWN_AT}/handed`)]).toEqual([{ kind: "done" }, `a\n${sha256(OWN_A)}\n/own\n`])
+    expect([await handOwn(b), b.far.placed.get(`${OWN_AT}/handed`)]).toEqual([{ kind: "done" }, `${MINTED(1)}\n${sha256(OWN_A)}\n/own\n`])
     b.own = []
     expect([await handOwn(b), b.far.placed.has(`${OWN_AT}/handed`), wordsGiven(b.far.scripts.at(-1) ?? ""), b.far.scripts.at(-1)?.endsWith(UNPLACE_OWN)]).toEqual([{ kind: "done" }, false, [OWN_AT], true])
     expect([await handOwn(b), b.far.scripts.at(-1)?.endsWith(HELD), b.doing]).toEqual([{ kind: "done" }, true, [{ kind: "placing", build: BUILD }]])

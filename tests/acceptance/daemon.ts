@@ -221,23 +221,30 @@ const farDaemon = (world: World, install: Install, fakes: Fakes, code: Code): Da
     unpacking = unpacking.then(() => unpacked(world.files, folder, handed, wanted))
     return SHELL_DONE
   }
+  let minted = 0
   const placingOwn = (words: readonly string[]): Output => {
     const [archive = "", wanted = "", folder = "", from = ""] = words
     const handed = fakes.pipe.landed(fakes.machine).get(archive)
     if (handed === undefined || sha256(handed) !== wanted) return shellRefused(`the archive handed to ${archive} is not the one with sha256 ${wanted}`)
     const pointer = `${folder}/${POINTER}`
-    const slot = (marks.get(pointer) ?? "").startsWith("a\n") ? "b" : "a"
-    const line = `${slot}\n${wanted}\n${from}\n`
+    const current = `${folder}/${(marks.get(pointer) ?? "").split("\n")[0] ?? ""}`
+    minted += 1
+    const name = `H${String(minted).padStart(9, "0")}`
+    const line = `${name}\n${wanted}\n${from}\n`
     marks.set(pointer, line)
     unpacking = unpacking.then(async () => {
-      await unpacked(world.files, `${folder}/${slot}`, handed, wanted)
+      for (const path of await world.files.list(folder).catch(() => [])) if (path !== current && (await world.files.kind(path)).kind === "folder") await world.files.remove(path)
+      await unpacked(world.files, `${folder}/${name}`, handed, wanted)
       await world.files.writeAtomic(pointer, new TextEncoder().encode(line))
     })
     return SHELL_DONE
   }
   const unplacing = (folder: string): Output => {
     marks.delete(`${folder}/${POINTER}`)
-    unpacking = unpacking.then(() => world.files.remove(`${folder}/${POINTER}`))
+    unpacking = unpacking.then(async () => {
+      await world.files.remove(`${folder}/${POINTER}`)
+      await world.files.remove(folder)
+    })
     return SHELL_DONE
   }
   fakes.pipe.shell(fakes.machine, (bytes) => {

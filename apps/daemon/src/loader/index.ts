@@ -138,10 +138,25 @@ const shippedRefused = (before: readonly FolderState[], paths: readonly string[]
 
 const sameList = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((path, at) => other[at] === path)
 
+type Settled = { readonly paths: readonly string[]; readonly tried: Attempt }
+
+const settled = async (files: World["files"], build: Build, asking: () => Promise<readonly string[]>, provided: readonly Toolkit[], signal: AbortSignal): Promise<Settled> => {
+  let paths = await asking()
+  let tried = await attempt(files, build, paths, provided, signal)
+  let now = await asking()
+  while (tried.kind === "joined" && !sameList(now, paths)) {
+    paths = now
+    tried = await attempt(files, build, paths, provided, signal)
+    now = await asking()
+  }
+  return { paths, tried }
+}
+
 export const loadCode = async (world: Pick<World, "files" | "clock">, build: Build, asking: () => Promise<readonly string[]>, provided: readonly Toolkit[], signal: AbortSignal): Promise<Loaded> => {
-  let asked = await asking()
+  const settling = await settled(world.files, build, asking, provided, signal)
+  let asked = settling.paths
   let seen = await fingerprintIn(world.files, asked, new Map())
-  const first = await attempt(world.files, build, asked, provided, signal)
+  const first = settling.tried
   if (first.kind === "cancelled") return { kind: "refused", why: "the daemon stopped before its code was loaded" }
   if (first.kind === "refused") return first
   let current = first.joined.served
@@ -149,6 +164,7 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
   let running = asked
   let folders = first.joined.folders
   let state: Kept = { kind: kindOf(folders), since: nowAt(world.clock), folders }
+  let stale = false
   const hearing = new Set<(registry: Registry) => void>()
 
   const serve = (served: Served, paths: readonly string[]): void => {
@@ -158,9 +174,15 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
   }
 
   const rebuild = async (paths: readonly string[]): Promise<void> => {
+    const was = state
     state = { kind: "building", since: nowAt(world.clock), folders }
     const next = await attempt(world.files, build, paths, provided, signal)
     if (next.kind === "cancelled") return
+    if (!sameList(await asking(), paths)) {
+      state = was
+      stale = true
+      return
+    }
     if (next.kind === "refused") {
       folders = shippedRefused(folders, paths, next.why)
       state = { kind: "refused", since: nowAt(world.clock), folders }
@@ -183,7 +205,8 @@ export const loadCode = async (world: Pick<World, "files" | "clock">, build: Bui
     while (await beat()) {
       const paths = await asking()
       const now = await fingerprintIn(world.files, paths, seen)
-      const changed = !sameList(paths, asked) || !same(now, seen)
+      const changed = stale || !sameList(paths, asked) || !same(now, seen)
+      stale = false
       seen = now
       asked = paths
       if (!signal.aborted && changed) await rebuild(paths)

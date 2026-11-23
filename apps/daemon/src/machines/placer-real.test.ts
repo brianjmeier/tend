@@ -109,7 +109,7 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     expect([(await readdir(ROOT())).sort(), await exists(`${ROOT()}/home-1/tend-daemon`)]).toEqual([["daemon.log", "home-1"], true])
   })
 
-  test("your folder is packed by the real tar, handed and unpacked owner-only beside the build with all but the skipped files, named by a pointer that says where it came from, and is handed again into the other slot only once it changes", async () => {
+  test("your folder is packed by the real tar, handed and unpacked owner-only beside the build with all but the skipped files, named by a pointer that says where it came from, and is handed again into a folder of its own only once it changes, the one before kept until the next", async () => {
     const own = `${root}/your code`
     await mkdir(`${own}/toolkits/greeting`, { recursive: true })
     await mkdir(`${own}/.git`, { recursive: true })
@@ -125,13 +125,18 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     const answer = await ready(reached)
     expect(answer.kind === "ready" ? answer.far.daemon.slice(-2) : answer).toEqual(["--own", at])
     const pointer = async (): Promise<readonly string[]> => (await readFile(`${at}/handed`, "utf8")).split("\n")
-    expect([handed, reported, (await readdir(at, { recursive: true })).sort(), (await readdir(`${ROOT()}/home-1`)).sort()]).toEqual([1, [], ["a", "a/toolkits", "a/toolkits/greeting", "a/toolkits/greeting/index.ts", "a/toolkits/greeting/it's words.ts", "handed"], ["code", "own", "placed", "tend-daemon"]])
-    expect(await pointer()).toEqual(["a", expect.stringMatching(/^[0-9a-f]{64}$/), own, ""])
-    expect([await readFile(`${at}/a/toolkits/greeting/it's words.ts`, "utf8"), await modeOf(`${at}/a/toolkits/greeting/index.ts`), await modeOf(at), await modeOf(`${at}/a`), await modeOf(`${at}/handed`)]).toEqual(["export const words = 1\n", 0o600, 0o700, 0o700, 0o600])
+    const first = (await pointer())[0] ?? ""
+    expect([handed, reported, (await readdir(at, { recursive: true })).sort(), (await readdir(`${ROOT()}/home-1`)).sort()]).toEqual([1, [], [first, `${first}/toolkits`, `${first}/toolkits/greeting`, `${first}/toolkits/greeting/index.ts`, `${first}/toolkits/greeting/it's words.ts`, "handed"].sort(), ["code", "own", "placed", "tend-daemon"]])
+    expect(await pointer()).toEqual([expect.stringMatching(/^[A-Za-z0-9]{10}$/), expect.stringMatching(/^[0-9a-f]{64}$/), own, ""])
+    expect([await readFile(`${at}/${first}/toolkits/greeting/it's words.ts`, "utf8"), await modeOf(`${at}/${first}/toolkits/greeting/index.ts`), await modeOf(at), await modeOf(`${at}/${first}`), await modeOf(`${at}/handed`)]).toEqual(["export const words = 1\n", 0o600, 0o700, 0o700, 0o600])
     expect([await reached.handOwn(new AbortController().signal), handed]).toEqual([{ kind: "done" }, 1])
     await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 2\n")
-    expect([await reached.handOwn(new AbortController().signal), handed, (await pointer())[0], await readFile(`${at}/b/toolkits/greeting/index.ts`, "utf8")]).toEqual([{ kind: "done" }, 2, "b", "export default 2\n"])
-    expect([(await readdir(`${ROOT()}/home-1`)).sort(), (await readdir(at)).sort(), reported]).toEqual([["code", "own", "placed", "tend-daemon"], ["a", "b", "handed"], []])
+    expect([await reached.handOwn(new AbortController().signal), handed]).toEqual([{ kind: "done" }, 2])
+    const second = (await pointer())[0] ?? ""
+    expect([second === first, await readFile(`${at}/${second}/toolkits/greeting/index.ts`, "utf8")]).toEqual([false, "export default 2\n"])
+    expect([(await readdir(`${ROOT()}/home-1`)).sort(), (await readdir(at)).sort(), reported]).toEqual([["code", "own", "placed", "tend-daemon"], [first, second, "handed"].sort(), []])
+    await writeFile(`${own}/toolkits/greeting/index.ts`, "export default 3\n")
+    expect([await reached.handOwn(new AbortController().signal), (await readdir(at)).sort()]).toEqual([{ kind: "done" }, [second, (await pointer())[0] ?? "", "handed"].sort()])
   })
 
   test("only what is inside your folder travels: a link to a file or a folder outside it is left out and named, a link to a file inside it travels as that file, and no dot name or node_modules at any depth travels", async () => {

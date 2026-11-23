@@ -374,6 +374,27 @@ describe("the loader asks which folders on every beat", () => {
     expect([alone, joined, roleIds(loaded.code), heard.length, shapeOf(loaded.code.state())]).toEqual([["gardener"], [["lighter", "gardener"], [["shipped", "/code", "current"], ["yours", "/mine", "current"]]], ["gardener"], 2, [["shipped", "/code", "current"]]])
   })
 
+  test("a build the list changed under is not served: the code that ran keeps running, and the next beat builds what is asked now", async () => {
+    const { fake, asked } = await sown()
+    await write(fake.files, "/third/roles/third.ts", roleFile("third", []))
+    const builds = fakeBuild(fake.files)
+    const stop = new AbortController()
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, builds.build, async () => asked.folders, [], stop.signal)
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    const heard: (readonly string[])[] = []
+    loaded.code.watch((registry) => heard.push(registry.roles().map((role) => role.id)), stop.signal)
+    asked.folders = ["/code", "/mine"]
+    const release = builds.hold()
+    await beat(fake.clock)
+    asked.folders = ["/code", "/third"]
+    release()
+    await drain()
+    const after = [roleIds(loaded.code), loaded.code.state().kind, [...heard]]
+    await beat(fake.clock)
+    stop.abort()
+    expect([after, roleIds(loaded.code), heard]).toEqual([[["gardener"], "current", []], ["third", "gardener"], [["third", "gardener"]]])
+  })
+
   test("asked for the shipped folder alone, the loader touches no path outside it, through the start and many beats", async () => {
     const { fake } = await sown()
     const touched: string[] = []

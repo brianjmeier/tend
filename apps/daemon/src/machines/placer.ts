@@ -80,18 +80,19 @@ fi
 mkdir -p -- "$f"
 c=
 if [ -f "$f/${HANDED}" ]; then c=$(head -n 1 -- "$f/${HANDED}"); fi
-if [ "$c" = a ]; then x=b; else x=a; fi
-rm -rf -- "$f/$x"
-mkdir -- "$f/$x"
-tar -xzf "$a" -C "$f/$x"
-printf '%s\\n%s\\n%s\\n' "$x" "$s" "$n" > "$f/${HANDED}.next"
+for d in "$f"/*; do
+  if [ -d "$d" ] && [ "\${d##*/}" != "$c" ]; then rm -rf -- "$d"; fi
+done
+x=$(mktemp -d "$f/XXXXXXXXXX")
+tar -xzf "$a" -C "$x"
+printf '%s\\n%s\\n%s\\n' "\${x##*/}" "$s" "$n" > "$f/${HANDED}.next"
 mv -- "$f/${HANDED}.next" "$f/${HANDED}"
 rm -f -- "$a"
 `
 
 export const UNPLACE_OWN = `set -eu
 rm -f -- "$1/${HANDED}"
-rm -rf -- "$1/a" "$1/b"
+rm -rf -- "$1"
 `
 
 export const SWEEP = `set -eu
