@@ -905,7 +905,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     daemon.program.play([{ kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + RESET_MS), reason: null } }])
     await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
     await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "person"))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => linesOf(daemon), (lines) => lines.some((one) => one.id === tendy && one.state.kind === "held"))
     const held = [daemon.program.launches().length, daemon.program.deliveries().length]
     const holding = ((await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { limit: Json }).limit
     daemon.program.play([{ kind: "say", text: "after the reset" }])
