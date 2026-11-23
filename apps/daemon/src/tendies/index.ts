@@ -66,8 +66,8 @@ import { openPickWords, openPicksOf, owedByHanded, skillsHanded, unfilledRefusal
 import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
+import { startedBoard, type Starts } from "../../../../packages/tend/src/starts"
 import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
-import { startedBoard } from "../../../../packages/tend/src/starts"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -102,6 +102,7 @@ export type TendiesOptions = {
   readonly endedElsewhere: (tendy: TendyId) => string | null
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
+  readonly starts: (tendy: TendyId) => readonly Starts[]
   readonly touched: () => void
   readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At; readonly program: boolean } | null
   readonly held: (tendy: TendyId) => Until | null
@@ -408,7 +409,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, waiting, held, dismissAsks, repinned } = options
+  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => nowAt(world.clock)
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
@@ -1512,7 +1513,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const tendyOf = (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
     const code = registry()
-    const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, []))
+    const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, starts(entry.id)))
     return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, board, troubles: troublesOf(board, loadedSources(code.toolkits())) }
   }
 
@@ -1538,7 +1539,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const record = find(tendy)
     if (record === null) return { kind: "unknown" }
     if (record.kind === "ended") return { kind: "ended", name: record.name }
-    return { kind: "here", name: record.name, starter: startedBoard(registry(), record.role, []) }
+    return { kind: "here", name: record.name, starter: startedBoard(registry(), record.role, starts(record.id)) }
   }
 
   return {

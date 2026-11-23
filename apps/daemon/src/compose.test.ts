@@ -119,7 +119,7 @@ const STAND_IN_PROGRAMS: Json = [
 
 const STAND_IN_LADDERS: Json = [{ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }]
 
-const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.release", "never", false], ["roles.carry", [], false]] as const
+const programmedAs = (chosen: boolean) => [["programs", STAND_IN_PROGRAMS, chosen], ["models.ladders", STAND_IN_LADDERS, chosen], ["models.release", "never", false], ["roles.carry", [], false], ["roles.board", [], false]] as const
 
 const homeStarted = async (daemon: Pick<Daemon, "socket" | "app">, machine: string): Promise<void> => {
   const lines = await rpcAnswer(daemon, "tendies.list", daemon.app, {})
@@ -1480,7 +1480,7 @@ describe("the composed daemon reads and serves settings", () => {
       ["grey", true, { kind: "chosen", at: garden }, { kind: "chosen", at: home }, "grey"],
       ["blue", true, { kind: "chosen", at: home }, { kind: "default" }, "grey"],
     ])
-    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "programs", "models.ladders", "models.release", "roles.carry", "post.colour"], ["gate.safety", "automations", "programs", "models.ladders", "models.release", "roles.carry", "post.colour"]])
+    expect([ids(there.body), ids(atHome.body)]).toEqual([["gate.safety", "automations", "programs", "models.ladders", "models.release", "roles.carry", "roles.board", "post.colour"], ["gate.safety", "automations", "programs", "models.ladders", "models.release", "roles.carry", "roles.board", "post.colour"]])
   })
 
   test("what each role carries in a garden is answered to the app, each pair with the garden it was added in, and a Tendy's own credential is refused it", async () => {
@@ -1528,7 +1528,7 @@ describe("the composed daemon reads and serves settings", () => {
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
     const listed = await rpc(daemon, "settings.list", daemon.app, {})
     await daemon.stop()
-    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "programs", "models.ladders", "models.release", "roles.carry", "post.colour"]])
+    expect([reports, listedOf(listed.body).map(([id]) => id)]).toEqual([["the reloaded code's settings were refused, so the settings before it are kept"], ["gate.safety", "automations", "programs", "models.ladders", "models.release", "roles.carry", "roles.board", "post.colour"]])
   })
 })
 

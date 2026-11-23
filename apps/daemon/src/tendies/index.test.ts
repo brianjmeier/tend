@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
-import { AskId, Effort, GARDENER, ModelId, ProgramName, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, ModelId, ProgramName, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -30,6 +30,8 @@ import { handedKey, missedKey } from "./handed"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
+import type { Starts } from "../../../../packages/tend/src/starts"
+import { boards } from "../boards/index"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
 
@@ -101,6 +103,7 @@ type Setup = {
   readonly endedElsewhere: ReadonlyMap<TendyId, string>
   readonly repo: FakeRepo
   readonly chosen: Map<string, Json>
+  readonly starts: Map<TendyId, readonly Starts[]>
   readonly ladders: readonly Ladder[]
   readonly fences: ReadonlyMap<RoleId, Fence>
   readonly credentials: readonly CredentialSetup[]
@@ -112,7 +115,7 @@ type Setup = {
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false }
 
 const REPOSITORY = SettingId.spelled("builder.repository")
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
@@ -236,6 +239,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       asked.push([garden, id])
       return { chosen: setup.chosen.get(`${garden} ${id}`) ?? null, default: "" }
     },
+    starts: (tendy) => setup.starts.get(tendy) ?? [],
     touched,
     waiting: (tendy) => waits.get(tendy) ?? null,
     held: (tendy) => holds.get(tendy) ?? null,
@@ -443,6 +447,25 @@ describe("the roster", () => {
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const started = b.roster.data().tendies.find((one) => one.id === tendy)!
     expect([started.parent, started.role, started.board, started.state, b.program.launches().length, b.touches() > 0]).toEqual([b.roster.root()!, BUILDER, startingBoard("garden"), { kind: "idle" }, 1, true])
+    await b.stop()
+  })
+
+  test("a board nobody locked starts from the nearest pair of its garden each time it is shown, a running Tendy's too; a board someone locked is left as it was", async () => {
+    const starts = new Map<TendyId, readonly Starts[]>()
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, starts })
+    const running = await builderUnder(b, b.roster.root()!)
+    const locked = await builderUnder(b, b.roster.root()!)
+    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => CORE_SOURCES, touched: () => {} })
+    const dropped = await laid.propose({ kind: "tendy", tendy: locked }, { kind: "remove", region: "canvas" }, PERSON)
+    expect([dropped.kind, await laid.lock({ kind: "tendy", tendy: locked })]).toEqual(["proposed", { kind: "changed" }])
+    const shown = (tendy: TendyId) => b.roster.data().tendies.find((one) => one.id === tendy)!.board
+    const before = [shown(running), shown(locked)]
+    const home: readonly Starts[] = [{ role: BUILDER, component: ComponentId.spelled("board.home") }]
+    starts.set(running, home)
+    starts.set(locked, home)
+    const placed = b.roster.boardPlace(running)
+    expect([before[0], shown(running), placed.kind === "here" ? placed.starter : placed.kind]).toEqual([startingBoard("garden"), startingBoard("home"), startingBoard("home")])
+    expect([shown(locked), shown(locked).template.regions.map((region) => region.id)]).toEqual([before[1]!, ["asks", "conversation"]])
     await b.stop()
   })
 

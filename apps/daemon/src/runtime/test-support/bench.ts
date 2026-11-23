@@ -45,7 +45,7 @@ import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
-import { gardenWrite, keptIn, ROLES_CARRY, ROLES_CARRY_SETTING } from "../../settings/tend"
+import { gardenWrite, keptIn, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, startsIn } from "../../settings/tend"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
@@ -210,6 +210,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     endedElsewhere: () => null,
     worktrees: trees,
     setting: () => null,
+    starts: (tendy) => startsIn(settings.read(tendy, ROLES_BOARD)),
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: () => null,
@@ -236,7 +237,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"
-  const declared = declarationsOf(registry, [ROLES_CARRY_SETTING])
+  const declared = declarationsOf(registry, [ROLES_CARRY_SETTING, ROLES_BOARD_SETTING])
   if (declared.kind === "refused") throw new Error(declared.why)
   const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], chosenElsewhere: new Map(), hosts: () => true, far: () => null, touched: changes.touch })
   if (settingsOpening.kind === "refused") throw new Error(settingsOpening.why)
@@ -330,7 +331,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await scopes.dispose()
     await writer.close()
   }
-  return { roster, home, talks, asks, calls, looking, writer, held, writeSetting, commenting, drawing, send, stop }
+  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, send, stop }
   }
   let up = await boot()
   stops.push(() => up.stop())
@@ -341,7 +342,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await seated()
     return written
   }
-  const starter = (tendy: TendyId) => startedBoard(registry, getTendy(up.roster.roster(), tendy)?.role ?? GARDENER_ROLE.id, [])
+  const starter = (tendy: TendyId) => startedBoard(registry, getTendy(up.roster.roster(), tendy)?.role ?? GARDENER_ROLE.id, startsIn(up.settings.read(tendy, ROLES_BOARD)))
   const tendOf = (tendy: TendyId): Tend => {
     const entry = getTendy(up.roster.roster(), tendy)
     if (entry === null) throw new Error(`no Tendy ${tendy} is on the bench's roster`)
