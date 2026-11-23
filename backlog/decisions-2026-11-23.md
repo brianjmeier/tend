@@ -1,0 +1,86 @@
+# Decisions taken without you, from 22 November 2026
+
+Brian, 23 November: "continue until you are done, let me know of all the
+decisions you make with a file". This is that file. Every choice here was
+mine, taken to keep the work moving. Each says what I chose over what, why,
+and what it costs to change. Newest sections are added at the end.
+
+Two plans are being built: [your own toolkits](own-toolkits/plan.md) and
+[the phone and the iPad](phone/plan.md).
+
+## How the work reaches `main`
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| W1 | Each block is pushed straight to `main` once it is built, reviewed by an agent that did not build it, and the whole suite and the build pass. | A pull request per block for you to merge. | Your word of 22 November: "Get everything done and on main". | Say so; later blocks wait as pull requests. |
+| W2 | A demo video is recorded for each block that changes the window, and kept under `~/OWN-<ticket>-work/video/out/`. | Attaching it to a pull request. | There is no pull request to attach it to. | None needed. |
+| W3 | The fields inside a list (PICK-4) are built before the machines' rows (PICK-3). | The plan's order. | PICK-3 redraws rows that the machines lane was still changing. | None needed; both land. |
+| W4 | The machines lane got two more rounds before landing. | Landing it with a known hole: a linked machine could run a half-replaced folder. | A hole in which code runs is not one to ship and fix later. | None. |
+
+## Your folder on a linked machine (MACH-1)
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| M1 | The far daemon is always started told one place to look for your folder, named or not. | Starting it differently when a folder is named. | Naming, changing or un-naming your folder then needs no restart on the linked machine. | A rewrite of how the placer starts the far daemon. |
+| M2 | Each hand-off is unpacked into a new folder of its own, and one small file says which is current. The folder before is kept until the next hand-off. | Two fixed slots swapped in turn (my first shape). | With two slots, a→b→a with the same contents refilled a folder under a running build. A new folder each time cannot. | Contained in `apps/daemon/src/machines`. |
+| M3 | A link out of your folder is never handed to another machine. | Following links and sending what they point to. | A link can point at anything on your Mac. | One rule in the packer. |
+| M4 | A hand-off that fails shows on that machine's row and is one health report. | The row only. | You asked earlier that trouble be shown where it is; health is where you look for what broke. | Drop the report. |
+| M5 | On a linked machine, settings shows your folder as what was handed, with no field. | A field there too. | The folder is named on the machine you sit at; two places to name it would disagree. | A product change. |
+
+## Settings are picked (PICK-1, PICK-2)
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| P1 | A role's repository is a kind of its own: a folder, or the address git fetches it from. | Treating it as a folder. | A folder picker alone would have refused an address, which works today. | One member of the kinds. |
+| P2 | For a setting kept per garden, the folder browser opens on the machine the garden is kept on. | The machine you sit at. | The code has no single machine for a repository; this is the one that will read the path. | One function. |
+| P3 | A setting whose control the page cannot draw is refused when its file loads. | Loading it and failing on the settings page. | Before, one bad declaration left the whole page unreadable. | None wanted. |
+| P4 | Section headings that are a toolkit's id (`mcpProxy`) become words in PICK-3. | Leaving them. | "I dont want to be remembering ids." | Not built yet. |
+| P5 | The folder picker has its own dialog beside the kit's palette. | One shared shell for all three pickers. | Left as it is; sharing is a refactor with no change you would see. | Written under PICK-2 as left. |
+
+## Carrying and handing (CARRY-1 to HAND-4)
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| H1 | "One level below" means inside the garden of the Tendy the code acts as. A Tendy beside it is refused. | Also allowing a Tendy started beside. | A hand or a role change beside would reach into a garden the Tendy does not tend. | One check, in two places. |
+| H2 | A part of any toolkit may fill an open tool. | Only a part of the toolkit that declared the tool. | The review loop of your own folder must be able to fill a tool Tend ships. | One check. |
+| H3 | A fill gives a Tendy the open tool only where its role picks that tool. | Giving it to any Tendy handed the part. | Otherwise a hand could give a role a tool its file never named. | One check. |
+| H4 | Only a turn of work that began with the call already owed, and ended by itself, counts as a miss. A turn you stopped does not. | Counting every ended turn. | You stopping a Tendy is not the Tendy forgetting. | `packages/tend/src/owing.ts`. |
+| H5 | An owed call pays only once it is admitted and Safety allows it. | Any attempt paying. | A refused call did nothing. | One line. |
+| H6 | The count of missed turns is kept with the Tendy, survives a restart, and ends with the part that owed it. | Kept in memory. | In memory, a restart brought a second reminder where the question was due. | Contained. |
+| H7 | Trouble is shown to the Tendies the toolkit's code names, nearest first. It never goes up to a parent the code did not name. With none of them alive it is one row on the board. | Walking up the tree to the nearest living parent. | Your ruling of 22 November: never wake a parent to relay. | `nearest` in `packages/tend/src/owing.ts`. |
+| H8 | The Builder's own reminder to its Reviewer stays until the review loop is a toolkit (LOOP-1). | Moving it now. | Only a toolkit that starts the Reviewer can hand it a part, and no code does yet. | Planned in LOOP-1. |
+| H9 | A hand or a take-back that lands while the Tendy's program is being started again waits for that start and ends it. | Answering at once. | Answering at once left the new run with the parts it was started with. | One line in `retire`. |
+| H10 | Going back to an earlier message is still refused for a moment while a turn is closing. I made the test wait; I did not change the product. | Making the daemon wait out the close. | It is how `main` behaves, and changing it is a product choice. | Small: wait instead of refuse. |
+
+## The phone and the iPad
+
+You were asked these eight on 23 November and answered "continue until you
+are done", so each is taken at my lean. The first block that depends on each
+is named, so you know how late it can still change cheaply.
+
+| # | Decided | Over | Why | Cheap to change until |
+|---|---|---|---|---|
+| F1 | The phone talks to one daemon, the one whose settings showed the pairing code. Paired with the devbox's, it works while the Mac sleeps. | Every machine at once, the old way. | Tend Gardens joins its daemons' data both ways, so one daemon answers for all. The old way was about 6,000 lines and most of the phone's regressions. | PHONE-4. |
+| F2 | A new app, "Tend Gardens", with an id of its own, beside the daily one on the phone and the iPad. | Taking over the daily phone app. | As on the Mac: the daily app keeps working while you test. | PHONE-8. |
+| F3 | A relay of its own, as a new Cloudflare Worker named `tend-gardens-door`. Until it is deployed, tests use a relay on this Mac. | Sharing the daily `tend-door`. | A change to the wire on one side would break the other. | PHONE-10. Deploying needs your Cloudflare sign-in. |
+| F4 | The iPad and iPhone build first, proved in the iOS simulator. The Android build follows, in its emulator. | Android first, or both at once. | You asked for the simulator. My notes say your phone is an Android: if so the Android build is what puts it in your hand, and it is not dropped. | PHONE-8. |
+| F5 | The phone works with any daemon that speaks the same wire. The wire's mark is worked out by code when the app is built. | The old rule: the same version, so every install on the Mac shut the phone out until it was rebuilt. | Every install on the Mac takes a new version. | PHONE-6. |
+| F6 | The first version reads, sends a message and answers asks. | Read only; or everything, the terminal included. | It is the least that is useful away from the desk. | PHONE-4 for the door, PHONE-7 for the screens. |
+| F7 | A phone pairs by a link. The QR code holds it, the phone's own camera opens it in the app, and it can be sent another way. | A scanner inside the app. | The simulator has no camera. No camera permission and no scanner dependency. | PHONE-8. |
+| F8 | No push notifications yet. | Building them now. | They need Apple's and Google's push services and somewhere that keeps device tokens. The old app had none. | Any time; it is an addition. |
+| F9 | The seal runs in TypeScript inside the page. | In Rust behind a local proxy, as before. | It drops about 3,500 lines of Rust and one of two copies of the seal. The risk: iOS drops the line when the app is put away, so the client is built to come back whole. | PHONE-6. |
+| F10 | A paired phone calls as you, through the doors the app uses. | A new kind of caller for a phone. | "No phone-only dialect": nothing new to keep in step. | PHONE-4. |
+| F11 | The phone is turned on per machine, under that machine in settings. | A setting of Home's. | It is that machine's daemon that dials the relay. | PHONE-5. |
+| F12 | The phone shell adds Tauri's own mobile pieces as dependencies, and nothing else. | Waiting for your word on each. | `AGENTS.md` says no dependency without your word; I asked, and read "continue until you are done" as that word. Each one added is listed here when it is added. | PHONE-8. Say no and the shell waits. |
+
+## Still yours, and not taken
+
+These reach outside this Mac or use your identity, so I stop and ask when
+each is reached:
+
+- Deploying the relay to Cloudflare (your sign-in).
+- Signing a build with your Apple team, and putting one on a real phone or
+  iPad.
+- Anything on the devbox beyond what you allowed: linking it from Tend
+  Gardens, starting a Tendy there, handing it your folder.
+- Installing over, or touching, the daily Tend.

@@ -74,7 +74,11 @@ and the palette.
 
 ## Decisions that are Brian's
 
-Each has my lean. None is taken.
+Each has my lean. Asked on 23 November, Brian answered "continue until you
+are done, let me know of all the decisions you make with a file". So each
+is taken at its lean, and written with what it costs to change in
+[`../decisions-2026-11-23.md`](../decisions-2026-11-23.md). They stay his to
+overrule.
 
 1. **Which daemon the phone talks to.**
    - (a) One daemon you choose when you pair: the QR code is shown in that

@@ -4,6 +4,8 @@
 
 [Autonomous delivery decisions and delegation rules](decisions.md)
 
+[Decisions taken without Brian from 22 November 2026](decisions-2026-11-23.md): what was chosen over what, why, and what each costs to change.
+
 [Full sweep: delivery constraints, decisions and execution plan](sweep.md)
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
