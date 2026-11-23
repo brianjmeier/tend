@@ -15,8 +15,8 @@ describe("your folder, as the machine that loads it reads it", () => {
     expect([
       decodes({ kind: "unnamed", from: "here" }),
       decodes({ kind: "loading", from: "here", folder: "/Users/you/tend-code" }),
-      decodes({ kind: "current", from: "here", folder: "/Users/you/tend-code", roles: ["lighter"], toolkits: ["lamp"] }),
-      decodes({ kind: "refused", from: "here", folder: "/Users/you/tend-code", why: "/Users/you/tend-code/roles/lighter.ts: lighter picks lamp.off, which no toolkit has", roles: [], toolkits: [], shipped: { roles: ["gardener"], toolkits: ["pr"] } }),
+      decodes({ kind: "current", from: "here", folder: "/Users/you/tend-code", roles: ["lighter"], toolkits: ["Lamp"] }),
+      decodes({ kind: "refused", from: "here", folder: "/Users/you/tend-code", why: "/Users/you/tend-code/roles/lighter.ts: lighter picks lamp.off, which no toolkit has", roles: [], toolkits: [], shipped: { roles: ["gardener"], toolkits: ["Pull requests"] } }),
     ]).toEqual([true, true, true, true])
   })
 

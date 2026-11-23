@@ -43,15 +43,18 @@ export const mcpName = (call: CallName): string => call.replaceAll(".", "_")
 const CODE = /\.ts$/
 const TEST = /\.test\.ts$/
 
-type Shape<T> = { readonly what: "toolkit" | "role"; readonly maker: string; readonly is: (value: unknown) => value is T }
+type Shape<T> = { readonly what: "toolkit" | "role"; readonly maker: string; readonly is: (value: unknown) => value is T; readonly refusal: (value: T) => string | null }
+
+const refusesNone = (): null => null
 
 const TOOLKIT: Shape<Toolkit> = {
   what: "toolkit",
   maker: "defineToolkit",
   is: (value): value is Toolkit => isRecord(value) && typeof value.id === "string" && isRecord(value.tools) && Array.isArray(value.listens) && "supervises" in value,
+  refusal: (toolkit) => (typeof toolkit.name === "string" && toolkit.name.trim() !== "" ? null : `default-exports the toolkit ${toolkit.id} with no name: give defineToolkit the toolkit's name in the words a person reads, as name: "Pull requests"`),
 }
 
-const ROLE: Shape<Role> = { what: "role", maker: "defineRole", is: (value): value is Role => isRecord(value) && typeof value.id === "string" && Array.isArray(value.tools) && Array.isArray(value.listens) }
+const ROLE: Shape<Role> = { what: "role", maker: "defineRole", is: (value): value is Role => isRecord(value) && typeof value.id === "string" && Array.isArray(value.tools) && Array.isArray(value.listens), refusal: refusesNone }
 
 class Refused extends Error {}
 
@@ -121,6 +124,8 @@ const loaded = async <T extends { readonly id: string }>(files: Files, load: Loa
       const module = await load(path)
       const value = isRecord(module) ? module.default : null
       if (!shape.is(value)) throw new Refused(`${path} does not default-export a ${shape.what} made by ${shape.maker}`)
+      const refused = shape.refusal(value)
+      if (refused !== null) throw new Refused(`${path} ${refused}`)
       const earlier = found.get(value.id)
       if (earlier !== undefined) throw new Refused(`${earlier.path} and ${path} are both the ${shape.what} ${value.id}`)
       found.set(value.id, { code, path, value })
@@ -135,6 +140,8 @@ const noGardener = (layouts: readonly Layout[]): string => {
 }
 
 const idsFrom = <T extends { readonly id: string }>(found: ReadonlyMap<string, Found<T>>, code: string): readonly T["id"][] => [...found.values()].filter((one) => one.code === code).map((one) => one.value.id).sort()
+
+const namesFrom = (found: ReadonlyMap<string, Found<Toolkit>>, code: string): readonly string[] => [...found.values()].filter((one) => one.code === code).map((one) => one.value.name).sort()
 
 const valuesOf = <T>(found: ReadonlyMap<string, Found<T>>): Map<string, T> => new Map([...found].map(([id, one]) => [id, one.value]))
 
@@ -207,7 +214,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
       listing: (id) => listedOf(roleHeld(registry, id)),
       supervising: () => supervising,
     }
-    return { kind: "loaded", registry, from: (code) => ({ roles: idsFrom(found, code), toolkits: idsFrom(foundToolkits, code) }) }
+    return { kind: "loaded", registry, from: (code) => ({ roles: idsFrom(found, code), toolkits: namesFrom(foundToolkits, code) }) }
   } catch (error) {
     if (error instanceof Refused) return { kind: "refused", why: error.message }
     throw error

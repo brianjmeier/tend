@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RoleId, ToolkitId, type YourFolder } from "../../protocol/src/index"
+import { RoleId, type YourFolder } from "../../protocol/src/index"
 import { yourFolderView } from "./your-folder"
 
 const FOLDER = "/Users/you/tend-code"
@@ -9,7 +9,6 @@ const read = (folder: YourFolder) => yourFolderView({ kind: "read", folder })
 
 const roles = (...ids: string[]) => ids.map((id) => RoleId.spelled(id))
 
-const toolkits = (...ids: string[]) => ids.map((id) => ToolkitId.spelled(id))
 
 describe("your folder, as the settings page says it", () => {
   test("before the machine answers, the page says it is asking; a refused reading is said in the machine's words", () => {
@@ -42,14 +41,14 @@ describe("your folder, as the settings page says it", () => {
 
   test("refused, it says the daemon's words whole, what still runs from it when anything does, and how much of Tend's own runs on", () => {
     const why = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
-    const shipped = { roles: roles("builder"), toolkits: toolkits("github", "pr") }
-    expect([read({ kind: "refused", from: "here", folder: FOLDER, why, roles: roles("lighter"), toolkits: toolkits("lamp"), shipped }), read({ kind: "refused", from: "here", folder: FOLDER, why, roles: [], toolkits: [], shipped })]).toEqual([
+    const shipped = { roles: roles("builder"), toolkits: ["GitHub", "Pull requests"] }
+    expect([read({ kind: "refused", from: "here", folder: FOLDER, why, roles: roles("lighter"), toolkits: ["Lamp"], shipped }), read({ kind: "refused", from: "here", folder: FOLDER, why, roles: [], toolkits: [], shipped })]).toEqual([
       {
         tone: "refused",
         words: `Refused: ${why}`,
         lines: [
           { label: "Roles still running from your folder", names: "lighter" },
-          { label: "Toolkits still running from your folder", names: "lamp" },
+          { label: "Toolkits still running from your folder", names: "Lamp" },
           { label: "Still running of Tend's own", names: "1 role and 2 toolkits" },
         ],
       },

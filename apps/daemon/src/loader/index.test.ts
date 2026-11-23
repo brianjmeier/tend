@@ -287,7 +287,7 @@ describe("the loader over your folder beside the shipped one", () => {
     expect([lighterCalls(code.now()), heard.length, shapeOf(code.state()), refusalsIn(code.state())]).toEqual([["lamp.on", "shelf.peek"], 0, [["shipped", "/code", "current"], ["yours", "/mine", "refused"]], ["/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has"]])
   })
 
-  test("each folder's line says what runs from it: its roles and toolkits when current, what still runs from it after a broken edit, and nothing when refused from the start", async () => {
+  test("each folder's line says what runs from it: its roles by id and toolkits by name when current, what still runs from it after a broken edit, and nothing when refused from the start", async () => {
     const holdsOf = (state: CodeState) => state.folders.map((folder) => [folder.folder.path, folder.holds])
     const empty = await planted({ "/mine/toolkits/lamp.ts": "{ not code" }, [], BOTH)
     const { files, clock, code, stop } = await planted({ "/mine/toolkits/lamp.ts": LAMP, "/mine/roles/lighter.ts": LIGHTER }, [], BOTH)
@@ -297,9 +297,9 @@ describe("the loader over your folder beside the shipped one", () => {
     await beat(clock)
     stop.abort()
     expect([holdsOf(empty.code.state()), loaded, holdsOf(code.state())]).toEqual([
-      [["/code", { roles: ["builder", "gardener"], toolkits: ["shelf"] }], ["/mine", { roles: [], toolkits: [] }]],
-      [["/code", { roles: ["builder", "gardener"], toolkits: ["shelf"] }], ["/mine", { roles: ["lighter"], toolkits: ["lamp"] }]],
-      [["/code", { roles: ["builder", "gardener"], toolkits: ["shelf"] }], ["/mine", { roles: ["lighter"], toolkits: ["lamp"] }]],
+      [["/code", { roles: ["builder", "gardener"], toolkits: ["Toolkit shelf"] }], ["/mine", { roles: [], toolkits: [] }]],
+      [["/code", { roles: ["builder", "gardener"], toolkits: ["Toolkit shelf"] }], ["/mine", { roles: ["lighter"], toolkits: ["Toolkit lamp"] }]],
+      [["/code", { roles: ["builder", "gardener"], toolkits: ["Toolkit shelf"] }], ["/mine", { roles: ["lighter"], toolkits: ["Toolkit lamp"] }]],
     ] as never)
   })
 

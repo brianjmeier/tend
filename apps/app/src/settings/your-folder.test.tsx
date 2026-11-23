@@ -18,7 +18,7 @@ const HOME = TendyId.spelled("t-home")
 const LABEL = "Your folder of toolkits/ and roles/"
 const FOLDER = "/Users/you/tend-code"
 const OLDER = `${FOLDER}/roles/older.ts: role "older": listens must be a list`
-const SHIPPED = { roles: ["builder", "fixer", "gardener", "reviewer"], toolkits: ["github", "pr", "safety"] }
+const SHIPPED = { roles: ["builder", "fixer", "gardener", "reviewer"], toolkits: ["GitHub", "Pull requests", "Safety rules"] }
 
 type Answers = { readonly [machine: string]: readonly unknown[] }
 
@@ -115,7 +115,7 @@ describe("your folder in this machine's settings", () => {
   })
 
   test("naming a folder writes the setting, says it is loading, and asks again until the machine says the roles and toolkits that came from it", async () => {
-    const shown = daemon("", { mac: [{ kind: "unnamed", from: "here" }, { kind: "unnamed", from: "here" }, { kind: "loading", from: "here", folder: FOLDER }, { kind: "current", from: "here", folder: FOLDER, roles: ["greeter", "lighter"], toolkits: ["lamp"] }] })
+    const shown = daemon("", { mac: [{ kind: "unnamed", from: "here" }, { kind: "unnamed", from: "here" }, { kind: "loading", from: "here", folder: FOLDER }, { kind: "current", from: "here", folder: FOLDER, roles: ["greeter", "lighter"], toolkits: ["Lamp"] }] })
     const { clock } = await opened(shown.client)
     await waitFor(() => expect(within(folderOf("mac")).queryByRole("status")).toBeNull())
     const field = within(folderOf("mac")).getByRole("textbox", { name: LABEL })
@@ -126,7 +126,7 @@ describe("your folder in this machine's settings", () => {
     await said("mac", "Loaded.")
     expect(linesIn("mac")).toEqual([
       ["Roles from your folder", "greeter, lighter"],
-      ["Toolkits from your folder", "lamp"],
+      ["Toolkits from your folder", "Lamp"],
     ])
   })
 
@@ -160,14 +160,14 @@ describe("your folder in this machine's settings", () => {
   })
 
   test("a refused folder says the daemon's words whole, in sight, and what still runs from it and from Tend's own folder", async () => {
-    const shown = daemon(FOLDER, { mac: [{ kind: "refused", from: "here", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: ["lamp"], shipped: SHIPPED }] })
+    const shown = daemon(FOLDER, { mac: [{ kind: "refused", from: "here", folder: FOLDER, why: OLDER, roles: ["lighter"], toolkits: ["Lamp"], shipped: SHIPPED }] })
     await opened(shown.client)
     const folder = await said("mac", OLDER)
     const alert = within(folder).getByRole("alert")
     expect([alert.textContent, alert.className.includes("truncate"), alert.getAttribute("title")]).toEqual([`Refused: ${OLDER}`, false, null])
     expect(linesIn("mac")).toEqual([
       ["Roles still running from your folder", "lighter"],
-      ["Toolkits still running from your folder", "lamp"],
+      ["Toolkits still running from your folder", "Lamp"],
       ["Still running of Tend's own", "4 roles and 3 toolkits"],
     ])
   })

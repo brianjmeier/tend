@@ -1,27 +1,27 @@
 import { list, struct, text, union, words } from "./decode"
-import { RoleId, ToolkitId } from "./ids"
+import { RoleId } from "./ids"
 
 export type YourFolderOn = { readonly machine: string }
 
-export type FolderNames = { readonly roles: readonly RoleId[]; readonly toolkits: readonly ToolkitId[] }
+export type FolderNames = { readonly roles: readonly RoleId[]; readonly toolkits: readonly string[] }
 
 export type YourFolderFrom = "here" | "handed"
 
 export type YourFolder =
   | { readonly kind: "unnamed"; readonly from: YourFolderFrom }
   | { readonly kind: "loading"; readonly from: YourFolderFrom; readonly folder: string }
-  | { readonly kind: "current"; readonly from: YourFolderFrom; readonly folder: string; readonly roles: readonly RoleId[]; readonly toolkits: readonly ToolkitId[] }
-  | { readonly kind: "refused"; readonly from: YourFolderFrom; readonly folder: string; readonly why: string; readonly roles: readonly RoleId[]; readonly toolkits: readonly ToolkitId[]; readonly shipped: FolderNames }
+  | { readonly kind: "current"; readonly from: YourFolderFrom; readonly folder: string; readonly roles: readonly RoleId[]; readonly toolkits: readonly string[] }
+  | { readonly kind: "refused"; readonly from: YourFolderFrom; readonly folder: string; readonly why: string; readonly roles: readonly RoleId[]; readonly toolkits: readonly string[]; readonly shipped: FolderNames }
 
 export const yourFolderOn = struct<YourFolderOn>({ machine: text })
 
-const folderNames = struct<FolderNames>({ roles: list(RoleId), toolkits: list(ToolkitId) })
+const folderNames = struct<FolderNames>({ roles: list(RoleId), toolkits: list(text) })
 
 const yourFolderFrom = words<YourFolderFrom>(["here", "handed"])
 
 export const yourFolder = union<YourFolder>({
   unnamed: { from: yourFolderFrom },
   loading: { from: yourFolderFrom, folder: text },
-  current: { from: yourFolderFrom, folder: text, roles: list(RoleId), toolkits: list(ToolkitId) },
-  refused: { from: yourFolderFrom, folder: text, why: text, roles: list(RoleId), toolkits: list(ToolkitId), shipped: folderNames },
+  current: { from: yourFolderFrom, folder: text, roles: list(RoleId), toolkits: list(text) },
+  refused: { from: yourFolderFrom, folder: text, why: text, roles: list(RoleId), toolkits: list(text), shipped: folderNames },
 })

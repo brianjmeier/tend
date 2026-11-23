@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RoleId, ToolkitId, type FolderNames } from "../../../../packages/protocol/src/index"
+import { RoleId, type FolderNames } from "../../../../packages/protocol/src/index"
 import type { CodeState, FolderLine } from "./index"
 import { yoursOf } from "./yours"
 
@@ -10,7 +10,7 @@ const SINCE = "2026-11-22T10:00:00.000Z"
 
 const NOTHING: FolderNames = { roles: [], toolkits: [] }
 
-const LIGHTER: FolderNames = { roles: [RoleId.spelled("lighter")], toolkits: [ToolkitId.spelled("lamp")] }
+const LIGHTER: FolderNames = { roles: [RoleId.spelled("lighter")], toolkits: ["Lamp"] }
 
 const shipped: FolderLine = { folder: { kind: "shipped", path: "/code" }, kind: "current", holds: { roles: [RoleId.spelled("gardener")], toolkits: [] } }
 
@@ -31,20 +31,20 @@ describe("your folder, read from what the daemon was asked and what its loader h
 
   test("a folder the loader holds is current with what came from it, empty or not", () => {
     expect([hereOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }])), hereOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: NOTHING }]))]).toEqual([
-      { kind: "current", from: "here", folder: "/mine", roles: ["lighter"], toolkits: ["lamp"] },
+      { kind: "current", from: "here", folder: "/mine", roles: ["lighter"], toolkits: ["Lamp"] },
       { kind: "current", from: "here", folder: "/mine", roles: [], toolkits: [] },
     ] as never)
   })
 
   test("a folder the loader refused is refused with its words whole, what still runs from it, and what runs from the shipped folder", () => {
     const why = "/mine/roles/lighter.ts: lighter picks lamp.off, which no toolkit has"
-    expect(hereOf(["/code", "/mine"], stateOf("refused", [{ folder: { kind: "yours", path: "/mine" }, kind: "refused", why, holds: LIGHTER }]))).toEqual({ kind: "refused", from: "here", folder: "/mine", why, roles: ["lighter"], toolkits: ["lamp"], shipped: { roles: ["gardener"], toolkits: [] } } as never)
+    expect(hereOf(["/code", "/mine"], stateOf("refused", [{ folder: { kind: "yours", path: "/mine" }, kind: "refused", why, holds: LIGHTER }]))).toEqual({ kind: "refused", from: "here", folder: "/mine", why, roles: ["lighter"], toolkits: ["Lamp"], shipped: { roles: ["gardener"], toolkits: [] } } as never)
   })
 
   test("handed from the machine you sit at, it says so in every state", () => {
     expect([yoursOf(["/code"], stateOf("current", []), "handed"), yoursOf(["/code", "/mine"], stateOf("current", [{ folder: { kind: "yours", path: "/mine" }, kind: "current", holds: LIGHTER }]), "handed")]).toEqual([
       { kind: "unnamed", from: "handed" },
-      { kind: "current", from: "handed", folder: "/mine", roles: ["lighter"], toolkits: ["lamp"] },
+      { kind: "current", from: "handed", folder: "/mine", roles: ["lighter"], toolkits: ["Lamp"] },
     ] as never)
   })
 })

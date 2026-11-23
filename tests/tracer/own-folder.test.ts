@@ -144,11 +144,11 @@ describe("the tracer: the daemon is told where your folder is", () => {
   })
 
   test("the machine answers what came from your folder: nothing named, then its role and toolkit by name, then nothing named again", () => {
-    expect([seen.yoursBefore, seen.yoursAfter, seen.yoursCleared]).toEqual([{ kind: "unnamed", from: "here" }, { kind: "current", from: "here", folder: `${root}/own`, roles: ["lighter"], toolkits: ["lamp"] }, { kind: "unnamed", from: "here" }])
+    expect([seen.yoursBefore, seen.yoursAfter, seen.yoursCleared]).toEqual([{ kind: "unnamed", from: "here" }, { kind: "current", from: "here", folder: `${root}/own`, roles: ["lighter"], toolkits: ["Lamp"] }, { kind: "unnamed", from: "here" }])
   })
 
   test("a file written for an older Tend, lacking a field every role has, refuses your folder in words naming the file and the field; what ran from it and the shipped folder still runs", () => {
     const refused = seen.yoursRefused as { readonly kind: string; readonly why: string; readonly roles: readonly string[]; readonly toolkits: readonly string[]; readonly shipped: { readonly roles: readonly string[] } }
-    expect([refused.kind, refused.why, refused.roles, refused.toolkits, refused.shipped.roles.includes("builder")]).toEqual(["refused", `${root}/own/roles/older.ts: role "older": carries must be a list of the toolkits the role carries whole: [] when it carries none`, ["lighter"], ["lamp"], true])
+    expect([refused.kind, refused.why, refused.roles, refused.toolkits, refused.shipped.roles.includes("builder")]).toEqual(["refused", `${root}/own/roles/older.ts: role "older": carries must be a list of the toolkits the role carries whole: [] when it carries none`, ["lighter"], ["Lamp"], true])
   })
 })
