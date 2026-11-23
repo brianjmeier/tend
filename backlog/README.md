@@ -1354,3 +1354,15 @@ Keeping a way of working that worked, as toolkits and roles a person owns. Why: 
 | [OWN-17 — A board acts as you: a press runs a tool, and Tend knows it was you](own-toolkits/issues/17-a-board-acts-as-you.md) | task | needs-triage |
 | [OWN-18 — A toolkit declares components, and a role, a garden or another component picks one by name](own-toolkits/issues/18-a-layout-is-kept-in-a-toolkit.md) | task | needs-triage |
 | [OWN-19 — Settings are picked, not typed](own-toolkits/issues/19-settings-are-picked-not-typed.md) | task | needs-triage |
+
+## The phone and the iPad
+
+A phone and an iPad reach Tend Gardens through a relay, as a port of the old phone app. Why, what comes over and the decisions that are Brian's: [phone/spec.md](phone/spec.md). What gets built, in blocks: [phone/plan.md](phone/plan.md). Written 23 November 2026.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [PHN-01 — The relay and the seal come over from the old app](phone/issues/01-the-relay-and-the-seal.md) | task | ready-for-agent |
+| [PHN-02 — A daemon answers a paired phone on a sealed line](phone/issues/02-a-daemon-pairs-with-a-phone.md) | task | needs-info |
+| [PHN-03 — The app works on a phone and an iPad, over the relay](phone/issues/03-the-app-on-a-small-screen.md) | task | needs-info |
+| [PHN-04 — The phone app builds and is proved end to end in the simulator](phone/issues/04-the-phone-app-in-the-simulator.md) | task | needs-info |
+| [PHN-05 — A deployed relay, the devbox, and a real phone and iPad](phone/issues/05-real-relay-devbox-and-devices.md) | task | ready-for-human |

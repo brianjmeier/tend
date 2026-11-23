@@ -1,0 +1,196 @@
+# The phone and the iPad: the build plan
+
+Written 23 November 2026. The why, what comes over from the old app, and the
+decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
+nothing.
+
+A block is one piece that can be built, checked and merged alone. Each says
+what it proves (true after it, and not before), what it keeps, and the check
+that shows both. A check for new behaviour is written first and seen to
+fail. "Old" paths are on `backup/main-before-gardens`: read there, copied on
+purpose, trimmed, with their tests.
+
+The blocks are written to the leans in the spec. Where a decision of
+Brian's would change a block, the block says so.
+
+## Order
+
+```text
+PHONE-1 ─┐
+PHONE-2 ─┴─ PHONE-3 → PHONE-4 ─┬─ PHONE-5
+                                └─ PHONE-6 → PHONE-7 → PHONE-8 → PHONE-9
+PHONE-9 → PHONE-10 → PHONE-11 → PHONE-12
+```
+
+PHONE-1 and PHONE-2 need no decision and touch no file another lane
+changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
+
+## The relay and the seal
+
+### PHONE-1. The relay comes over
+
+- **Changes:** `apps/relay`: the core that pairs a daemon's line with a
+  phone's, the program that runs it on this Mac, and the Worker that runs
+  it on Cloudflare. The relay's wire in `packages/protocol`.
+- **Proves:** a daemon claims a route named by its own public key and
+  proves it holds the key. A phone's bytes pass through unread. The relay
+  keeps nothing. At most 32 lines on a route, 8 not yet admitted, and a
+  line whose backlog passes its bound is closed.
+- **Keeps:** nothing in the daemon or the app changes.
+- **Check:** the relay's own tests, in process. The Worker's test runs a
+  local Worker with no account; if it needs a dependency that is not
+  installed, it is left out and said so.
+- **Old:** `apps/relay`, `packages/protocol/src/route-relay-wire.ts`.
+- **Ticket:** PHN-01.
+
+### PHONE-2. The seal
+
+- **Changes:** the seal and its framing, in `packages/protocol`. Crypto and
+  randomness are taken from `packages/world`, which gains them with a
+  controlled one for tests.
+- **Proves:** both ends agree on keys. A wrong fingerprint is refused. A
+  frame out of order or repeated breaks the line.
+- **Check:** the seal's tests against the copied cases
+  (`seal-framing-cases.json`).
+- **Old:** `apps/daemon/src/phone/seal.ts`, `seal-framing*`.
+- **Ticket:** PHN-01.
+
+## The daemon
+
+### PHONE-3. A daemon answers on a sealed line
+
+- **Changes:** `packages/world` gains a line out to the network (a
+  WebSocket), real and controlled. The daemon dials the relay, claims its
+  route, and answers sealed requests by calling its one front door
+  (`apps/daemon/src/serve`). Off unless turned on.
+- **Proves:** a daemon on the controlled world, with the relay in process,
+  answers its health to a sealed client and refuses a procedure of the
+  app's from a client that has not paired. A line that drops is dialled
+  again on a ladder. With the phone off the daemon dials nothing.
+- **Keeps:** the socket and the app are untouched.
+- **Check:** a test beside the sealed door in `apps/daemon/src/phone`.
+- **Old:** `relay-link.ts`, `sealed-door.ts`, `sealed-line.test.ts`.
+- **Needs:** PHONE-1, PHONE-2. **Ticket:** PHN-02.
+
+### PHONE-4. Pairing and devices
+
+- **Changes:** a code to pair with, good for ten minutes and five tries. A
+  phone proves a key of its own and is kept as a device, with its name and
+  when it was last seen. A device is revoked. A new key makes every phone
+  pair again. A paired phone calls as the person, through the doors the app
+  uses.
+- **Proves:** a phone pairs once; the code is then spent. An old code and a
+  sixth try are refused in words. A revoked phone's line ends at once and
+  its next call is refused.
+- **If Brian rules "every machine at once"** (decision 1): this block also
+  sends the devices to each linked machine, and grows by the old grant
+  sync.
+- **If Brian rules "read only"** (decision 6): the door a phone calls
+  through opens only the readings.
+- **Check:** tests beside the gateway in `apps/daemon/src/phone`.
+- **Old:** `phone-gateway.ts`, `device-sessions.ts`, and their tests,
+  trimmed hard.
+- **Needs:** PHONE-3. **Ticket:** PHN-02.
+
+### PHONE-5. Settings shows the phone
+
+- **Changes:** under a machine in settings: the phone on or off, the
+  relay's address, the code to pair as a QR code and as a link, and the
+  paired devices, each with when it was last seen and a way to revoke it.
+- **Proves:** from the Mac's window, a phone is paired with the daemon of a
+  linked machine, across the link. Each state has words: off, dialling,
+  the relay refused, waiting for a phone, paired.
+- **Check:** the view model on its own; the page through its rendered
+  words; one test with two daemons. Demo.
+- **Needs:** PHONE-4. **Ticket:** PHN-02.
+
+## The app on a phone
+
+### PHONE-6. The client over the relay
+
+- **Changes:** one more adapter of `packages/client`: calls, the data
+  stream and the live line, sealed, through the relay. It re-seals and
+  reads again from the start when the line returns. It checks the wire's
+  mark (decision 5).
+- **Proves:** the app's calls and its data stream work end to end against
+  PHONE-4 over the relay. A line cut mid-stream comes back with nothing
+  lost and nothing twice. A daemon on another wire gives one sentence that
+  says which side is behind.
+- **Check:** a test beside the adapter, with the relay in process.
+- **Needs:** PHONE-4. **Ticket:** PHN-03.
+
+### PHONE-7. The page fits a phone
+
+- **Changes:** the mark that says phone, tablet or desktop is set from the
+  screen. On a phone: one pane, opening on the list of Tendies, then a
+  Tendy's conversation with the composer; asks answered in place; the
+  720px floor lifted; safe areas, the keyboard, and touch targets. The
+  pairing, unreachable and outdated screens. On a tablet: the list beside
+  the conversation.
+- **Proves:** at 390 by 844 and at 820 by 1180 the four first screens of
+  the spec work with touch alone. At the Mac's sizes nothing changes.
+- **Check:** the app's own tests of what is rendered at each mark; WebKit
+  screenshots in light and dark. Demo.
+- **Old:** `packages/kit/src/screen.ts`, `phone-page-viewport.ts`,
+  `PairedRoot.tsx`, as references.
+- **Needs:** PHONE-6. **Ticket:** PHN-03.
+
+### PHONE-8. The phone shell builds for the simulator
+
+- **Changes:** a Tauri shell for iOS and Android that bundles the page,
+  named "Tend Gardens" with an id of its own (decision 2). It opens the
+  pairing link (decision 7). The script that builds for the iOS simulator
+  and refuses a build whose settings lack what the app needs.
+- **Proves:** the app starts in the iOS simulator and shows the pairing
+  screen.
+- **Check:** the script's own checks; the app started in the simulator.
+- **Needs Brian's word:** new dependencies. `AGENTS.md` says none without
+  it.
+- **Old:** `native/tend-shell` (`mobile.rs`, the iOS and Android
+  settings), `apps/mobile/build-ios-sim.sh`. Not `env.sh`, which commits a
+  team's id.
+- **Needs:** PHONE-7. **Ticket:** PHN-04.
+
+### PHONE-9. End to end in the simulator
+
+- **Changes:** nothing new. A scenario, written down so it can be run
+  again.
+- **Proves:** with a relay and a throwaway daemon on this Mac, the app in
+  the simulator pairs through the link, reads Home, sends words to a Tendy
+  on a stand-in program and reads its answer, and answers an ask. Put away
+  and brought back, it reads on.
+- **Check:** the scenario under `tests/by-hand`, with screenshots. Demo.
+- **Needs:** PHONE-5, PHONE-8. **Ticket:** PHN-04.
+
+## Real services, each on Brian's word
+
+### PHONE-10. A deployed relay
+
+- **Changes:** the Worker deployed under its own name (decision 3).
+- **Proves:** it answers its health, and a daemon on this Mac claims a
+  route through it.
+- **Needs Brian:** his Cloudflare sign-in and his word.
+- **Ticket:** PHN-05.
+
+### PHONE-11. The devbox
+
+- **Changes:** the phone is turned on for the devbox's daemon, which dials
+  the deployed relay.
+- **Proves:** the app in the simulator, paired with the devbox, reads Home
+  and a Tendy on the devbox through the relay, with the Mac's daemon
+  stopped too.
+- **Needs Brian:** the devbox linked from Tend Gardens, which he has
+  allowed for this test.
+- **Needs:** PHONE-10. **Ticket:** PHN-05.
+
+### PHONE-12. A real iPad and a real phone
+
+- **Changes:** signed builds for the iPad and iPhone and for Android
+  (decision 4), and the pass over the tablet's layout on the device.
+- **Needs Brian:** his Apple team for signing, and the devices.
+- **Ticket:** PHN-05.
+
+## Later, and not blocks yet
+
+Push notifications. The terminal on a phone. The board as a canvas on the
+iPad, with freehand drawing. A phone that holds more than one pairing.
