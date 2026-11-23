@@ -151,7 +151,7 @@ describe("the real build", () => {
     const refused = loaded.code.state().folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))
     expect(refused).toEqual([
       `${join(root, "old/roles/counter.ts")}: role "counter": carries must be a list of the toolkits the role carries whole: [] when it carries none`,
-      `${join(root, "older/toolkits/lamp.ts")}: toolkit "lamp": parts must be a record of parts, each { tools, fills, listens, skills }: {} when the toolkit hands none`,
+      `${join(root, "older/toolkits/lamp.ts")}: toolkit "lamp": parts must be a record of parts, each { tools, fills, listens, skills, owes }: {} when the toolkit hands none`,
     ])
   })
 

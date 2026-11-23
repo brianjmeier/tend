@@ -4,7 +4,7 @@ import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
-import { openPicksOf, roleHeld, toolsHeld, type Held, type Holding } from "../../../../packages/tend/src/holding"
+import { openPicksOf, roleHeld, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
 import { callName, toolOf, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, type Files } from "../../../../packages/world/src/index"
@@ -32,7 +32,7 @@ export const toolkitsPicked = (code: Registry): readonly ToolkitId[] => [...new 
 
 export const toolkitsInUse = (code: Registry, holding: Holding, entries: readonly RosterEntry[]): readonly ToolkitId[] => [...new Set([...toolkitsPicked(code), ...entries.flatMap((entry) => holding.holds(entry).toolkits)])]
 
-export const listedOf = (held: Held): readonly Listed[] => toolsHeld(held).map(({ call, tool }) => ({ call, target: null, mcp: mcpName(call), says: tool.says, input: expandToJsonSchema(tool.input) }))
+export const listedOf = (held: Holds): readonly Listed[] => toolsHeld(held).map(({ call, tool }) => ({ call, target: null, mcp: mcpName(call), says: tool.says, input: expandToJsonSchema(tool.input) }))
 
 export type CameFrom = (folder: string) => FolderNames
 
