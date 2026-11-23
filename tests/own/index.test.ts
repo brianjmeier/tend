@@ -3,13 +3,14 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { RoleId } from "../../packages/protocol/src/index"
+import { decodeView, pressesOf, RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import * as sdk from "../../packages/tend/src/index"
 import { fakeWorld, FAKE_START } from "../../packages/world/src/fake"
 import { realWorld } from "../../packages/world/src/real"
 import { loadCode, type Code } from "../../apps/daemon/src/loader/index"
 import { realBuild } from "../../apps/daemon/src/loader/real"
+import { DRAWN } from "./toolkits/presses/index"
 
 const SHIPPED = resolve(import.meta.dir, "../..")
 const OWN = import.meta.dir
@@ -41,5 +42,17 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
     expect([registry.roles().some((role) => role.id === "greeter"), registry.roles().some((role) => role.id === "builder")]).toEqual([true, true])
     expect(registry.listing(RoleId.spelled("greeter")).slice(0, 2).map((one) => one.call)).toEqual([CallName.spelled("greeting.greet"), CallName.spelled("messages.mail")])
     expect(await registry.tool(CallName.spelled("greeting.greet"))?.call({} as never, { name: "Ada" })).toEqual(sdk.done("greeting", "Hello, Ada."))
+  }, 30_000)
+
+  test("its presses toolkit loads, its tools answer what they are sent, and what its listener draws holds presses, the first leaving fields open", async () => {
+    const code = await loaded()
+    const registry = code.now()
+    expect(await registry.tool(CallName.spelled("presses.merge"))?.call({} as never, { pr: 42, method: "squash" })).toEqual(sdk.done("merged", 42))
+    expect(pressesOf(decodeView(DRAWN)).map((one) => [one.label, one.tool, one.open])).toEqual([
+      ["Approve", "presses.merge", ["method", "note"]],
+      ["Post the summary", "presses.comment", []],
+      ["Merge #41", "presses.merge", []],
+      ["Close #41", "presses.close", []],
+    ])
   }, 30_000)
 })

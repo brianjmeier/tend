@@ -1,0 +1,62 @@
+import { defineToolkit, done, outcomeOf, refused, type Tend, type View } from "tend"
+
+const BODY = "Checks are green on every platform, the review asked for one rename which landed in the second commit, and the migration was tried on a copy of last week's data without a change in row counts."
+
+export const DRAWN: View = {
+  kind: "stack",
+  items: [
+    { kind: "heading", text: "Pull request #42 is ready", level: 2 },
+    { kind: "prose", markdown: "Checks are green and the review is done." },
+    { kind: "press", label: "Approve", tool: "presses.merge", input: { pr: 42 }, open: ["method", "note"], glyph: "play" },
+    { kind: "press", label: "Post the summary", tool: "presses.comment", input: { pr: 42, body: BODY }, open: [], glyph: null },
+    {
+      kind: "grid",
+      columns: [
+        { label: "Pull request", beside: [] },
+        { label: "Checks", beside: [] },
+      ],
+      rows: [
+        {
+          header: "#41",
+          beside: [],
+          cells: [{ kind: "word", words: "green", tone: "calm" }],
+          press: { label: "Merge #41", tool: "presses.merge", input: { pr: 41, method: "squash" }, open: [], glyph: "play" },
+          menu: [{ label: "Close #41", tool: "presses.close", input: { pr: 41 }, open: [], glyph: "trash" }],
+        },
+      ],
+    },
+  ],
+}
+
+const CANVAS = "canvas"
+
+const drawnAlready = async (tend: Tend): Promise<true | null> => ((await tend.store.get("drawn")) === true ? null : true)
+
+const drawOnce = async (tend: Tend) => {
+  const drawn = await tend.draw(CANVAS, DRAWN)
+  if (drawn.kind === "done") await tend.store.put("drawn", true)
+  return outcomeOf(drawn)
+}
+
+export default defineToolkit({
+  id: "presses",
+  name: "Presses",
+  settings: [],
+  secrets: [],
+  tools: {
+    merge: {
+      says: "Merges a pull request, made up for the demo.",
+      input: { pr: "number", method: { type: "string", enum: ["squash", "rebase"], description: "How to merge it." }, note: { type: "string", optional: true, description: "A note kept with the merge." } },
+      onlyReads: false,
+      call: async (_tend, input) => done("merged", input.pr),
+    },
+    comment: { says: "Posts a comment on a pull request, made up for the demo.", input: { pr: "number", body: "string" }, onlyReads: false, call: async (_tend, input) => done("commented", input.pr) },
+    close: { says: "Refuses every close: closing is held in this garden.", input: { pr: "number" }, onlyReads: false, call: async () => refused("denied", "closing is held in this garden until the release is out") },
+  },
+  listens: [{ id: "draw", every: 1_000, when: drawnAlready, then: drawOnce }],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  ended: async () => {},
+})
