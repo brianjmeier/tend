@@ -81,7 +81,7 @@ import { briefRefusal, type ListenerSource } from "../work"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { heldPress, notLoadedWords, pressEndedOf, type Sent, type Shown } from "../press"
+import { heldPress, pressEndedOf, type InputOf, type Sent, type Shown } from "../press"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -312,6 +312,10 @@ export const garden = (planted: Planted): Garden => {
   const tendyStore = (tendy: TendyId): Store => storeOf(`tendy:${tendy}`)
   const calls = (): CallName[] => [...toolkits.values()].flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => callName(toolkit.id, tool as ToolName)))
   const toolAt = (call: CallName): Tool | null => toolkits.get(toolkitOf(call))?.tools[toolOf(call)] ?? null
+  const inputAt: InputOf = (tool) => {
+    const parsed = CallName.parse(tool)
+    return parsed.kind === "refused" ? null : (toolAt(parsed.id)?.input ?? null)
+  }
   const ownSources = (who: Hand): Listened[] => [...sources.values()].filter((source) => who.kind === "tendy" && source.by === who.tendy)
   const dropKeys = (from: Map<string, unknown>, starts: readonly string[]): void =>
     [...from.keys()].filter((key) => starts.some((start) => key.startsWith(start))).forEach((key) => from.delete(key))
@@ -835,12 +839,10 @@ export const garden = (planted: Planted): Garden => {
 
   const pressOn = async (tendy: TendyId, sent: Sent): Promise<Answer> => {
     const entry = entryOf(tendy)
-    const held = heldPress(entry.name, drawnIn(tendy, sent.region), sent)
+    const held = heldPress(entry.name, drawnIn(tendy, sent.region), sent, inputAt)
     if (held.kind === "refused") return held.answer
-    const parsed = CallName.parse(held.press.tool)
-    if (parsed.kind === "refused" || toolAt(parsed.id) === null) return refused({ kind: "unknown", closest: [] }, notLoadedWords(held.press.label, held.press.tool))
-    const pressed: Pressed = { label: held.press.label, tool: held.press.tool, input: held.press.input, region: sent.region, drawnBy: held.drawnBy, at: at() }
-    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(() => brokeOnce("keep")), [], null)).tend.call(held.press.tool, held.press.input)
+    const pressed: Pressed = { label: held.press.label, tool: held.press.tool, input: held.input, region: sent.region, drawnBy: held.drawnBy, at: at() }
+    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(() => brokeOnce("keep")), [], null)).tend.call(held.press.tool, held.input)
     kept.presses.push({ garden: tendy, kept: { pressed, ended: pressEndedOf(answer) } })
     return answer
   }

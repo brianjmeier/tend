@@ -8,9 +8,9 @@ export type Tone = "calm" | "amber" | "red"
 
 export type PressGlyph = "trash" | "play" | "on" | "off"
 
-export type Press = { readonly label: string; readonly tool: string; readonly input: Json; readonly glyph: PressGlyph | null }
+export type Press = { readonly label: string; readonly tool: string; readonly input: Json; readonly open: readonly string[]; readonly glyph: PressGlyph | null }
 
-const pressStruct = struct<Press>({ label: text, tool: text, input: json, glyph: nullable(words<PressGlyph>(["trash", "play", "on", "off"])) })
+const pressStruct = struct<Press>({ label: text, tool: text, input: json, open: list(text), glyph: nullable(words<PressGlyph>(["trash", "play", "on", "off"])) })
 
 const keptAsAction = (value: unknown): unknown => {
   if (!isRecord(value) || !Object.hasOwn(value, "action") || Object.hasOwn(value, "tool")) return value
@@ -18,7 +18,9 @@ const keptAsAction = (value: unknown): unknown => {
   return { ...rest, tool: action }
 }
 
-export const press: Decoder<Press> = { decode: (value, where, refuse) => pressStruct.decode(keptAsAction(value), where, refuse) }
+const keptWithNoneOpen = (value: unknown): unknown => (isRecord(value) && !Object.hasOwn(value, "open") ? { ...value, open: [] } : value)
+
+export const press: Decoder<Press> = { decode: (value, where, refuse) => pressStruct.decode(keptWithNoneOpen(keptAsAction(value)), where, refuse) }
 
 export type Maker = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "toolkit"; readonly toolkit: ToolkitId } | { readonly kind: "unknown" }
 
@@ -171,7 +173,7 @@ export const unreadIn = (drawn: View): readonly Json[] => (drawn.kind === "unkno
 const rowPresses = (row: GridRow): readonly Press[] => [...row.beside.flatMap(pressesOf), ...row.cells.flatMap(pressesOf), ...(row.press === null ? [] : [row.press]), ...row.menu]
 
 export const pressesOf = (drawn: View): readonly Press[] => {
-  if (drawn.kind === "press") return [{ label: drawn.label, tool: drawn.tool, input: drawn.input, glyph: drawn.glyph }]
+  if (drawn.kind === "press") return [{ label: drawn.label, tool: drawn.tool, input: drawn.input, open: drawn.open, glyph: drawn.glyph }]
   if (drawn.kind === "stack" || drawn.kind === "row" || drawn.kind === "card" || drawn.kind === "list") return drawn.items.flatMap(pressesOf)
   if (drawn.kind === "grid") return [...drawn.columns.flatMap((column) => column.beside.flatMap(pressesOf)), ...drawn.rows.flatMap(rowPresses)]
   return []

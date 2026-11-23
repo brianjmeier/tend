@@ -1808,7 +1808,7 @@ export const pressing = (make: MakePressingBench): void => {
   describe("a press on a Tendy's board calls a tool as the person", () => {
     const CANVAS = RegionId.spelled("canvas")
     const front = { door: "front" }
-    const drawnOpen = (tool: string, input: Json): View => ({ kind: "stack", items: [{ kind: "prose", markdown: "The vault" }, { kind: "press", label: "Open the vault", tool, input, glyph: null }] })
+    const drawnOpen = (tool: string, input: Json): View => ({ kind: "stack", items: [{ kind: "prose", markdown: "The vault" }, { kind: "press", label: "Open the vault", tool, input, open: [], glyph: null }] })
     const vault = toolkit(
       "vault",
       {
@@ -1935,6 +1935,19 @@ export const pressing = (make: MakePressingBench): void => {
       expect([refusedSaying(answer, "drawn again since, so press it again"), refusedSaying(answer, '"Open the safe"'), await b.pressed(own)]).toEqual([["invalid", true], ["invalid", true], []])
     })
 
+    test("a press whose drawer left a field open runs with what the person typed in it, kept as sent, and one typed to fit no field of the tool is refused in words and not kept", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, { kind: "stack", items: [{ kind: "press", label: "Open a door", tool: "vault.open", input: {}, open: ["door"], glyph: null }] })
+      const typed = (input: Json) => b.pressOn(own, { region: CANVAS, at: 0, label: "Open a door", tool: "vault.open", input })
+      const misfit = await typed({ door: 7 })
+      const unopened = await typed({ door: "back", key: "spare" })
+      const ran = await typed({ door: "back" })
+      expect([refusedSaying(misfit, "door must be a string"), refusedSaying(unopened, 'sent "key", which was not left open'), ran]).toEqual([["invalid", true], ["invalid", true], done("opened", { door: "back", garden: own, label: "Open a door" })])
+      expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open a door", tool: "vault.open", input: { door: "back" }, region: CANVAS, drawnBy: { kind: "tendy", tendy: own }, ended: { kind: "ran" } }])
+    })
+
     test("a press on a tool that is not loaded is refused in words, and is not kept", async () => {
       const b = await vaulted()
       const keeper = await b.wear("keeper")
@@ -1978,7 +1991,7 @@ export const pressing = (make: MakePressingBench): void => {
       const b = await make([merges], [plain("fixer", ["merges.hold"])])
       const fixer = await b.wear("fixer")
       const own = tendyOf(fixer)
-      await fixer.draw(CANVAS, { kind: "press", label: "Merge", tool: "merges.merge", input: {}, glyph: null })
+      await fixer.draw(CANVAS, { kind: "press", label: "Merge", tool: "merges.merge", input: {}, open: [], glyph: null })
       const merge = { region: CANVAS, at: 0, label: "Merge", tool: "merges.merge", input: {} }
       const tendies = fixer.roster().entries.length
       await fixer.call("merges.hold", { held: true })
@@ -2001,7 +2014,7 @@ export const pressing = (make: MakePressingBench): void => {
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
       const send = { to: own, words: "ship it on Friday" }
-      await writer.draw(CANVAS, { kind: "press", label: "Tell it", tool: "notes.send", input: send, glyph: null })
+      await writer.draw(CANVAS, { kind: "press", label: "Tell it", tool: "notes.send", input: send, open: [], glyph: null })
       expect(kindOf(await b.pressOn(own, { region: CANVAS, at: 0, label: "Tell it", tool: "notes.send", input: send }))).toBe("done")
       const told = await writer.told(own)
       const said = told.kind === "told" ? told.told.said.map((line) => [line.line, line.how.kind === "pressed" ? line.how.pressed.label : line.how.kind]) : told
@@ -2014,7 +2027,7 @@ export const pressing = (make: MakePressingBench): void => {
       const writer = await b.wear("writer")
       const own = tendyOf(writer)
       const brief = { brief: "ship it on Friday" }
-      await writer.draw(CANVAS, { kind: "press", label: "Start one", tool: "crew.start", input: brief, glyph: null })
+      await writer.draw(CANVAS, { kind: "press", label: "Start one", tool: "crew.start", input: brief, open: [], glyph: null })
       const started = await b.pressOn(own, { region: CANVAS, at: 0, label: "Start one", tool: "crew.start", input: brief })
       const tendy = startedBy(started)
       const told = tendy === null ? null : await writer.told(tendy)

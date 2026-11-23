@@ -67,7 +67,7 @@ describe("board.page", () => {
 })
 
 describe("board.draw", () => {
-  const ready: View = { kind: "stack", items: [{ kind: "prose", markdown: "The branch is green." }, { kind: "press", label: "Merge", tool: "pr.merge", input: { pr: 12 }, glyph: null }] }
+  const ready: View = { kind: "stack", items: [{ kind: "prose", markdown: "The branch is green." }, { kind: "press", label: "Merge", tool: "pr.merge", input: { pr: 12 }, open: [], glyph: null }] }
 
   test("draws the view it is given, written as JSON, into a region of the caller's own board, named as the caller", async () => {
     const g = planted()

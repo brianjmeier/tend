@@ -349,8 +349,9 @@ describe("the limits", () => {
 })
 
 describe("a drawing says what made it", () => {
-  const pressing = (tool: string): View => ({ kind: "stack", items: [{ kind: "prose", markdown: "ready" }, { kind: "press", label: "Ship", tool, input: {}, glyph: null }] })
+  const pressing = (tool: string): View => ({ kind: "stack", items: [{ kind: "prose", markdown: "ready" }, { kind: "press", label: "Ship", tool, input: {}, open: [], glyph: null }] })
   const sent = { region: CANVAS, at: 0, label: "Ship", tool: "pr.merge", input: {} }
+  const loaded = () => ({})
 
   test("a Tendy's draw and page name that Tendy, and a toolkit's code drawing on its garden's board names the toolkit, and stays so after a restart", async () => {
     const bench = await opened()
@@ -364,14 +365,14 @@ describe("a drawing says what made it", () => {
     const bench = await opened()
     await bench.draws.draw(FERN, CANVAS, pressing("pr.merge"), byTendy(FERN))
     await bench.draws.draw(MOSS, CANVAS, pressing("pr.merge"), NOTES_KIT)
-    const held = [bench.draws.press(FERN, sent), bench.draws.press(MOSS, sent)]
+    const held = [bench.draws.press(FERN, sent, loaded), bench.draws.press(MOSS, sent, loaded)]
     expect(held.map((one) => (one.kind === "held" ? one.drawnBy : one.answer))).toEqual([byTendy(FERN), NOTES_KIT])
   })
 
   test("a drawing kept before drawings named their maker reads, with its maker unknown, and so does a press in it", async () => {
     const bench = await opened()
     await bench.writer.commit(() => new Map([[drawsKey(FERN), { revision: 0, draws: [{ region: "canvas", view: pressing("pr.merge") }], pages: [] }]]))
-    const held = bench.draws.press(FERN, sent)
+    const held = bench.draws.press(FERN, sent, loaded)
     expect([bench.draws.drawn(), held.kind === "held" ? held.drawnBy : held.answer]).toEqual([[{ by: FERN, region: CANVAS, view: pressing("pr.merge"), made: { kind: "unknown" } }], { kind: "unknown" }])
   })
 })

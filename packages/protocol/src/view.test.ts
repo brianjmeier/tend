@@ -61,11 +61,18 @@ describe("what a view holds that the board cannot read", () => {
 
 describe("a press drawn in a view", () => {
   test("a press names the tool it calls, and one kept before, with the action id it was drawn with, reads that action as its tool", () => {
-    const drawn = { kind: "press", label: "Approve", tool: "plan.approve", input: { plan: "p-1" }, glyph: null }
+    const drawn = { kind: "press", label: "Approve", tool: "plan.approve", input: { plan: "p-1" }, open: [], glyph: null }
     expect(decodeView(drawn)).toEqual(drawn as never)
     expect(decodeView({ kind: "press", label: "Approve", action: "plan.approve", input: { plan: "p-1" }, glyph: null })).toEqual(drawn as never)
     const both = { kind: "press", label: "Approve", tool: "plan.approve", action: "plan.reject", input: null, glyph: null }
     expect(decodeView(both)).toEqual({ kind: "unknown", value: both })
+  })
+
+  test("a press names the top-level fields of its input its drawer left open, and one kept before it could reads as leaving none open", () => {
+    const open = { kind: "press", label: "Merge", tool: "pr.merge", input: { pr: 42 }, open: ["method"], glyph: null }
+    const kept = { kind: "press", label: "Merge", tool: "pr.merge", input: { pr: 42 }, glyph: null }
+    expect([decodeView(open), decodeView(kept)]).toEqual([open as never, { ...kept, open: [] } as never])
+    expect(pressesOf(decodeView(open)).map((one) => one.open)).toEqual([["method"]])
   })
 
   test("the presses of a view are read in the order it is read, a row's cells before its own press and its menu", () => {

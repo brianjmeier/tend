@@ -130,6 +130,7 @@
           "input": {
             "item": "PAY-12"
           },
+          "open": [],
           "glyph": null
         },
         "menu": [
@@ -139,6 +140,7 @@
             "input": {
               "item": "PAY-12"
             },
+            "open": [],
             "glyph": null
           }
         ]
@@ -240,6 +242,7 @@
     "input": {
       "step": "build"
     },
+    "open": [],
     "glyph": null
   },
   {
@@ -290,6 +293,7 @@
     "label": "Delete",
     "tool": "delete",
     "input": null,
+    "open": [],
     "glyph": "trash"
   },
   {

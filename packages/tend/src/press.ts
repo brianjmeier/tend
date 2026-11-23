@@ -1,10 +1,14 @@
+import { isRecord } from "../../protocol/src/decode"
 import { pressesOf, type Answer, type Json, type Maker, type Press, type PressEnded, type RegionId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { canonical } from "./ports"
+import { InputShapeRefused, validateToolInput, type ToolInputSchema } from "./tool-schema"
 
 export type Sent = { readonly region: RegionId; readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
 
-export type PressHeld = { readonly kind: "held"; readonly press: Press; readonly drawnBy: Maker } | { readonly kind: "refused"; readonly answer: Answer }
+export type PressHeld = { readonly kind: "held"; readonly press: Press; readonly input: Json; readonly drawnBy: Maker } | { readonly kind: "refused"; readonly answer: Answer }
+
+export type InputOf = (tool: string) => ToolInputSchema | null
 
 export type Shown = { readonly view: View; readonly drawnBy: Maker } | null
 
@@ -14,15 +18,55 @@ const sameInput = (one: Json, other: Json): boolean => JSON.stringify(canonical(
 
 const refusing = (why: string): PressHeld => ({ kind: "refused", answer: refused("invalid", why) })
 
-export const heldPress = (name: string, shown: Shown, sent: Sent): PressHeld => {
+type Fields = { readonly [field: string]: Json }
+
+const fieldsOf = (value: Json): Fields | null => (isRecord(value) && !Array.isArray(value) ? (value as Fields) : null)
+
+type Filled = { readonly kind: "filled" } | { readonly kind: "refused"; readonly why: string }
+
+const fitted = (schema: ToolInputSchema, input: Json): Filled => {
+  try {
+    validateToolInput(schema, input)
+    return { kind: "filled" }
+  } catch (error) {
+    if (error instanceof InputShapeRefused) return { kind: "refused", why: error.message }
+    throw error
+  }
+}
+
+const NOT_DRAWN = "the input is not the one drawn"
+
+const filledIn = (press: Press, schema: ToolInputSchema, sent: Json): Filled => {
+  const fixed = fieldsOf(press.input)
+  if (fixed === null) return { kind: "refused", why: `"${press.label}" leaves fields open over an input that is not a set of fields, so it cannot be pressed: ask its drawer to draw it again` }
+  const given = fieldsOf(sent)
+  if (given === null || Object.keys(fixed).some((field) => !Object.hasOwn(given, field) || !sameInput(fixed[field]!, given[field]!))) {
+    return { kind: "refused", why: `"${press.label}" calls ${press.tool} with the fields it was drawn with, and this press sent others: ${NOT_DRAWN}` }
+  }
+  const unopened = Object.keys(given).find((field) => !Object.hasOwn(fixed, field) && !press.open.includes(field))
+  if (unopened !== undefined) return { kind: "refused", why: `"${press.label}" sent "${unopened}", which was not left open: only ${press.open.map((field) => `"${field}"`).join(", ")} may be filled in` }
+  const fit = fitted(schema, sent)
+  return fit.kind === "filled" ? fit : { kind: "refused", why: `what was filled in for "${press.label}" does not fit ${press.tool}: ${fit.why}` }
+}
+
+const inputHeld = (press: Press, schema: ToolInputSchema, sent: Json): Filled => {
+  if (press.open.length > 0) return filledIn(press, schema, sent)
+  if (sameInput(press.input, sent)) return { kind: "filled" }
+  return { kind: "refused", why: `"${press.label}" calls ${press.tool} with the input it was drawn with, and this press sent another: ${NOT_DRAWN}` }
+}
+
+export const heldPress = (name: string, shown: Shown, sent: Sent, inputOf: InputOf): PressHeld => {
   if (shown === null) return refusing(`${name}'s board shows nothing drawn in ${sent.region} now, so it holds no press to make`)
   const held = pressesOf(shown.view)
   const press = held[sent.at]
   if (press === undefined) return refusing(`${sent.region} on ${name}'s board holds ${held.length === 1 ? "1 press" : `${held.length} presses`} now, and none at ${sent.at}: ${AGAIN}`)
   if (press.label !== sent.label) return refusing(`${sent.region} on ${name}'s board shows "${press.label}" at ${sent.at} now, not "${sent.label}": ${AGAIN}`)
   if (press.tool !== sent.tool) return refusing(`"${press.label}" in ${sent.region} on ${name}'s board calls ${press.tool} now, not ${sent.tool}: ${AGAIN}`)
-  if (!sameInput(press.input, sent.input)) return refusing(`"${press.label}" in ${sent.region} on ${name}'s board calls ${press.tool} with the input it was drawn with, and this press sent another: the input is not the one drawn`)
-  return { kind: "held", press, drawnBy: shown.drawnBy }
+  const schema = inputOf(press.tool)
+  if (schema === null) return { kind: "refused", answer: refused({ kind: "unknown", closest: [] }, notLoadedWords(press.label, press.tool)) }
+  const input = inputHeld(press, schema, sent.input)
+  if (input.kind === "refused") return refusing(input.why)
+  return { kind: "held", press, input: sent.input, drawnBy: shown.drawnBy }
 }
 
 export const notLoadedWords = (label: string, tool: string): string => `"${label}" calls ${tool}, and no tool ${tool} is loaded here, so the press runs nothing`

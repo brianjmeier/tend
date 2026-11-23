@@ -640,7 +640,7 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    draw: { says: "Draws a press on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "press", label: "Who pressed", tool: "presser.who", input: { note: "jam" }, glyph: null }) },
+    draw: { says: "Draws a press on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "press", label: "Who pressed", tool: "presser.who", input: { note: "jam" }, open: [], glyph: null }) },
     who: { says: "Answers who called it.", input: { note: "string" }, onlyReads: true, call: async (tend, input) => done("caller", { kind: tend.caller.kind, note: input.note }) },
   },
   listens: [],

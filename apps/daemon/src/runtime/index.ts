@@ -45,7 +45,7 @@ import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src
 import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
-import { notLoadedWords, pressEndedOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
+import { pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -81,7 +81,7 @@ export type RuntimeOptions = {
   readonly withdraw: (by: Hand, ask: AskId, why: string) => Promise<Answer>
   readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
   readonly draw: (tendy: TendyId, region: RegionId, view: View, made: Maker) => Promise<Answer>
-  readonly pressHeld: (tendy: TendyId, sent: Sent) => PressHeld
+  readonly pressHeld: (tendy: TendyId, sent: Sent, inputOf: InputOf) => PressHeld
   readonly keepPressed: (tendy: TendyId, press: PressKept) => Promise<void>
   readonly say: (to: TendyId, words: string, pressed: Pressed) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
@@ -475,14 +475,18 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return board.kind === "home" ? root() : null
   }
 
+  const inputOf: InputOf = (tool) => {
+    const parsed = CallName.parse(tool)
+    return parsed.kind === "refused" ? null : (registry().tool(parsed.id)?.input ?? null)
+  }
+
   const pressOn = async (board: Subject, sent: Sent, from: AbortSignal | null): Promise<Answer> => {
     const tendy = boardOf(board)
     if (tendy === null) return refused("invalid", `a press is made on a Tendy's board, and the ${board.kind} board ${board.kind === "home" ? "has no Home known to this daemon yet" : "holds none"}`)
-    const held = pressHeld(tendy, sent)
+    const held = pressHeld(tendy, sent, inputOf)
     if (held.kind === "refused") return held.answer
-    const { label, tool, input } = held.press
-    const parsed = CallName.parse(tool)
-    if (parsed.kind === "refused" || registry().tool(parsed.id) === null) return refused({ kind: "unknown", closest: [] }, notLoadedWords(label, tool))
+    const { label, tool } = held.press
+    const input = held.input
     const pressed: Pressed = { label, tool, input, region: sent.region, drawnBy: held.drawnBy, at: nowAt(world.clock) }
     const answer = await called(personCaller(tendy), tool, input, { kind: "pressed", pressed }, from)
     await keepPressed(tendy, { pressed, ended: pressEndedOf(answer) })
