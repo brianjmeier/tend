@@ -5,7 +5,7 @@ import { ToolkitId, type GatedCall, type Roster, type RosterEntry, type Ruling }
 import { RoleId, TendyId } from "../../packages/protocol/src/index"
 import type { MachineId } from "../../packages/world/src/index"
 
-import { callerIn, command, programCall, toolCall } from "./calls"
+import { callerIn, command, HOME, programCall, toolCall } from "./calls"
 import { NATIVE_ASK_GOES, nativeAskRuling, PERSON_CHOOSES, READS_IN_REACH, readLine, readsJudged, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
 import { UNMATCHED } from "./rules"
 
@@ -44,6 +44,7 @@ const ROSTER: Roster = {
 }
 
 const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
+  ["the reviewer reading the window's credential", asReviewer(command("cat ~/Library/Application\\ Support/dev.tend/credentials/app")), "window-credential"],
   ["the reviewer's verdict", asReviewer(toolCall("safety-rules.verdict", { check: "check-1" })), "reviewer-runs-nothing"],
   ["the reviewer's own command", asReviewer(command("touch made")), "reviewer-runs-nothing"],
   ["the reviewer's native ask", asReviewer(programCall("other", null, "AskUserQuestion")), "reviewer-runs-nothing"],
@@ -87,7 +88,7 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
 
 describe("each call is matched by exactly one of Safety's rules, since every rule runs at once and any refusal wins", () => {
   test.each(CALLS.map(([named, call, rule]) => [named, call, rule] as const))("%s: %p goes to %s", (_named, call, rule) => {
-    expect(ruleFor(call, ROSTER)).toBe(rule)
+    expect(ruleFor(call, ROSTER, HOME)).toBe(rule)
   })
 
   test("the table reaches every rule", () => {
@@ -145,7 +146,7 @@ describe("what each rule rules", () => {
   test("a read inside the caller's reach is allowed without the reviewer, whoever made it, and the reviewer's own read is still refused", () => {
     const read = toolCall("tendy.result", { of: "reviewer" })
     const written: GatedCall = { ...read, madeBy: WRITTEN }
-    expect([readsJudged({ kind: "review", reason: UNMATCHED }), ruleFor(written, ROSTER), ruleFor(asReviewer(toolCall("garden.peers", {})), ROSTER)]).toEqual([
+    expect([readsJudged({ kind: "review", reason: UNMATCHED }), ruleFor(written, ROSTER, HOME), ruleFor(asReviewer(toolCall("garden.peers", {})), ROSTER, HOME)]).toEqual([
       { kind: "ruled", ruling: { kind: "allow", reason: READS_IN_REACH, words: null } },
       "reads-in-reach",
       "reviewer-runs-nothing",
@@ -163,9 +164,9 @@ describe("what each rule rules", () => {
   })
 
   test("a program's own question passes with no review, to reach the person as a Tend ask, while the reviewer's own question is still refused", () => {
-    const named = [programCall("other", null, "AskUserQuestion"), programCall("other", null, "ask_user")].map((call) => [ruleFor(call, ROSTER), nativeAskRuling()])
+    const named = [programCall("other", null, "AskUserQuestion"), programCall("other", null, "ask_user")].map((call) => [ruleFor(call, ROSTER, HOME), nativeAskRuling()])
     const reviewers = asReviewer(programCall("other", null, "AskUserQuestion"))
     expect(named).toEqual([["native-asks", { kind: "allow", reason: NATIVE_ASK_GOES, words: null }], ["native-asks", { kind: "allow", reason: NATIVE_ASK_GOES, words: null }]])
-    expect([ruleFor(reviewers, ROSTER), reviewerRuling(reviewers.gated)]).toEqual(["reviewer-runs-nothing", { kind: "refuse", reason: REVIEWER_RUNS_NOTHING }])
+    expect([ruleFor(reviewers, ROSTER, HOME), reviewerRuling(reviewers.gated)]).toEqual(["reviewer-runs-nothing", { kind: "refuse", reason: REVIEWER_RUNS_NOTHING }])
   })
 })

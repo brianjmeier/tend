@@ -192,7 +192,7 @@ const commandVerdict = (line: string, on: Omit<Link, "alone">): Classified =>
     .map((chain) => chainVerdict(chain, on))
     .reduce((strictest, verdict) => (STRICTNESS[verdict.tier] > STRICTNESS[strictest.tier] ? verdict : strictest))
 
-const landing = (path: string, cwd: string, home: string): string | null => {
+export const landing = (path: string, cwd: string, home: string): string | null => {
   const named = ((): string | null => {
     if (path === "~") return home
     if (path.startsWith("~/")) return `${home}/${path.slice(2)}`

@@ -1,10 +1,11 @@
 import { inReach, tendiesNamed, type Gated, type GatedCall, type Json, type MadeBy, type Roster, type Ruling } from "tend"
 
+import { touchesCredential } from "./credential"
 import { innerOf, wordsOf } from "./git"
 import { UNMATCHED, type Answered } from "./rules"
 import { readings, unquoted } from "./shell"
 
-export const RULES = ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"] as const
+export const RULES = ["window-credential", "reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"] as const
 
 export type RuleId = (typeof RULES)[number]
 
@@ -97,8 +98,9 @@ const readsInReach = (gated: Gated, caller: GatedCall["caller"], roster: Roster)
   return of !== null && tendiesNamed(of, inReach(roster, caller.who)).length === 1
 }
 
-export const ruleFor = (call: GatedCall, roster: Roster): RuleId => {
+export const ruleFor = (call: GatedCall, roster: Roster, home: string): RuleId => {
   const gated = call.gated
+  if (touchesCredential(gated, home)) return "window-credential"
   if (call.caller.role === REVIEWER) return "reviewer-runs-nothing"
   if (gated.kind === "program" && NATIVE_ASKS.includes(gated.tool)) return "native-asks"
   if (gated.kind === "tool" && gated.call === REQUEST_REVIEW) return "reviewers-by-hand"

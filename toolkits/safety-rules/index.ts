@@ -1,5 +1,6 @@
 import { defineToolkit, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type Ruling, type Settle, type Tend } from "tend"
 
+import { WINDOW_CREDENTIAL } from "./credential"
 import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
@@ -90,7 +91,10 @@ const answerOf = (verdict: Answered): Answer => {
   return doneAll({ answer: verdict.ruling.kind, reason: verdict.ruling.reason })
 }
 
-const matched = (rule: RuleId) => async (tend: Tend, call: GatedCall): Promise<true | null> => (ruleFor(call, tend.roster()) === rule ? true : null)
+const matched = (rule: RuleId) => async (tend: Tend, call: GatedCall): Promise<true | null> => {
+  if (call.caller.kind === "person") return null
+  return ruleFor(call, tend.roster(), tend.world.env.var("HOME") ?? "") === rule ? true : null
+}
 
 const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Ruling> =>
   judged.kind === "ruled" ? judged.ruling : safetyRules.review(tend, call, { reason: judged.reason, helper: REVIEWER, needsWords: judged.needsWords })
@@ -148,6 +152,7 @@ export default defineToolkit({
   supervises: {
     covers: "owner",
     supervisors: [
+      { id: "window-credential", when: matched("window-credential"), then: async () => ({ kind: "refuse", reason: WINDOW_CREDENTIAL }) },
       { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => reviewerRuling(call.gated) },
       { id: "native-asks", when: matched("native-asks"), then: async () => nativeAskRuling() },
       { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated)) },

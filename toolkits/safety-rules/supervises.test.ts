@@ -78,9 +78,9 @@ const answered = async (g: Garden, answer: Promise<Answer>): Promise<Answer> => 
 const LEFT_OPEN = { tend: { tend: { allow: [`${VIEW} *`] } } }
 
 describe("Safety, a toolkit that supervises every Tendy with nothing picked, judges each call by code, and hands what the rules leave open to the Tendy's reviewer", () => {
-  test("it covers the owner of each call, supervises with five rules and starts the reviewer as its helper", () => {
+  test("it covers the owner of each call, supervises with six rules, the window's credential first, and starts the reviewer as its helper", () => {
     const supervising = safetyRulesToolkit.supervises!
-    expect([supervising.covers, supervising.supervisors.map((rule) => rule.id), supervising.helpers]).toEqual(["owner", ["reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"], ["safety-reviewer"]] as never)
+    expect([supervising.covers, supervising.supervisors.map((rule) => rule.id), supervising.helpers]).toEqual(["owner", ["window-credential", "reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"], ["safety-reviewer"]] as never)
   })
 
   test("the reviewer picks only its verdict, wears no skill, starts nobody, works in a folder, and its board shows its conversation", () => {

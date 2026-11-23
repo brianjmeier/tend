@@ -1,0 +1,75 @@
+import { daemonPlace, type Gated, type Json } from "tend"
+
+import { wordsOf } from "./git"
+import { landing } from "./rules"
+import { readings, unquoted } from "./shell"
+
+export const WINDOW_CREDENTIAL =
+  "credentials/app in Tend's data folder is the key the person's window proves itself with, so no Tendy reads, copies, links or packs it, and no rule, decision or words of the person change that: do the work without it, and leave what needs the person's window to the person"
+
+const SYSTEMS = ["macos", "other"] as const
+
+const CHECKOUT = "(?:\\.dev-[0-9a-f]{16})?"
+
+const BELOW = "(?:/credentials(?:/app)?)?/?"
+
+const escapedText = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+const FOLDERS = SYSTEMS.map((system) => escapedText(daemonPlace(system).data)).join("|")
+
+const MENTIONED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}(?=$|[^A-Za-z0-9_.\\-/])`)
+
+const LANDED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}$`)
+
+const WITHIN = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}/credentials(?:/.*)?$`)
+
+const probes = (home: string): readonly string[] =>
+  SYSTEMS.flatMap((system) => [daemonPlace(system).data, `${daemonPlace(system).data}.dev-0000000000000000`]).flatMap((data) => [`${home}/${data}`, `${home}/${data}/credentials`, `${home}/${data}/credentials/app`])
+
+const GLOB = /[*?[]/
+
+const globbed = (path: string): RegExp =>
+  new RegExp(`^${path.replace(/\[[^\]/]*\]/g, "\u0000").replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/[?\u0000]/g, "[^/]")}$`)
+
+const homed = (text: string, home: string): string => text.replace(/\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g, home)
+
+const reaches = (path: string, cwd: string, home: string): boolean => {
+  const landed = landing(path, cwd, home)
+  if (landed === null) return false
+  if (!GLOB.test(landed)) return LANDED.test(landed)
+  const pattern = globbed(landed)
+  return probes(home).some((probe) => pattern.test(probe))
+}
+
+const REDIRECT = /^[0-9]*[<>]+&?/
+
+const pathsIn = (word: string, home: string): readonly string[] => {
+  const bare = unquoted(homed(word, home)).replace(REDIRECT, "")
+  const valued = bare.indexOf("=")
+  return valued === -1 ? [bare] : [bare, bare.slice(valued + 1)]
+}
+
+const chainReaches = (chain: readonly string[], cwd: string, home: string): boolean => {
+  let here = cwd
+  for (const link of chain) {
+    const words = wordsOf(link)
+    if (words.flatMap((word) => pathsIn(word, home)).some((path) => path !== "" && reaches(path, here, home))) return true
+    const target = unquoted(words[0] ?? "") === "cd" && words[1] !== undefined ? landing(pathsIn(words[1], home)[0]!, here, home) : null
+    here = target ?? here
+  }
+  return false
+}
+
+const mentions = (text: string, home: string): boolean => MENTIONED.test(unquoted(homed(text, home)).replace(/~\//g, `${home}/`))
+
+const strings = (value: Json): readonly string[] => {
+  if (typeof value === "string") return [value]
+  if (value === null || typeof value !== "object") return []
+  return (Array.isArray(value) ? value : Object.values(value)).flatMap(strings)
+}
+
+export const touchesCredential = (gated: Gated, home: string): boolean => {
+  if (gated.kind === "command") return mentions(gated.line, home) || WITHIN.test(landing(gated.cwd, "/", home) ?? "") ||readings(gated.line).some((chain) => chainReaches(chain, gated.cwd, home))
+  if (gated.kind === "program") return gated.subject !== null && (mentions(gated.subject, home) || reaches(gated.subject, gated.cwd, home))
+  return strings(gated.input).some((text) => mentions(text, home) || ((text.startsWith("/") || text.startsWith("~")) && reaches(text, "/", home)))
+}
