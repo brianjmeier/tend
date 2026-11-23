@@ -3,7 +3,7 @@ import { handedOn, nameOf, outputWords, succeeded, type Command, type Env, type 
 
 export type PhoneWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
 
-export type BuildAsked = { readonly repo: string; readonly node: string | null; readonly plutil: string }
+export type BuildAsked = { readonly repo: string; readonly node: string | null; readonly plutil: string; readonly codesign: string }
 
 export type Built = { readonly kind: "built"; readonly app: string } | { readonly kind: "refused"; readonly why: string }
 
@@ -37,7 +37,11 @@ const BOTH_FAMILIES = [1, 2] as const
 
 const LOCAL_NETWORKING = "NSAllowsLocalNetworking"
 
-const TEAM_KEYS = ["AppIdentifierPrefix", "TeamIdentifier", "com.apple.developer.team-identifier"] as const
+const PROJECT_TEAM = /^\s*DEVELOPMENT_TEAM\s*:\s*["']?([^"'\s]*)["']?\s*$/gm
+
+const SIGNED_TEAM = /^TeamIdentifier=(.*)$/m
+
+const NO_TEAM = "not set"
 
 export const appOf = (repo: string, conf: Conf): string => `${repo}/${SIMULATOR_BUILD}/${conf.name}.app`
 
@@ -65,16 +69,19 @@ export const infoRefusals = (plist: unknown, conf: Conf): readonly string[] => {
     [!("NSCameraUsageDescription" in info), "it asks for the camera, and a pairing link is opened by the phone's own camera, not the app"],
   ]
   const transported = Object.keys(transport).filter((key) => key !== LOCAL_NETWORKING).map((key) => `its App Transport Security holds ${key}, and it may allow local networking only`)
-  const teams = TEAM_KEYS.filter((key) => key in info).map((key) => `it names an Apple team (${key}), and a simulator build is made for none`)
-  return [...needs.flatMap(([held, why]) => (held ? [] : [why])), ...transported, ...teams]
+  return [...needs.flatMap(([held, why]) => (held ? [] : [why])), ...transported]
 }
 
 const tauri = (node: string, cli: string, cwd: string, args: readonly string[], env: Command["env"]): Command => ({ program: node, args: [cli, ...args], cwd, env, stdin: new Uint8Array() })
 
 const launcherOf = (cli: string): string => `#!/usr/bin/env node\nimport(${JSON.stringify(cli)})\n`
 
+const teamIn = (project: string): string | null => [...project.matchAll(PROJECT_TEAM)].map((found) => found[1]!).find((team) => team !== "") ?? null
+
 const withLauncher = async (files: Files, repo: string, cli: string): Promise<string | null> => {
   const project = new TextDecoder().decode(await files.read(`${repo}/${PROJECT}`))
+  const team = teamIn(project)
+  if (team !== null) return `${repo}/${PROJECT} names the Apple team ${team} as its DEVELOPMENT_TEAM, and a simulator build is made for none: see that neither APPLE_DEVELOPMENT_TEAM nor bundle.iOS.developmentTeam is set, and build again.`
   if (!project.includes(RUST_PHASE)) return `${repo}/${PROJECT} no longer builds its Rust code with "${RUST_PHASE}", so the launcher Tend gives it would not be called: the Tauri template moved, and apps/phone/src/build.ts must follow it.`
   await files.writeAtomic(`${repo}/${LAUNCHER}`, encoded(launcherOf(cli)))
   return null
@@ -119,5 +126,10 @@ export const buildForSimulator = async (world: PhoneWorld, asked: BuildAsked): P
   })()
   const refusals = infoRefusals(plist, conf)
   if (refusals.length > 0) return refused(`${app}/Info.plist is not what ${conf.name} needs:\n${refusals.map((why) => `- ${why}`).join("\n")}`)
+  const signature = await processes.run({ program: asked.codesign, args: ["-dv", app], cwd: repo, env, stdin: new Uint8Array() }, null)
+  if (!succeeded(signature)) return refused(`The signature of ${app} could not be read: ${outputWords(signature)}`)
+  const signedFor = SIGNED_TEAM.exec(new TextDecoder().decode(signature.stderr))?.[1] ?? null
+  if (signedFor === null) return refused(`codesign did not say which Apple team ${app} is signed for.`)
+  if (signedFor !== NO_TEAM) return refused(`${app} is signed for the Apple team ${signedFor}, and a simulator build is signed for none.`)
   return { kind: "built", app }
 }

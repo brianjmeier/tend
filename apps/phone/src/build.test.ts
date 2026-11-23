@@ -7,13 +7,14 @@ import { buildForSimulator, infoRefusals, type BuildAsked, type PhoneWorld } fro
 const REPO = "/checkout"
 const NODE = "/usr/local/bin/node"
 const PLUTIL = "/usr/bin/plutil"
+const CODESIGN = "/usr/bin/codesign"
 const SHELL = `${REPO}/native/shell`
 const CLI = `${REPO}/node_modules/@tauri-apps/cli/tauri.js`
 const GENERATED = `${SHELL}/gen/apple`
 const APP_ICONS = `${GENERATED}/Assets.xcassets/AppIcon.appiconset`
 const SCRATCH_ICONS = `${REPO}/.cache/phone/icons`
 const APP = `${GENERATED}/build/arm64-sim/Tend Gardens.app`
-const ASKED: BuildAsked = { repo: REPO, node: NODE, plutil: PLUTIL }
+const ASKED: BuildAsked = { repo: REPO, node: NODE, plutil: PLUTIL, codesign: CODESIGN }
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["USER", "someone"], ["npm_execpath", "/Users/someone/.bun/bin/bun"], ["npm_lifecycle_event", "build:phone-sim"], ["APPLE_DEVELOPMENT_TEAM", "ABCDE12345"]] as const
 const PROJECT = `name: tend-gardens
 targets:
@@ -38,9 +39,9 @@ type Fails = { readonly init: boolean; readonly build: boolean }
 
 type Bench = { readonly bench: FakeWorld; readonly world: PhoneWorld; readonly ran: Command[] }
 
-type Setup = { readonly fails: Fails; readonly info: unknown; readonly project: string }
+type Setup = { readonly fails: Fails; readonly info: unknown; readonly project: string; readonly signedFor: string }
 
-const SETUP: Setup = { fails: { init: false, build: false }, info: GOOD_INFO, project: PROJECT }
+const SETUP: Setup = { fails: { init: false, build: false }, info: GOOD_INFO, project: PROJECT, signedFor: "not set" }
 
 const benched = async (setup: Setup = SETUP): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START)
@@ -57,6 +58,7 @@ const benched = async (setup: Setup = SETUP): Promise<Bench> => {
       ran.push(cmd)
       const [first, second] = cmd.args
       if (cmd.program === PLUTIL) return said(JSON.stringify(setup.info))
+      if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend Gardens\nIdentifier=dev.tend.gardens\nSignature=adhoc\nTeamIdentifier=${setup.signedFor}\n`)
       if (first !== CLI) return said("", 127, `${cmd.program} was not expected`)
       if (second === "ios" && cmd.args[2] === "init") {
         if (setup.fails.init) return said("", 1, "xcodegen is missing")
@@ -97,6 +99,7 @@ describe("the build for the iOS simulator", () => {
       [NODE, CLI, "icon", `${SHELL}/icons/icon.png`, "--output", SCRATCH_ICONS, "--ios-color", "#F8F5EE"],
       [NODE, CLI, "ios", "build", "--debug", "--target", "aarch64-sim", "--ci"],
       [PLUTIL, "-convert", "json", "-o", "-", `${APP}/Info.plist`],
+      [CODESIGN, "-dv", APP],
     ])
     expect(ran.slice(0, 3).map((cmd) => cmd.cwd)).toEqual([SHELL, SHELL, SHELL])
   })
@@ -148,6 +151,22 @@ describe("the build for the iOS simulator", () => {
     expect(await bench.files.kind(`${GENERATED}/tauri`)).toEqual({ kind: "missing" })
   })
 
+  test("refuses a generated project that names an Apple team, before a build could reach a keychain", async () => {
+    const teamed = `${PROJECT}settings:\n  base:\n    DEVELOPMENT_TEAM: ABCDE12345\n`
+    const { ran, world } = await benched({ ...SETUP, project: teamed })
+    expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(
+      `${GENERATED}/project.yml names the Apple team ABCDE12345 as its DEVELOPMENT_TEAM, and a simulator build is made for none: see that neither APPLE_DEVELOPMENT_TEAM nor bundle.iOS.developmentTeam is set, and build again.`,
+    )
+    expect(ran).toHaveLength(1)
+    const unnamed = await benched({ ...SETUP, project: `${PROJECT}settings:\n  base:\n    DEVELOPMENT_TEAM: ""\n` })
+    expect(await buildForSimulator(unnamed.world, ASKED)).toEqual({ kind: "built", app: APP })
+  })
+
+  test("refuses an app whose signature names an Apple team", async () => {
+    const { world } = await benched({ ...SETUP, signedFor: "ABCDE12345" })
+    expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(`${APP} is signed for the Apple team ABCDE12345, and a simulator build is signed for none.`)
+  })
+
   test("says in words a project that was not made and a build that failed", async () => {
     const init = await benched({ ...SETUP, fails: { init: true, build: false } })
     expect(refusedWith(await buildForSimulator(init.world, ASKED))).toBe("The Xcode project was not made: xcodegen is missing")
@@ -190,9 +209,6 @@ describe("what the built Info.plist must say", () => {
     expect(transport("NSAllowsArbitraryLoads", false)).toEqual(besides("NSAllowsArbitraryLoads"))
     expect(transport("NSExceptionDomains", { "example.com": { NSExceptionAllowsInsecureHTTPLoads: true } })).toEqual(besides("NSExceptionDomains"))
     expect(infoRefusals({ ...GOOD_INFO, NSCameraUsageDescription: "x" }, CONF)).toEqual(["it asks for the camera, and a pairing link is opened by the phone's own camera, not the app"])
-    for (const key of ["AppIdentifierPrefix", "TeamIdentifier", "com.apple.developer.team-identifier"]) {
-      expect(infoRefusals({ ...GOOD_INFO, [key]: "ABCDE12345" }, CONF)).toEqual([`it names an Apple team (${key}), and a simulator build is made for none`])
-    }
   })
 
   test("an Info.plist that is not a dictionary is refused whole", () => {

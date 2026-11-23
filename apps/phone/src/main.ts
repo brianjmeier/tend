@@ -14,6 +14,8 @@ const XCRUN = "/usr/bin/xcrun"
 
 const PLUTIL = "/usr/bin/plutil"
 
+const CODESIGN = "/usr/bin/codesign"
+
 const repo = resolve(import.meta.dir, "../../..")
 const world = realWorld()
 const [verb, key, link, ...rest] = process.argv.slice(2)
@@ -25,7 +27,7 @@ const fail = (why: string, code: number): never => {
 }
 
 if (verb === "build" && key === undefined) {
-  const built = await buildForSimulator(world, { repo, node: Bun.which("node"), plutil: PLUTIL })
+  const built = await buildForSimulator(world, { repo, node: Bun.which("node"), plutil: PLUTIL, codesign: CODESIGN })
   if (built.kind === "refused") fail(built.why, 1)
   else process.stdout.write(`${built.app}\n`)
 } else if (verb === "start" && device !== null && link === undefined) {
