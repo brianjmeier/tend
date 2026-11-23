@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 import { BuildId, howSaid, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, refused } from "../../../packages/tend/src/answers"
@@ -497,8 +498,8 @@ describe("the daemon's account of itself", () => {
     const { daemon } = await reporting()
     const health = await send(daemon, "GET", "/v1/health", null, null)
     await daemon.stop()
-    const body = health.body as { status: string; instance: string; build: string; startedAt: string }
-    expect([health.status, Object.keys(body).sort(), body.status, body.build, body.startedAt]).toEqual([200, ["build", "instance", "startedAt", "status"], "ready", "compose-test.1", STARTED])
+    const body = health.body as { status: string; instance: string; build: string; startedAt: string; wire: string }
+    expect([health.status, Object.keys(body).sort(), body.status, body.build, body.startedAt, body.wire]).toEqual([200, ["build", "instance", "startedAt", "status", "wire"], "ready", "compose-test.1", STARTED, WIRE_MARK])
   })
 
   test("daemon.report answers the build, the start's phases in order and a reported failure's group, counted twice when it happened twice", async () => {
