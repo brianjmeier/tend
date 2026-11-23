@@ -110,6 +110,13 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ settings: [week] }))).toThrow('toolkit "hours": settings[0].default cannot be written by its own text field')
   })
 
+  test("a setting whose field is not one the page can draw is refused when declared, naming what it lacks", () => {
+    const folder = { id: "hours.folder", label: "Folder", default: "", control: { kind: "folder" }, refuses: refusesNothing } as const
+    const dial = { id: "hours.dial", label: "Dial", default: "", control: { kind: "dial" }, refuses: refusesNothing } as const
+    expect(() => defineToolkit(toolkit({ settings: [folder as never] }))).toThrow('toolkit "hours": settings[0].control value is missing "remote"')
+    expect(() => defineToolkit(toolkit({ settings: [dial as never] }))).toThrow('toolkit "hours": settings[0].control value.kind is unknown')
+  })
+
   test("a declaration that still names its tools actions is refused, naming the field and its new name", () => {
     const { tools, ...rest } = toolkit({})
     expect(() => defineToolkit({ ...rest, actions: tools } as never)).toThrow('toolkit "hours": actions is named tools now: a toolkit holds tools, and each is what an agent calls')

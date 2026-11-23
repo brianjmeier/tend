@@ -1,4 +1,4 @@
-import { canWrite, idRefusalWords, SettingId, type Control, type IdKind, type Json } from "../../protocol/src/index"
+import { canWrite, control, decodeWith, idRefusalWords, SettingId, type Control, type IdKind, type Json } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { ListenerId } from "./ids"
 import type { Tend } from "./tend"
@@ -81,6 +81,8 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     const field = `settings[${index}]`
     const id = spelledAs(SettingId, setting.id, `${field}.id`, fault)
     if (!isUnder(owner, id)) fault(`${field}.id`, `${id} is not declared under ${owner}: name it ${owner} or ${owner}.<name>`)
+    const drawn = decodeWith(control, setting.control)
+    if (drawn.kind === "refused") fault(`${field}.control`, drawn.why)
     if (!canWrite(setting.control, setting.default)) fault(`${field}.default`, `cannot be written by its own ${setting.control.kind} field`)
     const refuses = fn(setting.refuses, `${field}.refuses`, fault)
     const refusal = refuses(setting.default)
