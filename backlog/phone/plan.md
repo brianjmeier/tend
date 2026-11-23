@@ -2,7 +2,7 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-nothing.
+PHONE-1 and PHONE-2.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps, and the check
@@ -41,6 +41,33 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
   local Worker with no account; if it needs a dependency that is not
   installed, it is left out and said so.
 - **Old:** `apps/relay`, `packages/protocol/src/route-relay-wire.ts`.
+- **Built on 23 November.** The relay is `apps/relay/src`: `core.ts`, the
+  program (`program.ts`, `main.ts`) and the Worker (`worker.ts`, with its
+  alarm). Its wire is `packages/protocol/src/relay.ts` and `keys.ts`.
+  - **Run it on this Mac:** `bun apps/relay/src/main.ts --port <n>`. It
+    listens on this machine only unless `--host` says otherwise; the old
+    one listened on every network. It prints the address it listens on.
+  - **Bounds.** A frame is at most 4 MiB and a pipe's backlog 8 MiB each
+    way. The old ones (about 15 MB and 30 MB) could not fit in a Worker's
+    memory with 32 pipes. A line that sends a larger frame is closed. A
+    line that drops what the relay sends it is closed too, so bytes are
+    never lost in silence.
+  - **The hello** no longer carries a version or a list of doors. The
+    relay is shared, and a version check belongs to the two ends.
+  - **The Worker** is named `tend-gardens-door`, and its settings hold no
+    account, domain or name. It takes its public address from the request.
+    A wrong address only misleads the caller that sent it, and a claim is
+    signed for the relay's host.
+  - **Left behind:** the Fly deployment, any list of who may use the
+    relay, the build stamp and the cutover floor.
+  - **Not proved:** the Worker on Cloudflare itself. Its test of a local
+    Worker is left out: it needs `wrangler` as a declared dependency.
+    Waking from hibernation and the frame bound are tested without one;
+    answering a first request is not. PHONE-10 proves it.
+  - **For PHONE-3:** the daemon must send a ping more often than every 60
+    seconds, since a Worker cannot ping. A newer claim of a route takes it
+    over and closes the older line with code 4410, which the redial must
+    not fight. The batcher of acks did not come over and is needed there.
 - **Ticket:** PHN-01.
 
 ### PHONE-2. The seal
@@ -53,6 +80,21 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
 - **Check:** the seal's tests against the copied cases
   (`seal-framing-cases.json`).
 - **Old:** `apps/daemon/src/phone/seal.ts`, `seal-framing*`.
+- **Built on 23 November.** The seal is `packages/protocol/src/seal.ts`,
+  one module for both ends. The copied cases pass unchanged, and the new
+  seal and the old one shook hands in both directions, so the bytes on the
+  wire are the same.
+  - **`packages/world` gained `crypto`:** making keys, agreeing, signing
+    and checking, hashing, and sealing. It landed first, since the relay's
+    claim needs signatures.
+  - **Real keys come from the platform's own generator.** The controlled
+    world draws its keys from seeded randomness, so a test's keys are the
+    same every run.
+  - **Tested:** a wrong fingerprint, a frame changed, repeated, out of
+    order or sent back to its sender, and a relay that swaps a key for its
+    mirror are each refused.
+  - **Renamed:** the old "home" seal is the daemon's seal. The text keys
+    are derived from did not change.
 - **Ticket:** PHN-01.
 
 ## The daemon

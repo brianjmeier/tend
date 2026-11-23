@@ -1,5 +1,5 @@
 ID: PHN-01
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-11-23
 Spec: [The phone and the iPad reach Tend Gardens](../spec.md), built by [the plan](../plan.md)
@@ -15,3 +15,4 @@ Spec: [The phone and the iPad reach Tend Gardens](../spec.md), built by [the pla
 **Ref**: `apps/relay`, `packages/protocol/src/route-relay-wire.ts`, `apps/daemon/src/phone/seal.ts` on `backup/main-before-gardens`.
 
 ## Comments
+- 2026-11-23: built as PHONE-1 and PHONE-2, reviewed by an agent that did not build it, and on `main`. The relay runs in process, as a program on this Mac and as a Worker; the Worker on Cloudflare itself is proved at PHONE-10. What changed from the old relay is under each block in the plan.

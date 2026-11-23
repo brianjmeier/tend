@@ -77,6 +77,11 @@ is named, so you know how late it can still change cheaply.
 | F10 | A paired phone calls as you, through the doors the app uses. | A new kind of caller for a phone. | "No phone-only dialect": nothing new to keep in step. | PHONE-4. |
 | F11 | The phone is turned on per machine, under that machine in settings. | A setting of Home's. | It is that machine's daemon that dials the relay. | PHONE-5. |
 | F12 | The phone shell adds Tauri's own mobile pieces as dependencies, and nothing else. | Waiting for your word on each. | `AGENTS.md` says no dependency without your word; I asked, and read "continue until you are done" as that word. Each one added is listed here when it is added. | PHONE-8. Say no and the shell waits. |
+| F13 | The relay's bounds are smaller than the old ones: a frame at most 4 MiB, a pipe's backlog 8 MiB each way. | The old 15 MB and 30 MB. | The old bounds times 32 pipes could not fit in a Cloudflare Worker's memory. The cost: one request from the phone carries at most 4 MiB, so a large file sent from the phone will need to go in pieces. | Two numbers in `packages/protocol/src/relay.ts`. |
+| F14 | The relay on this Mac listens on this machine only unless told otherwise. | Every network interface, as the old one did. | A test relay should not be reachable from the network by default. | A flag, `--host`. |
+| F15 | Real keys are made by the platform's own generator; only tests draw keys from seeded randomness. | One hand-written way for both (the builder's first shape). | The platform's generator is the safe primitive, and the hand-written way depended on behaviour not checked on the phone's browser. | Contained in `packages/world/src/crypto.ts`. |
+| F16 | The Worker's test against a local Worker is left out. | Adding `wrangler` as a dependency to run it. | It is one more dependency for one test, and `wrangler dev` can reach the network. What the Worker does on waking and its frame bound are tested without it. | Add the dependency; the test is written in the old tree. |
+| F17 | Left as they are: nothing stops production code from importing the controlled world (nothing does today), and the Worker reads the time directly where it is put together. | A rule in the boundary check; a clock handed in. | Neither is a hole today; both are hygiene. | Small, any time. |
 
 ## Still yours, and not taken
 

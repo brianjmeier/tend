@@ -1363,7 +1363,7 @@ A phone and an iPad reach Tend Gardens through a relay, as a port of the old pho
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [PHN-01 — The relay and the seal come over from the old app](phone/issues/01-the-relay-and-the-seal.md) | task | ready-for-agent |
+| [PHN-01 — The relay and the seal come over from the old app](phone/issues/01-the-relay-and-the-seal.md) | task | done |
 | [PHN-02 — A daemon answers a paired phone on a sealed line](phone/issues/02-a-daemon-pairs-with-a-phone.md) | task | needs-info |
 | [PHN-03 — The app works on a phone and an iPad, over the relay](phone/issues/03-the-app-on-a-small-screen.md) | task | needs-info |
 | [PHN-04 — The phone app builds and is proved end to end in the simulator](phone/issues/04-the-phone-app-in-the-simulator.md) | task | needs-info |
