@@ -30,6 +30,9 @@ export type RelayArgs =
 const GOODBYE_MS = 20
 const STOP_BOUND_MS = 1_000
 const LOOPBACK = "127.0.0.1"
+const THIS_MACHINE: readonly string[] = [LOOPBACK, "::1", "localhost"]
+
+export type Listening = { readonly hostname: string; readonly port: number }
 
 const refused = (why: string): RelayArgs => ({ kind: "refused", why })
 
@@ -61,20 +64,21 @@ export const relayArgsOf = (words: readonly string[]): RelayArgs => {
   if (listening === null) return refused(`${port} is not a port`)
   const publicUrl = said.get("--public-url") ?? null
   if (publicUrl !== null && !isWebAddress(publicUrl)) return refused(`${publicUrl} is not an http or https address`)
-  return { kind: "args", hostname: said.get("--host") ?? LOOPBACK, port: listening, publicUrl }
+  const hostname = said.get("--host") ?? LOOPBACK
+  if (publicUrl === null && !THIS_MACHINE.includes(hostname))
+    return refused("a relay that listens beyond this machine is told its public address with --public-url: a daemon's claim is signed for that address, and the relay does not take it from a caller")
+  return { kind: "args", hostname, port: listening, publicUrl }
 }
 
-export const endpointAddressOf = (request: Request, publicUrl: string | null): EndpointAddress => {
+export const endpointAddressOf = (publicUrl: string | null, listening: Listening): EndpointAddress => {
   if (publicUrl !== null) return { origin: publicUrl.replace(/\/$/, ""), host: new URL(publicUrl).host }
-  const url = new URL(request.url)
-  const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host
-  return { origin: `${proto}://${host}`, host: request.headers.get("host") ?? url.host }
+  const host = `${listening.hostname.includes(":") ? `[${listening.hostname}]` : listening.hostname}:${listening.port}`
+  return { origin: `http://${host}`, host }
 }
 
-const socketDataOf = (request: Request, publicUrl: string | null): SocketData | null => {
+const socketDataOf = (request: Request, address: EndpointAddress): SocketData | null => {
   const place = parseRoutePath(new URL(request.url).pathname)
-  if (place?.door === "endpoint") return { kind: "endpoint", route: place.route, address: endpointAddressOf(request, publicUrl), session: null }
+  if (place?.door === "endpoint") return { kind: "endpoint", route: place.route, address, session: null }
   if (place?.door === "pipe") return { kind: "pipe", route: place.route, session: null }
   return null
 }
@@ -132,7 +136,7 @@ export const startRelay = (options: RelayProgramOptions): RunningRelay => {
     development: false,
     idleTimeout: 0,
     fetch: (request, served) => {
-      const data = socketDataOf(request, options.publicUrl)
+      const data = socketDataOf(request, endpointAddressOf(options.publicUrl, { hostname: options.hostname, port: served.port ?? options.port }))
       if (data !== null && served.upgrade(request, { data })) return undefined
       return answerRelayHttp(request, () => ({ relay: "tend", routes: routes.liveRoutes().length }))
     },

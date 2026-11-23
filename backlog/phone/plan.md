@@ -47,6 +47,13 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
   - **Run it on this Mac:** `bun apps/relay/src/main.ts --port <n>`. It
     listens on this machine only unless `--host` says otherwise; the old
     one listened on every network. It prints the address it listens on.
+    A relay told to listen beyond this machine refuses to start without
+    `--public-url`.
+  - **The address a claim is signed for** comes from the relay's own
+    settings: the public address when one is given, else the address it
+    listens on. It is never read from a request's headers. The first
+    build read them, so a relay in the middle could have had a daemon's
+    signature for its own name accepted here; fixed the same day.
   - **Bounds.** A frame is at most 4 MiB and a pipe's backlog 8 MiB each
     way. The old ones (about 15 MB and 30 MB) could not fit in a Worker's
     memory with 32 pipes. A line that sends a larger frame is closed. A
@@ -55,9 +62,9 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
   - **The hello** no longer carries a version or a list of doors. The
     relay is shared, and a version check belongs to the two ends.
   - **The Worker** is named `tend-gardens-door`, and its settings hold no
-    account, domain or name. It takes its public address from the request.
-    A wrong address only misleads the caller that sent it, and a claim is
-    signed for the relay's host.
+    account, domain or name. It takes its public address from the
+    request's address, which Cloudflare sets to a host name routed to the
+    Worker, and not from a header a caller writes.
   - **Left behind:** the Fly deployment, any list of who may use the
     relay, the build stamp and the cutover floor.
   - **Not proved:** the Worker on Cloudflare itself. Its test of a local

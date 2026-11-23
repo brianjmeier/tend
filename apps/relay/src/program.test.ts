@@ -57,14 +57,14 @@ const isOpen = (socket: WebSocket): Promise<boolean> =>
     ? Promise.resolve(true)
     : within(clock, WAIT_MS, new Promise<boolean>((done) => socket.addEventListener("open", () => done(true))), () => false)
 
-const dial = (url: string): WebSocket => {
-  const socket = new WebSocket(url)
+const dial = (url: string, headers: Record<string, string> = {}): WebSocket => {
+  const socket = new WebSocket(url, { headers } as unknown as string[])
   socket.binaryType = "arraybuffer"
   return socket
 }
 
-const claimed = async (relay: RunningRelay, key: KeyPair, route: string, host: string): Promise<WebSocket> => {
-  const endpoint = dial(`ws://127.0.0.1:${relay.port}/r/${route}/endpoint`)
+const claimed = async (relay: RunningRelay, key: KeyPair, route: string, host: string, headers: Record<string, string> = {}): Promise<WebSocket> => {
+  const endpoint = dial(`ws://127.0.0.1:${relay.port}/r/${route}/endpoint`, headers)
   const challenge = await control(endpoint, "challenge")
   endpoint.send(encodeRouteControl(await signClaim(crypto, key, host, String(challenge.nonce), route)))
   return endpoint
@@ -128,16 +128,31 @@ test("a program with a public URL binds claims to that URL's host, whatever Host
   }
 })
 
-test("a daemon's address is the public URL when there is one, and what a proxy says it was dialled at when there is not", () => {
-  const dialled = new Request("http://10.0.0.5:7430/r/x/endpoint", { headers: { host: "relay-b.example", "x-forwarded-proto": "https", "x-forwarded-host": "relay-b.example" } })
-  expect(endpointAddressOf(dialled, null)).toEqual({ origin: "https://relay-b.example", host: "relay-b.example" })
-  expect(endpointAddressOf(dialled, "https://relay.example/")).toEqual({ origin: "https://relay.example", host: "relay.example" })
-  expect(endpointAddressOf(new Request("http://127.0.0.1:7430/r/x/endpoint"), null)).toEqual({ origin: "http://127.0.0.1:7430", host: "127.0.0.1:7430" })
+test("a daemon's address is the public URL when there is one and the address the relay listens on when there is not, never what a request's headers say", () => {
+  expect(endpointAddressOf("https://relay.example/", { hostname: "0.0.0.0", port: 7430 })).toEqual({ origin: "https://relay.example", host: "relay.example" })
+  expect(endpointAddressOf(null, { hostname: "127.0.0.1", port: 7430 })).toEqual({ origin: "http://127.0.0.1:7430", host: "127.0.0.1:7430" })
+  expect(endpointAddressOf(null, { hostname: "::1", port: 7430 })).toEqual({ origin: "http://[::1]:7430", host: "[::1]:7430" })
+})
+
+test("a claim signed for the host a caller names in its own headers is refused: the relay binds a claim to the address it listens on", async () => {
+  const relay = started(null)
+  try {
+    const { key, route } = await keyed()
+    const named = await claimed(relay, key, route, "other-relay.example", { host: "other-relay.example", "x-forwarded-host": "other-relay.example", "x-forwarded-proto": "https" })
+    expect(await closedCode(named)).toBe(ROUTE_REFUSED_CODE)
+    const own = await claimed(relay, key, route, `127.0.0.1:${relay.port}`, { host: "other-relay.example", "x-forwarded-host": "other-relay.example" })
+    expect(await control(own, "hello")).toEqual({ t: "hello", origin: `http://127.0.0.1:${relay.port}`, base: `/r/${route}` })
+    own.close()
+  } finally {
+    await relay.stop()
+  }
 })
 
 test("the program's words: a port, and a host and a public URL only when told", () => {
   expect(relayArgsOf(["--port", "7430"])).toEqual({ kind: "args", hostname: "127.0.0.1", port: 7430, publicUrl: null })
   expect(relayArgsOf(["--port", "0", "--host", "0.0.0.0", "--public-url", "https://relay.example"])).toEqual({ kind: "args", hostname: "0.0.0.0", port: 0, publicUrl: "https://relay.example" })
+  expect(relayArgsOf(["--port", "1", "--host", "0.0.0.0"])).toEqual({ kind: "refused", why: "a relay that listens beyond this machine is told its public address with --public-url: a daemon's claim is signed for that address, and the relay does not take it from a caller" })
+  for (const here of ["127.0.0.1", "::1", "localhost"]) expect(relayArgsOf(["--port", "1", "--host", here]).kind).toBe("args")
   expect(relayArgsOf([])).toEqual({ kind: "refused", why: "say which port to listen on with --port" })
   for (const port of ["x", "-1", "65536", "1.5"]) expect(relayArgsOf(["--port", port])).toEqual({ kind: "refused", why: `${port} is not a port` })
   expect(relayArgsOf(["--port", "1", "--public-url", "relay.example"])).toEqual({ kind: "refused", why: "relay.example is not an http or https address" })
