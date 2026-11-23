@@ -2,7 +2,7 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-PHONE-1, PHONE-2, and the layout half of PHONE-7.
+PHONE-1 to PHONE-5, and the layout half of PHONE-7.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps, and the check
@@ -119,6 +119,32 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
 - **Keeps:** the socket and the app are untouched.
 - **Check:** a test beside the sealed door in `apps/daemon/src/phone`.
 - **Old:** `relay-link.ts`, `sealed-door.ts`, `sealed-line.test.ts`.
+- **Built on 23 November,** in `apps/daemon/src/phone`: the link to the
+  relay (`link.ts`), the door a sealed line comes through (`door.ts`),
+  and the owner that follows the settings (`index.ts`).
+  - **The seal names its session:** `session` is the base64url SHA-256
+    of the handshake (the phone's hello, the daemon's static point, the
+    daemon's point for this line). Both ends work out the same one. The
+    bytes of the seal on the wire did not change.
+  - **A stranger reaches one thing:** the daemon's health, as a GET with
+    no body and no credential. A stranger that declares a body has its
+    line closed before a byte is held.
+  - **The daemon holds its own bounds,** whatever the relay does: no
+    pipe is taken before the relay's hello and the claim's acceptance;
+    at most 32 pipes on the route and 8 not yet proved, with an extra
+    one answered by a close; more than 8 MiB unread on a pipe closes it;
+    16 requests at a time on a line; a request's body comes in pieces of
+    1 MiB up to 8 MiB, and an aborted one gives back what it held.
+  - **The link:** a ping every 25 seconds. One claim is signed per line,
+    and a second challenge closes it. A dial is given up after 10
+    seconds. A line that drops is dialled again after 1, 2, 4, 8, 16,
+    then 30 seconds, and the ladder starts over only once a line has
+    lived through one ping. A newer claim of the route (code 4410) stops
+    the link and is not fought. What a relay says is kept to 300
+    characters.
+  - **Bug found against a real socket:** the relay's first words could
+    arrive before the dial finished and were dropped, so the daemon sat
+    on "dialling". The controlled line had hidden it; both are fixed.
 - **Needs:** PHONE-1, PHONE-2. **Ticket:** PHN-02.
 
 ### PHONE-4. Pairing and devices
@@ -139,6 +165,40 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
 - **Check:** tests beside the gateway in `apps/daemon/src/phone`.
 - **Old:** `phone-gateway.ts`, `device-sessions.ts`, and their tests,
   trimmed hard.
+- **Built on 23 November,** to F1, F6 and F10 of the decisions: one
+  daemon, a short list of calls, the person as caller.
+  - **The code** is 8 characters of A to Z and 2 to 7, good for ten
+    minutes and five wrong tries, kept in memory only. How the last one
+    ended is kept: used (by which phone), spent by wrong tries, or run
+    out of time.
+  - **A phone proves itself by signing,** with a key of its own, and no
+    cookie. To pair it signs
+    `tend-phone-pair/2.<fingerprint>.<session>.<code>.<challenge>`; on
+    every later line it signs
+    `tend-phone-line/2.<fingerprint>.<session>.<challenge>`. The
+    challenge is 32 fresh bytes for each line. Because the session is
+    signed, a proof passed on from another sealed line is refused, even
+    by someone holding a copy of the daemon's own keys. PHONE-6's client
+    signs the same two messages.
+  - **A device** is named by the fingerprint of its key. Its name may
+    not hold control or direction characters; a name another phone has
+    gets a number after it ("iPhone 2"); the same key pairing again keeps
+    its name. When it was last seen is written at most once a minute.
+    Every write of the list goes through one chain, so a revoke cannot
+    be undone by a late write.
+  - **Revoking** ends that phone's open lines at once, and each call
+    checks again that the device is still held. A new key forgets every
+    device.
+  - **What a paired phone may call** is one list, `PHONE_CALLS` in
+    `apps/daemon/src/serve/index.ts`: read the Tendies, a Tendy's state,
+    transcript and draft, and the asks; say or steer words to a Tendy
+    and keep a draft; answer or dismiss an ask. With them, the data
+    stream and the live line. Nothing that starts or ends a Tendy, and
+    nothing of settings, secrets, files, terminals or machines.
+  - **Keys at rest:** `keys.json` and `devices.json` in the daemon's
+    `phone` folder, readable by you alone. A Tendy's shell runs as you,
+    so it can read them; no Safety rule covers them. See the decisions,
+    F25.
 - **Needs:** PHONE-3. **Ticket:** PHN-02.
 
 ### PHONE-5. Settings shows the phone
@@ -151,6 +211,29 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
   the relay refused, waiting for a phone, paired.
 - **Check:** the view model on its own; the page through its rendered
   words; one test with two daemons. Demo.
+- **Built on 23 November.** Under a machine: "The phone" on or off
+  (`phone.on`), the relay's address (`phone.relay`), the pairing code as
+  a QR code and a link (`tend-gardens://pair?relay=…&route=…&code=…&seal=…`),
+  and the paired phones, each with when it was last seen and a Revoke.
+  - **A relay over plain `http` is taken only on this machine**
+    (`127.0.0.1`, `::1`, `localhost`); anywhere else it must be `https`.
+    A kept address that would be refused now is shown as kept and not
+    dialled, with why.
+  - **A phone that cannot start says why** (an unreadable key file, a
+    failed write) and follows the next change of its setting.
+  - **A code that ended says how,** where the code was, with the press
+    that makes a new one.
+  - **The QR code is drawn by Tend's own encoder**
+    (`packages/protocol/src/qr.ts`: byte mode, level M, versions 1 to
+    10), since no dependency may be added. Apple's own QR reader
+    (CoreImage, on this Mac) read the drawn code back to the exact link,
+    in light and in dark. A phone's camera has not read it yet; PHONE-9
+    does that.
+  - **Seen with a relay on this Mac** (`bun apps/relay/src/main.ts
+    --port 8787`) and a throwaway daemon: off, on with no address, a
+    plain `http` address elsewhere refused in words, "Waiting for a
+    phone.", and a pairing code with its QR code and link. Not seen: a
+    phone pairing, which needs PHONE-6. The demo is owed.
 - **Needs:** PHONE-4. **Ticket:** PHN-02.
 
 ## The app on a phone
