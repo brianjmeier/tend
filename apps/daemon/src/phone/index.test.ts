@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { BuildId, type Health } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import type { Serve } from "../../../../packages/world/src/index"
+import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayRefusal, type Phone } from "./index"
 import { relayInProcess } from "./test-support/relay"
 import { sealedClient } from "./test-support/phone"
@@ -73,4 +73,41 @@ test("what the phone shows keeps the setting as written, and a change of words a
 
 test("a relay's address is an http or https origin, or none", () => {
   expect(["", "https://relay.example", "http://127.0.0.1:8787", "https://relay.example/path", "ftp://relay.example", "relay.example", 3].map((value) => relayRefusal(value) === null)).toEqual([true, true, true, false, false, false, false])
+})
+
+test("keys it cannot read leave the phone saying why it could not start, and once they are fixed the next change of the setting brings it up", async () => {
+  const fake = fakeWorld(FAKE_START)
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  await fake.files.createDirAll(FOLDER)
+  await fake.files.writePrivate(`${FOLDER}/keys.json`, new TextEncoder().encode("not the keys"))
+  const one = phoneOn(fake)
+  await one.turn(phoneTurnOf("on", RELAY))
+  const failed = [one.state(), (await one.shown()).line, fake.lines.dialed().length]
+  await fake.files.writePrivate(`${FOLDER}/keys.json`, new TextEncoder().encode(JSON.stringify({ signing: await fake.world.crypto.mint("sign"), agreement: await fake.world.crypto.mint("agree") })))
+  await one.turn(phoneTurnOf("off", RELAY))
+  await one.turn(phoneTurnOf("on", RELAY))
+  await eventually(() => one.state().kind, "up")
+  const why = `${FOLDER}/keys.json does not hold the phone's two keys`
+  expect(failed).toEqual([{ kind: "failed", why }, { kind: "failed", why }, 0])
+})
+
+test("a write of the phone's keys that fails leaves the phone saying so, and a later change of the relay is followed again", async () => {
+  const fake = fakeWorld(FAKE_START)
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  relayInProcess(fake.lines, "http://other.test", { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  let failing = true
+  const files: Files = {
+    ...fake.files,
+    writePrivate: async (path, bytes) => {
+      if (failing) throw new FileError("other", path, "the disk is full")
+      await fake.files.writePrivate(path, bytes)
+    },
+  }
+  const one = phone({ world: { ...fake.world, files }, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
+  await one.turn(phoneTurnOf("on", RELAY))
+  const failed = one.state()
+  failing = false
+  await one.turn(phoneTurnOf("on", "http://other.test"))
+  await eventually(() => one.state().kind, "up")
+  expect(failed).toEqual({ kind: "failed", why: `${FOLDER}/keys.json: the disk is full` })
 })

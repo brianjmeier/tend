@@ -121,6 +121,7 @@ export type PhoneLine =
   | { readonly kind: "dialling"; readonly attempt: number; readonly why: string | null }
   | { readonly kind: "refused"; readonly why: string }
   | { readonly kind: "taken" }
+  | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "up" }
 
 export const phoneLine = union<PhoneLine>({
@@ -129,6 +130,7 @@ export const phoneLine = union<PhoneLine>({
   dialling: { attempt: whole, why: nullable(text) },
   refused: { why: text },
   taken: {},
+  failed: { why: text },
   up: {},
 })
 

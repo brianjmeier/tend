@@ -39,7 +39,7 @@ export const phoneTurnOf = (on: Json, relay: Json): PhoneTurn => ({ on: on === "
 
 const dialledRelay = (turned: PhoneTurn): string | null => (turned.on && turned.relay !== "" && relayRefusal(turned.relay) === null ? new URL(turned.relay).origin : null)
 
-export type PhoneState = { readonly kind: "off" } | { readonly kind: "no-relay" } | LinkState
+export type PhoneState = { readonly kind: "off" } | { readonly kind: "no-relay" } | { readonly kind: "failed"; readonly why: string } | LinkState
 
 export type PhoneKeys = { readonly signing: KeyPair; readonly agreement: KeyPair }
 
@@ -68,6 +68,14 @@ const encoder = new TextEncoder()
 
 const keysAt = (folder: string): string => `${folder}/keys.json`
 
+const jsonOf = (said: string): unknown => {
+  try {
+    return JSON.parse(said)
+  } catch {
+    return null
+  }
+}
+
 const readKeys = async (files: World["files"], folder: string): Promise<PhoneKeys | null> => {
   let bytes: Uint8Array
   try {
@@ -76,7 +84,7 @@ const readKeys = async (files: World["files"], folder: string): Promise<PhoneKey
     if (error instanceof FileError && error.kind === "missing") return null
     throw error
   }
-  const value: unknown = JSON.parse(new TextDecoder().decode(bytes))
+  const value = jsonOf(new TextDecoder().decode(bytes))
   const record = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
   const signing = decodeKeyPair(record.signing)
   const agreement = decodeKeyPair(record.agreement)
@@ -121,12 +129,16 @@ export const phone = (options: PhoneOptions): Phone => {
   const { world } = options
   let turned: PhoneTurn = { on: false, relay: "" }
   let running: Running | null = null
+  let failed: string | null = null
   let following: Promise<void> = Promise.resolve()
   let kept: Promise<Devices> | null = null
   const lines = new Map<string, Set<() => void>>()
 
   const deviceStore = (): Promise<Devices> => {
-    kept ??= openDevices(world, options.folder)
+    kept ??= openDevices(world, options.folder).catch((error: unknown) => {
+      kept = null
+      throw error
+    })
     return kept
   }
 
@@ -169,9 +181,18 @@ export const phone = (options: PhoneOptions): Phone => {
     running = { relay, keys, route, fingerprint, link }
   }
 
+  const started = async (relay: string): Promise<void> => {
+    try {
+      await dial(relay, await phoneKeys(world, options.folder))
+    } catch (error) {
+      failed = error instanceof Error ? error.message : String(error)
+      options.report("starting the phone", error)
+    }
+  }
+
   const follow = async (next: PhoneTurn): Promise<void> => {
     const relay = dialledRelay(next)
-    const redial = relay !== dialledRelay(turned)
+    const redial = relay !== (running?.relay ?? null)
     const shownSame = next.on === turned.on && next.relay === turned.relay
     turned = next
     if (!redial) {
@@ -179,7 +200,8 @@ export const phone = (options: PhoneOptions): Phone => {
       return
     }
     halt()
-    if (relay !== null) await dial(relay, await phoneKeys(world, options.folder))
+    failed = null
+    if (relay !== null) await started(relay)
     options.changed()
   }
 
@@ -195,6 +217,7 @@ export const phone = (options: PhoneOptions): Phone => {
   const state = (): PhoneState => {
     if (!turned.on) return { kind: "off" }
     if (dialledRelay(turned) === null) return { kind: "no-relay" }
+    if (running === null && failed !== null) return { kind: "failed", why: failed }
     return running?.link.state() ?? { kind: "dialling", attempt: 1, why: null }
   }
 
@@ -233,8 +256,9 @@ export const phone = (options: PhoneOptions): Phone => {
         const keys = await mintKeys(world, options.folder)
         await store.forgetAll()
         endLines(null)
-        const relay = running?.relay ?? null
+        const relay = dialledRelay(turned)
         halt()
+        failed = null
         if (relay !== null) await dial(relay, keys)
         options.changed()
         return done("rekeyed", await fingerprintOf(world, keys))

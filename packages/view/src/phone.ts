@@ -35,6 +35,7 @@ const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone;
   if (line.kind === "no-relay") return { tone: "quiet", words: "No relay's address is set, so there is nothing to scan yet." }
   if (line.kind === "refused") return { tone: "refused", words: `The relay refused this daemon: ${line.why}` }
   if (line.kind === "taken") return { tone: "refused", words: "Another daemon took this daemon's place at the relay, so this one stopped. Turn the phone off and on again to take it back." }
+  if (line.kind === "failed") return { tone: "refused", words: `The phone could not start on this machine: ${line.why}. Fix that, then turn the phone off and on again.` }
   if (line.kind === "dialling" && line.why !== null) return { tone: "working", words: `Dialling the relay again, try ${line.attempt}: ${line.why}` }
   if (line.kind === "dialling") return { tone: "working", words: "Dialling the relay." }
   if (paired === 0) return { tone: "quiet", words: "Waiting for a phone." }
