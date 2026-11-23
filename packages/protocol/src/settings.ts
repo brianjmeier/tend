@@ -294,7 +294,7 @@ export const gardenAutomations = struct<GardenAutomations>({ garden: TendyId, au
 
 export type CarriedFrom = { readonly kind: "role" } | { readonly kind: "garden"; readonly at: TendyId }
 
-export type CarryFault = "role" | "toolkit" | "base"
+export type CarryFault = "role" | "toolkit" | "base" | "always"
 
 export type Carrying = { readonly role: RoleId; readonly toolkit: ToolkitId; readonly from: CarriedFrom; readonly fault: CarryFault | null }
 
@@ -306,7 +306,7 @@ export type RolesCarried = { readonly carriable: readonly Carriable[]; readonly 
 
 const carriedFrom = union<CarriedFrom>({ role: {}, garden: { at: TendyId } })
 
-const carrying = struct<Carrying>({ role: RoleId, toolkit: ToolkitId, from: carriedFrom, fault: nullable(words<CarryFault>(["role", "toolkit", "base"])) })
+const carrying = struct<Carrying>({ role: RoleId, toolkit: ToolkitId, from: carriedFrom, fault: nullable(words<CarryFault>(["role", "toolkit", "base", "always"])) })
 
 const carriable = struct<Carriable>({ id: ToolkitId, name: text, from: words<ToolkitFrom>(["tend", "yours"]) })
 

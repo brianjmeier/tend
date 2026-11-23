@@ -21,10 +21,6 @@ const READING = "Reading what each role carries here."
 
 const NONE_ADDED = "No role carries a toolkit here beyond its own file."
 
-const FAULT_WORDS: Readonly<Record<"toolkit" | "base", (toolkit: ToolkitId) => string>> = {
-  toolkit: (toolkit) => `No toolkit called ${toolkit} is loaded now.`,
-  base: (toolkit) => `Every role holds ${toolkit} already.`,
-}
 
 type Seen = { readonly roles: readonly Choice<RoleId>[]; readonly here: TendyId; readonly nameOf: (at: TendyId) => string; readonly carriable: readonly Carriable[] }
 
@@ -37,11 +33,17 @@ const sourceWords = (seen: Seen, one: Carrying): string => {
   return one.from.at === seen.here ? "Added here" : `Added in ${seen.nameOf(one.from.at)}: remove it there`
 }
 
+const faultWords = (seen: Seen, one: Carrying): string | null => {
+  if (one.fault === "toolkit") return `No toolkit called ${one.toolkit} is loaded now.`
+  if (one.fault === "base") return `Every role holds ${one.toolkit} already.`
+  return one.fault === "always" ? `${roleName(seen, one.role)} always carries it, so adding it here changes nothing.` : null
+}
+
 const lineOf = (seen: Seen, one: Carrying): CarryLine => ({
   toolkit: one.toolkit,
   name: toolkitName(seen, one.toolkit),
   words: sourceWords(seen, one),
-  fault: one.fault === "toolkit" || one.fault === "base" ? FAULT_WORDS[one.fault](one.toolkit) : null,
+  fault: faultWords(seen, one),
   removes: one.from.kind === "garden" && one.from.at === seen.here ? { role: one.role, toolkit: one.toolkit } : null,
 })
 

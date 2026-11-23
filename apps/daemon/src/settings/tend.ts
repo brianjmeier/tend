@@ -72,7 +72,7 @@ export const carriedIn = (value: SettingValue | null): readonly Carried[] => {
 const samePair = (one: Carried, other: Carried): boolean => one.role === other.role && one.toolkit === other.toolkit
 
 const carriedWritten = (registry: Registry, kept: readonly Carried[], whole: Json | null): string | null => {
-  const roles = registry.roles().map((info) => info.id)
+  const roles = registry.roles().flatMap((info) => registry.role(info.id) ?? [])
   const added = carriedIn({ chosen: whole, default: [] }).filter((pair) => !kept.some((one) => samePair(one, pair)))
   return added.flatMap((pair) => carriedRefusal(roles, registry.toolkits(), pair) ?? [])[0] ?? null
 }

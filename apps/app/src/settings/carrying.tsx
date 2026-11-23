@@ -69,7 +69,7 @@ function Row({ row, onAdd, onRemove }: { readonly row: CarryRow; readonly onAdd:
       </div>
       {row.gone === null ? null : <p className="m-0 break-words pb-1 pl-[24px] text-meta text-red">{row.gone}</p>}
       {row.lines.map((line) => (
-        <Line key={line.toolkit} line={line} role={row.name} onRemove={onRemove} />
+        <Line key={`${line.words} ${line.toolkit}`} line={line} role={row.name} onRemove={onRemove} />
       ))}
     </div>
   )

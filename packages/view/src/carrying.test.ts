@@ -109,6 +109,16 @@ describe("what each role carries in a garden, as rows", () => {
     ])
   })
 
+  test("a pair added here that the role's own file already carries is its own line, saying so, and is removed here", () => {
+    const twice: RolesCarried = { ...READ, carried: [carriedBy(FIXER, PR, { kind: "role" }, null), carriedBy(FIXER, PR, { kind: "garden", at: HERE }, "always")] }
+    const view = carryOf(read(twice), ROLES, HERE, nameOf, null)
+    if (view.kind !== "read") throw new Error(view.kind)
+    expect(view.rows[0]!.lines.map((line) => [line.name, line.words, line.fault, line.removes])).toEqual([
+      ["Pull requests", "Always carried by Fixer", null, null],
+      ["Pull requests", "Added here", "Fixer always carries it, so adding it here changes nothing.", { role: FIXER, toolkit: PR }],
+    ])
+  })
+
   test("while it is read, when it is refused, and when no role carries anything here beyond its own file, it says so", () => {
     const own: RolesCarried = { ...READ, carried: [carriedBy(FIXER, PR, { kind: "role" }, null)] }
     const empty: RolesCarried = { ...READ, carried: [] }

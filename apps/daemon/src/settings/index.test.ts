@@ -848,9 +848,9 @@ describe("what a garden's roles carry", () => {
 describe("what each role carries in a garden, and where each comes from", () => {
   const kit = (id: string, name: string, base: boolean): Toolkit =>
     defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, ended: async () => {} })
-  const keeper = (): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" } })
-  const then = registryOf([hours([]), kit("tally", "Tally", false), kit("dusk", "Dusk", false)], [role(GARDENER, [], []), builder(), keeper(), role("night-owl", [], [])])
-  const now = registryOf([hours([]), kit("tally", "Tally", true), kit("clock", "Clock", true)], [role(GARDENER, [], []), builder(), keeper()])
+  const keeper = (carries: readonly string[]): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], template: "blank", helpers: [], carries, worksIn: { kind: "folder" } })
+  const then = registryOf([hours([]), kit("tally", "Tally", false), kit("dusk", "Dusk", false)], [role(GARDENER, [], []), builder(), keeper([]), role("night-owl", [], [])])
+  const now = registryOf([hours([]), kit("tally", "Tally", true), kit("clock", "Clock", true)], [role(GARDENER, [], []), builder(), keeper(["hours"])])
 
   const kept = async () => {
     const found = declarationsOf(then, [ROLES_CARRY_SETTING])
@@ -864,7 +864,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     return { settings, written }
   }
 
-  test("a role's own file comes first, then each pair kept down the gardens from the nearest, each once; a pair naming what is no longer loaded, or a toolkit every role holds, says so", async () => {
+  test("a role's own file comes first, then each pair kept down the gardens from the nearest, each once; a pair naming what is no longer loaded, a toolkit every role holds, or one the role's file already carries, says so", async () => {
     const { settings, written } = await kept()
     const answer = rolesCarriedOf(now, ["Working hours"], settings.listed(INNER))
     expect(written.map(kindOf)).toEqual(["done", "done"])
@@ -874,9 +874,19 @@ describe("what each role carries in a garden, and where each comes from", () => 
       ["builder", "hours", OUTER, null],
       ["builder", "tally", OUTER, "base"],
       ["builder", "dusk", OUTER, "toolkit"],
+      ["keeper", "hours", OUTER, "always"],
       ["night-owl", "hours", OUTER, "role"],
       [GARDENER, "hours", HOME, null],
     ])
+  })
+
+  test("a new pair the role's own file already carries is refused in words, and nothing is written", async () => {
+    const found = declarationsOf(now, [ROLES_CARRY_SETTING])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
+    const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], root: () => HOME })
+    const again = await write(OUTER, ROLES_CARRY, [], [{ role: "keeper", toolkit: "hours" }])
+    expect([again.kind === "refused" ? again.refusal.why : again.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["roles.carry cannot take that value: keeper always carries hours, so a garden does not add it", null])
   })
 
   test("a pair this garden already keeps stays when what it names is no longer loaded, so the rest of the garden's list is still written; a new pair naming what is not loaded is still refused", async () => {
