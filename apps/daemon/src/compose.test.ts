@@ -7125,7 +7125,9 @@ describe("the review loop, written as the Builder's own listeners, through the d
     const second = { ...(await openLoop(first.code, under, first.clock, first.github)), clock: first.clock, code: first.code, home: first.home, builder: first.builder }
     await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "reviewing")), (seen) => seen, 3 * LOOK_MS / STEP_MS)
     const answered = await leave(second, "reviewing", "approved", approval)
-    const fixed = await stepped(second.clock, () => linesOf(second), (lines) => lines.find((one) => one.id === second.builder)?.role === "fixer", 2 * LOOK_MS / STEP_MS)
+    const isFixer = (lines: readonly TendyLine[]): boolean => lines.find((one) => one.id === second.builder)?.role === "fixer"
+    await stepped(second.clock, () => linesOf(second), isFixer, 2 * LOOK_MS / STEP_MS)
+    const fixed = await until(() => linesOf(second), isFixer)
     const letters = await lettersTo(second, second.builder, CAME_BACK)
     await second.stop()
     expect([answered.kind, fixed.find((one) => one.id === second.builder)?.role, fixed.filter((one) => one.role === "reviewer").map((one) => one.id)]).toEqual(["done", "fixer", [reviewer.id]] as never)
