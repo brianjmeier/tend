@@ -840,7 +840,7 @@ export const garden = (planted: Planted): Garden => {
     const parsed = CallName.parse(held.press.tool)
     if (parsed.kind === "refused" || toolAt(parsed.id) === null) return refused({ kind: "unknown", closest: [] }, notLoadedWords(held.press.label, held.press.tool))
     const pressed: Pressed = { label: held.press.label, tool: held.press.tool, input: held.press.input, region: sent.region, drawnBy: held.drawnBy, at: at() }
-    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(), [], null)).tend.call(held.press.tool, held.press.input)
+    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(() => brokeOnce("keep")), [], null)).tend.call(held.press.tool, held.press.input)
     kept.presses.push({ garden: tendy, kept: { pressed, ended: pressEndedOf(answer) } })
     return answer
   }
