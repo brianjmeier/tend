@@ -23,6 +23,7 @@ import { McpProxyRows, MCP_PROXY_SERVERS, type McpProxyPlace } from "./mcp-proxy
 import { Note } from "./note"
 import { SecretEntry } from "./secret-entry"
 import { YourFolderRows, YOUR_FOLDER, type YourFolderPlace } from "./your-folder"
+import { FolderField, type FolderPlace } from "./folder-picker"
 import type { DeclaredState, Listing } from "./use-declared"
 import { MARK, ROW, SECTION_BODY } from "./row"
 
@@ -48,6 +49,7 @@ export type Place = {
   readonly readPicks: ReadMachinePicks
   readonly mcpProxy: McpProxyPlace
   readonly yourFolder: YourFolderPlace
+  readonly folders: FolderPlace
   readonly hosts: ReadHosts
 }
 
@@ -163,6 +165,8 @@ function Field({ setting, now, state, words, place }: { readonly setting: Settin
   }
   if (control.kind === "duration") return <DurationField setting={setting} value={now.value} onCommit={choose} />
   if (control.kind === "sshHost") return <SshHostField setting={setting} value={now.value} read={place.hosts} onChoose={choose} />
+  if (control.kind === "folder" && place.folders.kind === "on") return <FolderField label={setting.label} value={now.value} remote={control.remote} place={place.folders} onChoose={choose} />
+  if (control.kind === "folder") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />
   if (control.kind === "select") return <SelectField setting={setting} options={control.options} value={String(now.value)} words={words} onChoose={choose} />
   if (control.kind === "toggle") return <Switch label={setting.label} on={now.value === true} onFlip={choose} />
   if (control.kind === "text") return <TextField setting={setting} value={typeof now.value === "string" ? now.value : ""} onCommit={choose} />

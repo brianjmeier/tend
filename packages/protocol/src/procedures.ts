@@ -14,6 +14,7 @@ import { listedSetting, secretGiving, settingChoice, settingHere } from "./setti
 import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
+import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, recentModel, type Picked, type PicksOf, type PinnedOn } from "./picks"
@@ -271,6 +272,8 @@ const itsMachine = (input: { readonly machine: string }): Address => ({ kind: "m
 
 const picksAddress = (input: PicksOf): Address => (input.kind === "tendy" ? itsTendy(input) : itsMachine(input))
 
+const foldersAddress = (input: FoldersAsked): Address => (input.on.kind === "garden" ? itsTendy({ tendy: input.on.garden }) : itsMachine(input.on))
+
 const theRoot = (): Addressing => ({ kind: "root" })
 
 const itsBoard = (input: { readonly board: Subject }): Addressing => {
@@ -306,6 +309,7 @@ export const PROCEDURES = {
   "mcpProxy.signIn.complete": procedure(mcpProxyLanding, answer, itsMachine, unkept),
   "mcpProxy.signOut": procedure(mcpProxyServerOn, answer, itsMachine, unkept),
   "code.yours": procedure(yourFolderOn, yourFolder, itsMachine, unkept),
+  "folders.list": procedure(foldersAsked, folderListing, foldersAddress, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),
   "boards.filter": procedure(boardOf, nullable(filter), itsBoard, unkept),

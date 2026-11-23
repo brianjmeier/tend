@@ -8018,6 +8018,31 @@ describe("the set-up flow's two reads: the ssh hosts the machine you sit at know
     }
   })
 
+  test("the folders under a path are answered by the machine asked, across the link too, by the names of folders alone, and only to the app", async () => {
+    const pair = await linkedPair("yolo")
+    try {
+      const under = await scratch()
+      await mkdir(join(under, "code", "tend"), { recursive: true })
+      await mkdir(join(under, ".config"))
+      await writeFile(join(under, "notes.txt"), "the shelf's plans")
+      const here = await rpc(pair.home, "folders.list", pair.home.app, { on: { kind: "machine", machine: "local" }, at: under })
+      const there = await rpc(pair.home, "folders.list", pair.home.app, { on: { kind: "machine", machine: "devbox" }, at: under })
+      const gone = await rpc(pair.home, "folders.list", pair.home.app, { on: { kind: "machine", machine: "devbox" }, at: join(under, "gone") })
+      const byTendy = await rpc(pair.home, "folders.list", null, { on: { kind: "machine", machine: "local" }, at: under })
+      const why = (answer: { readonly body: unknown }): string => (answer.body as { readonly error: { readonly why: string } }).error.why
+      expect([here.status, there.status]).toEqual([200, 200])
+      expect([(here.body as { readonly folders: unknown }).folders, (there.body as { readonly folders: unknown }).folders]).toEqual([
+        [".config", "code"],
+        [".config", "code"],
+      ])
+      expect(JSON.stringify([here.body, there.body]).includes("notes")).toBe(false)
+      expect([gone.status, why(gone)]).toEqual([400, `${join(under, "gone")} is not there`])
+      expect(byTendy.status).not.toBe(200)
+    } finally {
+      await pair.stop()
+    }
+  })
+
   test("the programs found on a machine's launch PATH are read on this daemon and asked of devbox across the link: a program by its path, a file that is not a program passed over, the rest missing", async () => {
     const shaped = await shapedWorld()
     try {

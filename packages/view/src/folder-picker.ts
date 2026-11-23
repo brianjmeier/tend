@@ -1,0 +1,74 @@
+import { folderPathOf, parentFolderOf, type FolderListing } from "../../protocol/src/index"
+
+export type FolderRead = { readonly kind: "reading"; readonly at: string | null } | { readonly kind: "read"; readonly listing: FolderListing } | { readonly kind: "refused"; readonly at: string | null; readonly why: string }
+
+export type FolderAim = { readonly at: string | null; readonly filter: string }
+
+export type FolderRowKind = "known" | "up" | "folder"
+
+export type FolderRow = { readonly key: string; readonly label: string; readonly path: string; readonly kind: FolderRowKind }
+
+export type FolderGroup = { readonly label: string; readonly rows: readonly FolderRow[] }
+
+export type FolderTone = "working" | "quiet" | "refused"
+
+export type FolderPickerView = {
+  readonly at: string | null
+  readonly groups: readonly FolderGroup[]
+  readonly words: string | null
+  readonly tone: FolderTone
+  readonly take: string | null
+}
+
+export type FolderPicking = { readonly read: FolderRead; readonly typed: string; readonly where: string; readonly remote: boolean }
+
+const isPath = (typed: string): boolean => typed.startsWith("/")
+
+export const folderAimOf = (shown: string | null, typed: string): FolderAim => {
+  if (!isPath(typed)) return { at: shown, filter: typed }
+  const cut = typed.lastIndexOf("/")
+  return { at: folderPathOf(typed.slice(0, cut) || "/"), filter: typed.slice(cut + 1) }
+}
+
+const within = (folder: string, name: string): string => (folder === "/" ? `/${name}` : `${folder}/${name}`)
+
+const byName = (one: string, other: string): number => one.localeCompare(other, undefined, { sensitivity: "base" })
+
+const matches = (text: string, filter: string): boolean => text.toLocaleLowerCase().includes(filter.toLocaleLowerCase())
+
+const shownNames = (folders: readonly string[], filter: string): readonly string[] => folders.filter((name) => (!name.startsWith(".") || filter.startsWith(".")) && matches(name, filter)).sort(byName)
+
+const upRows = (at: string): readonly FolderRow[] => {
+  const up = parentFolderOf(at)
+  return up === null ? [] : [{ key: `up:${up}`, label: `Up to ${up}`, path: up, kind: "up" }]
+}
+
+const knownGroup = (known: readonly string[], typed: string, where: string): readonly FolderGroup[] => {
+  const rows = known.filter((path) => typed === "" || matches(path, typed)).map((path): FolderRow => ({ key: `known:${path}`, label: path, path, kind: "known" }))
+  return rows.length === 0 ? [] : [{ label: `Known on ${where}`, rows }]
+}
+
+const emptyWords = (listing: FolderListing, names: readonly string[], filter: string): string | null => {
+  if (names.length > 0) return null
+  if (filter !== "") return `No folder in ${listing.at} matches ${filter}.`
+  return listing.folders.length === 0 ? `${listing.at} holds no folder.` : `${listing.at} holds only folders whose names start with a dot: type . to list them.`
+}
+
+const takenOf = ({ read, typed, remote }: FolderPicking): string | null => {
+  if (isPath(typed)) return folderPathOf(typed)
+  if (remote && typed.trim() !== "") return typed.trim()
+  return read.kind === "read" ? read.listing.at : null
+}
+
+export const folderPickerView = (picking: FolderPicking): FolderPickerView => {
+  const { read, typed, where } = picking
+  const take = takenOf(picking)
+  if (read.kind === "reading") return { at: read.at, groups: [], words: `Reading ${read.at ?? "the home folder"} on ${where}.`, tone: "working", take }
+  if (read.kind === "refused") return { at: read.at, groups: read.at === null ? [] : [{ label: `In ${read.at}`, rows: upRows(read.at) }], words: read.why, tone: "refused", take }
+  const { listing } = read
+  const filter = folderAimOf(listing.at, typed).filter
+  const names = shownNames(listing.folders, filter)
+  const rows = [...(filter === "" ? upRows(listing.at) : []), ...names.map((name): FolderRow => ({ key: `folder:${name}`, label: name, path: within(listing.at, name), kind: "folder" }))]
+  const here: readonly FolderGroup[] = rows.length === 0 ? [] : [{ label: `In ${listing.at}`, rows }]
+  return { at: listing.at, groups: [...knownGroup(listing.known, typed, where), ...here], words: emptyWords(listing, names, filter), tone: "quiet", take }
+}

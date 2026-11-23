@@ -1028,6 +1028,17 @@
       "lamp"
     ]
   },
+  "folders.list": {
+    "at": "/Users/you",
+    "folders": [
+      ".config",
+      "code",
+      "tend-code"
+    ],
+    "known": [
+      "/Users/you/tend-code"
+    ]
+  },
   "settings.listOn": [
     {
       "setting": {

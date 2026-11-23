@@ -37,6 +37,7 @@ import { FAR_BUILD } from "./machines/linking"
 import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
 import type { LiveNext } from "./turns/live"
 import { sshHostsOf } from "./machines/ssh-hosts"
+import { foldersUnder, knownFoldersOf } from "./folders/index"
 import { openHere } from "./machines/take-over"
 import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
@@ -666,6 +667,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
       procedure("code.yours", "app", async () => yoursOf(codeAsked(), loaded.code.state())),
+      reading("folders.list", "app", async (input) => {
+        const entries = roster.roster().entries
+        const known = () => knownFoldersOf([...settings.listedHere(), ...entries.flatMap((entry) => settings.listed(entry.id))], entries.map((entry) => entry.worktree))
+        const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)
+        return read.kind === "listed" ? answered(read.listing) : { kind: "refused", error: "invalid", why: read.why }
+      }),
       procedure("templates.list", "app", async () => kept.list()),
       procedure("templates.write", "app", (input) => kept.write(input.template, PERSON)),
       procedure("boards.propose", "app", (input) => layouts.propose(input.board, input.edit, { kind: "person" })),

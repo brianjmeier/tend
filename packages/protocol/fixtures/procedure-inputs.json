@@ -483,6 +483,13 @@
   "code.yours": {
     "machine": "mac"
   },
+  "folders.list": {
+    "on": {
+      "kind": "machine",
+      "machine": "mac"
+    },
+    "at": "/Users/you"
+  },
   "settings.listOn": {
     "machine": "devbox"
   },

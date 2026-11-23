@@ -1,0 +1,214 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, failed, fakeClient, type Frame } from "../../../../packages/client/src/fake"
+import { SettingId, TendyId, type Control, type FoldersAsked, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { TEST_VIEWER } from "../../test-support/picker"
+import { SettingsPage, type FirstSection } from "./settings-page"
+
+afterEach(cleanup)
+
+const HOME = TendyId.spelled("t-home")
+const ME = "/Users/you"
+
+type Kept = { readonly id: string; readonly label: string; readonly control: Control; readonly value: Json }
+
+const OWN: Kept = { id: "code.own", label: "Your folder of toolkits/ and roles/", control: { kind: "folder", remote: false }, value: "" }
+const REPOSITORY: Kept = { id: "builder.repository", label: "The repository each Builder works in", control: { kind: "folder", remote: true }, value: "" }
+
+type Machine = { readonly [at: string]: readonly string[] | string }
+
+const TREE: Machine = { [ME]: [".config", "code", "Music"], [`${ME}/code`]: ["shelf", "tend-code"], [`${ME}/code/tend-code`]: [], [`${ME}/code/shelf`]: [], "/Users": ["you"] }
+
+const listedOf = (kept: readonly Kept[], values: Map<string, Json>, from: ListedSetting["from"]): ListedSetting[] =>
+  kept.map((one) => ({ setting: { id: SettingId.spelled(one.id), path: [], label: one.label, control: one.control, value: values.get(one.id) ?? one.value }, chosen: values.has(one.id), from, above: { kind: "default" }, default: one.value, items: null }))
+
+const page = (machines: { readonly [machine: string]: Machine }, here: readonly Kept[], home: readonly Kept[], known: readonly string[]) => {
+  const values = new Map<string, Json>()
+  const asked: FoldersAsked[] = []
+  const written: { readonly id: string; readonly value: Json | null }[] = []
+  const folders = (input: FoldersAsked): Frame => {
+    asked.push(input)
+    const machine = machines[input.on.kind === "machine" ? input.on.machine : "mac"] ?? {}
+    const at = input.at ?? ME
+    const held = machine[at]
+    if (held === undefined) return failed(400, "invalid", `${at} is not there`)
+    if (typeof held === "string") return failed(400, "invalid", held)
+    return answered({ at, folders: held, known })
+  }
+  const write = (id: string, value: Json | null): Frame => {
+    written.push({ id, value })
+    values.set(id, value)
+    return answered({ kind: "done", done: { written: id } })
+  }
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered(listedOf(home, values, { kind: "chosen", at: HOME })),
+      "settings.listHere": () => answered(listedOf(here, values, { kind: "machine" })),
+      "settings.listOn": () => answered(listedOf(here, values, { kind: "machine" })),
+      "accounts.list": () => answered([]),
+      "code.yours": () => answered({ kind: "unnamed" }),
+      "folders.list": folders,
+      "settings.writeHere": (choice) => write(choice.id, choice.value),
+      "settings.writeOn": (choice) => write(choice.id, choice.value),
+      "settings.write": (choice) => write(choice.id, choice.value),
+    },
+  })
+  return { client, asked, written }
+}
+
+const opened = async (client: ReturnType<typeof page>["client"], first: FirstSection) =>
+  act(async () =>
+    render(
+      <TimersContext.Provider value={manualClock(0)}>
+        <SettingsPage
+          first={first}
+          client={client}
+          here="mac"
+          home={HOME}
+          gardens={[]}
+          appearance={RESTING_APPEARANCE}
+          heard={null}
+          secrets={{ given: "given", notGiven: "not given" }}
+          machines={[
+            { value: "mac", label: "This machine" },
+            { value: "devbox", label: "devbox" },
+          ]}
+          daemons={new Map()}
+          roles={[]}
+          now={0}
+          viewer={TEST_VIEWER}
+          onHealth={() => {}}
+          updates={null}
+        />
+      </TimersContext.Provider>,
+    ),
+  )
+
+const rowOf = async (id: string): Promise<HTMLElement> => {
+  await waitFor(() => expect(document.querySelector(`[data-setting="${id}"]`)).not.toBeNull())
+  return document.querySelector(`[data-setting="${id}"]`) as HTMLElement
+}
+
+const browse = async (id: string): Promise<HTMLElement> => {
+  const row = await rowOf(id)
+  await act(async () => void fireEvent.click(within(row).getByRole("button", { name: "Browse" })))
+  return within(document.body).getByRole("dialog")
+}
+
+const options = (dialog: HTMLElement): readonly string[] => within(dialog).queryAllByRole("option").map((one) => one.textContent ?? "")
+
+const listed = async (dialog: HTMLElement, label: string): Promise<void> => waitFor(() => expect(options(dialog)).toContain(label))
+
+const press = (dialog: HTMLElement, label: string) => act(async () => void fireEvent.click(within(dialog).getByRole("option", { name: label })))
+
+const typeIn = (dialog: HTMLElement, text: string) => act(async () => void fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: text } }))
+
+const key = (dialog: HTMLElement, key: string, meta: boolean) => act(async () => void fireEvent.keyDown(within(dialog).getByRole("searchbox"), { key, metaKey: meta }))
+
+describe("a folder is browsed, on the machine it is on", () => {
+  test("your folder is named by clicks alone: the picker opens at home, opens a folder, and the folder shown is chosen", async () => {
+    const shown = page({ mac: TREE }, [OWN], [], [])
+    await opened(shown.client, "machine")
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "code")
+    expect(options(dialog)).toEqual(["Up to /Users", "code", "Music"])
+    await press(dialog, "code")
+    await listed(dialog, "tend-code")
+    await press(dialog, "tend-code")
+    await waitFor(() => expect(within(dialog).getByText(`${ME}/code/tend-code holds no folder.`)).toBeDefined())
+    await act(async () => void fireEvent.click(within(dialog).getByRole("button", { name: `Choose ${ME}/code/tend-code` })))
+    await waitFor(() => expect(shown.written).toEqual([{ id: OWN.id, value: `${ME}/code/tend-code` }]))
+    expect([shown.asked.map((one) => [one.on, one.at]), document.querySelector('[role="dialog"]')]).toEqual([
+      [
+        [{ kind: "machine", machine: "mac" }, null],
+        [{ kind: "machine", machine: "mac" }, `${ME}/code`],
+        [{ kind: "machine", machine: "mac" }, `${ME}/code/tend-code`],
+      ],
+      null,
+    ])
+  })
+
+  test("on a linked machine the list is that machine's, and the picker opens at the folder now set", async () => {
+    const shown = page({ mac: TREE, devbox: { "/home/you/work": ["tend-code"] } }, [{ ...OWN, value: "/home/you/work" }], [], [])
+    const view = await opened(shown.client, "machine")
+    await act(async () => void fireEvent.click(within(view.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "devbox" })))
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "tend-code")
+    expect(shown.asked.at(-1)).toEqual({ on: { kind: "machine", machine: "devbox" }, at: "/home/you/work" })
+  })
+
+  test("on top it lists the folders Tend knows on that machine, and typing filters them with the rest", async () => {
+    const shown = page({ mac: TREE }, [OWN], [], [`${ME}/code/shelf`, "/Volumes/work"])
+    await opened(shown.client, "machine")
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "code")
+    expect(options(within(dialog).getByRole("group", { name: "Known on this machine" }))).toEqual([`${ME}/code/shelf`, "/Volumes/work"])
+    await typeIn(dialog, "sh")
+    expect(options(dialog)).toEqual([`${ME}/code/shelf`])
+    expect(within(dialog).getByText(`No folder in ${ME} matches sh.`)).toBeDefined()
+  })
+
+  test("the keyboard works throughout: a path typed from the root goes there, arrows move, Enter opens, and the marked key takes the folder shown", async () => {
+    const shown = page({ mac: TREE }, [OWN], [], [])
+    await opened(shown.client, "machine")
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "code")
+    await typeIn(dialog, `${ME}/code/`)
+    await listed(dialog, "shelf")
+    await key(dialog, "ArrowDown", false)
+    await key(dialog, "ArrowDown", false)
+    await key(dialog, "Enter", false)
+    await waitFor(() => expect(shown.asked.at(-1)?.at).toBe(`${ME}/code/shelf`))
+    await key(dialog, "Enter", true)
+    await waitFor(() => expect(shown.written).toEqual([{ id: OWN.id, value: `${ME}/code/shelf` }]))
+  })
+
+  test("a folder whose name starts with a dot is listed once the typed text starts with one, and a path can still be typed whole and taken", async () => {
+    const shown = page({ mac: TREE }, [OWN], [], [])
+    await opened(shown.client, "machine")
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "code")
+    await typeIn(dialog, ".")
+    expect(options(dialog)).toEqual([".config"])
+    await typeIn(dialog, "/opt/tend-code")
+    await key(dialog, "Enter", true)
+    await waitFor(() => expect(shown.written).toEqual([{ id: OWN.id, value: "/opt/tend-code" }]))
+  })
+
+  test("a folder that cannot be read says so in the daemon's words, and the way up is still offered", async () => {
+    const shown = page({ mac: { ...TREE, [`${ME}/code`]: `the folders in ${ME}/code could not be read (EACCES: permission denied)` } }, [{ ...OWN, value: `${ME}/code` }], [], [])
+    await opened(shown.client, "machine")
+    const dialog = await browse(OWN.id)
+    await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe(`the folders in ${ME}/code could not be read (EACCES: permission denied)`))
+    expect(options(dialog)).toEqual([`Up to ${ME}`])
+  })
+
+  test("a repository kept per garden is browsed on the machine the garden is kept on, and an address git fetches from can be typed whole and taken", async () => {
+    const shown = page({ mac: TREE }, [], [REPOSITORY], [])
+    await opened(shown.client, "home")
+    const dialog = await browse(REPOSITORY.id)
+    await listed(dialog, "code")
+    expect(shown.asked[0]).toEqual({ on: { kind: "garden", garden: HOME }, at: null })
+    await typeIn(dialog, "git@github.com:you/shelf.git")
+    await key(dialog, "Enter", true)
+    await waitFor(() => expect(shown.written).toEqual([{ id: REPOSITORY.id, value: "git@github.com:you/shelf.git" }]))
+  })
+
+  test("Escape closes the picker and nothing is written", async () => {
+    const shown = page({ mac: TREE }, [OWN], [], [])
+    await opened(shown.client, "machine")
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "code")
+    await key(dialog, "Escape", false)
+    expect([document.querySelector('[role="dialog"]'), shown.written]).toEqual([null, []])
+  })
+})

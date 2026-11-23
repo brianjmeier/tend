@@ -1,0 +1,80 @@
+import { describe, expect, test } from "bun:test"
+
+import { SettingId, type Control, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
+import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
+import { FileError, type Files } from "../../../../packages/world/src/index"
+import { foldersUnder, knownFoldersOf, type FolderReading } from "./index"
+
+const HOME = "/Users/you"
+
+const bench = async () => {
+  const fake = fakeWorld(FAKE_START)
+  const files = fake.files
+  for (const folder of [`${HOME}/code/tend`, `${HOME}/code/shelf`, `${HOME}/.config`, `${HOME}/Music`, "/Volumes/work"]) await files.createDirAll(folder)
+  await files.writeAtomic(`${HOME}/notes.txt`, new TextEncoder().encode("the shelf's secret plans"))
+  await files.writeAtomic(`${HOME}/code/README.md`, new TextEncoder().encode("read me"))
+  await files.symlink("/Volumes/work", `${HOME}/work`)
+  await files.symlink(`${HOME}/notes.txt`, `${HOME}/notes-link`)
+  return files
+}
+
+const reading = (files: FolderReading["files"], home: string | null, known: readonly string[]): FolderReading => ({ files, home, known: () => known })
+
+describe("the folders directly under a path, read by the daemon of the machine asked", () => {
+  test("answers the names of the folders under the path asked, a folder a link leads to among them, and never a file's name or contents", async () => {
+    const files = await bench()
+    const read = await foldersUnder(reading(files, HOME, []), HOME)
+    expect(read).toEqual({ kind: "listed", listing: { at: HOME, folders: [".config", "Music", "code", "work"], known: [] } })
+    expect(JSON.stringify(read).includes("notes") || JSON.stringify(read).includes("plans")).toBe(false)
+  })
+
+  test("asked at no path, answers the machine's home; a path asked is read from the root with its dots taken out", async () => {
+    const files = await bench()
+    expect([await foldersUnder(reading(files, HOME, []), null), await foldersUnder(reading(files, HOME, []), `${HOME}/code/tend/../`)]).toEqual([
+      { kind: "listed", listing: { at: HOME, folders: [".config", "Music", "code", "work"], known: [] } },
+      { kind: "listed", listing: { at: `${HOME}/code`, folders: ["shelf", "tend"], known: [] } },
+    ])
+  })
+
+  test("an empty folder answers no names, and the folders Tend knows on the machine come with every answer", async () => {
+    const files = await bench()
+    expect(await foldersUnder(reading(files, HOME, [`${HOME}/code/tend`]), `${HOME}/Music`)).toEqual({ kind: "listed", listing: { at: `${HOME}/Music`, folders: [], known: [`${HOME}/code/tend`] } })
+  })
+
+  test("a path not from the root, a folder that is not there, a file and a daemon started with no home are refused in words", async () => {
+    const files = await bench()
+    expect(await Promise.all([foldersUnder(reading(files, HOME, []), "code"), foldersUnder(reading(files, HOME, []), `${HOME}/gone`), foldersUnder(reading(files, HOME, []), `${HOME}/notes.txt`), foldersUnder(reading(files, null, []), null)])).toEqual([
+      { kind: "refused", why: "a folder is read from the root, like /Users/you, and code does not start at /" },
+      { kind: "refused", why: `${HOME}/gone is not there` },
+      { kind: "refused", why: `${HOME}/notes.txt is a file, not a folder` },
+      { kind: "refused", why: "this machine's daemon was started with no HOME, so a folder is named from the root, like /Users/you" },
+    ])
+  })
+
+  test("a folder the daemon cannot read is refused in the daemon's words", async () => {
+    const files = await bench()
+    const shut: FolderReading["files"] = {
+      kind: (path) => files.kind(path),
+      canonicalize: (path) => files.canonicalize(path),
+      list: async (path) => {
+        throw new FileError("other", path, "EACCES: permission denied")
+      },
+    } satisfies Pick<Files, "list" | "kind" | "canonicalize">
+    expect(await foldersUnder(reading(shut, HOME, []), HOME)).toEqual({ kind: "refused", why: `the folders in ${HOME} could not be read (${HOME}: EACCES: permission denied)` })
+  })
+})
+
+describe("the folders Tend knows on a machine", () => {
+  const listed = (id: string, control: Control, value: Json): ListedSetting => ({ setting: { id: SettingId.spelled(id), path: [], label: id, control, value }, chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: "", items: null })
+
+  test("are the folders its settings name and the worktrees its Tendies work in, each once, never a repository's address or a setting of another kind", () => {
+    const settings = [
+      listed("code.own", { kind: "folder", remote: false }, `${HOME}/tend-code`),
+      listed("databases.folder", { kind: "folder", remote: false }, ""),
+      listed("builder.repository", { kind: "folder", remote: true }, `${HOME}/code/tend`),
+      listed("fixer.repository", { kind: "folder", remote: true }, "git@github.com:you/shelf.git"),
+      listed("pr.botNudge", { kind: "text" }, "/not/a/folder"),
+    ]
+    expect(knownFoldersOf(settings, [`${HOME}/code/tend`, null, "/worktrees/t-quiet-heron"])).toEqual([`${HOME}/code/tend`, `${HOME}/tend-code`, "/worktrees/t-quiet-heron"])
+  })
+})
