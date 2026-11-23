@@ -331,7 +331,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       mailed.push(`${handWords(from)} mailed ${to}: ${body}`)
       return done("mailed", to)
     },
-    told: async (tendy) => ({ kind: "told", told: { brief: `the brief of ${tendy}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z", how: { kind: "typed" } }] } }),
+    told: async (tendy) => ({ kind: "told", told: { brief: `the brief of ${tendy}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z", how: { kind: "typed" } }], pressed: [] } }),
     ask: async (by, ask) => {
       asked.push(`${handWords(by)} asked ${ask.context}`)
       return done("asked", ask.context)
@@ -648,7 +648,7 @@ describe("a supervisor's helpers", () => {
 
   test("tend.told answers what the daemon's told says of a Tendy", async () => {
     const b = await bench(asIs)
-    expect(await asSupervisor(b, (tend) => tend.told(BUILDER))).toEqual({ kind: "told", told: { brief: `the brief of ${BUILDER}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z", how: { kind: "typed" } }] } })
+    expect(await asSupervisor(b, (tend) => tend.told(BUILDER))).toEqual({ kind: "told", told: { brief: `the brief of ${BUILDER}`, said: [{ line: "shelve the jam", answered: null, at: "2026-01-05T09:00:00.000Z", how: { kind: "typed" } }], pressed: [] } })
   })
 })
 

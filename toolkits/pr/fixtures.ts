@@ -33,7 +33,7 @@ export const QUOTE = "remember that every kettle change is reviewed by kim"
 export const wordsSafety = allowing("words-safety", (call) => ({
   kind: "allow",
   reason: "the person named these reviewers",
-  words: call.caller.who.kind === "tendy" ? { tendy: call.caller.who.tendy, quote: QUOTE } : null,
+  words: call.caller.who.kind === "tendy" ? { kind: "typed", tendy: call.caller.who.tendy, quote: QUOTE } : null,
 }))
 
 export const lookalikeSafety = allowing("lookalike-safety", () => ({ kind: "allow", reason: `the person, in words to fixer: “${QUOTE}”`, words: null }))

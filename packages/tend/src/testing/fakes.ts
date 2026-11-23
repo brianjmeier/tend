@@ -1,4 +1,4 @@
-import { closest, type Answer, type CheckId, type Hand, type Json, type Refusal, type TendyId } from "../../../protocol/src/index"
+import { closest, type Answer, type CheckId, type Hand, type Json, type PressKept, type Refusal, type TendyId } from "../../../protocol/src/index"
 import { within } from "../../../world/src/index"
 import { refusal, refused } from "../answers"
 import type { CallName } from "../ids"
@@ -99,17 +99,19 @@ export const fakeLookup = (roster: FakeRoster): FakeLookup => {
 export type FakeWords = Words & {
   say(tendy: TendyId, said: Said): void
   brief(tendy: TendyId, brief: string): void
+  press(tendy: TendyId, kept: PressKept): void
 }
 
 export const fakeWords = (roster: FakeRoster): FakeWords => {
   const told = new Map<TendyId, Told>()
-  const of = (tendy: TendyId): Told => told.get(tendy) ?? { brief: null, said: [] }
+  const of = (tendy: TendyId): Told => told.get(tendy) ?? { brief: null, said: [], pressed: [] }
   return {
     say: (tendy, said) => {
       const now = of(tendy)
-      told.set(tendy, { brief: now.brief, said: [...now.said, said] })
+      told.set(tendy, { brief: now.brief, said: [...now.said, said], pressed: now.pressed })
     },
-    brief: (tendy, brief) => told.set(tendy, { brief, said: of(tendy).said }),
+    brief: (tendy, brief) => told.set(tendy, { brief, said: of(tendy).said, pressed: of(tendy).pressed }),
+    press: (tendy, kept) => told.set(tendy, { ...of(tendy), pressed: [...of(tendy).pressed, kept] }),
     told: async (tendy): Promise<Telling> => {
       const refused = roster.live(tendy)
       return refused === null ? { kind: "told", told: of(tendy) } : { kind: "refused", refusal: refused }

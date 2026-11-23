@@ -1476,7 +1476,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const entry = live(tendy)
     if (!isLive(entry)) return entry
     const lines = await conversations.pages(tendy).personLines()
-    return { kind: "told", told: { brief: entry.brief === "" ? null : entry.brief, said: lines.map((one) => ({ line: one.line, answered: one.answered, at: one.at, how: one.how })) } }
+    return { kind: "told", told: { brief: entry.brief === "" ? null : entry.brief, said: lines.map((one) => ({ line: one.line, answered: one.answered, at: one.at, how: one.how })), pressed: pressedIn(writer.doc(), tendy) } }
   }
 
   const archivedLine = (record: Ended): ArchivedLine => ({

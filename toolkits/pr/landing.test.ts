@@ -34,7 +34,7 @@ const onWords = defineToolkit({
       {
         id: "person-said",
         when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.liftGate" ? call : null),
-        then: async (_tend: Tend, call: GatedCall) => ({ kind: "allow" as const, reason: "the person said so", words: call.caller.who.kind === "tendy" ? { tendy: call.caller.who.tendy, quote: "lift the preview gate on #1" } : null }),
+        then: async (_tend: Tend, call: GatedCall) => ({ kind: "allow" as const, reason: "the person said so", words: call.caller.who.kind === "tendy" ? { kind: "typed" as const, tendy: call.caller.who.tendy, quote: "lift the preview gate on #1" } : null }),
       },
     ],
     helpers: [],

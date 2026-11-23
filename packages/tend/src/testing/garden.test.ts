@@ -367,7 +367,7 @@ describe("Tendies", () => {
     const entry = g.roster.roster().entries.find((one) => one.id === tendy)
     expect(entry?.parent).toBe(tendyOf(lead))
     expect(g.tendOf(tendy).caller.garden).toBe(tendyOf(lead))
-    expect(await lead.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [] } })
+    expect(await lead.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [], pressed: [] } })
   })
 
   test("a start of a role the garden lacks is refused unknown, naming the closest", async () => {
@@ -393,7 +393,7 @@ describe("Tendies", () => {
     const lead = g.wear("planner")
     const tendy = await startedBy(lead, "planner", "Plan the week.")
     g.words.say(tendy, { line: "skip Friday", answered: null, at: "2026-01-05T09:00:00Z", how: { kind: "typed" } })
-    expect(await lead.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [{ line: "skip Friday", answered: null, at: "2026-01-05T09:00:00Z", how: { kind: "typed" } }] } })
+    expect(await lead.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [{ line: "skip Friday", answered: null, at: "2026-01-05T09:00:00Z", how: { kind: "typed" } }], pressed: [] } })
   })
 })
 
@@ -665,7 +665,7 @@ describe("the person's press", () => {
     expect(lead.roster().entries.map((one) => one.id)).not.toContain(tendy)
     expect(person.covered()).toEqual([])
     expect(person.setting("hours.days", whole)).toEqual({ kind: "value", value: 5 })
-    expect(await person.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [] } })
+    expect(await person.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [], pressed: [] } })
     expect([await person.step("one", async () => 1), person.checked(), person.madeBy]).toEqual([1, [], { kind: "caller" }])
   })
 })

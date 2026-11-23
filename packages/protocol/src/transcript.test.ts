@@ -28,7 +28,7 @@ describe("how the person said a line", () => {
     const toldBefore = decodeWith(told, { kind: "told", told: { brief: null, said: [line] } })
     expect([decodeWith(personLine, line), toldBefore]).toEqual([
       { kind: "decoded", value: { ...line, how: { kind: "typed" } } },
-      { kind: "decoded", value: { kind: "told", told: { brief: null, said: [{ ...line, how: { kind: "typed" } }] } } },
+      { kind: "decoded", value: { kind: "told", told: { brief: null, said: [{ ...line, how: { kind: "typed" } }], pressed: [] } } },
     ])
   })
 })

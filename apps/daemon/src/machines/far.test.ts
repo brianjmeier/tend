@@ -52,7 +52,7 @@ const socket: readonly Handler[] = [
   }),
   reading("tendies.told", "runtime", async (input, as) => {
     ran.push({ name: "tendies.told", as, input })
-    return { kind: "read", answer: { kind: "told" as const, told: { brief: null, said: [] } } }
+    return { kind: "read", answer: { kind: "told" as const, told: { brief: null, said: [], pressed: [] } } }
   }),
   procedure("boards.press", "app", async (input, as) => {
     ran.push({ name: "boards.press", as, input })
@@ -104,7 +104,7 @@ describe("a procedure forwarded over the link", () => {
     ran.length = 0
     expect(await call({ kind: "person" }, "tendies.state", { tendy: "t-ash" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "idle" } } })
     expect(await call({ kind: "tendy", tendy: BIRCH }, "tendies.end", { tendy: "t-ash", why: "done" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "done", done: { ended: "t-ash" } } } })
-    expect(await call({ kind: "tend" }, "tendies.told", { tendy: "t-ash" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, said: [] } } } })
+    expect(await call({ kind: "tend" }, "tendies.told", { tendy: "t-ash" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, said: [], pressed: [] } } } })
     expect(ran).toEqual([
       { name: "tendies.state", as: { kind: "app" }, input: { tendy: ASH } },
       { name: "tendies.end", as: { kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }, input: { tendy: ASH, why: "done" } },

@@ -220,13 +220,17 @@ export const voiceOf = (who: Hand, madeBy: MadeBy): Hand => (madeBy.kind === "ha
 
 export type GatedCall = { readonly check: CheckId; readonly caller: Caller; readonly gated: Gated; readonly at: At; readonly madeBy: MadeBy }
 
-export type Quoted = { readonly tendy: TendyId; readonly quote: string }
+export type Quoted = { readonly kind: "typed"; readonly tendy: TendyId; readonly quote: string }
 
-export type Settle = { readonly kind: "allow"; readonly reason: string; readonly words: Quoted | null } | { readonly kind: "refuse"; readonly reason: string }
+export type PressCited = { readonly kind: "pressed"; readonly tendy: TendyId; readonly tool: string; readonly input: Json }
+
+export type Cited = Quoted | PressCited
+
+export type Settle = { readonly kind: "allow"; readonly reason: string; readonly words: Cited | null } | { readonly kind: "refuse"; readonly reason: string }
 
 export type Ruling = Settle
 
-export type Allowed = { readonly reason: string; readonly by: ToolkitId; readonly words: Quoted | null }
+export type Allowed = { readonly reason: string; readonly by: ToolkitId; readonly words: Cited | null }
 
 export type Ruled = { readonly by: ToolkitId; readonly ruling: Ruling }
 

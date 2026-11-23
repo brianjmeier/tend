@@ -575,6 +575,26 @@
             "kind": "typed"
           }
         }
+      ],
+      "pressed": [
+        {
+          "pressed": {
+            "label": "Measure it",
+            "tool": "checkout.measure",
+            "input": {
+              "page": "checkout"
+            },
+            "region": "canvas",
+            "drawnBy": {
+              "kind": "tendy",
+              "tendy": "t-quiet-heron"
+            },
+            "at": "2026-11-16T09:05:00.000Z"
+          },
+          "ended": {
+            "kind": "ran"
+          }
+        }
       ]
     }
   },

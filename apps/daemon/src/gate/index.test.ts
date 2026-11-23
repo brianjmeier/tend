@@ -194,6 +194,16 @@ describe("gate", () => {
     expect(checker.asked()).toBe(2)
   })
 
+  test("a press the person made on a Tendy's board clears its refusals as a line they typed does: the count starts again and a refused call is judged afresh", async () => {
+    const checker = counting(refusingRm)
+    const { kept } = setup(checker)
+    await kept.judge(by(BUILDER, command("rm a")), null)
+    await kept.judge(by(BUILDER, command("rm b")), null)
+    kept.pressed(BUILDER)
+    const afresh = await kept.judge(by(BUILDER, command("rm a")), null)
+    expect([afresh.kind === "refused" && afresh.by === SAFETY && afresh.reason.includes("refusal 1 since the person last spoke"), checker.asked()]).toEqual([true, 3])
+  })
+
   test("from the third refusal a Tendy is told to stop and say why in its answer, never to ask the person", async () => {
     const { kept } = setup(refusingRm)
     const tails: string[] = []

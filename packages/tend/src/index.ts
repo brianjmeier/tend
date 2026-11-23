@@ -39,6 +39,8 @@ export type {
   McpTools,
   Over,
   Quoted,
+  PressCited,
+  Cited,
   Repeat,
   RoleBook,
   Roster,

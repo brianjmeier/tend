@@ -38,7 +38,7 @@ const made = () => {
       calls.push(`runtime ends ${input.tendy} in ${JSON.stringify(handOf(as))}`)
       return done("ended", input.tendy)
     }),
-    procedure("tendies.told", "runtime", async () => ({ kind: "told" as const, told: { brief: null, said: [] } })),
+    procedure("tendies.told", "runtime", async () => ({ kind: "told" as const, told: { brief: null, said: [], pressed: [] } })),
     procedure("tools.call", "tendy", async (input, as, signal) => {
       signals.push(signal)
       calls.push(`${as.kind === "tendy" ? as.tendy : "app"} ${input.call}`)

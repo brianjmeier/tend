@@ -1,4 +1,4 @@
-import { at, decodeWith, dict, empty, flag, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, decodeWith, dict, empty, flag, isRecord, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
 import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
@@ -18,7 +18,7 @@ import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
 import { workState } from "./state"
 import { archivedLine, roleInfo, tendyLine } from "./tendies"
 import { picked, pickable, picksOf, pinnedOn, recentModel, type Picked, type PicksOf, type PinnedOn } from "./picks"
-import { inputField, pageBody, subject, view, type PageBody, type Subject } from "./view"
+import { inputField, pageBody, pressKept, subject, view, type PageBody, type PressKept, type Subject } from "./view"
 import { howSaid, runsOn, transcriptAt, transcriptPage, typedWhenUnsaid, wholeAt, wholeSegment, type HowSaid, type RunsOn } from "./transcript"
 import { runLine, runOf, workflowRun, workflowShape, type RunOf } from "./workflows"
 import { appended, begun, completed, fileDiscarded, fileOf, FileId, keptFile, returned, type KeptFile, uploadOf, uploadPiece, uploadStart, type Returned } from "./files"
@@ -38,11 +38,15 @@ export const tendyOf = struct<TendyOf>({ tendy: TendyId })
 
 export type Said = { readonly line: string; readonly answered: string | null; readonly at: At; readonly how: HowSaid }
 
-export type Told = { readonly brief: string | null; readonly said: readonly Said[] }
+export type Told = { readonly brief: string | null; readonly said: readonly Said[]; readonly pressed: readonly PressKept[] }
+
+const toldStruct = struct<Told>({ brief: nullable(text), said: list(typedWhenUnsaid(struct<Said>({ line: text, answered: nullable(text), at, how: howSaid }), () => true)), pressed: list(pressKept) })
+
+const toldWithNonePressed: Decoder<Told> = { decode: (value, where, refuse) => toldStruct.decode(isRecord(value) && !Object.hasOwn(value, "pressed") ? { ...value, pressed: [] } : value, where, refuse) }
 
 export type Telling = { readonly kind: "told"; readonly told: Told } | { readonly kind: "refused"; readonly refusal: Refusal }
 export const telling = union<Telling>({
-  told: { told: struct<Told>({ brief: nullable(text), said: list(typedWhenUnsaid(struct<Said>({ line: text, answered: nullable(text), at, how: howSaid }), () => true)) }) },
+  told: { told: toldWithNonePressed },
   refused: { refusal },
 })
 

@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, howSaid, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, howSaid, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
 import { done, doneAll, refused } from "../../../packages/tend/src/answers"
@@ -3295,7 +3295,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
 })
 
 describe("the runtime asks through the table, in the hand that acts, across the link either way", () => {
-  const toldWords = struct<Told>({ brief: nullable(text), said: list(struct({ line: text, answered: nullable(text), at, how: howSaid })) })
+  const toldWords = struct<Told>({ brief: nullable(text), said: list(struct({ line: text, answered: nullable(text), at, how: howSaid })), pressed: list(pressKept) })
   const toldBy = async (daemon: Daemon, token: string, tendy: TendyId): Promise<Answer> => await rpcAnswer(daemon, "tools.call", token, { call: "reach.told", input: { tendy } })
   const endBy = async (daemon: Daemon, token: string, tendy: TendyId): Promise<Json> => (await rpc(daemon, "tools.call", token, { call: "reach.end", input: { tendy } })).body
   const wordsFor = (name: string, parent: string): string => `${name} may be ended by the person or by ${parent}, the Tendy whose garden it grows in`

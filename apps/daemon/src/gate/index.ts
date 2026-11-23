@@ -42,6 +42,7 @@ export type Gate = {
   allowOnce(check: CheckId, by: Hand): Answer
   dismiss(check: CheckId, by: Hand): Answer
   journal(): readonly Check[]
+  pressed(tendy: TendyId): void
 }
 
 type Outcome = Checked | { readonly kind: "failed"; readonly reason: string }
@@ -411,5 +412,6 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       return done("dismissed", check)
     },
     journal: () => journal.all(),
+    pressed: (tendy) => spoke(tendy),
   }
 }

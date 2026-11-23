@@ -136,6 +136,7 @@ const sourceOf = (tend: Tend): string | null => {
   const words = tend.checked().find((allowed) => allowed.words !== null)?.words ?? null
   if (words === null) return null
   const name = tend.roster().entries.find((entry) => entry.id === words.tendy)?.name ?? words.tendy
+  if (words.kind === "pressed") return `the person, by a press on ${name}'s board that ran ${words.tool}`
   return `the person, in words to ${name}: “${words.quote}”`
 }
 
