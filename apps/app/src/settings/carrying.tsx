@@ -79,7 +79,7 @@ export function CarryRows({ listed, state, place, garden }: { readonly listed: L
   const { setting } = listed
   const [adding, setAdding] = useState<RoleId | null>(null)
   const reading = useCarried(place.readCarried, garden, JSON.stringify(setting.value))
-  const view = carryOf(reading, place.roles, garden, place.nameOf, adding)
+  const view = carryOf(reading, garden, place.nameOf, adding)
   const own = shownItems(listed, state.edits.get(setting.id), place.here)
     .filter((item) => isHere(item.from, place.here))
     .map((item) => item.value)

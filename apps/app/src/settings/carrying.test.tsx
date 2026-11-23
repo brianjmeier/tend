@@ -54,6 +54,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[]) => {
     },
   ]
   const carried = (): RolesCarried => ({
+    roles: [...ROLES.map((one) => ({ id: one.value, name: one.label })), { id: RoleId.spelled("greeter"), name: "Greeter" }],
     carriable: CARRIABLE,
     carried: [
       { role: FIXER, toolkit: ToolkitId.spelled("pr"), from: { kind: "role" }, fault: null },
@@ -145,6 +146,15 @@ describe("what each role carries in a garden is shown and set by picks", () => {
       ]),
     )
     await waitFor(() => expect(linesOf("builder")).toEqual(["Greeting | Added here | Remove"]))
+  })
+
+  test("a role a person cannot start by hand, which a toolkit starts, is offered and named as the garden's machine has it", async () => {
+    const shown = gardenWith([], [])
+    await opened(shown.client)
+    await waitFor(() => expect(document.querySelector(`[data-setting="${CARRY}"]`)).not.toBeNull())
+    await pick("Add a toolkit to a role", "Greeter")
+    await pick("Add a toolkit to Greeter", "Greeting, from your folder")
+    await waitFor(() => expect(shown.writes()).toEqual([[{ role: "greeter", toolkit: "greeting" }]]))
   })
 
   test("a toolkit added here is removed with one press and no question, and the role it carried nothing else for leaves the page", async () => {

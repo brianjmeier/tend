@@ -869,6 +869,11 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const answer = rolesCarriedOf(now, [ToolkitId.spelled("hours")], settings.listed(INNER))
     expect(written.map(kindOf)).toEqual(["done", "done"])
     expect(answer.carriable).toEqual([{ id: "hours" as never, name: "Working hours", from: "yours" }])
+    expect(answer.roles).toEqual([
+      { id: GARDENER, name: `The ${GARDENER}` },
+      { id: "builder", name: "The builder" },
+      { id: "keeper", name: "The keeper" },
+    ] as never)
     expect(answer.carried.map((one) => [one.role, one.toolkit, one.from.kind === "garden" ? one.from.at : "its file", one.fault])).toEqual([
       ["keeper", "hours", "its file", null],
       ["builder", "hours", OUTER, null],

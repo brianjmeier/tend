@@ -763,6 +763,12 @@
     }
   ],
   "tendies.carried": {
+    "roles": [
+      {
+        "id": "fixer",
+        "name": "Fixer"
+      }
+    ],
     "carriable": [
       {
         "id": "follow-ups",

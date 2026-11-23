@@ -87,6 +87,7 @@ export const keptIn = (items: readonly ListItem[]): readonly KeptCarry[] =>
   })
 
 export const rolesCarriedOf = (registry: Registry, yours: readonly ToolkitId[], listed: readonly ListedSetting[]): RolesCarried => ({
+  roles: registry.roles().map((info) => ({ id: info.id, name: info.name })),
   carriable: registry
     .toolkits()
     .filter(carriable)
