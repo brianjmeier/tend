@@ -220,6 +220,15 @@ describe("one pane at a time", () => {
     expect(items.filter((item) => /split|window|pane/i.test(item ?? ""))).toEqual([])
   })
 
+  test("on touch, a garden's row keeps the More's width clear at its end, so neither of its lines runs under it", () => {
+    shell("one")
+    const more = within(line(BILLING)).getByRole("button", { name: "More" })
+    const slot = (more.parentElement as HTMLElement).parentElement as HTMLElement
+
+    expect(line(BILLING).classList.contains("touch:pr-11")).toBe(true)
+    expect([slot.classList.contains("touch:w-0"), slot.classList.contains("touch:ml-0")]).toEqual([true, true])
+  })
+
   test("settings are reached from the list, and back leads to the list again", () => {
     const { view } = shell("one")
 

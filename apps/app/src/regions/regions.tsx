@@ -33,11 +33,11 @@ import { cx, Icon } from "../kit/icons"
 import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../kit/menu"
 import { DownloadsDialog, downloadsOf, useDownloads } from "../files/downloads"
 import { Loader } from "../kit/loader"
-import { EmptyState, FOCUS_RING, IconButton, pressClass, StateDot, type DotState } from "../kit/primitives"
+import { EmptyState, FOCUS_RING, IconButton, pressClass, StateDot } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
-import { gardenLines, pressingAmong, pressingIn, shownOf, startedLines, STATE_WORDS, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
+import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 
 export const Acting = createContext<Acts>(() => {})
 
@@ -260,8 +260,6 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
   )
 }
 
-const ROW_STATE: Readonly<Record<FaceState, DotState>> = { needs: "needs", working: "working", idle: "resting" }
-
 const POSE_OF: Readonly<Record<FaceState, Pose>> = { needs: "attentive", working: "working", idle: "quiet" }
 
 const opened = (row: TendyRowView): Act => ({ kind: "open", subject: { kind: "tendy", tendy: row.id } })
@@ -448,7 +446,7 @@ const STAGGER_MS = 400
 
 const startedWords = (count: number): string => (count === 0 ? "" : ` · started ${count}`)
 
-const saidOf = (row: TendyRowView): string => `${row.role} · ${row.line === "" ? STATE_WORDS[row.state] : row.line}${startedWords(countTendies(row.started))}`
+const saidOf = (row: TendyRowView): string => `${row.role} · ${row.line === "" ? stateWordsOf(row.state) : row.line}${startedWords(countTendies(row.started))}`
 
 function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
   const act = useAct()
@@ -571,7 +569,7 @@ const useItem = ({ line, stop, current, onStop }: LineProps) => {
     onClick: () => act(opened(line.row)),
     onFocus: () => onStop(line.row.id),
   } as const
-  return { ...shown, item, ground: cx("group/line relative min-w-0 cursor-pointer select-none rounded-press pr-[6px] text-meta", shown.marked ? "bg-selected" : "hover:bg-hover", FOCUS_RING) }
+  return { ...shown, item, ground: cx("group/line relative min-w-0 cursor-pointer select-none rounded-press pr-[6px] text-meta touch:pr-11", shown.marked ? "bg-selected" : "hover:bg-hover", FOCUS_RING) }
 }
 
 const REACHED = "group-hover/line:opacity-100 group-focus-within/line:opacity-100 group-has-[[data-popup-open]]/line:opacity-100 [@media(hover:none)]:opacity-100"
@@ -579,8 +577,8 @@ const GIVEN_WAY = "group-hover/line:opacity-0 group-focus-within/line:opacity-0 
 
 function LineEnd({ row, waits }: { readonly row: TendyRowView; readonly waits: boolean }) {
   return (
-    <span className="relative ml-[6px] flex h-5 w-[30px] flex-none items-center justify-end touch:static">
-      <span data-age="" className={cx("hidden tabular-nums @[168px]:inline", GIVEN_WAY, waits ? "text-amber" : "text-muted")}>
+    <span className="relative ml-[6px] flex h-5 w-[30px] flex-none items-center justify-end touch:static touch:ml-0 touch:w-0">
+      <span data-age="" className={cx("hidden tabular-nums @[168px]:inline touch:hidden", GIVEN_WAY, waits ? "text-amber" : "text-muted")}>
         {row.age}
       </span>
       <span className={cx("absolute inset-y-0 right-0 flex items-center opacity-0", REACHED)} onClick={keep} onKeyDown={keep}>

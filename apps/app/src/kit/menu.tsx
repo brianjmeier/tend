@@ -30,6 +30,8 @@ const NOTE = "flex min-h-7 w-full items-center rounded-row px-[10px] py-1 text-l
 const ITEM =
   "flex h-7 touch:min-h-11 w-full items-center justify-between gap-4 rounded-row px-[10px] text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
 
+const POPUP = "max-h-[var(--available-height)] overflow-y-auto rounded-menu p-1 shadow-pop outline-none"
+
 function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "choice" }> }) {
   const current = item.options.find((option) => option.value === item.value)
   return (
@@ -39,21 +41,23 @@ function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind:
         <span className="flex-none font-mono text-fact text-faint">{current === undefined ? item.value : current.label}</span>
         <Icon name="chevron_r" size={12} />
       </BaseMenu.SubmenuTrigger>
-      <BaseMenu.Positioner side="right" align="start" sideOffset={4} className="z-[var(--z-menu)]">
-        <BaseMenu.Popup aria-label={item.label} aria-labelledby={undefined} className="rounded-menu bg-card p-1 shadow-pop outline-none" style={{ width: 180 }}>
-          <BaseMenu.RadioGroup value={item.value} onValueChange={(value: string) => item.options.find((option) => option.value === value)?.onChoose()}>
-            {item.options.map((option) => {
-              const chosen = option.value === item.value
-              return (
-                <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick={false} title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
-                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                  {chosen ? <Icon name="check" size={13} /> : null}
-                </BaseMenu.RadioItem>
-              )
-            })}
-          </BaseMenu.RadioGroup>
-        </BaseMenu.Popup>
-      </BaseMenu.Positioner>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner side="right" align="start" sideOffset={4} collisionPadding={8} className="z-[var(--z-menu)]">
+          <BaseMenu.Popup aria-label={item.label} aria-labelledby={undefined} className={cx(POPUP, "bg-card")} style={{ width: 180 }}>
+            <BaseMenu.RadioGroup value={item.value} onValueChange={(value: string) => item.options.find((option) => option.value === value)?.onChoose()}>
+              {item.options.map((option) => {
+                const chosen = option.value === item.value
+                return (
+                  <BaseMenu.RadioItem key={option.value} value={option.value} closeOnClick={false} title={option.label} className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}>
+                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                    {chosen ? <Icon name="check" size={13} /> : null}
+                  </BaseMenu.RadioItem>
+                )
+              })}
+            </BaseMenu.RadioGroup>
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
     </BaseMenu.SubmenuRoot>
   )
 }
@@ -104,7 +108,7 @@ export function MenuButton({ items, label, size, box, width, disabled }: { reado
       </BaseMenu.Trigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner side="bottom" align="end" sideOffset={0} collisionPadding={8} collisionAvoidance={{ side: "shift", align: "shift" }} className="z-[var(--z-menu)]">
-          <BaseMenu.Popup aria-label={label} aria-labelledby={undefined} className="rounded-menu bg-surface p-1 shadow-pop outline-none" style={{ width }}>
+          <BaseMenu.Popup aria-label={label} aria-labelledby={undefined} className={cx(POPUP, "bg-surface")} style={{ width }}>
             <MenuRows items={items} />
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
@@ -123,7 +127,7 @@ export function PressMenu({ kind, items, label, menuLabel, word, icon, width }: 
       </BaseMenu.Trigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={0} collisionPadding={8} collisionAvoidance={{ side: "shift", align: "shift" }} className="z-[var(--z-menu)]">
-          <BaseMenu.Popup aria-label={menuLabel} aria-labelledby={undefined} className="rounded-menu bg-surface p-1 shadow-pop outline-none" style={{ width }}>
+          <BaseMenu.Popup aria-label={menuLabel} aria-labelledby={undefined} className={cx(POPUP, "bg-surface")} style={{ width }}>
             <MenuRows items={items} />
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
@@ -138,7 +142,7 @@ export function ContextMenu({ items, label, width, children }: { readonly items:
       <BaseContextMenu.Trigger render={children} />
       <BaseContextMenu.Portal>
         <BaseContextMenu.Positioner collisionPadding={8} className="z-[var(--z-menu)]">
-          <BaseContextMenu.Popup aria-label={label} aria-labelledby={undefined} className="rounded-menu bg-surface p-1 shadow-pop outline-none" style={{ width }}>
+          <BaseContextMenu.Popup aria-label={label} aria-labelledby={undefined} className={cx(POPUP, "bg-surface")} style={{ width }}>
             <MenuRows items={items} />
           </BaseContextMenu.Popup>
         </BaseContextMenu.Positioner>
