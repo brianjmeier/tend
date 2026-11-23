@@ -1058,8 +1058,8 @@ describe("the garden shell on the daemon's data", () => {
     describe("once Home is started, the programs found", () => {
       const homeOn = (machine: string): Data => ({ ...fixture(), tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
       const listedAre = (value: unknown): Script => ({ "settings.list": () => answered([{ setting: { id: "programs", path: [], label: "Programs", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "chosen", at: "t-juniper" }, above: { kind: "default" }, default: [], items: null }]) })
-      const found = (adapter: string, path: string) => ({ kind: "found", adapter, path })
-      const missing = (adapter: string) => ({ kind: "missing", adapter })
+      const found = (adapter: string, path: string) => ({ kind: "found", adapter, called: adapter, path })
+      const missing = (adapter: string) => ({ kind: "missing", adapter, called: adapter })
       const programRows = () => [...document.querySelectorAll("[data-program]")].map((row) => [row.getAttribute("data-program"), row.textContent])
       const startedThen = async (client: ReturnType<typeof fakeClient>, data: Data) => {
         await question()
