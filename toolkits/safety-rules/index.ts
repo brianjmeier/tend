@@ -1,6 +1,6 @@
 import { defineToolkit, doneAll, json, list, nowAt, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type Ruling, type Settle, type Tend } from "tend"
 
-import { WINDOW_CREDENTIAL } from "./credential"
+import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
 import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { reviewCall, reviewerEnded, settleFrom, verdictCall, type Asked } from "./review"
@@ -61,13 +61,18 @@ const DECISIONS_LIST: ListControl = {
 
 const NO_RULES = { bash: NO_TIERS, tend: { edit: NO_TIERS, read: NO_TIERS, mcp: NO_TIERS, web: NO_TIERS, other: NO_TIERS, tend: NO_TIERS } }
 
+const homeOf = (tend: Tend): string | null => {
+  const home = tend.world.env.var("HOME")
+  return home === null || home === "" ? null : home
+}
+
 const load = async (tend: Tend, cwd: string | null): Promise<Loaded> => {
   const chosen = tend.setting(RULES, json)
   if (chosen.kind === "refused") return { kind: "refused", why: chosen.refusal.why }
   const rules = decodeRules(chosen.value)
   if (typeof rules === "string") return { kind: "refused", why: `${RULES} is not rules (${rules}), so Safety judges nothing: choose it again in settings` }
-  const home = tend.world.env.var("HOME")
-  if (home === null || home === "") return { kind: "refused", why: "Safety needs HOME to expand ~/ in its rules." }
+  const home = homeOf(tend)
+  if (home === null) return { kind: "refused", why: "Safety needs HOME to expand ~/ in its rules." }
   const narrow = await ownRules(tend, cwd)
   if (typeof narrow === "string") return { kind: "refused", why: narrow }
   return { kind: "loaded", rules, narrow, home }
@@ -91,9 +96,12 @@ const answerOf = (verdict: Answered): Answer => {
   return doneAll({ answer: verdict.ruling.kind, reason: verdict.ruling.reason })
 }
 
+const unhomed = async (tend: Tend, call: GatedCall): Promise<true | null> => (call.caller.kind === "person" && call.madeBy.kind !== "pressed") || homeOf(tend) !== null ? null : true
+
 const matched = (rule: RuleId) => async (tend: Tend, call: GatedCall): Promise<true | null> => {
   if (call.caller.kind === "person" && (rule !== "window-credential" || call.madeBy.kind !== "pressed")) return null
-  return ruleFor(call, tend.roster(), tend.world.env.var("HOME") ?? "") === rule ? true : null
+  const home = homeOf(tend)
+  return home !== null && ruleFor(call, tend.roster(), home) === rule ? true : null
 }
 
 const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Ruling> =>
@@ -152,6 +160,7 @@ export default defineToolkit({
   supervises: {
     covers: "owner",
     supervisors: [
+      { id: "needs-home", when: unhomed, then: async () => ({ kind: "refuse", reason: NEEDS_HOME }) },
       { id: "window-credential", when: matched("window-credential"), then: async () => ({ kind: "refuse", reason: WINDOW_CREDENTIAL }) },
       { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => reviewerRuling(call.gated) },
       { id: "native-asks", when: matched("native-asks"), then: async () => nativeAskRuling() },

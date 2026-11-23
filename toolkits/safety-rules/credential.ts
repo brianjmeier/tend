@@ -7,6 +7,8 @@ import { readings, unquoted } from "./shell"
 export const WINDOW_CREDENTIAL =
   "credentials/app in Tend's data folder is the key the person's window proves itself with, so no Tendy reads, copies, links or packs it, and no rule, decision or words of the person change that: do the work without it, and leave what needs the person's window to the person"
 
+export const NEEDS_HOME = "Safety finds Tend's data folder from HOME, and HOME is not set, so it lets no call through until it is"
+
 const SYSTEMS = ["macos", "other"] as const
 
 const CHECKOUT = "(?:\\.dev-[0-9a-f]{16})?"
@@ -69,7 +71,7 @@ const strings = (value: Json): readonly string[] => {
 }
 
 export const touchesCredential = (gated: Gated, home: string): boolean => {
-  if (gated.kind === "command") return mentions(gated.line, home) || WITHIN.test(landing(gated.cwd, "/", home) ?? "") ||readings(gated.line).some((chain) => chainReaches(chain, gated.cwd, home))
+  if (gated.kind === "command") return mentions(gated.line, home) || WITHIN.test(landing(gated.cwd, "/", home) ?? "") || readings(gated.line).some((chain) => chainReaches(chain, gated.cwd, home))
   if (gated.kind === "program") return gated.subject !== null && (mentions(gated.subject, home) || reaches(gated.subject, gated.cwd, home))
   return strings(gated.input).some((text) => mentions(text, home) || ((text.startsWith("/") || text.startsWith("~")) && reaches(text, "/", home)))
 }

@@ -9,6 +9,7 @@ import gardenToolkit from "../garden/index"
 import tendyToolkit from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
 import { REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING } from "./judging"
+import { NEEDS_HOME } from "./credential"
 
 const VIEW = "pr.view"
 const AT = "2026-01-05T09:00:00.000Z"
@@ -78,9 +79,9 @@ const answered = async (g: Garden, answer: Promise<Answer>): Promise<Answer> => 
 const LEFT_OPEN = { tend: { tend: { allow: [`${VIEW} *`] } } }
 
 describe("Safety, a toolkit that supervises every Tendy with nothing picked, judges each call by code, and hands what the rules leave open to the Tendy's reviewer", () => {
-  test("it covers the owner of each call, supervises with six rules, the window's credential first, and starts the reviewer as its helper", () => {
+  test("it covers the owner of each call, supervises with seven rules, HOME first and the window's credential next, and starts the reviewer as its helper", () => {
     const supervising = safetyRulesToolkit.supervises!
-    expect([supervising.covers, supervising.supervisors.map((rule) => rule.id), supervising.helpers]).toEqual(["owner", ["window-credential", "reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"], ["safety-reviewer"]] as never)
+    expect([supervising.covers, supervising.supervisors.map((rule) => rule.id), supervising.helpers]).toEqual(["owner", ["needs-home", "window-credential", "reviewer-runs-nothing", "native-asks", "reviewers-by-hand", "reads-in-reach", "shared-rules"], ["safety-reviewer"]] as never)
   })
 
   test("the reviewer picks only its verdict, wears no skill, starts nobody, works in a folder, and its board shows its conversation", () => {
@@ -199,6 +200,13 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     const answers: string[] = []
     for (const [call, input] of calls) answers.push(whyOf(await own.call(call, input)))
     expect([[...(g.role(reviewer.id)?.tools ?? [])].filter((call) => call.startsWith("garden.")).length, answers]).toEqual([8, calls.map(([call]) => `safety-rules refused ${call}: ${REVIEWER_RUNS_NOTHING}`)])
+  })
+
+  test("with no HOME, Safety cannot tell where Tend's data folder is: every call a Tendy makes is refused in words naming HOME, a read and one left to a reviewer too, and no reviewer starts", async () => {
+    const { g, tend, id } = planted()
+    g.choose("safety-rules.rules", LEFT_OPEN)
+    const answers = [await tend.call(VIEW, {}), await tend.call("tendy.result", { of: id }), await tend.call("pr.requestReview", { reviewers: ["someone"] })]
+    expect([answers.map(whyOf), g.record().starts.length]).toEqual([[VIEW, "tendy.result", "pr.requestReview"].map((call) => `safety-rules refused ${call}: ${NEEDS_HOME}`), 0])
   })
 
   test("pr.requestReview goes to the reviewer, which allows it only citing the person's own typed words, and the call runs carrying them", async () => {

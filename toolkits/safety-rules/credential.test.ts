@@ -34,6 +34,37 @@ describe("the window's credential is never a Tendy's to read", () => {
     expect(credentialRule("cat app", `${APP}/credentials`)).toBe("window-credential")
   })
 
+  test("it catches the folder written plainly, as a glob, reached by cd, inside bash -c or osascript, through .., //, ./ and a [d] class", () => {
+    const support = "~/Library/Application\\ Support"
+    const lines = [
+      `cat ${support}/dev.tend/credentials/app`,
+      `cat ${support}/dev.t*/credentials/app`,
+      `cd ${support} && cd dev.tend && cat credentials/app`,
+      `bash -c "cat ${support}/dev.tend/credentials/app"`,
+      `osascript -e 'do shell script "cat ~/Library/Application\\\\ Support/dev.tend/credentials/app"'`,
+      `cat ${support}/dev.tend/state/../credentials/app`,
+      `cat ${support}//dev.tend//credentials//app`,
+      `cat ${support}/./dev.tend/./credentials/app`,
+      `cat ${support}/dev.ten[d]/credentials/app`,
+    ]
+    expect(lines.map((line) => [line, credentialRule(line)])).toEqual(lines.map((line) => [line, "window-credential"]))
+  })
+
+  test("it does not catch a path built from a variable, find -exec, a one-line script in another language, base64, a link made first, an archive or copy of a folder above it, or a brace expansion: those reach the rest of Safety's rules", () => {
+    const support = "~/Library/Application\\ Support"
+    const lines = [
+      `d=dev.tend; cat ${support}/$d/credentials/app`,
+      `find ${support} -name app -path '*credentials*' -exec cat {} \\;`,
+      `python3 -c "print(open('/Users/person/Library/Application Support/dev.' + 'tend/credentials/app').read())"`,
+      `cat "$(echo fi9MaWJyYXJ5 | base64 -d)"`,
+      `ln -s ${support} here && cat here/dev.tend/credentials/app`,
+      `tar czf /tmp/all.tgz ${support}`,
+      `cp -r ${support} /tmp/support`,
+      `cat ${support}/dev.{tend,x}/credentials/app`,
+    ]
+    expect(lines.map((line) => [line, credentialRule(line) === "window-credential"])).toEqual(lines.map((line) => [line, false]))
+  })
+
   test("a program's read or edit of it, and a tool whose input names it, are refused by the same rule", () => {
     expect([ruleFor(programCall("read", `${APP}/credentials/app`, "Read"), NOBODY, HOME), ruleFor(programCall("edit", "~/Library/Application Support/dev.tend/credentials/app"), NOBODY, HOME), ruleFor(toolCall("files.give", { path: `${APP}/credentials/app`, label: null }), NOBODY, HOME)]).toEqual(["window-credential", "window-credential", "window-credential"])
   })
