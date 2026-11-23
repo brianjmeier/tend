@@ -16,3 +16,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 ## Comments
 - 2026-11-23: CARRY-1 and CARRY-2 are built: a role carries whole toolkits, a garden adds to what its roles carry with `roles.carry`, and one function (`holding`) answers what a Tendy holds. Left: CARRY-3, the picker on the settings page; until then the setting is a list written as JSON.
+- 2026-11-23: CARRY-3 is built, reviewed by an agent that did not build it, fixed, and on `main`: a garden's settings show what each role carries there and why, and a toolkit is added to a role by picking both. What the page shows and what a Tendy is given come from one function. Demo owed.

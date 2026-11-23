@@ -4,7 +4,7 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5, the
 letter of PR-6, PRESS-1 and DRAW-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -639,6 +639,30 @@ not a block yet: how a checkout is pointed at its database
   a picker of the toolkits from both folders. The role and the toolkit are
   picks of PICK-1.
 - **Check:** a test beside `apps/app/src/settings/declared.tsx`. Demo.
+- **Built on 23 November.** A garden's settings hold "Toolkits each role
+  carries here". Each role that carries something there is a row, and
+  under it each toolkit with where it comes from: the role always carries
+  it, it was added in a garden above (removed there), or it was added
+  here, with a Remove. "Add a toolkit to a role" picks the role, then the
+  toolkit, from menus; nothing is typed.
+  - **One answer.** What the page shows and what a Tendy is given come
+    from one function, `carriedWhy` in `packages/tend/src/holding.ts`. A
+    pair in trouble gives the Tendy nothing and says why on its line: the
+    role or the toolkit is no longer loaded, every role has it already,
+    or the role always carries it.
+  - **The page reads** `tendies.carried`, a call of the app's alone,
+    answered by the machine the garden is kept on: every role loaded
+    there, every toolkit that can be carried (not one every role has, and
+    not one with no tool and no listener), and each pair with where it is
+    kept. A toolkit from your folder says so, by its id; two with one
+    name each show their id.
+  - **Writing** checks only a pair the garden does not already keep, so a
+    pair gone stale never blocks the rest of the list. A pair the role
+    always carries, or one every role has, is refused in words.
+  - **A file that declares the toolkit control anywhere but `roles.carry`
+    is refused at load:** the control is drawn only there for now.
+  - **Left:** two windows writing the list at once can overwrite each
+    other, as with every list setting. Demo owed, with PICK-4's.
 - **Needs:** CARRY-2, PICK-1. **Ticket for CARRY-1 to CARRY-3:** OWN-02.
 
 ## Handing
