@@ -247,6 +247,7 @@ export const placer = ({ files, ships, shell, lanes, own, report }: PlacerOption
     inTurn(async () => {
       const why = await ownPut(place, signal)
       handOff = why === null ? { kind: "clear" } : { kind: "failed", why }
+      if (why !== null && !signal.aborted) report(`your folder was not put on ${machine}`, new Error(why))
       return why
     })
 

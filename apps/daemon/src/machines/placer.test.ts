@@ -275,17 +275,17 @@ describe("your folder on a machine Home puts its build on", () => {
     expect(b.far.pipe.landed(devbox).size).toBe(3)
   })
 
-  test("a folder that could not be packed does not stop the link: the daemon is still told the place, nothing of yours is handed, and the link says why in the pack's own words", async () => {
+  test("a folder that could not be packed does not stop the link: the daemon is still told the place, nothing of yours is handed, and the link says why in the pack's own words, reported to health once for each hand-off that fails", async () => {
     const b = await bench()
     await yours(b)
     b.here.processes.script("tar", { kind: "ends", output: output(1, "", "tar: cannot read it") })
     const ready = await readied(b)
     expect(ready.kind === "ready" ? ready.far.daemon : ready).toEqual(DAEMON)
-    expect([b.reached.ownHandOff(), b.reported, [...b.far.pipe.landed(devbox).keys()]]).toEqual([{ kind: "failed", why: "your folder /own was not packed for another machine: tar: cannot read it" }, [], [`${FOLDER}.tar.gz`]])
-    expect(await handOwn(b)).toEqual({ kind: "refused", why: "your folder /own was not packed for another machine: tar: cannot read it" })
+    expect([b.reached.ownHandOff(), [...b.reported], [...b.far.pipe.landed(devbox).keys()]]).toEqual([{ kind: "failed", why: "your folder /own was not packed for another machine: tar: cannot read it" }, ["your folder was not put on devbox: your folder /own was not packed for another machine: tar: cannot read it"], [`${FOLDER}.tar.gz`]])
+    expect([await handOwn(b), b.reported]).toEqual([{ kind: "refused", why: "your folder /own was not packed for another machine: tar: cannot read it" }, ["your folder was not put on devbox: your folder /own was not packed for another machine: tar: cannot read it", "your folder was not put on devbox: your folder /own was not packed for another machine: tar: cannot read it"]])
   })
 
-  test("a send of your folder that fails is how the last hand-off went, in its own words whole, until the next hand-off that works clears it", async () => {
+  test("a send of your folder that fails is how the last hand-off went, in its own words whole, and is reported to health once, until the next hand-off that works clears the row and reports nothing", async () => {
     const b = await bench()
     await readied(b)
     const before = b.reached.ownHandOff()
@@ -302,7 +302,7 @@ describe("your folder on a machine Home puts its build on", () => {
       { kind: "done" },
       { kind: "clear" },
       `${MINTED(1)}\n${sha256(OWN_A)}\n/own\n`,
-      [],
+      ["your folder was not put on devbox: your folder /own could not be put on devbox: the bulk lane to devbox closed while the archive was on its way"],
     ])
   })
 

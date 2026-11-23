@@ -536,7 +536,7 @@ describe("a machine Home puts its own build on", () => {
     b.life.abort()
   })
 
-  test("how the last hand-off of your folder went is on the link's row, and a hand-off that fails is not reported besides", async () => {
+  test("how the last hand-off of your folder went is on the link's row, and the link reports nothing of it a second time", async () => {
     const { b, seen } = placingOn()
     seen.builds.push("home-1")
     await b.machines.follow({ devbox: "tend-devbox" })
