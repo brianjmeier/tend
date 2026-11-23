@@ -48,7 +48,11 @@ const dueOf = (entry: RosterEntry, call: CallName, misses: number, now: number):
 
 export const owedAfter = (entry: RosterEntry, counted: readonly CallName[], held: readonly CallName[], made: readonly string[], before: readonly Missed[], now: number): OwedAfter => {
   const was = (call: CallName): number => before.find((one) => one.call === call)?.missed ?? 0
-  const missed = held.map((call): Missed => ({ call, missed: counted.includes(call) ? (made.includes(call) ? 0 : was(call) + 1) : was(call) })).filter((one) => one.missed > 0)
+  const after = (call: CallName): number => {
+    if (!counted.includes(call)) return was(call)
+    return made.includes(call) ? 0 : was(call) + 1
+  }
+  const missed = held.map((call): Missed => ({ call, missed: after(call) })).filter((one) => one.missed > 0)
   const missedNow = (call: CallName): number => missed.find((one) => one.call === call)?.missed ?? 0
   return { missed, due: counted.filter((call) => !made.includes(call)).flatMap((call) => dueOf(entry, call, missedNow(call), now)) }
 }
