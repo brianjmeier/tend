@@ -9,7 +9,7 @@ import type { DeclaredState } from "./use-declared"
 import { isHere, shownItems } from "./edits"
 import { textOf } from "./machine-picks"
 import { Opener, useFocusBack } from "./focus-back"
-import { ItemEntry, type ItemOffers } from "./item-entry"
+import { ItemEntry, NOTHING_FIXED, type ItemOffers } from "./item-entry"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
 
@@ -68,7 +68,7 @@ export function ListRows({ label, titledBy, starts, fields, offers, items, isOwn
         {items.map((item, at) =>
           opened.kind === "editing" && opened.at === at ? (
             <li key={at} data-list-item="">
-              <ItemEntry label={titleOf(item.value, titledBy)} fields={fields} start={item.value} offers={offers} onSave={(value) => saved(own.map((one, index) => (index === at ? value : one)))} onCancel={close} />
+              <ItemEntry label={titleOf(item.value, titledBy)} fields={fields} fixed={NOTHING_FIXED} start={item.value} offers={offers} onSave={(value) => saved(own.map((one, index) => (index === at ? value : one)))} onCancel={close} />
             </li>
           ) : (
             <li key={at} data-list-item="" className={cx(ROW, "pl-3")}>
@@ -91,7 +91,7 @@ export function ListRows({ label, titledBy, starts, fields, offers, items, isOwn
           ),
         )}
       </ul>
-      {opened.kind === "adding" ? <ItemEntry label={`New item for ${label}`} fields={fields} start={starts} offers={offers} onSave={(value) => saved([...own, value])} onCancel={close} /> : null}
+      {opened.kind === "adding" ? <ItemEntry label={`New item for ${label}`} fields={fields} fixed={NOTHING_FIXED} start={starts} offers={offers} onSave={(value) => saved([...own, value])} onCancel={close} /> : null}
     </div>
   )
 }

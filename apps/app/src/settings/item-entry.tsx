@@ -168,16 +168,30 @@ const firstField = (group: HTMLElement): HTMLElement | null =>
 
 const isTyped = (target: EventTarget): boolean => target instanceof HTMLInputElement && target.type === "text"
 
+export type Fixed = { readonly path: readonly string[]; readonly why: string }
+
+export const NOTHING_FIXED: readonly Fixed[] = []
+
+function FixedField({ value, why }: { readonly value: Json | undefined; readonly why: string }) {
+  return (
+    <>
+      <span className="break-words font-mono text-ui text-ink">{typeof value === "string" ? value : JSON.stringify(value ?? null)}</span>
+      <span className="basis-full break-words text-meta text-muted">{why}</span>
+    </>
+  )
+}
+
 export type ItemEntryProps = {
   readonly label: string
   readonly fields: readonly ItemField[]
+  readonly fixed: readonly Fixed[]
   readonly start: Json
   readonly offers: ItemOffers
   readonly onSave: (item: Json) => Promise<Notice | null>
   readonly onCancel: () => void
 }
 
-export function ItemEntry({ label, fields, start, offers, onSave, onCancel }: ItemEntryProps) {
+export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCancel }: ItemEntryProps) {
   const [item, setItem] = useState<Json>(start)
   const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -205,21 +219,25 @@ export function ItemEntry({ label, fields, start, offers, onSave, onCancel }: It
   }
   return (
     <div ref={group} role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
-      {fieldsApplyingOf(fields, item).map((field) => (
-        <div key={spot(field.path)} data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
-          <span className="w-[88px] break-words">{field.label}</span>
-          {controlOf({
-            field,
-            item,
-            offers,
-            programs,
-            tools,
-            text: texts.get(spot(field.path)) ?? null,
-            onText: (text) => setTexts((was) => new Map(was).set(spot(field.path), text)),
-            onChoose: (value) => setItem((was) => itemWith(was, field.path, value)),
-          })}
-        </div>
-      ))}
+      {fieldsApplyingOf(fields, item).map((field) => {
+        const held = fixed.find((one) => spot(one.path) === spot(field.path))
+        const drawn: Drawn = {
+          field,
+          item,
+          offers,
+          programs,
+          tools,
+          text: texts.get(spot(field.path)) ?? null,
+          onText: (text) => setTexts((was) => new Map(was).set(spot(field.path), text)),
+          onChoose: (value) => setItem((was) => itemWith(was, field.path, value)),
+        }
+        return (
+          <div key={spot(field.path)} data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
+            <span className="w-[88px] break-words">{field.label}</span>
+            {held === undefined ? controlOf(drawn) : <FixedField value={valueAt(item, field.path)} why={held.why} />}
+          </div>
+        )
+      })}
       <Note notice={notice} />
       <div className="flex items-center gap-2">
         <Press kind="primary" icon="check" onClick={() => void save()}>

@@ -9,7 +9,7 @@ import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf } from "../outcome"
 import type { DeclaredState } from "./use-declared"
 import type { Place } from "./declared"
-import { ItemEntry, offersOf, toolsRead } from "./item-entry"
+import { ItemEntry, NOTHING_FIXED, offersOf, toolsRead, type Fixed } from "./item-entry"
 import { Opener, useFocusBack } from "./focus-back"
 import { Note } from "./note"
 import { MARK, ROW } from "./row"
@@ -48,6 +48,8 @@ type SignIn = { readonly server: string; readonly started: McpProxySignInStarted
 type Opened = { readonly kind: "closed" } | { readonly kind: "adding" } | { readonly kind: "editing"; readonly server: string }
 
 const CLOSED: Opened = { kind: "closed" }
+
+const NAMED: readonly Fixed[] = [{ path: ["name"], why: "Its sign-in is kept by this name: to rename it, remove it and add it again." }]
 
 const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
 
@@ -186,8 +188,8 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
     if (told === null) close()
     return told
   }
-  const entry = (label: string, start: Json, onSave: (server: Json) => Promise<Notice | null>) =>
-    control.kind === "list" ? <ItemEntry label={label} fields={control.fields} start={start} offers={offers} onSave={onSave} onCancel={close} /> : null
+  const entry = (label: string, fixed: readonly Fixed[], start: Json, onSave: (server: Json) => Promise<Notice | null>) =>
+    control.kind === "list" ? <ItemEntry label={label} fields={control.fields} fixed={fixed} start={start} offers={offers} onSave={onSave} onCancel={close} /> : null
   return (
     <div ref={root} data-setting={setting.id} data-mcp-proxy-servers={calls.machine}>
       <div className={ROW}>
@@ -210,12 +212,12 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
           <li key={row.name} data-mcp-proxy-server={row.name} data-mcp-proxy-signed-in={row.signedIn ? "yes" : "no"}>
             <ServerRow row={row} busy={busy === row.name} onSignIn={() => void begin(row.name)} onSignOut={() => void signOut(row.name)} onEdit={() => setOpened({ kind: "editing", server: row.name })} onRemove={() => void remove(row.name)} />
             {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
-            {opened.kind === "editing" && opened.server === row.name ? entry(row.name, own.find((one) => nameOf(one) === row.name) ?? null, (server) => saved(own.map((one) => (nameOf(one) === row.name ? server : one)))) : null}
+            {opened.kind === "editing" && opened.server === row.name ? entry(row.name, NAMED, own.find((one) => nameOf(one) === row.name) ?? null, (server) => saved(own.map((one) => (nameOf(one) === row.name ? server : one)))) : null}
           </li>
         ))}
       </ul>
       <Note notice={notice ?? state.notes.get(setting.id) ?? null} />
-      {opened.kind === "adding" ? entry("New MCP server", control.kind === "list" ? control.starts : null, (server) => saved([...own, server])) : null}
+      {opened.kind === "adding" ? entry("New MCP server", NOTHING_FIXED, control.kind === "list" ? control.starts : null, (server) => saved([...own, server])) : null}
     </div>
   )
 }

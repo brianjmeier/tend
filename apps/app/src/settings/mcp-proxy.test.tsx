@@ -174,6 +174,22 @@ describe("MCP servers in this machine's settings", () => {
     expect(within(entry()).getByText("notes does not list it now")).toBeDefined()
   })
 
+  test("a saved server's name is shown, not typed, since its sign-in is kept by it: its address is edited and the server is written under the same name, still signed in", async () => {
+    const shown = daemon([NOTES])
+    shown.signed.add("notes")
+    await opened(shown.client)
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Edit" }))
+    const name = entry().querySelector('[data-field="name"]') as HTMLElement
+    expect([within(entry()).getAllByRole("textbox").map((one) => one.getAttribute("aria-label")), name.textContent]).toEqual([["Address"], "NamenotesIts sign-in is kept by this name: to rename it, remove it and add it again."])
+    expect(document.activeElement).toBe(within(entry()).getByRole("textbox", { name: "Address" }))
+    await act(async () => void fireEvent.change(within(entry()).getByRole("textbox", { name: "Address" }), { target: { value: "https://notes.example/mcp/v2" } }))
+    await press(within(entry()).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(entry()).toBeNull())
+    expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([[{ ...NOTES, url: "https://notes.example/mcp/v2" }]])
+    expect(serverRow("notes").dataset.mcpProxySignedIn).toBe("yes")
+  })
+
   test("Escape closes a server's form and focus goes back to that server's Edit; Add a server gets it back after a cancel", async () => {
     const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }])
     await opened(shown.client)

@@ -10,7 +10,7 @@ import { Switch } from "../kit/switch"
 import type { Place } from "./declared"
 import type { DeclaredState } from "./use-declared"
 import { AddableRows } from "./list-items"
-import { ItemEntry, offersOf } from "./item-entry"
+import { ItemEntry, NOTHING_FIXED, offersOf } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { MARK } from "./row"
@@ -71,7 +71,7 @@ export function ProgramRows({ listed, state, place, picks, now, words }: { reado
       place={place}
       addLabel="Add a program"
       row={({ item, at, own, save }) => <ProgramRow item={item} at={at} own={own} place={place} picks={picks} now={now} words={words(item)} save={save} />}
-      adding={({ starts, onSave, onCancel }) => (listed.setting.control.kind === "list" ? <ItemEntry label="New program" fields={listed.setting.control.fields} start={starts} offers={offersOf(place)} onSave={onSave} onCancel={onCancel} /> : null)}
+      adding={({ starts, onSave, onCancel }) => (listed.setting.control.kind === "list" ? <ItemEntry label="New program" fields={listed.setting.control.fields} fixed={NOTHING_FIXED} start={starts} offers={offersOf(place)} onSave={onSave} onCancel={onCancel} /> : null)}
     />
   )
 }
