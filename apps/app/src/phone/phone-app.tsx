@@ -4,11 +4,11 @@ import type { Client } from "../../../../packages/client/src/index"
 import { forgetPairing, keptPairing, linkRead, pairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
-import { lineShown, PAIRING_STEPS, pairingShown, type LineShown, type Pairing as PairingProgress } from "../../../../packages/view/src/phone-line"
+import { lineShown, offerShown, PAIRING_STEPS, pairingShown, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress } from "../../../../packages/view/src/phone-line"
 import type { Clock } from "../../../../packages/world/src/index"
 import type { Every } from "../conversation/transcript"
-import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, pressClass } from "../kit/primitives"
+import { cx, Icon, type IconName } from "../kit/icons"
+import { FOCUS_RING, Press, pressClass, type PressKind } from "../kit/primitives"
 import { ThisPhoneContext } from "./this-phone"
 
 export type Links = {
@@ -142,24 +142,63 @@ function Paired({ client, pairing, clock, every, garden, onForget }: { readonly 
   )
 }
 
+type Offered = { readonly link: string; readonly offer: Offer }
+
+const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
+  replace: { label: "Pair with this instead", icon: "machine", kind: "primary" },
+  keep: { label: "Keep this pairing", icon: "check", kind: "quiet" },
+  close: { label: "Close", icon: "x", kind: "quiet" },
+}
+
+function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly onPress: (press: OfferPress) => void }) {
+  return (
+    <section data-phone-offer="" aria-label={shown.title} className="fixed inset-x-0 top-0 z-50 flex flex-col gap-2 border-b border-line-strong bg-surface pt-[max(env(safe-area-inset-top),16px)] pr-[max(env(safe-area-inset-right),20px)] pb-4 pl-[max(env(safe-area-inset-left),20px)] text-ink">
+      <h2 className="m-0 text-row-title font-semibold">{shown.title}</h2>
+      <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui">
+        {shown.words}
+      </p>
+      {shown.presses.length === 0 ? null : (
+        <div className="flex flex-wrap gap-2">
+          {shown.presses.map((press) => (
+            <Press key={press} kind={OFFER_PRESSES[press].kind} icon={OFFER_PRESSES[press].icon} onClick={() => onPress(press)}>
+              {OFFER_PRESSES[press].label}
+            </Press>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden }: PhoneAppProps) {
   const [pairing, setPairing] = useState<Pairing | null>(() => keptPairing(keep))
   const [progress, setProgress] = useState<PairingProgress | null>(null)
+  const [offered, setOffered] = useState<Offered | null>(null)
   const [client, setClient] = useState<RelayClient | null>(null)
+  const paired = pairing !== null
 
   const pairWith = useCallback(
-    (link: string): void => {
+    (link: string, show: (progress: PairingProgress | null) => void): void => {
       const read = linkRead(link)
-      if (read.kind !== "link") return setProgress({ kind: "ended", ended: read })
+      if (read.kind !== "link") return show({ kind: "ended", ended: read })
       const { relay } = read.link
-      setProgress({ kind: "working", step: "dialling", relay })
-      void pairFrom(link, name, reach, ours, keep, (step) => setProgress({ kind: "working", step, relay })).then((paired) => {
-        if (paired.kind !== "paired") return setProgress({ kind: "ended", ended: paired })
-        setProgress(null)
-        setPairing(paired.pairing)
+      show({ kind: "working", step: "dialling", relay })
+      void pairFrom(link, name, reach, ours, keep, (step) => show({ kind: "working", step, relay })).then((outcome) => {
+        if (outcome.kind !== "paired") return show({ kind: "ended", ended: outcome })
+        show(null)
+        setPairing(outcome.pairing)
       })
     },
     [keep, name, ours, reach],
+  )
+
+  const arrived = useCallback(
+    (link: string): void => {
+      if (!paired) return pairWith(link, setProgress)
+      const read = linkRead(link)
+      setOffered({ link, offer: read.kind === "link" ? { kind: "offered", relay: read.link.relay } : { kind: "ended", ended: read } })
+    },
+    [paired, pairWith],
   )
 
   useEffect(() => {
@@ -175,20 +214,33 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   useEffect(() => {
     const opened = (): void =>
       void links.take().then((link) => {
-        if (link !== null) pairWith(link)
+        if (link !== null) arrived(link)
       })
     opened()
     return links.shown(() => {
       opened()
       client?.again()
     })
-  }, [links, pairWith, client])
+  }, [links, arrived, client])
 
   const forget = useCallback((): void => {
     forgetPairing(keep)
+    setOffered(null)
     setPairing(null)
   }, [keep])
 
-  if (pairing === null || client === null) return pairing === null ? <PairingScreen progress={progress} onLink={pairWith} /> : null
-  return <Paired key={pairing.device + pairing.route} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} />
+  const pressed = (press: OfferPress): void => {
+    if (offered === null || press !== "replace") return setOffered(null)
+    const { link } = offered
+    pairWith(link, (shown) => setOffered(shown === null ? null : { link, offer: shown }))
+  }
+
+  if (pairing === null) return <PairingScreen progress={progress} onLink={(link) => pairWith(link, setProgress)} />
+  if (client === null) return null
+  return (
+    <>
+      <Paired key={pairing.device + pairing.route} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} />
+      {offered === null ? null : <OfferSheet shown={offerShown(offered.offer, pairing.relay)} onPress={pressed} />}
+    </>
+  )
 }

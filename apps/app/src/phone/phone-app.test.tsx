@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, type Script } from "../../../../packages/client/src/fake"
 import type { Client } from "../../../../packages/client/src/index"
-import { keepPairing, keptPairing, memoryKeep, type MemoryKeep } from "../../../../packages/client/src/pairing"
+import { keepPairing, keptPairing, memoryKeep, PAIRING_LINK_MAX_BYTES, type MemoryKeep } from "../../../../packages/client/src/pairing"
 import { LADDER_MS } from "../../../../packages/client/src/relay"
 import { sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
@@ -99,6 +99,15 @@ const mounted = async (paired: boolean, ours: WireOurs = OURS): Promise<Mounted>
 
 const body = () => within(document.body)
 
+const tooLong = (link: string): string => `${link}&pad=${"a".repeat(PAIRING_LINK_MAX_BYTES)}`
+
+const NOT_A_LINK = "tend-gardens://pair?relay=https%3A%2F%2Frelay.test&route=short&code=ABCD2345&seal=x"
+
+const offer = () => {
+  const sheet = document.querySelector<HTMLElement>("[data-phone-offer]")
+  return sheet === null ? null : within(sheet)
+}
+
 const gardenShown = () => document.querySelector('[data-region="gardens"]') !== null
 
 describe("the phone with no pairing", () => {
@@ -127,6 +136,26 @@ describe("the phone with no pairing", () => {
     const keep = memoryKeep()
     render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
     await waitFor(() => expect(gardenShown()).toBe(true))
+  })
+
+  test("a link that arrives names the host of the relay it pairs through", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
+    const links = fakeLinks()
+    links.hand(daemon.link)
+    render(<PhoneApp keep={memoryKeep()} reach={{ lines: { dial: () => new Promise(() => {}) }, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    await waitFor(() => expect(body().getByRole("status").textContent).toBe("Reaching the relay at relay.test."))
+  })
+
+  test("a link over 4096 bytes, or one that does not read as a pairing link, is said in words and nothing is dialled", async () => {
+    const { fake, daemon, links } = await mounted(false)
+    links.hand(tooLong(daemon.link))
+    act(() => links.front())
+    await waitFor(() => expect(body().getByRole("alert").textContent).toStartWith("That link is too long to be a pairing link."))
+    links.hand(NOT_A_LINK)
+    act(() => links.front())
+    await waitFor(() => expect(body().getByRole("alert").textContent).toStartWith("That is not a pairing link."))
+    expect(fake.lines.dialed()).toEqual([])
   })
 
   test("pasted words that are not a pairing link are said, with what to do next", async () => {
@@ -174,6 +203,46 @@ describe("the phone with a pairing", () => {
     daemon.answering(true)
     act(() => links.front())
     await waitFor(() => expect(document.querySelector("[data-phone-line]")).toBeNull())
+  })
+
+  test("a pairing link that arrives never replaces the kept pairing by itself: it names the relay, the garden stays, and keeping the pairing puts it away", async () => {
+    const { fake, daemon, keep, links } = await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    const kept = keep.text()
+    const dialled = fake.lines.dialed().length
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(offer()).not.toBeNull())
+    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", "It would pair this phone again through relay.test.", true, true, dialled])
+    fireEvent.click(offer()!.getByRole("button", { name: "Keep this pairing" }))
+    expect([offer(), keep.text() === kept, fake.lines.dialed().length]).toEqual([null, true, dialled])
+  })
+
+  test("pressing “Pair with this instead” pairs with the link that arrived, keeps the new pairing, and the garden comes back", async () => {
+    const { daemon, keep, links } = await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(offer()).not.toBeNull())
+    fireEvent.click(offer()!.getByRole("button", { name: "Pair with this instead" }))
+    await waitFor(() => expect(keptPairing(keep)?.device).not.toBe("d-1"))
+    await waitFor(() => expect([offer(), gardenShown()]).toEqual([null, true]))
+  })
+
+  test("over a kept pairing, a link over 4096 bytes or one that does not read is said, nothing is dialled, and the pairing stays", async () => {
+    const { fake, daemon, keep, links } = await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    const kept = keep.text()
+    const dialled = fake.lines.dialed().length
+    links.hand(tooLong(daemon.link))
+    act(() => links.front())
+    await waitFor(() => expect(offer()?.getByRole("alert").textContent).toStartWith("That link is too long to be a pairing link."))
+    expect([offer()?.getByRole("heading").textContent, offer()?.queryByRole("button", { name: "Pair with this instead" })]).toEqual(["This phone stays paired as it was", null])
+    fireEvent.click(offer()!.getByRole("button", { name: "Close" }))
+    links.hand(NOT_A_LINK)
+    act(() => links.front())
+    await waitFor(() => expect(offer()?.getByRole("alert").textContent).toStartWith("That is not a pairing link."))
+    expect([keep.text() === kept, fake.lines.dialed().length, gardenShown()]).toEqual([true, dialled, true])
   })
 
   test("a phone the Mac no longer knows says so, and pairing again forgets the pairing and shows the pairing screen", async () => {
