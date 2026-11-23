@@ -299,6 +299,49 @@ test("a role's words that name another role fail the check at each line, in any 
   ].sort())
 })
 
+const roleSaying = (id: string, head: string, body: string) =>
+  `import { defineRole } from "tend"\n${head}\nexport default defineRole({\n  id: "${id}",\n  tools: [],\n  listens: [],\n  skills: [{ name: "work", description: "How you work.", body: ${body} }],\n  settings: [],\n  secrets: [],\n  template: "garden",\n  helpers: [],\n  carries: [],\n  worksIn: { kind: "folder" },\n})\n`
+
+test("a role's words kept in another file beside it, imported under any name or put in through a template, are read where they are kept and fail the check at that file's line", async () => {
+  const root = await tree({
+    ...anApp,
+    "roles/keeper/index.ts": roleSaying("keeper", `import { KEEPING as SAID } from "./words"\nimport { LENDING } from "./more/lending"\n`, "`${SAID}\\n\\n${LENDING}`"),
+    "roles/keeper/words.ts": "export const KEEPING = `Keep the shelf.\\nThen lend with \\`loans.lend\\`.`\n",
+    "roles/keeper/more/lending.ts": "import { ASKING } from \"../asking\"\nexport const LENDING = `The Builders wait. ${ASKING}`\n",
+    "roles/keeper/asking.ts": "export const ASKING = \"Ask with `asks.raise`.\"\n",
+    "roles/builder/index.ts": roleFile("builder", [], "Build the shelf."),
+  })
+  expect((await check(root)).violations).toEqual([
+    "roles/keeper/asking.ts:1: names asks.raise, which the role does not pick, carry or hold from a toolkit every role holds: a role's words name only the tools it is listed",
+    "roles/keeper/more/lending.ts:2: names the role builder: a role's words name no other role: what it hands on and who receives it is a toolkit's to say",
+    "roles/keeper/words.ts:1: names loans.lend, which the role does not pick, carry or hold from a toolkit every role holds: a role's words name only the tools it is listed",
+  ])
+})
+
+test("a role's words read through a namespace import of the file beside it fail the check at that file's line", async () => {
+  const root = await tree({
+    ...anApp,
+    "roles/keeper/index.ts": roleSaying("keeper", `import * as said from "./words"\n`, "said.KEEPING"),
+    "roles/keeper/words.ts": "export const KEEPING = \"Lend with `loans.lend`.\"\n",
+  })
+  expect((await check(root)).violations).toEqual([
+    "roles/keeper/words.ts:1: names loans.lend, which the role does not pick, carry or hold from a toolkit every role holds: a role's words name only the tools it is listed",
+  ])
+})
+
+test("a role's file that imports another role's file or a toolkit's file with import() fails the check like a static import", async () => {
+  const root = await tree({
+    ...anApp,
+    "toolkits/loop/index.ts": `export const parts = {}\n`,
+    "roles/keeper/index.ts": roleFile("keeper", [], "Keep the shelf.", `export const later = async () => [await import("../lender/index"), await import("../../toolkits/loop/index")]\n`),
+    "roles/lender/index.ts": roleFile("lender", [], "Lend the jars."),
+  })
+  expect((await check(root)).violations).toEqual([
+    "roles/keeper/index.ts:2: imports ../../toolkits/loop/index: a role's file imports no toolkit's file, where its parts and code are: a role names tools by their call",
+    "roles/keeper/index.ts:2: imports ../lender/index: a role's file imports no other role's file: only a toolkit's file names two roles together",
+  ])
+})
+
 test("the roles in the tree and in tests/own keep apart: no rule about roles fails on them", async () => {
   expect((await check(repository)).violations.filter((one) => /^(roles|tests\/own\/roles)\//.test(one))).toEqual([])
 })
