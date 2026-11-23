@@ -37,6 +37,10 @@ const BOTH_FAMILIES = [1, 2] as const
 
 const LOCAL_NETWORKING = "NSAllowsLocalNetworking"
 
+const IPAD_TURNS = ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"] as const
+
+const PERMISSION = /^NS.*UsageDescription$/
+
 const PROJECT_TEAM = /^\s*DEVELOPMENT_TEAM\s*:\s*["']?([^"'\s]*)["']?\s*$/gm
 
 const SIGNED_TEAM = /^TeamIdentifier=(.*)$/m
@@ -66,10 +70,15 @@ export const infoRefusals = (plist: unknown, conf: Conf): readonly string[] => {
     [registers(info, SCHEME), `it does not register the ${SCHEME} link, so a pairing link would not open it`],
     [transport[LOCAL_NETWORKING] === true, "it does not allow local networking, so the simulator could not reach a relay on this Mac"],
     [BOTH_FAMILIES.every((family) => listOf(info.UIDeviceFamily).includes(family)), "it is not built for both the iPhone and the iPad"],
-    [!("NSCameraUsageDescription" in info), "it asks for the camera, and a pairing link is opened by the phone's own camera, not the app"],
+    [!("UIBackgroundModes" in info), "it asks to run in the background with UIBackgroundModes, and the phone app has nothing to do there: remove it"],
   ]
+  const unturned = IPAD_TURNS.filter((turn) => !listOf(info["UISupportedInterfaceOrientations~ipad"]).includes(turn))
+  const turns = unturned.length === 0 ? [] : [`it does not let the iPad turn to ${unturned.join(", ")}`]
+  const permissions = Object.keys(info)
+    .filter((key) => PERMISSION.test(key))
+    .map((key) => `it asks for a permission with ${key}, and the phone app asks for none (a pairing link is opened by the phone's own camera): remove it`)
   const transported = Object.keys(transport).filter((key) => key !== LOCAL_NETWORKING).map((key) => `its App Transport Security holds ${key}, and it may allow local networking only`)
-  return [...needs.flatMap(([held, why]) => (held ? [] : [why])), ...transported]
+  return [...needs.flatMap(([held, why]) => (held ? [] : [why])), ...turns, ...transported, ...permissions]
 }
 
 const tauri = (node: string, cli: string, cwd: string, args: readonly string[], env: Command["env"]): Command => ({ program: node, args: [cli, ...args], cwd, env, stdin: new Uint8Array() })

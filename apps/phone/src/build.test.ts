@@ -29,6 +29,7 @@ const GOOD_INFO = {
   CFBundleURLTypes: [{ CFBundleURLName: "dev.tend.gardens", CFBundleURLSchemes: ["tend-gardens"] }],
   NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
   UIDeviceFamily: [1, 2],
+  "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
 }
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -177,7 +178,7 @@ describe("the build for the iOS simulator", () => {
   test("refuses a built app whose Info.plist lacks what the app needs or holds what it must not", async () => {
     const { world } = await benched({ ...SETUP, info: { ...GOOD_INFO, NSCameraUsageDescription: "Scan the code" } })
     expect(refusedWith(await buildForSimulator(world, ASKED))).toBe(
-      `${APP}/Info.plist is not what Tend Gardens needs:\n- it asks for the camera, and a pairing link is opened by the phone's own camera, not the app`,
+      `${APP}/Info.plist is not what Tend Gardens needs:\n- it asks for a permission with NSCameraUsageDescription, and the phone app asks for none (a pairing link is opened by the phone's own camera): remove it`,
     )
   })
 })
@@ -195,11 +196,15 @@ describe("what the built Info.plist must say", () => {
       "its name is not Tend Gardens",
       "it does not register the tend-gardens link, so a pairing link would not open it",
       "it does not allow local networking, so the simulator could not reach a relay on this Mac",
+      "it does not let the iPad turn to UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight",
     ])
     expect(infoRefusals({ ...GOOD_INFO, CFBundleIdentifier: "dev.michiadas.tend.mobile" }, CONF)).toEqual(["its bundle id is not dev.tend.gardens"])
     expect(infoRefusals({ ...GOOD_INFO, CFBundleURLTypes: [{ CFBundleURLSchemes: ["tend"] }] }, CONF)).toEqual(["it does not register the tend-gardens link, so a pairing link would not open it"])
     expect(infoRefusals({ ...GOOD_INFO, NSAppTransportSecurity: { NSAllowsLocalNetworking: false } }, CONF)).toEqual(["it does not allow local networking, so the simulator could not reach a relay on this Mac"])
     expect(infoRefusals({ ...GOOD_INFO, UIDeviceFamily: [1] }, CONF)).toEqual(["it is not built for both the iPhone and the iPad"])
+    expect(infoRefusals({ ...GOOD_INFO, "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait"] }, CONF)).toEqual([
+      "it does not let the iPad turn to UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight",
+    ])
   })
 
   test("each thing it must not hold is named", () => {
@@ -208,7 +213,10 @@ describe("what the built Info.plist must say", () => {
     for (const key of ["NSAllowsArbitraryLoads", "NSAllowsArbitraryLoadsInWebContent", "NSAllowsArbitraryLoadsForMedia"]) expect(transport(key, true)).toEqual(besides(key))
     expect(transport("NSAllowsArbitraryLoads", false)).toEqual(besides("NSAllowsArbitraryLoads"))
     expect(transport("NSExceptionDomains", { "example.com": { NSExceptionAllowsInsecureHTTPLoads: true } })).toEqual(besides("NSExceptionDomains"))
-    expect(infoRefusals({ ...GOOD_INFO, NSCameraUsageDescription: "x" }, CONF)).toEqual(["it asks for the camera, and a pairing link is opened by the phone's own camera, not the app"])
+    for (const key of ["NSCameraUsageDescription", "NSLocalNetworkUsageDescription", "NSMicrophoneUsageDescription", "NSPhotoLibraryAddUsageDescription"]) {
+      expect(infoRefusals({ ...GOOD_INFO, [key]: "x" }, CONF)).toEqual([`it asks for a permission with ${key}, and the phone app asks for none (a pairing link is opened by the phone's own camera): remove it`])
+    }
+    expect(infoRefusals({ ...GOOD_INFO, UIBackgroundModes: ["remote-notification"] }, CONF)).toEqual(["it asks to run in the background with UIBackgroundModes, and the phone app has nothing to do there: remove it"])
   })
 
   test("an Info.plist that is not a dictionary is refused whole", () => {
