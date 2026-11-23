@@ -2,7 +2,7 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-PHONE-1 and PHONE-2.
+PHONE-1, PHONE-2, and the layout half of PHONE-7.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps, and the check
@@ -182,6 +182,38 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
   screenshots in light and dark. Demo.
 - **Old:** `packages/kit/src/screen.ts`, `phone-page-viewport.ts`,
   `PairedRoot.tsx`, as references.
+- **The layout half was built on 23 November,** ahead of PHONE-6, since
+  it needs no relay: the page is the same page over the socket. The
+  pairing, unreachable and outdated screens wait for PHONE-6.
+  - **The rule** is one function, `screenOf` in
+    `apps/app/src/screen/screen.ts`. A screen with no touch is a desktop,
+    whatever its width, and nothing changes there. With touch: up to
+    699px wide is a phone, one pane at a time; from 700px it is a tablet,
+    one pane at a time until 960px and the list beside the conversation
+    from there. An iPad held upright (820px) is one pane; turned on its
+    side it shows both.
+  - **A phone starts on the list,** with the Tendy that was left open
+    marked and its garden open around it. Where to start is decided once
+    the page has loaded: before that the width a phone reports is not its
+    own, and a Tendy was drawn for a frame.
+  - **One back,** at the top of a Tendy's page, returns to the list where
+    it was left.
+  - **A Tendy's page** stays at its bottom as what is above grows and as
+    the keyboard opens, with the composer above the keyboard.
+  - **An ask's choices** wrap whole and are a finger's height; its
+    own-words field too.
+  - **On touch** a garden's row says its state in words under its name,
+    the row's actions are behind "···", and every menu scrolls inside the
+    room it has.
+  - **Proved:** the app's own tests at each kind of screen, and
+    screenshots at 390 by 844, 820 by 1180 and 1180 by 820 in a browser
+    set to touch. Not yet in the simulator, and not on a device.
+  - **Left:** settings on a phone gets a pass of its own (the Appearance
+    switch is cut off, and "Settings" is headed twice). A phone's or an
+    iPad's own back gesture or button is not wired to the page's back;
+    that belongs with the shell in PHONE-8. On a phone the "Grows in"
+    list covers the menu it opened from, for lack of room beside it. The
+    composer's own pop-ups are not bounded to the room they have.
 - **Needs:** PHONE-6. **Ticket:** PHN-03.
 
 ### PHONE-8. The phone shell builds for the simulator

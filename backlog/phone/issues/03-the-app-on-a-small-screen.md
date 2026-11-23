@@ -10,8 +10,10 @@ Spec: [The phone and the iPad reach Tend Gardens](../spec.md), built by [the pla
 
 **What**: A client over the relay, as one more adapter of `packages/client`, that comes back whole after the line drops. On a phone: pairing, the list of Tendies, one conversation with its composer, answering an ask. On a tablet: the list beside the conversation.
 
-**How**: Blocks PHONE-6 and PHONE-7. Decision 5 of the spec sets what the client checks before it reads.
+**How**: Blocks PHONE-6 and PHONE-7. Decision 5 of the spec sets what the client checks before it reads. What is a phone, a tablet or a desktop is one rule, in `apps/app/src/screen/screen.ts`: no touch is a desktop; with touch, up to 699px is a phone, and a tablet shows the list beside the conversation from 960px.
 
 **Ref**: `packages/client/src/index.ts`, `apps/app/src/design-system.css`, `apps/app/src/shell`; `packages/kit/src/screen.ts` on `backup/main-before-gardens`.
 
 ## Comments
+
+- 2026-11-23: the layout half of PHONE-7 is built, reviewed twice by an agent that did not build it, and on `main`: one pane on a phone, the list beside the conversation on a wide tablet, asks answered in place. Left: the pairing, unreachable and outdated screens (after PHONE-6), settings on a phone, and the device's own back. Demo owed.
