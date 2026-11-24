@@ -74,6 +74,7 @@ export type ProposingBench = {
 export type PressingBench = {
   readonly home: TendyId
   wear(role: string): Tend | Promise<Tend>
+  press(call: string, input: Json): Promise<Answer>
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   pressed(tendy: TendyId): Promise<readonly PressKept[]>
   drawnOn(tendy: TendyId): Promise<readonly DrawnOn[]>
@@ -2156,6 +2157,19 @@ export const pressing = (make: MakePressingBench): void => {
       expect(said).toEqual([["ship it on Friday", "Tell it"]])
     })
 
+    test("a toolkit's own tool that draws, run by the person's press, draws on the pressed board as that toolkit; the person calling it with no press is refused and nothing is drawn", async () => {
+      const marked: View = { kind: "prose", markdown: "Marked" }
+      const sketch = toolkit("sketch", { mark: { says: "Marks the board it was pressed on.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", marked) } }, [])
+      const b = await make([sketch], [plain("keeper", [])])
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, { kind: "press", label: "Mark it", tool: "sketch.mark", input: {}, open: [], glyph: null })
+      const pressed = await b.pressOn(own, { region: CANVAS, at: 0, label: "Mark it", tool: "sketch.mark", input: {} })
+      const unpressed = await b.press("sketch.mark", {})
+      expect([pressed, (await b.drawnOn(own)).at(-1)]).toEqual([done("drawn", CANVAS), { region: CANVAS, view: marked, made: { kind: "toolkit", toolkit: "sketch" as never } }])
+      expect([refusedSaying(unpressed, "on a press, by the toolkit whose tool the press ran"), await b.drawnOn(b.home)]).toEqual([["denied", true], []])
+    })
+
     test("a Tendy a press starts is briefed with the brief the press drew, and none of what it was told reads as typed", async () => {
       const crew = toolkit("crew", { start: { says: "Starts a writer with a brief.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start("writer", input.brief, "inside") } }, [])
       const b = await make([crew], [plain("writer", [])])
@@ -2194,6 +2208,8 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       const pressed = await b.pressOn(own, turnOff)
       expect([kindOf(pressed), field(pressed, "set"), field(pressed, "setting")]).toEqual(["done", "merge-hold", "off"])
       expect([await settingOf(fixer), await settingOf(lead)]).toEqual(["off", "off"])
+      const shown = JSON.stringify((await b.drawnOn(own)).at(-1)?.view ?? null)
+      expect([shown.includes('"words":"Off"'), shown.includes('"label":"Turn on","tool":"values.set"')]).toEqual([true, true])
     })
   })
 }

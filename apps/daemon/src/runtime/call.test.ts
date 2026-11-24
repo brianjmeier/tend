@@ -1062,7 +1062,7 @@ describe("a Tendy proposes a change to its own board", () => {
 })
 
 describe("a Tendy fills its own board", () => {
-  const FILLED_BY_TENDY = "a board is filled by its Tendy, in its own hand, and drawn on by a toolkit's own code for its garden: the person and a supervisor fill none, and only a Tendy puts up a page"
+  const FILLED_BY_TENDY = "a board is filled by its Tendy, in its own hand, drawn on by a toolkit's own code for its garden, and on a press, by the toolkit whose tool the press ran: the person and a supervisor fill none, and only a Tendy puts up a page"
 
   test("a Tendy's page and draw reach the draws with the Tendy and the region", async () => {
     const b = await bench(asIs)

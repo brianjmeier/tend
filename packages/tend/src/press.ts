@@ -1,6 +1,6 @@
-import { filledInput, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type View } from "../../protocol/src/index"
+import { filledInput, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
-import { canonical } from "./ports"
+import { canonical, type Caller, type MadeBy } from "./ports"
 import { InputShapeRefused, isRequiredNode, validateToolInput, type SchemaNode, type ToolInputSchema } from "./tool-schema"
 
 export type Sent = { readonly region: RegionId; readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
@@ -63,6 +63,17 @@ export const heldPress = (name: string, shown: Shown, sent: Sent, inputOf: Input
   const input = inputHeld(press, schema, sent.input)
   if (input.kind === "refused") return refusing(input.why)
   return { kind: "held", press, input: sent.input, drawnBy: shown.drawnBy }
+}
+
+export const DRAWN_BY_ITS_TENDY = "a board is filled by its Tendy, in its own hand, drawn on by a toolkit's own code for its garden, and on a press, by the toolkit whose tool the press ran: the person and a supervisor fill none, and only a Tendy puts up a page"
+
+export type Drawer = { readonly board: TendyId; readonly made: Maker }
+
+export const drawerOf = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | null): Drawer | null => {
+  if (caller.kind === "tendy") return { board: caller.who.tendy, made: { kind: "tendy", tendy: caller.who.tendy } }
+  if (toolkit === null) return null
+  const pressed = caller.kind === "person" && madeBy.kind === "pressed"
+  return caller.kind === "toolkit" || pressed ? { board: caller.garden, made: { kind: "toolkit", toolkit } } : null
 }
 
 export const drawnRefusal = (view: View, inputOf: InputOf): string | null => {

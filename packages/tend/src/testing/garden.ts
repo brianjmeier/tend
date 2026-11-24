@@ -84,7 +84,7 @@ import { boardRefusal, componentCatalogue, declaredComponents, startedBoard, sta
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { drawnRefusal, heldPress, pressEndedOf, type InputOf, type Sent, type Shown } from "../press"
+import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pressEndedOf, type InputOf, type Sent, type Shown } from "../press"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -248,14 +248,6 @@ const settledSoon = async (work: Promise<void>): Promise<void> => {
 }
 
 const AUTOMATIONS = SettingId.spelled("automations")
-
-const drawnOnBoardOf = (caller: Caller): TendyId => (caller.kind === "tendy" && caller.who.kind === "tendy" ? caller.who.tendy : caller.garden)
-
-const makerOf = (caller: Caller, toolkit: ToolkitId | null): Maker => {
-  if (caller.kind === "tendy" && caller.who.kind === "tendy") return { kind: "tendy", tendy: caller.who.tendy }
-  if (caller.kind === "toolkit" && toolkit !== null) return { kind: "toolkit", toolkit }
-  return { kind: "unknown" }
-}
 
 export const garden = (planted: Planted): Garden => {
   const fake = fakeWorld(FAKE_START)
@@ -737,7 +729,9 @@ export const garden = (planted: Planted): Garden => {
     draw: async (tend, toolkit, region, view) => {
       const wrong = drawnRefusal(view, inputAt)
       if (wrong !== null) return refused("invalid", wrong)
-      kept.draws.push({ by: tend.caller.who, on: drawnOnBoardOf(tend.caller), region, view, made: makerOf(tend.caller, toolkit) })
+      const drawer = drawerOf(tend.caller, tend.madeBy, toolkit)
+      if (drawer === null) return refused("denied", DRAWN_BY_ITS_TENDY)
+      kept.draws.push({ by: tend.caller.who, on: drawer.board, region, view, made: drawer.made })
       return done("drawn", region)
     },
     page: async (tend, region, page, body) => {

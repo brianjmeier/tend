@@ -45,7 +45,7 @@ import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src
 import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
-import { drawnRefusal, fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
+import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { partKey, partKeyIn, storeOver } from "./stores"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -154,7 +154,7 @@ const nobodyRuled = (over: readonly Over[], name: string): string => {
   return `${toolkits.join(", ")} ${toolkits.length === 1 ? "supervises" : "supervise"} ${name}, but ${toolkits.length === 1 ? "rules" : "rule"} on nothing its program runs by itself, so nobody judged this`
 }
 
-const NOT_ITS_TENDY = refused("denied", "a board is filled by its Tendy, in its own hand, and drawn on by a toolkit's own code for its garden: the person and a supervisor fill none, and only a Tendy puts up a page")
+const NOT_ITS_TENDY = refused("denied", DRAWN_BY_ITS_TENDY)
 
 const cancelled = (signal: AbortSignal): Answer => refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
 
@@ -447,11 +447,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(voiceOf(tend.caller.who, tend.madeBy), to, body))),
     draw: async (tend, toolkit, region, view) => {
-      const caller = tend.caller
       const wrong = drawnRefusal(view, inputOf)
       if (wrong !== null) return refused("invalid", wrong)
-      if (caller.kind === "toolkit" && toolkit !== null) return draw(caller.garden, region, view, { kind: "toolkit", toolkit })
-      return asTendy(caller, NOT_ITS_TENDY, (tendy) => draw(tendy, region, view, { kind: "tendy", tendy }))
+      const drawer = drawerOf(tend.caller, tend.madeBy, toolkit)
+      return drawer === null ? NOT_ITS_TENDY : draw(drawer.board, region, view, drawer.made)
     },
     page: async (tend, region, id, body) => asTendy(tend.caller, NOT_ITS_TENDY, (tendy) => page(tendy, region, id, body)),
     propose: async (tend, edit) => asTendy(tend.caller, refused("denied", PROPOSED_BY_ITS_TENDY), (tendy) => propose(tendy, edit)),
