@@ -16,3 +16,4 @@ Spec: [The phone and the iPad reach Tend Gardens](../spec.md), built by [the pla
 
 ## Comments
 - 2026-11-23: built as PHONE-1 and PHONE-2, reviewed by an agent that did not build it, and on `main`. The relay runs in process, as a program on this Mac and as a Worker; the Worker on Cloudflare itself is proved at PHONE-10. What changed from the old relay is under each block in the plan.
+- 2026-11-24: RELAY-1 and RELAY-2 are built, reviewed by an agent that did not build them, fixed, and on `main`. A relay that records every address and every frame holds nothing that was said, what a daemon tells a relay is a closed list, and `apps/relay/README.md` says how to run a relay on a computer of your own, in a container or on Cloudflare. Frames are not padded yet: a frame's length can give away which call was made. Brian ruled on 24 November to pad them, as RELAY-3.

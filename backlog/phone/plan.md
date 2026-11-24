@@ -2,7 +2,8 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-PHONE-1 to PHONE-5, the layout half of PHONE-7, and PHONE-8 for iOS.
+PHONE-1 to PHONE-5, RELAY-1, RELAY-2, the layout half of PHONE-7, and
+PHONE-8 for iOS.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps, and the check
@@ -103,6 +104,79 @@ changes. PHONE-10 to PHONE-12 each need Brian's word when reached.
   - **Renamed:** the old "home" seal is the daemon's seal. The text keys
     are derived from did not change.
 - **Ticket:** PHN-01.
+
+### RELAY-1. A relay that records everything learns nothing
+
+Brian's rule of 23 November: the line through a relay is sealed end to
+end, and a relay reads no data.
+
+- **Changes:** tests and the list they hold, nothing a phone or a daemon
+  does. `apps/daemon/src/phone/relay-reads-nothing.test.ts`, `told.ts`
+  and `told.test.ts`.
+- **Proves:** a relay that keeps every address dialled and every frame it
+  carries, on both doors, holds none of: the pairing code, a phone's
+  name, key or id, the daemon's private keys, a sealed line's session,
+  the challenge a daemon sets a phone, what a phone asks, the answer, the
+  data stream, a refusal's words, the app's credential. A relay that
+  changes a bit of a frame, drops one, sends one twice or swaps two
+  breaks the line at that frame, and nothing of it is served.
+- **Keeps:** the seal and the relay's wire, byte for byte.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed.
+  - **What a daemon tells a relay is a closed list,** `TOLD` in
+    `told.ts`: 25 fixed sentences and 7 close codes. A sentence made
+    from anything a phone or a person wrote does not compile. Each is
+    made to happen in `told.test.ts`, except two that no phone or relay
+    can cause (the seal failing to seal, a claim that cannot be signed).
+  - **The proof checks values, not kinds:** each address dialled is the
+    route's address and nothing more, and every field of every control a
+    daemon or a phone sends is compared with what it must be.
+  - **What a relay does see** is written out in `apps/relay/README.md`:
+    the route and the daemon's route key, each handshake's public keys
+    and the daemon's fingerprint, each frame's length, time and
+    direction, whether a phone has proved itself, pings, and how each
+    line ended.
+  - **A frame's length can give away which call was made.** Frames are
+    not padded here, as in the old app and its Rust version. Brian ruled
+    on 24 November to pad them: that is RELAY-3.
+  - **Not proved here:** the relay in the proof is `core.ts` with test
+    glue in place of `program.ts` and `worker.ts`. The real program is
+    run at PHONE-9, the Worker on Cloudflare at PHONE-10.
+- **Needs:** PHONE-4. **Ticket:** PHN-01.
+
+### RELAY-2. Your own relay, on any computer
+
+Brian's rules of 23 November: no sign-in, no coupling to Cloudflare, and
+instructions a person can follow on a computer of their own.
+
+- **Changes:** `apps/relay/README.md`, `apps/relay/Dockerfile`, the root
+  script `bun run relay`, and a check in `tooling/check-boundaries.ts`.
+- **Proves:** `bun run relay --port 8080` starts a relay from a copy of
+  the repository with nothing else installed. The container image holds
+  exactly the files the relay imports and installs nothing. Only
+  `worker.ts` and `alarm.ts` may name Cloudflare; any other file under
+  `apps/relay` that does fails `bun run check-deps`. Every command and
+  every sentence the instructions quote from the app is checked against
+  the code (`readme.test.ts`).
+- **Keeps:** the relay's code. No default relay: a daemon dials the one
+  written in its settings.
+- **Old:** `apps/relay/README.md`, `Dockerfile` and `run-local.sh`, left
+  behind when PHONE-1 brought the relay over.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed.
+  - **Accounts:** Tend has none and no sign-in of its own. A route is a
+    key; a phone pairs by a link and a code. Where a relay is hosted
+    needs what that host needs: nothing for a computer of your own, a
+    Tailscale account for a tailnet, a domain name for a public name, a
+    Cloudflare account for the Worker.
+  - **Run here:** the program, and the image built and run with a daemon
+    on this Mac pointed at it. **Not run here,** written from each
+    one's documentation: Tailscale `serve`, Caddy, and the Cloudflare
+    deploy.
+  - **A phone reaches a relay over `https` only** (decision F38), so a
+    computer at home needs Tailscale or Caddy in front. The instructions
+    give both.
+- **Needs:** PHONE-1. **Ticket:** PHN-01.
 
 ## The daemon
 
