@@ -4,7 +4,7 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, EX-1, PR-1, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, EX-1, PR-1, PR-3, PR-4, PR-5, the
 letter of PR-6, PRESS-1 and DRAW-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -1075,6 +1075,34 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
   `apps/daemon/src/registry/index.test.ts`,
   `apps/daemon/src/boards/index.test.ts`, with a case on a board kept in
   the shape `main` has today; `tests/acceptance`.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed.
+  - **Before the next install, your folder changes in two places.**
+    1. Every toolkit declares `components`. One with none writes
+       `components: {}`.
+    2. Every role writes `board: "<toolkit>.<name>"` where it wrote
+       `template: "<name>"`. The five that shipped are `board.home`,
+       `board.garden`, `board.blank`, `board.agent` and
+       `board.code-tendy`; the Fixer's is `pr.pull-request`.
+    A folder that has not changed is refused at load, and the refusal
+    says what to write: `template "garden"` is told `board.garden`.
+  - **What an installed build keeps:** a board a garden locked reads as
+    it did. Saved templates in the state document are removed on first
+    start; no screen ever used them. One that cannot be removed is
+    reported and the daemon still starts.
+  - **One region in trouble is one region in trouble.** A region whose
+    component is not loaded says so in words, and the rest of the board
+    draws and changes.
+  - **A board from an older daemon on a linked machine** reads as one in
+    no trouble, so its Tendies stay listed.
+  - **A name is found only where its toolkit declares it.** A tool, an
+    open tool, a part, a component, a source or a padding called
+    `constructor` or `toString` was found on every JavaScript object: a
+    part called `constructor` crashed the daemon and one called
+    `toString` was handed as done. All are refused as unknown now,
+    through one helper.
+  - **Removed:** the two unused views, `board` and `placed`, and the
+    daemon's two calls for saved templates.
 - **Needs:** HAND-4 on `main`, since both change the toolkit declaration.
 
 ### COMP-2. A garden says which component a role starts with
@@ -1093,6 +1121,18 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
 - **Keeps:** with nothing set, every board starts as in COMP-1.
 - **Check:** `apps/daemon/src/settings/index.test.ts`,
   `apps/daemon/src/boards/index.test.ts`.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed.
+  - **The setting is `roles.board`,** "The board each role starts from
+    here", in a garden's settings. The nearest pair whose component is
+    loaded wins; a pair whose component is not loaded is passed over.
+    The page does not yet say when one was passed over.
+  - **A board left as it started keeps nothing,** so it follows the
+    setting again. A proposal that was discarded used to pin it.
+  - **Not yet picked:** the role is picked, and the component is typed
+    as `board.garden`. A wrong one is refused when written, naming the
+    loaded ones. A picker for it is the next piece, since settings are
+    picked and not typed (PICK-1).
 - **Needs:** COMP-1, CARRY-2.
 
 ### COMP-3. A region shows a component a toolkit declared

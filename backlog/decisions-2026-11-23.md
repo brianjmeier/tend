@@ -104,6 +104,22 @@ on `main`. Nothing in the app presses until PRESS-2.
 | R16 | A press is checked when it is drawn: a label of at most 60 characters, a field fixed or open but not both, an open field the tool takes. | Checking only when it is pressed. | A press that can never be sent should not be on the board. | One file, `packages/protocol/src/press-input.ts`. |
 | R17 | After the automatic security review of the push: Safety's reviewer is shown when a cited press was made, that it ran its call once then, and who drew it; and a cut value in Tend's line says how many characters are not shown. Two things stay as the plan rules them. A press that ran can be cited again for the same call later: nothing spends it. And a press that ran clears the count of refusals, as a typed line does. | Spending a press on its first citation; not clearing the count when the gated Tendy drew the press. | A press can only be cited for the very call it ran (R13), so what is left is the same call run again, and the reviewer now sees how old the press is. Spending needs a kept list of spent presses. The count is the plan's rule. | Spending: a kept mark per press in `toolkits/safety-rules`, about a day. Say so and it is built. |
 
+## Components (COMP-1, COMP-2)
+
+Built, reviewed by an agent that did not build it, fixed, and on `main`.
+**The next install needs two changes in your folder first:** every
+toolkit declares `components`, and every role writes `board` where it
+wrote `template`. They are under COMP-1 in `backlog/own-toolkits/plan.md`.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| C1 | `components` is required of every toolkit, and a role's field is `board`, written `<toolkit>.<name>`. A folder written before is refused at load with what to write. | Reading the old `template` for a while, or treating a missing `components` as none. | Your ruling on options and defaults: a field is required or it is not there. Two spellings of one thing would both have to be kept working. | Your folder changes in two places; the refusal names them. |
+| C2 | The five boards Tend shipped are components of the `board` toolkit, and the Fixer's is a component of `pr`. Each is compared, region by region, with the board `main` started that role from. | Keeping a fixed list in the protocol beside the declared ones. | Two lists of the same thing. With one, a board of yours and a board of Tend's are declared the same way. | None needed. |
+| C3 | Saved templates in the state document are removed on first start, and the two calls that wrote them are gone. | Carrying them over as components. | No screen ever wrote or read one. One that cannot be removed is reported and the daemon still starts. | None: nothing of yours was in them. |
+| C4 | A board nobody locked is read from its start each time it is shown, so `roles.board` changes the boards of Tendies already running. A locked board is untouched. | Fixing a board at the moment its Tendy starts. | A board that was never arranged has nothing of its own to keep. A discarded proposal used to pin a board to its old start; that is fixed. | One function, `startedFrom`. |
+| C5 | A name written by a call, a file or a person is looked up only in what its toolkit declares, through one helper (`declaredIn`). | Fixing the one lookup the review found. | The review found `board.constructor` accepted as a component. The same lookup was written in nine places: a part called `constructor` crashed the daemon, and one called `toString` was handed as done. | None needed. |
+| C6 | The component in `roles.board` is typed, and refused when written if nothing loaded declares it. A picker is the next piece. | Holding the block for the picker. | The block is whole without it and the refusal names the loaded ones. Your ruling stands that settings are picked, so it is not left there. | A new kind of control, as `role` and `toolkit` have. |
+
 ## The review loop (LOOP-1 to LOOP-3)
 
 Built, reviewed by an agent that did not build it, fixed, and on `main`

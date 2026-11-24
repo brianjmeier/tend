@@ -18,3 +18,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 - 2026-11-22: written from Brian's rulings 27 to 30 in the spec.
 - 2026-11-22: the word is component (rulings 34 and 35): "I like that!". The blocks were LAY-1 to LAY-3 for an hour and are COMP-1 to COMP-4 now; the file keeps its first name.
+- 2026-11-24: COMP-1 and COMP-2 are built, reviewed by an agent that did not build them, fixed, and on `main`. A toolkit declares components, a role names one as `<toolkit>.<name>`, and a garden's `roles.board` setting says which one a role starts from there. Before the next install Brian's folder writes `components` in each toolkit and `board` where a role wrote `template`. The component in `roles.board` is typed and not yet picked.
