@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react"
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
-import { phoneView, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView } from "../../../../packages/view/src/phone"
+import { phoneView, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH, RELAY_RUN, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
 import type { QrCode } from "../../../../packages/view/src/qr"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press } from "../kit/primitives"
@@ -21,6 +21,8 @@ const QUIET_ZONE = 4
 
 export type Copy = { readonly kind: "clipboard"; readonly copy: (text: string) => Promise<void> } | { readonly kind: "none" }
 
+export type Opens = { readonly kind: "outside"; readonly open: (url: string) => void } | { readonly kind: "none" }
+
 export type PhoneCalls = {
   readonly state: () => Promise<PhoneShown | Refused | Waits>
   readonly write: (id: string, value: Json) => Promise<Answer | Refused | Waits>
@@ -28,15 +30,17 @@ export type PhoneCalls = {
   readonly revoke: (device: string) => Promise<Answer | Refused | Waits>
   readonly rekey: () => Promise<Answer | Refused | Waits>
   readonly copy: Copy
+  readonly opens: Opens
 }
 
-export const phoneCalls = (client: Client, machine: string, copy: Copy): PhoneCalls => ({
+export const phoneCalls = (client: Client, machine: string, copy: Copy, opens: Opens): PhoneCalls => ({
   state: () => client.call("phone.state", { machine }),
   write: (id, value) => client.call("settings.writeOn", { machine, id: SettingId.spelled(id), path: [], value }),
   pair: () => client.call("phone.pair", { machine }),
   revoke: (device) => client.call("phone.revoke", { machine, device }),
   rekey: () => client.call("phone.rekey", { machine }),
   copy,
+  opens,
 })
 
 const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>): { readonly reading: PhoneReading; readonly reread: () => Promise<void> } => {
@@ -174,30 +178,66 @@ function Rekey({ act, rekey }: { readonly act: (call: () => Promise<Answer | Ref
   )
 }
 
-function Relay({ written, onSave }: { readonly written: string; readonly onSave: (relay: string) => Promise<void> }) {
-  const [draft, setDraft] = useState(written)
-  useEffect(() => setDraft(written), [written])
+const ADVICE = "m-0 break-words text-meta text-ink"
+
+function Instructions({ opens }: { readonly opens: Opens }) {
+  if (opens.kind === "none") return <p className="m-0 select-all break-all font-mono text-meta text-ink">{RELAY_INSTRUCTIONS}</p>
   return (
-    <div className={cx(ROW, "flex-wrap")}>
-      <label htmlFor="phone-relay" className="w-[150px] flex-none break-words text-ink">
-        The relay's address
-      </label>
-      <input
-        id="phone-relay"
-        type="text"
-        placeholder="https://relay.example"
-        value={draft}
-        className={INPUT}
-        onChange={(event) => setDraft(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) void onSave(draft.trim())
-        }}
-      />
-      {draft.trim() === written ? null : (
-        <Press kind="quiet" icon="check" onClick={() => void onSave(draft.trim())}>
-          Save
-        </Press>
+    <Press kind="quiet" icon="external" onClick={() => opens.open(RELAY_INSTRUCTIONS)}>
+      How to run a relay
+    </Press>
+  )
+}
+
+function Advice({ advice, refused, opens }: { readonly advice: RelayAdvice | null; readonly refused: string | null; readonly opens: Opens }) {
+  const why = refused ?? (advice?.kind === "refused" ? advice.why : null)
+  if (why === null && advice === null) return null
+  return (
+    <div className="flex flex-col items-start gap-2 py-2">
+      {why === null ? (
+        <>
+          <p className={ADVICE}>{RELAY_REACH}</p>
+          <p className={ADVICE}>{RELAY_RUN}</p>
+          <code className="select-all rounded-press bg-card px-2 py-1 font-mono text-meta text-ink">{RELAY_COMMAND}</code>
+        </>
+      ) : (
+        <Note notice={{ words: why, tone: "error" }} />
       )}
+      <p className={ADVICE}>{RELAY_HTTPS}</p>
+      <Instructions opens={opens} />
+    </div>
+  )
+}
+
+function Relay({ written, advice, opens, onSave }: { readonly written: string; readonly advice: RelayAdvice | null; readonly opens: Opens; readonly onSave: (relay: string) => Promise<string | null> }) {
+  const [draft, setDraft] = useState(written)
+  const [refused, setRefused] = useState<string | null>(null)
+  useEffect(() => setDraft(written), [written])
+  const save = async (): Promise<void> => setRefused(await onSave(draft.trim()))
+  return (
+    <div data-phone-relay="">
+      <div className={cx(ROW, "flex-wrap")}>
+        <label htmlFor="phone-relay" className="w-[150px] flex-none break-words text-ink">
+          The relay's address
+        </label>
+        <input
+          id="phone-relay"
+          type="text"
+          placeholder="https://relay.example"
+          value={draft}
+          className={INPUT}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) void save()
+          }}
+        />
+        {draft.trim() === written ? null : (
+          <Press kind="quiet" icon="check" onClick={() => void save()}>
+            Save
+          </Press>
+        )}
+      </div>
+      <Advice advice={advice} refused={refused} opens={opens} />
     </div>
   )
 }
@@ -231,11 +271,16 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
     setWhy(outcome.kind === "answer" ? null : outcome.why)
     await reread()
   }
+  const saveRelay = async (relay: string): Promise<string | null> => {
+    const refused = noticeOf(await calls.write(PHONE_RELAY_SETTING, relay))
+    await reread()
+    return refused
+  }
   const devices: readonly Shown[] = view.devices.map((device) => ({ ...device, revoke: () => calls.revoke(device.id) }))
   return (
     <section aria-label="The phone" data-phone={machine} className="px-[10px]">
       <h3 className="m-0 mt-2 flex h-7 items-center text-meta font-medium text-muted">The phone</h3>
-      <Said view={view} />
+      {view.relay?.kind === "refused" ? null : <Said view={view} />}
       {view.setting === null ? null : (
         <>
           <div className={cx(ROW, "flex-wrap")}>
@@ -244,7 +289,7 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
               {view.setting.on ? "Turn off" : "Turn on"}
             </Press>
           </div>
-          <Relay written={view.setting.relay} onSave={(relay) => act(() => calls.write(PHONE_RELAY_SETTING, relay))} />
+          <Relay written={view.setting.relay} advice={view.relay} opens={calls.opens} onSave={saveRelay} />
         </>
       )}
       {view.canPair ? (

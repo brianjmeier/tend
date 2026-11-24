@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
 import { SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES } from "../../../packages/protocol/src/seal"
 import { realWorld } from "../../../packages/world/src/real"
-import { phoneView } from "../../../packages/view/src/phone"
+import { phoneView, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH } from "../../../packages/view/src/phone"
 import type { PhoneLine } from "../../../packages/protocol/src/phone"
 import { LINK_LADDER_MS, LINK_PING_MS } from "../../daemon/src/phone/link"
 import { TOLD } from "../../daemon/src/phone/told"
@@ -104,4 +104,12 @@ test("each host answers its health as the README says", async () => {
     true,
     true,
   ])
+})
+
+test("what the phone's settings quote from these instructions is here: no relay run for you, the one command, https only and its two ways, and the address they open is this file's", async () => {
+  const text = await readme()
+  const own = sectionOf(text, "Run your own")
+  const https = own.slice(own.indexOf("Two ways to put `https` in front"))
+  const quoted = [RELAY_REACH.slice(RELAY_REACH.indexOf("Tend runs")), RELAY_HTTPS.slice(0, RELAY_HTTPS.indexOf(","))]
+  expect([quoted.filter((said) => !own.includes(said)), own.includes(`${RELAY_COMMAND}\n`) || own.includes(`${RELAY_COMMAND} `), ["Tailscale", "Caddy"].filter((way) => !RELAY_HTTPS.includes(way) || !https.includes(way)), RELAY_INSTRUCTIONS.endsWith("/apps/relay/README.md")]).toEqual([[], true, [], true])
 })

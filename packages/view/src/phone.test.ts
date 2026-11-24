@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { phoneView } from "./phone"
+import { phoneView, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH, RELAY_RUN } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
@@ -32,7 +32,7 @@ describe("the phone, as a machine's settings say it", () => {
       said(shown({ kind: "up" }, [DEVICE, { ...DEVICE, id: "otherdevicefingerprintabcdefghij", name: "Tablet" }])),
     ]).toEqual([
       ["quiet", "The phone is off."],
-      ["quiet", "No relay's address is set, so there is nothing to scan yet."],
+      ["quiet", "No relay is set."],
       ["refused", "The relay's address is kept but not dialled: plain http would carry the line in the clear"],
       ["working", "Dialling the relay."],
       ["working", "Dialling the relay again, try 3: the relay did not answer"],
@@ -45,10 +45,32 @@ describe("the phone, as a machine's settings say it", () => {
     ])
   })
 
+  test("with no relay written, on or off, it says how a phone reaches the machine, that Tend runs no relay, the one command that starts one, and where the full instructions are", () => {
+    const unset = (on: boolean) => phoneView({ kind: "read", shown: { ...shown(on ? { kind: "no-relay" } : { kind: "off" }, [], on), relay: "" } }, NOW).relay
+    expect([unset(true), unset(false), RELAY_REACH, RELAY_RUN, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS]).toEqual([
+      { kind: "unset" },
+      { kind: "unset" },
+      "A phone reaches this machine through a relay. Tend runs no relay for you.",
+      "Run one on a computer of your own, from a copy of Tend's repository:",
+      "bun run relay --port 8080",
+      "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it.",
+      "https://github.com/brianjmeier/tend/blob/main/apps/relay/README.md",
+    ])
+  })
+
+  test("a relay's address the machine keeps but will not dial is said beside the address; one it dials needs no advice", () => {
+    const relayOf = (line: PhoneLine) => phoneView({ kind: "read", shown: shown(line) }, NOW).relay
+    expect([relayOf({ kind: "unusable-relay", why: "plain http would carry the line in the clear" }), relayOf({ kind: "up" }), relayOf({ kind: "refused", why: "the claim does not own this route" })]).toEqual([
+      { kind: "refused", why: "The relay's address is kept but not dialled: plain http would carry the line in the clear" },
+      null,
+      null,
+    ])
+  })
+
   test("before the machine answers it says it is asking, a refusal is said in the machine's words, and neither offers the switch", () => {
     expect([phoneView({ kind: "reading" }, NOW), phoneView({ kind: "refused", why: "this read waits for the link to devbox" }, NOW)]).toEqual([
-      { tone: "working", words: "Asking about the phone.", setting: null, canPair: false, pairing: null, ended: null, devices: [] },
-      { tone: "refused", words: "this read waits for the link to devbox", setting: null, canPair: false, pairing: null, ended: null, devices: [] },
+      { tone: "working", words: "Asking about the phone.", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] },
+      { tone: "refused", words: "this read waits for the link to devbox", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] },
     ])
   })
 

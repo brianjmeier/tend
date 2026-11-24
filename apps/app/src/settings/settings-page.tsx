@@ -109,7 +109,7 @@ function Accounts({ client, machine, now, viewer }: { readonly client: Client; r
 
 function Phone({ client, machine, now }: { readonly client: Client; readonly machine: string; readonly now: number }) {
   const words = useContext(WordsContext)
-  const calls = useMemo(() => phoneCalls(client, machine, words === null ? { kind: "none" } : { kind: "clipboard", copy: words.copy }), [client, machine, words])
+  const calls = useMemo(() => (words === null ? phoneCalls(client, machine, { kind: "none" }, { kind: "none" }) : phoneCalls(client, machine, { kind: "clipboard", copy: words.copy }, { kind: "outside", open: words.open })), [client, machine, words])
   return <PhoneSection calls={calls} machine={machine} now={now} />
 }
 

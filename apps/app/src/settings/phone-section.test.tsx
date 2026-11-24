@@ -8,7 +8,9 @@ import type { Answer, Json } from "../../../../packages/protocol/src/index"
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../../../packages/protocol/src/phone"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
-import { PhoneSection, type Copy, type PhoneCalls } from "./phone-section"
+import { PhoneSection, type Copy, type Opens, type PhoneCalls } from "./phone-section"
+import { RELAY_IN_THE_CLEAR } from "../../../../packages/protocol/src/phone"
+import { RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH, RELAY_RUN } from "../../../../packages/view/src/phone"
 
 afterEach(cleanup)
 
@@ -18,8 +20,11 @@ const PHONE: PhoneDevice = { id: "devicefingerprintabcdefghijklmno", name: "Bria
 
 const done = (said: string): Answer => ({ kind: "done", done: { [said]: true } as never })
 
-const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy) => {
-  let shown: PhoneShown = { on: line.kind !== "off", relay: "http://127.0.0.1:8787", line, devices, pairing: null, ended: null }
+const opened: string[] = []
+const OUTSIDE: Opens = { kind: "outside", open: (url) => void opened.push(url) }
+
+const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy, relay = "http://127.0.0.1:8787") => {
+  let shown: PhoneShown = { on: line.kind !== "off", relay, line, devices, pairing: null, ended: null }
   const sent: string[] = []
   const calls: PhoneCalls = {
     state: async () => shown,
@@ -45,6 +50,7 @@ const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy)
       return done("rekeyed")
     },
     copy,
+    opens: OUTSIDE,
   }
   return { calls, sent }
 }
@@ -78,7 +84,48 @@ describe("the phone under a machine in settings", () => {
     const field = view.getByLabelText("The relay's address")
     await act(async () => void fireEvent.change(field, { target: { value: " https://relay.example " } }))
     await press(view.getByRole("button", { name: "Save" }))
-    expect([view.getByText("No relay's address is set, so there is nothing to scan yet.").textContent, sent]).toEqual(["No relay's address is set, so there is nothing to scan yet.", ['write phone.relay "https://relay.example"']])
+    expect([view.getByText("No relay is set.").textContent, sent]).toEqual(["No relay is set.", ['write phone.relay "https://relay.example"']])
+  })
+
+  test("with no relay written, beside the address it says a phone reaches the machine through a relay that Tend does not run, the one command that starts one, https only, and one press opens the full instructions", async () => {
+    const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
+    const view = await shownWith(calls)
+    const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
+    const said = [RELAY_REACH, RELAY_RUN, RELAY_COMMAND, RELAY_HTTPS].map((words) => relay.getByText(words).textContent)
+    await press(relay.getByRole("button", { name: "How to run a relay" }))
+    expect([said, view.getAllByText("No relay is set.").length, opened.at(-1)]).toEqual([[RELAY_REACH, RELAY_RUN, RELAY_COMMAND, RELAY_HTTPS], 1, RELAY_INSTRUCTIONS])
+  })
+
+  test("off with no relay written, it says the phone is off, and the relay's advice is still there to follow", async () => {
+    const { calls } = keptPhone({ kind: "off" }, [], CLIPBOARD, "")
+    const view = await shownWith(calls)
+    const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
+    expect([view.getByText("The phone is off.").textContent, relay.getByText(RELAY_REACH).textContent, relay.getByRole("button", { name: "How to run a relay" }).textContent]).toEqual(["The phone is off.", RELAY_REACH, "How to run a relay"])
+  })
+
+  test("an address the machine refuses as it is saved is said beside it, with the two ways to give a relay https and the press to the instructions", async () => {
+    const { calls, sent } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
+    const refusing: PhoneCalls = { ...calls, write: async (id, value) => (id === "phone.relay" ? refusal("invalid", RELAY_IN_THE_CLEAR) : calls.write(id, value)) }
+    const view = await shownWith(refusing)
+    await act(async () => void fireEvent.change(view.getByLabelText("The relay's address"), { target: { value: "http://192.168.1.20:8080" } }))
+    await press(view.getByRole("button", { name: "Save" }))
+    const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
+    expect([relay.getByRole("alert").textContent, relay.getByText(RELAY_HTTPS).textContent, relay.getByRole("button", { name: "How to run a relay" }).textContent, sent]).toEqual([RELAY_IN_THE_CLEAR, RELAY_HTTPS, "How to run a relay", []])
+  })
+
+  test("a kept address the machine will not dial is said beside it and not above, with the two ways to give a relay https", async () => {
+    const { calls } = keptPhone({ kind: "unusable-relay", why: RELAY_IN_THE_CLEAR }, [], CLIPBOARD, "http://192.168.1.20:8080")
+    const view = await shownWith(calls)
+    const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
+    const words = `The relay's address is kept but not dialled: ${RELAY_IN_THE_CLEAR}`
+    expect([relay.getByRole("alert").textContent, relay.getByText(RELAY_HTTPS).textContent, view.getAllByText(words).length]).toEqual([words, RELAY_HTTPS, 1])
+  })
+
+  test("with nothing to open the instructions with, their address is there to copy instead of a press", async () => {
+    const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
+    const view = await shownWith({ ...calls, opens: { kind: "none" } })
+    const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
+    expect([relay.queryByRole("button", { name: "How to run a relay" }), relay.getByText(RELAY_INSTRUCTIONS).textContent]).toEqual([null, RELAY_INSTRUCTIONS])
   })
 
   test("pairing shows a code to scan, the code, the link, how long it works, and copies the link", async () => {

@@ -54,7 +54,9 @@ A relay sees all of this, and nothing more:
   line's close. The words come from a fixed list in
   `apps/daemon/src/phone/told.ts`, never from anything a phone or a person
   wrote, but they say what happened: "this phone's pairing was revoked", "the
-  phone did not prove itself in time", "the phone is off".
+  phone did not prove itself in time", "the phone is off". A phone that
+  removes itself from the daemon's list makes one more short call, as long
+  as any other, and its line then ends with "this line is done".
 - **The relay's own refusals** to a daemon: `refused` with its reason, and
   "replaced by a newer claim" when another line claims the same route.
 
@@ -134,6 +136,11 @@ Where you host it needs what that host needs of yours:
 - **Cloudflare:** a Cloudflare account.
 
 ## Run your own
+
+Tend runs no relay for you. A daemon dials the one written in its settings,
+and with none written a phone cannot reach it. A phone reaches a relay only
+over https, so a relay on a computer of your own needs Tailscale or Caddy in
+front of it, both below.
 
 ### A computer of your own
 

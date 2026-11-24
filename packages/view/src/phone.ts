@@ -14,10 +14,23 @@ export type PhoneDeviceView = { readonly id: string; readonly name: string; read
 
 export type PhoneSwitch = { readonly on: boolean; readonly relay: string }
 
+export type RelayAdvice = { readonly kind: "unset" } | { readonly kind: "refused"; readonly why: string }
+
+export const RELAY_REACH = "A phone reaches this machine through a relay. Tend runs no relay for you."
+
+export const RELAY_RUN = "Run one on a computer of your own, from a copy of Tend's repository:"
+
+export const RELAY_COMMAND = "bun run relay --port 8080"
+
+export const RELAY_HTTPS = "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it."
+
+export const RELAY_INSTRUCTIONS = "https://github.com/brianjmeier/tend/blob/main/apps/relay/README.md"
+
 export type PhoneView = {
   readonly tone: PhoneTone
   readonly words: string
   readonly setting: PhoneSwitch | null
+  readonly relay: RelayAdvice | null
   readonly canPair: boolean
   readonly pairing: PhonePairingView | null
   readonly ended: string | null
@@ -33,7 +46,7 @@ const ago = (iso: string, now: number): string => {
 
 const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone; readonly words: string } => {
   if (line.kind === "off") return { tone: "quiet", words: "The phone is off." }
-  if (line.kind === "no-relay") return { tone: "quiet", words: "No relay's address is set, so there is nothing to scan yet." }
+  if (line.kind === "no-relay") return { tone: "quiet", words: "No relay is set." }
   if (line.kind === "unusable-relay") return { tone: "refused", words: `The relay's address is kept but not dialled: ${line.why}` }
   if (line.kind === "refused") return { tone: "refused", words: `The relay refused this daemon: ${line.why}` }
   if (line.kind === "taken") return { tone: "refused", words: "Another daemon took this daemon's place at the relay, so this one stopped. Turn the phone off and on again to take it back." }
@@ -42,6 +55,11 @@ const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone;
   if (line.kind === "dialling") return { tone: "working", words: "Dialling the relay." }
   if (paired === 0) return { tone: "quiet", words: "Waiting for a phone." }
   return { tone: "quiet", words: `Paired with ${phones(paired)}.` }
+}
+
+const relayAdvice = (shown: PhoneShown, words: string): RelayAdvice | null => {
+  if (shown.relay === "") return { kind: "unset" }
+  return shown.line.kind === "unusable-relay" ? { kind: "refused", why: words } : null
 }
 
 const minutesLeft = (ends: string, now: number): number => {
@@ -67,12 +85,14 @@ const endedWords = (ended: CodeEnded): string => {
 const deviceView = (device: PhoneDevice, now: number): PhoneDeviceView => ({ id: device.id, name: device.name, seen: `Last seen ${ago(device.seen, now)}`, paired: `Paired ${ago(device.paired, now)}` })
 
 export const phoneView = (reading: PhoneReading, now: number): PhoneView => {
-  if (reading.kind === "reading") return { tone: "working", words: "Asking about the phone.", setting: null, canPair: false, pairing: null, ended: null, devices: [] }
-  if (reading.kind === "refused") return { tone: "refused", words: reading.why, setting: null, canPair: false, pairing: null, ended: null, devices: [] }
+  if (reading.kind === "reading") return { tone: "working", words: "Asking about the phone.", setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] }
+  if (reading.kind === "refused") return { tone: "refused", words: reading.why, setting: null, relay: null, canPair: false, pairing: null, ended: null, devices: [] }
   const { shown } = reading
+  const said = lineWords(shown.line, shown.devices.length)
   return {
-    ...lineWords(shown.line, shown.devices.length),
+    ...said,
     setting: { on: shown.on, relay: shown.relay },
+    relay: relayAdvice(shown, said.words),
     canPair: shown.line.kind === "up",
     pairing: pairingView(shown, now),
     ended: shown.line.kind === "up" && shown.ended !== null ? endedWords(shown.ended) : null,
