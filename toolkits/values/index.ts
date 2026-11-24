@@ -1,0 +1,237 @@
+import { closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Caller, type Tend, type TendyId, type View } from "tend"
+
+export const NAME_AT_MOST = 40
+export const LABEL_AT_MOST = 60
+export const OPTIONS_AT_LEAST = 2
+export const OPTIONS_AT_MOST = 12
+export const OPTION_AT_MOST = 40
+export const WORDS_AT_MOST = 280
+export const VALUES_AT_MOST = 32
+
+const CONTROLS = ["toggle", "choice", "words"] as const
+
+type Control = (typeof CONTROLS)[number]
+
+const SETTERS = ["person", "person and maker"] as const
+
+type SetBy = (typeof SETTERS)[number]
+
+const TOGGLE: readonly string[] = ["on", "off"]
+
+const NAME = /^[a-z][a-z0-9-]*$/
+
+const SET = "values.set"
+
+type Kept = { readonly name: string; readonly label: string; readonly control: Control; readonly options: readonly string[]; readonly setting: string; readonly setBy: SetBy; readonly maker: string; readonly region: string }
+
+type Made = Omit<Kept, "maker">
+
+const keptShape = struct<Kept>({ name: text, label: text, control: words(CONTROLS), options: list(text), setting: text, setBy: words(SETTERS), maker: text, region: text })
+
+export const MADE_BY_A_TENDY = "a value is made by a Tendy, in its own garden: the person sets one from the board, and a supervisor and a toolkit's own hand make none"
+
+const NOTHING_MADE = "nothing was made"
+
+const NOTHING_SET = "nothing was set"
+
+const lengthOf = (said: string): number => [...said].length
+
+const oneLine = (said: string): boolean => !/[\r\n]/.test(said)
+
+const quoted = (said: string): string => JSON.stringify(said)
+
+const either = (options: readonly string[]): string => `${options.slice(0, -1).map(quoted).join(", ")} or ${quoted(options.at(-1) ?? "")}`
+
+const nameRefusal = (name: string): string | null =>
+  NAME.test(name) && lengthOf(name) <= NAME_AT_MOST ? null : `a value's name is 1 to ${NAME_AT_MOST} lowercase letters, digits and dashes, starting with a letter, as merge-hold, and ${quoted(name)} is not one`
+
+const LABEL_WORDS = `a value's label is what the person reads on the board, 1 to ${LABEL_AT_MOST} characters on one line`
+
+const labelRefusal = (label: string): string | null => {
+  if (label.trim() === "") return `${LABEL_WORDS}, and this one is empty`
+  if (!oneLine(label)) return `${LABEL_WORDS}, and this one runs over more than one line`
+  if (lengthOf(label) > LABEL_AT_MOST) return `${LABEL_WORDS}, and this one has ${lengthOf(label)}`
+  return null
+}
+
+const optionsRefusal = (control: Control, options: readonly string[]): string | null => {
+  if (control === "toggle") return options.length === 0 ? null : "a toggle states no options, since it is on or off: give options as []"
+  if (control === "words") return options.length === 0 ? null : "words state no options, since they are typed: give options as []"
+  if (options.length < OPTIONS_AT_LEAST || options.length > OPTIONS_AT_MOST) return `a choice states ${OPTIONS_AT_LEAST} to ${OPTIONS_AT_MOST} options, and this one states ${options.length}`
+  const misshapen = options.find((option) => option.trim() === "" || !oneLine(option) || lengthOf(option) > OPTION_AT_MOST)
+  if (misshapen !== undefined) return `each option of a choice is 1 to ${OPTION_AT_MOST} characters on one line, and ${quoted(misshapen)} is not`
+  const twice = options.find((option, at) => options.indexOf(option) !== at)
+  return twice === undefined ? null : `a choice states each option once, and ${quoted(twice)} is stated twice`
+}
+
+const settingRefusal = (value: Pick<Kept, "label" | "control" | "options">, to: string): string | null => {
+  if (value.control === "toggle") return TOGGLE.includes(to) ? null : `${value.label} is a toggle, set to on or off, and not to ${quoted(to)}`
+  if (value.control === "choice") return value.options.includes(to) ? null : `${value.label} is set to one of its options, ${either(value.options)}, and not to ${quoted(to)}`
+  return lengthOf(to) <= WORDS_AT_MOST ? null : `${value.label} takes at most ${WORDS_AT_MOST} characters of words, and these have ${lengthOf(to)}`
+}
+
+const madeRefusal = (made: Made): string | null => nameRefusal(made.name) ?? labelRefusal(made.label) ?? optionsRefusal(made.control, made.options) ?? settingRefusal(made, made.setting)
+
+const keyOf = (garden: string, name: string): string => `${garden}/${name}`
+
+const readKept = (key: string, kept: unknown): Kept => {
+  const read = decodeWith(keptShape, kept as never)
+  if (read.kind === "refused") throw new Error(`the value kept at ${key} does not read: ${read.why}`)
+  return read.value
+}
+
+const keptAt = async (tend: Tend, key: string): Promise<Kept | null> => {
+  const kept = await tend.store.get(key)
+  return kept === null ? null : readKept(key, kept)
+}
+
+const keptIn = async (tend: Tend, garden: string): Promise<readonly Kept[]> => {
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith(`${garden}/`))
+  const kept = await Promise.all(keys.map((key) => keptAt(tend, key)))
+  return kept.filter((one): one is Kept => one !== null)
+}
+
+const gardenOf = (caller: Caller): TendyId => {
+  if (caller.kind === "tendy") return caller.who.tendy
+  if (caller.kind === "supervisor") return caller.owner
+  return caller.garden
+}
+
+const reachOf = (tend: Tend): readonly TendyId[] => {
+  const own = gardenOf(tend.caller)
+  return [own, ...gardensAbove(tend.roster(), own)]
+}
+
+const nearest = async (tend: Tend, name: string): Promise<Kept | null> => {
+  for (const garden of reachOf(tend)) {
+    const kept = await keptAt(tend, keyOf(garden, name))
+    if (kept !== null) return kept
+  }
+  return null
+}
+
+const notFound = async (tend: Tend, name: string, after: string): Promise<Answer> => {
+  const reached = await Promise.all(reachOf(tend).map((garden) => keptIn(tend, garden)))
+  const named = reached.flat().map((one) => one.name)
+  return refused({ kind: "unknown", closest: closest(name, named) }, `no value is called ${name} in this garden or a garden above it${after}`)
+}
+
+const word = (words: string): View => ({ kind: "word", words, tone: "calm" })
+
+const pressTo = (value: Kept, label: string, to: string, glyph: "on" | "off"): View => ({ kind: "press", label, tool: SET, input: { name: value.name, to }, open: [], glyph })
+
+const controlOf = (value: Kept): readonly View[] => {
+  if (value.control === "toggle") return value.setting === "on" ? [word("On"), pressTo(value, "Turn off", "off", "off")] : [word("Off"), pressTo(value, "Turn on", "on", "on")]
+  if (value.control === "choice") return [word(value.setting), ...value.options.filter((option) => option !== value.setting).map((option) => pressTo(value, option, option, "on"))]
+  return [word(value.setting === "" ? "Nothing written" : value.setting), { kind: "press", label: "Write it", tool: SET, input: { name: value.name }, open: ["to"], glyph: "play" }]
+}
+
+const cardOf = (value: Kept): View => ({ kind: "card", items: [{ kind: "heading", text: value.label, level: 3 }, { kind: "row", items: controlOf(value) }] })
+
+const drawRegion = async (tend: Tend, garden: string, region: string): Promise<Answer> => {
+  const shown = (await keptIn(tend, garden)).filter((one) => one.region === region).sort((one, other) => one.name.localeCompare(other.name))
+  return tend.draw(region, { kind: "stack", items: shown.map(cardOf) })
+}
+
+const whoSets = (setBy: SetBy): string => (setBy === "person" ? "set by the person alone" : "set by the person and the Tendy that made it")
+
+const CONTROL_WORDS: Readonly<Record<Control, string>> = { toggle: "a toggle", choice: "a choice", words: "words" }
+
+const remake = async (tend: Tend, was: Kept, made: Made): Promise<Answer> => {
+  const same = was.control === made.control && was.setBy === made.setBy && JSON.stringify(was.options) === JSON.stringify(made.options)
+  if (!same) return refused("invalid", `your garden already holds ${was.name}, ${CONTROL_WORDS[was.control]} ${whoSets(was.setBy)}: make it again with the same control and the same who sets it to change its label, or name another value`)
+  await tend.store.put(keyOf(was.maker, was.name), { ...was, label: made.label, region: made.region })
+  const drawn = await drawRegion(tend, was.maker, made.region)
+  if (drawn.kind === "refused") return drawn
+  if (was.region !== made.region) await drawRegion(tend, was.maker, was.region)
+  return doneAll({ remade: was.name, setting: was.setting })
+}
+
+const make = async (tend: Tend, made: Made): Promise<Answer> => {
+  const caller = tend.caller
+  if (caller.kind !== "tendy") return refused("denied", MADE_BY_A_TENDY)
+  const wrong = madeRefusal(made)
+  if (wrong !== null) return refused("invalid", `${wrong}: ${NOTHING_MADE}`)
+  const garden = caller.who.tendy
+  const held = await keptIn(tend, garden)
+  const was = held.find((one) => one.name === made.name)
+  if (was !== undefined) return remake(tend, was, made)
+  if (held.length >= VALUES_AT_MOST) return refused("invalid", `your garden holds ${VALUES_AT_MOST} values, as many as a garden holds: ${NOTHING_MADE}`)
+  const key = keyOf(garden, made.name)
+  await tend.store.put(key, { ...made, maker: garden })
+  const drawn = await drawRegion(tend, garden, made.region)
+  if (drawn.kind !== "refused") return doneAll({ made: made.name, setting: made.setting })
+  await tend.store.remove(key)
+  return drawn
+}
+
+const makerName = (tend: Tend, value: Kept): string => getTendy(tend.roster(), value.maker as TendyId)?.name ?? value.maker
+
+const setterRefusal = (tend: Tend, value: Kept): string | null => {
+  const caller = tend.caller
+  if (caller.kind === "person") return null
+  if (value.setBy === "person") return `${value.name} is set by the person alone, from the board: its maker said so`
+  if (caller.kind === "tendy" && caller.who.tendy === value.maker) return null
+  return `${value.name} is set by the person and by ${makerName(tend, value)}, the Tendy that made it, and by nobody else`
+}
+
+const redrawn = async (tend: Tend, value: Kept): Promise<string> => {
+  if (gardenOf(tend.caller) !== value.maker) return `${value.name} is drawn on the board of ${makerName(tend, value)}, which made it, and was set from another, so what is drawn there shows the setting before`
+  const drawn = await drawRegion(tend, value.maker, value.region)
+  return drawn.kind === "refused" ? `what is drawn for ${value.name} shows the setting before: ${drawn.refusal.why}` : "drawn again"
+}
+
+const set = async (tend: Tend, name: string, to: string): Promise<Answer> => {
+  const found = await nearest(tend, name)
+  if (found === null) return notFound(tend, name, `, so ${NOTHING_SET}`)
+  const who = setterRefusal(tend, found)
+  if (who !== null) return refused("denied", `${who}, so ${NOTHING_SET}`)
+  const wrong = settingRefusal(found, to)
+  if (wrong !== null) return refused("invalid", `${wrong}: ${NOTHING_SET}`)
+  const value = { ...found, setting: to }
+  await tend.store.put(keyOf(value.maker, value.name), value)
+  return doneAll({ set: name, setting: to, board: await redrawn(tend, value) })
+}
+
+const read = async (tend: Tend, name: string): Promise<Answer> => {
+  const found = await nearest(tend, name)
+  if (found === null) return notFound(tend, name, "")
+  return doneAll({ value: found.name, label: found.label, control: found.control, options: [...found.options], setting: found.setting, setBy: found.setBy, madeBy: found.maker })
+}
+
+export default defineToolkit({
+  id: "values",
+  name: "Values",
+  settings: [],
+  secrets: [],
+  tools: {
+    make: {
+      says: `Makes a named value in your own garden that the person sets on your board: its name (lowercase letters, digits and dashes, at most ${NAME_AT_MOST}), the label the person reads (at most ${LABEL_AT_MOST} characters), its control (a toggle, set to on or off; a choice of ${OPTIONS_AT_LEAST} to ${OPTIONS_AT_MOST} options you state, each at most ${OPTION_AT_MOST} characters; or words, at most ${WORDS_AT_MOST} characters, with options []), its first setting, who sets it (the person alone, or the person and you) and the region of your board it is drawn in. Your garden reads it with values.read, and so do the gardens below it. Making the same name again with the same control and the same who sets it changes its label and leaves its setting.`,
+      input: { name: "string", label: "string", control: { type: "string", enum: [...CONTROLS] }, options: { type: "array", items: "string" }, setting: "string", setBy: { type: "string", enum: [...SETTERS] }, region: "string" },
+      onlyReads: false,
+      call: async (tend, input) => make(tend, { name: input.name, label: input.label, control: input.control as Control, options: input.options, setting: input.setting, setBy: input.setBy as SetBy, region: input.region }),
+    },
+    set: {
+      says: "Sets the nearest value of a name, in your garden or a garden above it, to what its control takes: on or off for a toggle, one of its options for a choice, or words. The person sets any value from the board; a Tendy sets only one it made, and only when it made it to be set by the person and itself.",
+      input: { name: "string", to: "string" },
+      onlyReads: false,
+      call: async (tend, input) => set(tend, input.name, input.to),
+    },
+    read: {
+      says: "Reads the nearest value of a name: in your own garden, then each garden above it. It answers its label, control, options, setting, who sets it and the Tendy that made it.",
+      input: { name: "string" },
+      onlyReads: true,
+      call: async (tend, input) => read(tend, input.name),
+    },
+  },
+  listens: [],
+  publishes: {},
+  base: true,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async (tend, tendy) => {
+    const ending = (await tend.store.keys()).filter((key) => key.startsWith(`${tendy}/`))
+    await Promise.all(ending.map((key) => tend.store.remove(key)))
+  },
+})

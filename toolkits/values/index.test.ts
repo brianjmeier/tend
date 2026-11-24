@@ -1,0 +1,278 @@
+import { describe, expect, test } from "bun:test"
+
+import { defineRole, doneAll, getTendy, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
+import { garden, type Garden } from "tend/testing"
+
+import { startedBy } from "../../packages/protocol/src/index"
+
+import values, { LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
+
+const role = (id: string) => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+
+const planted = () => garden({ toolkits: [values], roles: [role("lead"), role("fixer")] })
+
+const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
+
+const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
+
+const tendyOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
+  return tend.caller.who.tendy
+}
+
+const HOLD = { name: "merge-hold", label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", region: "holds" }
+
+const settingOf = (answer: Answer): Json => (answer.kind === "done" ? (answer.done["setting"] ?? null) : whyOf(answer))
+
+const drawnOn = (g: Garden, tendy: TendyId, region: string): View | null => g.record().draws.filter((one) => one.on === tendy && one.region === region).at(-1)?.view ?? null
+
+const below = async (g: Garden, parent: Tend): Promise<Tend> => {
+  const started = await parent.start("fixer", "fix what the lead asks", "inside")
+  const id = startedBy(started)
+  if (id === null) throw new Error(whyOf(started))
+  return g.tendOf(id)
+}
+
+describe("values, a toolkit every role holds", () => {
+  test("a role that picks none of its tools is still listed all three, since every role holds it", () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const listed = g.holds(getTendy(g.roster.roster(), tendyOf(lead))!).tools.map((one) => String(one.call))
+    expect(listed).toEqual(["values.make", "values.set", "values.read"])
+  })
+})
+
+describe("values.make", () => {
+  test("a Tendy makes a toggle in its own garden: it is drawn where the maker says, as its label, its setting and a press on values.set, and it reads back", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    expect(await lead.call("values.make", HOLD)).toEqual(doneAll({ made: "merge-hold", setting: "on" }))
+    expect(drawnOn(g, tendyOf(lead), "holds")).toEqual({
+      kind: "stack",
+      items: [
+        {
+          kind: "card",
+          items: [
+            { kind: "heading", text: "Hold merges", level: 3 },
+            { kind: "row", items: [{ kind: "word", words: "On", tone: "calm" }, { kind: "press", label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" }, open: [], glyph: "off" }] },
+          ],
+        },
+      ],
+    })
+    expect(await lead.call("values.read", { name: "merge-hold" })).toEqual(
+      doneAll({ value: "merge-hold", label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", madeBy: tendyOf(lead) }),
+    )
+  })
+
+  test("a choice is drawn with a press for each option it is not set to, and words with a press that leaves what to set open", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    await lead.call("values.make", { name: "method", label: "How to merge", control: "choice", options: ["squash", "rebase", "merge"], setting: "squash", setBy: "person", region: "holds" })
+    await lead.call("values.make", { name: "note", label: "A note for the Fixer", control: "words", options: [], setting: "", setBy: "person and maker", region: "notes" })
+    expect(drawnOn(g, tendyOf(lead), "holds")).toEqual({
+      kind: "stack",
+      items: [
+        {
+          kind: "card",
+          items: [
+            { kind: "heading", text: "How to merge", level: 3 },
+            {
+              kind: "row",
+              items: [
+                { kind: "word", words: "squash", tone: "calm" },
+                { kind: "press", label: "rebase", tool: "values.set", input: { name: "method", to: "rebase" }, open: [], glyph: "on" },
+                { kind: "press", label: "merge", tool: "values.set", input: { name: "method", to: "merge" }, open: [], glyph: "on" },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    expect(drawnOn(g, tendyOf(lead), "notes")).toEqual({
+      kind: "stack",
+      items: [
+        {
+          kind: "card",
+          items: [
+            { kind: "heading", text: "A note for the Fixer", level: 3 },
+            { kind: "row", items: [{ kind: "word", words: "Nothing written", tone: "calm" }, { kind: "press", label: "Write it", tool: "values.set", input: { name: "note" }, open: ["to"], glyph: "play" }] },
+          ],
+        },
+      ],
+    })
+  })
+
+  test("two values drawn into one region are both drawn there, in the order of their names", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    await lead.call("values.make", { ...HOLD, name: "release-hold", label: "Hold releases" })
+    await lead.call("values.make", HOLD)
+    const drawn = drawnOn(g, tendyOf(lead), "holds")
+    const labels = drawn !== null && drawn.kind === "stack" ? drawn.items.map((card) => (card.kind === "card" && card.items[0]?.kind === "heading" ? card.items[0].text : card.kind)) : drawn
+    expect(labels).toEqual(["Hold merges", "Hold releases"])
+  })
+
+  test("what a value is made with is checked, in words, and nothing is made or drawn", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const making = (change: Record<string, Json>) => lead.call("values.make", { ...HOLD, ...change })
+    const long = "x".repeat(LABEL_AT_MOST + 1)
+    const answers = [
+      await making({ name: "Merge Hold" }),
+      await making({ name: "m".repeat(NAME_AT_MOST + 1) }),
+      await making({ label: long }),
+      await making({ label: " " }),
+      await making({ label: "Hold\nmerges" }),
+      await making({ options: ["on", "off"] }),
+      await making({ control: "words", options: ["a", "b"] }),
+      await making({ control: "choice", options: ["squash"], setting: "squash" }),
+      await making({ control: "choice", options: Array.from({ length: OPTIONS_AT_MOST + 1 }, (_, at) => `way ${at}`), setting: "way 0" }),
+      await making({ control: "choice", options: ["squash", "squash"], setting: "squash" }),
+      await making({ control: "choice", options: ["squash", "o".repeat(OPTION_AT_MOST + 1)], setting: "squash" }),
+      await making({ control: "choice", options: ["squash", "rebase"], setting: "merge" }),
+      await making({ setting: "maybe" }),
+      await making({ control: "words", setting: "w".repeat(WORDS_AT_MOST + 1) }),
+    ]
+    expect(answers.map(whyOf)).toEqual([
+      'a value\'s name is 1 to 40 lowercase letters, digits and dashes, starting with a letter, as merge-hold, and "Merge Hold" is not one: nothing was made',
+      `a value's name is 1 to 40 lowercase letters, digits and dashes, starting with a letter, as merge-hold, and "${"m".repeat(41)}" is not one: nothing was made`,
+      "a value's label is what the person reads on the board, 1 to 60 characters on one line, and this one has 61: nothing was made",
+      "a value's label is what the person reads on the board, 1 to 60 characters on one line, and this one is empty: nothing was made",
+      "a value's label is what the person reads on the board, 1 to 60 characters on one line, and this one runs over more than one line: nothing was made",
+      "a toggle states no options, since it is on or off: give options as []: nothing was made",
+      "words state no options, since they are typed: give options as []: nothing was made",
+      "a choice states 2 to 12 options, and this one states 1: nothing was made",
+      "a choice states 2 to 12 options, and this one states 13: nothing was made",
+      'a choice states each option once, and "squash" is stated twice: nothing was made',
+      `each option of a choice is 1 to 40 characters on one line, and "${"o".repeat(41)}" is not: nothing was made`,
+      'Hold merges is set to one of its options, "squash" or "rebase", and not to "merge": nothing was made',
+      'Hold merges is a toggle, set to on or off, and not to "maybe": nothing was made',
+      "Hold merges takes at most 280 characters of words, and these have 281: nothing was made",
+    ])
+    expect([g.record().draws, await g.keys("values")]).toEqual([[], []])
+  })
+
+  test("only a Tendy makes a value, in its own garden: the person is refused in words", async () => {
+    const g = planted()
+    const answer = await g.press(g.home).call("values.make", HOLD)
+    expect([kindOf(answer), whyOf(answer)]).toEqual(["denied", "a value is made by a Tendy, in its own garden: the person sets one from the board, and a supervisor and a toolkit's own hand make none"])
+  })
+
+  test(`a garden holds at most ${VALUES_AT_MOST} values, and one more is refused in words`, async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    for (const at of Array.from({ length: VALUES_AT_MOST }, (_, at) => at)) await lead.call("values.make", { ...HOLD, name: `hold-${at}` })
+    expect(whyOf(await lead.call("values.make", { ...HOLD, name: "one-more" }))).toBe(`your garden holds ${VALUES_AT_MOST} values, as many as a garden holds: nothing was made`)
+  })
+
+  test("the same Tendy making a name again with the same control and the same who sets it changes its label and leaves its setting; with another control it is refused in words", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    await lead.call("values.make", HOLD)
+    await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
+    expect(await lead.call("values.make", { ...HOLD, label: "Hold every merge" })).toEqual(doneAll({ remade: "merge-hold", setting: "off" }))
+    const read = await lead.call("values.read", { name: "merge-hold" })
+    expect([read.kind === "done" ? read.done["label"] : read, settingOf(read)]).toEqual(["Hold every merge", "off"])
+    expect(whyOf(await lead.call("values.make", { ...HOLD, control: "words" }))).toBe("your garden already holds merge-hold, a toggle set by the person alone: make it again with the same control and the same who sets it to change its label, or name another value")
+    expect(whyOf(await lead.call("values.make", { ...HOLD, setBy: "person and maker" }))).toBe("your garden already holds merge-hold, a toggle set by the person alone: make it again with the same control and the same who sets it to change its label, or name another value")
+  })
+})
+
+describe("values.set", () => {
+  test("the person sets a value from its press on the maker's board, the setting is read after it, and what is drawn shows it", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const own = tendyOf(lead)
+    await lead.call("values.make", HOLD)
+    const answer = await g.pressOn(own, { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
+    expect(answer).toEqual(doneAll({ set: "merge-hold", setting: "off", board: "drawn again" }))
+    expect(settingOf(await lead.call("values.read", { name: "merge-hold" }))).toBe("off")
+    const drawn = drawnOn(g, own, "holds")
+    expect(drawn !== null && drawn.kind === "stack" && drawn.items[0]?.kind === "card" ? drawn.items[0].items[1] : drawn).toEqual({
+      kind: "row",
+      items: [{ kind: "word", words: "Off", tone: "calm" }, { kind: "press", label: "Turn on", tool: "values.set", input: { name: "merge-hold", to: "on" }, open: [], glyph: "on" }],
+    })
+  })
+
+  test("the person writes words in the press's open field, and they are the setting", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const own = tendyOf(lead)
+    await lead.call("values.make", { name: "note", label: "A note for the Fixer", control: "words", options: [], setting: "", setBy: "person", region: "notes" })
+    const answer = await g.pressOn(own, { region: "notes" as never, at: 0, label: "Write it", tool: "values.set", input: { name: "note", to: "rebase before you merge" } })
+    expect([kindOf(answer), settingOf(await lead.call("values.read", { name: "note" }))]).toEqual(["done", "rebase before you merge"])
+  })
+
+  test("the Tendy that made a value sets it when its maker said so, and what is drawn on its board shows it", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    await lead.call("values.make", { ...HOLD, setBy: "person and maker" })
+    expect(await lead.call("values.set", { name: "merge-hold", to: "off" })).toEqual(doneAll({ set: "merge-hold", setting: "off", board: "drawn again" }))
+    const drawn = drawnOn(g, tendyOf(lead), "holds")
+    expect(JSON.stringify(drawn).includes('"words":"Off"')).toBe(true)
+  })
+
+  test("a value set by the person alone is refused to its maker, and any value is refused to a Tendy that did not make it, in words that say who may", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const fixer = await below(g, lead)
+    await lead.call("values.make", HOLD)
+    await lead.call("values.make", { ...HOLD, name: "release-hold", label: "Hold releases", setBy: "person and maker" })
+    const answers = [await lead.call("values.set", { name: "merge-hold", to: "off" }), await fixer.call("values.set", { name: "release-hold", to: "off" })]
+    expect(answers.map((one) => [kindOf(one), whyOf(one)])).toEqual([
+      ["denied", "merge-hold is set by the person alone, from the board: its maker said so, so nothing was set"],
+      ["denied", `release-hold is set by the person and by ${getTendy(g.roster.roster(), tendyOf(lead))!.name}, the Tendy that made it, and by nobody else, so nothing was set`],
+    ])
+    expect(settingOf(await lead.call("values.read", { name: "release-hold" }))).toBe("on")
+  })
+
+  test("a setting the control does not take is refused in words, and nothing is set", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    await lead.call("values.make", { ...HOLD, setBy: "person and maker" })
+    expect(whyOf(await lead.call("values.set", { name: "merge-hold", to: "off please" }))).toBe('Hold merges is a toggle, set to on or off, and not to "off please": nothing was set')
+    expect(settingOf(await lead.call("values.read", { name: "merge-hold" }))).toBe("on")
+  })
+
+  test("a name no garden in reach holds is refused in words, naming the closest", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    await lead.call("values.make", HOLD)
+    const answer = await g.press(tendyOf(lead)).call("values.set", { name: "merge-held", to: "off" })
+    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["merge-hold"] }, why: "no value is called merge-held in this garden or a garden above it, so nothing was set" } })
+  })
+})
+
+describe("values.read", () => {
+  test("a Tendy below reads the value of the garden it stands in, and one beside it does not", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const fixer = await below(g, lead)
+    const beside = g.wear("fixer")
+    await lead.call("values.make", HOLD)
+    expect(settingOf(await fixer.call("values.read", { name: "merge-hold" }))).toBe("on")
+    expect(whyOf(await beside.call("values.read", { name: "merge-hold" }))).toBe("no value is called merge-hold in this garden or a garden above it")
+  })
+
+  test("the nearest value of a name is read: one made in a garden below hides the one above it there", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const fixer = await below(g, lead)
+    const deeper = await below(g, fixer)
+    await lead.call("values.make", HOLD)
+    await fixer.call("values.make", { ...HOLD, setting: "off" })
+    expect([settingOf(await deeper.call("values.read", { name: "merge-hold" })), settingOf(await lead.call("values.read", { name: "merge-hold" }))]).toEqual(["off", "on"])
+  })
+})
+
+describe("a value ends with its garden", () => {
+  test("when the Tendy whose garden holds a value ends, the value is removed, and the values of another garden stay", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const other = g.wear("lead")
+    await lead.call("values.make", HOLD)
+    await other.call("values.make", HOLD)
+    await g.leave(tendyOf(lead))
+    expect(await g.keys("values")).toEqual([`${tendyOf(other)}/merge-hold`])
+  })
+})
