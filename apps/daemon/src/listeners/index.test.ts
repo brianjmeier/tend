@@ -25,7 +25,8 @@ import { partKey } from "../runtime/stores"
 import { lookPart, writtenPart } from "../runtime/written"
 import { codeHolding } from "../runtime/ports"
 import { openWriter, type Writer } from "../state/index"
-import { listenerParts, listeners, type Listeners, type Shown } from "./index"
+import type { Shown } from "../boards/index"
+import { listenerParts, listeners, type Listeners } from "./index"
 
 const HOME = TendyId.spelled("t-home")
 const STOCKER = TendyId.spelled("t-stocker")

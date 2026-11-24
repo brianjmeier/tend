@@ -17,7 +17,7 @@ import { loadRegistry, toolkitsPicked, type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import { openWriter, type Writer } from "../state/index"
 import { startedBoard } from "../../../../packages/tend/src/starts"
-import { boardKey, boards, catalogueOf, forgetSavedTemplates, heldShown, shownBoard, type Boards, type Place } from "./index"
+import { boardKey, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, shownBoard, type Boards, type Place } from "./index"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
@@ -361,6 +361,19 @@ describe("a kept board", () => {
     expect(answer.kind).toBe("refused")
     expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toStartWith("home's board could not be written: ")
     expect(on.touches()).toBe(0)
+  })
+})
+
+describe("what the boards kept here show", () => {
+  test("each garden whose board is kept here lists the toolkit sources its board shows, a proposed region among them; a garden ended or unknown here lists none", async () => {
+    const on = await bench()
+    const shownOn = () => boardsShown(on.writer.doc(), [HOME, FERN, REED, GONE], (tendy) => on.places.get(tendy) ?? { kind: "unknown" }, STOCKED)
+    const before = shownOn()
+    await proposalOf(on, FERN_BOARD, pantry, PERSON)
+    expect([before, shownOn()]).toEqual([
+      [{ garden: HOME, sources: [] }, { garden: FERN, sources: [] }],
+      [{ garden: HOME, sources: [] }, { garden: FERN, sources: [{ name: "pantry.stocked", params: {} }] }],
+    ])
   })
 })
 

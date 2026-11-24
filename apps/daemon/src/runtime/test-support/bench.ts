@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, readsOf, RoleId, SayId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, RoleId, SayId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { sourcesOnly } from "../../../../../packages/protocol/test-support/garden-boards"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
@@ -24,11 +24,11 @@ import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, Ma
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
-import { answerOf, boards, shownBoard } from "../../boards/index"
+import { answerOf, boards, boardsShown, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
 import { draws } from "../../draws/index"
-import { listeners, type Shown } from "../../listeners/index"
+import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, LadderName, models, REST, type Ladder } from "../../models/index"
 import { loadedCatalogue, type Registry } from "../../registry/index"
@@ -319,10 +319,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: owed,
   })
-  const shownHere = (): readonly Shown[] =>
-    roster.roster().entries.map((entry) => ({ garden: entry.id, sources: readsOf(shownBoard(writer.doc(), entry.id, startedBoard(registry, entry.role, keptStarts(settings.items(entry.id, ROLES_BOARD)))), loadedCatalogue(registry.toolkits())) }))
   const looking = listeners({
-    shows: shownHere,
+    shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry.toolkits())),
     world,
     root: roster.root,
     registry: () => registry,

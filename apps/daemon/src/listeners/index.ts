@@ -13,6 +13,7 @@ import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
 import { lookPart, writtenBy } from "../runtime/written"
 import type { Report } from "../scope/task"
+import type { Shown } from "../boards/index"
 import type { Doc, PartKey, Writer } from "../state/index"
 
 export type Hands = {
@@ -38,8 +39,6 @@ export type ListenersOptions = {
   readonly automations: (tendy: TendyId) => Automations
   readonly shows: () => readonly Shown[]
 }
-
-export type Shown = { readonly garden: TendyId; readonly sources: readonly SourceBinding[] }
 
 export type Listeners = {
   published(): readonly PublishedLine[]

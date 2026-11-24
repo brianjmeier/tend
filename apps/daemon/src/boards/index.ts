@@ -4,6 +4,7 @@ import {
   decodeWith,
   discarded,
   locked,
+  readsOf,
   withoutProposal,
   withProposal,
   type Answer,
@@ -16,6 +17,7 @@ import {
   type Proposed,
   type Proposer,
   type Catalogue,
+  type SourceBinding,
   type HeldToolkit,
   type ListenerRan,
   type Looking,
@@ -75,6 +77,14 @@ export const shownBoardOr = (doc: Doc, tendy: TendyId, starter: () => GardenBoar
 }
 
 export const shownBoard = (doc: Doc, tendy: TendyId, starter: GardenBoard): GardenBoard => shownBoardOr(doc, tendy, () => starter)
+
+export type Shown = { readonly garden: TendyId; readonly sources: readonly SourceBinding[] }
+
+export const boardsShown = (doc: Doc, gardens: readonly TendyId[], place: (tendy: TendyId) => Place, catalogue: Catalogue): readonly Shown[] =>
+  gardens.flatMap((garden) => {
+    const placed = place(garden)
+    return placed.kind === "here" ? [{ garden, sources: readsOf(shownBoard(doc, garden, placed.starter), catalogue) }] : []
+  })
 
 const SAVED_TEMPLATES = "templates/"
 
