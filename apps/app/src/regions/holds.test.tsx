@@ -34,12 +34,16 @@ const VIEW: HoldsView = {
 
 const drawn = (view: HoldsView) => renderOnTheMac(<RENDERS.holds title="What runs here" view={view} />)
 
+const groupOf = (getByRole: ReturnType<typeof drawn>["getByRole"], name: string) => within(getByRole("heading", { name, level: 4 }).closest("li") as HTMLElement)
+
+const PATH = `/Users/someone/${"deeply-nested-folder/".repeat(8)}listeners-file.ts`
+
 describe("the region of what a garden's Tendies hold", () => {
   test("each Tendy is a group named with its role, each toolkit a row with why, and each listener a sentence; it draws no press", () => {
     const { container, getByRole } = drawn(VIEW)
-    const ember = within(getByRole("region", { name: "ember" }))
+    const ember = groupOf(getByRole, "ember")
     expect(getByRole("heading", { name: "What runs here" })).toBeTruthy()
-    expect(within(getByRole("region", { name: "fern" })).getByText("Holds only what every Builder holds: Garden, Crew.")).toBeTruthy()
+    expect(groupOf(getByRole, "fern").getByText("Holds only what every Builder holds: Garden, Crew.")).toBeTruthy()
     expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("fern adds it to every Fixer"), ember.getByText("pr.watch looks every 5s and last acted 1h ago.")].every(Boolean)).toBe(true)
     expect(container.querySelectorAll("button, a, input").length).toBe(0)
   })
@@ -50,7 +54,33 @@ describe("the region of what a garden's Tendies hold", () => {
       ["30m ago it crashed: no pull request is held", "past"],
       ["5m ago follow-ups.due crashed: no pull request is held", "trouble"],
     ])
-    expect(within(getByRole("region", { name: "ember" })).getByText("Automations are off in fern, so ember's listeners do not look.")).toBeTruthy()
+    expect(groupOf(getByRole, "ember").getByText("Automations are off in fern, so ember's listeners do not look.")).toBeTruthy()
+  })
+
+  test("each Tendy is a heading one level under the region's, in a list item, and no Tendy is a landmark", () => {
+    const { container, getAllByRole, queryAllByRole } = drawn(VIEW)
+    expect(getAllByRole("heading").map((one) => [one.tagName, one.textContent])).toEqual([
+      ["H3", "What runs here"],
+      ["H4", "fern"],
+      ["H4", "ember"],
+    ])
+    expect([queryAllByRole("region").length, container.querySelectorAll("section, b").length]).toEqual([0, 0])
+  })
+
+  test("a 200-character path in a why, a listener or a failure wraps anywhere at 390 px instead of running past the region", () => {
+    const ember = VIEW.tendies[1]!
+    const long: HoldsView = {
+      says: null,
+      tendies: [{ ...ember, held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: `every Fixer holds it from ${PATH}` }] }, listeners: [{ key: "pr.watch", says: `${PATH} looks every 5s and has not acted yet.`, failed: `5m ago it was refused ${PATH}: not picked`, trouble: true }] }],
+    }
+    expect(PATH.length).toBe(200)
+    const { getByText } = renderOnTheMac(
+      <div style={{ width: 390 }}>
+        <RENDERS.holds title="What runs here" view={long} />
+      </div>,
+    )
+    const lines = [getByText(`every Fixer holds it from ${PATH}`), getByText(`${PATH} looks every 5s and has not acted yet.`), getByText(`5m ago it was refused ${PATH}: not picked`)]
+    expect(lines.map((line) => line.className.includes("[overflow-wrap:anywhere]"))).toEqual([true, true, true])
   })
 
   test("a garden where nothing listens says so in words", () => {

@@ -732,7 +732,7 @@ function HeldRows({ held }: { readonly held: HeldView }) {
       {held.toolkits.map((toolkit) => (
         <li key={toolkit.key} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
           <span className="text-ui font-medium text-ink">{toolkit.name}</span>
-          <span className="min-w-0 text-meta text-muted">{toolkit.why}</span>
+          <span className="min-w-0 text-meta text-muted [overflow-wrap:anywhere]">{toolkit.why}</span>
         </li>
       ))}
     </ul>
@@ -742,9 +742,9 @@ function HeldRows({ held }: { readonly held: HeldView }) {
 function ListenerRow({ line }: { readonly line: ListenerLine }) {
   return (
     <li className="py-0.5">
-      <p className="m-0 text-ui text-ink">{line.says}</p>
+      <p className="m-0 text-ui text-ink [overflow-wrap:anywhere]">{line.says}</p>
       {line.failed === null ? null : (
-        <p data-failed={line.trouble ? "trouble" : "past"} className={cx("m-0 text-meta", line.trouble ? "text-amber" : "text-muted")}>
+        <p data-failed={line.trouble ? "trouble" : "past"} className={cx("m-0 text-meta [overflow-wrap:anywhere]", line.trouble ? "text-amber" : "text-muted")}>
           {line.failed}
         </p>
       )}
@@ -754,11 +754,11 @@ function ListenerRow({ line }: { readonly line: ListenerLine }) {
 
 function Holding({ holding }: { readonly holding: HoldingView }) {
   return (
-    <section aria-label={holding.name} className="flex min-w-0 flex-col gap-1 border-t border-line py-2">
-      <header className="flex h-6 min-w-0 items-center gap-2">
-        <b className="min-w-0 truncate text-row-title font-medium text-ink">{holding.name}</b>
+    <li className="flex min-w-0 flex-col gap-1 border-t border-line py-2">
+      <div className="flex h-6 min-w-0 items-center gap-2">
+        <h4 className="m-0 min-w-0 truncate text-row-title font-medium text-ink">{holding.name}</h4>
         <RoleChip role={holding.role} palette={holding.palette} />
-      </header>
+      </div>
       <HeldRows held={holding.held} />
       {holding.stopped === null ? null : <p className="m-0 text-meta text-muted">{holding.stopped}</p>}
       {holding.listeners.length === 0 ? null : (
@@ -768,7 +768,7 @@ function Holding({ holding }: { readonly holding: HoldingView }) {
           ))}
         </ul>
       )}
-    </section>
+    </li>
   )
 }
 
@@ -777,9 +777,11 @@ function Holds({ title, view }: { readonly title: string | null; readonly view: 
     <>
       <RegionHeading title={title} count={null} voice="quiet" end={null} />
       {view.says === null ? null : <Quiet words={view.says} />}
-      {view.tendies.map((holding) => (
-        <Holding key={holding.tendy} holding={holding} />
-      ))}
+      <ul className="m-0 list-none p-0">
+        {view.tendies.map((holding) => (
+          <Holding key={holding.tendy} holding={holding} />
+        ))}
+      </ul>
     </>
   )
 }
