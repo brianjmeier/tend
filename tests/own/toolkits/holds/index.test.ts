@@ -41,6 +41,16 @@ describe("holds, a toolkit of your own that reads a value its garden's Tendy mad
     expect([held, await fixer.call("holds.merge", { pr: 7 })]).toEqual([refused("denied", `holds refused holds.merge: ${HELD}`), done("merged", 7)])
   })
 
+  test("a value the Fixer made off itself does not let a merge through: only the person's setting does", async () => {
+    const g = garden({ toolkits: [values, holds], roles: [role("fixer", ["holds.merge"])] })
+    const fixer = g.wear("fixer")
+    await fixer.call("values.make", { name: HOLD, label: "Hold merges", control: "toggle", options: [], setting: "off", setBy: "person", region: CANVAS })
+    const madeOff = await fixer.call("holds.merge", { pr: 7 })
+    await g.pressOn(tendyOf(fixer), { region: CANVAS, at: 0, label: "Turn on", tool: "values.set", input: { name: HOLD, to: "on" } })
+    await g.pressOn(tendyOf(fixer), { region: CANVAS, at: 0, label: "Turn off", tool: "values.set", input: { name: HOLD, to: "off" } })
+    expect([madeOff, await fixer.call("holds.merge", { pr: 7 })]).toEqual([refused("denied", `holds refused holds.merge: ${HELD}`), done("merged", 7)])
+  })
+
   test("a listener the Fixer wrote reads the same value, by calling values.read", async () => {
     const { g, lead, fixer } = await planted()
     const source = `async (tend) => (await tend.call("values.read", { name: "${HOLD}" })).done.setting`

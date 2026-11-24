@@ -7,7 +7,7 @@ export const HELD = `merges are held in this garden: the person turns ${HOLD} of
 const heldWords = async (tend: Tend): Promise<string | null> => {
   const read = await tend.call("values.read", { name: HOLD })
   if (read.kind === "refused") return `${HOLD} could not be read, so merges stay held: ${read.refusal.why}`
-  if (read.kind === "done" && read.done["setting"] === "off") return null
+  if (read.kind === "done" && read.done["setting"] === "off" && read.done["lastSetBy"] === "person") return null
   return HELD
 }
 
@@ -30,7 +30,7 @@ export default defineToolkit({
         when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "holds.merge" ? true : null),
         then: async (tend): Promise<Ruling> => {
           const held = await heldWords(tend)
-          return held === null ? { kind: "allow", reason: `${HOLD} is off`, words: null } : { kind: "refuse", reason: held }
+          return held === null ? { kind: "allow", reason: `the person set ${HOLD} off`, words: null } : { kind: "refuse", reason: held }
         },
       },
     ],

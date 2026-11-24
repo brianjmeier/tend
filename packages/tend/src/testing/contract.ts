@@ -2212,37 +2212,65 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       expect([shown.includes('"words":"Off"'), shown.includes('"label":"Turn on","tool":"values.set"')]).toEqual([true, true])
     })
 
+    const held = "merges are held until the person sets merge-hold off"
+    const holding: SupervisorDeclaration<unknown> = {
+      id: "hold",
+      when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "holds.merge" ? true : null),
+      then: async (tend): Promise<Ruling> => {
+        const read = await tend.call("values.read", { name: "merge-hold" })
+        if (read.kind !== "done") return { kind: "refuse", reason: `merge-hold could not be read: ${ownWords(read)}` }
+        return read.done["setting"] === "off" && read.done["lastSetBy"] === "person" ? { kind: "allow", reason: "the person set merge-hold off", words: null } : { kind: "refuse", reason: held }
+      },
+    }
+    const holds = defineToolkit({
+      id: "holds",
+      name: "Holds",
+      settings: [],
+      secrets: [],
+      tools: { merge: { says: "Merges a pull request.", input: { pr: "number" }, onlyReads: false, call: async (_tend, input) => done("merged", input.pr) } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: { covers: "owner", supervisors: [holding], helpers: [] },
+      parts: {},
+      components: {},
+      ended: async () => {},
+    })
+
     test("a supervisor reads the value by calling values.read: it refuses a call while the value is on, and lets it through once the person presses it off", async () => {
-      const held = "merges are held while merge-hold is on"
-      const holding: SupervisorDeclaration<unknown> = {
-        id: "hold",
-        when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "holds.merge" ? true : null),
-        then: async (tend): Promise<Ruling> => {
-          const read = await tend.call("values.read", { name: "merge-hold" })
-          if (read.kind !== "done") return { kind: "refuse", reason: `merge-hold could not be read: ${ownWords(read)}` }
-          return read.done["setting"] === "off" ? { kind: "allow", reason: "merge-hold is off", words: null } : { kind: "refuse", reason: held }
-        },
-      }
-      const holds = defineToolkit({
-        id: "holds",
-        name: "Holds",
-        settings: [],
-        secrets: [],
-        tools: { merge: { says: "Merges.", input: {}, onlyReads: false, call: async () => done("merged", true) } },
-        listens: [],
-        publishes: {},
-        base: false,
-        supervises: { covers: "owner", supervisors: [holding], helpers: [] },
-        parts: {},
-        components: {},
-        ended: async () => {},
-      })
       const b = await make([kit, holds], [plain("lead", ["holds.merge"])])
       const lead = await b.wear("lead")
       await lead.call("values.make", hold)
-      const whileOn = await lead.call("holds.merge", {})
+      const whileOn = await lead.call("holds.merge", { pr: 1 })
       await b.pressOn(tendyOf(lead), turnOff)
-      expect([kindOf(whileOn), ownWords(whileOn), await lead.call("holds.merge", {})]).toEqual(["denied", `holds refused holds.merge: ${held}`, done("merged", true)])
+      expect([kindOf(whileOn), ownWords(whileOn), await lead.call("holds.merge", { pr: 2 })]).toEqual(["denied", `holds refused holds.merge: ${held}`, done("merged", 2)])
+    })
+
+    test("a Tendy below that makes its own value off, before its lead makes one, is still refused, since the person did not set it; the lead's value made afterwards is the one read", async () => {
+      const b = await make([kit, holds], [plain("lead", []), plain("fixer", ["holds.merge"])])
+      const lead = await b.wear("lead")
+      const started = startedBy(await lead.start("fixer", "merge what the lead says", "inside"))
+      if (started === null) throw new Error("the lead started no fixer")
+      const fixer = await b.tendOf(started)
+      expect(kindOf(await fixer.call("values.make", { ...hold, setting: "off" }))).toBe("done")
+      const ownOff = await fixer.call("holds.merge", { pr: 3 })
+      expect(kindOf(await lead.call("values.make", hold))).toBe("done")
+      const read = await fixer.call("values.read", { name: "merge-hold" })
+      const leadMade = await fixer.call("holds.merge", { pr: 4 })
+      expect([kindOf(ownOff), ownWords(ownOff), field(read, "madeBy"), field(read, "setting"), ownWords(leadMade)]).toEqual(["denied", `holds refused holds.merge: ${held}`, tendyOf(lead), "on", `holds refused holds.merge: ${held}`])
+    })
+
+    test("once the lead holds a value, a Tendy below may not make its own of that name, and the supervisor still refuses until the person sets the lead's off", async () => {
+      const b = await make([kit, holds], [plain("lead", []), plain("fixer", ["holds.merge"])])
+      const lead = await b.wear("lead")
+      const started = startedBy(await lead.start("fixer", "merge what the lead says", "inside"))
+      if (started === null) throw new Error("the lead started no fixer")
+      const fixer = await b.tendOf(started)
+      await lead.call("values.make", hold)
+      const own = await fixer.call("values.make", { ...hold, setting: "off" })
+      const whileOn = await fixer.call("holds.merge", { pr: 5 })
+      await b.pressOn(tendyOf(lead), turnOff)
+      expect([kindOf(own), kindOf(whileOn), await fixer.call("holds.merge", { pr: 6 })]).toEqual(["denied", "denied", done("merged", 6)])
     })
   })
 }

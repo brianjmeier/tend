@@ -60,7 +60,7 @@ describe("values.make", () => {
       ],
     })
     expect(await lead.call("values.read", { name: "merge-hold" })).toEqual(
-      doneAll({ value: "merge-hold", label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", madeBy: tendyOf(lead) }),
+      doneAll({ value: "merge-hold", label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", lastSetBy: "maker", madeBy: tendyOf(lead) }),
     )
   })
 
@@ -254,14 +254,42 @@ describe("values.read", () => {
     expect(whyOf(await beside.call("values.read", { name: "merge-hold" }))).toBe("no value is called merge-hold in this garden or a garden above it")
   })
 
-  test("the nearest value of a name is read: one made in a garden below hides the one above it there", async () => {
+  test("a Tendy below may not make a name a garden above it already holds: it is refused, naming that garden and its maker, and nothing is made", async () => {
     const g = planted()
     const lead = g.wear("lead")
     const fixer = await below(g, lead)
     const deeper = await below(g, fixer)
     await lead.call("values.make", HOLD)
+    const name = getTendy(g.roster.roster(), tendyOf(lead))!.name
+    const answer = await deeper.call("values.make", { ...HOLD, setting: "off" })
+    expect([kindOf(answer), whyOf(answer)]).toEqual(["denied", `the garden of ${name}, above yours, already holds merge-hold, made by ${name}, and a value above is never made again below: nothing was made`])
+    expect([await g.keys("values"), settingOf(await deeper.call("values.read", { name: "merge-hold" }))]).toEqual([[`${tendyOf(lead)}/merge-hold`], "on"])
+  })
+
+  test("the value of a name made farthest up is read, so one made above after one below still wins", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const fixer = await below(g, lead)
+    const deeper = await below(g, fixer)
     await fixer.call("values.make", { ...HOLD, setting: "off" })
-    expect([settingOf(await deeper.call("values.read", { name: "merge-hold" })), settingOf(await lead.call("values.read", { name: "merge-hold" }))]).toEqual(["off", "on"])
+    expect(settingOf(await deeper.call("values.read", { name: "merge-hold" }))).toBe("off")
+    await lead.call("values.make", HOLD)
+    expect([settingOf(await deeper.call("values.read", { name: "merge-hold" })), settingOf(await fixer.call("values.read", { name: "merge-hold" }))]).toEqual(["on", "on"])
+  })
+
+  test("a value keeps who set it last: its maker at make and at its own set, the person at a press", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const lastOf = async () => {
+      const read = await lead.call("values.read", { name: "merge-hold" })
+      return read.kind === "done" ? (read.done["lastSetBy"] ?? null) : whyOf(read)
+    }
+    await lead.call("values.make", { ...HOLD, setBy: "person and maker" })
+    const made = await lastOf()
+    await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
+    const pressed = await lastOf()
+    await lead.call("values.set", { name: "merge-hold", to: "on" })
+    expect([made, pressed, await lastOf()]).toEqual(["maker", "person", "maker"])
   })
 })
 
