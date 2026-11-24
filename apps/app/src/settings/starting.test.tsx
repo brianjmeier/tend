@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import { ComponentId, isRecord, RoleId, SettingId, TendyId, ToolkitId, type Json, type ListedSetting, type ListItem, type RoleBoard, type RolesStarted, type SettingChoice } from "../../../../packages/protocol/src/index"
@@ -15,6 +15,7 @@ afterEach(cleanup)
 
 const HOME = TendyId.spelled("t-home")
 const OUTER = TendyId.spelled("t-outer")
+const INNER = TendyId.spelled("t-inner")
 const ROLES = [
   { value: RoleId.spelled("builder"), label: "Builder" },
   { value: RoleId.spelled("fixer"), label: "Fixer" },
@@ -100,40 +101,61 @@ const gardenWith = (home: readonly Pair[], outer: readonly Pair[], kits: RolesSt
   return { client, writes }
 }
 
-const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
-  act(async () =>
-    render(
-      <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage
-          first={OUTER}
-          client={client}
-          here="mac"
-          home={HOME}
-          gardens={[{ id: OUTER, name: "Outer" }]}
-          appearance={RESTING_APPEARANCE}
-          heard={null}
-          secrets={{ given: "given", notGiven: "not given" }}
-          machines={[{ value: "mac", label: "This machine" }]}
-          daemons={new Map()}
-          roles={ROLES}
-          now={0}
-          viewer={TEST_VIEWER}
-          onHealth={() => {}}
-          updates={null}
-        />
-      </TimersContext.Provider>,
-    ),
-  )
+type Gardens = readonly { readonly id: TendyId; readonly name: string }[]
+
+const ONLY_OUTER: Gardens = [{ id: OUTER, name: "Outer" }]
+
+const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens, roles: typeof ROLES) => (
+  <TimersContext.Provider value={manualClock(0)}>
+    <SettingsPage
+      first={OUTER}
+      client={client}
+      here="mac"
+      home={HOME}
+      gardens={gardens}
+      appearance={RESTING_APPEARANCE}
+      heard={null}
+      secrets={{ given: "given", notGiven: "not given" }}
+      machines={[{ value: "mac", label: "This machine" }]}
+      daemons={new Map()}
+      roles={roles}
+      now={0}
+      viewer={TEST_VIEWER}
+      onHealth={() => {}}
+      updates={null}
+    />
+  </TimersContext.Provider>
+)
+
+const openedWith = async (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens): Promise<RenderResult> => {
+  const shown: { result: RenderResult | null } = { result: null }
+  await act(async () => {
+    shown.result = render(page(client, gardens, ROLES))
+  })
+  return shown.result!
+}
+
+const opened = (client: ReturnType<typeof gardenWith>["client"]): Promise<RenderResult> => openedWith(client, ONLY_OUTER)
 
 const section = async (): Promise<HTMLElement> => {
   await waitFor(() => expect(document.querySelector(`[data-setting="${BOARD}"][data-starting-read]`)).not.toBeNull())
   return document.querySelector(`[data-setting="${BOARD}"]`) as HTMLElement
 }
 
-const linesOf = (role: string): readonly string[] =>
-  [...document.querySelectorAll(`[data-starts="${role}"] [data-kept]`)].map((line) => [...line.querySelectorAll("span, button, p")].map((part) => part.textContent).join(" | "))
+const partsOf = (box: Element, parts: string): string => [...box.querySelectorAll(parts)].map((part) => part.textContent).join(" | ")
+
+const linesOf = (role: string): readonly string[] => [...document.querySelectorAll(`[data-starts="${role}"] [data-kept]`)].map((line) => partsOf(line, "span, button, p"))
+
+const headOf = (role: string): string | null => {
+  const head = document.querySelector(`[data-starts="${role}"] [data-starts-head]`)
+  return head === null ? null : partsOf(head, "[data-starts-name], [data-starts-words], button")
+}
+
+const noteOf = (role: string): string | null => document.querySelector(`[data-starts="${role}"] [data-starts-note]`)?.textContent ?? null
 
 const saidOf = (role: string): string | null => document.querySelector(`[data-starts="${role}"] [data-starts-said]`)?.textContent ?? null
+
+const focused = (): string | null => document.activeElement?.getAttribute("aria-label") ?? null
 
 const menuOf = async (trigger: string): Promise<HTMLElement> => {
   await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: trigger })))
@@ -145,11 +167,15 @@ const pick = async (trigger: string, option: string): Promise<void> => {
   await act(async () => void fireEvent.click(within(menu).getByRole("menuitem", { name: option })))
 }
 
+const press = async (name: string): Promise<void> => act(async () => void fireEvent.click(within(document.body).getByRole("button", { name })))
+
 const groupsIn = (menu: HTMLElement): readonly (readonly string[])[] =>
   [...menu.children].reduce<string[][]>((groups, one) => (one.getAttribute("role") === "separator" ? [...groups, []] : [...groups.slice(0, -1), [...(groups.at(-1) ?? []), one.textContent ?? ""]]), [[]])
 
+const startsAsked = (client: ReturnType<typeof gardenWith>["client"]): number => client.calls.filter((call) => call.name === "tendies.starts").length
+
 describe("the board each role starts from is picked from what loaded toolkits declare", () => {
-  test("a role's board is picked from every component the loaded toolkits declare, grouped by toolkit and named by both, with nothing typed, and the pick writes what typing it wrote", async () => {
+  test("a role's board is picked from every component the loaded toolkits declare, grouped by toolkit and named by both, with nothing typed; the pick writes what typing it wrote, is shown once on the role's row, and focus is back on its menu", async () => {
     const shown = gardenWith([], [], WITH_OWN, KEPT)
     await opened(shown.client)
     const drawn = await section()
@@ -161,13 +187,14 @@ describe("the board each role starts from is picked from what loaded toolkits de
       ["Greeting, from your folder · desk"],
       ["Pull requests · pull-request"],
     ])
-    await act(async () => void fireEvent.click(within(menu).getByRole("menuitem", { name: "Board · garden" })))
-    await waitFor(() => expect(shown.writes()).toEqual([[{ role: "builder", component: "board.garden" }]]))
-    await waitFor(() => expect(linesOf("builder")).toEqual(["Board · garden | Chosen here | Remove"]))
+    await act(async () => void fireEvent.click(within(menu).getByRole("menuitem", { name: "Pull requests · pull-request" })))
+    await waitFor(() => expect(shown.writes()).toEqual([[{ role: "builder", component: "pr.pull-request" }]]))
+    await waitFor(() => expect(headOf("builder")).toBe("Builder | Pull requests · pull-request | Chosen here | Remove"))
+    expect([linesOf("builder"), within(drawn).getAllByText(/pull-request/).length, focused()]).toEqual([[], 1, "Choose the board Builder starts from"])
   })
 
   test("picking again for a role replaces its pair kept here in its place, keeps every other pair, and leaves the pairs kept above to their garden", async () => {
-    const shown = gardenWith([{ role: "builder", component: "board.home" }], [{ role: "fixer", component: "board.blank" }, { role: "builder", component: "board.garden" }], SHIPPED, KEPT)
+    const shown = gardenWith([{ role: "builder", component: "board.home" }], [{ role: "builder", component: "board.garden" }, { role: "fixer", component: "board.blank" }], SHIPPED, KEPT)
     await opened(shown.client)
     await section()
     await waitFor(() => expect(linesOf("builder")).toEqual(["Board · garden | Chosen here | Remove", "Board · home | Chosen in Home: change it there | Not used: the pair above it comes first."]))
@@ -175,8 +202,33 @@ describe("the board each role starts from is picked from what loaded toolkits de
     await waitFor(() =>
       expect(shown.writes()).toEqual([
         [
-          { role: "fixer", component: "board.blank" },
           { role: "builder", component: "board.agent" },
+          { role: "fixer", component: "board.blank" },
+        ],
+      ]),
+    )
+  })
+
+  test("with two pairs for one role kept here, each is its own line and Remove takes exactly that one; a pick replaces the one in use and keeps the other", async () => {
+    const twins = gardenWith([], [{ role: "builder", component: "board.home" }, { role: "builder", component: "board.home" }], SHIPPED, KEPT)
+    await opened(twins.client)
+    await section()
+    await waitFor(() => expect(linesOf("builder")).toEqual(["Board · home | Chosen here | Remove", "Board · home | Chosen here | Remove | Not used: the pair above it comes first."]))
+    await act(async () => void fireEvent.click(within(document.body).getAllByRole("button", { name: "Remove Board · home from Builder" })[1]!))
+    await waitFor(() => expect(twins.writes()).toEqual([[{ role: "builder", component: "board.home" }]]))
+    cleanup()
+    const fallback = gardenWith([], [{ role: "builder", component: "greeting.desk" }, { role: "fixer", component: "board.blank" }, { role: "builder", component: "board.home" }], SHIPPED, KEPT)
+    await opened(fallback.client)
+    await section()
+    await waitFor(() => expect(linesOf("builder").length).toBe(2))
+    expect(within(document.body).getByRole("button", { name: "Choose the board Builder starts from" }).textContent).toBe("Board · home")
+    await pick("Choose the board Builder starts from", "Board · garden")
+    await waitFor(() =>
+      expect(fallback.writes()).toEqual([
+        [
+          { role: "builder", component: "greeting.desk" },
+          { role: "fixer", component: "board.blank" },
+          { role: "builder", component: "board.garden" },
         ],
       ]),
     )
@@ -208,6 +260,7 @@ describe("the board each role starts from is picked from what loaded toolkits de
     await opened(shown.client)
     await section()
     await waitFor(() => expect(saidOf("builder")).toBe("Starts from its own board, Board · garden."))
+    expect([headOf("builder"), noteOf("builder")]).toEqual(["Builder | greeting.desk | Chosen here | Remove", `Passed over: ${passedWhy("greeting.desk")}.`])
     expect([saidOf("fixer"), linesOf("fixer")]).toEqual([null, ["Board · blank | Chosen here | Remove", "greeting.desk | Chosen in Home: change it there | No loaded toolkit declares greeting.desk now."]])
   })
 
@@ -215,25 +268,47 @@ describe("the board each role starts from is picked from what loaded toolkits de
     const loaded = gardenWith([], [{ role: "builder", component: "greeting.desk" }], WITH_OWN, KEPT)
     await opened(loaded.client)
     await section()
-    await waitFor(() => expect(linesOf("builder")).toEqual(["Greeting, from your folder · desk | Chosen here | Remove"]))
+    await waitFor(() => expect(headOf("builder")).toBe("Builder | Greeting, from your folder · desk | Chosen here | Remove"))
     cleanup()
     const gone = gardenWith([], [{ role: "builder", component: "greeting.desk" }], SHIPPED, KEPT)
     await opened(gone.client)
     await section()
-    await waitFor(() => expect(linesOf("builder")).toEqual([`greeting.desk | Chosen here | Remove | Passed over: ${passedWhy("greeting.desk")}.`]))
+    await waitFor(() => expect([headOf("builder"), noteOf("builder")]).toEqual(["Builder | greeting.desk | Chosen here | Remove", `Passed over: ${passedWhy("greeting.desk")}.`]))
     const menu = await menuOf("Choose the board Builder starts from")
     expect(within(menu).queryByRole("menuitem", { name: /desk/ })).toBeNull()
   })
 
-  test("a pair kept here is removed with one press, and a refused write is said with the role still drawn", async () => {
-    const shown = gardenWith([], [{ role: "builder", component: "board.garden" }, { role: "fixer", component: "board.blank" }], SHIPPED, KEPT)
+  test("a role no longer loaded keeps its pair, says so in words, and offers no board to pick", async () => {
+    const shown = gardenWith([], [{ role: "night-owl", component: "board.blank" }], SHIPPED, KEPT)
     await opened(shown.client)
     await section()
-    await waitFor(() => expect(linesOf("fixer")).toEqual(["Board · blank | Chosen here | Remove"]))
-    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: "Remove Board · blank from Fixer" })))
-    await waitFor(() => expect(shown.writes()).toEqual([[{ role: "builder", component: "board.garden" }]]))
+    await waitFor(() => expect(headOf("night-owl")).toBe("night-owl | Board · blank | Chosen here | Remove"))
+    const row = document.querySelector('[data-starts="night-owl"]') as HTMLElement
+    expect([within(row).getByText("No role called night-owl is loaded now.").tagName, within(document.body).queryByRole("button", { name: "Choose the board night-owl starts from" })]).toEqual(["P", null])
+  })
+
+  test("Remove takes one pair with one press and puts focus on the role's menu, or on choosing a role once the row is gone", async () => {
+    const shown = gardenWith([], [{ role: "builder", component: "board.garden" }, { role: "fixer", component: "board.blank" }, { role: "fixer", component: "board.home" }], SHIPPED, KEPT)
+    await opened(shown.client)
+    await section()
+    await waitFor(() => expect(linesOf("fixer").length).toBe(2))
+    await press("Remove Board · home from Fixer")
+    await waitFor(() => expect(headOf("fixer")).toBe("Fixer | Board · blank | Chosen here | Remove"))
+    await waitFor(() => expect(focused()).toBe("Choose the board Fixer starts from"))
+    await press("Remove Board · blank from Fixer")
     await waitFor(() => expect(document.querySelector('[data-starts="fixer"]')).toBeNull())
-    cleanup()
+    await waitFor(() => expect(focused()).toBe("Choose a board for a role"))
+    expect(shown.writes()).toEqual([
+      [
+        { role: "builder", component: "board.garden" },
+        { role: "fixer", component: "board.blank" },
+      ],
+      [{ role: "builder", component: "board.garden" }],
+    ])
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  test("a refused write is said with the role still drawn", async () => {
     const refused = gardenWith([], [], SHIPPED, { kind: "refused", why: "the garden's machine is away" })
     await opened(refused.client)
     await section()
@@ -241,5 +316,28 @@ describe("the board each role starts from is picked from what loaded toolkits de
     await pick("Choose the board Fixer starts from", "Board · blank")
     await waitFor(() => expect(within(document.body).getByRole("alert").textContent).toContain("the garden's machine is away"))
     expect(document.querySelector('[data-starts="fixer"]')).not.toBeNull()
+  })
+
+  test("a role half added in one garden is not carried to another garden's page", async () => {
+    const shown = gardenWith([], [], SHIPPED, KEPT)
+    await openedWith(shown.client, [
+      { id: OUTER, name: "Outer" },
+      { id: INNER, name: "Inner" },
+    ])
+    await section()
+    await pick("Choose a board for a role", "Builder")
+    await waitFor(() => expect(document.querySelector('[data-starts="builder"]')).not.toBeNull())
+    await act(async () => void fireEvent.click(within(within(document.body).getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Inner" })))
+    await waitFor(() => expect(document.querySelector(`[data-settings-section="${INNER}"] [data-setting="${BOARD}"][data-starting-read]`)).not.toBeNull())
+    expect(document.querySelector('[data-starts="builder"]')).toBeNull()
+  })
+
+  test("what each role starts from is read again when the roles the page knows change, as when a folder is loaded or refused", async () => {
+    const shown = gardenWith([], [{ role: "builder", component: "board.home" }], SHIPPED, KEPT)
+    const result = await opened(shown.client)
+    await section()
+    await waitFor(() => expect(startsAsked(shown.client)).toBe(1))
+    await act(async () => void result.rerender(page(shown.client, ONLY_OUTER, ROLES.slice(0, 1))))
+    await waitFor(() => expect(startsAsked(shown.client)).toBe(2))
   })
 })

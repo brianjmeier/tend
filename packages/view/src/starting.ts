@@ -2,15 +2,25 @@ import { isRecord, nameOfComponent, type BoardKit, type CarryRole, type Componen
 
 export type StartsReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly started: RolesStarted } | { readonly kind: "refused"; readonly why: string }
 
-export type StartPair = { readonly role: RoleId; readonly component: ComponentId }
+export type OwnPair = { readonly role: RoleId; readonly component: ComponentId; readonly nth: number }
 
 export type StartNote = { readonly tone: "fault" | "quiet"; readonly words: string }
 
-export type StartLine = { readonly component: ComponentId; readonly label: string; readonly words: string; readonly note: StartNote | null; readonly removes: StartPair | null }
+export type StartLine = { readonly component: ComponentId; readonly at: TendyId; readonly label: string; readonly words: string; readonly note: StartNote | null; readonly removes: OwnPair | null }
 
 export type StartPick = { readonly component: ComponentId; readonly label: string; readonly chosen: boolean }
 
-export type StartRow = { readonly role: RoleId; readonly name: string; readonly gone: string | null; readonly said: string | null; readonly lines: readonly StartLine[]; readonly word: string; readonly picks: readonly (readonly StartPick[])[] }
+export type StartRow = {
+  readonly role: RoleId
+  readonly name: string
+  readonly gone: string | null
+  readonly said: string | null
+  readonly head: StartLine | null
+  readonly lines: readonly StartLine[]
+  readonly word: string
+  readonly picks: readonly (readonly StartPick[])[]
+  readonly replaces: OwnPair | null
+}
 
 export type StartRoleOffer = { readonly role: RoleId; readonly label: string }
 
@@ -54,16 +64,16 @@ const usedIn = (started: RoleBoard): KeptBoard | null => {
   return started.kept.find((pair) => pair.component === started.component && pair.at === from.at) ?? null
 }
 
-const lineOf = (seen: Seen, started: RoleBoard, pair: KeptBoard, used: KeptBoard | null): StartLine => {
-  const here = pair.at === seen.here
-  return {
-    component: pair.component,
-    label: componentLabel(seen, pair.component),
-    words: here ? "Chosen here" : `Chosen in ${seen.nameOf(pair.at)}: change it there`,
-    note: noteOf(seen, started, pair, used),
-    removes: here ? { role: started.role, component: pair.component } : null,
-  }
-}
+const nthsHere = (seen: Seen, kept: readonly KeptBoard[]): readonly (number | null)[] => kept.map((pair, at) => (pair.at === seen.here ? kept.slice(0, at).filter((before) => before.at === seen.here).length : null))
+
+const lineOf = (seen: Seen, started: RoleBoard, pair: KeptBoard, used: KeptBoard | null, nth: number | null): StartLine => ({
+  component: pair.component,
+  at: pair.at,
+  label: componentLabel(seen, pair.component),
+  words: nth === null ? `Chosen in ${seen.nameOf(pair.at)}: change it there` : "Chosen here",
+  note: noteOf(seen, started, pair, used),
+  removes: nth === null ? null : { role: started.role, component: pair.component, nth },
+})
 
 const saidOf = (seen: Seen, started: RoleBoard): string | null => {
   if (started.from.kind !== "role" || started.component === null || started.kept.length === 0) return null
@@ -77,18 +87,29 @@ const picksOf = (seen: Seen, chosen: ComponentId | null): readonly (readonly Sta
 
 const NOTHING_KEPT = (role: RoleId): RoleBoard => ({ role, component: null, from: { kind: "role" }, skipped: [], kept: [] })
 
+const replacedBy = (lines: readonly StartLine[], kept: readonly KeptBoard[], used: KeptBoard | null): OwnPair | null => {
+  const inUse = used === null ? null : (lines[kept.indexOf(used)]?.removes ?? null)
+  return inUse ?? lines.find((line) => line.removes !== null)?.removes ?? null
+}
+
 const rowOf = (seen: Seen, started: RoleBoard): StartRow => {
   const loaded = seen.roles.some((one) => one.id === started.role)
-  const own = started.kept.find((pair) => pair.at === seen.here) ?? null
   const used = usedIn(started)
+  const nths = nthsHere(seen, started.kept)
+  const all = started.kept.map((pair, at) => lineOf(seen, started, pair, used, nths[at] ?? null))
+  const replaces = replacedBy(all, started.kept, used)
+  const head = all.length === 1 ? all[0]! : null
+  const shown = head ?? all.find((line) => replaces !== null && line.removes === replaces) ?? null
   return {
     role: started.role,
     name: roleName(seen, started.role),
     gone: loaded ? null : `No role called ${started.role} is loaded now.`,
     said: loaded ? saidOf(seen, started) : null,
-    lines: started.kept.map((pair) => lineOf(seen, started, pair, used)),
-    word: own === null ? CHOOSE_A_BOARD : componentLabel(seen, own.component),
-    picks: loaded ? picksOf(seen, own?.component ?? null) : [],
+    head,
+    lines: all.length > 1 ? all : [],
+    word: shown === null ? CHOOSE_A_BOARD : shown.label,
+    picks: loaded ? picksOf(seen, replaces?.component ?? null) : [],
+    replaces,
   }
 }
 
@@ -105,14 +126,19 @@ export const startsOf = (reading: StartsReading, here: TendyId, nameOf: (at: Ten
 
 const sameRole = (item: Json, role: RoleId): boolean => isRecord(item) && item.role === role
 
-export const startPicked = (kept: readonly Json[], pair: StartPair): readonly Json[] => {
-  const at = kept.findIndex((item) => sameRole(item, pair.role))
-  const written = { role: pair.role, component: pair.component }
-  if (at === -1) return [...kept, written]
-  return kept.flatMap((item, index) => {
-    if (index === at) return [written]
-    return sameRole(item, pair.role) ? [] : [item]
-  })
+const placeOf = (kept: readonly Json[], pair: OwnPair): number => {
+  const at = kept.map((item, index) => (sameRole(item, pair.role) ? index : -1)).filter((index) => index !== -1)[pair.nth]
+  const item = at === undefined ? null : kept[at]
+  return at !== undefined && isRecord(item) && item.component === pair.component ? at : -1
 }
 
-export const startRemoved = (kept: readonly Json[], pair: StartPair): readonly Json[] => kept.filter((item) => !(sameRole(item, pair.role) && isRecord(item) && item.component === pair.component))
+export const startPicked = (kept: readonly Json[], role: RoleId, component: ComponentId, replaces: OwnPair | null): readonly Json[] => {
+  const written = { role, component }
+  const at = replaces === null ? -1 : placeOf(kept, replaces)
+  return at === -1 ? [...kept, written] : kept.map((item, index) => (index === at ? written : item))
+}
+
+export const startRemoved = (kept: readonly Json[], pair: OwnPair): readonly Json[] => {
+  const at = placeOf(kept, pair)
+  return kept.filter((_, index) => index !== at)
+}
