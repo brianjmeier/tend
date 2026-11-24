@@ -178,6 +178,30 @@ It shows on a board only where a role's board has the component `holds`.
 | B5 | A Tendy on a machine that runs an older Tend shows a sentence, not an empty list. | Reading a missing answer as "holds nothing". | "Holds nothing" would be a false statement about a Tendy that holds things. | None needed. |
 | B6 | A listener is named on the page by its toolkit's or role's name and its own id ("Databases · build"). | The dotted id (`databases.build`). | No raw id on a surface a person reads. | The record carries where the listener is from; the view resolves the name. |
 
+## A drawn view keeps its shape (DRAW-3)
+
+Built, reviewed by an agent that did not build it, fixed, and on `main`.
+This block was not in the plan: I added it when the board showed a drawn
+card, a list and a red word all as the same lines of words.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| V1 | The kinds the board draws inside a view are one list in the protocol, and the app's drawing is typed against it. | A list in the app, and another in the daemon's refusal. | A kind added to one and not the other would be accepted and then not drawn. | None needed. |
+| V2 | A view holding a kind the board does not draw is refused when drawn. One kept from before shows a line in its place. | Dropping the kind silently, as before; refusing to show the whole drawing. | An agent should hear it at once, and a drawing kept earlier should not vanish. | One function, `drawnRefusal`, in `packages/protocol/src/view.ts`. |
+| V3 | A drawn heading has three sizes, the largest the size of the prose under it and bold. | The page's large headings; sizes below the board's titles, as I first asked and then saw in a browser as smaller than the body text. | A drawing sits inside a region of a board, so it should not outrank the board's own titles, and a heading smaller than its text reads as a caption. | One list, `HEADING_VOICES`, in `apps/app/src/regions/drawn.tsx`. |
+| V4 | Prose in a drawing keeps its links, by the rule a conversation's markdown follows. | Drawing links as plain words, which the reviewer leaned to. | The agent already writes links to you in the conversation beside it, under the same rule. Two rules for one kind of text would need a reason. | One argument where prose is drawn. |
+| V5 | An `opens` shows Tend's own line under the drawer's label, naming where it goes. | The label alone. | The label is the drawer's words, so "Open the review" over Settings would open Settings. The same reason a press shows its tool and input. | None needed. |
+| V6 | A note says "Note · who · time" in one muted line. | The bold author line a comment of yours has. | Who wrote a note is whatever the drawer says, so it must not look like you. | One component. |
+| V7 | A progress whose value is past its max, or whose max is 0, is refused when drawn. | Drawing a full bar. | A full bar for "7 of 5" says something false. | One function, `progressRefusal`. |
+
+## A test that hung in bursts (the terminal's stop)
+
+Found while the board lane landed, diagnosed and fixed on 24 November.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| T1 | The test of a login shell's stop now checks two things: the shell ends with no time passing, and the stop returns after at most one 50 ms look for its group. | "The stop returns with no time passing", as it said; or changing the stop so it never looks again. | A shell that is ending rejoins its leader's process group for a few milliseconds. When the stop saw that moment it waited 50 ms on its timers, and the test's clock is moved by hand and nobody moved it, so it hung for 20 seconds. Seen live: with the old test 5 runs of 5 hung, with the new one 12 of 12 passed in the same minutes. The app was never stuck: on a real clock the stop is 50 ms slower at worst. | One test in `packages/world/src/real-terminal.test.ts`. |
+
 ## The phone and the iPad
 
 You were asked these eight on 23 November and answered "continue until you

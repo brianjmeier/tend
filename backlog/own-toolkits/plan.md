@@ -1,11 +1,11 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
+what gets built: sixteen modules, fifty-one blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
 CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
-letter of PR-6, PRESS-1 and DRAW-1. Rewritten on 22 November around handing, after Brian's rulings of
+letter of PR-6, PRESS-1, DRAW-1, DRAW-3, BOARD-1 and BOARD-2. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -149,7 +149,7 @@ NAME-1 → NAME-2 → NAME-3
 PICK-1 needs LOAD-4.   PICK-2, PICK-3 and PICK-4 need PICK-1.   CARRY-3 needs PICK-1.
 EX-2 needs EX-1, CARRY-2 and HAND-1.   EX-3 needs EX-1 and CARRY-2.
 EX-4 needs LOOP-1.   LOOP-1 needs EX-1.   EX-6 needs PRESS-3 and DRAW-2.
-EX-7 needs COMP-4 and PRESS-2.
+EX-7 needs COMP-4 and PRESS-2.   DRAW-3 needs PRESS-2.
 EX-5 after EX-2, EX-3, EX-4, EX-6, EX-7 and PR-2.   SAVE-1 and DOC-1 last.
 ```
 
@@ -1322,7 +1322,7 @@ Ruled on 22 November, quoted in the spec under "The board acts as you". One
 rule holds all of it: an agent can draw anything, and only Tend draws the
 thing you press. Nothing here names a use: a merge hold, a plan approval and
 a code example sent back are each a toolkit in your folder using these.
-Ticket for PRESS-1 to PRESS-3, DRAW-1, DRAW-2, VAL-1, PAGE-1 and EX-6:
+Ticket for PRESS-1 to PRESS-3, DRAW-1 to DRAW-3, VAL-1, PAGE-1 and EX-6:
 OWN-17.
 
 ### PRESS-1. A press calls a tool as you, and only your click makes one
@@ -1517,6 +1517,56 @@ OWN-17.
   that draws passes that answer on to the agent that called it.
 - **Check:** a test in `tests/own`; `apps/daemon/src/draws/index.test.ts`.
 - **Needs:** PRESS-2, LOAD-3.
+
+### DRAW-3. A drawn view keeps its shape
+
+Added on 24 November. PRESS-2 drew a view's presses and flattened the
+rest to lines of words: a card, a row, a list, a red word and a progress
+bar all read the same.
+
+- **Changes:** the board draws each kind a view holds as itself, nested
+  as it was drawn. The kinds the board draws inside a view are one list
+  in the protocol, beside the view's own type.
+- **Proves:** a Tendy draws a card holding a heading, markdown, a row of
+  a chip and three words in three tones, a marked list with a note, a
+  progress, a time left and a card inside it with a press that opens
+  Settings, and the board shows each as that. A view holding a kind the
+  board does not draw inside a view is refused when drawn, in words that
+  name the kind and list the kinds it does draw.
+- **Keeps:** where a press sits in a view, which is how a click finds
+  it, is unchanged. Nothing on the wire changed.
+- **Check:** `packages/protocol/src/view.test.ts`,
+  `packages/view/src/press.test.ts`, `apps/app/src/regions/drawn.test.tsx`,
+  `toolkits/board/index.test.ts`; one contract case; a test in `tests/own`.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed.
+  - **Fourteen kinds are drawn:** stack, row, card, heading, prose,
+    list, word, note, chip, progress, time left, opens, press and grid.
+  - **A grid's cells are drawn as pieces,** so a red word in a cell
+    reads red, and the views beside a column and a row are drawn.
+  - **Nothing is dropped without words.** A kind drawn today is refused
+    when drawn. One kept from before shows a line in its place: "This
+    drawing holds a face, which the board does not draw." The rest of
+    the drawing still shows.
+  - **A progress past its end is refused when drawn.** One kept from
+    before says its numbers and never fills past its end.
+  - **A tone is never colour alone:** an amber or red word carries a
+    mark and is said in words to a screen reader.
+  - **An `opens` shows its drawer's label on the press, and under it
+    Tend's own line "Opens {where}".** A label over another place then
+    shows both.
+  - **A note's first line is "Note · {who} · {time}"** in one muted
+    voice, so it does not look like a comment of yours.
+  - **To see it with nothing real:** the Presses toolkit in `tests/own`
+    draws the card "Every kind a drawing holds". Seen on a scratch
+    daemon wide, in a column about 450 px wide, and dark. The phone's
+    layout was checked by tests only.
+  - **Left:** a grid's column labels and its rows' cells do not line up
+    in columns, as before this block. A press beside a grid's column
+    takes a whole press frame. The line above a drawing says "drawn by"
+    the board's own Tendy whatever made it, which DRAW-2 changes.
+    **Demo owed.**
+- **Needs:** PRESS-2.
 
 ## Values
 
