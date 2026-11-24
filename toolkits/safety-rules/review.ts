@@ -119,7 +119,7 @@ const toldParts = (chain: Chain, pressable: string | null): readonly (readonly [
     const presses = telling.told.pressed.flatMap(({ pressed, ended }): (readonly [string, string])[] => {
       if (ended.kind === "refused" || callHash(pressed.tool as CallName, pressed.input) !== pressable) return []
       const call = `${pressed.tool} with ${JSON.stringify(pressed.input)}`
-      if (ended.kind === "waits") return [[`A press the person made on its board of this very call that waits for ${ended.waitsFor} and has not run, which no allow may cite:`, call]]
+      if (ended.kind === "waits") return [["A press the person made on its board of this very call that has not run yet, which no allow may cite. The press, then what it waits for:", `${call}\nwaits for: ${ended.waitsFor}`]]
       return [["A press the person made on its board that ran this very call, which an allow may cite as presses: [{ tendy, tool, input }]:", call]]
     })
     return [whose, brief, ...said, ...presses]
