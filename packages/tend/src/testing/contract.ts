@@ -2763,9 +2763,10 @@ export type HoldingStep =
   | { readonly do: "end the holder"; readonly by: "the person" | "its parent" }
   | { readonly do: "restore the ended" }
   | { readonly do: "restart" }
+  | { readonly do: "another looker stands in the garden" }
   | Looking
 
-export type HoldingRow = { readonly sequence: string; readonly steps: readonly HoldingStep[] }
+export type HoldingRow = { readonly fixer: "loaded" | "not loaded"; readonly sequence: string; readonly steps: readonly HoldingStep[] }
 
 export type HoldingGiven = {
   readonly toolkits: readonly Toolkit[]
@@ -2790,23 +2791,26 @@ const taken = (held: boolean): HoldingStep => ({ do: "take", held })
 const endedBy = (by: "the person" | "its parent"): HoldingStep => ({ do: "end the holder", by })
 const restored: HoldingStep = { do: "restore the ended" }
 const restarted: HoldingStep = { do: "restart" }
+const anotherLooker: HoldingStep = { do: "another looker stands in the garden" }
 const looked = (github: GitHubSays | "not asked", fixers: number): HoldingStep => ({ do: "look", github, fixers })
 
 export const HOLDING_ROWS: readonly HoldingRow[] = [
-  { sequence: "open · look · look: the opener holds it, and no Fixer starts", steps: [opened, looked("not asked", 0), looked("not asked", 0)] },
-  { sequence: "open · the person ends the opener · look (owes) · look", steps: [opened, endedBy("the person"), looked("owes", 1), looked("not asked", 1)] },
-  { sequence: "open · its parent ends the opener · look (owes)", steps: [opened, endedBy("its parent"), looked("owes", 1)] },
-  { sequence: "the person opens · look (owes) · look: never held is an orphaning", steps: [openedByPerson, looked("owes", 1), looked("not asked", 1)] },
-  { sequence: "open · take, refused while the opener lives · the person ends the opener · take · look", steps: [opened, taken(false), endedBy("the person"), taken(true), looked("not asked", 0)] },
-  { sequence: "open · the person ends the opener · look (owes nothing) · look (owes)", steps: [opened, endedBy("the person"), looked("owes nothing", 0), looked("owes", 1)] },
-  { sequence: "open · the person ends the opener · look (GitHub fails) · look (owes)", steps: [opened, endedBy("the person"), looked("fault", 0), looked("owes", 1)] },
-  { sequence: "open · the person ends the opener · look (merged) · look", steps: [opened, endedBy("the person"), looked("merged", 0), looked("not asked", 0)] },
-  { sequence: "open · the person ends the opener · look (owes) · its parent ends the Fixer · look (owes) · look", steps: [opened, endedBy("the person"), looked("owes", 1), endedBy("its parent"), looked("owes", 2), looked("not asked", 2)] },
-  { sequence: "open · its parent ends the opener · look (owes) · the person ends the Fixer · restart · look (owes)", steps: [opened, endedBy("its parent"), looked("owes", 1), endedBy("the person"), restarted, looked("owes", 2)] },
-  { sequence: "open · the person ends the opener · restart · look (owes) · look", steps: [opened, endedBy("the person"), restarted, looked("owes", 1), looked("not asked", 1)] },
-  { sequence: "open · the person ends the opener · look (owes) · restart · look", steps: [opened, endedBy("the person"), looked("owes", 1), restarted, looked("not asked", 1)] },
-  { sequence: "open · the person ends the opener · the opener restored · look (owes): the restored opener holds nothing", steps: [opened, endedBy("the person"), restored, looked("owes", 1)] },
-  { sequence: "open · the person ends the opener · look (owes) · the opener restored · look", steps: [opened, endedBy("the person"), looked("owes", 1), restored, looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "open · look · look: the opener holds it, and no Fixer starts", steps: [opened, looked("not asked", 0), looked("not asked", 0)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · look (owes) · look", steps: [opened, endedBy("the person"), looked("owes", 1), looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "open · its parent ends the opener · look (owes)", steps: [opened, endedBy("its parent"), looked("owes", 1)] },
+  { fixer: "loaded", sequence: "the person opens · look (owes) · look: never held is an orphaning", steps: [openedByPerson, looked("owes", 1), looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "open · take, refused while the opener lives · the person ends the opener · take · look", steps: [opened, taken(false), endedBy("the person"), taken(true), looked("not asked", 0)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · look (owes nothing) · look (owes)", steps: [opened, endedBy("the person"), looked("owes nothing", 0), looked("owes", 1)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · look (GitHub fails) · look (owes)", steps: [opened, endedBy("the person"), looked("fault", 0), looked("owes", 1)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · look (merged) · look", steps: [opened, endedBy("the person"), looked("merged", 0), looked("not asked", 0)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · look (owes) · its parent ends the Fixer · look (owes) · look", steps: [opened, endedBy("the person"), looked("owes", 1), endedBy("its parent"), looked("owes", 2), looked("not asked", 2)] },
+  { fixer: "loaded", sequence: "open · its parent ends the opener · look (owes) · the person ends the Fixer · restart · look (owes)", steps: [opened, endedBy("its parent"), looked("owes", 1), endedBy("the person"), restarted, looked("owes", 2)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · restart · look (owes) · look", steps: [opened, endedBy("the person"), restarted, looked("owes", 1), looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · look (owes) · restart · look", steps: [opened, endedBy("the person"), looked("owes", 1), restarted, looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · the opener restored · look (owes): the restored opener holds nothing", steps: [opened, endedBy("the person"), restored, looked("owes", 1)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · look (owes) · the opener restored · look", steps: [opened, endedBy("the person"), looked("owes", 1), restored, looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "a second Tendy that holds pr stands in the garden · open · the person ends the opener · look (owes) · look: one look per garden, so one Fixer", steps: [anotherLooker, opened, endedBy("the person"), looked("owes", 1), looked("not asked", 1)] },
+  { fixer: "not loaded", sequence: "no Fixer role · open · the person ends the opener · look (owes) · look (owes): the start is refused, and said once", steps: [opened, endedBy("the person"), looked("owes", 0), looked("owes", 0)] },
 ]
 
 const ALL_HELD = { "one live holder at most": true, "what owes is held, or said once": true, "said at most once": true, "Fixers within orphanings": true }
@@ -2823,6 +2827,8 @@ const expectedOf = (step: HoldingStep, at: number): Json => {
       return { step: at, restored: "done" }
     case "restart":
       return { step: at, restarted: true }
+    case "another looker stands in the garden":
+      return { step: at, stands: true }
     case "look":
       return { step: at, asked: step.github === "not asked" ? null : 1, fixers: step.fixers, invariant: step.github === "fault" ? null : ALL_HELD }
   }
@@ -2831,7 +2837,10 @@ const expectedOf = (step: HoldingStep, at: number): Json => {
 export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
   describe("after a look with GitHub reachable, an open pull request that owes something has one live holder, or the garden says once why not; Fixers never outnumber orphanings", () => {
     const play = async (row: HoldingRow): Promise<readonly Json[]> => {
-      const b = await make(given.toolkits, given.roles)
+      const b = await make(
+        given.toolkits,
+        given.roles.filter((role) => row.fixer === "loaded" || role.id !== given.fixer),
+      )
       b.choose(given.token.id, given.token.value)
       const gardener = getTendy((await b.tendOf(b.home)).roster(), b.home)?.role ?? null
       if (gardener === null) throw new Error("the bench has no Home")
@@ -2904,6 +2913,9 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
           case "restart":
             await b.restart()
             return { step: at, restarted: true }
+          case "another looker stands in the garden":
+            taker = await worn(given.taker, taker)
+            return { step: at, stands: true }
           case "look":
             return look(step, at)
         }
