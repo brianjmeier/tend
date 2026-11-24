@@ -1,6 +1,4 @@
-import { filledInput, inputFieldsOf, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type View } from "../../protocol/src/index"
-
-import { unseenEscaped } from "./unseen"
+import { filledInput, inputFieldsOf, unseenEscaped, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type View } from "../../protocol/src/index"
 
 export const SHORT_INPUT = 80
 

@@ -1,4 +1,5 @@
 export * from "./decode"
+export * from "./unseen"
 export * from "./ids"
 export * from "./answer"
 export * from "./ask"
