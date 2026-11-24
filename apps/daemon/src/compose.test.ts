@@ -3023,6 +3023,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     const told = read.kind === "done" ? read.done.told : read
     expect(told).toEqual({
       brief: "Stock the devbox shelf.",
+      pressed: [],
       said: [
         { line: "Stock the devbox shelf.", answered: null, at: expect.any(String), how: { kind: "typed" } },
         { line: "the jam goes first", answered: "Which goes first?", at: expect.any(String), how: { kind: "typed" } },
@@ -3377,7 +3378,7 @@ describe("the runtime asks through the table, in the hand that acts, across the 
     const words = `local spoke in the hand of ${hosted}, which runs on devbox: a Tendy's hand is believed only from the machine that hosts it`
     expect([answers.map((one) => (one.kind === "fault" ? one.fault.reason : one.kind)), stays]).toEqual([[words, words], true])
     expect([inTends, inStrangers]).toEqual([
-      { kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, said: [] } } } },
+      { kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, pressed: [], said: [] } } } },
       { kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "denied" }, why: `what ${hosted} was told is read in Tend's hand alone` } } } },
     ])
   }, 30_000)
