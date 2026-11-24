@@ -61,6 +61,14 @@ describe("what a view holds that the board cannot read", () => {
   })
 })
 
+describe("a view of a kind this version no longer draws", () => {
+  test("a board or a placed view kept in the shape main wrote reads as unknown, keeping what was kept, and the views around it still read", () => {
+    const kept: readonly Json[] = [{ kind: "board", tendy: "t-quiet-heron", board: "plan" }, { kind: "placed", component: "lease-count", source: { name: "tendy.drawing", params: { tendy: "t-larder", drawing: "state" } } }]
+    expect(kept.map(decodeView)).toEqual(kept.map((value) => ({ kind: "unknown", value })) as never)
+    expect(decodeView({ kind: "stack", items: [kept[0]!, { kind: "prose", markdown: "ready" }] })).toEqual({ kind: "stack", items: [{ kind: "unknown", value: kept[0]! }, { kind: "prose", markdown: "ready" }] } as never)
+  })
+})
+
 describe("a press drawn in a view", () => {
   test("a press names the tool it calls, and one kept before, with the action id it was drawn with, reads that action as its tool", () => {
     const drawn = { kind: "press", label: "Approve", tool: "plan.approve", input: { plan: "p-1" }, open: [], glyph: null }
