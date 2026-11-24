@@ -1,7 +1,7 @@
-import { decodeWith, getTendy, list, text, type Tend, type TendyId } from "tend"
+import { decodeWith, getTendy, list, struct, text, whole, words, type Tend, type TendyId } from "tend"
 
 import type { PrRef, Refused } from "./reads"
-import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Holding, type HowHeld, type PrRecord } from "./record"
+import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Holding, type PrRecord } from "./record"
 import { invalid, named, wrote, type Wrote } from "./send"
 
 export type Held = PrRef & { readonly link: string }
@@ -72,30 +72,31 @@ export const heldByCaller = async (tend: Tend): Promise<readonly Held[]> => {
 
 export const holds = async (tend: Tend, tendy: TendyId, ref: PrRef): Promise<boolean> => (await heldBy(tend, tendy)).some((one) => sameRef(one, ref))
 
-const heldNow = (ref: PrRef, garden: string, tendy: TendyId | null, how: HowHeld, was: Holding | null): Holding => ({
-  pull: { owner: ref.owner, repo: ref.repo, number: ref.number },
+const pullOf = (ref: PrRef): PrRef => ({ owner: ref.owner, repo: ref.repo, number: ref.number })
+
+const heldNow = (ref: PrRef, garden: string, tendy: TendyId | null, was: Holding | null): Holding => ({
+  pull: pullOf(ref),
   garden,
   tendy,
   was: was?.tendy ?? was?.was ?? null,
-  how,
 })
 
 export const hold = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId | null): Promise<Refused | null> => {
   await fromBeforeRecords(tend)
-  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: heldNow(ref, garden, tendy, "opened", record.holding) }, value: null }))
+  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: heldNow(ref, garden, tendy, record.holding) }, value: null }))
   return changed.kind === "refused" ? changed : null
 }
 
-export type Adopted = { readonly kind: "held" } | { readonly kind: "taken"; readonly by: TendyId } | Refused
+type Adopted = { readonly kind: "held" } | { readonly kind: "taken"; readonly by: TendyId } | Refused
 
-export const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, how: Exclude<HowHeld, "opened">): Promise<Adopted> => {
+const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId): Promise<Adopted> => {
   const byWords = [...(await holdersOf(tend, ref))].find((one) => one !== tendy) ?? null
   if (byWords !== null) return { kind: "taken", by: byWords }
   const changed = await changeAt<TendyId | null>(tend, keyOf(ref), (record) => {
     const holder = holderOf(tend, record.holding)
     if (holder === tendy) return { record, value: null }
     if (holder !== null) return { record, value: holder }
-    return { record: { ...record, holding: heldNow(ref, garden, tendy, how, record.holding) }, value: null }
+    return { record: { ...record, holding: heldNow(ref, garden, tendy, record.holding) }, value: null }
   })
   if (changed.kind === "refused") return changed
   return changed.value === null ? { kind: "held" } : { kind: "taken", by: changed.value }
@@ -108,30 +109,64 @@ export const letGoIfNobody = async (tend: Tend, key: string): Promise<Refused | 
 
 export const heldWords = (tend: Tend, ref: PrRef, holder: TendyId): string => `${named(ref)} is held by ${nameOf(tend, holder)}: a pull request has one holder while it lives`
 
-const tookWords = (mine: Holding, asked: PrRef): string => {
-  const why = mine.how === "given" ? `you were started to fix ${named(mine.pull)}` : `you hold ${named(mine.pull)} by a take`
-  return `a Tendy takes one pull request, and ${why}: ${named(asked)} is not taken`
+export type Spent = { readonly pull: PrRef; readonly how: "taken" | "given" }
+
+const TAKE_PREFIX = "take:"
+
+const takeKey = (tendy: TendyId): string => `${TAKE_PREFIX}${tendy}`
+
+const spentOf = struct<Spent>({ pull: struct<PrRef>({ owner: text, repo: text, number: whole }), how: words(["taken", "given"]) })
+
+type Spending = { readonly kind: "set" } | { readonly kind: "kept" } | { readonly kind: "spent"; readonly spent: Spent } | Refused
+
+const spend = async (tend: Tend, tendy: TendyId, ref: PrRef, how: Spent["how"]): Promise<Spending> => {
+  const key = takeKey(tendy)
+  const seen: { now: Spending } = { now: { kind: "refused", refusing: "unreachable", why: `the store did not change ${key}` } }
+  const written = await tend.store.update(key, (now) => {
+    if (now === null) {
+      seen.now = { kind: "set" }
+      return { pull: pullOf(ref), how }
+    }
+    const kept = decodeWith(spentOf, now)
+    if (kept.kind === "refused") seen.now = { kind: "refused", refusing: "invalid", why: `what pr keeps under ${key} does not read as a take (${kept.why}), so it is left as it is` }
+    else seen.now = sameRef(kept.value.pull, ref) ? { kind: "kept" } : { kind: "spent", spent: kept.value }
+    return now
+  })
+  if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: `the call ended before pr could keep that ${named(ref)} is this Tendy's one take; nothing was kept` }
+  return seen.now
 }
 
-const firstTaken = async (tend: Tend, tendy: TendyId): Promise<Holding | null> => (await known(tend)).find((one) => one.holding.tendy === tendy && one.holding.how !== "opened")?.holding ?? null
+const unspend = async (tend: Tend, tendy: TendyId, ref: PrRef): Promise<Refused | null> => {
+  const written = await tend.store.update(takeKey(tendy), (now) => {
+    const kept = decodeWith(spentOf, now)
+    return kept.kind === "decoded" && sameRef(kept.value.pull, ref) ? null : now
+  })
+  return written.kind === "closed" ? { kind: "refused", refusing: "unreachable", why: `${named(ref)} was not taken, and pr could not give back the take it set aside for it` } : null
+}
 
-const untaken = (holding: Holding | null, tendy: TendyId): Holding | null => {
-  if (holding === null || holding.tendy !== tendy || holding.how !== "taken") return holding
-  return holding.was === null ? null : { ...holding, tendy: null }
+export type Took = Adopted | { readonly kind: "spent"; readonly spent: Spent }
+
+export const holdOnce = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, how: Spent["how"]): Promise<Took> => {
+  const spending = await spend(tend, tendy, ref, how)
+  if (spending.kind === "refused" || spending.kind === "spent") return spending
+  const held = await holdIfNobody(tend, ref, garden, tendy)
+  if (held.kind === "held" || spending.kind === "kept") return held
+  return (await unspend(tend, tendy, ref)) ?? held
+}
+
+const tookWords = (spent: Spent, asked: PrRef): string => {
+  const why = spent.how === "given" ? `you were started to fix ${named(spent.pull)}` : `you took ${named(spent.pull)}`
+  return `a Tendy takes one pull request, and ${why}: ${named(asked)} is not taken`
 }
 
 export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const me = callerOf(tend)
   if (me === null) return invalid(`only a Tendy holds a pull request, and ${tend.caller.kind === "person" ? "the person" : "Tend's own code"} called pr.take`)
-  const before = await firstTaken(tend, me)
-  if (before !== null && !sameRef(before.pull, ref)) return { kind: "refused", refusing: "denied", why: tookWords(before, ref) }
-  const taken = await holdIfNobody(tend, ref, tend.caller.garden, me, "taken")
-  if (taken.kind === "refused") return taken
-  if (taken.kind === "taken") return { kind: "refused", refusing: "denied", why: heldWords(tend, ref, taken.by) }
-  const kept = await firstTaken(tend, me)
-  if (kept === null || sameRef(kept.pull, ref)) return wrote({ holds: linkOf(ref) })
-  const undone = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: untaken(record.holding, me) }, value: null }))
-  return undone.kind === "refused" ? undone : { kind: "refused", refusing: "denied", why: tookWords(kept, ref) }
+  const took = await holdOnce(tend, ref, tend.caller.garden, me, "taken")
+  if (took.kind === "held") return wrote({ holds: linkOf(ref) })
+  if (took.kind === "taken") return { kind: "refused", refusing: "denied", why: heldWords(tend, ref, took.by) }
+  if (took.kind === "spent") return { kind: "refused", refusing: "denied", why: tookWords(took.spent, ref) }
+  return took
 }
 
 const endedIn = (tend: Tend, holding: Holding | null, tendy: TendyId): Holding | null => {

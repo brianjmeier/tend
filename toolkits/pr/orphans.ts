@@ -2,10 +2,11 @@ import { decodeWith, list, text, valueOf, type ListenerDeclaration, type Outcome
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
-import { allHeld, callerOf, holdIfNobody, known, letGoIfNobody, linkOf, nameOf, type Known } from "./holder"
+import { allHeld, callerOf, holdOnce, known, letGoIfNobody, linkOf, nameOf, type Known } from "./holder"
 import { findings, lapsedOf } from "./owes"
 import { fresh, type PrRef } from "./reads"
 import { keyOf, type Holding } from "./record"
+import { named } from "./send"
 import { rulingsOf, type Rulings } from "./rulings"
 
 export const ORPHAN_LOOK_MS = 5 * 60_000
@@ -99,8 +100,9 @@ const adopt = async (tend: Tend, me: TendyId, orphan: Orphan): Promise<string | 
   const fixer = valueOf(started, "started", text)
   if (fixer.kind !== "value") return tellOnce(tend, me, `${told}: unstarted`, unstartedWords(orphan.pull, orphan.owes, fixer.kind === "refused" ? fixer.refusal.why : "the start waits to be let through"))
   const tendy = fixer.value as TendyId
-  const held = await holdIfNobody(tend, orphan.pull, me, tendy, "given")
+  const held = await holdOnce(tend, orphan.pull, me, tendy, "given")
   if (held.kind === "refused") return `${linkOf(orphan.pull)}: ${held.why}`
+  if (held.kind === "spent") return `${linkOf(orphan.pull)}: ${nameOf(tend, tendy)} was started for it, and its one take went to ${named(held.spent.pull)} first`
   if (held.kind === "taken") {
     const ended = await tend.end(tendy, `${nameOf(tend, held.by)} took ${linkOf(orphan.pull)} before you started`)
     return ended.kind === "refused" ? `${linkOf(orphan.pull)}: ${ended.refusal.why}` : null

@@ -233,6 +233,69 @@ describe("a Fixer started for a pull request that ends before its holding is kep
   })
 })
 
+describe("takes one Tendy makes at once", () => {
+  const TWO = { owner: "o", repo: "r", number: 2 }
+  const THREE = { owner: "o", repo: "r", number: 3 }
+
+  test("with the first take's holding written late, one take is kept, and once the Tendy ends one look starts one Fixer", async () => {
+    const gate: { open: () => void } = { open: () => {} }
+    const late = new Promise<void>((resolve) => {
+      gate.open = resolve
+    })
+    const slowed = { first: true }
+    const take = pr.tools.take
+    const slow: Toolkit = {
+      ...pr,
+      tools: {
+        ...pr.tools,
+        take: {
+          ...take,
+          call: async (tend: Tend, input: Parameters<typeof take.call>[1]) => {
+            if (!slowed.first) return take.call(tend, input)
+            slowed.first = false
+            const store = { ...tend.store, update: async (key: string, change: (now: Json | null) => Json | null) => {
+              if (key === "pr:o/r#2") await late
+              return tend.store.update(key, change)
+            } }
+            return take.call({ ...tend, store }, input)
+          },
+        },
+      },
+    }
+    const g = plantedWith(slow, true, true)
+    const taker = g.wear("builder")
+    const first = taker.call("pr.take", TWO)
+    const second = await taker.call("pr.take", THREE)
+    gate.open()
+    const kept = [await first, second].filter((one) => one.kind === "done").length
+    await g.leave(idOf(taker))
+    await look(g, [owing(), owing()])
+    expect([kept, fixers(g).length]).toEqual([1, 1])
+  })
+
+  test("a take that loses over a pull request the person opened leaves it as it was: the next look with it owing starts one Fixer for it", async () => {
+    const g = planted(true, true)
+    scriptOpen(g, 1)
+    await g.press(g.home).call("pr.open", opening(1))
+    const taker = g.wear("builder")
+    const answers = await Promise.all([taker.call("pr.take", TWO), taker.call("pr.take", ONE)])
+    await look(g, [owing()])
+    expect([answers.map((one) => one.kind), fixers(g).map((one) => one.brief)]).toEqual([["done", "refused"], [fixerBrief(ONE)]])
+  })
+
+  test("a take that loses over a dead holder's orphaning leaves its garden as it was: the Fixer starts in that garden", async () => {
+    const g = planted(true, true)
+    await g.leave(idOf(await openedBy(g, "builder")))
+    const lead = g.wear("builder")
+    const started = await lead.start("builder", "Take a pull request.", "inside")
+    const inner = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
+    const answers = await Promise.all([inner.call("pr.take", TWO), inner.call("pr.take", ONE)])
+    await look(g, [owing()])
+    const fixer = fixers(g)[0]?.tendy ?? null
+    expect([answers.map((one) => one.kind), fixers(g).length, g.roster.roster().entries.find((one) => one.id === fixer)?.parent]).toEqual([["done", "refused"], 1, g.home])
+  })
+})
+
 describe("a Fixer the look started has spent its take", () => {
   test("pr.held says a pull request may be held by being started to fix it", () => {
     expect(pr.tools.held.says).toBe("The pull requests you hold: each you opened with pr.open, took with pr.take, or were started to fix.")

@@ -141,7 +141,7 @@ describe("a Tendy takes one pull request", () => {
     const fixer = g.wear("fixer")
     await call(fixer, "pr.take", ONE)
     const refused = await call(fixer, "pr.take", TWO)
-    expect([kindOf(refused), why(refused), await held(fixer)]).toEqual(["denied", "a Tendy takes one pull request, and you hold o/r#1 by a take: o/r#2 is not taken", [one(1)]])
+    expect([kindOf(refused), why(refused), await held(fixer)]).toEqual(["denied", "a Tendy takes one pull request, and you took o/r#1: o/r#2 is not taken", [one(1)]])
   })
 
   test("a Tendy that takes five pull requests at once holds one: the other four are refused and nothing is kept for them", async () => {
@@ -149,9 +149,22 @@ describe("a Tendy takes one pull request", () => {
     const fixer = g.wear("fixer")
     const answers = await Promise.all([2, 3, 4, 5, 6].map((number) => call(fixer, "pr.take", { owner: "o", repo: "r", number })))
     const refusals = answers.filter((answer) => kindOf(answer) === "denied").map(why)
-    expect([answers.map(kindOf).filter((kind) => kind === "done").length, refusals.every((words) => words.startsWith("a Tendy takes one pull request, and you hold o/r#2 by a take")), refusals.length, await held(fixer)]).toEqual([1, true, 4, [one(2)]])
+    expect([answers.map(kindOf).filter((kind) => kind === "done").length, refusals.every((words) => words.startsWith("a Tendy takes one pull request, and you took o/r#2")), refusals.length, await held(fixer)]).toEqual([1, true, 4, [one(2)]])
     const other = g.wear("reviewer")
     expect(kindOf(await call(other, "pr.take", { owner: "o", repo: "r", number: 3 }))).toBe("done")
+  })
+
+  test("a Tendy ended and restored has spent its take: a take of another is refused, and it may take again the one it took", async () => {
+    const g = planted(null)
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    const entry = g.roster.roster().entries.find((one) => one.id === idOf(fixer))
+    if (entry === undefined) throw new Error("the fixer is not on the roster")
+    await g.leave(entry.id)
+    g.roster.put(entry)
+    const restored = g.tendOf(entry.id)
+    const refused = await call(restored, "pr.take", TWO)
+    expect([kindOf(refused), why(refused), doneOf(await call(restored, "pr.take", ONE))]).toEqual(["denied", "a Tendy takes one pull request, and you took o/r#1: o/r#2 is not taken", { holds: LINK }])
   })
 
   test("the pull requests a Tendy opens are not takes: it opens two and still takes one, and no more", async () => {
@@ -161,7 +174,7 @@ describe("a Tendy takes one pull request", () => {
     await opened(g, builder, 2)
     const first = await call(builder, "pr.take", { owner: "o", repo: "r", number: 3 })
     const second = await call(builder, "pr.take", { owner: "o", repo: "r", number: 4 })
-    expect([kindOf(first), why(second), await held(builder)]).toEqual(["done", "a Tendy takes one pull request, and you hold o/r#3 by a take: o/r#4 is not taken", [one(1), one(2), one(3)]])
+    expect([kindOf(first), why(second), await held(builder)]).toEqual(["done", "a Tendy takes one pull request, and you took o/r#3: o/r#4 is not taken", [one(1), one(2), one(3)]])
   })
 
   test("a pull request a Tendy from before records holds by its words is refused to another's take, naming that Tendy", async () => {
