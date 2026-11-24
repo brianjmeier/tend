@@ -11,7 +11,9 @@ export type PairingEnded = Exclude<Paired, { readonly kind: "paired" }> | { read
 
 export type Progress = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: PairingEnded }
 
-export type Pairing = Progress | { readonly kind: "unconfirmed" }
+export type Unconfirmed = { readonly kind: "unconfirmed" }
+
+export type Pairing = Progress | Unconfirmed
 
 export type PairingShown = { readonly tone: PairingTone; readonly words: string }
 
@@ -37,7 +39,9 @@ const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new li
 
 export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
 
-export const UNCONFIRMED = "This phone forgot its pairing. The Mac did not confirm, so it may still list this phone: revoke it there if it does."
+const MAY_LIST = "did not confirm, so it may still list this phone: revoke it there if it does."
+
+export const UNCONFIRMED = `This phone forgot its pairing. The Mac ${MAY_LIST}`
 
 export const LEAVING = "Asking the Mac to remove this phone from its list."
 
@@ -79,7 +83,7 @@ export const pairingShown = (pairing: Pairing): PairingShown => {
   return { tone: "refused", words: endedWords(pairing.ended) }
 }
 
-export type Offer = { readonly kind: "offered"; readonly link: PairingLink } | Progress
+export type Offer = { readonly kind: "offered"; readonly link: PairingLink } | Pairing
 
 export type OfferPress = "pair" | "replace" | "keep" | "close"
 
@@ -103,6 +107,7 @@ const OFFERED_PRESSES: Readonly<Record<Held["kind"], readonly OfferPress[]>> = {
 
 export const offerShown = (offer: Offer, held: Held): OfferShown => {
   if (offer.kind === "offered") return { title: "A pairing link arrived", code: offer.link.code, words: offeredWords(offer.link.relay, held), tone: "working", presses: OFFERED_PRESSES[held.kind] }
+  if (offer.kind === "unconfirmed") return { title: "Paired with the new link", code: null, words: `The Mac this phone was paired with before ${MAY_LIST}`, tone: "said", presses: ["close"] }
   const { tone, words } = pairingShown(offer)
   if (offer.kind === "working") return { title: "Pairing with the new link", code: null, words, tone, presses: [] }
   return { title: held.kind === "kept" ? "This phone stays paired as it was" : "That link was not used", code: null, words, tone, presses: ["close"] }

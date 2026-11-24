@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
+import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
 import { lineShown, offerShown, PAIRING_STEPS, pairingShown, type Held, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress, type Progress } from "../../../../packages/view/src/phone-line"
@@ -145,7 +145,11 @@ function Paired({ client, pairing, clock, every, garden, onForget, onLeave }: { 
 
 type ArrivedLink = { readonly link: string; readonly offer: Offer; readonly arrival: symbol }
 
-const sheetOf = (link: string, shown: Progress | null, arrival: symbol): ArrivedLink | null => (shown === null ? null : { link, offer: shown, arrival })
+const sheetOf = (link: string, shown: PairingProgress | null, arrival: symbol): ArrivedLink | null => (shown === null ? null : { link, offer: shown, arrival })
+
+type Replacing = { readonly kind: "first" } | { readonly kind: "instead"; readonly old: RelayClient | null }
+
+const leftBefore = (old: RelayClient | null, clock: Clock): Promise<Unpaired> => (old === null ? Promise.resolve("unconfirmed") : unpairFrom(old, clock))
 
 const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
   pair: { label: "Pair with this Mac", icon: "machine", kind: "primary" },
@@ -192,7 +196,7 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   const flight = useRef<AbortController | null>(null)
 
   const pairWith = useCallback(
-    (link: string, show: (progress: Progress | null) => void, replaces: boolean): void => {
+    (link: string, show: (progress: PairingProgress | null) => void, replacing: Replacing): void => {
       const read = linkRead(link)
       if (read.kind !== "link") return show({ kind: "ended", ended: read })
       flight.current?.abort()
@@ -203,22 +207,23 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
         if (flight.current === mine) show(progress)
       }
       shownIfMine({ kind: "working", step: "dialling", relay })
-      void pairFrom(link, name, reach, ours, (step) => shownIfMine({ kind: "working", step, relay }), mine.signal).then((outcome) => {
+      void pairFrom(link, name, reach, ours, (step) => shownIfMine({ kind: "working", step, relay }), mine.signal).then(async (outcome) => {
         if (flight.current !== mine) return
         flight.current = null
         if (outcome.kind !== "paired") return show({ kind: "ended", ended: outcome })
         const kept = keptPairing(keep)
-        if (kept.kind === "kept" && !replaces) {
+        if (kept.kind === "kept" && replacing.kind === "first") {
           show(null)
           return setPairing(kept.pairing)
         }
         const written = keepPairing(keep, outcome.pairing)
         if (written.kind === "refused") return show({ kind: "ended", ended: { kind: "unkept", why: written.why } })
-        show(null)
+        const left = replacing.kind === "instead" ? await leftBefore(replacing.old, clock) : "confirmed"
+        show(left === "confirmed" ? null : { kind: "unconfirmed" })
         setPairing(outcome.pairing)
       })
     },
-    [keep, name, ours, reach],
+    [clock, keep, name, ours, reach],
   )
 
   useEffect(() => () => flight.current?.abort(), [])
@@ -272,10 +277,10 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
     const { link, arrival } = arrived
     if (pairing === null) {
       setArrived(null)
-      return pairWith(link, setProgress, false)
+      return pairWith(link, setProgress, { kind: "first" })
     }
-    const shownIfShowing = (shown: Progress | null): void => setArrived((now) => (now?.arrival === arrival ? sheetOf(link, shown, arrival) : now))
-    pairWith(link, shownIfShowing, true)
+    const shownIfShowing = (shown: PairingProgress | null): void => setArrived((now) => (now?.arrival === arrival ? sheetOf(link, shown, arrival) : now))
+    pairWith(link, shownIfShowing, { kind: "instead", old: client })
   }
 
   const offerSheet = arrived === null ? null : <OfferSheet shown={offerShown(arrived.offer, heldOf(pairing, progress))} onPress={pressed} />

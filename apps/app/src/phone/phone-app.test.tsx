@@ -46,6 +46,7 @@ const SCRIPT: Script = {
   "boards.page": answersBodies(fixtureBodies()),
   "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
   "palette.history": () => answered(paletteHistoryOf([])),
+  "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }),
 }
 
 type FakeLinks = Links & { hand(link: string): void; front(): void }
@@ -506,6 +507,66 @@ describe("a phone that forgets its pairing", () => {
     act(() => fake.clock.advance(UNPAIR_MS))
     await waitFor(() => expect(body().getByRole("status").textContent).toBe(UNCONFIRMED))
     expect(keep.text()).toBeNull()
+  })
+})
+
+const replacing = async (held: readonly string[]) => {
+  const fake = fakeWorld(FAKE_START)
+  const keep = memoryKeep()
+  const unpairs: { readonly kept: string | null; readonly dialled: number }[] = []
+  const script: Script = {
+    ...SCRIPT,
+    "phone.unpair": () => {
+      unpairs.push({ kept: keptOf(keep)?.device ?? null, dialled: fake.lines.dialed().length })
+      return answered({ kind: "done", done: { unpaired: "d-1" } })
+    },
+  }
+  const daemon = await sceneDaemon(fake, { reachable: true, script, stream: [fixture()], live: [] }, held)
+  keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" })
+  const links = fakeLinks()
+  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+  await waitFor(() => expect(gardenShown()).toBe(true))
+  const press = async (link: string): Promise<void> => {
+    links.hand(link)
+    act(() => links.front())
+    await waitFor(() => expect(offer()).not.toBeNull())
+    fireEvent.click(offer()!.getByRole("button", { name: "Pair with this instead" }))
+  }
+  return { fake, daemon, keep, unpairs, press }
+}
+
+const unpairAsked = (daemon: SceneDaemon): number => daemon.asked.filter((one) => one.path === "/v1/rpc/phone.unpair").length
+
+describe("a phone that pairs with a link in place of its kept pairing", () => {
+  test("asks the Mac it was paired with before to remove it only once the new pairing is kept, on the old line before it stops, and then says nothing of that Mac's list", async () => {
+    const { daemon, keep, unpairs, press } = await replacing([])
+    daemon.quiet("proof")
+    await press(daemon.link)
+    await waitFor(() => expect(daemon.held()).toBe(1))
+    expect([unpairAsked(daemon), keptOf(keep)?.device]).toEqual([0, "d-1"])
+    act(() => daemon.quiet(null))
+    await waitFor(() => expect(keptOf(keep)?.device).toBe("d-2"))
+    await waitFor(() => expect([offer(), gardenShown()]).toEqual([null, true]))
+    expect(unpairs).toEqual([{ kept: "d-2", dialled: 2 }])
+  })
+
+  test("asks the Mac it was paired with before nothing when the new pairing fails, and the kept pairing stays whole", async () => {
+    const { daemon, keep, press } = await replacing([])
+    const kept = keep.text()
+    await press(daemon.link.replace(CODE, "ZZZZ2345"))
+    await waitFor(() => expect(offer()?.getByRole("alert").textContent).toStartWith("The Mac refused the pairing"))
+    expect([unpairAsked(daemon), keep.text() === kept, gardenShown()]).toEqual([0, true, true])
+  })
+
+  test("waits for the Mac it was paired with before no longer than the clock allows, keeps the new pairing, and says that Mac may still list this phone", async () => {
+    const { fake, daemon, keep, press } = await replacing(["phone.unpair"])
+    await press(daemon.link)
+    await waitFor(() => expect(unpairAsked(daemon)).toBe(1))
+    expect(keptOf(keep)?.device).toBe("d-2")
+    act(() => fake.clock.advance(UNPAIR_MS))
+    await waitFor(() => expect(offer()?.getByRole("heading").textContent).toBe("Paired with the new link"))
+    expect([offer()?.getByRole("status").textContent, keptOf(keep)?.device]).toEqual(["The Mac this phone was paired with before did not confirm, so it may still list this phone: revoke it there if it does.", "d-2"])
+    await waitFor(() => expect(gardenShown()).toBe(true))
   })
 })
 

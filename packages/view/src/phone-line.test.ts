@@ -130,6 +130,16 @@ test("a pairing link that arrives over a kept pairing shows its code, names both
   ])
 })
 
+test("a pairing kept in place of another, when the Mac it was paired with before did not confirm removing it, says that Mac may still list this phone", () => {
+  expect(offerShown({ kind: "unconfirmed" }, { kind: "kept", relay: RELAY })).toEqual({
+    title: "Paired with the new link",
+    code: null,
+    words: "The Mac this phone was paired with before did not confirm, so it may still list this phone: revoke it there if it does.",
+    tone: "said",
+    presses: ["close"],
+  })
+})
+
 test("a pairing link that arrives while another pairing is on its way shows its code, names both relays and pairs with it only on a press", () => {
   expect([offerShown({ kind: "offered", link: LINK }, { kind: "pairing", relay: "https://relay.tend.dev" }), offerShown({ kind: "ended", ended: { kind: "not-a-link" } }, { kind: "pairing", relay: "https://relay.tend.dev" })]).toEqual([
     { title: "A pairing link arrived", code: CODE, words: "It would pair this phone with the Mac that shows this code, through relay.example:8443 instead of relay.tend.dev. If your Mac is not showing this code, close this.", tone: "working", presses: ["replace", "close"] },
