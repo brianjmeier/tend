@@ -498,7 +498,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     pressHeld: (tendy, sent, inputOf) => drawing.press(tendy, sent, inputOf),
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
     say: async (to, words, pressed) => (roster.known(to) ? roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed) : refused("unreachable", pressElsewhereWords(to))),
-    page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
+    page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     comments: commenting,
     held: diagnostics.held,

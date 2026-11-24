@@ -76,7 +76,7 @@ const ranBy = (tool: string): ToolkitId | null => {
 }
 
 export const drawerOf = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | null): Drawer | null => {
-  if (caller.kind === "tendy") return { board: caller.who.tendy, made: { kind: "tendy", tendy: caller.who.tendy } }
+  if (caller.kind === "tendy") return { board: caller.who.tendy, made: toolkit === null ? { kind: "tendy", tendy: caller.who.tendy } : { kind: "toolkit", toolkit } }
   if (toolkit === null) return null
   const pressed = caller.kind === "person" && madeBy.kind === "pressed" && ranBy(madeBy.pressed.tool) === toolkit
   return caller.kind === "toolkit" || pressed ? { board: caller.garden, made: { kind: "toolkit", toolkit } } : null

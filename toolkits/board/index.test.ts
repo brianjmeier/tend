@@ -26,19 +26,19 @@ const tendyOf = (who: Hand): TendyId => {
 const AREA = { column: 1, row: 3, columns: 12, rows: 1 }
 
 describe("board.page", () => {
-  test("fills a region with an html page as the caller", async () => {
+  test("fills a region with an html page as the caller, named as the caller", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
     const answer = await drawer.call("board.page", { region: "canvas", page: "plan", html: "<h1>Plan</h1>" })
     expect(answer).toEqual(doneAll({ drawn: "plan", region: "canvas" }))
-    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "plan", body: { kind: "html", html: "<h1>Plan</h1>" } }] as never)
+    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "plan", body: { kind: "html", html: "<h1>Plan</h1>" }, made: { kind: "tendy", tendy: tendyOf(drawer.caller.who) } }] as never)
   })
 
-  test("fills a region with a markdown page as the caller", async () => {
+  test("fills a region with a markdown page as the caller, named as the caller", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
     await drawer.call("board.page", { region: "canvas", page: "today", markdown: "# Today" })
-    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "today", body: { kind: "markdown", markdown: "# Today" } }] as never)
+    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "today", body: { kind: "markdown", markdown: "# Today" }, made: { kind: "tendy", tendy: tendyOf(drawer.caller.who) } }] as never)
   })
 
   test("a page with both html and markdown, or neither, is refused and nothing is drawn", async () => {

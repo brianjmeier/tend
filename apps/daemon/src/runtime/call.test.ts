@@ -364,8 +364,8 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`said ${to} ${words} pressed as ${pressed.label}`)
       return done("said", to)
     },
-    page: async (tendy, region, page, body) => {
-      c.events.push(`page ${tendy} ${region} ${page} ${body.kind}`)
+    page: async (tendy, region, page, body, made) => {
+      c.events.push(`page ${tendy} ${region} ${page} ${body.kind} by ${makerWords(made)}`)
       return done("drawn", page)
     },
     propose: async (tendy, edit) => {
@@ -1064,11 +1064,11 @@ describe("a Tendy proposes a change to its own board", () => {
 describe("a Tendy fills its own board", () => {
   const FILLED_BY_TENDY = "a board is filled by its Tendy, in its own hand, drawn on by a toolkit's own code for its garden, and on a press, by the toolkit whose tool the press ran: the person and a supervisor fill none, and only a Tendy puts up a page"
 
-  test("a Tendy's page and draw reach the draws with the Tendy and the region", async () => {
+  test("a tool a Tendy calls puts up its page and draws its view on that Tendy's board, named as the tool's toolkit", async () => {
     const b = await bench(asIs)
     const paged = await call(b, "probe.page", { region: "canvas", page: "notes" })
     const drawn = await call(b, "probe.draw", { region: "canvas" })
-    expect([paged, drawn, b.c.events]).toEqual([done("drawn", "notes"), done("drawn", "canvas"), [`page ${BUILDER} canvas notes markdown`, `draw ${BUILDER} canvas prose by ${BUILDER}`]])
+    expect([paged, drawn, b.c.events]).toEqual([done("drawn", "notes"), done("drawn", "canvas"), [`page ${BUILDER} canvas notes markdown by probe`, `draw ${BUILDER} canvas prose by probe`]])
   })
 
   test("a toolkit's own code draws a view on its garden's board, named as that toolkit", async () => {

@@ -89,7 +89,7 @@ import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pressEndedOf, re
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
-export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody }
+export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
 export type Breakable = "keep" | "mail" | "changeRole" | "hand" | "takeBack" | "end"
 export type RoleChanged = { readonly tendy: TendyId; readonly role: RoleId; readonly by: Hand }
@@ -736,11 +736,12 @@ export const garden = (planted: Planted): Garden => {
       kept.draws.push({ by: tend.caller.who, on: drawer.board, region, view, made: drawer.made })
       return done("drawn", region)
     },
-    page: async (tend, region, page, body) => {
-      if (tend.caller.kind !== "tendy") return refused("denied", DRAWN_BY_ITS_TENDY)
-      const offBoard = regionRefusal(entryOf(tend.caller.who.tendy).name, boardOf(tend.caller.who.tendy), region)
+    page: async (tend, toolkit, region, page, body) => {
+      const drawer = tend.caller.kind === "tendy" ? drawerOf(tend.caller, tend.madeBy, toolkit) : null
+      if (drawer === null) return refused("denied", DRAWN_BY_ITS_TENDY)
+      const offBoard = regionRefusal(entryOf(drawer.board).name, boardOf(drawer.board), region)
       if (offBoard !== null) return refused("invalid", offBoard)
-      kept.pages.push({ by: tend.caller.who, region, page, body })
+      kept.pages.push({ by: tend.caller.who, region, page, body, made: drawer.made })
       return doneAll({ drawn: page, region })
     },
     propose: async (tend, edit) => {

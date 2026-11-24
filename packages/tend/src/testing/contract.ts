@@ -29,7 +29,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, PageId, RegionId, startedBy, type Automations, type GardenBoard, type Letter, type Maker, type PressKept, type View } from "../../../protocol/src/index"
+import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type Letter, type Maker, type PressKept, type View } from "../../../protocol/src/index"
 import type { Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
@@ -2081,6 +2081,38 @@ export const pressing = (make: MakePressingBench): void => {
       const page = await keeper.draw(CANVAS, { kind: "page", tendy: own, page: PageId.spelled("plan") })
       expect(page.kind === "refused" ? page.refusal.why : page.kind).toBe("the view is a page, and a page is not drawn as a view: a toolkit puts it up with tend.page, an agent with board.page: nothing was drawn")
       expect(await b.drawnOn(own)).toEqual([])
+    })
+
+    test("a tool a Tendy calls draws its toolkit's view on that Tendy's own board: Tendies in two gardens show the same drawing, each naming the toolkit, and its press runs as the person", async () => {
+      const card: View = { kind: "card", items: [{ kind: "heading", text: "The vault", level: 3 }, { kind: "press", label: "Open the vault", tool: "vault.open", input: front, open: [], glyph: null }] }
+      const shelf = toolkit("shelf", { show: { says: "Draws the vault's card on your board.", input: {}, onlyReads: false, call: async (tend) => tend.draw(CANVAS, card) } }, [])
+      const b = await make([vault, shelf], [plain("keeper", ["shelf.show"])])
+      const first = await b.wear("keeper")
+      const second = await b.wear("keeper")
+      const [one, other] = [tendyOf(first), tendyOf(second)]
+      const answers = [await first.call("shelf.show", {}), await second.call("shelf.show", {})]
+      const drawn: DrawnOn = { region: CANVAS, view: card, made: { kind: "toolkit", toolkit: ToolkitId.spelled("shelf") } }
+      expect([answers, await b.drawnOn(one), await b.drawnOn(other), one === other]).toEqual([[done("drawn", CANVAS), done("drawn", CANVAS)], [drawn], [drawn], false])
+      expect(await b.pressOn(other, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front })).toEqual(done("opened", { door: "front", garden: other, label: "Open the vault" }))
+      expect(unstamped(await b.pressed(other)).map((kept) => kept.drawnBy)).toEqual([{ kind: "toolkit", toolkit: ToolkitId.spelled("shelf") }])
+    })
+
+    test("a tool that draws what its caller wrote, in its caller's name, names the Tendy; one that draws a kind the board does not draw is refused to its caller in words, and nothing is drawn", async () => {
+      const written: View = { kind: "prose", markdown: "Written by the Tendy" }
+      const pen = toolkit(
+        "pen",
+        {
+          write: { says: "Draws the view you write, as yours.", input: {}, onlyReads: false, call: async (tend) => tend.drawAsCaller(CANVAS, written) },
+          face: { says: "Draws a face.", input: {}, onlyReads: false, call: async (tend) => tend.draw(CANVAS, { kind: "card", items: [{ kind: "face", tendy: tendyOf(tend) }] }) },
+        },
+        [],
+      )
+      const b = await make([pen], [plain("writer", ["pen.write", "pen.face"])])
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      const faced = await writer.call("pen.face", {})
+      expect([kindOf(faced), faced.kind === "refused" && faced.refusal.why.startsWith("the view holds a view of kind face, which the board does not draw inside a view"), await b.drawnOn(own)]).toEqual(["invalid", true, []])
+      expect([await writer.call("pen.write", {}), await b.drawnOn(own)]).toEqual([done("drawn", CANVAS), [{ region: CANVAS, view: written, made: { kind: "tendy", tendy: own } }]])
     })
 
     test("a press on a tool that is not loaded is refused in words, and is not kept", async () => {

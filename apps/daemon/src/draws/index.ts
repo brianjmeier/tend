@@ -23,7 +23,7 @@ export type DrawsOptions = {
 
 export type Draws = {
   draw(tendy: TendyId, region: RegionId, view: View, made: Maker): Promise<Answer>
-  page(tendy: TendyId, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
+  page(tendy: TendyId, region: RegionId, page: PageId, body: PageBody, made: Maker): Promise<Answer>
   drawn(): readonly Drawn[]
   pages(): readonly DrawnPage[]
   read(tendy: TendyId, page: PageId): PageHeld
@@ -158,7 +158,7 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
       const view = decodeView(drawn)
       return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made }) }, done("drawn", region))
     },
-    page: async (tendy, region, page, given) => {
+    page: async (tendy, region, page, given, made) => {
       const read = decodeWith(pageBody, given)
       if (read.kind === "refused") return refused("invalid", `page ${page} is not a page body: ${read.why}`)
       const body = read.value
@@ -168,7 +168,7 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
       return fill(
         tendy,
         region,
-        (part) => ({ ...written(part, page, body), draws: filled(part, { region, view, made: { kind: "tendy", tendy } }) }),
+        (part) => ({ ...written(part, page, body), draws: filled(part, { region, view, made }) }),
         doneAll({ drawn: page, region }),
       )
     },

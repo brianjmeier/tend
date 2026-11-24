@@ -63,7 +63,7 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const body = bodyOf(input.html, input.markdown)
-        return body === null ? oneBody() : tend.page(input.region, input.page, body)
+        return body === null ? oneBody() : tend.pageAsCaller(input.region, input.page, body)
       },
     },
     draw: {
@@ -73,7 +73,7 @@ export default defineToolkit({
       call: async (tend, input) => {
         if (tend.caller.kind !== "tendy") return refused("denied", DRAWN_BY_A_TENDY)
         const read = viewOf(input.view)
-        return read.kind === "view" ? tend.draw(input.region, read.view) : read.answer
+        return read.kind === "view" ? tend.drawAsCaller(input.region, read.view) : read.answer
       },
     },
     add: {

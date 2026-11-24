@@ -85,7 +85,7 @@ export type RuntimeOptions = {
   readonly pressHeld: (tendy: TendyId, sent: Sent, inputOf: InputOf) => PressHeld
   readonly keepPressed: (tendy: TendyId, press: PressKept) => Promise<void>
   readonly say: (to: TendyId, words: string, pressed: Pressed) => Promise<Answer>
-  readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody) => Promise<Answer>
+  readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody, made: Maker) => Promise<Answer>
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
   readonly comments: Pick<Comments, "reply" | "resolve" | "threads">
   readonly held: Diagnostics["held"]
@@ -453,7 +453,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const drawer = drawerOf(tend.caller, tend.madeBy, toolkit)
       return drawer === null ? NOT_ITS_TENDY : draw(drawer.board, region, view, drawer.made)
     },
-    page: async (tend, region, id, body) => asTendy(tend.caller, NOT_ITS_TENDY, (tendy) => page(tendy, region, id, body)),
+    page: async (tend, toolkit, region, id, body) => {
+      const drawer = tend.caller.kind === "tendy" ? drawerOf(tend.caller, tend.madeBy, toolkit) : null
+      return drawer === null ? NOT_ITS_TENDY : page(drawer.board, region, id, body, drawer.made)
+    },
     propose: async (tend, edit) => asTendy(tend.caller, refused("denied", PROPOSED_BY_ITS_TENDY), (tendy) => propose(tendy, edit)),
     reply: (tend, thread, body) => comments.reply(tend.caller.who, thread, body),
     resolve: (tend, thread, resolved) => comments.resolve(tend.caller.who, thread, resolved),

@@ -307,7 +307,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     pressHeld: (tendy, sent, inputOf) => drawing.press(tendy, sent, inputOf),
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
     say: (to, words, pressed) => roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed),
-    page: (tendy, region, page, body) => drawing.page(tendy, region, page, body),
+    page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
     comments: commenting,
     held: (_name, work) => work(),
