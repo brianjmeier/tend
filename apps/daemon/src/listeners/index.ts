@@ -290,6 +290,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
       arm(key, last)
       return
     }
+    if (running.has(key)) {
+      await writer.commit(() => new Map([[unit.part, last]]))
+      arm(key, last)
+      return
+    }
     const at = clock.now()
     const first = { looked: false }
     await writer.commit((doc) => {
@@ -298,10 +303,6 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return new Map([[unit.part, last], [unit.ran, ranJson({ ...was, looked: at })]])
     })
     if (first.looked) touched()
-    if (running.has(key)) {
-      arm(key, last)
-      return
-    }
     const on = openingOf(unit)
     const looked = await within(clock, TOOL_DEADLINE_MS, held(`the listener ${titleOf(unit)}`, () => runWhen(on, unit.named, unit.listener.when)).then((look): Looked => ({ kind: "looked", look })), (): Looked => ({ kind: "late" }))
     if (looked.kind === "late") failed(unit, "did not answer when it looked, so nothing ran", lateWords(unit.named))

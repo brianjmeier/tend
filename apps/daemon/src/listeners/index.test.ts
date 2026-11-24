@@ -687,6 +687,22 @@ describe("what a listener last did, kept beside its last look", () => {
     await d.stop()
   })
 
+  test("a look skipped because the listener's action is still running is not a look: it keeps no new looked time", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    const release = { now: (): void => {} }
+    t.then = () => new Promise<void>((resolve) => {
+      release.now = resolve
+    })
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    await stepped(d, 2 * MINUTE)
+    const whileRunning = d.schedule.ran(STOCKER)
+    release.now()
+    await d.stop()
+    expect([t.looks.length, whileRunning]).toEqual([1, [{ listener: LOOK, every: MINUTE, looked: ranAt(1), acted: ranAt(1), failed: null }]])
+  })
+
   test("its first look moves the pulse; ten looks after it that find nothing move it zero times; an act and a failure each move it once", async () => {
     const t = tallied()
     t.read = async () => ({ n: 0 })
