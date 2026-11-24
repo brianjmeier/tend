@@ -17,6 +17,7 @@ import {
   type Ask,
   type AskId,
   type Decoder,
+  type Maker,
   type BoundRegion,
   type ComponentCatalogue,
   type ComponentId,
@@ -249,9 +250,16 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return held === undefined ? { kind: "unheld", page: view.page } : { kind: "page", tendy: view.tendy, page: view.page, format: held.format, revision: held.revision }
   }
 
+  const makerOf = (made: Maker): string | null => {
+    if (made.kind === "tendy") return made.tendy === homeId ? HOME_NAME : (byId.get(made.tendy)?.name ?? null)
+    if (made.kind === "unknown") return null
+    const named = data.tendies.flatMap((tendy) => tendy.holds?.toolkits ?? []).find((one) => one.toolkit === made.toolkit)
+    return `the ${named?.name ?? made.toolkit} toolkit`
+  }
+
   const drawnOn = (region: Region): DrawingView | null => {
     const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
-    return drawn === undefined ? null : { by: owner.name, drawing: drawingOf(drawn.view, region) }
+    return drawn === undefined ? null : { by: owner.name, maker: makerOf(drawn.made), drawing: drawingOf(drawn.view, region) }
   }
 
   const core = (region: BoundRegion): SourceView | null => {

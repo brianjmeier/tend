@@ -200,7 +200,7 @@ export type Drawing =
   | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number }
   | { readonly kind: "unheld"; readonly page: PageId }
 
-export type DrawingView = { readonly by: string; readonly drawing: Drawing }
+export type DrawingView = { readonly by: string; readonly maker: string | null; readonly drawing: Drawing }
 
 export type SurfaceView = { readonly tendy: TendyId }
 

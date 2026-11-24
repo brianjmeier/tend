@@ -806,7 +806,7 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
   return <Quiet words={`${view.by} put the page ${drawing.page} here, but its words have not arrived.`} />
 }
 
-const drawnBy = (by: string) => <span className={cx(FACT, "truncate")}>drawn by {by}</span>
+const drawnBy = (maker: string | null) => (maker === null ? null : <span className={cx(FACT, "truncate")}>drawn by {maker}</span>)
 
 const pageBar: PageBar = (end, under) => (
   <>
@@ -823,7 +823,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
   if (drawing.kind !== "page")
     return (
       <>
-        <RegionHeading title={title} count={null} voice="quiet" end={drawnBy(view.by)} />
+        <RegionHeading title={title} count={null} voice="quiet" end={drawnBy(view.maker)} />
         <NotPaged view={view} drawing={drawing} />
       </>
     )
@@ -831,7 +831,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
     title === null ? (
       pageBar(
         <>
-          {drawnBy(view.by)}
+          {drawnBy(view.maker)}
           {end}
         </>,
         under,
@@ -844,7 +844,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
           voice="quiet"
           end={
             <>
-              {drawnBy(view.by)}
+              {drawnBy(view.maker)}
               {end}
             </>
           }
@@ -900,7 +900,7 @@ function Canvas({ view }: { readonly view: CanvasView }) {
     )
   return (
     <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col px-6 py-5" data-canvas={view.tendy}>
-      {drawing.kind === "view" ? <div className="mb-2 flex">{drawnBy(drawn.by)}</div> : null}
+      {drawing.kind === "view" && drawn.maker !== null ? <div className="mb-2 flex">{drawnBy(drawn.maker)}</div> : null}
       <NotPaged view={drawn} drawing={drawing} />
     </div>
   )

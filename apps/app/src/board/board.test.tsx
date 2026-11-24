@@ -613,7 +613,7 @@ describe("a garden's board", () => {
     const note: Region = { id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } }
     drawn({
       ...BILLING_BOARD,
-      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "word", words: "Retries back off.", tone: "calm" }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, trouble: null, proposals: [] }],
+      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", maker: "tidal-wren", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "word", words: "Retries back off.", tone: "calm" }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, trouble: null, proposals: [] }],
     })
 
     expect(region("note").querySelector("header")!.textContent).toBe("Notedrawn by tidal-wren")
@@ -781,7 +781,7 @@ describe("a garden's board", () => {
     const bodies = [{ tendy: BILLING, page: notes, revision: 1, body: { kind: "markdown" as const, markdown: "# Notes\n\nWe ship on Friday." } }]
     const paged = withView(gardenBoard(SAMPLE_SCENE, BILLING, startingBoard("garden").template), "canvas", {
       shape: "canvas",
-      view: { tendy: BILLING, drawn: { by: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, format: "markdown", revision: 1 } } },
+      view: { tendy: BILLING, drawn: { by: "Billing rewrite", maker: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, format: "markdown", revision: 1 } } },
     })
     const { view } = drawnWith(
       <CommentsGiven call={fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>

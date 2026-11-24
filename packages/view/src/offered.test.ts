@@ -109,7 +109,7 @@ const drawnFor = (view: View, offered: Offered): Board => {
   const data = fixture()
   const board = fillBoard(home, boardOf(data, home)!, data, FIXTURE_NOW)
   const drawing: Drawing = { kind: "view", pieces: piecesOf(view), on: { board: home, region: RegionId.spelled("plan") } }
-  return boardOffered({ ...board, regions: [{ region: board.regions[0]!.region, view: { shape: "drawing", view: { by: "moss", drawing } }, trouble: null, proposals: [] }] }, offered)
+  return boardOffered({ ...board, regions: [{ region: board.regions[0]!.region, view: { shape: "drawing", view: { by: "moss", maker: "moss", drawing } }, trouble: null, proposals: [] }] }, offered)
 }
 
 const UNPRESSED = offeredBy((name) => name !== "boards.press")

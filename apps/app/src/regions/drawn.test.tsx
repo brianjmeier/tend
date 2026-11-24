@@ -49,7 +49,7 @@ const headingsPage = paged({ kind: "markdown", markdown: HEADINGS })
 
 type Shown = { readonly view: DrawingView; readonly body: PageBody | null }
 
-const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "dusk otter", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "dusk otter", drawing: drawn }, body: null })
+const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "dusk otter", maker: "dusk otter", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "dusk otter", maker: "dusk otter", drawing: drawn }, body: null })
 
 const shown = async (ui: ReactNode, body: PageBody | null) => {
   const bodies = body === null ? [] : [{ tendy: OTTER, page: HANDOFF, revision: 1, body }]
@@ -139,6 +139,23 @@ describe("a drawing region", () => {
     expect(shownOn.textContent).toContain("dusk otter put the page handoff here, but its words have not arrived.")
   })
 
+  test("names the toolkit that drew a view or put up a page, and says nothing of who drew one whose maker is unknown", async () => {
+    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker } })
+    const headerOf = async (shown: Shown): Promise<string | null> => {
+      const text = (await region(shown)).querySelector("header")!.textContent
+      cleanup()
+      return text
+    }
+    const headers = [await headerOf(madeBy("the Presses toolkit", viewed(words))), await headerOf(madeBy("the Presses toolkit", markdownPage)), await headerOf(madeBy(null, viewed(words)))]
+    const unknownCanvas = (await canvas(madeBy(null, viewed(words)))).textContent!.includes("drawn by")
+    expect([...headers, unknownCanvas]).toEqual([
+      "Plandrawn by the Presses toolkit",
+      "Plandrawn by the Presses toolkitComment",
+      "Plan",
+      false,
+    ])
+  })
+
   test("with a view still shows its words", async () => {
     const shownOn = await region(by(viewed(words)))
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
@@ -153,7 +170,7 @@ const pressedWith = (view: View, script: Script) => {
   const shown = (drawn: View) => (
     <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
       <PressCallContext.Provider value={call}>
-        <Drawn title="Plan" view={{ by: "dusk otter", drawing: viewed(drawn) }} />
+        <Drawn title="Plan" view={{ by: "dusk otter", maker: "dusk otter", drawing: viewed(drawn) }} />
       </PressCallContext.Provider>
     </CommentsGiven>
   )
@@ -266,7 +283,7 @@ const drawnOnTheBoard = (view: View, acts: Act[], reach: GardenReach) => {
       <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
         <PressCallContext.Provider value={call}>
           <Acting.Provider value={(act) => void acts.push(act)}>
-            <Drawn title="Plan" view={{ by: "dusk otter", drawing: viewed(view) }} />
+            <Drawn title="Plan" view={{ by: "dusk otter", maker: "dusk otter", drawing: viewed(view) }} />
           </Acting.Provider>
         </PressCallContext.Provider>
       </CommentsGiven>
