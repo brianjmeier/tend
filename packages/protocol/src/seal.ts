@@ -25,40 +25,36 @@ export type Seal = {
   open(sealed: Uint8Array): Promise<Uint8Array>
 }
 
-export const SEAL_BREAKS = [
-  "a key of this end's own has no point",
-  "a frame larger than the seal carries",
-  "a frame too short to be sealed",
-  "a frame that is not the next one from the other end",
-  "that is not a daemon's fingerprint",
-  "this hello was already finished",
-  "not a welcome this seal knows",
-  "the welcome is another daemon's",
-  "the welcome's points are not on the curve",
-  "the welcome's proof is not empty",
-] as const
+type SealOpenBreak = "a frame larger than the seal carries" | "a frame too short to be sealed" | "a frame that is not the next one from the other end"
 
-export type SealBreak = (typeof SEAL_BREAKS)[number]
+export type SealBreak =
+  | SealOpenBreak
+  | "a key of this end's own has no point"
+  | "that is not a daemon's fingerprint"
+  | "this hello was already finished"
+  | "not a welcome this seal knows"
+  | "the welcome is another daemon's"
+  | "the welcome's points are not on the curve"
+  | "the welcome's proof is not empty"
 
 const NOT_A_FRAME = "a frame that is not one"
 
-export type SealBrokenWords = `The seal is broken: ${SealBreak}.` | typeof NOT_A_FRAME
+export type SealReadBroken = `The seal is broken: ${SealOpenBreak}.` | typeof NOT_A_FRAME
 
-const brokenWords = (why: SealBreak): SealBrokenWords => `The seal is broken: ${why}.`
-
-export const SEAL_BROKEN_WORDS: readonly SealBrokenWords[] = [...SEAL_BREAKS.map(brokenWords), NOT_A_FRAME]
-
-export const SEAL_REFUSALS = ["not a hello this seal knows", "the phone expects another daemon", "the hello's point is not on the curve"] as const
-
-export type SealRefusal = (typeof SEAL_REFUSALS)[number]
+export type SealRefusal = "not a hello this seal knows" | "the phone expects another daemon" | "the hello's point is not on the curve"
 
 export class SealBroken extends Error {
-  readonly words: SealBrokenWords
   constructor(why: SealBreak) {
-    const words = brokenWords(why)
-    super(words)
-    this.words = words
+    super(`The seal is broken: ${why}.`)
     this.name = "SealBroken"
+  }
+}
+
+class SealOpenBroken extends SealBroken {
+  readonly words: SealReadBroken
+  constructor(why: SealOpenBreak) {
+    super(why)
+    this.words = `The seal is broken: ${why}.`
   }
 }
 
@@ -123,10 +119,10 @@ const sealOf = (sealers: Sealers): Seal => {
       return sealers.send.seal(nonce, plain)
     },
     open: async (sealed) => {
-      if (sealed.length < SEAL_TAG_BYTES) throw new SealBroken("a frame too short to be sealed")
-      if (sealed.length > SEAL_FRAME_BOUND + SEAL_TAG_BYTES) throw new SealBroken("a frame larger than the seal carries")
+      if (sealed.length < SEAL_TAG_BYTES) throw new SealOpenBroken("a frame too short to be sealed")
+      if (sealed.length > SEAL_FRAME_BOUND + SEAL_TAG_BYTES) throw new SealOpenBroken("a frame larger than the seal carries")
       const plain = await sealers.hear.open(nonceFor(heard), sealed)
-      if (plain === null) throw new SealBroken("a frame that is not the next one from the other end")
+      if (plain === null) throw new SealOpenBroken("a frame that is not the next one from the other end")
       heard += 1n
       return plain
     },
@@ -227,14 +223,14 @@ export const controlHeadOf = (text: string): ControlHead | null => {
   }
 }
 
-export type SealedRead = { readonly kind: "frame"; readonly frame: PlainFrame } | { readonly kind: "broken"; readonly why: SealBrokenWords }
+export type SealedRead = { readonly kind: "frame"; readonly frame: PlainFrame } | { readonly kind: "broken"; readonly why: SealReadBroken }
 
 export const readSealed = async (seal: Seal, sealed: Uint8Array): Promise<SealedRead> => {
   try {
     const frame = decodePlain(await seal.open(sealed))
     return frame === null ? { kind: "broken", why: NOT_A_FRAME } : { kind: "frame", frame }
   } catch (error) {
-    if (error instanceof SealBroken) return { kind: "broken", why: error.words }
+    if (error instanceof SealOpenBroken) return { kind: "broken", why: error.words }
     throw error
   }
 }

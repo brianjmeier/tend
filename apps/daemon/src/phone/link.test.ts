@@ -4,22 +4,18 @@ import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
 import { startRelay } from "../../../relay/src/program"
-import type { KeyPair, Line, LineDialed, LineHeard, Lines } from "../../../../packages/world/src/index"
+import type { KeyPair } from "../../../../packages/world/src/index"
 import { LINK_DIAL_MS, LINK_LADDER_MS, LINK_PING_MS, LINK_WORDS_KEPT, relayLink, type LinkState, type PipeDoor, type RelayLink } from "./link"
+import { TOLD } from "./told"
 import { hostileRelay, NONCE, type HostileRelay } from "./test-support/hostile-relay"
 import { relayInProcess, type InProcessRelay } from "./test-support/relay"
+import { stalledLink, stallingLines } from "./test-support/stalling"
+import { turn, eventually } from "./test-support/waits"
 
 const RELAY = "http://relay.test"
 
-const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
-
 const settled = async (): Promise<void> => {
   for (let at = 0; at < 20; at += 1) await turn()
-}
-
-const eventually = async <T>(read: () => T, expected: T): Promise<void> => {
-  for (let at = 0; at < 2_000 && !Bun.deepEquals(read(), expected); at += 1) await turn()
-  expect(read()).toEqual(expected)
 }
 
 const passing = async (fake: FakeWorld, ms: number, step: number): Promise<void> => {
@@ -208,44 +204,10 @@ test("what a relay says when it refuses or closes is kept to a few hundred chara
   link.stop()
 })
 
-type Stalled = { readonly url: string; readonly heard: LineHeard; resolve(dialled: LineDialed): void }
-
-const stallingLines = () => {
-  const pending: Stalled[] = []
-  const closed: string[] = []
-  const said = new Map<string, string[]>()
-  const lineNamed = (name: string): Line => ({
-    send: (message) => {
-      said.set(name, [...(said.get(name) ?? []), typeof message === "string" ? message : "bytes"])
-      return true
-    },
-    close: () => {
-      closed.push(name)
-    },
-  })
-  const lines: Lines = { dial: (url, heard) => new Promise<LineDialed>((resolve) => pending.push({ url, heard, resolve })) }
-  return { lines, pending, closed, said, lineNamed }
-}
-
-const stalledLink = async (fake: FakeWorld, lines: Lines): Promise<RelayLink> => {
-  const key = await fake.world.crypto.mint("sign")
-  return relayLink({
-    relay: RELAY,
-    key,
-    route: (await routeIdOf(fake.world.crypto, key.publicJwk))!,
-    lines,
-    clock: fake.clock,
-    crypto: fake.world.crypto,
-    door: (): PipeDoor => ({ heard: () => {}, ended: () => {} }),
-    changed: () => {},
-    report: () => {},
-  })
-}
-
 test("a dial the relay never answers is given up after its limit and dialled again, and the line that comes late is closed", async () => {
   const fake = fakeWorld(FAKE_START)
   const stalling = stallingLines()
-  const link = await stalledLink(fake, stalling.lines)
+  const link = await stalledLink(fake, stalling.lines, RELAY)
   await settled()
   fake.clock.advance(LINK_DIAL_MS - 1)
   await settled()
@@ -257,14 +219,14 @@ test("a dial the relay never answers is given up after its limit and dialled aga
   await settled()
   stalling.pending[0]!.resolve({ kind: "open", line: stalling.lineNamed("late") })
   await settled()
-  expect([before, after, stalling.pending.length, stalling.closed]).toEqual([{ kind: "dialling", attempt: 1, why: null }, { kind: "dialling", attempt: 1, why: `the relay did not answer within ${LINK_DIAL_MS / 1000} s` }, 2, ["late"]])
+  expect([before, after, stalling.pending.length, stalling.closed]).toEqual([{ kind: "dialling", attempt: 1, why: null }, { kind: "dialling", attempt: 1, why: `the relay did not answer within ${LINK_DIAL_MS / 1000} s` }, 2, [["late", 1001, TOLD.anotherLine]]])
   link.stop()
 })
 
 test("trying again while a dial waits leaves one line: the first that comes back is closed, and the link speaks on the second", async () => {
   const fake = fakeWorld(FAKE_START)
   const stalling = stallingLines()
-  const link = await stalledLink(fake, stalling.lines)
+  const link = await stalledLink(fake, stalling.lines, RELAY)
   await settled()
   link.retry()
   await settled()
@@ -273,6 +235,6 @@ test("trying again while a dial waits leaves one line: the first that comes back
   await settled()
   stalling.pending[1]!.heard.text(JSON.stringify({ t: "challenge", nonce: NONCE }))
   await eventually(() => (stalling.said.get("second") ?? []).length, 1)
-  expect([stalling.pending.length, stalling.closed, stalling.said.get("first") ?? []]).toEqual([2, ["first"], []])
+  expect([stalling.pending.length, stalling.closed, stalling.said.get("first") ?? []]).toEqual([2, [["first", 1001, TOLD.anotherLine]], []])
   link.stop()
 })

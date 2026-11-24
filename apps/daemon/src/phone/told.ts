@@ -1,4 +1,4 @@
-import { SEAL_BROKEN_WORDS, SEAL_REFUSALS, type SealBrokenWords, type SealRefusal } from "../../../../packages/protocol/src/seal"
+import type { SealReadBroken, SealRefusal } from "../../../../packages/protocol/src/seal"
 
 export const TOLD = {
   sealLate: "the pipe did not seal in time",
@@ -19,8 +19,23 @@ export const TOLD = {
   claimUnsigned: "the claim could not be signed",
   anotherLine: "another line to the relay is open",
   phoneOff: "the phone is off",
+  notAHello: "not a hello this seal knows",
+  otherDaemon: "the phone expects another daemon",
+  offCurve: "the hello's point is not on the curve",
+  tooShort: "The seal is broken: a frame too short to be sealed.",
+  tooLarge: "The seal is broken: a frame larger than the seal carries.",
+  notNext: "The seal is broken: a frame that is not the next one from the other end.",
+  notAFrame: "a frame that is not one",
 } as const
 
-export type ToldRelay = (typeof TOLD)[keyof typeof TOLD] | SealRefusal | SealBrokenWords
+export type ToldRelay = (typeof TOLD)[keyof typeof TOLD]
 
-export const TOLD_RELAY: readonly ToldRelay[] = [...Object.values(TOLD), ...SEAL_REFUSALS, ...SEAL_BROKEN_WORDS]
+export type ToldCode = 1001 | 1013 | 4400 | 4403 | 4408 | 4413 | 4429
+
+type Closed<Listed, Any> = [Any] extends [Listed] ? "what a daemon tells a relay is a closed list, and this one is open" : true
+
+type Holds<Listed, Said> = [Said] extends [Listed] ? true : "the seal says words the list does not hold"
+
+true satisfies Closed<ToldRelay, string>
+true satisfies Closed<ToldCode, number>
+true satisfies Holds<ToldRelay, SealRefusal | SealReadBroken>

@@ -8,7 +8,7 @@ import type { Report } from "../scope/task"
 import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
 import type { Device, Devices } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
-import { TOLD, type ToldRelay } from "./told"
+import { TOLD, type ToldCode, type ToldRelay } from "./told"
 
 export const SEAL_OPEN_MS = 10_000
 export const PROVE_MS = 30_000
@@ -102,7 +102,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     filling.clear()
   }
 
-  const finish = (code: number, reason: ToldRelay): void => {
+  const finish = (code: ToldCode, reason: ToldRelay): void => {
     if (gone) return
     end()
     carrier.close(code, reason)

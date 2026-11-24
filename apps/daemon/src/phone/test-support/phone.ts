@@ -14,6 +14,7 @@ export type SealedClient = {
   request(method: "GET" | "POST", path: string, body: unknown): Promise<Answered>
   firstLines(method: "GET" | "POST", path: string, body: unknown, count: number): Promise<readonly string[]>
   sendRaw(sealed: Uint8Array): void
+  session(): string | null
   sendPlain(plain: Uint8Array): void
   plainSent(): readonly number[]
   plainHeard(): readonly number[]
@@ -97,7 +98,10 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   const dialing = await lines.dial(pipeAddressOf(pipes), {
     text: () => {},
     bytes: (message) => {
-      reading = reading.then(() => heardSealed(message)).then(() => acked(message.length))
+      reading = reading
+        .then(() => heardSealed(message))
+        .then(() => acked(message.length))
+        .catch((error: unknown) => line?.close(4400, `the phone could not read the daemon: ${error instanceof Error ? error.message : String(error)}`))
     },
     closed: (code, reason) => {
       gone = true
@@ -134,18 +138,21 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
 
   const keyOf = (device: KeyPair): DeviceKey => ({ kty: "EC", crv: "P-256", x: device.publicJwk.x!, y: device.publicJwk.y! })
 
-  const verdict = (): Promise<Verdict> => new Promise((resolve) => verdicts.push(resolve))
+  const orClosed = <T>(waiting: Promise<T>): Promise<T> =>
+    Promise.race([waiting, closed.promise.then(({ code, reason }) => Promise.reject(new Error(`the line closed ${code}: ${reason}`)))])
+
+  const verdict = (): Promise<Verdict> => orClosed(new Promise((resolve) => verdicts.push(resolve)))
 
   return {
     pair: async (code, device, name, signedFor) => {
-      const nonce = await challenged.promise
+      const nonce = await orClosed(challenged.promise)
       const signature = base64UrlOf(await crypto.sign(device.privateJwk, pairMessage(signedFor, opened?.session ?? "", code, nonce)))
       const heard = verdict()
       sendSealed(lineControl({ kind: "pair", code, key: keyOf(device), name, signature }))
       return heard
     },
     prove: async (device, signedFor) => {
-      const nonce = await challenged.promise
+      const nonce = await orClosed(challenged.promise)
       const signature = base64UrlOf(await crypto.sign(device.privateJwk, proveMessage(signedFor, opened?.session ?? "", nonce)))
       const heard = verdict()
       sendSealed(lineControl({ kind: "prove", key: keyOf(device), signature }))
@@ -176,7 +183,8 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
       sendSealed(lineControl(ask))
       return heard
     },
-    challenge: () => challenged.promise,
+    challenge: () => orClosed(challenged.promise),
+    session: () => opened?.session ?? null,
     sendPieces: (id, bytes) => {
       for (const piece of linePieces(id, bytes)) sendSealed(piece)
     },

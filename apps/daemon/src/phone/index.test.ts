@@ -6,19 +6,13 @@ import { FileError, type Files, type Serve } from "../../../../packages/world/sr
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, RELAY_IN_THE_CLEAR, RELAY_WORDS, relayRefusal, type Phone } from "./index"
 import { relayInProcess } from "./test-support/relay"
 import { sealedClient } from "./test-support/phone"
+import { eventually } from "./test-support/waits"
 
 const RELAY = "https://relay.test"
 const FOLDER = "/daemon/state/phone"
 const HEALTH: Health = { status: "ready", instance: "instance-1", build: BuildId.spelled("phone-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 
 const healthOnly: Serve = async () => ({ kind: "whole", status: 200, headers: [], body: new TextEncoder().encode(JSON.stringify(HEALTH)) })
-
-const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
-
-const eventually = async <T>(read: () => T, expected: T): Promise<void> => {
-  for (let at = 0; at < 2_000 && !Bun.deepEquals(read(), expected); at += 1) await turn()
-  expect(read()).toEqual(expected)
-}
 
 const phoneOn = (fake: FakeWorld): Phone => phone({ world: fake.world, folder: FOLDER, serve: healthOnly, app: "the-app-credential", changed: () => {}, report: () => {} })
 

@@ -1,154 +1,80 @@
 import { expect, test } from "bun:test"
 
 import { done } from "../../../../packages/protocol/src/answer"
-import { BuildId, type Health } from "../../../../packages/protocol/src/index"
 import { RoleId, TendyId } from "../../../../packages/protocol/src/ids"
 import { base32Of, fromBase64Url } from "../../../../packages/protocol/src/keys"
 import { readLineAsk, readLineTold } from "../../../../packages/protocol/src/phone"
-import { daemonSeal, decodePlain, encodePlainChunk, encodePlainControl, phoneHello, sealFingerprint, type Seal } from "../../../../packages/protocol/src/seal"
+import { ackBatcher, routeIdOf, verifyClaim, type RouteControl } from "../../../../packages/protocol/src/relay"
+import { decodePlain } from "../../../../packages/protocol/src/seal"
 import type { Data } from "../../../../packages/view/src/index"
-import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import type { Cryptography, KeyPair, Serve } from "../../../../packages/world/src/index"
-import { procedure, serve } from "../serve/index"
-import { pulse } from "../serve/pulse"
+import type { KeyPair } from "../../../../packages/world/src/index"
+import { procedure } from "../serve/index"
 import { BROKEN_CODE } from "./door"
-import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone } from "./index"
-import { TOLD, TOLD_RELAY } from "./told"
-import { controlsCarried, endpointChunks, markersCarried, pipeBytes, pipeLines, textMarker, toldRelay, type Marker } from "./test-support/carried"
-import { meddlingRelay, passThrough, type Carried, type InProcessRelay, type Meddle } from "./test-support/relay"
-import { pipeAddressOf, sealedClient, type SealedClient } from "./test-support/phone"
+import { LINK_PING_MS } from "./link"
+import { TOLD } from "./told"
+import { answering, NO_DATA, RELAY, type FrontDoor } from "./test-support/answering"
+import {
+  controlsCarried,
+  dialsCarried,
+  endpointChunks,
+  endpointControls,
+  markersCarried,
+  phoneAcks,
+  phoneClosed,
+  pipeBytes,
+  pipeLines,
+  placedChunks,
+  textMarker,
+  toldRelay,
+  type Marker,
+  type Placed,
+} from "./test-support/carried"
+import { passThrough, type Meddle } from "./test-support/relay"
+import { settle } from "./test-support/waits"
 
-const RELAY = "https://relay.test"
-const FOLDER = "/daemon/phone"
 const APP = "marker-app-credential-Pq8"
 const NAME = "Marker phone name Zt5"
 const INPUT = "marker-input-draft-Ka9"
 const ANSWER = "marker-answer-draft-Vb3"
 const STREAMED = "marker-stream-role-Hx4"
 const REFUSAL = "roles.list is not one a phone may call"
-const HEALTH: Health = { status: "ready", instance: "instance-1", build: BuildId.spelled("relay-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
-const DATA: Data = {
-  roles: [{ id: RoleId.spelled("builder"), name: STREAMED, slot: 0, pickable: true }],
-  tendies: [],
-  asks: [],
-  drawn: [],
-  pages: [],
-  threads: [],
-  published: [],
-  waiting: [],
-  machines: [],
-  automations: [],
-  deletions: [],
-}
+const PAST_ONE_ACK = 70_000
 const TAG_BYTES = 16
+const TENDY = TendyId.spelled("t-1")
 
-const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
-
-const settle = async (): Promise<void> => {
-  for (let at = 0; at < 50; at += 1) await turn()
+const DATA: Data = {
+  ...NO_DATA,
+  roles: [
+    { id: RoleId.spelled("builder"), name: STREAMED, slot: 0, pickable: true },
+    { id: RoleId.spelled("filler"), name: "f".repeat(PAST_ONE_ACK), slot: 1, pickable: true },
+  ],
 }
 
-const eventually = async <T>(read: () => T, expected: T): Promise<void> => {
-  for (let at = 0; at < 2_000 && !Bun.deepEquals(read(), expected); at += 1) await turn()
-  expect(read()).toEqual(expected)
-}
-
-const frontDoor = (drafts: string[], served: string[]): Serve => {
-  const inner = serve({
-    held: (_name, work) => work(),
-    holds: async () => ({ kind: "whole", status: 403, headers: [], body: new Uint8Array() }),
-    health: HEALTH,
-    app: APP,
-    holder: () => null,
-    procedures: [
-      procedure("tendies.keepDraft", "app", async (input) => {
-        drafts.push(input.draft)
-        return done("kept", true)
-      }),
-      procedure("tendies.draft", "app", async () => ANSWER),
-      procedure("roles.list", "app", async () => []),
-    ],
-    mcp: { list: async () => [], call: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "no tools" } }) as never },
-    data: () => DATA,
-    live: () => ({ kind: "refused", error: "unknown", why: "nothing to follow" }),
-    pulse: pulse(),
-    closing: new AbortController().signal,
-  })
-  return (asked) => {
-    served.push(asked.path)
-    return inner(asked)
-  }
-}
-
-type Answering = {
-  readonly fake: FakeWorld
-  readonly relay: InProcessRelay
-  readonly owner: Phone
-  readonly drafts: string[]
-  readonly served: string[]
-  readonly fingerprint: string
-  phone(): Promise<SealedClient>
-  pipes(): string
-  code(): Promise<string>
-}
-
-const answering = async (meddle: Meddle): Promise<Answering> => {
-  const fake = fakeWorld(FAKE_START)
-  const { crypto } = fake.world
-  const relay = meddlingRelay(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto }, meddle)
-  const drafts: string[] = []
-  const served: string[] = []
-  const owner = phone({ world: fake.world, folder: FOLDER, serve: frontDoor(drafts, served), app: APP, changed: () => {}, report: () => {} })
-  await owner.turn(phoneTurnOf("on", RELAY))
-  await eventually(() => owner.state().kind, "up")
-  const fingerprint = await fingerprintOf(fake.world, await phoneKeys(fake.world, FOLDER))
-  const pipes = (): string => {
-    const state = owner.state()
-    if (state.kind !== "up") throw new Error("the phone is not up")
-    return state.pipes
-  }
-  return {
-    fake,
-    relay,
-    owner,
-    drafts,
-    served,
-    fingerprint,
-    pipes,
-    phone: () => sealedClient(fake.lines, crypto, pipes(), fingerprint),
-    code: async () => {
-      const started = await owner.pair()
-      if (started.kind !== "read") throw new Error("pairing did not start")
-      return started.answer.code
-    },
-  }
-}
+const proofDoor = (drafts: string[]): FrontDoor => ({
+  app: APP,
+  data: DATA,
+  procedures: [
+    procedure("tendies.keepDraft", "app", async (input) => {
+      drafts.push(input.draft)
+      return done("kept", true)
+    }),
+    procedure("tendies.draft", "app", async () => ANSWER),
+    procedure("roles.list", "app", async () => []),
+  ],
+})
 
 const jsonOf = (body: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(body))
 
-const bytesMarker = (name: string, bytes: Uint8Array | null): Marker => {
+const present = (name: string, value: string | undefined | null): string => {
+  if (value === undefined || value === null || value === "") throw new Error(`${name} is missing`)
+  return value
+}
+
+const keyMarkers = (name: string, value: string | undefined): readonly Marker[] => {
+  const text = present(name, value)
+  const bytes = fromBase64Url(text)
   if (bytes === null) throw new Error(`${name} is not base64url`)
-  return { name, bytes }
-}
-
-const keyMarkers = (device: KeyPair): readonly Marker[] => [
-  textMarker("the device's public key, x", device.publicJwk.x!),
-  textMarker("the device's public key, y", device.publicJwk.y!),
-  bytesMarker("the device's public key, x as bytes", fromBase64Url(device.publicJwk.x!)),
-  bytesMarker("the device's public key, y as bytes", fromBase64Url(device.publicJwk.y!)),
-]
-
-const sealsWithOtherKeys = async (crypto: Cryptography): Promise<readonly Seal[]> => {
-  const other = await crypto.mint("agree")
-  const hello = await phoneHello(crypto, (await sealFingerprint(crypto, other.publicJwk))!)
-  const daemon = await daemonSeal(crypto, other, hello.hello)
-  if (daemon.kind !== "opened") throw new Error(daemon.why)
-  return [daemon.seal, await hello.finish(daemon.welcome)]
-}
-
-const opensWith = async (seals: readonly Seal[], frame: Uint8Array): Promise<boolean> => {
-  const opened = await Promise.all(seals.map((seal) => seal.open(frame).then(() => true, () => false)))
-  return opened.some((one) => one)
+  return [textMarker(name, text), { name: `${name}, as bytes`, bytes }]
 }
 
 const readable = (frame: Uint8Array, ids: ReadonlySet<number>): boolean => {
@@ -158,11 +84,21 @@ const readable = (frame: Uint8Array, ids: ReadonlySet<number>): boolean => {
   return readLineAsk(plain.text) !== null || readLineTold(plain.text) !== null
 }
 
+const batched = (lengths: readonly number[]): number[] => {
+  const acks: number[] = []
+  const ack = ackBatcher((bytes) => acks.push(bytes))
+  lengths.forEach(ack)
+  return acks
+}
+
+const valuesOf = <T extends RouteControl["t"]>(placed: readonly Placed[], t: T): readonly Extract<RouteControl, { readonly t: T }>[] =>
+  placed.map((one) => one.control).filter((control): control is Extract<RouteControl, { readonly t: T }> => control.t === t)
+
 type Shown = { readonly bytes: number; readonly version: number; readonly parts: readonly (readonly [string, number])[] }
 
 const helloShown = (hello: Uint8Array, fingerprint: string): Shown => ({
   bytes: hello.length,
-  version: hello[0]!,
+  version: hello[0] ?? -1,
   parts: [
     ["a one-time public key", hello[1] === 4 ? hello.subarray(1, 66).length : 0],
     ["the daemon's fingerprint", base32Of(hello.subarray(66)) === fingerprint ? hello.subarray(66).length : 0],
@@ -171,7 +107,7 @@ const helloShown = (hello: Uint8Array, fingerprint: string): Shown => ({
 
 const welcomeShown = (welcome: Uint8Array, daemonPoint: Uint8Array): Shown => ({
   bytes: welcome.length,
-  version: welcome[0]!,
+  version: welcome[0] ?? -1,
   parts: [
     ["the daemon's static public key", Bun.deepEquals(welcome.subarray(1, 66), daemonPoint) ? 65 : 0],
     ["the daemon's one-time public key", welcome[66] === 4 && !Bun.deepEquals(welcome.subarray(66, 131), daemonPoint) ? 65 : 0],
@@ -179,8 +115,16 @@ const welcomeShown = (welcome: Uint8Array, daemonPoint: Uint8Array): Shown => ({
   ],
 })
 
-test("a relay that records every frame it carries, on both doors, learns nothing of pairing, proving, calls, answers, the data stream or a refusal", async () => {
-  const side = await answering(passThrough)
+const routeKeyOf = (key: KeyPair): { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string } => ({
+  kty: "EC",
+  crv: "P-256",
+  x: present("the route key's x", key.publicJwk.x),
+  y: present("the route key's y", key.publicJwk.y),
+})
+
+test("a relay that records every dial and every frame it carries, on both doors, learns nothing of pairing, proving, calls, answers, the data stream or a refusal", async () => {
+  const drafts: string[] = []
+  const side = await answering(passThrough, proofDoor(drafts))
   const { crypto } = side.fake.world
   const device = await crypto.mint("sign")
   const code = await side.code()
@@ -190,17 +134,22 @@ test("a relay that records every frame it carries, on both doors, learns nothing
   const second = await side.phone()
   const challengeTwo = await second.challenge()
   const proved = await second.prove(device, side.fingerprint)
-  const kept = await second.request("POST", "/v1/rpc/tendies.keepDraft", { tendy: TendyId.spelled("t-1"), draft: INPUT })
-  const draft = await second.request("POST", "/v1/rpc/tendies.draft", { tendy: TendyId.spelled("t-1") })
+  const kept = await second.request("POST", "/v1/rpc/tendies.keepDraft", { tendy: TENDY, draft: INPUT })
+  const draft = await second.request("POST", "/v1/rpc/tendies.draft", { tendy: TENDY })
   const streamed = await second.firstLines("GET", "/v1/data/stream", null, 1)
   const refused = await second.request("POST", "/v1/rpc/roles.list", {})
+  const tooLong = await second.request("POST", "/v1/rpc/tendies.keepDraft", { tendy: TENDY, draft: "d".repeat(PAST_ONE_ACK) })
+  await settle()
+  side.fake.clock.advance(LINK_PING_MS)
+  await settle()
+  side.fake.clock.advance(LINK_PING_MS)
   await settle()
   const sentPlain = [first.plainSent(), second.plainSent()]
   const heardPlain = [first.plainHeard(), second.plainHeard()]
   side.owner.stop()
   await settle()
 
-  expect([paired.kind, proved.kind, kept.status, side.drafts, jsonOf(draft.body), streamed[0]?.includes(STREAMED), refused.status, jsonOf(refused.body)]).toEqual([
+  expect([paired.kind, proved.kind, kept.status, drafts, jsonOf(draft.body), streamed[0]?.includes(STREAMED), refused.status, jsonOf(refused.body), tooLong.status]).toEqual([
     "admitted",
     "admitted",
     200,
@@ -209,13 +158,22 @@ test("a relay that records every frame it carries, on both doors, learns nothing
     true,
     403,
     { error: { kind: "unauthorized", why: REFUSAL } },
+    400,
   ])
 
-  const carried: readonly Carried[] = side.relay.carried()
+  const carried = side.relay.carried()
+  const route = present("the route", await routeIdOf(crypto, side.keys.signing.publicJwk))
+  const deviceId = paired.kind === "admitted" ? paired.device : ""
   const markers: readonly Marker[] = [
     textMarker("the pairing code", code),
     textMarker("the device's name", NAME),
-    ...keyMarkers(device),
+    textMarker("the paired device's id", present("the device's id", deviceId)),
+    ...keyMarkers("the device's public key, x", device.publicJwk.x),
+    ...keyMarkers("the device's public key, y", device.publicJwk.y),
+    ...keyMarkers("the daemon's route key, private", side.keys.signing.privateJwk.d),
+    ...keyMarkers("the daemon's seal key, private", side.keys.agreement.privateJwk.d),
+    ...keyMarkers("the first line's session", first.session() ?? undefined),
+    ...keyMarkers("the second line's session", second.session() ?? undefined),
     textMarker("the first line's challenge", challengeOne),
     textMarker("the second line's challenge", challengeTwo),
     textMarker("a procedure's name", "tendies.keepDraft"),
@@ -231,112 +189,112 @@ test("a relay that records every frame it carries, on both doors, learns nothing
   ]
   expect(markersCarried(carried, markers)).toEqual([])
 
+  expect(dialsCarried(carried)).toEqual([`wss://relay.test/r/${route}/endpoint`, `wss://relay.test/r/${route}/pipe`, `wss://relay.test/r/${route}/pipe`])
+
   expect(controlsCarried(carried)).toEqual([
     "endpoint heard claim",
+    "endpoint heard ping",
+    "endpoint heard pipe-ack",
     "endpoint heard pipe-admitted",
     "endpoint sent challenge",
     "endpoint sent hello",
+    "endpoint sent pipe-ack",
     "endpoint sent pipe-open",
+    "endpoint sent pong",
+    "pipe heard ack",
   ])
 
+  const fromDaemon = endpointControls(carried, "heard")
+  const toDaemon = endpointControls(carried, "sent")
+  const [challenge] = valuesOf(toDaemon, "challenge")
+  const claims = valuesOf(fromDaemon, "claim")
+  const opened = valuesOf(toDaemon, "pipe-open").map((one) => one.id)
   const lines = pipeLines(carried)
-  const daemonPoint = (await crypto.point((await phoneKeys(side.fake.world, FOLDER)).agreement.publicJwk))!
-  const others = await sealsWithOtherKeys(crypto)
+  const perPipe = opened.map((id, at) => {
+    const line = lines[at] ?? -1
+    const proof = placedChunks(carried, "sent", id)[1]?.at ?? Number.POSITIVE_INFINITY
+    const admitted = fromDaemon.filter((one) => one.control.t === "pipe-admitted" && one.control.id === id)
+    return {
+      id,
+      admittedOnceAfterItsProof: admitted.length === 1 && admitted.every((one) => one.at > proof),
+      daemonAcks: valuesOf(fromDaemon, "pipe-ack").filter((one) => one.id === id).map((one) => one.bytes),
+      phoneAcks: phoneAcks(carried, line),
+      relayedPhoneAcks: valuesOf(toDaemon, "pipe-ack").filter((one) => one.id === id).map((one) => one.bytes),
+    }
+  })
+  expect({
+    claims: claims.length,
+    claimKey: claims[0]?.publicKey,
+    claimSigned: challenge !== undefined && claims[0] !== undefined && (await verifyClaim(crypto, new URL(RELAY).host, route, challenge.nonce, claims[0])),
+    hello: valuesOf(toDaemon, "hello"),
+    pings: valuesOf(fromDaemon, "ping").map((one) => one.nonce),
+    pongs: valuesOf(toDaemon, "pong").map((one) => one.nonce),
+    admitted: valuesOf(fromDaemon, "pipe-admitted").map((one) => one.id),
+    ackedPipes: [...new Set(valuesOf(fromDaemon, "pipe-ack").map((one) => one.id))],
+    relayedAckPipes: [...new Set(valuesOf(toDaemon, "pipe-ack").map((one) => one.id))],
+    pipes: perPipe,
+    daemonClosedPipes: valuesOf(fromDaemon, "pipe-close"),
+    told: toldRelay(carried),
+    phoneClosed: phoneClosed(carried),
+  }).toEqual({
+    claims: 1,
+    claimKey: routeKeyOf(side.keys.signing),
+    claimSigned: true,
+    hello: [{ t: "hello", origin: RELAY, base: `/r/${route}` }],
+    pings: [1, 2],
+    pongs: [1, 2],
+    admitted: [1, 2],
+    ackedPipes: [2],
+    relayedAckPipes: [2],
+    pipes: opened.map((id, at) => ({
+      id,
+      admittedOnceAfterItsProof: true,
+      daemonAcks: batched(endpointChunks(carried, "sent", id).map((frame) => frame.length)),
+      phoneAcks: batched(pipeBytes(carried, lines[at] ?? -1, "sent").map((frame) => frame.length)),
+      relayedPhoneAcks: batched(pipeBytes(carried, lines[at] ?? -1, "sent").map((frame) => frame.length)),
+    })),
+    daemonClosedPipes: [],
+    told: [[1001, TOLD.phoneOff]],
+    phoneClosed: [],
+  })
+  expect(perPipe.map((one) => [one.daemonAcks.length > 0, one.phoneAcks.length > 0])).toEqual([[false, false], [true, true]])
+
+  const daemonPoint = await crypto.point(side.keys.agreement.publicJwk)
+  if (daemonPoint === null) throw new Error("the daemon's seal key has no point")
   const ids = new Set(Array.from({ length: 32 }, (_, at) => at))
-  const pipes = await Promise.all(
-    lines.map(async (line, at) => {
-      const fromPhone = pipeBytes(carried, line, "heard")
-      const toPhone = pipeBytes(carried, line, "sent")
-      const sealed = [...fromPhone.slice(1), ...toPhone.slice(1)]
-      return {
-        hello: helloShown(fromPhone[0]!, side.fingerprint),
-        welcome: welcomeShown(toPhone[0]!, daemonPoint),
-        fromPhone: fromPhone.slice(1).map((frame) => frame.length),
-        toPhone: toPhone.slice(1).map((frame) => frame.length),
-        toDaemonIsWhatThePhoneSent: Bun.deepEquals(endpointChunks(carried, "sent", at + 1), fromPhone),
-        fromDaemonIsWhatThePhoneHeard: Bun.deepEquals(endpointChunks(carried, "heard", at + 1), toPhone),
-        opened: (await Promise.all(sealed.map((frame) => opensWith(others, frame)))).filter((one) => one).length,
-        read: sealed.filter((frame) => readable(frame, ids)).length,
-      }
-    }),
-  )
+  const pipes = opened.map((id, at) => {
+    const line = lines[at] ?? -1
+    const fromPhone = pipeBytes(carried, line, "heard")
+    const toPhone = pipeBytes(carried, line, "sent")
+    return {
+      hello: helloShown(fromPhone[0] ?? new Uint8Array(), side.fingerprint),
+      welcome: welcomeShown(toPhone[0] ?? new Uint8Array(), daemonPoint),
+      fromPhone: fromPhone.slice(1).map((frame) => frame.length),
+      toPhone: toPhone.slice(1).map((frame) => frame.length),
+      toDaemonIsWhatThePhoneSent: Bun.deepEquals(endpointChunks(carried, "sent", id), fromPhone),
+      fromDaemonIsWhatThePhoneHeard: Bun.deepEquals(endpointChunks(carried, "heard", id), toPhone),
+      read: [...fromPhone.slice(1), ...toPhone.slice(1)].filter((frame) => readable(frame, ids)).length,
+    }
+  })
   const hello: Shown = { bytes: 86, version: 1, parts: [["a one-time public key", 65], ["the daemon's fingerprint", 20]] }
   const welcome: Shown = { bytes: 147, version: 1, parts: [["the daemon's static public key", 65], ["the daemon's one-time public key", 65], ["a proof", TAG_BYTES]] }
   expect(pipes).toEqual(
     [0, 1].map((at) => ({
       hello,
       welcome,
-      fromPhone: sentPlain[at]!.map((length) => length + TAG_BYTES),
-      toPhone: heardPlain[at]!.map((length) => length + TAG_BYTES),
+      fromPhone: (sentPlain[at] ?? []).map((length) => length + TAG_BYTES),
+      toPhone: (heardPlain[at] ?? []).map((length) => length + TAG_BYTES),
       toDaemonIsWhatThePhoneSent: true,
       fromDaemonIsWhatThePhoneHeard: true,
-      opened: 0,
       read: 0,
     })),
   )
-  expect(new Set(pipes.map((one) => one.fromPhone.length)).has(0)).toBe(false)
-
-  expect(toldRelay(carried)).toEqual([TOLD.phoneOff])
-})
-
-test("every close a phone can provoke tells the relay only words on the daemon's own list, and nothing the phone sent", async () => {
-  const side = await answering(passThrough)
-  const { crypto } = side.fake.world
-  const helloMarker = "marker-hello-Wd2"
-  const controlMarker = "marker-control-Rf6"
-  const pathMarker = "/marker-path-Jn1"
-  const bytesMarkerText = "marker-bytes-Ys8"
-  const rawMarker = "marker-raw-frame-Uc3"
-  const nameMarker = "marker-name-Lp0"
-  const closes: number[] = []
-  const raw = await side.fake.lines.dial(pipeAddressOf(side.pipes()), { text: () => {}, bytes: () => {}, closed: (code) => closes.push(code) })
-  if (raw.kind !== "open") throw new Error("the pipe did not open")
-  raw.line.send(new TextEncoder().encode(helloMarker.padEnd(86, "!")))
-
-  const notAControl = await side.phone()
-  notAControl.sendPlain(encodePlainControl(JSON.stringify({ t: controlMarker })))
-  const bodied = await side.phone()
-  bodied.sendAsk({ kind: "request", id: 1, method: "POST", path: pathMarker, bytes: 10 })
-  const stray = await side.phone()
-  const badName = await stray.pair(await side.code(), await crypto.mint("sign"), `${nameMarker}\u0007`, side.fingerprint)
-  stray.sendPlain(encodePlainChunk(99, new TextEncoder().encode(bytesMarkerText)))
-  const unsealed = await side.phone()
-  unsealed.sendRaw(new TextEncoder().encode(rawMarker.padEnd(40, "!")))
-
-  const device = await crypto.mint("sign")
-  const kept = await side.phone()
-  const paired = await kept.pair(await side.code(), device, NAME, side.fingerprint)
-  const nowhere = await kept.request("GET", pathMarker, null)
-  const [one] = await side.owner.devices()
-  await side.owner.revoke(one!.id)
-  const ended = await Promise.all([notAControl.closed, bodied.closed, stray.closed, unsealed.closed, kept.closed])
-  await settle()
-  side.owner.stop()
-  await settle()
-
-  expect([badName.kind, paired.kind, nowhere.status, closes.length, ended.map((close) => close.code)]).toEqual(["denied", "admitted", 404, 1, [4400, 4403, 4400, 4400, 4403]])
-  const carried = side.relay.carried()
-  const saidByTheDaemon = carried.filter((one) => one.door === "endpoint" && one.way === "heard")
-  const markers = [helloMarker, controlMarker, pathMarker, bytesMarkerText, rawMarker, nameMarker, NAME].map((text) => textMarker(text, text))
-  expect([markersCarried(saidByTheDaemon, markers), markersCarried(carried, markers)]).toEqual([[], [helloMarker, rawMarker]])
-  const told = toldRelay(carried)
-  expect(told.filter((words) => !(TOLD_RELAY as readonly string[]).includes(words))).toEqual([])
-  expect([...new Set(told)].sort()).toEqual(
-    [
-      "not a hello this seal knows",
-      TOLD.notAControl,
-      TOLD.strangerBody,
-      TOLD.strayBytes,
-      "The seal is broken: a frame that is not the next one from the other end.",
-      TOLD.revoked,
-      TOLD.phoneOff,
-    ].sort(),
-  )
+  expect(pipes.map((one) => one.fromPhone.length > 0 && one.toPhone.length > 0)).toEqual([true, true])
 })
 
 const flipped = (frame: Uint8Array): Uint8Array => {
   const changed = frame.slice()
-  changed[changed.length - 1]! ^= 1
+  changed[changed.length - 1] = (changed[changed.length - 1] ?? 0) ^ 1
   return changed
 }
 
@@ -364,7 +322,7 @@ const meddled: readonly (readonly [string, () => Meddle, readonly string[]])[] =
 
 for (const [does, meddle, served] of meddled) {
   test(`a relay that ${does} has the line broken at the next frame, and nothing of what it meddled with served`, async () => {
-    const side = await answering(meddle())
+    const side = await answering(meddle(), { app: APP, data: NO_DATA, procedures: [] })
     const client = await side.phone()
     const answered = Promise.all([client.request("GET", "/v1/health", null), client.request("GET", "/v1/health", null)])
     const closed = await client.closed

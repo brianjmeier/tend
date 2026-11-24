@@ -1,4 +1,4 @@
-import { decodeChunk, parsePipeAck, parseRouteControl, type RouteDoor } from "../../../../../packages/protocol/src/relay"
+import { decodeChunk, parsePipeAck, parseRouteControl, type RouteControl, type RouteDoor } from "../../../../../packages/protocol/src/relay"
 import type { Carried, CarriedWay } from "./relay"
 
 export type Marker = { readonly name: string; readonly bytes: Uint8Array }
@@ -34,6 +34,7 @@ const holds = (haystack: Uint8Array, needle: Uint8Array): boolean => {
 const bytesOf = (one: Carried): Uint8Array => {
   if (one.kind === "bytes") return one.bytes
   if (one.kind === "text") return encoder.encode(one.text)
+  if (one.kind === "dialled") return encoder.encode(one.address)
   return encoder.encode(one.reason)
 }
 
@@ -48,23 +49,44 @@ const kindOf = (door: RouteDoor, text: string): string => {
 export const controlsCarried = (carried: readonly Carried[]): readonly string[] =>
   [...new Set(carried.flatMap((one) => (one.kind === "text" ? [`${one.door} ${one.way} ${kindOf(one.door, one.text)}`] : [])))].sort()
 
-export const toldRelay = (carried: readonly Carried[]): readonly string[] =>
-  carried.flatMap((one) => {
-    if (one.door !== "endpoint" || one.way !== "heard") return []
-    if (one.kind === "closed") return [one.reason]
-    if (one.kind !== "text") return []
+export type Placed = { readonly at: number; readonly line: number; readonly control: RouteControl }
+
+export const endpointControls = (carried: readonly Carried[], way: CarriedWay): readonly Placed[] =>
+  carried.flatMap((one, at) => {
+    if (one.door !== "endpoint" || one.way !== way || one.kind !== "text") return []
     const control = parseRouteControl(one.text)
-    return control?.t === "pipe-close" ? [control.reason] : []
+    return control === null ? [] : [{ at, line: one.line, control }]
   })
 
-export const pipeLines = (carried: readonly Carried[]): readonly number[] => [...new Set(carried.filter((one) => one.door === "pipe").map((one) => one.line))]
+export const phoneAcks = (carried: readonly Carried[], line: number): readonly number[] =>
+  carried.flatMap((one) => (one.door === "pipe" && one.line === line && one.way === "heard" && one.kind === "text" ? [parsePipeAck(one.text) ?? -1] : []))
+
+export const dialsCarried = (carried: readonly Carried[]): readonly string[] => carried.flatMap((one) => (one.kind === "dialled" ? [one.address] : []))
+
+export type Told = readonly [number, string]
+
+export const toldRelay = (carried: readonly Carried[]): readonly Told[] =>
+  carried.flatMap((one): Told[] => {
+    if (one.door !== "endpoint" || one.way !== "heard") return []
+    if (one.kind === "closed") return [[one.code, one.reason]]
+    if (one.kind !== "text") return []
+    const control = parseRouteControl(one.text)
+    return control?.t === "pipe-close" ? [[control.code, control.reason]] : []
+  })
+
+export const phoneClosed = (carried: readonly Carried[]): readonly Told[] =>
+  carried.flatMap((one): Told[] => (one.door === "pipe" && one.way === "heard" && one.kind === "closed" ? [[one.code, one.reason]] : []))
+
+export const pipeLines = (carried: readonly Carried[]): readonly number[] => [...new Set(carried.filter((one) => one.door === "pipe" && one.kind === "dialled").map((one) => one.line))]
 
 export const pipeBytes = (carried: readonly Carried[], line: number, way: CarriedWay): readonly Uint8Array[] =>
   carried.flatMap((one) => (one.door === "pipe" && one.line === line && one.way === way && one.kind === "bytes" ? [one.bytes] : []))
 
-export const endpointChunks = (carried: readonly Carried[], way: CarriedWay, id: number): readonly Uint8Array[] =>
-  carried.flatMap((one) => {
+export const endpointChunks = (carried: readonly Carried[], way: CarriedWay, id: number): readonly Uint8Array[] => placedChunks(carried, way, id).map((one) => one.data)
+
+export const placedChunks = (carried: readonly Carried[], way: CarriedWay, id: number): readonly { readonly at: number; readonly data: Uint8Array }[] =>
+  carried.flatMap((one, at) => {
     if (one.door !== "endpoint" || one.way !== way || one.kind !== "bytes") return []
     const chunk = decodeChunk(one.bytes)
-    return chunk !== null && chunk.id === id ? [chunk.data.slice()] : []
+    return chunk !== null && chunk.id === id ? [{ at, data: chunk.data.slice() }] : []
   })

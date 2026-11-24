@@ -17,7 +17,7 @@ import {
 } from "../../../../packages/protocol/src/relay"
 import { thrownWords, type Clock, type Cryptography, type KeyPair, type Line, type Lines } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
-import { TOLD, type ToldRelay } from "./told"
+import { TOLD, type ToldCode, type ToldRelay } from "./told"
 
 export const LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const LINK_PING_MS = 25_000
@@ -40,7 +40,7 @@ export type PipeCarrier = {
   send(sealed: Uint8Array): Promise<boolean>
   read(bytes: number): void
   admit(): void
-  close(code: number, reason: ToldRelay): void
+  close(code: ToldCode, reason: ToldRelay): void
 }
 
 export type PipeDoor = {
@@ -75,6 +75,8 @@ type Pipe = {
   ended: boolean
   readonly waiting: Array<() => void>
 }
+
+type DaemonSays = Extract<RouteControl, { readonly t: "claim" | "ping" | "pipe-admitted" | "pipe-ack" }>
 
 type Current = { readonly line: Line; readonly pipes: Map<number, Pipe>; greeted: boolean; claimed: boolean }
 
@@ -146,15 +148,15 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     scheduleRedial()
   }
 
-  const tell = (line: Line, control: Exclude<RouteControl, { readonly t: "pipe-close" }>): boolean => line.send(encodeRouteControl(control))
+  const tell = (line: Line, control: DaemonSays): boolean => line.send(encodeRouteControl(control))
 
-  const refusePipe = (line: Line, id: number, code: number, reason: ToldRelay): void => {
+  const refusePipe = (line: Line, id: number, code: ToldCode, reason: ToldRelay): void => {
     line.send(encodeRouteControl({ t: "pipe-close", id, code, reason }))
   }
 
-  const hangUp = (line: Line, code: number, reason: ToldRelay): void => line.close(code, reason)
+  const hangUp = (line: Line, code: ToldCode, reason: ToldRelay): void => line.close(code, reason)
 
-  const closePipe = (here: Current, id: number, pipe: Pipe, code: number, reason: ToldRelay): void => {
+  const closePipe = (here: Current, id: number, pipe: Pipe, code: ToldCode, reason: ToldRelay): void => {
     if (pipe.ended || here.pipes.get(id) !== pipe) return
     here.pipes.delete(id)
     refusePipe(here.line, id, code, reason)

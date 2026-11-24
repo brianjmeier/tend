@@ -4,10 +4,9 @@ import { DEVICE_NAME_WORDS, type DeviceKey } from "../../../../packages/protocol
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Files, World } from "../../../../packages/world/src/index"
 import { devices, PAIRING_MS, PAIRING_TRIES, SEEN_EVERY_MS } from "./devices"
+import { turn } from "./test-support/waits"
 
 const FOLDER = "/daemon/phone"
-
-const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 type Held = { holding: boolean; release: (() => void) | null }
 

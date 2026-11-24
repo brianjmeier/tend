@@ -5,7 +5,10 @@ import type { Cryptography, Random } from "../../../../../packages/world/src/ind
 
 export type CarriedWay = "heard" | "sent"
 
+export type DialledDoor = RouteDoor | "elsewhere"
+
 export type Carried =
+  | { readonly door: DialledDoor; readonly line: number; readonly way: "heard"; readonly kind: "dialled"; readonly address: string }
   | { readonly door: RouteDoor; readonly line: number; readonly way: CarriedWay; readonly kind: "text"; readonly text: string }
   | { readonly door: RouteDoor; readonly line: number; readonly way: CarriedWay; readonly kind: "bytes"; readonly bytes: Uint8Array }
   | { readonly door: RouteDoor; readonly line: number; readonly way: CarriedWay; readonly kind: "closed"; readonly code: number; readonly reason: string }
@@ -107,6 +110,7 @@ export const meddlingRelay = (lines: FakeLines, address: string, world: RelayWor
   lines.answer(dialed, (url, far) => {
     const place = parseRoutePath(new URL(url).pathname)
     lineCount += 1
+    tape.push({ door: place?.door === "endpoint" || place?.door === "pipe" ? place.door : "elsewhere", line: lineCount, way: "heard", kind: "dialled", address: url })
     if (place?.door === "endpoint") {
       const line = taped(tape, "endpoint", lineCount, far)
       let heard = (): void => {}

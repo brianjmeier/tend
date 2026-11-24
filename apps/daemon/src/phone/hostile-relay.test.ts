@@ -1,79 +1,13 @@
 import { expect, test } from "bun:test"
 
 import { lineControl } from "../../../../packages/protocol/src/phone"
-import { ROUTE_PIPE_BACKLOG_CODE, ROUTE_PIPES_FULL_CODE, ROUTE_PIPES_PER_ROUTE, ROUTE_REFUSED_CODE, ROUTE_UNADMITTED_PIPES, routeIdOf } from "../../../../packages/protocol/src/relay"
-import { phoneHello, sealFingerprint, type Seal } from "../../../../packages/protocol/src/seal"
-import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import type { Serve } from "../../../../packages/world/src/index"
-import { devices } from "./devices"
-import { REFUSED_CODE, sealedDoor } from "./door"
-import { relayLink, type PipeDoor, type RelayLink } from "./link"
-import { hostileRelay, NONCE, type HostileRelay } from "./test-support/hostile-relay"
-
-const RELAY = "http://relay.test"
-const FOLDER = "/daemon/phone"
-
-const healthOnly: Serve = async () => ({ kind: "whole", status: 200, headers: [], body: new TextEncoder().encode("{}") })
-
-const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
-
-const waitFor = async <T>(read: () => T, holds: (seen: T) => boolean): Promise<T> => {
-  for (let at = 0; at < 2_000 && !holds(read()); at += 1) await turn()
-  return read()
-}
-
-type Hostile = { readonly fake: FakeWorld; readonly relay: HostileRelay; readonly link: RelayLink; readonly fingerprint: string; readonly served: string[] }
+import { ROUTE_PIPE_BACKLOG_CODE, ROUTE_PIPES_FULL_CODE, ROUTE_PIPES_PER_ROUTE, ROUTE_REFUSED_CODE, ROUTE_UNADMITTED_PIPES } from "../../../../packages/protocol/src/relay"
+import { phoneHello } from "../../../../packages/protocol/src/seal"
+import { REFUSED_CODE } from "./door"
+import { dialledBy, greeted, sealedOn, type HostileRelay } from "./test-support/hostile-relay"
+import { waitFor } from "./test-support/waits"
 
 const range = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, at) => from + at)
-
-const dialledBy = async (door: "sealed" | "admitting"): Promise<Hostile> => {
-  const fake = fakeWorld(FAKE_START)
-  const { crypto, random } = fake.world
-  const relay = hostileRelay(fake.lines, RELAY)
-  const signing = await crypto.mint("sign")
-  const agreement = await crypto.mint("agree")
-  const route = (await routeIdOf(crypto, signing.publicJwk))!
-  const fingerprint = (await sealFingerprint(crypto, agreement.publicJwk))!
-  const store = await devices(fake.world, FOLDER)
-  const served: string[] = []
-  const serve: Serve = async (asked) => {
-    served.push(asked.path)
-    return healthOnly(asked)
-  }
-  const link = relayLink({
-    relay: RELAY,
-    key: signing,
-    route,
-    lines: fake.lines,
-    clock: fake.clock,
-    crypto,
-    door: (carrier): PipeDoor => {
-      if (door === "admitting") {
-        carrier.admit()
-        return { heard: () => {}, ended: () => {} }
-      }
-      return sealedDoor({ crypto, random, key: agreement, fingerprint, clock: fake.clock, serve, app: "the-app-credential", devices: { ...store, opened: () => () => {} }, carrier, report: () => {} })
-    },
-    changed: () => {},
-    report: () => {},
-  })
-  await waitFor(() => relay.dialled(), (dialled) => dialled)
-  return { fake, relay, link, fingerprint, served }
-}
-
-const greeted = async (hostile: Hostile): Promise<void> => {
-  hostile.relay.challenge(NONCE)
-  await waitFor(() => hostile.relay.claims(), (claims) => claims === 1)
-  hostile.relay.hello()
-  await waitFor(() => hostile.link.state().kind, (kind) => kind === "up")
-}
-
-const sealedOn = async (hostile: Hostile, id: number): Promise<Seal> => {
-  const hello = await phoneHello(hostile.fake.world.crypto, hostile.fingerprint)
-  hostile.relay.chunk(id, hello.hello)
-  const welcomed = await waitFor(() => hostile.relay.toPipe(id), (sent) => sent.length >= 2)
-  return hello.finish(welcomed[0]!)
-}
 
 const closedIds = (relay: HostileRelay, code: number): readonly number[] => relay.closed().filter((one) => one.code === code).map((one) => one.id)
 

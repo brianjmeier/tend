@@ -9,10 +9,9 @@ import { REVOKED, sealedDoor, type DoorDevices } from "./door"
 import { relayLink } from "./link"
 import { relayInProcess } from "./test-support/relay"
 import { sealedClient } from "./test-support/phone"
+import { turn } from "./test-support/waits"
 
 const RELAY = "http://relay.test"
-
-const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 test("a device that stops being held is refused its next call in words, even while its line stays open", async () => {
   const fake = fakeWorld(FAKE_START)
