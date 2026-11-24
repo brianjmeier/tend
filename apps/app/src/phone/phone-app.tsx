@@ -4,7 +4,7 @@ import type { Client } from "../../../../packages/client/src/index"
 import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
-import { deviceOf, phoneWordsFor, type Held, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress, type PhoneWords, type Progress } from "../../../../packages/view/src/phone-line"
+import { phoneWordsFor, type Held, type LineShown, type Offer, type OfferPress, type Named, type OfferShown, type Pairing as PairingProgress, type PhoneWords, type Progress } from "../../../../packages/view/src/phone-line"
 import type { Clock } from "../../../../packages/world/src/index"
 import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -21,7 +21,7 @@ export type PhoneAppProps = {
   readonly keep: Keep
   readonly reach: RelayReach
   readonly ours: WireOurs
-  readonly name: string
+  readonly named: Named
   readonly links: Links
   readonly clock: Clock
   readonly every: Every
@@ -209,8 +209,9 @@ const heldOf = (pairing: Pairing | null, progress: PairingProgress | null): Held
   return { kind: "none" }
 }
 
-export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden }: PhoneAppProps) {
-  const words = useMemo(() => phoneWordsFor(deviceOf(name)), [name])
+export function PhoneApp({ keep, reach, ours, named, links, clock, every, garden }: PhoneAppProps) {
+  const { name, device } = named
+  const words = useMemo(() => phoneWordsFor(device), [device])
   const [first] = useState(() => keptPairing(keep))
   const [pairing, setPairing] = useState<Pairing | null>(first.kind === "kept" ? first.pairing : null)
   const [progress, setProgress] = useState<PairingProgress | null>(first.kind === "spoiled" ? { kind: "ended", ended: { kind: "spoiled" } } : null)

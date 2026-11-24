@@ -182,13 +182,12 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
   }
 }
 
-const DEVICES: Readonly<Record<string, Device>> = { iPad: "iPad", "Android tablet": "tablet" }
+export type Named = { readonly name: string; readonly device: Device }
 
-export const deviceOf = (name: string): Device => DEVICES[name] ?? "phone"
-
-export const deviceNameOf = (agent: string, touchPoints: number): string => {
-  if (agent.includes("iPhone")) return "iPhone"
-  if (agent.includes("iPad") || (agent.includes("Macintosh") && touchPoints > 1)) return "iPad"
-  if (agent.includes("Android")) return agent.includes("Mobile") ? "Android phone" : "Android tablet"
-  return "Phone"
+export const deviceNameOf = (agent: string, touchPoints: number): Named => {
+  if (agent.includes("iPhone")) return { name: "iPhone", device: "phone" }
+  if (agent.includes("iPad") || (agent.includes("Macintosh") && touchPoints > 1)) return { name: "iPad", device: "iPad" }
+  if (agent.includes("Android") && agent.includes("Mobile")) return { name: "Android phone", device: "phone" }
+  if (agent.includes("Android")) return { name: "Android tablet", device: "tablet" }
+  return { name: "Phone", device: "phone" }
 }

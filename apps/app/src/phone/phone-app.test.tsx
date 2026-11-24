@@ -107,7 +107,7 @@ const mounted = async (paired: boolean, ours: WireOurs = OURS): Promise<Mounted>
   const keep = memoryKeep()
   if (paired) keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" })
   const links = fakeLinks()
-  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={ours} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={ours} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
   return { fake, daemon, keep, links }
 }
 
@@ -189,7 +189,7 @@ describe("the phone with no pairing", () => {
     const links = fakeLinks()
     links.hand(daemon.link)
     const keep = memoryKeep()
-    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
     await waitFor(() => expect(offer()).not.toBeNull())
     expect([body().getByRole("heading", { level: 1 }).textContent, offer()?.getByText(CODE) !== undefined, fake.lines.dialed()]).toEqual(["Pair this phone with Tend", true, []])
     await pairPressed()
@@ -251,7 +251,7 @@ describe("the phone with no pairing", () => {
     const keep = memoryKeep()
     keep.write(JSON.stringify({ ...daemon.sealed, relay: "https://relay.test/a/path", device: "d-1", name: "iPhone" }))
     const links = fakeLinks()
-    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
     expect([body().getByRole("alert").textContent, fake.lines.dialed()]).toEqual([`The pairing this phone kept could not be read. On your Mac, open Settings, then This machine, then The phone, make a new pairing code, and open its link on this phone. ${STAYS_LISTED}`, []])
     links.hand(daemon.link)
     act(() => links.front())
@@ -265,7 +265,7 @@ describe("the phone with no pairing", () => {
     const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
     const keep: MemoryKeep = { ...memoryKeep(), write: () => ({ kind: "refused", why: "the storage is full" }) }
     const links = fakeLinks()
-    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
     links.hand(daemon.link)
     act(() => links.front())
     await pairPressed()
@@ -278,7 +278,7 @@ describe("the phone with no pairing", () => {
     const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
     const links = fakeLinks()
     links.hand(daemon.link)
-    render(<PhoneApp keep={memoryKeep()} reach={{ lines: { dial: () => new Promise(() => {}) }, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    render(<PhoneApp keep={memoryKeep()} reach={{ lines: { dial: () => new Promise(() => {}) }, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
     await pairPressed()
     await waitFor(() => expect(body().getByRole("status").textContent).toBe("Reaching the relay at relay.test."))
   })
@@ -428,7 +428,7 @@ describe("the phone with a pairing", () => {
     const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
     const keep = memoryKeep()
     keepPairing(keep, { ...daemon.sealed, key: await fake.world.crypto.mint("sign"), device: "d-9", name: "iPhone" })
-    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
     await waitFor(() => expect(body().getByRole("heading", { name: "This phone is not paired any more" })).toBeDefined())
     fireEvent.click(body().getByRole("button", { name: "Pair again" }))
     await waitFor(() => expect(body().getByRole("heading", { name: "Pair this phone with Tend" })).toBeDefined())
@@ -440,7 +440,7 @@ describe("the phone with a pairing", () => {
     const daemon = await sceneDaemon(fake, { reachable: false, script: SCRIPT, stream: [fixture()], live: [] }, [])
     const keep = memoryKeep()
     keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" })
-    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
     await waitFor(() => expect(body().getByRole("heading", { level: 1 }).textContent).toBe("The relay cannot be reached"))
     expect(body().getAllByRole("button").map((press) => press.textContent)).toEqual(["Try now", "Forget this pairing"])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
@@ -490,7 +490,7 @@ const leaving = async (script: Script, held: readonly string[]) => {
   const daemon = await sceneDaemon(fake, { reachable: true, script: { ...SCRIPT, ...script }, stream: [fixture()], live: [] }, held)
   const keep = memoryKeep()
   keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" })
-  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={thisPhoneGarden} />)
+  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={thisPhoneGarden} />)
   await waitFor(() => expect(body().getByRole("button", { name: "Forget this pairing" })).toBeDefined())
   return { fake, daemon, keep }
 }
@@ -500,7 +500,7 @@ const UNPAIRED: Script = { "phone.unpair": () => answered({ kind: "done", done: 
 describe("an iPad", () => {
   test("its pairing screen says iPad wherever a phone would say phone, and keeps the Mac's own names", async () => {
     const fake = fakeWorld(FAKE_START)
-    render(<PhoneApp keep={memoryKeep()} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPad" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    render(<PhoneApp keep={memoryKeep()} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPad", device: "iPad" }} links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
     expect([body().getByRole("heading", { level: 1 }).textContent, [...document.querySelectorAll("li")].map((step) => step.textContent)]).toEqual([
       "Pair this iPad with Tend",
       ["On your Mac, open Settings, then This machine, then The phone, and make a new pairing code.", "Point this iPad's camera at the code the Mac shows, and open the link it finds."],
@@ -512,7 +512,7 @@ describe("an iPad", () => {
     const daemon = await sceneDaemon(fake, { reachable: true, script: { ...SCRIPT, "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }) }, stream: [fixture()], live: [] }, ["phone.unpair"])
     const keep = memoryKeep()
     keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPad" })
-    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPad" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={thisPhoneGarden} />)
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPad", device: "iPad" }} links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={thisPhoneGarden} />)
     await waitFor(() => expect(body().getByRole("button", { name: "Forget this pairing" })).toBeDefined())
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     expect([document.querySelector("[data-this-phone]")?.getAttribute("aria-label"), body().getByRole("status").textContent]).toEqual(["This iPad", "Asking the Mac to remove this iPad from its list."])
@@ -566,7 +566,7 @@ const replacing = async (held: readonly string[]) => {
   const daemon = await sceneDaemon(fake, { reachable: true, script, stream: [fixture()], live: [] }, held)
   keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" })
   const links = fakeLinks()
-  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
   await waitFor(() => expect(gardenShown()).toBe(true))
   const press = async (link: string): Promise<void> => {
     links.hand(link)
@@ -644,7 +644,7 @@ describe("the page in the phone app's shell", () => {
     })
     const start = await startOf(shell, () => () => {})
     if (start.kind !== "phone") throw new Error(`the start was ${start.kind}`)
-    render(<PhoneApp keep={memoryKeep()} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={start.links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    render(<PhoneApp keep={memoryKeep()} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={start.links} clock={fake.clock} every={() => () => {}} garden={garden} />)
     await pairPressed()
     await waitFor(() => expect(gardenShown()).toBe(true))
     expect([...new Set(asked.map((one) => one.command))].sort()).toEqual(["opened_link", "shell_kind"])
@@ -664,7 +664,7 @@ describe("the page in the phone app's shell", () => {
     try {
       const links = fakeLinks()
       links.hand(daemon.link)
-      render(<PhoneApp keep={memoryKeep()} reach={{ lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+      render(<PhoneApp keep={memoryKeep()} reach={{ lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
       await pairPressed()
       await waitFor(() => expect(gardenShown()).toBe(true))
       await waitFor(() => expect(daemon.asked.map((one) => one.path)).toContain("/v1/health"))

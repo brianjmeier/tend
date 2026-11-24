@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client"
 import type { Client } from "../../../packages/client/src/index"
 import { realClient } from "../../../packages/client/src/real"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
-import { deviceNameOf, deviceOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
+import { deviceNameOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
 import { shellCommandsIn, shellIn } from "../../desktop/src/shell"
 import { systemCryptography } from "../../../packages/world/src/crypto"
 import { VERSION_PIN } from "../../../packages/world/src/install"
@@ -230,8 +230,8 @@ const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<voi
 }
 
 const startPhone = async (links: Links): Promise<void> => {
-  const name = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints)
-  const { appearance: followed } = phoneWordsFor(deviceOf(name))
+  const named = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints)
+  const { appearance: followed } = phoneWordsFor(named.device)
   const appearance = await keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn(links.shown) })
   const opening = openingFor(browserWindows)
   drawn(
@@ -239,7 +239,7 @@ const startPhone = async (links: Links): Promise<void> => {
       keep={storageKeep(window.localStorage, PAIRING_KEY)}
       reach={{ lines: realLines, crypto: systemCryptography, clock }}
       ours={{ wire: WIRE_MARK, version: VERSION_PIN }}
-      name={name}
+      named={named}
       links={links}
       clock={clock}
       every={every}

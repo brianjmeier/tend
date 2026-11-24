@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { RelayState } from "../../client/src/relay"
-import { deviceNameOf, deviceOf, phoneWordsFor, REPLACES, type Held } from "./phone-line"
+import { deviceNameOf, phoneWordsFor, REPLACES, type Held } from "./phone-line"
 
 const PHONE = phoneWordsFor("phone")
 const { unconfirmed: UNCONFIRMED, line: lineShown, offer: offerShown, outdated: outdatedWords, pairing: pairingShown, steps: PAIRING_STEPS } = PHONE
@@ -91,7 +91,7 @@ test("the time before the next dial is said in whole seconds and never below one
   expect([shown(1_000), shown(1_500), shown(0), shown(-400), shown(30_000)]).toEqual(["Dialling again in 1 second.", "Dialling again in 2 seconds.", "Dialling again now.", "Dialling again now.", "Dialling again in 30 seconds."])
 })
 
-test("a phone pairs under the name of its kind, and an iPad that says it is a Mac is named by its touch", () => {
+test("a phone pairs under the name of its kind, with the device that name is, and an iPad that says it is a Mac is named by its touch", () => {
   expect([
     deviceNameOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", 5),
     deviceNameOf("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15", 5),
@@ -99,7 +99,14 @@ test("a phone pairs under the name of its kind, and an iPad that says it is a Ma
     deviceNameOf("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile", 5),
     deviceNameOf("Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36", 10),
     deviceNameOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0),
-  ]).toEqual(["iPhone", "iPad", "iPad", "Android phone", "Android tablet", "Phone"])
+  ]).toEqual([
+    { name: "iPhone", device: "phone" },
+    { name: "iPad", device: "iPad" },
+    { name: "iPad", device: "iPad" },
+    { name: "Android phone", device: "phone" },
+    { name: "Android tablet", device: "tablet" },
+    { name: "Phone", device: "phone" },
+  ])
 })
 
 const CODE = "ABCD2345"
@@ -152,10 +159,9 @@ test("a pairing link that arrives while another pairing is on its way shows its 
   ])
 })
 
-test("one word names the device in every sentence about it: an iPad and a tablet say what they are, the Mac's own names stay, and the word comes from the name the device pairs as", () => {
+test("one word names the device in every sentence about it: an iPad and a tablet say what they are, the Mac's own names stay", () => {
   const IPAD = phoneWordsFor("iPad")
   expect([
-    ["iPhone", "iPad", "Android phone", "Android tablet", "Phone"].map(deviceOf),
     IPAD.title,
     IPAD.heading,
     IPAD.steps,
@@ -166,7 +172,6 @@ test("one word names the device in every sentence about it: an iPad and a tablet
     IPAD.line({ kind: "unpaired", why: "this pairing was revoked or never made" }, AT),
     phoneWordsFor("tablet").heading,
   ]).toEqual([
-    ["phone", "iPad", "phone", "tablet", "phone"],
     "This iPad",
     "Pair this iPad with Tend",
     ["On your Mac, open Settings, then This machine, then The phone, and make a new pairing code.", "Point this iPad's camera at the code the Mac shows, and open the link it finds."],
