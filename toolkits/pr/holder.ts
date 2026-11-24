@@ -113,14 +113,25 @@ const tookWords = (mine: Holding, asked: PrRef): string => {
   return `a Tendy takes one pull request, and ${why}: ${named(asked)} is not taken`
 }
 
+const firstTaken = async (tend: Tend, tendy: TendyId): Promise<Holding | null> => (await known(tend)).find((one) => one.holding.tendy === tendy && one.holding.how !== "opened")?.holding ?? null
+
+const untaken = (holding: Holding | null, tendy: TendyId): Holding | null => {
+  if (holding === null || holding.tendy !== tendy || holding.how !== "taken") return holding
+  return holding.was === null ? null : { ...holding, tendy: null }
+}
+
 export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const me = callerOf(tend)
   if (me === null) return invalid(`only a Tendy holds a pull request, and ${tend.caller.kind === "person" ? "the person" : "Tend's own code"} called pr.take`)
-  const mine = (await known(tend)).find((one) => one.holding.tendy === me && one.holding.how !== "opened" && !sameRef(one.holding.pull, ref))
-  if (mine !== undefined) return { kind: "refused", refusing: "denied", why: tookWords(mine.holding, ref) }
+  const before = await firstTaken(tend, me)
+  if (before !== null && !sameRef(before.pull, ref)) return { kind: "refused", refusing: "denied", why: tookWords(before, ref) }
   const taken = await holdIfNobody(tend, ref, tend.caller.garden, me, "taken")
   if (taken.kind === "refused") return taken
-  return taken.kind === "held" ? wrote({ holds: linkOf(ref) }) : { kind: "refused", refusing: "denied", why: heldWords(tend, ref, taken.by) }
+  if (taken.kind === "taken") return { kind: "refused", refusing: "denied", why: heldWords(tend, ref, taken.by) }
+  const kept = await firstTaken(tend, me)
+  if (kept === null || sameRef(kept.pull, ref)) return wrote({ holds: linkOf(ref) })
+  const undone = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: untaken(record.holding, me) }, value: null }))
+  return undone.kind === "refused" ? undone : { kind: "refused", refusing: "denied", why: tookWords(kept, ref) }
 }
 
 const endedIn = (tend: Tend, holding: Holding | null, tendy: TendyId): Holding | null => {

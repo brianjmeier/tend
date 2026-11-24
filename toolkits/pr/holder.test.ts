@@ -144,6 +144,16 @@ describe("a Tendy takes one pull request", () => {
     expect([kindOf(refused), why(refused), await held(fixer)]).toEqual(["denied", "a Tendy takes one pull request, and you hold o/r#1 by a take: o/r#2 is not taken", [one(1)]])
   })
 
+  test("a Tendy that takes five pull requests at once holds one: the other four are refused and nothing is kept for them", async () => {
+    const g = planted(null)
+    const fixer = g.wear("fixer")
+    const answers = await Promise.all([2, 3, 4, 5, 6].map((number) => call(fixer, "pr.take", { owner: "o", repo: "r", number })))
+    const refusals = answers.filter((answer) => kindOf(answer) === "denied").map(why)
+    expect([answers.map(kindOf).filter((kind) => kind === "done").length, refusals.every((words) => words.startsWith("a Tendy takes one pull request, and you hold o/r#2 by a take")), refusals.length, await held(fixer)]).toEqual([1, true, 4, [one(2)]])
+    const other = g.wear("reviewer")
+    expect(kindOf(await call(other, "pr.take", { owner: "o", repo: "r", number: 3 }))).toBe("done")
+  })
+
   test("the pull requests a Tendy opens are not takes: it opens two and still takes one, and no more", async () => {
     const g = planted("t0ken")
     const builder = g.wear("fixer")
