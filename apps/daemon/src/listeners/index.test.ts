@@ -691,6 +691,21 @@ describe("what a listener last did, kept beside its last look", () => {
     await d.stop()
   })
 
+  test("a listener that fails twice in a row tells its Tendy once, and keeps the second failure's time and words", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    const thrown = { words: "the jar broke" }
+    t.then = async () => {
+      throw new Error(thrown.words)
+    }
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    thrown.words = "the shelf fell"
+    await stepped(d, MINUTE)
+    await d.stop()
+    expect([d.told.length, d.schedule.ran(STOCKER)[0]?.failed]).toEqual([1, { at: ranAt(2), what: "crashed", why: "tally.look crashed: the shelf fell" }])
+  })
+
   test("a failure's words are kept to 300 characters and an ellipsis, however long the error", async () => {
     const t = tallied()
     t.read = async () => ({ n: 0 })
