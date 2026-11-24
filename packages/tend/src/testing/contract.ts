@@ -2224,6 +2224,33 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       expect([shown.includes('"words":"Off"'), shown.includes('"label":"Turn on","tool":"values.set"')]).toEqual([true, true])
     })
 
+    test("a set during a remake keeps both: the setting the set gave and the label the remake gave", async () => {
+      const b = await make([kit], [plain("lead", [])])
+      const lead = await b.wear("lead")
+      await lead.call("values.make", { ...hold, setBy: "person and maker" })
+      await Promise.all([lead.call("values.make", { ...hold, setBy: "person and maker", label: "Hold every merge" }), lead.call("values.set", { name: "merge-hold", to: "off" })])
+      const read = await lead.call("values.read", { name: "merge-hold" })
+      expect([field(read, "label"), field(read, "setting"), field(read, "lastSetBy")]).toEqual(["Hold every merge", "off", "maker"])
+    })
+
+    test("two sets at once of two values of one garden both stay set", async () => {
+      const b = await make([kit], [plain("lead", [])])
+      const lead = await b.wear("lead")
+      await lead.call("values.make", { ...hold, setBy: "person and maker" })
+      await lead.call("values.make", { ...hold, name: "release-hold", label: "Hold releases", setBy: "person and maker" })
+      await Promise.all([lead.call("values.set", { name: "merge-hold", to: "off" }), lead.call("values.set", { name: "release-hold", to: "off" })])
+      const both = await Promise.all(["merge-hold", "release-hold"].map(async (name) => field(await lead.call("values.read", { name }), "setting")))
+      expect(both).toEqual(["off", "off"])
+    })
+
+    test("33 makes at once in one garden make exactly 32, as many as a garden holds, and the one more is refused", async () => {
+      const b = await make([kit], [plain("lead", [])])
+      const lead = await b.wear("lead")
+      const answers = await Promise.all(Array.from({ length: 33 }, (_, at) => lead.call("values.make", { ...hold, name: `hold-${at}` })))
+      const read = await Promise.all(Array.from({ length: 33 }, async (_, at) => kindOf(await lead.call("values.read", { name: `hold-${at}` }))))
+      expect([answers.filter((one) => one.kind === "done").length, answers.filter((one) => one.kind === "refused").map(ownWords), read.filter((kind) => kind === "done").length]).toEqual([32, ["your garden holds 32 values, as many as a garden holds: nothing was made"], 32])
+    })
+
     test("a press on a child's board for a name only the garden above it holds is refused, and the value above is unchanged", async () => {
       const b = await make([kit], [plain("lead", []), plain("fixer", [])])
       const lead = await b.wear("lead")

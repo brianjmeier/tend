@@ -76,24 +76,36 @@ const settingRefusal = (value: Pick<Kept, "label" | "control" | "options">, to: 
 
 const madeRefusal = (made: Made): string | null => nameRefusal(made.name) ?? labelRefusal(made.label) ?? optionsRefusal(made.control, made.options) ?? settingRefusal(made, made.setting)
 
-const keyOf = (garden: string, name: string): string => `${garden}/${name}`
+type Held = { readonly values: readonly Kept[] }
 
-const readKept = (key: string, kept: Json): Kept => {
-  const read = decodeWith(keptShape, kept)
-  if (read.kind === "refused") throw new Error(`the value kept at ${key} does not read: ${read.why}`)
-  return read.value
+const heldShape = struct<Held>({ values: list(keptShape) })
+
+const readHeld = (garden: string, held: Json): readonly Kept[] => {
+  const read = decodeWith(heldShape, held)
+  if (read.kind === "refused") throw new Error(`the values kept for ${garden} do not read: ${read.why}`)
+  return read.value.values
 }
 
-const keptAt = async (tend: Tend, key: string): Promise<Kept | null> => {
-  const kept = await tend.store.get(key)
-  return kept === null ? null : readKept(key, kept)
+const heldIn = async (tend: Tend, garden: string): Promise<readonly Kept[]> => {
+  const held = await tend.store.get(garden)
+  return held === null ? [] : readHeld(garden, held)
 }
 
-const keptIn = async (tend: Tend, garden: string): Promise<readonly Kept[]> => {
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith(`${garden}/`))
-  const kept = await Promise.all(keys.map((key) => keptAt(tend, key)))
-  return kept.filter((one): one is Kept => one !== null)
+const valueIn = async (tend: Tend, garden: string, name: string): Promise<Kept | null> => (await heldIn(tend, garden)).find((one) => one.name === name) ?? null
+
+type Changed<T> = { readonly values: readonly Kept[]; readonly outcome: T }
+
+const change = async <T>(tend: Tend, garden: string, step: (values: readonly Kept[]) => Changed<T>): Promise<T | null> => {
+  const outcomes: T[] = []
+  const written = await tend.store.update(garden, (now) => {
+    const changed = step(now === null ? [] : readHeld(garden, now))
+    outcomes.push(changed.outcome)
+    return changed.values.length === 0 ? null : { values: changed.values }
+  })
+  return written.kind === "written" ? (outcomes.at(-1) ?? null) : null
 }
+
+const ENDED = "this call ended before its value was kept"
 
 type Reach = { readonly here: readonly TendyId[]; readonly elsewhere: RosterEntry | null }
 
@@ -108,14 +120,14 @@ const reachOf = (tend: Tend): Reach => {
 }
 
 const farthest = async (tend: Tend, gardens: readonly TendyId[], name: string): Promise<Kept | null> => {
-  const kept = await Promise.all(gardens.map((garden) => keptAt(tend, keyOf(garden, name))))
+  const kept = await Promise.all(gardens.map((garden) => valueIn(tend, garden, name)))
   return kept.filter((one): one is Kept => one !== null).at(-1) ?? null
 }
 
 const notFound = async (tend: Tend, name: string): Promise<Answer> => {
   const reach = reachOf(tend)
   if (reach.elsewhere !== null) return refused("unreachable", `no value is called ${name} in this garden or the gardens above it on this machine, and the next garden above, ${reach.elsewhere.name}, is hosted on ${reach.elsewhere.machine}: a value kept there is not read from here`)
-  const reached = await Promise.all(reach.here.map((garden) => keptIn(tend, garden)))
+  const reached = await Promise.all(reach.here.map((garden) => heldIn(tend, garden)))
   const named = reached.flat().map((one) => one.name)
   return refused({ kind: "unknown", closest: closest(name, named) }, `no value is called ${name} in this garden or a garden above it`)
 }
@@ -133,7 +145,7 @@ const controlOf = (value: Kept): readonly View[] => {
 const cardOf = (value: Kept): View => ({ kind: "card", items: [{ kind: "heading", text: value.label, level: 3 }, { kind: "row", items: controlOf(value) }] })
 
 const drawRegion = async (tend: Tend, garden: string, region: string): Promise<Answer> => {
-  const shown = (await keptIn(tend, garden)).filter((one) => one.region === region).sort((one, other) => one.name.localeCompare(other.name))
+  const shown = (await heldIn(tend, garden)).filter((one) => one.region === region).sort((one, other) => one.name.localeCompare(other.name))
   return tend.draw(region, { kind: "stack", items: shown.map(cardOf) })
 }
 
@@ -141,13 +153,28 @@ const whoSets = (setBy: SetBy): string => (setBy === "person" ? "set by the pers
 
 const CONTROL_WORDS: Readonly<Record<Control, string>> = { toggle: "a toggle", choice: "a choice", words: "words" }
 
-const remake = async (tend: Tend, was: Kept, made: Made): Promise<Answer> => {
-  const same = was.control === made.control && was.setBy === made.setBy && JSON.stringify(was.options) === JSON.stringify(made.options)
-  if (!same) return refused("invalid", `your garden already holds ${was.name}, ${CONTROL_WORDS[was.control]} ${whoSets(was.setBy)}: make it again with the same control and the same who sets it to change its label, or name another value`)
-  await tend.store.put(keyOf(was.maker, was.name), { ...was, label: made.label, region: made.region })
-  const drawn = await drawRegion(tend, was.maker, made.region)
+type Making = { readonly kind: "made" } | { readonly kind: "remade"; readonly was: Kept } | { readonly kind: "other"; readonly was: Kept } | { readonly kind: "full" }
+
+const sameShape = (was: Kept, made: Made): boolean => was.control === made.control && was.setBy === made.setBy && JSON.stringify(was.options) === JSON.stringify(made.options)
+
+const making =
+  (made: Made, maker: TendyId) =>
+  (values: readonly Kept[]): Changed<Making> => {
+    const was = values.find((one) => one.name === made.name)
+    if (was !== undefined && !sameShape(was, made)) return { values, outcome: { kind: "other", was } }
+    if (was !== undefined) return { values: values.map((one) => (one.name === made.name ? { ...one, label: made.label, region: made.region } : one)), outcome: { kind: "remade", was } }
+    if (values.length >= VALUES_AT_MOST) return { values, outcome: { kind: "full" } }
+    return { values: [...values, { ...made, lastSetBy: "maker", maker }], outcome: { kind: "made" } }
+  }
+
+const unmade =
+  (name: string) =>
+  (values: readonly Kept[]): Changed<null> => ({ values: values.filter((one) => one.name !== name), outcome: null })
+
+const remade = async (tend: Tend, garden: TendyId, was: Kept, made: Made): Promise<Answer> => {
+  const drawn = await drawRegion(tend, garden, made.region)
   if (drawn.kind === "refused") return drawn
-  if (was.region !== made.region) await drawRegion(tend, was.maker, was.region)
+  if (was.region !== made.region) await drawRegion(tend, garden, was.region)
   return doneAll({ remade: was.name, setting: was.setting })
 }
 
@@ -159,15 +186,14 @@ const make = async (tend: Tend, made: Made): Promise<Answer> => {
   const garden = caller.who.tendy
   const above = await farthest(tend, reachOf(tend).here.slice(1), made.name)
   if (above !== null) return refused("denied", `the garden of ${makerName(tend, above)}, above yours, already holds ${made.name}, made by ${makerName(tend, above)}, and a value above is never made again below: ${NOTHING_MADE}`)
-  const held = await keptIn(tend, garden)
-  const was = held.find((one) => one.name === made.name)
-  if (was !== undefined) return remake(tend, was, made)
-  if (held.length >= VALUES_AT_MOST) return refused("invalid", `your garden holds ${VALUES_AT_MOST} values, as many as a garden holds: ${NOTHING_MADE}`)
-  const key = keyOf(garden, made.name)
-  await tend.store.put(key, { ...made, lastSetBy: "maker", maker: garden })
+  const outcome = await change(tend, garden, making(made, garden))
+  if (outcome === null) return refused("gone", `${ENDED}: ${NOTHING_MADE}`)
+  if (outcome.kind === "other") return refused("invalid", `your garden already holds ${made.name}, ${CONTROL_WORDS[outcome.was.control]} ${whoSets(outcome.was.setBy)}: make it again with the same control and the same who sets it to change its label, or name another value`)
+  if (outcome.kind === "full") return refused("invalid", `your garden holds ${VALUES_AT_MOST} values, as many as a garden holds: ${NOTHING_MADE}`)
+  if (outcome.kind === "remade") return remade(tend, garden, outcome.was, made)
   const drawn = await drawRegion(tend, garden, made.region)
   if (drawn.kind !== "refused") return doneAll({ made: made.name, setting: made.setting })
-  await tend.store.remove(key)
+  await change(tend, garden, unmade(made.name))
   return drawn
 }
 
@@ -181,6 +207,15 @@ const setterRefusal = (tend: Tend, value: Kept): string | null => {
   return `${value.name} is set by the person and by ${makerName(tend, value)}, the Tendy that made it, and by nobody else`
 }
 
+const setting =
+  (name: string, to: string, by: LastSetBy) =>
+  (values: readonly Kept[]): Changed<Kept | null> => {
+    const found = values.find((one) => one.name === name)
+    if (found === undefined) return { values, outcome: null }
+    const value: Kept = { ...found, setting: to, lastSetBy: by }
+    return { values: values.map((one) => (one.name === name ? value : one)), outcome: value }
+  }
+
 const redrawn = async (tend: Tend, value: Kept): Promise<string> => {
   const drawn = await drawRegion(tend, value.maker, value.region)
   return drawn.kind === "refused" ? `what is drawn for ${value.name} shows the setting before: ${drawn.refusal.why}` : "drawn again"
@@ -188,14 +223,16 @@ const redrawn = async (tend: Tend, value: Kept): Promise<string> => {
 
 const set = async (tend: Tend, name: string, to: string): Promise<Answer> => {
   const garden = actsFor(tend.caller)
-  const found = await keptAt(tend, keyOf(garden, name))
-  if (found === null) return refused({ kind: "unknown", closest: closest(name, (await keptIn(tend, garden)).map((one) => one.name)) }, `no value is called ${name} in this garden, so ${NOTHING_SET}`)
+  const held = await heldIn(tend, garden)
+  const found = held.find((one) => one.name === name)
+  const missing = refused({ kind: "unknown", closest: closest(name, held.map((one) => one.name)) }, `no value is called ${name} in this garden, so ${NOTHING_SET}`)
+  if (found === undefined) return missing
   const who = setterRefusal(tend, found)
   if (who !== null) return refused("denied", `${who}, so ${NOTHING_SET}`)
   const wrong = settingRefusal(found, to)
   if (wrong !== null) return refused("invalid", `${wrong}: ${NOTHING_SET}`)
-  const value: Kept = { ...found, setting: to, lastSetBy: tend.caller.kind === "person" ? "person" : "maker" }
-  await tend.store.put(keyOf(value.maker, value.name), value)
+  const value = await change(tend, garden, setting(name, to, tend.caller.kind === "person" ? "person" : "maker"))
+  if (value === null) return missing
   return doneAll({ set: name, setting: to, board: await redrawn(tend, value) })
 }
 
@@ -237,7 +274,6 @@ export default defineToolkit({
   parts: {},
   components: {},
   ended: async (tend, tendy) => {
-    const ending = (await tend.store.keys()).filter((key) => key.startsWith(`${tendy}/`))
-    await Promise.all(ending.map((key) => tend.store.remove(key)))
+    await tend.store.remove(tendy)
   },
 })

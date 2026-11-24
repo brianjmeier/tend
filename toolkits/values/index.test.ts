@@ -263,7 +263,8 @@ describe("values.read", () => {
     const name = getTendy(g.roster.roster(), tendyOf(lead))!.name
     const answer = await deeper.call("values.make", { ...HOLD, setting: "off" })
     expect([kindOf(answer), whyOf(answer)]).toEqual(["denied", `the garden of ${name}, above yours, already holds merge-hold, made by ${name}, and a value above is never made again below: nothing was made`])
-    expect([await g.keys("values"), settingOf(await deeper.call("values.read", { name: "merge-hold" }))]).toEqual([[`${tendyOf(lead)}/merge-hold`], "on"])
+    const read = await deeper.call("values.read", { name: "merge-hold" })
+    expect([drawnOn(g, tendyOf(deeper), "holds"), read.kind === "done" ? [read.done["setting"], read.done["madeBy"]] : whyOf(read)]).toEqual([null, ["on", tendyOf(lead)]])
   })
 
   test("the value of a name made farthest up is read, so one made above after one below still wins", async () => {
@@ -315,7 +316,7 @@ describe("a value ends with its garden", () => {
     await lead.call("values.make", HOLD)
     await other.call("values.make", HOLD)
     await g.leave(tendyOf(lead))
-    expect(await g.keys("values")).toEqual([`${tendyOf(other)}/merge-hold`])
+    expect(await g.keys("values")).toEqual([tendyOf(other)])
   })
 })
 
