@@ -289,6 +289,26 @@ said I would take the first if you did not answer.
 | K5 | "Should this write be sent again" stays its own rule (a timeout, no connection, or 502 to 504), and a fault is otherwise asked only whether the thing is gone. | One function sorting every fault into passing, gone and final, as the stopped work had. | Its "passing" also counted a rate-limit rest, a cancelled call and a 500, so sharing it would send writes again on those. Nothing on `main` read the rest of it. | One function, `isGone`, in `toolkits/github/client.ts`. |
 | K6 | The refusal of a start whose key is too long says only what is true of every start: it is kept under its key and who started it, in at most 512 characters, and a key can take more than two characters a byte there. | The exact encoding rule, as first written. | The review found the exact rule wrong in three cases. An agent needs "give a shorter key", not the encoding. | One sentence in `apps/daemon/src/runtime/index.ts`. |
 
+## A value a Tendy makes and you set (VAL-1): stepped back, then built to one invariant
+
+Two reviews of the first build each found another way for an agent to
+lift a hold, and my own patch for one of them was too wide. After your
+pointer to the step-back skill a read-only advisor on Fable read the
+branch. Its findings are under VAL-1 in the plan. I told you its shape
+and took it when you did not object.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| Y1 | A value is a hold: code may rest on it only to be stricter. A grant is a press on the call itself. | A value that says "the person allowed this", as the first example used it. | Every finding of two reviews was an agent making a value say yes: a nearer value already off, a press of its own labelled "Turn on", a value made above later. A hold cannot be forged into a grant, because the worst an agent can do is hold more. | The example in `tests/own/toolkits/holds` and the read's shape. |
+| Y2 | `values.read` answers every value of the name in reach and picks none; a garden it cannot read is listed as unread. | The value made farthest up winning; refusing a name already held above; keeping who set it last. | Each of those was a rule guarding the choice of one winner. With no winner there is nothing to guard, and the three rules were deleted. | One function in `toolkits/values/index.ts`. |
+| Y3 | No value of that name is an answer with an empty list. A read that cannot place its caller on the roster is refused, and code that holds stays held on any refusal. | "No such value" as a refusal the example read as "not held". | A merge in flight while its Tendy was being ended ran: the Tendy was off the roster, the read found nothing, and nothing meant allowed. | The same function. |
+| Y4 | A make draws its card before it keeps the value, then draws once more. | Keeping first and taking the value back when the draw is refused. | Two makes at once, one into a region that does not exist: the failed one took back the value the other had just made, and the board still showed the hold on. Drawing first leaves nothing to take back. The cost: the card shows a moment before the value is kept. | One function. |
+| Y5 | A press drawn by any Tendy on `values.set` sets the value when you click it. | Letting a set through only from a card the `values` toolkit drew, which the second review proposed. | Your rulings 22, 23, 36 and 37: a press is your own authority, and Tend writes the tool and the input under every label. With Y1 a forged press can only make a hold stricter or lift one you chose to click. | A check where a press is admitted. |
+| Y6 | My patch that let a press clear the gate's memory for every Tendy below the pressed board is removed. The gap it aimed at is its own block, VAL-2. | Keeping the patch. | The review found a harmless press on Home's board then reset Safety's memory, counts and standing for every Tendy. The true fix is for a ruling to say whether it rests on state. Until VAL-2 a Tendy that retries the exact call a hold refused stays refused until you speak: stricter, not a hole. | VAL-2. |
+| Y7 | A supervisor may call the reads of a toolkit every role holds, and a Tendy reads a value without Safety's reviewer. | A supervisor calling no tool; every read reviewed. | A supervisor that rests on a value must read it, and a reviewed read of a value on every merge would ask a model where an `if` decides. | `packages/tend/src/admission.ts`, `toolkits/safety-rules/judging.ts`. |
+| Y8 | A value has no tool that removes it; it ends with its garden. | A `values.remove`. | A removal by the maker would be a call that lifts a hold. | A new tool, the person's press only. |
+| Y9 | The fake garden refuses a draw into a region its board does not have, from the one rule the daemon uses. 21 tests that drew where a real daemon refuses had their fixtures moved. | Leaving the fake more lenient. | The second race could only be seen on the daemon, because the fake drew anywhere. | `packages/tend/src/press.ts`. |
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when

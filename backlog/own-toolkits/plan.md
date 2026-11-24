@@ -1,11 +1,11 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: sixteen modules, fifty-three blocks. Built so far: NAME-1,
+what gets built: sixteen modules, fifty-five blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
 CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
-letter of PR-6, PRESS-1, DRAW-1, DRAW-3, BOARD-1 and BOARD-2. Rewritten on 22 November around handing, after Brian's rulings of
+letter of PR-6, PRESS-1, DRAW-1, DRAW-3, BOARD-1, BOARD-2 and VAL-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -143,11 +143,12 @@ NAME-1 → NAME-2 → NAME-3
    ├─ COMP-1 ─┬─ COMP-2 (also needs CARRY-2)
    │           └─ COMP-3 → COMP-4
    └─ PRESS-1 → DRAW-1 → PRESS-2 ─┬─ PRESS-3
-                                   ├─ VAL-1
+                                   ├─ VAL-1 ─┬─ VAL-2
+                                   │          └─ VAL-3
                                    ├─ PAGE-1
                                    └─ DRAW-2 (also needs LOAD-3)
 PICK-1 needs LOAD-4.   PICK-2, PICK-3 and PICK-4 need PICK-1.   CARRY-3 needs PICK-1.
-EX-2 needs EX-1, CARRY-2 and HAND-1.   EX-3 needs EX-1 and CARRY-2.
+EX-2 needs EX-1, CARRY-2, HAND-1 and VAL-2.   EX-3 needs EX-1 and CARRY-2.
 EX-4 needs LOOP-1.   LOOP-1 needs EX-1.   EX-6 needs PRESS-3 and DRAW-2.
 EX-7 needs COMP-4 and PRESS-2.   DRAW-3 needs PRESS-2.
 EX-5 after EX-2, EX-3, EX-4, EX-6, EX-7 and PR-2.   SAVE-1 and DOC-1 last.
@@ -1664,20 +1665,112 @@ bar all read the same.
   drawn with its control, and any code reads it by calling `values.read`: a
   tool, a listener, a supervisor, a listener an agent wrote. A garden reads
   the values of the gardens above it.
-- **Proves:** in `tests/own`, a toolkit's supervisor refuses a call while a
-  value is on and lets it through once you set it off, and a listener a
-  Tendy wrote reads the same value. Set by a caller its maker did not name,
-  it is refused. The value ends with its garden.
+- **Proves:** in `tests/own`, a toolkit's supervisor refuses a call while
+  any value of that name in reach is on, and lets a fresh call through
+  once you set it off; no call a Tendy makes lets it through. A listener a
+  Tendy wrote reads the same value. Set by a caller its maker did not
+  name, it is refused. The value ends with its garden.
 - **Keeps:** a setting declared in code is listed, written and read as now.
 - **Ruled:** who may set a value has no one answer. Brian: "it will depend
   on the context of the component". So whoever makes a value says it: you
   alone, or you and the Tendy that made it. It is stated every time and has
   no default.
 - **Another machine:** a value is kept by the daemon that hosts its garden.
-  A garden below it on another machine reads it across the link.
+  Reading one across the link is VAL-3: until then a garden above on
+  another machine comes back as unread, and code that holds stays held.
 - **Check:** `toolkits/values/index.test.ts`; the contract suites; a test in
   `tests/own`.
+- **Built on 24 November,** on one machine, after two reviews, a step
+  back, and two more reviews against one invariant. The last found
+  nothing that breaks it.
+  - **A value is a hold, never a grant.** The first build's example
+    asked a value to say "the person allowed this", and each review
+    found another way an agent could make it say so. The step back (a
+    read-only advisor, on Brian's pointer to the step-back skill) found
+    the cause: a name was resolved to one winner by walking gardens,
+    and the winner was trusted. A grant is a press on the call itself
+    (PRESS-3). Code may rest on a value only to be stricter.
+  - **The invariant:** nothing a Tendy can call moves a supervisor that
+    rests on a value from refuse to allow. Only a set of that value, in
+    the garden that holds it, by whoever its maker said may set it,
+    does.
+  - **`values.read` answers every value of the name in reach,** nearest
+    first, each with its garden, maker, label, control, options, setting
+    and who sets it; and, as unread, each garden above hosted on another
+    machine. It picks none. No value of the name is an answer too, with
+    the closest names. A read that cannot place its caller on the roster
+    is refused, and a refusal is never a setting.
+  - **`values.make`** makes or remakes a value in the caller's own
+    garden and draws its card in a region of the maker's board; that
+    region is given to the garden's values. It draws before it keeps,
+    so a make that cannot be drawn changes nothing. A remake keeps the
+    setting.
+  - **`values.set`** sets only a value of the setter's own garden. The
+    person sets by pressing the card; its maker may too if it said so
+    at make, and the card then says "{Maker} may set this too".
+  - **The proof is one contract case on the fake garden and the
+    daemon:** nine arrangements of a hold (absent, off or on, in the
+    lead's garden and the fixer's below it), every call a Tendy can
+    make, a merge in flight while its Tendy is ended, and two makes at
+    once. An independent reviewer broke the read and the set on purpose
+    and saw it go red on both.
+  - **Three changes in Tend's core:** a toolkit's own tool, run by your
+    press, draws on the pressed board as its toolkit; a supervisor may
+    call the reads of a toolkit every role holds; a Tendy reads a value
+    without Safety's reviewer.
+  - **The fake garden refuses a region its board does not have,** in
+    the daemon's words, from one rule both use.
+  - **To see it with nothing real:** `tests/own/toolkits/holds`.
+  - **Left:** Home's own board has no region a Tendy can fill, so Home
+    cannot make a value; a garden one level down can. A Tendy that
+    draws over its values' region hides its card until its next make
+    or set. The card is drawn a moment before the value is kept. On
+    the daemon a merge in flight while its Tendy is ended stayed refused
+    even with the read broken on purpose, since an end there waits for
+    the run before the Tendy leaves the roster; so that fix is proven on
+    the fake garden only. **Demo owed.**
 - **Needs:** PRESS-2.
+
+### VAL-2. A refusal that rests on state is asked again
+
+Added on 24 November, found while VAL-1 was built.
+
+- **Changes:** Safety's gate remembers an exact call it refused and
+  refuses it again unseen until the person speaks ("This exact call was
+  already refused since the person last spoke."). That is right for the
+  reviewer's refusals. It is wrong for a supervisor that refused because
+  of state: after you turn a hold off on the lead's board, the Fixer
+  below that retries the very merge the hold refused is still refused,
+  and a press counted only for the pressed board's own Tendy. From this
+  block a supervisor's ruling says which kind its refusal is: it stands
+  until the person speaks, or it rests on state. The gate asks a
+  supervisor again on an exact retry of the second kind.
+- **Proves:** a merge refused by a hold, the hold set off by your press
+  on the board of the garden above, and the same merge runs. A call
+  Safety's reviewer refused is still refused unseen until you speak. A
+  Tendy that retries a held call in a loop is still stopped by the count
+  of refusals.
+- **Keeps:** every refusal that does not say it rests on state is
+  remembered as now.
+- **Not this way:** a press that ran clearing the gate's memory for every
+  Tendy below the pressed board. It was built and reviewed: a harmless
+  press on Home's board then reset Safety's memory, counts and standing
+  for every Tendy on the roster.
+- **Check:** `apps/daemon/src/gate/index.test.ts`; the contract suites.
+- **Needs:** VAL-1.
+
+### VAL-3. A value is read across the link
+
+- **Changes:** a garden hosted on another machine reads the values of the
+  gardens above it across the link, by the one interface that crosses it.
+  Until this block those gardens come back as unread and anything that
+  holds on a value stays held there.
+- **Proves:** a hold set on in a garden on this Mac refuses a merge in a
+  garden below it on a linked machine, and lets it through once set off;
+  with the link down the read says unread and the merge stays held.
+- **Check:** `apps/daemon/src/machines/listings.test.ts`;
+  `toolkits/values/index.test.ts`.
+- **Needs:** VAL-1.
 
 ## Pages
 
@@ -1733,7 +1826,8 @@ bar all read the same.
 - **Proves:** nothing at two rounds; one advisor at three; a push refused,
   then allowed; one ask; a Tendy that does not carry it is never refused.
 - **Check:** `tests/own/toolkits/step-back/index.test.ts`.
-- **Needs:** EX-1, CARRY-2, HAND-1. **Ticket:** OWN-12.
+- **Needs:** EX-1, CARRY-2, HAND-1, VAL-2 (its "a push refused, then
+  allowed" is the same call asked again). **Ticket:** OWN-12.
 
 ### EX-3. Follow-ups
 
@@ -1876,6 +1970,12 @@ and 37 in the spec, and PRESS-1 builds them.
   removed is checked only when it is written.
 - A component, toolkit or part removed while live gardens use it: COMP-1
   covers a region; nothing covers a handed part.
+- A setting declared in code cannot be shown on a board as a control you
+  press: the `setting` kind of a view is not drawn, and writing a setting
+  is the app's own procedure, not a tool a press can call. A value
+  (VAL-1) is what a board shows and you press.
+- Home's own board has no region a Tendy can fill, so Home's Tendy cannot
+  draw there or make a value there.
 
 ## What the plan changed in the tickets
 
