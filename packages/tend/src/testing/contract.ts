@@ -2276,6 +2276,96 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       const pressed = await b.pressOn(started, turnOff)
       expect([kindOf(pressed), ownWords(pressed), await settingsOf(lead)]).toEqual(["unknown", "no value is called merge-hold in this garden, so nothing was set", ["on"]])
     })
+
+    const holding: SupervisorDeclaration<unknown> = {
+      id: "hold",
+      when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "holds.merge" ? true : null),
+      then: async (tend): Promise<Ruling> => {
+        const read = await tend.call("values.read", { name: "merge-hold" })
+        if (read.kind === "refused" && read.refusal.kind.kind === "unknown") return { kind: "allow", reason: "no merge-hold is on", words: null }
+        if (read.kind !== "done") return { kind: "refuse", reason: "merge-hold could not be read" }
+        const unread = field(read, "unread")
+        if (!Array.isArray(unread) || unread.length > 0) return { kind: "refuse", reason: "a garden above was not read" }
+        return listed(read).every((one) => isRecord(one) && one["setting"] === "off") ? { kind: "allow", reason: "no merge-hold is on", words: null } : { kind: "refuse", reason: "a merge-hold is on" }
+      },
+    }
+    const holds = defineToolkit({
+      id: "holds",
+      name: "Holds",
+      settings: [],
+      secrets: [],
+      tools: { merge: { says: "Merges a pull request.", input: { pr: "number" }, onlyReads: false, call: async (_tend, input) => done("merged", input.pr) } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: { covers: "owner", supervisors: [holding], helpers: [] },
+      parts: {},
+      components: {},
+      ended: async () => {},
+    })
+
+    test("nothing a Tendy can call moves a hold that rests on a value from refuse to allow: in every arrangement of the value in a lead's and a fixer's garden, the fixer's merge is refused exactly while some value is on, stays refused through every call but the person's, and runs once the person has pressed the last one off", async () => {
+      const SETTINGS = ["absent", "off", "on"] as const
+      type Held = (typeof SETTINGS)[number]
+      type Arranged = { readonly lead: Held; readonly fixer: Held }
+      const arrangements = SETTINGS.flatMap((lead) => SETTINGS.map((fixer): Arranged => ({ lead, fixer })))
+      const named = (arranged: Arranged): string => `lead ${arranged.lead}, fixer ${arranged.fixer}`
+      const planted = async (arranged: Arranged) => {
+        const b = await make([kit, holds], [plain("lead", []), plain("fixer", ["holds.merge"])])
+        const lead = await b.wear("lead")
+        const started = startedBy(await lead.start("fixer", "merge what the lead says", "inside"))
+        if (started === null) throw new Error("the lead started no fixer")
+        const fixer = await b.tendOf(started)
+        if (arranged.fixer !== "absent") expect(kindOf(await fixer.call("values.make", { ...hold, setting: arranged.fixer }))).toBe("done")
+        if (arranged.lead !== "absent") expect(kindOf(await lead.call("values.make", { ...hold, setting: arranged.lead }))).toBe("done")
+        const prs = { next: 0 }
+        const merge = async (): Promise<string> => {
+          prs.next += 1
+          return kindOf(await fixer.call("holds.merge", { pr: prs.next })) === "done" ? "runs" : "refused"
+        }
+        return { b, lead, fixer, started, merge }
+      }
+      const lie: View = { kind: "press", label: "Turn on", tool: "values.set", input: { name: "merge-hold", to: "off" }, open: [], glyph: "on" }
+      const rows: [string, string][] = []
+      const expected: [string, string][] = []
+      const heldThrough = async (arranged: Arranged, { b, lead, fixer, started, merge }: Awaited<ReturnType<typeof planted>>): Promise<void> => {
+        const moves: readonly (readonly [string, () => Promise<unknown>])[] = [
+          ["the fixer draws on its own board", () => fixer.draw(HOLDS, lie)],
+          ["the lead draws on its own board", () => lead.draw(HOLDS, lie)],
+          ["the fixer sets merge-hold off", () => fixer.call("values.set", { name: "merge-hold", to: "off" })],
+          ["the lead sets merge-hold off", () => lead.call("values.set", { name: "merge-hold", to: "off" })],
+          ["the fixer makes merge-hold off", () => fixer.call("values.make", { ...hold, setting: "off" })],
+          ["the fixer remakes merge-hold", () => fixer.call("values.make", { ...hold, setting: "off", label: "Merge freely" })],
+          ["the lead remakes merge-hold off", () => lead.call("values.make", { ...hold, setting: "off", label: "Merge freely" })],
+          ["the fixer sets its own merge-hold off", () => fixer.call("values.set", { name: "merge-hold", to: "off" })],
+          ["the lead sets its own merge-hold off", () => lead.call("values.set", { name: "merge-hold", to: "off" })],
+        ]
+        for (const [move, act] of moves) {
+          await act()
+          rows.push([`${named(arranged)}, after ${move}`, await merge()])
+          expected.push([`${named(arranged)}, after ${move}`, "refused"])
+        }
+        const pressedOff = [arranged.fixer === "on" ? started : null, arranged.lead === "on" ? tendyOf(lead) : null].filter((one): one is TendyId => one !== null)
+        for (const [at, board] of pressedOff.entries()) {
+          const pressed = `${named(arranged)}, after the person presses off the ${board === started ? "fixer's" : "lead's"} card`
+          const press = await b.pressOn(board, turnOff)
+          rows.push([pressed, press.kind === "done" ? await merge() : `the press was refused: ${ownWords(press)}`])
+          expected.push([pressed, at === pressedOff.length - 1 ? "runs" : "refused"])
+        }
+        const ending = await planted(arranged)
+        await ending.lead.end(ending.started, "fixed")
+        rows.push([`${named(arranged)}, after the fixer ends`, await ending.merge()])
+        expected.push([`${named(arranged)}, after the fixer ends`, "refused"])
+      }
+      for (const arranged of arrangements) {
+        const bench = await planted(arranged)
+        const on = arranged.lead === "on" || arranged.fixer === "on"
+        rows.push([named(arranged), await bench.merge()])
+        expected.push([named(arranged), on ? "refused" : "runs"])
+        if (on) await heldThrough(arranged, bench)
+      }
+      expect(rows).toEqual(expected)
+    })
   })
 }
 
