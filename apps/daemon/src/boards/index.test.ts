@@ -246,6 +246,18 @@ describe("a kept board", () => {
     expect(boardParts(on.writer)).toEqual([boardKey(FERN)])
   })
 
+  test("a board whose proposals are all discarded or dropped, left as it started, keeps nothing, so it follows whatever its start becomes", async () => {
+    const on = await bench()
+    await proposalOf(on, FERN_BOARD, { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } }, PERSON)
+    await on.boards.discard(FERN_BOARD)
+    const dropped = await proposalOf(on, HOME_BOARD, running, PERSON)
+    await on.boards.drop(HOME_BOARD, dropped)
+    const parts = boardParts(on.writer)
+    on.places.set(FERN, { kind: "here", name: "fern", starter: startingBoard("blank") })
+    on.places.set(HOME, { kind: "here", name: "home", starter: startingBoard("garden") })
+    expect([parts, on.board(FERN), on.board(HOME)]).toEqual([[], startingBoard("blank"), startingBoard("garden")])
+  })
+
   test("a change that leaves the board as it was writes nothing, so the board stays the role's starter", async () => {
     const on = await bench()
     expect(await on.boards.discard(HOME_BOARD)).toEqual({ kind: "changed" })

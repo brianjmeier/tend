@@ -119,8 +119,10 @@ export const boards = ({ writer, world, root, place, catalogue, touched }: Board
           return new Map()
         }
         outcome.reasons = null
-        outcome.wrote = JSON.stringify(changed.board) !== JSON.stringify(before)
-        return outcome.wrote ? new Map([[key, changed.board as unknown as Json]]) : new Map()
+        const started = JSON.stringify(changed.board) === JSON.stringify(target.starter)
+        outcome.wrote = started ? held.kind === "kept" : JSON.stringify(changed.board) !== JSON.stringify(before)
+        if (!outcome.wrote) return new Map()
+        return new Map([[key, started ? null : (changed.board as unknown as Json)]])
       })
     } catch (error) {
       return [`${target.name}'s board could not be written: ${thrownWords(error)}`]
