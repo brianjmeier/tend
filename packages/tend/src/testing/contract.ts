@@ -2759,7 +2759,8 @@ type Looking = { readonly do: "look"; readonly github: GitHubSays | "not asked";
 
 export type HoldingStep =
   | { readonly do: "open"; readonly by: "a Tendy" | "the person" | "a Tendy in a garden inside" }
-  | { readonly do: "take"; readonly held: boolean }
+  | { readonly do: "take"; readonly of: "it" | "another"; readonly held: boolean }
+  | { readonly do: "take both at once"; readonly kept: number }
   | { readonly do: "end the holder"; readonly by: "the person" | "its parent" }
   | { readonly do: "restore the ended" }
   | { readonly do: "restart" }
@@ -2778,7 +2779,7 @@ export type HoldingGiven = {
   readonly taker: string
   readonly fixer: string
   readonly open: { readonly call: string; readonly input: Json; readonly script: (http: FakeHttp) => void }
-  readonly take: { readonly call: string; readonly input: Json }
+  readonly take: { readonly call: string; readonly input: Json; readonly another: Json }
   readonly held: string
   readonly holds: (held: Answer) => boolean
   readonly github: (http: FakeHttp, says: GitHubSays) => void
@@ -2788,7 +2789,8 @@ export type HoldingGiven = {
 const opened: HoldingStep = { do: "open", by: "a Tendy" }
 const openedByPerson: HoldingStep = { do: "open", by: "the person" }
 const openedInside: HoldingStep = { do: "open", by: "a Tendy in a garden inside" }
-const taken = (held: boolean): HoldingStep => ({ do: "take", held })
+const taken = (of: "it" | "another", held: boolean): HoldingStep => ({ do: "take", of, held })
+const takenAtOnce = (kept: number): HoldingStep => ({ do: "take both at once", kept })
 const endedBy = (by: "the person" | "its parent"): HoldingStep => ({ do: "end the holder", by })
 const restored: HoldingStep = { do: "restore the ended" }
 const restarted: HoldingStep = { do: "restart" }
@@ -2800,7 +2802,7 @@ export const HOLDING_ROWS: readonly HoldingRow[] = [
   { fixer: "loaded", sequence: "open · the person ends the opener · look (owes) · look", steps: [opened, endedBy("the person"), looked("owes", 1), looked("not asked", 1)] },
   { fixer: "loaded", sequence: "open · its parent ends the opener · look (owes)", steps: [opened, endedBy("its parent"), looked("owes", 1)] },
   { fixer: "loaded", sequence: "the person opens · look (owes) · look: never held is an orphaning", steps: [openedByPerson, looked("owes", 1), looked("not asked", 1)] },
-  { fixer: "loaded", sequence: "open · take, refused while the opener lives · the person ends the opener · take · look", steps: [opened, taken(false), endedBy("the person"), taken(true), looked("not asked", 0)] },
+  { fixer: "loaded", sequence: "open · take, refused while the opener lives · the person ends the opener · take · look", steps: [opened, taken("it", false), endedBy("the person"), taken("it", true), looked("not asked", 0)] },
   { fixer: "loaded", sequence: "open · the person ends the opener · look (owes nothing) · look (owes)", steps: [opened, endedBy("the person"), looked("owes nothing", 0), looked("owes", 1)] },
   { fixer: "loaded", sequence: "open · the person ends the opener · look (GitHub fails) · look (owes)", steps: [opened, endedBy("the person"), looked("fault", 0), looked("owes", 1)] },
   { fixer: "loaded", sequence: "open · the person ends the opener · look (merged) · look", steps: [opened, endedBy("the person"), looked("merged", 0), looked("not asked", 0)] },
@@ -2812,6 +2814,8 @@ export const HOLDING_ROWS: readonly HoldingRow[] = [
   { fixer: "loaded", sequence: "open · the person ends the opener · look (owes) · the opener restored · look", steps: [opened, endedBy("the person"), looked("owes", 1), restored, looked("not asked", 1)] },
   { fixer: "loaded", sequence: "a second Tendy that holds pr stands in the garden · open · the person ends the opener · look (owes) · look: one look per garden, so one Fixer", steps: [anotherLooker, opened, endedBy("the person"), looked("owes", 1), looked("not asked", 1)] },
   { fixer: "loaded", sequence: "a garden inside whose head holds pr · a Tendy in it opens · its parent ends it · look (owes) · look: the Fixer stands in that garden", steps: [openedInside, endedBy("its parent"), looked("owes", 1), looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · take · a second take, refused · the person ends the taker · look (owes): one Fixer, not two", steps: [opened, endedBy("the person"), taken("it", true), taken("another", false), endedBy("the person"), looked("owes", 1)] },
+  { fixer: "loaded", sequence: "one Tendy takes two pull requests at once · the person ends it · look (owes): one take kept, one Fixer", steps: [takenAtOnce(1), endedBy("the person"), looked("owes", 1)] },
   { fixer: "not loaded", sequence: "no Fixer role · open · the person ends the opener · look (owes) · look (owes): the start is refused, and said once", steps: [opened, endedBy("the person"), looked("owes", 0), looked("owes", 0)] },
 ]
 
@@ -2823,6 +2827,8 @@ const expectedOf = (step: HoldingStep, at: number): Json => {
       return { step: at, opened: "done" }
     case "take":
       return { step: at, took: step.held }
+    case "take both at once":
+      return { step: at, kept: step.kept }
     case "end the holder":
       return { step: at, ended: "done" }
     case "restore the ended":
@@ -2914,7 +2920,14 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
           }
           case "take": {
             taker = await worn(given.taker, taker)
-            return { step: at, took: (await (await b.tendOf(taker)).call(given.take.call, given.take.input)).kind === "done" }
+            const input = step.of === "it" ? given.take.input : given.take.another
+            return { step: at, took: (await (await b.tendOf(taker)).call(given.take.call, input)).kind === "done" }
+          }
+          case "take both at once": {
+            taker = await worn(given.taker, taker)
+            const tend = await b.tendOf(taker)
+            const answers = await Promise.all([tend.call(given.take.call, given.take.input), tend.call(given.take.call, given.take.another)])
+            return { step: at, kept: answers.filter((one) => one.kind === "done").length }
           }
           case "end the holder":
             return { step: at, ended: await endHolder(step.by) }

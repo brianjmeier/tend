@@ -101,6 +101,8 @@ export const opening = (n: number): Json => ({ owner: "o", repo: "r", head: `rob
 
 const ONE_LINK = "https://github.com/o/r/pull/1"
 
+const TABLE_LINKS: readonly Json[] = [ONE_LINK, "https://github.com/o/r/pull/2"]
+
 const FAILING = { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }
 
 const SAYS: Readonly<Record<contract.GitHubSays, Answered>> = {
@@ -110,7 +112,7 @@ const SAYS: Readonly<Record<contract.GitHubSays, Answered>> = {
   fault: status(502, [], ""),
 }
 
-const listsOne = (held: Answer): boolean => held.kind === "done" && Array.isArray(held.done.held) && held.done.held.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && one.link === ONE_LINK)
+const listsOneOfTheTable = (held: Answer): boolean => held.kind === "done" && Array.isArray(held.done.held) && held.done.held.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && TABLE_LINKS.includes(one.link ?? null))
 
 export const HOLDING: contract.HoldingGiven = {
   toolkits: [github, pr],
@@ -122,9 +124,9 @@ export const HOLDING: contract.HoldingGiven = {
   taker: "reviewer",
   fixer: "fixer",
   open: { call: "pr.open", input: opening(1), script: (http) => scriptOpenOn(http, 1) },
-  take: { call: "pr.take", input: ONE },
+  take: { call: "pr.take", input: ONE, another: { owner: "o", repo: "r", number: 2 } },
   held: "pr.held",
-  holds: listsOne,
+  holds: listsOneOfTheTable,
   github: (http, says) => answer(http, SAYS[says]),
   unstarted: `No Fixer was started for ${ONE_LINK}`,
 }
