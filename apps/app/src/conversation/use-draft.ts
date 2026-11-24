@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react"
 import type { Client } from "../../../../packages/client/src/index"
 import { isLongMessage, type TendyId } from "../../../../packages/protocol/src/index"
 import { useTimers } from "../kit/timers"
+import { useVisibility } from "../transcript/visibility"
 import { outcomeOf } from "../outcome"
 import { draftKeeper } from "./draft"
 import { PASSING } from "./outgoing"
@@ -27,6 +28,7 @@ export const UNSAVED = "The draft could not be saved"
 
 export const useKeptDraft = (client: Client, tendy: TendyId, draft: string, onRead: (draft: string) => void, lost: boolean, refused: (why: string) => void): void => {
   const timers = useTimers()
+  const visibility = useVisibility()
   const told = useRef({ onRead, refused })
   told.current = { onRead, refused }
   const keeper = useMemo(
@@ -55,16 +57,19 @@ export const useKeptDraft = (client: Client, tendy: TendyId, draft: string, onRe
       keeper.observe(outcome.answer)
       if (keeper.value() !== before) told.current.onRead(keeper.value())
     })
-    const left = (): void => {
-      if (document.visibilityState === "hidden") keeper.flush()
-    }
-    document.addEventListener("visibilitychange", left)
     return () => {
       mounted = false
-      document.removeEventListener("visibilitychange", left)
       keeper.flush()
     }
   }, [client, tendy, keeper])
+
+  useEffect(
+    () =>
+      visibility.watch((seen) => {
+        if (seen === "hidden") keeper.flush()
+      }),
+    [keeper, visibility],
+  )
 
   useEffect(() => {
     if (lost) keeper.disconnect()

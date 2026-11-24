@@ -22,7 +22,7 @@ import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { DRAFT_SAVE_MS } from "./draft"
 import { UNSAVED } from "./use-draft"
 import { VisibilityContext } from "../transcript/visibility"
-import { fakeVisibility } from "../../test-support/visibility"
+import { fakeVisibility, type FakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -104,7 +104,7 @@ const placeIn = (kept: Map<string, string>, tendy: TendyId): Place => ({ read: (
 
 const working = (tendy: TendyId): Data => ({ ...fixture(), tendies: fixture().tendies.map((each) => (each.id === tendy ? { ...each, state: { kind: "working", verb: "working" } } : each)) })
 
-type Boxed = { readonly client: FakeClient; readonly clock: ManualClock; readonly notices: Notice[]; readonly field: () => HTMLTextAreaElement; readonly leave: () => void }
+type Boxed = { readonly client: FakeClient; readonly clock: ManualClock; readonly notices: Notice[]; readonly seen: FakeVisibility; readonly field: () => HTMLTextAreaElement; readonly leave: () => void }
 
 const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly tendy?: TendyId; readonly data?: Data; readonly stashes?: Map<string, string>; readonly boxes?: Boxes } = {}): Boxed => {
   const client = given.client ?? clientOf(daemon)
@@ -114,11 +114,12 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
   const clock = manualClock(0)
   const notices: Notice[] = []
   const scroll = fakeScroll()
+  const seen = fakeVisibility()
   const Page = () => {
     const [held, setHeld] = useState<Held>(NOTHING_HELD)
     return (
       <TimersContext.Provider value={clock}>
-        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
+        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={seen}>
           <OnTheMac><Talk
             client={client}
             ids={seqIds()}
@@ -143,7 +144,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
     )
   }
   const view = render(<Page />)
-  return { client, clock, notices, field: () => body().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement, leave: () => view.unmount() }
+  return { client, clock, notices, seen, field: () => body().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement, leave: () => view.unmount() }
 }
 
 const settle = () => act(async () => {})
@@ -173,6 +174,14 @@ describe("the box's draft is the daemon's to keep", () => {
     expect(daemon.saves).toEqual([])
     await advance(box, 1)
     await waitFor(() => expect(daemon.saves).toEqual(["then the honey"]))
+  })
+
+  test("a page put away saves what is typed at once, without waiting for the clock", async () => {
+    const daemon = daemonOf()
+    const box = boxed(daemon)
+    await type(box, "half a thought")
+    act(() => box.seen.hide())
+    await waitFor(() => expect(daemon.saves).toEqual(["half a thought"]))
   })
 
   test("it is read back by a page mounted anew and by a second client, and leaving the box saves what is typed at once", async () => {

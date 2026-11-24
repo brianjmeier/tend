@@ -12,8 +12,6 @@ import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import { phoneWordsFor, REPLACES } from "../../../../packages/view/src/phone-line"
 
-const PHONE_WORDS = phoneWordsFor("phone")
-const { staysListed: STAYS_LISTED, unconfirmed: UNCONFIRMED } = PHONE_WORDS
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { FAKE_START, fakeWorld, manualClock, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Lines } from "../../../../packages/world/src/index"
@@ -42,6 +40,9 @@ import type { Shell } from "../shell-bridge"
 import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
+
+const PHONE_WORDS = phoneWordsFor("phone")
+const { staysListed: STAYS_LISTED, unconfirmed: UNCONFIRMED } = PHONE_WORDS
 
 const OURS: WireOurs = { wire: WIRE_MARK, version: "0.1.1" }
 

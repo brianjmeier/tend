@@ -58,7 +58,6 @@ const nameOf = (section: Section): string => {
 
 const THIS_MACHINE = "This machine"
 
-
 const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] } }
 
 const MACHINE: From = { kind: "machine" }

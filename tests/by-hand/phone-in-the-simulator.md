@@ -51,7 +51,9 @@ folder (never your own home), the relay, Home, a Builder on the stand-in,
 turns the phone on with the relay `http://127.0.0.1:8787`, and prints the
 Builder's name and a pairing link. A code is good for ten minutes: if more
 time passes before step 2, run `pair` for a new link. An old code is refused
-on the phone with the daemon's words ("there is no pairing code now").
+on the phone with "The Mac refused the pairing: there is no pairing code now.
+On your Mac, open Settings, then This machine, then The phone, and make a new
+pairing code."
 
 `read` shows two Tendies: `home` (Home) and the Builder, resting, with "I
 heard: keep the shelf".
@@ -81,26 +83,28 @@ heard: keep the shelf".
 
    **By the link, as a phone would.** `bun run open:phone-sim iphone '<link>'`
    makes iOS ask "Open in 'Tend Gardens'?", whether or not the app is running.
-   A person presses Open in the Simulator app. With no pairing kept, the app
-   pairs at once: each step is said with the relay's host ("Reaching the relay
-   at 127.0.0.1:8787.", "Opening a sealed line to the Mac through
-   127.0.0.1:8787.", "Pairing with the Mac through 127.0.0.1:8787."), then Home.
-
-   **Once the change that offers every link first has landed**, the link does
-   not pair by itself: the app shows the Mac's pairing code and the relay's
-   host to compare with the Mac, and pairs only on a press of "Pair with this
-   Mac". Press it in the page, after Open:
+   A person presses Open in the Simulator app. A link never pairs by itself:
+   the app shows "A pairing link arrived" with the Mac's pairing code and the
+   relay's host to compare with the Mac, and pairs only on a press of "Pair
+   with this Mac". Press it in the page, after Open:
 
    ```sh
    bun tests/by-hand/phone-page.ts 9222 "[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Pair with this Mac').click()"
    ```
 
+   Each step is said with the relay's host ("Reaching the relay at
+   127.0.0.1:8787.", "Opening a sealed line to the Mac through
+   127.0.0.1:8787.", "Pairing with the Mac through 127.0.0.1:8787."), then
+   Home.
+
    **Where nobody can press Open**, paste the link into the page's own field
-   and press "Pair". It follows the same steps:
+   and press "Pair". The link is offered the same way, and pairs on "Pair with
+   this Mac":
 
    ```sh
    link=$(bun tests/by-hand/phone-in-the-simulator.ts pair "$scratch" | head -1)
    bun tests/by-hand/phone-page.ts 9222 "(() => { const field = document.querySelector('input, textarea'); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, '$link'); field.dispatchEvent(new Event('input', {bubbles: true})); [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Pair').click() })()"
+   bun tests/by-hand/phone-page.ts 9222 "[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Pair with this Mac').click()"
    ```
 
    To see each step said, run this before pressing, and read `window.__seen`
@@ -187,6 +191,12 @@ heard: keep the shelf".
     stopped first, it forgets all the same and says "This phone forgot its
     pairing. The Mac did not confirm, so it may still list this phone: revoke
     it there if it does."
+
+    A phone whose Mac is gone can forget its pairing too. With the Mac's
+    daemon stopped before the app starts, the app opens on what the line
+    says ("The Mac is not on the relay", or "The relay cannot be reached")
+    with "Try now" and, beside it, "Forget this pairing". That press forgets
+    the same way, and ends on the pairing screen with the same words.
 
 10. **The iPad.** Shut the iPhone down (`xcrun simctl shutdown $U`), then
     `bun run start:phone-sim ipad`, start the proxy again on the iPad's socket
