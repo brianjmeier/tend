@@ -217,7 +217,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
   const writer = opened.writer
-  await forgetSavedTemplates(writer)
+  await forgetSavedTemplates(writer, report)
   if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
   let calls: Runtime | null = null
   let schedule: Listeners | null = null

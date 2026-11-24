@@ -24,6 +24,7 @@ import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
+import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
 
 export type Place =
@@ -71,9 +72,10 @@ export const shownBoard = (doc: Doc, tendy: TendyId, starter: GardenBoard): Gard
 
 const SAVED_TEMPLATES = "templates/"
 
-export const forgetSavedTemplates = async (writer: Writer): Promise<void> => {
+export const forgetSavedTemplates = async (writer: Writer, report: Report): Promise<void> => {
   const saved = writer.doc().keys().filter((key) => key.startsWith(SAVED_TEMPLATES))
-  if (saved.length > 0) await writer.commit(() => new Map(saved.map((key) => [key, null])))
+  if (saved.length === 0) return
+  await writer.commit(() => new Map(saved.map((key) => [key, null]))).catch((error: unknown) => report("the templates main saved could not be removed, so they are left unread", error))
 }
 
 export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): SourceCatalogue => ({
