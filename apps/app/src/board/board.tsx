@@ -3,6 +3,7 @@ import { Component, createContext, useContext, useEffect, useLayoutEffect, useRe
 
 import { bindsSource, COMPONENTS, declaredIn, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
+import { onlyOnTheBoard } from "../../../../packages/view/src/fill"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
 import { cx, Icon } from "../kit/icons"
@@ -42,9 +43,15 @@ function RegionTrouble({ words }: { readonly words: string }) {
   )
 }
 
+const InsideComponent = createContext(false)
+
+const leftToTheBoard = (inside: boolean, view: SourceView | null): string | null => (inside && view !== null && view.shape !== "component" ? onlyOnTheBoard(view.shape) : null)
+
 function RegionBody({ region, view, trouble }: { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null }) {
   const name = region.title ?? region.id
+  const left = leftToTheBoard(useContext(InsideComponent), view)
   if (trouble !== null) return <RegionTrouble words={`${name} cannot be drawn: ${trouble}`} />
+  if (left !== null) return <RegionTrouble words={`${name} cannot be drawn: ${left}`} />
   if (view?.shape === "component") {
     return (
       <>
@@ -352,6 +359,20 @@ const Arranging = createContext<Arranged>("grid")
 
 type Placing = { readonly scroller: string; readonly content: string; readonly contentStyle: CSSProperties | undefined; readonly region: (region: Region) => { readonly className: string; readonly style: CSSProperties | undefined } }
 
+const lastStartOf = (regions: readonly BoardRegion[]): number => Math.max(1, ...regions.map(({ region }) => region.area.row))
+
+const spanOf = (from: number, count: number): string => `${from} / span ${count}`
+
+const nestedPlacing = (regions: readonly BoardRegion[]): Placing => ({
+  scroller: "",
+  content: "flex flex-col gap-2 @min-[50rem]:grid @min-[50rem]:grid-cols-12 @min-[50rem]:[grid-template-rows:var(--rows)]",
+  contentStyle: { "--rows": rowsOf(lastStartOf(regions)) } as CSSProperties,
+  region: (region) => ({
+    className: cx("@min-[50rem]:[grid-column:var(--column)] @min-[50rem]:[grid-row:var(--row)]", fills(region) ? "flex-1" : "flex-none @min-[50rem]:self-start"),
+    style: { "--column": spanOf(region.area.column, region.area.columns), "--row": spanOf(region.area.row, region.area.rows) } as CSSProperties,
+  }),
+})
+
 const placingOf = (arranged: Arranged, regions: readonly BoardRegion[]): Placing => {
   if (arranged === "list")
     return {
@@ -360,22 +381,27 @@ const placingOf = (arranged: Arranged, regions: readonly BoardRegion[]): Placing
       contentStyle: undefined,
       region: (region) => ({ className: region.component === "conversation" ? "h-[100cqh] flex-none" : "flex-none", style: undefined }),
     }
-  const lastStart = Math.max(1, ...regions.map(({ region }) => region.area.row))
+  const lastStart = lastStartOf(regions)
   return {
     scroller: "min-h-0 flex-1 overflow-auto p-2",
     content: "grid grid-cols-12 gap-2",
     contentStyle: { gridTemplateRows: rowsOf(lastStart) },
     region: (region) => ({
       className: fills(region) ? "" : "self-start",
-      style: { gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` },
+      style: { gridColumn: spanOf(region.area.column, region.area.columns), gridRow: spanOf(region.area.row, region.area.rows) },
     }),
   }
 }
 
-function RegionSection({ shown, placed, top, leaving, foot }: { readonly shown: BoardRegion; readonly placed: ReturnType<Placing["region"]>; readonly top: ReactNode; readonly leaving: boolean; readonly foot: number }) {
+function RegionSection({ shown, placed, top, leaving, foot, framed }: { readonly shown: BoardRegion; readonly placed: ReturnType<Placing["region"]>; readonly top: ReactNode; readonly leaving: boolean; readonly foot: number; readonly framed: boolean }) {
   const { region, view, trouble } = shown
   return (
-    <section data-region={region.id} data-component={region.component} className={cx("flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card", placed.className)} style={placed.style}>
+    <section
+      data-region={region.id}
+      data-component={region.component}
+      className={cx("flex min-w-0 flex-col overflow-hidden", framed && "rounded-pane border border-line bg-card", !bindsSource(region) && "@container", placed.className)}
+      style={placed.style}
+    >
       {top}
       <div data-leaving={leaving ? "" : undefined} className={cx("flex min-h-0 min-w-0 flex-1 flex-col", paddingOf(region, view), leaving && "opacity-60")}>
         <FootRoom.Provider value={foot}>
@@ -386,14 +412,19 @@ function RegionSection({ shown, placed, top, leaving, foot }: { readonly shown: 
   )
 }
 
+const untitledAlone = (regions: readonly BoardRegion[]): readonly BoardRegion[] => (regions.length === 1 ? regions.map((shown) => ({ ...shown, region: { ...shown.region, title: null } })) : regions)
+
 function ComponentRegions({ regions }: { readonly regions: readonly BoardRegion[] }) {
-  const placing = placingOf(useContext(Arranging), regions)
+  const arranged = useContext(Arranging)
+  const placing = arranged === "list" ? placingOf(arranged, regions) : nestedPlacing(regions)
   return (
-    <div className={cx(placing.content, "min-w-0 flex-1")} style={placing.contentStyle} data-component-regions="">
-      {regions.map((shown) => (
-        <RegionSection key={shown.region.id} shown={shown} placed={placing.region(shown.region)} top={null} leaving={false} foot={0} />
-      ))}
-    </div>
+    <InsideComponent.Provider value={true}>
+      <div className={cx(placing.content, "min-w-0 flex-1")} style={placing.contentStyle} data-component-regions="">
+        {untitledAlone(regions).map((shown) => (
+          <RegionSection key={shown.region.id} shown={shown} placed={placing.region(shown.region)} top={null} leaving={false} foot={0} framed={false} />
+        ))}
+      </div>
+    </InsideComponent.Provider>
   )
 }
 
@@ -457,7 +488,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
   const talk = board.tendy.talk
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
-  const talksHere = arranged === "list" && board.regions.some(({ region }) => region.component === "conversation")
+  const talksHere = arranged === "list" && board.holdsConversation
   const offers = useOffered()
   return (
     <Acting.Provider value={onAct}>
@@ -485,7 +516,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
                       ))}
                     </div>
                   )
-                return <RegionSection key={region.id} shown={shown} placed={placing.region(region)} top={top} leaving={leaving} foot={region.id === under ? footRoom(rests) : 0} />
+                return <RegionSection key={region.id} shown={shown} placed={placing.region(region)} top={top} leaving={leaving} foot={region.id === under ? footRoom(rests) : 0} framed={true} />
               })}
             </div>
           </div>
