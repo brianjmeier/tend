@@ -1,4 +1,4 @@
-import type { HeldFrom, HeldToolkit, ListenerRan, TendyHolds, TendyId } from "../../protocol/src/index"
+import type { HeldFrom, HeldToolkit, ListenerFailed, ListenerRan, TendyHolds, TendyId } from "../../protocol/src/index"
 import { ageOf, spanWords } from "./age"
 import type { HeldLine, HeldView, HoldingView, HoldsView, ListenerLine, Palette, Tendy } from "./index"
 
@@ -39,10 +39,12 @@ const saysOf = (ran: ListenerRan, now: number): string => `${ran.listener} looks
 
 const failedSinceLook = (ran: ListenerRan): boolean => ran.failed !== null && (ran.looked === null || Date.parse(ran.failed.at) >= Date.parse(ran.looked))
 
+const failedWords = (failed: ListenerFailed, now: number): string => (failed.what === "crashed" ? `${ago(failed.at, now)} ${failed.why}` : `${ago(failed.at, now)} it ${failed.what}: ${failed.why}`)
+
 const listenerOf = (ran: ListenerRan, now: number): ListenerLine => ({
   key: ran.listener,
   says: saysOf(ran, now),
-  failed: ran.failed === null ? null : `${ago(ran.failed.at, now)} it ${ran.failed.what}: ${ran.failed.why}`,
+  failed: ran.failed === null ? null : failedWords(ran.failed, now),
   trouble: failedSinceLook(ran),
 })
 

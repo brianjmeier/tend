@@ -867,7 +867,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
     ])
     expect(view.tendies[1]!.listeners).toEqual([
       { key: "pr.watch", says: "pr.watch looks every 5s and last acted 1h ago.", failed: null, trouble: false },
-      { key: "follow-ups.due", says: "follow-ups.due looks every 15m and has not acted yet.", failed: "5m ago it crashed: follow-ups.due crashed: no pull request is held", trouble: true },
+      { key: "follow-ups.due", says: "follow-ups.due looks every 15m and has not acted yet.", failed: "5m ago follow-ups.due crashed: no pull request is held", trouble: true },
       { key: "pr.nudge", says: "pr.nudge looks every 2h and last acted 1m ago.", failed: "30m ago it was refused github.comment: not picked", trouble: false },
       { key: "review.remind", says: "review.remind looks every 1m and has not looked yet.", failed: null, trouble: false },
     ])
