@@ -22,6 +22,7 @@ export type SceneDaemon = {
   readonly pipes: () => number
   readonly link: string
   tell(line: string): void
+  finish(): void
   wire(mark: string | null): void
   answering(on: boolean): void
   quiet(stage: Quiet): void
@@ -47,6 +48,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   const device: KeyPair = await crypto.mint("sign")
   const asked: Asked[] = []
   const streams = new Set<(line: string) => void>()
+  const finishers = new Set<() => void>()
   let pipes = 0
   let mark: string | null = WIRE_MARK
   const known = new Set<string>([device.publicJwk.x!])
@@ -79,6 +81,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
       if (request.path === "/v1/data/stream") {
         reply(request.id, 200, wireLines(scene.stream).map((line) => `${line}\n`), false)
         streams.add((line) => send(linePieces(request.id, new TextEncoder().encode(line))[0]!))
+        finishers.add(() => tell({ kind: "end", id: request.id }))
         return
       }
       if (request.path === "/v1/live") return reply(request.id, 200, scene.live.map((line) => `${JSON.stringify(line)}\n`), false)
@@ -154,6 +157,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     pipes: () => pipes,
     link: pairingLinkOf({ relay: RELAY, route: ROUTE, code: CODE, seal: fingerprint }),
     tell: (line) => streams.forEach((send) => send(line)),
+    finish: () => finishers.forEach((finish) => finish()),
     wire: (next) => {
       mark = next
     },
