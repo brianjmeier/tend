@@ -1,4 +1,4 @@
-import { decodeWith, getTendy, list, text, valueOf, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, list, text, valueOf, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
@@ -33,8 +33,6 @@ export const orphaningOf = (holding: Holding): string => holding.tendy ?? holdin
 export const startKey = (pull: PrRef, orphaning: string): string => `${FIXER} for ${keyOf(pull)} after ${orphaning}`
 
 export const fixerBrief = (pull: PrRef): string => `Nobody holds the pull request ${linkOf(pull)} and it owes something, so it is yours now: read what it owes with \`pr.owes\`, and fix it.`
-
-export const startedWords = (pull: PrRef, name: string, owes: string): string => `${name}, a Fixer, was started for ${linkOf(pull)}: nobody held it, and ${owes}.`
 
 export const unstartedWords = (pull: PrRef, owes: string, why: string): string => `No Fixer was started for ${linkOf(pull)}, which nobody holds, though ${owes}: ${why}.`
 
@@ -107,7 +105,7 @@ const adopt = async (tend: Tend, me: TendyId, orphan: Orphan): Promise<string | 
     const ended = await tend.end(tendy, `${nameOf(tend, held.by)} took ${linkOf(orphan.pull)} before you started`)
     return ended.kind === "refused" ? `${linkOf(orphan.pull)}: ${ended.refusal.why}` : null
   }
-  return tellOnce(tend, me, `${told}: started`, startedWords(orphan.pull, getTendy(tend.roster(), tendy)?.name ?? tendy, orphan.owes))
+  return null
 }
 
 const adoptAll = async (tend: Tend, seen: Orphans): Promise<Outcome> => {

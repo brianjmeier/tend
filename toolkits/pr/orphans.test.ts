@@ -7,7 +7,7 @@ import github from "../github/index"
 import { answer, detailOf, pull, status, TEND, type Answered } from "../github/fixtures"
 import { opening, scriptOpen } from "./fixtures"
 import pr from "./index"
-import { fixerBrief, NEVER_HELD, ORPHAN_LOOK_MS, owesWords, startedWords, startKey, unstartedWords } from "./orphans"
+import { fixerBrief, ORPHAN_LOOK_MS, owesWords, unstartedWords } from "./orphans"
 
 const ONE = { owner: "o", repo: "r", number: 1 }
 
@@ -52,7 +52,7 @@ const look = async (g: Garden, answers: readonly Answered[]): Promise<readonly s
   return seen
 }
 
-const fixers = (g: Garden): readonly { readonly tendy: TendyId; readonly brief: string; readonly once: string | null }[] => g.record().starts.filter((one) => one.role === "fixer").map((one) => ({ tendy: one.tendy, brief: one.brief, once: one.once }))
+const fixers = (g: Garden): readonly { readonly tendy: TendyId; readonly brief: string }[] => g.record().starts.filter((one) => one.role === "fixer").map((one) => ({ tendy: one.tendy, brief: one.brief }))
 
 const toHome = (g: Garden): readonly string[] => g.record().mails.filter((one) => one.to === g.home).map((one) => one.body)
 
@@ -61,29 +61,28 @@ const heldBy = async (g: Garden, tendy: TendyId): Promise<Json> => {
   return held.kind === "done" ? (held.done.held ?? null) : null
 }
 
-const nameOf = (g: Garden, tendy: TendyId): string => g.roster.roster().entries.find((one) => one.id === tendy)?.name ?? tendy
-
 const reads = (g: Garden): number => g.world.http.sent().length
 
 describe("the look for an open pull request nobody holds", () => {
-  test("a pull request whose holder ended, and which owes something, gets one Fixer inside the garden, recorded as its holder, and the garden's conversation says so once", async () => {
+  test("a pull request whose holder ended, and which owes something, gets one Fixer inside the garden, recorded as its holder, and the garden's conversation is not woken for it", async () => {
     const g = planted(true, true)
-    const builder = await openedBy(g, "builder")
-    await g.leave(idOf(builder))
+    await g.leave(idOf(await openedBy(g, "builder")))
     await look(g, [owing()])
     const [fixer] = fixers(g)
-    expect(fixers(g)).toEqual([{ tendy: fixer!.tendy, brief: fixerBrief(ONE), once: startKey(ONE, idOf(builder)) }])
-    expect(g.roster.roster().entries.find((one) => one.id === fixer!.tendy)?.parent).toBe(g.home)
-    expect(await heldBy(g, fixer!.tendy)).toEqual([{ ...ONE, link: "https://github.com/o/r/pull/1" }])
-    expect(toHome(g)).toEqual([startedWords(ONE, nameOf(g, fixer!.tendy), CI_OWED)])
+    expect([fixers(g).map((one) => one.brief), g.roster.roster().entries.find((one) => one.id === fixer!.tendy)?.parent, await heldBy(g, fixer!.tendy), toHome(g)]).toEqual([
+      [fixerBrief(ONE)],
+      g.home,
+      [{ ...ONE, link: "https://github.com/o/r/pull/1" }],
+      [],
+    ])
   })
 
-  test("a second look starts nothing and says nothing more", async () => {
+  test("a second look starts nothing and says nothing", async () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")))
     await look(g, [owing()])
     await look(g, [owing()])
-    expect([fixers(g).length, toHome(g).length]).toEqual([1, 1])
+    expect([fixers(g).length, toHome(g).length]).toEqual([1, 0])
   })
 
   test("a pull request that owes nothing starts nothing, and is looked at again on the next look", async () => {
@@ -110,7 +109,8 @@ describe("the look for an open pull request nobody holds", () => {
     await g.leave(first)
     await look(g, [owing()])
     await look(g, [owing()])
-    expect(fixers(g).map((one) => one.once)).toEqual([expect.any(String), startKey(ONE, first)])
+    const second = fixers(g)[1]?.tendy ?? null
+    expect([fixers(g).length, second === null ? null : await heldBy(g, second)]).toEqual([2, [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
   })
 
   test("a pull request GitHub says is merged is dropped: no Fixer, and the next look asks nothing", async () => {
@@ -147,12 +147,14 @@ describe("the look for an open pull request nobody holds", () => {
     expect([fixers(g), toHome(g)]).toEqual([[], [unstartedWords(ONE, CI_OWED, "no role is called fixer")]])
   })
 
-  test("a pull request opened by the person is held by nobody from the start, and its orphaning is never held", async () => {
+  test("a pull request opened by the person is held by nobody from the start: one Fixer, and no more on later looks", async () => {
     const g = planted(true, true)
     scriptOpen(g, 1)
     await g.press(g.home).call("pr.open", opening(1))
     await look(g, [owing()])
-    expect(fixers(g).map((one) => one.once)).toEqual([startKey(ONE, NEVER_HELD)])
+    await look(g, [owing()])
+    const first = fixers(g)[0]?.tendy ?? null
+    expect([fixers(g).length, first === null ? null : await heldBy(g, first)]).toEqual([1, [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
   })
 
   test("a pull request opened outside pr is not known, and nothing asks GitHub about it", async () => {
