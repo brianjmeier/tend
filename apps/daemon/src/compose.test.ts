@@ -2649,6 +2649,11 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
   }, 30_000)
 })
 
+const keptListingOf = async (daemon: Daemon): Promise<string | null> => {
+  const document = await readFile(join(daemon.under, "state/state.json"), "utf8")
+  return (JSON.parse(document) as { readonly parts: Readonly<Record<string, string>> }).parts["machines/listed/devbox"] ?? null
+}
+
 const partsOf = async (daemon: Daemon): Promise<readonly string[]> => {
   const document = await until(() => readFile(join(daemon.under, "state/state.json"), "utf8").catch(() => null), (read) => read !== null)
   return Object.keys((JSON.parse(document ?? "{}") as { readonly parts: Readonly<Record<string, string>> }).parts)
@@ -6324,6 +6329,8 @@ export default defineRole({
 
   const BREAK = `[{ id: "break", every: 60000, when: async () => true, then: async () => { throw new Error("the shelf is gone") } }]`
 
+  const IDLE = `[{ id: "idle", every: 60000, when: async () => null, then: async () => ({ kind: "settled" }) }]`
+
   const farCode = async (): Promise<string> => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
@@ -6331,6 +6338,7 @@ export default defineRole({
     await cp(BOARD_TOOL, `${code}/toolkits/board.ts`)
     await writeFile(`${code}/roles/watcher.ts`, roleOf("watcher", ["mark.here", "board.page"], WATCH))
     await writeFile(`${code}/roles/breaker.ts`, roleOf("breaker", [], BREAK))
+    await writeFile(`${code}/roles/idler.ts`, roleOf("idler", [], IDLE))
     await writeFile(`${code}/roles/drummer.ts`, roleOf("drummer", ["mark.here"], "[]"))
     await cp(TENDY_TOOL, `${code}/toolkits/tendy.ts`)
     await cp(GARDEN_TOOL, `${code}/toolkits/garden.ts`)
@@ -6454,6 +6462,29 @@ export default defineRole({
     expect([atsOf(atHome, watcher), rows.filter((row) => row.kind === "person" || row.kind === "mail")]).toEqual([[], []])
     expect(pair.reports).toEqual([])
   }, 30_000)
+
+  test("after its first look, ten looks on devbox that find nothing move no pulse there, so Home keeps the listing it had", async () => {
+    const clock = manualClock(FAKE_START)
+    const pair = await clockedPair(await farCode(), clock)
+    const idler = await startFar(pair, "idler")
+    const lookedOn = async (daemon: Daemon): Promise<string | null> => (await firstData(daemon)).data.tendies.find((one) => one.id === idler)?.holds?.listeners[0]?.looked ?? null
+    const minutes = async (count: number): Promise<void> => {
+      for (let step = 0; step < (count * MINUTE_MS) / STEP_MS; step += 1) {
+        clock.advance(STEP_MS)
+        await settleFor(5)
+      }
+    }
+    await minutes(1)
+    const firstLook = await until(() => lookedOn(pair.home), (seen) => seen !== null)
+    const kept = await keptListingOf(pair.home)
+    await minutes(10)
+    const lastLook = await lookedOn(pair.far())
+    const keptAfter = await keptListingOf(pair.home)
+    await pair.stop()
+    expect([firstLook !== null, lastLook !== null && lastLook > firstLook!]).toEqual([true, true])
+    expect(keptAfter).toBe(kept)
+    expect(pair.reports).toEqual([])
+  }, 60_000)
 
   test("a drummer on devbox whose role picks the mark toolkit gets the toolkit's listener on devbox, as itself, on its own minute; a drummer at Home gets it at Home, and neither daemon looks for the other's", async () => {
     const clock = manualClock(FAKE_START)

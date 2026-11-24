@@ -1,5 +1,5 @@
 import type { Automations, HeldFrom, HeldToolkit, ListenerRan, TendyId } from "../../protocol/src/index"
-import { ageOf } from "./age"
+import { ageOf, spanWords } from "./age"
 import type { HeldLine, HeldView, HoldingView, HoldsView, ListenerLine, Palette, Tendy } from "./index"
 
 export type HoldsWords = {
@@ -30,11 +30,12 @@ const heldOf = (words: HoldsWords, role: string, toolkits: readonly HeldToolkit[
 
 const ago = (at: string, now: number): string => `${ageOf(at, now)} ago`
 
-const saysOf = (ran: ListenerRan, now: number): string => {
-  if (ran.looked === null) return `${ran.listener} has not looked yet.`
-  const acted = ran.acted === null ? "has not acted yet" : `last acted ${ago(ran.acted, now)}`
-  return `${ran.listener} looked ${ago(ran.looked, now)} and ${acted}.`
+const doneWords = (ran: ListenerRan, now: number): string => {
+  if (ran.looked === null) return "has not looked yet"
+  return ran.acted === null ? "has not acted yet" : `last acted ${ago(ran.acted, now)}`
 }
+
+const saysOf = (ran: ListenerRan, now: number): string => `${ran.listener} looks every ${spanWords(ran.every)} and ${doneWords(ran, now)}.`
 
 const failedSinceLook = (ran: ListenerRan): boolean => ran.failed !== null && (ran.looked === null || Date.parse(ran.failed.at) >= Date.parse(ran.looked))
 

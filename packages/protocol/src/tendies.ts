@@ -112,7 +112,7 @@ export type HeldToolkit = { readonly toolkit: ToolkitId; readonly name: string; 
 
 export type ListenerFailed = { readonly at: At; readonly what: string; readonly why: string }
 
-export type ListenerRan = { readonly listener: string; readonly looked: At | null; readonly acted: At | null; readonly failed: ListenerFailed | null }
+export type ListenerRan = { readonly listener: string; readonly every: number; readonly looked: At | null; readonly acted: At | null; readonly failed: ListenerFailed | null }
 
 export type TendyHolds = { readonly toolkits: readonly HeldToolkit[]; readonly listeners: readonly ListenerRan[] }
 
@@ -124,6 +124,6 @@ const heldToolkit = struct<HeldToolkit>({ toolkit: ToolkitId, name: text, from: 
 
 const listenerFailed = struct<ListenerFailed>({ at, what: text, why: text })
 
-export const listenerRan = struct<ListenerRan>({ listener: text, looked: nullable(at), acted: nullable(at), failed: nullable(listenerFailed) })
+export const listenerRan = struct<ListenerRan>({ listener: text, every: whole, looked: nullable(at), acted: nullable(at), failed: nullable(listenerFailed) })
 
 export const tendyHolds = struct<TendyHolds>({ toolkits: list(heldToolkit), listeners: list(listenerRan) })

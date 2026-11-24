@@ -89,7 +89,7 @@ const stampedOr = (at: number | null): string | null => (at === null ? null : st
 
 const failedShown = (failed: Failed | null): ListenerFailed | null => (failed === null ? null : { at: stampOf(failed.at), what: failed.what, why: failed.why })
 
-const ranShown = (named: string, ran: Ran): ListenerRan => ({ listener: named, looked: stampedOr(ran.looked), acted: stampedOr(ran.acted), failed: failedShown(ran.failed) })
+const ranShown = (unit: Listening, ran: Ran): ListenerRan => ({ listener: unit.named, every: unit.every, looked: stampedOr(ran.looked), acted: stampedOr(ran.acted), failed: failedShown(ran.failed) })
 
 const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.toolkit)
 
@@ -287,8 +287,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
       return
     }
     const at = clock.now()
-    await writer.commit((doc) => new Map([[unit.part, last], [unit.ran, ranJson({ ...ranIn(doc.part(unit.ran)), looked: at })]]))
-    touched()
+    const first = { looked: false }
+    await writer.commit((doc) => {
+      const was = ranIn(doc.part(unit.ran))
+      first.looked = was.looked === null
+      return new Map([[unit.part, last], [unit.ran, ranJson({ ...was, looked: at })]])
+    })
+    if (first.looked) touched()
     if (running.has(key)) {
       arm(key, last)
       return
@@ -402,7 +407,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     published: () => [...values.values()].map((held) => held.line),
     ran: (tendy) => {
       const doc = writer.doc()
-      return [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit.named, ranIn(doc.part(unit.ran)))] : []))
+      return [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranIn(doc.part(unit.ran)))] : []))
     },
     reload: rebuild,
     changed: follow,

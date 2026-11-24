@@ -545,7 +545,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await d.stop()
   })
 
-  test("a published value is read at start, after a reload and on its schedule; only a change of it, or a look, moves the pulse", async () => {
+  test("a published value is read at start, after a reload and on its schedule; only a change moves the pulse, a listener's first look among them", async () => {
     const t = tallied()
     const d = await daemonOf(tallyCode(t))
     t.answer = async () => null
@@ -553,15 +553,16 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     const started = d.touches()
     expect(started).toBe(1)
     await stepped(d, MINUTE)
-    expect(d.touches()).toBe(started + 1)
+    const looked = started + 1
+    expect(d.touches()).toBe(looked)
     await d.calls.call(STOCKER, "tally.count", {}, null)
     t.read = async () => ({ n: 5 })
     await stepped(d, MINUTE)
-    expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 5 }, started + 3])
+    expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 5 }, looked + 1])
     t.read = async () => ({ n: 6 })
     d.use(tallyCode(t))
     await settle()
-    expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 6 }, started + 4])
+    expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 6 }, looked + 2])
     expect(d.schedule.published()[0]?.at).toBe(new Date(FAKE_START + 2 * MINUTE).toISOString())
     await d.stop()
   })
@@ -650,27 +651,47 @@ describe("what a listener last did, kept beside its last look", () => {
   const LOOK = "tally.look"
   const ranAt = (minutes: number): string => stampOf(FAKE_START + minutes * MINUTE)
 
-  test("a listener says when it last looked, last acted and last failed with the failure's words, and each of them moves the pulse", async () => {
+  test("a listener says how often it looks, and when it last looked, last acted and last failed with the failure's words", async () => {
     const t = tallied()
     t.read = async () => ({ n: 0 })
     const d = await daemonOf(tallyCode(t))
-    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: null, acted: null, failed: null }])
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, every: MINUTE, looked: null, acted: null, failed: null }])
     await stepped(d, MINUTE)
-    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: ranAt(1), acted: ranAt(1), failed: null }])
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, every: MINUTE, looked: ranAt(1), acted: ranAt(1), failed: null }])
     t.answer = async () => null
-    const quiet = d.touches()
     await stepped(d, MINUTE)
-    expect([d.schedule.ran(STOCKER), d.touches()]).toEqual([[{ listener: LOOK, looked: ranAt(2), acted: ranAt(1), failed: null }], quiet + 1])
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, every: MINUTE, looked: ranAt(2), acted: ranAt(1), failed: null }])
     t.answer = async () => true
     t.then = async () => {
       throw new Error("the jar broke")
     }
     await stepped(d, MINUTE)
-    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: ranAt(3), acted: ranAt(3), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, every: MINUTE, looked: ranAt(3), acted: ranAt(3), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
     t.then = async () => {}
     await stepped(d, MINUTE)
-    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: ranAt(4), acted: ranAt(4), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, every: MINUTE, looked: ranAt(4), acted: ranAt(4), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
     expect(d.schedule.ran(HOME)).toEqual([])
+    await d.stop()
+  })
+
+  test("its first look moves the pulse; ten looks after it that find nothing move it zero times; an act and a failure each move it once", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.answer = async () => null
+    const d = await daemonOf(tallyCode(t))
+    const started = d.touches()
+    await stepped(d, MINUTE)
+    expect([t.looks.length, d.touches()]).toEqual([1, started + 1])
+    await stepped(d, 10 * MINUTE)
+    expect([t.looks.length, d.touches()]).toEqual([11, started + 1])
+    t.answer = async () => true
+    await stepped(d, MINUTE)
+    expect(d.touches()).toBe(started + 2)
+    t.then = async () => {
+      throw new Error("the jar broke")
+    }
+    await stepped(d, MINUTE)
+    expect(d.touches()).toBe(started + 4)
     await d.stop()
   })
 
@@ -681,7 +702,7 @@ describe("what a listener last did, kept beside its last look", () => {
     await stepped(first, MINUTE)
     await first.stop()
     const second = await startOn(fake, roster, tallyCode(tallied()), YOLO)
-    expect(second.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: ranAt(1), acted: ranAt(1), failed: null }])
+    expect(second.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, every: MINUTE, looked: ranAt(1), acted: ranAt(1), failed: null }])
     const before = second.commits()
     second.roster.remove(STOCKER)
     await settle()
@@ -693,7 +714,7 @@ describe("what a listener last did, kept beside its last look", () => {
     const t = tallied()
     const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker]), tallyCode(t), { ...YOLO, automations: () => "off" })
     await stepped(d, 3 * MINUTE)
-    expect([t.looks, d.schedule.ran(STOCKER)]).toEqual([[], [{ listener: LOOK, looked: null, acted: null, failed: null }]])
+    expect([t.looks, d.schedule.ran(STOCKER)]).toEqual([[], [{ listener: LOOK, every: MINUTE, looked: null, acted: null, failed: null }]])
     await d.stop()
   })
 })

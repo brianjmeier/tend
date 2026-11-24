@@ -6,6 +6,10 @@ const spanOf = (ms: number): string => {
   return `${Math.max(1, Math.round(hours / 24))}d`
 }
 
+const SECOND_MS = 1_000
+
+export const spanWords = (ms: number): string => (ms < 60_000 ? `${Math.max(1, Math.round(ms / SECOND_MS))}s` : spanOf(ms))
+
 export const ageOf = (iso: string, now: number): string => {
   const then = Date.parse(iso)
   return Number.isNaN(then) ? "" : spanOf(now - then)
