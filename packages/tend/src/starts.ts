@@ -1,4 +1,4 @@
-import { componentId, declaredIn, lockedBoard, nameOfComponent, toolkitOfComponent, undeclaredWords, closest, type ComponentCatalogue, type ComponentId, type GardenBoard, type Region, type RoleId, type TendyId } from "../../protocol/src/index"
+import { componentId, declaredIn, goneWords, lockedBoard, nameOfComponent, toolkitOfComponent, undeclaredWords, closest, type ComponentCatalogue, type ComponentId, type GardenBoard, type Region, type RoleId, type TendyId } from "../../protocol/src/index"
 import type { Code } from "./holding"
 import type { Role, UnplacedBoard } from "./role"
 import type { Toolkit } from "./toolkit"
@@ -11,16 +11,17 @@ export type StartSkipped = { readonly component: ComponentId; readonly at: Tendy
 
 export type Started = { readonly component: ComponentId | null; readonly from: { readonly kind: "garden"; readonly at: TendyId } | { readonly kind: "role" }; readonly skipped: readonly StartSkipped[] }
 
-export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): readonly Region[] | null => {
-  return declaredIn(code.toolkit(toolkitOfComponent(id))?.components ?? {}, nameOfComponent(id))
-}
-
 const NO_ROLE = "none"
-
-export const declaredComponents = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => [...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => componentId(toolkit.id, name)))
 
 export const componentCatalogue = (toolkits: Iterable<Toolkit>): ComponentCatalogue =>
   Object.fromEntries([...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => [componentId(toolkit.id, name), toolkit.components[name]!] as const)))
+
+export const declaredComponents = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => Object.keys(componentCatalogue(toolkits)) as ComponentId[]
+
+export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): readonly Region[] | null => {
+  const toolkit = code.toolkit(toolkitOfComponent(id))
+  return toolkit === null ? null : declaredIn(componentCatalogue([toolkit]), id)
+}
 
 export const startRefusal = (roles: readonly RoleId[], toolkits: readonly Toolkit[], pair: Starts): string | null => {
   if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to start its board from ${pair.component}: the closest are ${closest(pair.role, roles).join(", ")}`
@@ -47,13 +48,11 @@ export const boardRefusal = (role: Role, declared: readonly ComponentId[]): stri
   return `role "${role.id}": ${unplacedWords(board)}${toWrite(board, named)}`
 }
 
-const skippedWhy = (component: ComponentId): string => `no loaded toolkit declares ${component}: its toolkit is gone, or the folder that holds it was refused`
-
 export const startOf = (code: Code, role: RoleId, kept: readonly KeptStart[]): Started => {
   const mine = kept.filter((pair) => pair.role === role)
   const picked = mine.findIndex((pair) => componentOf(code, pair.component) !== null)
   const passed = picked === -1 ? mine : mine.slice(0, picked)
-  const skipped = passed.map((pair) => ({ component: pair.component, at: pair.at, why: skippedWhy(pair.component) }))
+  const skipped = passed.map((pair) => ({ component: pair.component, at: pair.at, why: goneWords(pair.component) }))
   if (picked !== -1) return { component: mine[picked]!.component, from: { kind: "garden", at: mine[picked]!.at }, skipped }
   const own = code.role(role)
   return { component: own === null ? null : boardOfRole(own), from: { kind: "role" }, skipped }

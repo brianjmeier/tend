@@ -29,7 +29,7 @@ import { defineToolkit } from "../../../../packages/tend/src/toolkit"
 import { handedKey, missedKey } from "./handed"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
-import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
+import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 import type { KeptStart } from "../../../../packages/tend/src/starts"
 import { boards, catalogueOf } from "../boards/index"
 
@@ -455,7 +455,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, starts })
     const running = await builderUnder(b, b.roster.root()!)
     const locked = await builderUnder(b, b.roster.root()!)
-    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => ({ sources: CORE_SOURCES, components: {} }), touched: () => {} })
+    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {} })
     const dropped = await laid.propose({ kind: "tendy", tendy: locked }, { kind: "remove", region: "canvas" }, PERSON)
     expect([dropped.kind, await laid.lock({ kind: "tendy", tendy: locked })]).toEqual(["proposed", { kind: "changed" }])
     const shown = (tendy: TendyId) => b.roster.data().tendies.find((one) => one.id === tendy)!.board
@@ -492,10 +492,14 @@ describe("the roster", () => {
     const listedOf = () => shelved.map((tendy) => b.roster.data().tendies.find((one) => one.id === tendy)!).map((one) => [one.board.template.regions.at(-1), one.components, one.troubles])
     const before = kept()
     const desk = { id: ComponentId.spelled("shelf.desk"), regions: shelfWith([]).components.desk! }
-    expect(listedOf()).toEqual([0, 1].map(() => [shows, [desk, { id: ComponentId.spelled("shelf.small"), regions: [asksAt(1)] }], []]))
+    expect(listedOf()).toEqual([0, 1].map(() => [shows, [{ ...desk, troubles: [] }, { id: ComponentId.spelled("shelf.small"), regions: [asksAt(1)], troubles: [] }], []]))
     live.registry = withShelf([asksAt(1), asksAt(2)])
-    expect(listedOf()).toEqual([0, 1].map(() => [shows, [desk, { id: ComponentId.spelled("shelf.small"), regions: [asksAt(1), asksAt(2)] }], []]))
+    expect(listedOf()).toEqual([0, 1].map(() => [shows, [{ ...desk, troubles: [] }, { id: ComponentId.spelled("shelf.small"), regions: [asksAt(1), asksAt(2)], troubles: [] }], []]))
     expect(kept()).toEqual(before)
+    const waiting = await builderUnder(b, b.roster.root()!)
+    expect((await laid.propose({ kind: "tendy", tendy: waiting }, { kind: "add", region: shows }, PERSON)).kind).toBe("proposed")
+    const listed = b.roster.data().tendies.find((one) => one.id === waiting)!
+    expect([listed.board.proposals.length, listed.components.map((one) => one.id)]).toEqual([1, [ComponentId.spelled("shelf.desk"), ComponentId.spelled("shelf.small")]])
     await b.stop()
   })
 

@@ -917,7 +917,7 @@ describe("which component a garden's boards start from", () => {
     loaded = now
     const kept = keptStarts(settings.items(INNER, ROLES_BOARD))
     expect([startOf(now, RoleId.spelled("builder"), kept), startOf(now, GARDENER, kept), startOf(now, GARDENER, [])]).toEqual([
-      { component: "board.home", from: { kind: "garden", at: HOME }, skipped: [{ component: "board.desk", at: OUTER, why: "no loaded toolkit declares board.desk: its toolkit is gone, or the folder that holds it was refused" }] },
+      { component: "board.home", from: { kind: "garden", at: HOME }, skipped: [{ component: "board.desk", at: OUTER, why: "board.desk is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused" }] },
       { component: "board.garden", from: { kind: "garden", at: OUTER }, skipped: [] },
       { component: "board.blank", from: { kind: "role" }, skipped: [] },
     ] as never)
@@ -969,7 +969,7 @@ describe("the board each role starts from, as the page picks it", () => {
         role: "builder",
         component: "board.home",
         from: { kind: "garden", at: HOME },
-        skipped: [{ component: "greeting.desk", at: OUTER, why: "no loaded toolkit declares greeting.desk: its toolkit is gone, or the folder that holds it was refused" }],
+        skipped: [{ component: "greeting.desk", at: OUTER, why: "greeting.desk is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused" }],
         kept: [
           { component: "greeting.desk", at: OUTER },
           { component: "board.home", at: HOME },
