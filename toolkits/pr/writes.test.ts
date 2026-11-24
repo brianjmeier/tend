@@ -165,6 +165,20 @@ describe("pr.resolve", () => {
     ])
     expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { thread: "T1" } }])
   })
+
+  test("a thread GitHub cannot find when resolving it is refused alone in GitHub's words, not as a missing pull request, and the next is still resolved", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detailOf({ ...pull(1, 1), reviewThreads: threads(["T1", false], ["T2", false]) }, { login: TEND }))
+    answer(g.world.http, ok({ data: { resolveReviewThread: null }, errors: [{ type: "NOT_FOUND", path: ["resolveReviewThread"], locations: [{ line: 2, column: 3 }], message: "Could not resolve to a node with the global id of 'T1'" }] }))
+    answer(g.world.http, graphqlOk({ resolveReviewThread: { thread: { id: "T2", isResolved: true } } }))
+
+    const done = doneOf(await asFixer(g, "pr.resolve", { ...ONE, threads: ["T1", "T2"] }))
+
+    expect(done.results).toEqual([
+      { thread: "T1", ok: false, why: "GitHub refused the query: Could not resolve to a node with the global id of 'T1'" },
+      { thread: "T2", ok: true },
+    ])
+  })
 })
 
 describe("pr.dismiss", () => {

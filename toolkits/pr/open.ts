@@ -2,7 +2,7 @@ import { decodeWith, flag, list, text, whole, type Tend } from "tend"
 
 import { client, faultWords, type Client, type Fault } from "../github/client"
 import { absentOr, shape } from "../github/facts"
-import { faultRefusal, repoPath, type Refused } from "./reads"
+import { faultRefusal, isMissingRepository, repoPath, unseenRepository, type Refused } from "./reads"
 import { blank, BODY_LIMIT, clipped, invalid, lost, sentOnce, TITLE_LIMIT, wrote, type Wrote } from "./send"
 
 export type Opening = { readonly owner: string; readonly repo: string; readonly head: string; readonly base: string; readonly title: string; readonly body: string }
@@ -37,9 +37,7 @@ const SENT_NONE = "nothing was sent"
 
 const gone = (why: string): Refused => ({ kind: "refused", refusing: "gone", why })
 
-const noRepository = (asked: Opening): Refused => gone(`GitHub has no repository ${asked.owner}/${asked.repo} that the token can see: ${SENT_NONE}`)
-
-const unread = (fault: Fault): boolean => fault.kind === "graphql" && fault.type === "NOT_FOUND"
+const noRepository = (asked: Opening): Refused => gone(`${unseenRepository(asked)}: ${SENT_NONE}`)
 
 const blanks = (asked: Opening): string | null => {
   const empty = (["title", "head", "base"] as const).filter((field) => blank(asked[field])).map((field) => `the ${field}`)
@@ -57,7 +55,7 @@ const before = (asked: Opening): Refused | null => {
 
 const look = async (github: Client, asked: Opening): Promise<Refused | null> => {
   const read = await github.graphql(LOOK, { owner: asked.owner, name: asked.repo, head: asked.head, headRef: `refs/heads/${asked.head}`, baseRef: `refs/heads/${asked.base}` })
-  if (read.kind === "fault") return unread(read.fault) ? noRepository(asked) : faultRefusal(read.fault)
+  if (read.kind === "fault") return isMissingRepository(read.fault) ? noRepository(asked) : faultRefusal(read.fault)
   const decoded = decodeWith(lookShape, read.value)
   if (decoded.kind === "refused") return faultRefusal({ kind: "decode", why: decoded.why })
   const repository = decoded.value.repository

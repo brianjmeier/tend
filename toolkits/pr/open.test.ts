@@ -4,7 +4,7 @@ import type { Garden } from "tend/testing"
 
 import { answer, kindOf, ok, status, why, type Answered } from "../github/fixtures"
 import pr from "./index"
-import { call, doneOf, planted, REST, writesSent } from "./fixtures"
+import { call, doneOf, missingRepository, planted, REST, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
 
 const PULLS = `${REST}/pulls`
@@ -30,8 +30,6 @@ const looked = (branches: { readonly head: boolean; readonly base: boolean }, op
   })
 
 const BOTH = { head: true, base: true }
-
-const noRepository: Answered = ok({ data: { repository: null }, errors: [{ type: "NOT_FOUND", message: "Could not resolve to a Repository with the name 'o/r'." }] })
 
 const asBuilder = (g: Garden, input: Json) => call(g.wear("fixer"), "pr.open", input)
 
@@ -132,7 +130,7 @@ describe("pr.open", () => {
 
   test("a repository GitHub does not know is refused gone, and nothing is sent", async () => {
     const g = planted("t0ken")
-    answer(g.world.http, noRepository)
+    answer(g.world.http, missingRepository)
     const answered = await asBuilder(g, ASKED)
     expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that the token can see: nothing was sent"])
     expect(posts(g)).toEqual([])

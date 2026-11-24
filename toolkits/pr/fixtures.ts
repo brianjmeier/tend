@@ -56,7 +56,15 @@ export const doneOf = (answered: Answer): { readonly [field: string]: Json } => 
   return answered.done as { readonly [field: string]: Json }
 }
 
-export const missingPull: Answered = ok({ data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, viewer: { login: TEND }, repository: { defaultBranchRef: { name: "main" }, pullRequest: null } } })
+export const missingPull: Answered = ok({
+  data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, viewer: { login: TEND }, repository: { defaultBranchRef: { name: "main" }, pullRequest: null } },
+  errors: [{ type: "NOT_FOUND", path: ["repository", "pullRequest"], locations: [{ line: 4, column: 3 }], message: "Could not resolve to a PullRequest with the number of 1." }],
+})
+
+export const missingRepository: Answered = ok({
+  data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, viewer: { login: TEND }, repository: null },
+  errors: [{ type: "NOT_FOUND", path: ["repository"], locations: [{ line: 4, column: 3 }], message: "Could not resolve to a Repository with the name 'o/r'." }],
+})
 
 export const graphqlOk = (data: Json): Answered => ok({ data })
 

@@ -1,6 +1,6 @@
 import { decodeWith, flag, list, text, whole, type Decoder, type Json, type Tend } from "tend"
 
-import { client, faultWords, isTokenFault, type Client, type Fault, type Read } from "../github/client"
+import { client, faultWords, isTokenFault, standingOf, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, shape, type PrFacts, type PullState } from "../github/facts"
 import { pull } from "../github/pulls"
 
@@ -26,13 +26,35 @@ export const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "g
 
 export const notOpen = (ref: PrRef, state: PullState, so: string): Refused | null => (state === "open" ? null : { kind: "refused", refusing: "gone", why: `#${ref.number} is ${state}, so ${so}` })
 
-export const isMissing = (fault: Fault): boolean => fault.kind === "status" && fault.status === 404
+type Missing = "repository" | "pull request" | "neither"
+
+const missingOf = (fault: Fault): Missing => {
+  if (standingOf(fault) !== "gone") return "neither"
+  if (fault.kind !== "graphql") return "pull request"
+  const at = fault.path.join(".")
+  if (at === "repository") return "repository"
+  return at === "repository.pullRequest" ? "pull request" : "neither"
+}
+
+export const isMissing = (fault: Fault): boolean => missingOf(fault) !== "neither"
+
+export const isMissingRepository = (fault: Fault): boolean => missingOf(fault) === "repository"
+
+export const unseenRepository = (ref: { readonly owner: string; readonly repo: string }): string => `GitHub has no repository ${ref.owner}/${ref.repo} that the token can see`
+
+export const missingRefusal = (ref: PrRef, fault: Fault): Refused | null => {
+  const what = missingOf(fault)
+  if (what === "repository") return { kind: "refused", refusing: "gone", why: unseenRepository(ref) }
+  return what === "pull request" ? missing(ref) : null
+}
+
+export const readRefusal = (ref: PrRef, fault: Fault): Refused => missingRefusal(ref, fault) ?? faultRefusal(fault)
 
 export const repoPath = (ref: { readonly owner: string; readonly repo: string }): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`
 
 export const fresh = async (github: Client, ref: PrRef): Promise<Found> => {
   const read = await pull(github, ref, ref.number)
-  if (read.kind === "fault") return faultRefusal(read.fault)
+  if (read.kind === "fault") return readRefusal(ref, read.fault)
   return read.value === null ? missing(ref) : { kind: "found", facts: read.value }
 }
 
@@ -214,7 +236,7 @@ export type DiffAnswer =
 export const diff = async (tend: Tend, ref: PrRef, page: number): Promise<DiffAnswer> => {
   if (!Number.isInteger(page) || page < 1) return { kind: "refused", refusing: "invalid", why: `page counts from 1; ${page} is not a page` }
   const read = await filesRead(client(tend), ref, 1, [])
-  if (read.kind === "fault") return isMissing(read.fault) ? missing(ref) : faultRefusal(read.fault)
+  if (read.kind === "fault") return readRefusal(ref, read.fault)
   const pages = pagesOf(read.value.files)
   if (page > pages.length) return { kind: "refused", refusing: "invalid", why: `page ${page} is past the last page, ${pages.length}` }
   const remaining = [...new Set(pages.slice(page).flat().map((chunk) => chunk.path))]

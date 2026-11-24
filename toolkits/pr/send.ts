@@ -2,7 +2,7 @@ import { decodeWith, text, whole, type Json, type Tend } from "tend"
 
 import { faultWords, isTokenFault, WRITE_STALL_MS, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, shape } from "../github/facts"
-import { faultRefusal, isMissing, missing, repoPath, type PrRef, type Refused } from "./reads"
+import { faultRefusal, isMissing, missingRefusal, repoPath, type PrRef, type Refused } from "./reads"
 
 export const BODY_LIMIT = 65_536
 export const TITLE_LIMIT = 256
@@ -22,7 +22,8 @@ export const lost = (fault: Fault): boolean =>
   fault.kind === "timeout" || fault.kind === "unreachable" || fault.kind === "cancelled" || (fault.kind === "status" && fault.status >= 502 && fault.status <= 504)
 
 export const wroteRefusal = (fault: Fault, ref: PrRef, what: string): Refused => {
-  if (isMissing(fault)) return missing(ref)
+  const gone = missingRefusal(ref, fault)
+  if (gone !== null) return gone
   if (lost(fault)) return { kind: "refused", refusing: "unreachable", why: `${faultWords(fault)}, so ${what} may have landed: read ${named(ref)} with pr.view before you repeat it` }
   return faultRefusal(fault)
 }

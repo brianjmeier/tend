@@ -32,7 +32,7 @@ export type Fault =
   | { readonly kind: "tried"; readonly tries: number; readonly last: Fault }
   | { readonly kind: "status"; readonly status: number }
   | { readonly kind: "decode"; readonly why: string }
-  | { readonly kind: "graphql"; readonly type: string | null; readonly why: string }
+  | { readonly kind: "graphql"; readonly type: string | null; readonly path: readonly string[]; readonly why: string }
 
 export type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly kind: "fault"; readonly fault: Fault }
 
@@ -78,7 +78,18 @@ export const faultWords = (fault: Fault): string => {
 
 export const isTokenFault = (fault: Fault): boolean => fault.kind === "no-token" || fault.kind === "token-refused"
 
-const passing = (fault: Fault): boolean => fault.kind === "timeout" || fault.kind === "unreachable" || (fault.kind === "status" && fault.status >= 502 && fault.status <= 504)
+export type Standing = "passing" | "gone" | "final"
+
+export const standingOf = (fault: Fault): Standing => {
+  if (fault.kind === "tried") return standingOf(fault.last)
+  if (fault.kind === "timeout" || fault.kind === "unreachable" || fault.kind === "resting" || fault.kind === "cancelled") return "passing"
+  if (fault.kind === "status" && fault.status >= 500) return "passing"
+  if (fault.kind === "status" && fault.status === 404) return "gone"
+  if (fault.kind === "graphql" && fault.type === "NOT_FOUND") return "gone"
+  return "final"
+}
+
+const writeSentAgainAfter = (fault: Fault): boolean => fault.kind === "timeout" || fault.kind === "unreachable" || (fault.kind === "status" && fault.status >= 502 && fault.status <= 504)
 
 const faulted = <T>(fault: Fault): Read<T> => ({ kind: "fault", fault })
 
@@ -116,9 +127,9 @@ const rateLimited = (answer: Response, now: number): Limited => {
   return { kind: "limited", reset: exhausted && resetAt !== null ? resetAt * 1_000 : null }
 }
 
-const graphqlAnswer = shape<{ readonly data: Json; readonly errors: readonly { readonly type: string | null; readonly message: string | null }[] }>({
+const graphqlAnswer = shape<{ readonly data: Json; readonly errors: readonly { readonly type: string | null; readonly path: readonly Json[]; readonly message: string | null }[] }>({
   data: absentOr(json, null),
-  errors: absentOr(list(shape({ type: absentOr(text, null), message: absentOr(text, null) })), []),
+  errors: absentOr(list(shape({ type: absentOr(text, null), path: absentOr(list(json), []), message: absentOr(text, null) })), []),
 })
 
 const spentShape: Decoder<{ readonly rateLimit: { readonly cost: number; readonly remaining: number | null; readonly resetAt: string | null } | null }> = shape({
@@ -232,7 +243,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     const exhausted = limit?.remaining === 0 && reset !== null && reset > now()
     await answered(exhausted ? reset : null, { remaining: limit?.remaining ?? null, resetAt: reset })
     const first = errors[0]
-    if (first !== undefined) return faulted({ kind: "graphql", type: first.type, why: first.message ?? "an error without a message" })
+    if (first !== undefined) return faulted({ kind: "graphql", type: first.type, path: first.path.map(String), why: first.message ?? "an error without a message" })
     if (data === null) return faulted({ kind: "decode", why: "no data" })
     return { kind: "read", value: data }
   }
@@ -266,7 +277,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
 
   const tried = async (write: (within: Client) => Promise<Read<Json>>, again: Again, tries: number): Promise<Read<Json>> => {
     const sent = await once(write)
-    if (sent.kind === "read" || !passing(sent.fault)) return sent
+    if (sent.kind === "read" || !writeSentAgainAfter(sent.fault)) return sent
     const spent = tries >= WRITE_TRIES
     const gaveUp = faulted<Json>({ kind: "tried", tries, last: sent.fault })
     if (again.kind === "safe" && spent) return gaveUp

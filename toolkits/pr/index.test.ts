@@ -5,6 +5,7 @@ import { garden, type Garden } from "tend/testing"
 import github from "../github/index"
 import { answer, detail, detailOf, head, kindOf, listPage, ok, pull, status, TEND, why, type Answered } from "../github/fixtures"
 import { decoded } from "../../packages/protocol/test-support/decoded"
+import { missingPull, missingRepository } from "./fixtures"
 import pr from "./index"
 import { LOG_LINES, PAGE_BYTES } from "./reads"
 
@@ -29,8 +30,6 @@ const doneOf = (answered: Answer): { readonly [field: string]: Json } => {
   if (answered.kind !== "done") throw new Error(`the call was not done: ${JSON.stringify(answered)}`)
   return answered.done as { readonly [field: string]: Json }
 }
-
-const missingPull: Answered = ok({ data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, viewer: { login: TEND }, repository: { defaultBranchRef: { name: "main" }, pullRequest: null } } })
 
 const broken: Answered = status(502, [], "")
 
@@ -148,6 +147,13 @@ describe("pr.view", () => {
   test("a missing token is refused invalid", () => noToken("pr.view", ONE))
 
   test("a pull request that does not exist is refused gone", () => gone("pr.view", ONE, (g) => answer(g.world.http, missingPull)))
+
+  test("a repository GitHub cannot find is refused gone as the repository, not as a missing pull request", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, missingRepository)
+    const answered = await call(g, "pr.view", ONE)
+    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that the token can see"])
+  })
 })
 
 const FILES = `${REST}/pulls/1/files?per_page=100&page=1`
