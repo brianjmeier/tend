@@ -5,7 +5,7 @@ what gets built: sixteen modules, fifty-five blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
 CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
-letter of PR-6, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2 and VAL-1. Rewritten on 22 November around handing, after Brian's rulings of
+letter of PR-6, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1 and VAL-2. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -1711,8 +1711,8 @@ bar all read the same.
   tool, a listener, a supervisor, a listener an agent wrote. A garden reads
   the values of the gardens above it.
 - **Proves:** in `tests/own`, a toolkit's supervisor refuses a call while
-  any value of that name in reach is on, and lets a fresh call through
-  once you set it off; no call a Tendy makes lets it through. A listener a
+  any value of that name in reach is on, and lets the same call through
+  once you set it off (VAL-2); no call a Tendy makes lets it through. A listener a
   Tendy wrote reads the same value. Set by a caller its maker did not
   name, it is refused. The value ends with its garden.
 - **Keeps:** a setting declared in code is listed, written and read as now.
@@ -1802,6 +1802,40 @@ Added on 24 November, found while VAL-1 was built.
   press on Home's board then reset Safety's memory, counts and standing
   for every Tendy on the roster.
 - **Check:** `apps/daemon/src/gate/index.test.ts`; the contract suites.
+- **Built on 24 November,** reviewed by an agent that did not build it.
+  It found nothing that lets a call through and two ordinary defects,
+  both fixed before landing.
+  - **A refusing ruling says how it stands,** in a required field with
+    no default: `stands: "until the person speaks"` or
+    `stands: "while what it read is so"`.
+  - **When several refuse,** the call's refusal rests on what it read
+    only when every refusal does (`standsOf`, beside `weigh` in
+    `packages/tend/src/ports.ts`). When one stands, its reason is the
+    one shown.
+  - **The gate** remembers, and refuses unseen, only a refusal that
+    stands. One that rests on what it read is weighed again on every
+    exact retry. Every supervisor is heard on that retry, so Safety's
+    reviewer is asked again where its rules leave the call to judgment.
+  - **Safety's own supervisors all stand.** The `holds` example rests
+    on what it read.
+  - **The count of refusals is unchanged,** and a held call retried in
+    a loop is stopped by it. The stop is now spent when the turn ends:
+    a Tendy woken again and still refused is stopped again, so a held
+    call retried turn after turn costs one look a turn. Before, a later
+    turn ran on while it was told "This turn is stopped."
+  - **A ruling Tend cannot read is a refusal that stands.** A toolkit of
+    your own runs without type checks, so a supervisor can return
+    anything. One that is neither an allow nor a refusal was weighed as
+    an allow before this block. A refusal that does not say how it
+    stands keeps its reason and says which supervisor left it out.
+  - **Proof:** the gate's tests, and the contract's values case: the
+    very merge the hold refused runs after your press on the lead's
+    board. The fake garden has no memory of refused calls, so that row
+    proves the change on the daemon's bench only.
+  - **Left:** an allow that arrives late is kept for 180 seconds, as
+    before: a hold set on inside that window does not stop that one
+    call. Safety's refusals that come from your settings stand until
+    you speak, though they read settings.
 - **Needs:** VAL-1.
 
 ### VAL-3. A value is read across the link
@@ -1872,7 +1906,8 @@ Added on 24 November, found while VAL-1 was built.
   then allowed; one ask; a Tendy that does not carry it is never refused.
 - **Check:** `tests/own/toolkits/step-back/index.test.ts`.
 - **Needs:** EX-1, CARRY-2, HAND-1, VAL-2 (its "a push refused, then
-  allowed" is the same call asked again). **Ticket:** OWN-12.
+  allowed" is the same call asked again, so its supervisor says its
+  refusal rests on what it read). **Ticket:** OWN-12.
 
 ### EX-3. Follow-ups
 
