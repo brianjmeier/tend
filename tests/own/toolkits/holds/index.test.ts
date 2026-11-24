@@ -58,6 +58,12 @@ describe("holds, a toolkit of your own that reads a value its garden's Tendy mad
     expect(await fixer.call("holds.merge", { pr: 7 })).toEqual(refused("denied", `holds refused holds.merge: a garden above is hosted on another machine and was not read, so a ${HOLD} there may be on: merges stay held`))
   })
 
+  test("a read that is refused holds, whatever kind of refusal it is: with no values toolkit to read, the merge stays held", async () => {
+    const g = garden({ toolkits: [holds], roles: [role("fixer", ["holds.merge"])] })
+    const answer = await g.wear("fixer").call("holds.merge", { pr: 7 })
+    expect([answer.kind, whyOf(answer).startsWith(`holds refused holds.merge: ${HOLD} could not be read, so merges stay held: `)]).toEqual(["refused", true])
+  })
+
   test("a listener the Fixer wrote reads the same value, by calling values.read", async () => {
     const { g, lead, fixer } = await planted()
     const source = `async (tend) => (await tend.call("values.read", { name: "${HOLD}" })).done.values[0].setting`

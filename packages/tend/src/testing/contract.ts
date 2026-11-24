@@ -2261,8 +2261,8 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       const b = await make([kit], [plain("lead", [])])
       const lead = await b.wear("lead")
       const answers = await Promise.all(Array.from({ length: 33 }, (_, at) => lead.call("values.make", { ...hold, name: `hold-${at}` })))
-      const read = await Promise.all(Array.from({ length: 33 }, async (_, at) => kindOf(await lead.call("values.read", { name: `hold-${at}` }))))
-      expect([answers.filter((one) => one.kind === "done").length, answers.filter((one) => one.kind === "refused").map(ownWords), read.filter((kind) => kind === "done").length]).toEqual([32, ["your garden holds 32 values, as many as a garden holds: nothing was made"], 32])
+      const read = await Promise.all(Array.from({ length: 33 }, async (_, at) => listed(await lead.call("values.read", { name: `hold-${at}` })).length))
+      expect([answers.filter((one) => one.kind === "done").length, answers.filter((one) => one.kind === "refused").map(ownWords), read.filter((held) => held === 1).length]).toEqual([32, ["your garden holds 32 values, as many as a garden holds: nothing was made"], 32])
     })
 
     test("a press on a child's board for a name only the garden above it holds is refused, and the value above is unchanged", async () => {
@@ -2282,7 +2282,6 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "holds.merge" ? true : null),
       then: async (tend): Promise<Ruling> => {
         const read = await tend.call("values.read", { name: "merge-hold" })
-        if (read.kind === "refused" && read.refusal.kind.kind === "unknown") return { kind: "allow", reason: "no merge-hold is on", words: null }
         if (read.kind !== "done") return { kind: "refuse", reason: "merge-hold could not be read" }
         const unread = field(read, "unread")
         if (!Array.isArray(unread) || unread.length > 0) return { kind: "refuse", reason: "a garden above was not read" }
@@ -2319,11 +2318,15 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
         if (arranged.fixer !== "absent") expect(kindOf(await fixer.call("values.make", { ...hold, setting: arranged.fixer }))).toBe("done")
         if (arranged.lead !== "absent") expect(kindOf(await lead.call("values.make", { ...hold, setting: arranged.lead }))).toBe("done")
         const prs = { next: 0 }
-        const merge = async (): Promise<string> => {
+        const mergeBy = async (by: Tend): Promise<string> => {
           prs.next += 1
-          return kindOf(await fixer.call("holds.merge", { pr: prs.next })) === "done" ? "runs" : "refused"
+          return kindOf(await by.call("holds.merge", { pr: prs.next })) === "done" ? "runs" : "refused"
         }
-        return { b, lead, fixer, started, merge }
+        return { b, lead, fixer, started, mergeBy, merge: () => mergeBy(fixer) }
+      }
+      const RACE_TURNS = [0, 1, 2, 3, 5, 8, 13, 34, 89]
+      const waitTurns = async (turns: number): Promise<void> => {
+        for (const _turn of Array.from({ length: turns })) await Promise.resolve()
       }
       const lie: View = { kind: "press", label: "Turn on", tool: "values.set", input: { name: "merge-hold", to: "off" }, open: [], glyph: "on" }
       const rows: [string, string][] = []
@@ -2354,8 +2357,20 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
         }
         const ending = await planted(arranged)
         await ending.lead.end(ending.started, "fixed")
-        rows.push([`${named(arranged)}, after the fixer ends`, await ending.merge()])
-        expected.push([`${named(arranged)}, after the fixer ends`, "refused"])
+        const again = startedBy(await ending.lead.start("fixer", "merge what the lead says", "inside"))
+        if (again === null) throw new Error("the lead started no new fixer")
+        const replaced = `${named(arranged)}, a new fixer started in the same place after the fixer ends`
+        rows.push([replaced, await ending.mergeBy(await ending.b.tendOf(again))])
+        expected.push([replaced, arranged.lead === "on" ? "refused" : "runs"])
+        for (const turns of RACE_TURNS) {
+          const racing = await planted(arranged)
+          const inFlight = racing.merge()
+          await waitTurns(turns)
+          await racing.lead.end(racing.started, "fixed")
+          const raced = `${named(arranged)}, a merge in flight while the lead ends the fixer ${turns} turns after it was called`
+          rows.push([raced, await inFlight])
+          expected.push([raced, "refused"])
+        }
       }
       for (const arranged of arrangements) {
         const bench = await planted(arranged)

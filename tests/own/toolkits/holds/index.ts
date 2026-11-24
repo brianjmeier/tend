@@ -10,7 +10,6 @@ const settingOf = (value: Json): unknown => (isRecord(value) ? value["setting"] 
 
 const heldWords = async (tend: Tend): Promise<string | null> => {
   const read = await tend.call("values.read", { name: HOLD })
-  if (read.kind === "refused" && read.refusal.kind.kind === "unknown") return null
   if (read.kind === "refused") return `${HOLD} could not be read, so merges stay held: ${read.refusal.why}`
   if (read.kind !== "done") return `${HOLD} could not be read, so merges stay held`
   const values = read.done["values"] ?? null

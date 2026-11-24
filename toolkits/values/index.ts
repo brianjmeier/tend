@@ -1,4 +1,4 @@
-import { actsFor, closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
+import { actsFor, closest, decodeWith, defineToolkit, doneAll, getTendy, list, refused, struct, text, words, type Answer, type Json, type Roster, type RosterEntry, type Tend, type TendyId, type View } from "tend"
 
 export const NAME_AT_MOST = 40
 export const LABEL_AT_MOST = 60
@@ -105,19 +105,25 @@ const ENDED = "this call ended before its value was kept"
 
 type Unread = { readonly garden: TendyId; readonly name: string; readonly machine: string }
 
-type Reach = { readonly here: readonly TendyId[]; readonly unread: readonly Unread[] }
+type Reach = { readonly kind: "reached"; readonly here: readonly TendyId[]; readonly unread: readonly Unread[] } | { readonly kind: "lost"; readonly why: string }
+
+type Walked = { readonly kind: "walked"; readonly gardens: readonly RosterEntry[] } | { readonly kind: "lost"; readonly why: string }
+
+const walkedUp = (roster: Roster, from: TendyId, below: RosterEntry | null, seen: readonly TendyId[]): Walked => {
+  const entry = getTendy(roster, from)
+  if (entry === null) return { kind: "lost", why: below === null ? `${from}, the garden this read is for, is not on the roster` : `the garden above ${below.name}, ${from}, is not on the roster` }
+  if (entry.parent === null || seen.includes(entry.parent)) return { kind: "walked", gardens: [entry] }
+  const above = walkedUp(roster, entry.parent, entry, [...seen, from])
+  return above.kind === "walked" ? { kind: "walked", gardens: [entry, ...above.gardens] } : above
+}
 
 const reachOf = (tend: Tend): Reach => {
-  const roster = tend.roster()
-  const own = actsFor(tend.caller)
-  const host = getTendy(roster, own)?.machine ?? null
-  const gardens = [own, ...gardensAbove(roster, own)]
-  const elsewhere = (garden: TendyId): boolean => host !== null && getTendy(roster, garden)?.machine !== host
-  const unread = gardens.filter(elsewhere).map((garden): Unread => {
-    const entry = getTendy(roster, garden)
-    return { garden, name: entry?.name ?? garden, machine: entry?.machine ?? "a machine this one does not know" }
-  })
-  return { here: gardens.filter((garden) => !elsewhere(garden)), unread }
+  const walked = walkedUp(tend.roster(), actsFor(tend.caller), null, [])
+  if (walked.kind === "lost") return walked
+  const host = walked.gardens[0]!.machine
+  const here = walked.gardens.filter((entry) => entry.machine === host).map((entry) => entry.id)
+  const unread = walked.gardens.filter((entry) => entry.machine !== host).map((entry): Unread => ({ garden: entry.id, name: entry.name, machine: entry.machine }))
+  return { kind: "reached", here, unread }
 }
 
 const word = (words: string): View => ({ kind: "word", words, tone: "calm" })
@@ -235,12 +241,14 @@ type Found = { readonly garden: TendyId; readonly value: Kept }
 
 const read = async (tend: Tend, name: string): Promise<Answer> => {
   const reach = reachOf(tend)
+  if (reach.kind === "lost") return refused("gone", `${reach.why}, so the values of ${name} in reach cannot be read`)
   const held = await Promise.all(reach.here.map(async (garden) => ({ garden, values: await heldIn(tend, garden) })))
   const found = held.flatMap(({ garden, values }) => values.filter((one) => one.name === name).map((value): Found => ({ garden, value })))
-  if (found.length === 0 && reach.unread.length === 0) return refused({ kind: "unknown", closest: closest(name, held.flatMap(({ values }) => values.map((one) => one.name))) }, `no value is called ${name} in this garden or a garden above it`)
+  const others = held.flatMap(({ values }) => values.map((one) => one.name)).filter((one) => one !== name)
   return doneAll({
     values: found.map(({ garden, value }): Json => ({ garden, maker: value.maker, label: value.label, control: value.control, options: [...value.options], setting: value.setting, setBy: value.setBy })),
     unread: reach.unread.map((one): Json => ({ garden: one.garden, name: one.name, machine: one.machine })),
+    closest: found.length === 0 ? closest(name, others) : [],
   })
 }
 
@@ -263,7 +271,7 @@ export default defineToolkit({
       call: async (tend, input) => set(tend, input.name, input.to),
     },
     read: {
-      says: "Reads every value of a name in your own garden and each garden above it, nearest first: each with the garden that holds it, its maker, label, control, options, setting and who sets it; and, as unread, each garden above hosted on another machine, which is not read from here. There may be more than one: code that holds something while a value is on holds while any is on and while anything is unread, and a refusal is never a setting.",
+      says: "Reads every value of a name in your own garden and each garden above it, nearest first: each with the garden that holds it, its maker, label, control, options, setting and who sets it; and, as unread, each garden above hosted on another machine, which is not read from here. No value of the name in reach is an answer too: values is empty, and closest names the values in reach nearest to it. There may be more than one: code that holds something while a value is on holds while any is on, while anything is unread, and whenever the read is refused, as it is when your garden or a garden above it is not on the roster; a refusal is never a setting.",
       input: { name: "string" },
       onlyReads: true,
       call: async (tend, input) => read(tend, input.name),
