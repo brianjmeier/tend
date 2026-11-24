@@ -188,6 +188,25 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
+  test("a line from a daemon built before troubles were listed is read as one in no trouble, and nothing is reported", async () => {
+    const b = await bench()
+    const older = (id: string): Json => Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "troubles"))
+    b.far.listed = liveLines([older("t-a"), older("t-b")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.tendies(), reported.splice(0)]).toEqual([[tendy("t-a"), tendy("t-b")], []])
+  })
+
+  test("a listing kept in the shape main writes today, its lines without troubles, reads after a reopen as lines in no trouble", async () => {
+    const b = await bench()
+    const mains = (id: string): Json => ({ ...Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "troubles")), board: { template: { id: "garden", regions: [] }, proposals: [] } })
+    await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "listed", devbox]), { machine: devbox, ...liveOnly([]), live: [mains("t-a")] } as Json]]))
+    const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => true })
+    expect([again.tendies(), reported.splice(0)]).toEqual([[tendy("t-a")], []])
+    b.life.abort()
+  })
+
   test("a line the machine says runs elsewhere is not kept: a machine lists only what it runs", async () => {
     const b = await bench()
     b.far.listed = liveOnly([tendy("t-a"), tendy("t-c", "other")])
