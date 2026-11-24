@@ -29,7 +29,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { PageId, RegionId, startedBy, type GardenBoard, type Letter, type Maker, type PressKept, type View } from "../../../protocol/src/index"
+import { PageId, RegionId, startedBy, type Automations, type GardenBoard, type Letter, type Maker, type PressKept, type View } from "../../../protocol/src/index"
 import type { Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
@@ -60,6 +60,7 @@ export type Bench = {
   senders(tendy: TendyId): Promise<readonly Hand[]>
   noted(tendy: TendyId): readonly string[]
   restart(): Promise<void>
+  automations(garden: TendyId, automations: Automations): void
 }
 
 export type ProposingBench = {
@@ -262,6 +263,37 @@ export const listeners = (make: MakeBench): void => {
       expect(callers).toEqual(expect.arrayContaining([first.caller.who, second.caller.who]))
       expect(callers).toHaveLength(4)
       expect(await first.call("clock.now", {})).toEqual(done("ticks", 4))
+    })
+
+    test("with automations off in one garden, a listener there does not act while one in another garden does, and once they are on again it acts", async () => {
+      const heard: Hand[] = []
+      const ticking = toolkit("tick", {}, [
+        {
+          id: "tick",
+          every: MINUTE,
+          when: async (tend: Tend) => tend.world.clock.now(),
+          then: async (tend: Tend) => {
+            heard.push(tend.caller.who)
+            return settled
+          },
+        },
+      ])
+      const b = await make([ticking], [carrying("reader", [], ["tick"]), plain("planner", [])])
+      const lead = await b.wear("planner")
+      const startedOf = (answer: Answer): TendyId => field(answer, "started") as TendyId
+      const off = startedOf(await lead.start("planner", "Plan the week.", "inside"))
+      const on = startedOf(await lead.start("planner", "Plan the month.", "inside"))
+      const quiet = (await b.tendOf(startedOf(await (await b.tendOf(off)).start("reader", "Read the week.", "inside")))).caller.who
+      const loud = (await b.tendOf(startedOf(await (await b.tendOf(on)).start("reader", "Read the month.", "inside")))).caller.who
+      b.automations(off, "off")
+      await b.advance(MINUTE)
+      await b.acted()
+      const whileOff = [...heard]
+      b.automations(off, "on")
+      await b.advance(MINUTE)
+      await b.acted()
+      expect([whileOff, heard.slice(whileOff.length)]).toEqual([[loud], expect.arrayContaining([quiet, loud])])
+      expect(heard).toHaveLength(3)
     })
 
     test("a toolkit a role carries runs its listeners as each Tendy of that role, though the role picks none of its tools, and a toolkit of listeners alone is carried", async () => {

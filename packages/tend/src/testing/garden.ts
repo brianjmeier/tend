@@ -1,5 +1,6 @@
 import {
   AUTOMATIONS_OPTIONS,
+  type Automations,
   BOARD_COMPONENTS,
   askerOf,
   closest,
@@ -142,6 +143,7 @@ export type Garden = RoleBook & Holding & {
   published(name: string): Json | null
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
+  automate(garden: TendyId, automations: Automations): void
   write(field: Setting, value: Json): void
   leave(tendy: TendyId): Promise<void>
   endTurn(tendy: TendyId): void
@@ -293,6 +295,8 @@ export const garden = (planted: Planted): Garden => {
     return left === 0
   }
   const chosen = new Map<SettingId, Json>([[AUTOMATIONS, "on"]])
+  const automated = new Map<TendyId, Automations>()
+  const automationsIn = (garden: TendyId): Json | null => automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? null
   const openAsks = new Map<AskId, Hand>()
   const sources = new Map<string, Listened>()
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])
@@ -951,7 +955,7 @@ export const garden = (planted: Planted): Garden => {
       return null
     }
     const by = unit.opening.caller.who
-    if (running.has(unit.key) || chosen.get(AUTOMATIONS) !== "on") return { listener: unit.listener, for: by, seen: "skipped" }
+    if (running.has(unit.key) || automationsIn(unit.opening.caller.garden) !== "on") return { listener: unit.listener, for: by, seen: "skipped" }
     const look = await runWhen(unit.opening, unit.named, unit.when)
     if (look.kind === "nothing") return { listener: unit.listener, for: by, seen: "nothing" }
     if (look.kind === "crashed") {
@@ -1039,6 +1043,9 @@ export const garden = (planted: Planted): Garden => {
     published: (name) => published.get(name) ?? null,
     sources: toolSources,
     choose,
+    automate: (garden, automations) => {
+      automated.set(garden, automations)
+    },
     write: (field, value) => {
       const declared = settings.get(field.id)
       if (declared === undefined) throw new Error(`nothing declares the setting ${field.id}`)

@@ -15,7 +15,7 @@ import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"
 import { openPicksOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
-import { gardensAbove, getTendy, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
+import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { writtenBy } from "../written"
@@ -170,6 +170,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const machine = localMachine()
   const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
   const taught = fakeIsolate()
+  const unlit = new Set<TendyId>()
   const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ")) return
@@ -237,6 +238,11 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"
+  const litFor = (tendy: TendyId): Automations => {
+    const entry = getTendy(roster.roster(), tendy)
+    if (entry === null || unlit.has(standsIn(entry))) return "off"
+    return "on"
+  }
   const declared = declarationsOf(registry, [ROLES_CARRY_SETTING, ROLES_BOARD_SETTING])
   if (declared.kind === "refused") throw new Error(declared.why)
   const settingsOpening = await settingsOn({ writer, declarations: () => declared.declarations, above: (garden) => gardensAbove(roster.roster(), garden), root: roster.root, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], chosenElsewhere: new Map(), hosts: () => true, far: () => null, touched: changes.touch })
@@ -319,7 +325,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     touched: changes.touch,
     held: (_name, work) => work(),
     isolate: watchedIsolate(taught, w),
-    automations: lit,
+    automations: litFor,
   })
   const stop = async (): Promise<void> => {
     looking.stop()
@@ -427,6 +433,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       await seated()
     },
     noted: (tendy) => notes.filter((one) => one.tendy === tendy).map((one) => one.words),
+    automations: (garden, automations) => {
+      if (automations === "off") unlit.add(garden)
+      else unlit.delete(garden)
+    },
     endTurn: async (tendy) => {
       const turnsOf = (): number => getTendy(up.roster.roster(), tendy)?.turns ?? 0
       const before = turnsOf()
