@@ -1,0 +1,134 @@
+import { describe, expect, test } from "bun:test"
+import type { Json, Tend, TendyId } from "tend"
+import type { Garden } from "tend/testing"
+
+import { kindOf, why } from "../github/fixtures"
+import { call, doneOf, ONE, opening, planted, scriptOpen } from "./fixtures"
+import { keyOf } from "./record"
+
+const LINK = "https://github.com/o/r/pull/1"
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+  return tend.caller.who.tendy
+}
+
+const nameOf = (tend: Tend): string => tend.roster().entries.find((entry) => entry.id === idOf(tend))?.name ?? ""
+
+const held = async (tend: Tend): Promise<Json> => doneOf(await call(tend, "pr.held", {})).held ?? null
+
+const one = (n: number): Json => ({ owner: "o", repo: "r", number: n, link: `https://github.com/o/r/pull/${n}` })
+
+const opened = async (g: Garden, tend: Tend, n: number): Promise<void> => {
+  scriptOpen(g, n)
+  doneOf(await call(tend, "pr.open", opening(n)))
+}
+
+const keptKeys = async (g: Garden): Promise<readonly string[]> => (await g.keys("pr")).filter((key) => key.startsWith("pr:"))
+
+describe("who holds a pull request: a record pr keeps, never words a Tendy wrote", () => {
+  test("a Tendy that opens a pull request holds it, with no result left", async () => {
+    const g = planted("t0ken")
+    const builder = g.wear("fixer")
+    await opened(g, builder, 1)
+    expect([await held(builder), builder.roster().entries.find((entry) => entry.id === idOf(builder))?.result ?? null]).toEqual([[one(1)], null])
+  })
+
+  test("a Tendy that opens two holds both", async () => {
+    const g = planted("t0ken")
+    const builder = g.wear("fixer")
+    await opened(g, builder, 1)
+    await opened(g, builder, 2)
+    expect(await held(builder)).toEqual([one(1), one(2)])
+  })
+
+  test("a Tendy that only mentions a link in its result holds nothing", async () => {
+    const g = planted("t0ken")
+    await held(g.wear("reviewer"))
+    const mentions = g.wear("fixer")
+    await mentions.leaveResult("done", `Looked at ${LINK}: the lid stays on.`)
+    expect(await held(mentions)).toEqual([])
+  })
+
+  test("pr.take holds a pull request the Tendy did not open, and asks nothing of GitHub", async () => {
+    const g = planted(null)
+    const fixer = g.wear("fixer")
+    expect(doneOf(await call(fixer, "pr.take", ONE))).toEqual({ holds: LINK })
+    expect([await held(fixer), g.world.http.sent()]).toEqual([[one(1)], []])
+  })
+
+  test("a second take of a held pull request is refused, naming the holder by its name", async () => {
+    const g = planted(null)
+    const first = g.wear("fixer")
+    const second = g.wear("reviewer")
+    await call(first, "pr.take", ONE)
+    const refused = await call(second, "pr.take", ONE)
+    expect([kindOf(refused), why(refused)]).toEqual(["denied", `o/r#1 is held by ${nameOf(first)}: a pull request has one holder while it lives`])
+    expect([await held(first), await held(second)]).toEqual([[one(1)], []])
+  })
+
+  test("a take of a pull request another opened is refused the same way", async () => {
+    const g = planted("t0ken")
+    const builder = g.wear("fixer")
+    await opened(g, builder, 1)
+    const refused = await call(g.wear("reviewer"), "pr.take", ONE)
+    expect(why(refused)).toBe(`o/r#1 is held by ${nameOf(builder)}: a pull request has one holder while it lives`)
+  })
+
+  test("taking again what the Tendy holds keeps it", async () => {
+    const g = planted(null)
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    expect([doneOf(await call(fixer, "pr.take", ONE)), await held(fixer)]).toEqual([{ holds: LINK }, [one(1)]])
+  })
+
+  test("only a Tendy takes: the person's take is refused and keeps nothing", async () => {
+    const g = planted(null)
+    const refused = await g.press(g.home).call("pr.take", ONE)
+    expect([kindOf(refused), why(refused), await keptKeys(g)]).toEqual(["invalid", "only a Tendy holds a pull request, and the person called pr.take", []])
+  })
+
+  test("an ended holder's pull request reads as held by nobody: another takes it", async () => {
+    const g = planted(null)
+    const first = g.wear("fixer")
+    await call(first, "pr.take", ONE)
+    await g.leave(idOf(first))
+    const second = g.wear("reviewer")
+    expect(doneOf(await call(second, "pr.take", ONE))).toEqual({ holds: LINK })
+    expect(await held(second)).toEqual([one(1)])
+  })
+
+  test("an ended holder leaves the pull request known to pr, held by nobody, with nothing sent to GitHub", async () => {
+    const g = planted(null)
+    const first = g.wear("fixer")
+    await call(first, "pr.take", ONE)
+    await g.leave(idOf(first))
+    expect([await keptKeys(g), await held(g.wear("reviewer")), g.world.http.sent()]).toEqual([[keyOf(ONE)], [], []])
+  })
+
+  test("a holder gone from the roster with its record still there reads as nobody", async () => {
+    const g = planted(null)
+    const first = g.wear("fixer")
+    await call(first, "pr.take", ONE)
+    g.roster.remove(idOf(first))
+    expect(doneOf(await call(g.wear("reviewer"), "pr.take", ONE))).toEqual({ holds: LINK })
+  })
+})
+
+describe("a Tendy from before records holds by the words of its result, until it has one", () => {
+  test("a Tendy alive when pr first kept who holds what still holds the pull request its result names", async () => {
+    const g = planted(null)
+    const old = g.wear("fixer")
+    await old.leaveResult("fixed", `${LINK} at abc1234.`)
+    expect(await held(old)).toEqual([one(1)])
+  })
+
+  test("a Tendy with a record is never read by words", async () => {
+    const g = planted(null)
+    const old = g.wear("fixer")
+    await old.leaveResult("fixed", "https://github.com/o/r/pull/2 at abc1234.")
+    const before = await held(old)
+    await call(old, "pr.take", ONE)
+    expect([before, await held(old)]).toEqual([[one(2)], [one(1)]])
+  })
+})

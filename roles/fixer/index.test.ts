@@ -10,7 +10,7 @@ import { defineToolkit, done, refusesNothing } from "../../packages/tend/src/ind
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
 import { answer, detailOf, GRAPHQL, head, ok, pull, startOf, status, TEND, type Answered } from "../../toolkits/github/fixtures"
-import { missingPull } from "../../toolkits/pr/fixtures"
+import { missingPull, opening, scriptOpen } from "../../toolkits/pr/fixtures"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
 import { moreLetter, READ_CLAIM_MS, READ_LOOK_MS, READER_BRIEF } from "../../toolkits/pr/reading"
@@ -35,6 +35,8 @@ const PICKS = [
   "pr.logs",
   "pr.owes",
   "pr.read",
+  "pr.take",
+  "pr.held",
   "pr.reply",
   "pr.progress",
   "pr.edit",
@@ -199,6 +201,8 @@ describe("the fixing skill's words", () => {
 
 const LINK = "https://github.com/o/r/pull/1"
 
+const ONE_PR = { owner: "o", repo: "r", number: 1 }
+
 const RED = { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }
 
 const clean = (): Answered => detailOf(pull(1, 1), { login: TEND })
@@ -266,84 +270,88 @@ const owedGardenOf = (wearing: "fixer" | "builder", roles: typeof EVERY_ROLE) =>
   return { g, tend, me, look, letters, asked }
 }
 
-describe("which pull request is a Fixer's own: the first link to one in the words of its own last result", () => {
-  test("a Fixer with no result asks nothing and is told nothing", async () => {
+describe("which pull requests are a Fixer's own: those pr keeps it as holding, never the words of its result", () => {
+  test("a Fixer that holds nothing asks nothing and is told nothing", async () => {
     const { look, letters, asked } = owedGarden("fixer")
     const seen = await look([failing(), failing()])
     expect([seen, asked(), letters()]).toEqual([["nothing", "nothing"], [], []])
   })
 
-  test("a result whose words name no pull request asks nothing", async () => {
+  test("a Fixer that takes a pull request hears what it owes", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", "abc1234: the lid stays on. https://github.com/o/r/issues/4 is closed.")
-    const seen = await look([failing(), failing()])
-    expect([seen, asked(), letters()]).toEqual([["nothing", "nothing"], [], []])
-  })
-
-  test("the first link among other words is the one, and a second link after it is not read", async () => {
-    const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `Pushed abc1234 to ${LINK}, stacked on https://github.com/o/r/pull/2; tests ran.`)
+    await tend.call("pr.take", ONE_PR)
     await look([failing()])
     expect([asked(), letters()]).toEqual([[{ owner: "o", name: "r", number: 1 }, { owner: "o", name: "r", number: 1 }], [CI_LETTER]])
   })
 
-  test("a result it left while it wore another role is its own: a Builder that names a pull request and becomes a Fixer hears what it owes", async () => {
-    const { tend, look, letters } = owedGarden("builder")
-    await tend.leaveResult("done", `${LINK} at abc1234: the shelf holds jars.`)
+  test("a Fixer started after pr first kept a holder, whose result only names a pull request, asks nothing", async () => {
+    const { g, tend, look, asked } = owedGarden("fixer")
+    await tend.call("pr.held", {})
+    const late = g.wear("fixer")
+    await late.leaveResult("fixed", `Pushed abc1234 to ${LINK}; tests ran.`)
+    await look([failing(), failing()])
+    expect([asked(), g.record().mails]).toEqual([[], []])
+  })
+
+  test("a Fixer alive when pr first kept a holder holds what its result names, until it holds one by record", async () => {
+    const { tend, look, letters, asked } = owedGarden("fixer")
+    await tend.leaveResult("fixed", `Pushed abc1234 to ${LINK}, stacked on https://github.com/o/r/pull/2; tests ran.`)
+    await look([failing()])
+    await tend.call("pr.take", { owner: "o", repo: "r", number: 2 })
+    await look([detailOf({ ...pull(2, 1), commits: RED }, { login: TEND })])
+    expect([asked().map((sent) => (sent as { readonly number: number }).number), letters()]).toEqual([[1, 1, 2, 2], [CI_LETTER, `Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`]])
+  })
+
+  test("a pull request it opened as a Builder is its own: a Builder that opens one and becomes a Fixer hears what it owes", async () => {
+    const { g, tend, look, letters } = owedGarden("builder")
+    scriptOpen(g, 1)
+    await tend.call("pr.open", opening(1))
     await tend.takeRole("fixer")
     await look([failing()])
     expect(letters()).toEqual([CI_LETTER])
   })
 
-  test("a Builder in the same garden with the same result hears nothing: the listener is the Fixer's", async () => {
-    const { tend, look, letters, asked } = owedGarden("builder")
-    await tend.leaveResult("done", `${LINK} at abc1234: the shelf holds jars.`)
+  test("a Builder that opened the same pull request hears nothing: the listener is the Fixer's", async () => {
+    const { g, tend, look, letters } = owedGarden("builder")
+    scriptOpen(g, 1)
+    await tend.call("pr.open", opening(1))
     await look([failing(), failing()])
-    expect([asked(), letters()]).toEqual([[], []])
-  })
-
-  test("a result naming another pull request later is picked up by itself", async () => {
-    const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
-    await look([failing()])
-    await tend.leaveResult("fixed", "https://github.com/o/r/pull/2 at def5678.")
-    await look([detailOf({ ...pull(2, 1), commits: RED }, { login: TEND })])
-    expect([asked().map((sent) => (sent as { readonly number: number }).number), letters()]).toEqual([[1, 1, 2, 2], [CI_LETTER, `Your pull request https://github.com/o/r/pull/2 at ${head(2, 1).slice(0, 7)} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`]])
+    expect(letters()).toEqual([])
   })
 })
 
 describe("the Fixer's listener owed, the edge from what its pull request owes to the Fixer", () => {
   test("a failing check is told once, in one letter that names the pull request, and not on the next looks", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([failing(), failing(), failing()])
     expect([letters(), asked().length]).toEqual([[CI_LETTER], 4])
   })
 
   test("a second debt appearing later is told alone", async () => {
     const { tend, look, letters } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([failing(), failingAndAsked(), failingAndAsked()])
     expect(letters()).toEqual([CI_LETTER, `Your pull request ${LINK} at ${AT} owes:\n${THREAD_LINE}`])
   })
 
   test("every debt not yet told goes in the one letter, one per line, and follow-ups are not listed", async () => {
     const { tend, look, letters } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([failingAndAsked(), failing()])
     expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`])
   })
 
   test("a pull request that owes nothing sends nothing, its follow-ups included", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([clean(), clean()])
     expect([letters(), asked().length]).toEqual([[], 2])
   })
 
   test("a pull request pr.owes answers as not found sends nothing, and the listener goes on looking", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([missingPull, missingPull])
     await look([failing()])
     expect([letters(), asked().length]).toEqual([[CI_LETTER], 4])
@@ -351,14 +359,14 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
 
   test("a closed or merged pull request sends nothing, whatever its checks, and the listener goes on looking", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([detailOf({ ...pull(1, 1), commits: RED, state: "MERGED" }, { login: TEND }), detailOf({ ...pull(1, 1), commits: RED, state: "CLOSED" }, { login: TEND })])
     expect([letters(), asked().length]).toEqual([[], 2])
   })
 
   test("a refused pr.owes marks nothing, and the next look sends", async () => {
     const { g, tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     refusing.calls = ["pr.owes"]
     await g.advance(OWED_LOOK_MS)
     await g.acted()
@@ -370,7 +378,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
 
   test("a pr.owes GitHub fails marks nothing, and the next look sends", async () => {
     const { tend, look, letters } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([status(502, [], "")])
     const whileFailing = letters().length
     await look([failing()])
@@ -379,7 +387,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
 
   test("a refused mail marks nothing, and the next look sends", async () => {
     const { tend, look, letters } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     refusing.calls = ["messages.mail"]
     await look([failing(), failing()])
     const whileRefused = [letters().length, await tend.store.get(TOLD)]
@@ -390,14 +398,14 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
 
   test("over 20 minutes the pr toolkit's watch looks as the Fixer too, with one read of its own: GitHub is asked once per owed look, once by watch and once for the letter's logs, and the debt is told once", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     const seen = await look(Array.from({ length: 10 }, () => failing()))
     expect([WATCH_LOOK_MS < 10 * OWED_LOOK_MS, seen.length, asked().length, letters()]).toEqual([true, 10, 12, [CI_LETTER]])
   })
 
   test("a letter about a failing check names the head and carries each failing check's last lines up to its last error and where its whole log is", async () => {
     const { g, tend, letters } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     answer(g.world.http, failing())
     answer(g.world.http, failing())
     g.world.http.respond("GET", CHECK_RUNS, ok({ total_count: 2, check_runs: [checkRun(12, "e2e", "failure"), checkRun(14, "deploy", "failure")] }))
@@ -419,7 +427,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
 
   test("a head that moved between what it owes and its logs is named, and the logs of the newer head are not put in the letter", async () => {
     const { g, tend, letters } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     answer(g.world.http, failing())
     answer(g.world.http, detailOf({ ...pull(1, 2), commits: RED }, { login: TEND }))
     g.world.http.respond("GET", `${REST}/commits/${head(1, 2)}/check-runs?per_page=100`, ok({ total_count: 1, check_runs: [checkRun(12, "e2e", "failure")] }))
@@ -431,7 +439,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
 
   test("a letter with no failing check reads no logs", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([detailOf({ ...pull(1, 1), reviews: startOf([]) }, { login: TEND })])
     expect([letters(), asked().length]).toEqual([[`Your pull request ${LINK} at ${AT} owes:\n${THREAD_LINE}`], 1])
   })
@@ -440,7 +448,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     const { tend, look } = owedGarden("fixer")
     const older = Array.from({ length: TOLD_AT_MOST }, (_, at) => `${LINK} thread:OLD${at}`)
     await tend.store.put(TOLD, older)
-    await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await tend.call("pr.take", ONE_PR)
     await look([failing()])
     const kept = (await tend.store.get(TOLD)) as readonly string[]
     expect([(await tend.store.keys()).filter((key) => key.startsWith("fixer.")), kept.length, kept[0], kept.at(-1)]).toEqual([[TOLD], TOLD_AT_MOST, `${LINK} thread:OLD1`, `${LINK} ci:${"0".repeat(19)}1${"0".repeat(19)}1`])
@@ -488,7 +496,7 @@ const readingOf = (owed: ReturnType<typeof owedGarden>) => {
 const readingGarden = async (readFirst: boolean, roles: typeof EVERY_ROLE) => {
   const owed = owedGardenOf("fixer", roles)
   owed.g.choose("pr.readFirst", readFirst)
-  await owed.tend.leaveResult("fixed", `${LINK} at abc1234.`)
+  await owed.tend.call("pr.take", ONE_PR)
   return readingOf(owed)
 }
 
@@ -580,27 +588,26 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     expect(ended(readerOf())).toEqual(["pr.readFirst is off, so no finding waits to be read"])
   })
 
-  test("a second Fixer holding the same pull request waits while the first holds it; once the first holds another, the second's reader starts and the first's is ended", async () => {
+  test("a second Fixer cannot take the pull request the first holds, nor hand its findings to be read; once the first has ended, the second takes it and its own reader starts", async () => {
     const owed = owedGarden("fixer")
     owed.g.choose("pr.readFirst", true)
-    await owed.tend.leaveResult("fixed", `${LINK} at abc1234.`)
+    await owed.tend.call("pr.take", ONE_PR)
     const second = owed.g.wear("fixer")
-    await second.leaveResult("fixed", `${LINK} at abc1234.`)
-    const { read, readers, ended } = readingOf(owed)
+    const { read, readers } = readingOf(owed)
     await read(owed.tend, THREAD)
-    const waited = await read(second, THREAD)
-    const whileHeld = readers().length
-    await owed.tend.leaveResult("fixed", "https://github.com/o/r/pull/2 at def5678.")
+    const taken = await second.call("pr.take", ONE_PR)
+    const refused = await read(second, THREAD)
+    await owed.g.leave(owed.me)
+    const retaken = await second.call("pr.take", ONE_PR)
     await read(second, THREAD)
-    await owed.g.advance(READ_LOOK_MS)
-    await owed.g.acted()
-    const [first, next] = readers()
     const parentOf = (tendy: TendyId | undefined) => owed.g.roster.roster().entries.find((one) => one.id === tendy)?.parent
-    expect([waited.kind === "done" ? waited.done : waited, whileHeld, parentOf(next?.tendy) === (second.caller.who.kind === "tendy" ? second.caller.who.tendy : null), ended(first!.tendy)]).toEqual([
-      { waiting: 1 },
-      1,
+    const secondId = second.caller.who.kind === "tendy" ? second.caller.who.tendy : null
+    expect([taken.kind, refused.kind === "refused" ? refused.refusal.why : refused.kind, retaken.kind, readers().length, parentOf(readers()[1]?.tendy) === secondId]).toEqual([
+      "refused",
+      "you hand to be read only the findings of a pull request you hold, and you do not hold o/r#1",
+      "done",
+      2,
       true,
-      ["the Tendy you read for no longer holds the pull request you read"],
     ] as never)
   })
 
@@ -618,14 +625,15 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     ] as never)
   })
 
-  test("a Builder whose result names the same pull request starts no reader: only the Fixer's look hands findings to be read", async () => {
+  test("a Builder that opened the same pull request starts no reader: only the Fixer's look hands findings to be read", async () => {
     const owed = owedGarden("builder")
     owed.g.choose("pr.readFirst", true)
-    await owed.tend.leaveResult("done", `${LINK} at abc1234: the shelf holds jars.`)
+    scriptOpen(owed.g, 1)
+    await owed.tend.call("pr.open", opening(1))
     for (let at = 0; at < 3; at += 1) answer(owed.g.world.http, ASKED(1, NO_COMMENT))
     await owed.g.advance(3 * OWED_LOOK_MS)
     await owed.g.acted()
-    expect([owed.g.record().starts.filter((one) => one.role === "reader"), owed.asked()]).toEqual([[], []])
+    expect([owed.g.record().starts.filter((one) => one.role === "reader"), owed.asked().filter((one) => typeof one === "object" && one !== null && "number" in one)]).toEqual([[], []])
   })
 
   test("with pr.readFirst off nothing of this runs: no reader starts, GitHub is asked once a look, and the thread is told to the Fixer as now", async () => {

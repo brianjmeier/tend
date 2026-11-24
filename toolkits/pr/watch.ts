@@ -2,7 +2,7 @@ import { refusal, text, type ListenerDeclaration, type Outcome, type Tend } from
 
 import { client } from "../github/client"
 import { markBar } from "./bar"
-import { heldBy, type Held } from "./holder"
+import { heldByCaller, type Held } from "./holder"
 import { BOT_NUDGE } from "./landing"
 import { nudgeOnClock } from "./nudge"
 import { fresh } from "./reads"
@@ -30,4 +30,15 @@ const watch = async (tend: Tend, held: Held): Promise<Outcome> => {
   return nudge === "" ? SETTLED : nudgeOnClock(tend, held, found.facts, kept.record, nudge)
 }
 
-export const watching: ListenerDeclaration<Held> = { id: "watch", every: WATCH_LOOK_MS, when: async (tend) => heldBy(tend), then: watch }
+const watchAll = async (tend: Tend, held: readonly Held[]): Promise<Outcome> => {
+  const outcomes: Outcome[] = []
+  for (const one of held) outcomes.push(await watch(tend, one))
+  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
+}
+
+const heldNow = async (tend: Tend): Promise<readonly Held[] | null> => {
+  const held = await heldByCaller(tend)
+  return held.length === 0 ? null : held
+}
+
+export const watching: ListenerDeclaration<readonly Held[]> = { id: "watch", every: WATCH_LOOK_MS, when: heldNow, then: watchAll }

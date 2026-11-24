@@ -14,7 +14,7 @@ const LINK = "https://github.com/o/r/pull/1"
 
 const holding = async (): Promise<Garden> => {
   const g = planted("t0ken")
-  await g.wear("fixer").leaveResult("fixed", `${LINK} at abc1234.`)
+  await g.wear("fixer").call("pr.take", { owner: "o", repo: "r", number: 1 })
   return g
 }
 
@@ -62,7 +62,7 @@ describe("the person is told once at the bar", () => {
   test("a pull request whose holder ended is taken off, though nothing read it since", async () => {
     const g = planted("t0ken")
     const fixer = g.wear("fixer")
-    await fixer.leaveResult("fixed", `${LINK} at abc1234.`)
+    await fixer.call("pr.take", { owner: "o", repo: "r", number: 1 })
     const listed = await look(g, pull(1, 1))
     if (fixer.caller.who.kind !== "tendy") throw new Error("the Fixer is not a Tendy")
     await g.leave(fixer.caller.who.tendy)

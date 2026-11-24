@@ -32,7 +32,7 @@ type Watched = { readonly g: Garden; readonly tend: Tend; readonly me: TendyId }
 const holding = async (g: Garden, role: string): Promise<{ readonly tend: Tend; readonly me: TendyId }> => {
   const tend = g.wear(role)
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
-  await tend.leaveResult("fixed", `${LINK} at abc1234.`)
+  await tend.call("pr.take", { owner: "o", repo: "r", number: 1 })
   return { tend, me }
 }
 
@@ -42,7 +42,7 @@ const watched = async (nudge: string): Promise<Watched> => {
   return { g, ...(await holding(g, "fixer")) }
 }
 
-const READS_ONLY = defineRole({ id: "reader", tools: ["pr.view", "pr.owes"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const READS_ONLY = defineRole({ id: "reader", tools: ["pr.view", "pr.owes", "pr.take"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const lettersTo = (g: Garden, tendy: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === tendy).map((mail) => mail.body)
 
@@ -96,8 +96,10 @@ describe("the review bot is asked again on the clock", () => {
     expect([said(g), lettersTo(g, me)]).toEqual([[], []])
   })
 
-  test("two Tendies whose results name one pull request ask once between them", async () => {
-    const { g } = await watched(NUDGE)
+  test("a Tendy from before records whose result names the pull request another holds: the two ask once between them", async () => {
+    const g = planted("t0ken")
+    g.choose("pr.botNudge", NUDGE)
+    await g.wear("fixer").leaveResult("fixed", `${LINK} at abc1234.`)
     await holding(g, "fixer")
     posting(g)
     posting(g)

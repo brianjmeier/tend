@@ -1,18 +1,106 @@
-import { getTendy, type Tend } from "tend"
+import { decodeWith, getTendy, list, text, type Tend, type TendyId } from "tend"
 
-import type { PrRef } from "./reads"
+import type { PrRef, Refused } from "./reads"
+import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Holding, type PrRecord } from "./record"
+import { invalid, named, wrote, type Wrote } from "./send"
 
 export type Held = PrRef & { readonly link: string }
 
+export type Known = { readonly key: string; readonly record: PrRecord; readonly holding: Holding }
+
+export const linkOf = (ref: PrRef): string => `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`
+
+const heldOf = (ref: PrRef): Held => ({ owner: ref.owner, repo: ref.repo, number: ref.number, link: linkOf(ref) })
+
 const PULL_LINK = /https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/
 
-export const heldIn = (words: string): Held | null => {
-  const found = PULL_LINK.exec(words)
-  return found === null ? null : { link: found[0], owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
+const BEFORE_RECORDS = "holders:before"
+
+const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
+
+export const holderOf = (tend: Tend, holding: Holding | null): TendyId | null => (holding !== null && alive(tend, holding.tendy) ? holding.tendy : null)
+
+export const nameOf = (tend: Tend, tendy: TendyId): string => getTendy(tend.roster(), tendy)?.name ?? tendy
+
+export const callerOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
+
+export const sameRef = (one: PrRef, other: PrRef): boolean => keyOf(one) === keyOf(other)
+
+export const known = async (tend: Tend): Promise<readonly Known[]> => {
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
+  const read = await Promise.all(keys.map(async (key) => ({ key, kept: decodeRecord(key, await tend.store.get(key)) })))
+  return read.flatMap(({ key, kept }) => (kept.kind === "kept" && kept.record.holding !== null ? [{ key, record: kept.record, holding: kept.record.holding }] : []))
 }
 
-export const heldBy = (tend: Tend): Held | null => {
-  if (tend.caller.kind !== "tendy") return null
-  const result = getTendy(tend.roster(), tend.caller.who.tendy)?.result ?? null
-  return result === null ? null : heldIn(result.words)
+const fromBeforeRecords = async (tend: Tend): Promise<readonly string[]> => {
+  if ((await tend.store.get(BEFORE_RECORDS)) === null) {
+    const living = tend.roster().entries.map((entry) => entry.id)
+    await tend.store.update(BEFORE_RECORDS, (now) => now ?? living)
+  }
+  const kept = decodeWith(list(text), await tend.store.get(BEFORE_RECORDS))
+  return kept.kind === "decoded" ? kept.value : []
+}
+
+const heldByWordsBeforeRecords = async (tend: Tend, tendy: TendyId): Promise<readonly Held[]> => {
+  if (!(await fromBeforeRecords(tend)).includes(tendy)) return []
+  const found = PULL_LINK.exec(getTendy(tend.roster(), tendy)?.result?.words ?? "")
+  return found === null ? [] : [{ link: found[0], owner: found[1]!, repo: found[2]!, number: Number(found[3]) }]
+}
+
+const heldAmong = async (tend: Tend, all: readonly Known[], tendy: TendyId): Promise<readonly Held[]> => {
+  if (!alive(tend, tendy)) return []
+  const mine = all.filter((one) => one.holding.tendy === tendy)
+  return mine.length === 0 ? heldByWordsBeforeRecords(tend, tendy) : mine.map((one) => heldOf(one.holding.pull))
+}
+
+export const heldBy = async (tend: Tend, tendy: TendyId): Promise<readonly Held[]> => heldAmong(tend, await known(tend), tendy)
+
+export type Holds = { readonly tendy: TendyId; readonly held: Held }
+
+export const allHeld = async (tend: Tend): Promise<readonly Holds[]> => {
+  const all = await known(tend)
+  const each = await Promise.all(tend.roster().entries.map(async (entry) => (await heldAmong(tend, all, entry.id)).map((held) => ({ tendy: entry.id, held }))))
+  return each.flat()
+}
+
+export const holdersOf = async (tend: Tend, ref: PrRef): Promise<ReadonlySet<TendyId>> => new Set((await allHeld(tend)).filter((one) => sameRef(one.held, ref)).map((one) => one.tendy))
+
+export const heldByCaller = async (tend: Tend): Promise<readonly Held[]> => {
+  const me = callerOf(tend)
+  return me === null ? [] : heldBy(tend, me)
+}
+
+export const holds = async (tend: Tend, tendy: TendyId, ref: PrRef): Promise<boolean> => (await heldBy(tend, tendy)).some((one) => sameRef(one, ref))
+
+const heldNow = (ref: PrRef, garden: string, tendy: TendyId | null, was: Holding | null): Holding => ({
+  pull: { owner: ref.owner, repo: ref.repo, number: ref.number },
+  garden,
+  tendy,
+  was: was?.tendy ?? was?.was ?? null,
+})
+
+export const hold = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId | null): Promise<Refused | null> => {
+  await fromBeforeRecords(tend)
+  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: heldNow(ref, garden, tendy, record.holding) }, value: null }))
+  return changed.kind === "refused" ? changed : null
+}
+
+export const heldWords = (tend: Tend, ref: PrRef, holder: TendyId): string => `${named(ref)} is held by ${nameOf(tend, holder)}: a pull request has one holder while it lives`
+
+export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
+  const me = callerOf(tend)
+  if (me === null) return invalid(`only a Tendy holds a pull request, and ${tend.caller.kind === "person" ? "the person" : "Tend's own code"} called pr.take`)
+  await fromBeforeRecords(tend)
+  const taken = await changeAt<TendyId | null>(tend, keyOf(ref), (record) => {
+    const holder = holderOf(tend, record.holding)
+    if (holder !== null && holder !== me) return { record, value: holder }
+    return { record: { ...record, holding: heldNow(ref, tend.caller.garden, me, record.holding) }, value: null }
+  })
+  if (taken.kind === "refused") return taken
+  return taken.value === null ? wrote({ holds: linkOf(ref) }) : { kind: "refused", refusing: "denied", why: heldWords(tend, ref, taken.value) }
+}
+
+export const endHoldings = async (tend: Tend, tendy: TendyId): Promise<void> => {
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX))
+  await Promise.all(keys.map((key) => changeAt(tend, key, (record) => ({ record: record.holding !== null && record.holding.tendy === tendy ? { ...record, holding: { ...record.holding, tendy: null, was: tendy } } : record, value: null }))))
 }

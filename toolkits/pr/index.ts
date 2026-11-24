@@ -2,12 +2,14 @@ import { defineTool, defineToolkit, fill, own } from "tend"
 
 import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
+import { endHoldings } from "./holder"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { NUDGE_AFTER_SETTING } from "./nudge"
 import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
 import { endReviewing, reviewerPart, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
+import { holdingTools } from "./tools/holding"
 import { landingTools } from "./tools/landing"
 import { PR } from "./tools/answers"
 import { readTools } from "./tools/reads"
@@ -25,6 +27,7 @@ export default defineToolkit({
     ...readTools,
     ...writeTools,
     ...claimTools,
+    ...holdingTools,
     ...landingTools,
     startReviewer,
     read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" } }, onlyReads: false, call: (tend, input) => readOf(tend, input) }),
@@ -55,6 +58,7 @@ export default defineToolkit({
   },
   ended: async (tend, tendy) => {
     await endClaims(tend, tendy)
+    await endHoldings(tend, tendy)
     await endReviewing(tend, tendy)
     await endReading(tend, tendy)
   },

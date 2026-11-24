@@ -2,11 +2,12 @@ import { decodeWith, doneAll, getTendy, isRecord, list, nullable, refused, struc
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
-import { heldBy, heldIn, type Held } from "./holder"
+import { heldByCaller, holdersOf, sameRef, type Held } from "./holder"
 import { findings, lapsedOf, READ_WITHIN_MS, type Finding } from "./owes"
 import { fresh, type PrRef, type Refused } from "./reads"
 import { change, FINDING_VERDICTS, readRecord, type Wait } from "./record"
 import { rulingsOf } from "./rulings"
+import { named } from "./send"
 import { echoed, keepVerdict } from "./verdicts"
 import { answered, refusing } from "./tools/answers"
 
@@ -85,14 +86,6 @@ const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" 
 
 const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
 
-const sameRef = (one: PrRef, other: PrRef): boolean => one.owner.toLowerCase() === other.owner.toLowerCase() && one.repo.toLowerCase() === other.repo.toLowerCase() && one.number === other.number
-
-const holding = (tend: Tend, tendy: string, ref: PrRef): boolean => {
-  const result = getTendy(tend.roster(), tendy as TendyId)?.result ?? null
-  const held = result === null ? null : heldIn(result.words)
-  return held !== null && sameRef(held, ref)
-}
-
 const readerUnder = (tend: Tend, kept: Reading): TendyId | null => {
   const reader = kept.reader
   if (!alive(tend, reader)) return null
@@ -113,11 +106,21 @@ const keptAt = async (tend: Tend, key: string, move: (now: Reading) => Reading |
 
 type Read = { readonly kind: "read"; readonly held: Held; readonly facts: PrFacts; readonly unread: readonly Finding[] }
 
-const unreadHeld = async (owner: Tend): Promise<Read | Refused> => {
+type Mine = { readonly held: Held; readonly key: string; readonly kept: Reading }
+
+const readingOf = async (owner: Tend, me: TendyId): Promise<Mine | null> => {
+  const holder = whoOf(owner)
+  for (const held of await heldByCaller(owner)) {
+    const key = readingKey(held)
+    const kept = readingIn(await owner.store.get(key))
+    if (kept !== null && kept.reader === me && kept.holder === holder) return { held, key, kept }
+  }
+  return null
+}
+
+const unreadHeld = async (owner: Tend, held: Held): Promise<Read | Refused> => {
   const ruled = rulingsOf(owner)
   if (ruled.kind === "refused") return { kind: "refused", refusing: "invalid", why: ruled.refusal.why }
-  const held = heldBy(owner)
-  if (held === null) return { kind: "refused", refusing: "gone", why: NOTHING_HANDED }
   const kept = await readRecord(owner, held)
   if (kept.kind === "refused") return kept
   const found = await fresh(client(owner), held)
@@ -146,12 +149,11 @@ const shownOf = (facts: PrFacts, finding: Finding): Json | null => {
 }
 
 const readBy = async (owner: Tend, me: TendyId): Promise<{ readonly read: Read; readonly key: string; readonly kept: Reading } | Answer> => {
-  const read = await unreadHeld(owner)
+  const mine = await readingOf(owner, me)
+  if (mine === null) return refused("gone", NOTHING_HANDED)
+  const read = await unreadHeld(owner, mine.held)
   if (read.kind === "refused") return refusing(read)
-  const key = readingKey(read.held)
-  const kept = readingIn(await owner.store.get(key))
-  if (kept === null || kept.reader !== me || kept.holder !== whoOf(owner)) return refused("gone", NOTHING_HANDED)
-  return { read, key, kept }
+  return { read, key: mine.key, kept: mine.kept }
 }
 
 const isMine = (found: { readonly read: Read } | Answer): found is { readonly read: Read; readonly key: string; readonly kept: Reading } => "read" in found
@@ -224,8 +226,8 @@ const keptWaits = async (tend: Tend, held: Held, move: (waits: readonly Wait[]) 
 
 type Claim = "start" | "tell" | "wait"
 
-const claimed = (tend: Tend, me: TendyId, ref: PrRef, was: Reading | null, now: number): { readonly claim: Claim; readonly next: Reading } => {
-  if (was !== null && was.holder !== me && holding(tend, was.holder, ref)) return { claim: "wait", next: was }
+const claimed = (tend: Tend, me: TendyId, holders: ReadonlySet<TendyId>, was: Reading | null, now: number): { readonly claim: Claim; readonly next: Reading } => {
+  if (was !== null && was.holder !== me && holders.has(was.holder as TendyId)) return { claim: "wait", next: was }
   const mine = was !== null && was.holder === me ? was : freshReading(me)
   if (readerUnder(tend, mine) !== null) return { claim: "tell", next: mine }
   if (mine.starting !== null && now - mine.starting < READ_CLAIM_MS) return { claim: "wait", next: mine }
@@ -270,8 +272,8 @@ export const readOf = async (tend: Tend, asked: Asked): Promise<Answer> => {
   if (me === null) return NOT_A_TENDY
   const ruled = rulingsOf(tend)
   if (ruled.kind === "refused") return { kind: "refused", refusal: ruled.refusal }
-  const held = heldBy(tend)
-  if (held === null || !sameRef(held, asked)) return refused("denied", `you hand to be read only the findings of the pull request your result names${held === null ? ", and it names none" : `, ${held.link}`}`)
+  const held = (await heldByCaller(tend)).find((one) => sameRef(one, asked)) ?? null
+  if (held === null) return refused("denied", `you hand to be read only the findings of a pull request you hold, and you do not hold ${named(asked)}`)
   const wrong = askedRefusal(asked)
   if (wrong !== null) return refused("invalid", wrong)
   const key = readingKey(held)
@@ -280,9 +282,10 @@ export const readOf = async (tend: Tend, asked: Asked): Promise<Answer> => {
   const now = tend.world.clock.now()
   const waited = await keptWaits(tend, held, (waits) => waitsWith(waits, asked.head, asked.unread, now + READ_WITHIN_MS))
   if (waited.kind !== "done") return waited
+  const holders = await holdersOf(tend, held)
   const claim: { taken: Claim; kept: Reading } = { taken: "wait", kept: freshReading(me) }
   const written = await tend.store.update(key, (raw) => {
-    const was = claimed(tend, me, held, readingIn(raw), now)
+    const was = claimed(tend, me, holders, readingIn(raw), now)
     claim.taken = was.claim
     claim.kept = was.next
     return was.next
@@ -299,10 +302,7 @@ const endingWhy = async (tend: Tend, owner: Tend): Promise<string | null> => {
   if (me === null || holder === null) return null
   const ruled = rulingsOf(owner)
   if (ruled.kind === "rulings" && !ruled.rulings.readFirst) return READ_FIRST_OFF
-  const held = heldBy(owner)
-  if (held === null) return HOLDER_MOVED
-  const kept = readingIn(await owner.store.get(readingKey(held)))
-  return kept === null || kept.holder !== holder || kept.reader !== me ? HOLDER_MOVED : null
+  return (await readingOf(owner, me)) === null ? HOLDER_MOVED : null
 }
 
 const endReader = async (tend: Tend, why: string, owner: Tend): Promise<Outcome> => {

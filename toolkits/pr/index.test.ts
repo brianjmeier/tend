@@ -11,7 +11,7 @@ import { LOG_LINES, PAGE_BYTES } from "./reads"
 
 const REST = "https://api.github.com/repos/o/r"
 
-const CALLS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.read", "github.pulls"]
+const CALLS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.read", "pr.take", "github.pulls"]
 
 const planted = (token: string | null): Garden => {
   const g = garden({
@@ -75,7 +75,7 @@ describe("the pr toolkit", () => {
     expect(Object.keys(pr.tools)).toEqual([
       "find", "view", "diff", "logs", "owes", "gates",
       "open", "edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "attach", "progress",
-      "claim", "release",
+      "claim", "release", "take", "held",
       "mergeRules", "ruleMet", "keepRules", "setGate", "liftGate", "merge", "ready", "draft", "autoMerge", "resolveBot",
       "startReviewer", "read",
     ])
@@ -360,18 +360,18 @@ describe("the calls", () => {
 })
 
 describe("pr.read", () => {
-  const holding = async (link: string) => {
+  const holding = async (number: number) => {
     const g = planted("t0ken")
     g.choose("pr.readFirst", true)
     const tend = g.wear("lander")
-    await tend.leaveResult("done", `${link} at abc1234.`)
+    await tend.call("pr.take", { ...ONE, number })
     return { g, tend }
   }
 
   const reading = { ...ONE, head: head(1, 1), unread: ["thread:T1"] }
 
   test("an invalid pr.readFirst ruling is said in words, not read as off", async () => {
-    const { g, tend } = await holding("https://github.com/o/r/pull/1")
+    const { g, tend } = await holding(1)
     const typed = { ...pr, settings: pr.settings.map((one) => (one.id === "pr.readFirst" ? { ...one, default: "", control: { kind: "text" as const, trims: true } } : one)) }
     g.swap({ kind: "toolkit", toolkit: typed as typeof pr })
     g.choose("pr.readFirst", "yes")
@@ -380,14 +380,14 @@ describe("pr.read", () => {
     expect([kindOf(answered), why(answered).includes("pr.readFirst")]).toEqual(["invalid", true])
   })
 
-  test("a Tendy hands to be read only the findings of the pull request its own result names, and reads nothing from GitHub to do it", async () => {
-    const { g, tend } = await holding("https://github.com/o/r/pull/2")
+  test("a Tendy hands to be read only the findings of a pull request it holds, and reads nothing from GitHub to do it", async () => {
+    const { g, tend } = await holding(2)
     const answered = await tend.call("pr.read", reading)
-    expect([kindOf(answered), why(answered), g.world.http.sent().length]).toEqual(["denied", "you hand to be read only the findings of the pull request your result names, https://github.com/o/r/pull/2", 0])
+    expect([kindOf(answered), why(answered), g.world.http.sent().length]).toEqual(["denied", "you hand to be read only the findings of a pull request you hold, and you do not hold o/r#1", 0])
   })
 
   test("a finding not named as pr.owes names it is refused, saying at most 60 characters of it", async () => {
-    const { tend } = await holding("https://github.com/o/r/pull/1")
+    const { tend } = await holding(1)
     const answered = await tend.call("pr.read", { ...reading, unread: [`ci:${"x".repeat(5000)}`] })
     expect([kindOf(answered), why(answered).length < 200]).toEqual(["invalid", true])
   })

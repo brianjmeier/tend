@@ -1,6 +1,6 @@
-import { decodeWith, defineRole, getTendy, json, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
+import { decodeWith, defineRole, json, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
 
-const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, a stacked base that moved, or a rebase GitHub refused. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed.
+const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, a stacked base that moved, or a rebase GitHub refused. When \`pr.held\` does not list that pull request, hold it with \`pr.take\` first, so what it owes is told to you. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed.
 
 Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
 
@@ -41,8 +41,6 @@ type PullRequest = { readonly link: string; readonly owner: string; readonly rep
 
 type Debt = { readonly owes: string; readonly to: string; readonly id: string; readonly why: string }
 
-const PULL_LINK = /https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)/
-
 const SETTLED: Outcome = { kind: "settled" }
 
 const debt = struct<Debt>({ owes: text, to: text, id: text, why: text })
@@ -59,10 +57,7 @@ const finding = struct<Finding>({ id: text, to: text, why: text })
 
 const reading = nullable(struct<Reading>({ unread: list(finding), readAsNothing: list(finding) }))
 
-const pullRequestIn = (words: string): PullRequest | null => {
-  const found = PULL_LINK.exec(words)
-  return found === null ? null : { link: found[0], owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
-}
+const pullRequest = struct<PullRequest>({ link: text, owner: text, repo: text, number: whole })
 
 type CheckLog = { readonly check: string; readonly conclusion: string; readonly url: string; readonly log: string | null; readonly fromLine: number; readonly toLine: number; readonly ofLines: number; readonly cut: string | null }
 
@@ -107,10 +102,18 @@ const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: re
 
 const toldEntry = (pull: PullRequest, one: Debt): string => `${pull.link} ${one.id}`
 
-const ownPullRequest = async (tend: Tend): Promise<PullRequest | null> => {
+const ownPullRequests = async (tend: Tend): Promise<readonly PullRequest[] | null> => {
   if (tend.caller.who.kind !== "tendy") return null
-  const result = getTendy(tend.roster(), tend.caller.who.tendy)?.result ?? null
-  return result === null ? null : pullRequestIn(result.words)
+  const held = valueOf(await tend.call("pr.held", {}), "held", list(pullRequest))
+  if (held.kind === "refused") throw new Error(`pr.held was refused: ${held.refusal.why}`)
+  if (held.kind !== "value") return null
+  return held.value.length === 0 ? null : held.value
+}
+
+const tellAllOwed = async (tend: Tend, pulls: readonly PullRequest[]): Promise<Outcome> => {
+  const outcomes: Outcome[] = []
+  for (const pull of pulls) outcomes.push(await tellOwed(tend, pull))
+  return outcomes.find((outcome) => outcome.kind !== "settled") ?? SETTLED
 }
 
 const debtsOf = (owed: Json): Got<readonly Debt[]> => {
@@ -162,6 +165,8 @@ export default defineRole({
     "pr.logs",
     "pr.owes",
     "pr.read",
+    "pr.take",
+    "pr.held",
     "pr.reply",
     "pr.progress",
     "pr.edit",
@@ -189,7 +194,7 @@ export default defineRole({
     "pr.ready",
   ],
   listens: [
-    { id: "owed", every: OWED_LOOK_MS, when: ownPullRequest, then: tellOwed },
+    { id: "owed", every: OWED_LOOK_MS, when: ownPullRequests, then: tellAllOwed },
   ],
   skills: [
     { name: "fixing", description: "How you carry out the fix round you are handed on a pull request. Read it before you change anything.", body: FIXING },

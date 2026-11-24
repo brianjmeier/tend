@@ -2,7 +2,7 @@ import { defineRole, defineToolkit, done, type Answer, type GatedCall, type Json
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
-import { GRAPHQL, ok, status, TEND, type Answered } from "../github/fixtures"
+import { answer, GRAPHQL, ok, status, TEND, type Answered } from "../github/fixtures"
 import pr from "./index"
 
 export const REST = "https://api.github.com/repos/o/r"
@@ -86,3 +86,12 @@ export const writesSent = (g: Garden): readonly Sent[] =>
     .map((sent) => (sent.url === GRAPHQL ? { ...sent, body: (sent.body as { readonly variables: Json }).variables } : sent))
 
 export const bodies = (g: Garden): readonly string[] => writesSent(g).map((sent) => String((sent.body as { readonly body: Json }).body))
+
+export const openedHead = (n: number): string => String(n).padStart(40, "d")
+
+export const scriptOpen = (g: Garden, n: number): void => {
+  answer(g.world.http, ok({ data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, repository: { head: { name: `robin/pr-${n}` }, base: { name: "main" }, pullRequests: { nodes: [] } } } }))
+  g.world.http.respond("POST", `${REST}/pulls`, ok({ number: n, html_url: `https://github.com/o/r/pull/${n}`, head: { sha: openedHead(n) } }))
+}
+
+export const opening = (n: number): Json => ({ owner: "o", repo: "r", head: `robin/pr-${n}`, base: "main", title: `PR ${n}`, body: "" })
