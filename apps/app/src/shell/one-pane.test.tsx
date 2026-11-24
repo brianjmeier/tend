@@ -233,6 +233,21 @@ describe("one pane at a time", () => {
     expect(scroll.bottomed.length).toBe(reading)
   })
 
+  test("a Tendy's page whose scroll from while it was away arrives only after it is shown reads it at the bottom it was sent to, and keeps following", () => {
+    const { scroll, seen } = shell("one")
+    fireEvent.click(line(BILLING))
+    const board = document.querySelector("[data-board-scroller]") as HTMLElement
+
+    act(() => seen.hide())
+    const away = scroll.bottomed.length
+    act(() => seen.show())
+    scroll.close = scroll.bottomed.length > away
+    fireEvent.scroll(board)
+    const read = scroll.bottomed.length
+    scroll.resize()
+    expect([scroll.close, scroll.bottomed.slice(read).map((one) => one === board)]).toEqual([true, [true]])
+  })
+
   test("the list itself is left where the person scrolls it", () => {
     const { scroll } = shell("one")
 

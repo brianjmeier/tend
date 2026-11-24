@@ -185,6 +185,22 @@ describe("the transcript's page", () => {
     expect([shown > away, scroll.bottoms.count > shown, scroll.held]).toEqual([true, true, []])
   })
 
+  test("a scroll taken while away that reaches the page only after it is shown is read where the page is drawn then, at the bottom, and what arrives after is followed", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with moss" })
+    act(() => SEEN.hide())
+    const away = scroll.bottoms.count
+    act(() => SEEN.show())
+    scroll.close = scroll.bottoms.count > away
+    fireEvent.scroll(log)
+    const read = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([scroll.close, scroll.bottoms.count > read, scroll.held]).toEqual([true, true, []])
+  })
+
   test("a page or window hidden while the person read back is left where they put it when shown, and what arrives after does not move it", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
