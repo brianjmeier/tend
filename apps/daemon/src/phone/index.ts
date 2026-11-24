@@ -1,6 +1,6 @@
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { decodeKeyPair } from "../../../../packages/protocol/src/keys"
-import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, pairingLinkOf, type Pairing, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../../../packages/protocol/src/phone"
+import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, pairingLinkOf, relayOriginRefusal, type Pairing, type PhoneDevice, type PhoneLine, type PhoneShown } from "../../../../packages/protocol/src/phone"
 import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -15,23 +15,7 @@ import { relayLink, type LinkState, type RelayLink } from "./link"
 export const PHONE_ON = SettingId.spelled(PHONE_ON_SETTING)
 export const PHONE_RELAY = SettingId.spelled(PHONE_RELAY_SETTING)
 
-export const RELAY_IN_THE_CLEAR = "plain http would carry the line in the clear, so it is taken only for a relay on this machine (127.0.0.1, ::1 or localhost): write the relay's https address instead, such as https://relay.example"
-
-const ON_THIS_MACHINE = ["127.0.0.1", "[::1]", "localhost"]
-
-export const RELAY_WORDS = "the relay's address is an http or https address with no path, such as https://relay.example"
-
-export const relayRefusal = (value: Json): string | null => {
-  if (value === "") return null
-  if (typeof value !== "string") return RELAY_WORDS
-  try {
-    const url = new URL(value)
-    if (!["http:", "https:"].includes(url.protocol) || url.pathname !== "/" || url.search !== "" || url.hash !== "") return RELAY_WORDS
-    return url.protocol === "http:" && !ON_THIS_MACHINE.includes(url.hostname) ? RELAY_IN_THE_CLEAR : null
-  } catch {
-    return RELAY_WORDS
-  }
-}
+export const relayRefusal = (value: Json): string | null => (value === "" ? null : relayOriginRefusal(value))
 
 export const PHONE_SETTINGS: readonly SettingDecl[] = [
   { id: PHONE_ON, label: "The phone", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: (value) => (value === "on" || value === "off" ? null : "the phone is on or off") },

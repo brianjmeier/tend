@@ -86,3 +86,20 @@ test("a relay the link gives as http or https is dialled as ws or wss, and nothi
   await pairFrom(pairingLinkOf({ relay: RELAY, route: ROUTE, code: "ABCD2345", seal }), "iPhone", reach, OURS, () => {}, STAYS)
   expect([fake.lines.dialed(), fake.http.sent()]).toEqual([[`ws://127.0.0.1:8787/r/${ROUTE}/pipe`, `wss://relay.test/r/${ROUTE}/pipe`], []])
 })
+
+test("a link or a kept pairing may name plain http only for a relay on this machine, which on a phone is the phone", async () => {
+  const pairing = await pairingOf()
+  const keep = memoryKeep()
+  const seal = "abcdefghijklmnopqrstuvwxyz234567"
+  const read = ["http://relay.example", "http://10.0.0.5:8787", "http://127.0.0.1:8787", "http://localhost:8787", "https://relay.example"].map((relay) => {
+    keep.write(JSON.stringify({ ...pairing, relay }))
+    return [linkRead(pairingLinkOf({ relay, route: ROUTE, code: "ABCD2345", seal })).kind, keptPairing(keep).kind]
+  })
+  expect(read).toEqual([
+    ["not-a-link", "spoiled"],
+    ["not-a-link", "spoiled"],
+    ["link", "kept"],
+    ["link", "kept"],
+    ["link", "kept"],
+  ])
+})

@@ -108,14 +108,20 @@ export const pairingLinkOf = (link: PairingLink): string => {
   return `${PAIR_SCHEME}//pair?${query.toString()}`
 }
 
-const isRelayOrigin = (said: string): boolean => {
-  try {
-    const url = new URL(said)
-    return ["http:", "https:"].includes(url.protocol) && url.origin === said
-  } catch {
-    return false
-  }
+export const RELAY_IN_THE_CLEAR = "plain http would carry the line in the clear, so it is taken only for a relay on this machine (127.0.0.1, ::1 or localhost): write the relay's https address instead, such as https://relay.example"
+
+export const RELAY_WORDS = "the relay's address is an http or https address with no path, such as https://relay.example"
+
+const ON_THIS_MACHINE = ["127.0.0.1", "[::1]", "localhost"]
+
+export const relayOriginRefusal = (value: unknown): string | null => {
+  if (typeof value !== "string" || !URL.canParse(value)) return RELAY_WORDS
+  const url = new URL(value)
+  if (!["http:", "https:"].includes(url.protocol) || url.pathname !== "/" || url.search !== "" || url.hash !== "") return RELAY_WORDS
+  return url.protocol === "http:" && !ON_THIS_MACHINE.includes(url.hostname) ? RELAY_IN_THE_CLEAR : null
 }
+
+const isRelayOrigin = (said: string): boolean => relayOriginRefusal(said) === null && new URL(said).origin === said
 
 export type PairingPlace = Pick<PairingLink, "relay" | "route" | "seal">
 
