@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
 import { TendyId, type LiveLine } from "../../protocol/src/index"
+import { PROVE_MS } from "../../protocol/src/phone"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import type { Data } from "../../view/src/index"
 import { fixture } from "../../view/src/fake"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../world/src/fake"
-import { sceneDaemon, type SceneDaemon } from "../test-support/relay-scene"
+import { sceneDaemon, type Quiet, type SceneDaemon } from "../test-support/relay-scene"
 import { clientContract } from "./contract"
 import { answered, wireLines, type Scene } from "./fake"
 import { isRefused } from "./index"
@@ -130,6 +131,33 @@ describe("the client over the relay", () => {
     })
     await following
     expect([seen, side.daemon.asked.find((one) => one.path === "/v1/live")?.body]).toEqual([[stand], JSON.stringify({ tendy: "t-moss", since: { epoch: "e-1", n: 3 } })])
+    side.client.stop()
+  })
+
+  for (const quiet of ["health", "proof"] as const satisfies readonly Quiet[]) {
+    test(`a daemon that seals the line and then never answers the ${quiet === "health" ? "health read" : "proof"} is given up on in time, and the ladder dials again`, async () => {
+      const side = await sideOf(sceneOf({}))
+      side.daemon.quiet(quiet)
+      await until(() => side.client.state().kind === (quiet === "health" ? "sealing" : "proving"))
+      side.fake.clock.advance(PROVE_MS)
+      await until(() => side.client.state().kind === "waiting")
+      expect([side.client.state(), side.daemon.pipes()]).toEqual([expect.objectContaining({ kind: "waiting", down: expect.objectContaining({ kind: "refused" }), attempt: 1 }), 0])
+      side.daemon.quiet(null)
+      side.fake.clock.advance(LADDER_MS[0]!)
+      await until(() => side.client.state().kind === "up")
+      side.client.stop()
+    })
+  }
+
+  test("trying now while the line is on its way starts over on a new line and leaves no old one open", async () => {
+    const side = await sideOf(sceneOf({}))
+    side.daemon.quiet("proof")
+    await until(() => side.client.state().kind === "proving")
+    side.daemon.quiet(null)
+    side.client.again()
+    await until(() => side.client.state().kind === "up")
+    await until(() => side.daemon.pipes() === 1)
+    expect([side.fake.lines.dialed().length, side.daemon.pipes(), side.states.map((state) => state.kind)]).toEqual([2, 1, ["dialling", "sealing", "proving", "dialling", "sealing", "proving", "up"]])
     side.client.stop()
   })
 })

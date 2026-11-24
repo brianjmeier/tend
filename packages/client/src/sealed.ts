@@ -1,6 +1,6 @@
 import { BuildId, HEALTH_PATH } from "../../protocol/src/index"
 import { base64UrlOf } from "../../protocol/src/keys"
-import { DOOR_REQUESTS, lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineMethod, type LineTold } from "../../protocol/src/phone"
+import { DOOR_REQUESTS, PROVE_MS, lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineMethod, type LineTold } from "../../protocol/src/phone"
 import { ackBatcher, encodePipeAck, ROUTE_ENDPOINT_AWAY_CODE, routePath } from "../../protocol/src/relay"
 import { phoneHello, readSealed, type Seal } from "../../protocol/src/seal"
 import { wireMet, type WireMet, type WireOurs } from "../../protocol/src/wire"
@@ -97,12 +97,16 @@ const theirsOf = (whole: Whole): Theirs | null => {
 
 const UNREAD_HEALTH = "the daemon's health does not say which wire it speaks"
 const UNSEALED = "the daemon did not seal the line in time"
+const UNPROVED = "the daemon did not let this phone in in time"
+const STARTED_OVER = "the phone started the line over"
 
-export const openLine = async (reach: Reach, place: Place, device: KeyPair, admit: Admit, ours: WireOurs, staged: (stage: Stage) => void): Promise<Opening> => {
+type Challenge = { readonly nonce: string; readonly session: string }
+
+export const openLine = async (reach: Reach, place: Place, device: KeyPair, admit: Admit, ours: WireOurs, staged: (stage: Stage) => void, stop: AbortSignal): Promise<Opening> => {
   const { crypto, clock } = reach
   const hello = await phoneHello(crypto, place.seal)
   const ended = Promise.withResolvers<Down>()
-  const challenged = Promise.withResolvers<string>()
+  const challenged = Promise.withResolvers<Challenge>()
   const verdicts: Array<(verdict: Verdict) => void> = []
   const asked = new Map<number, Heard>()
   const queued: Array<{ readonly start: () => void; readonly heard: Heard }> = []
@@ -131,8 +135,8 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     return down
   }
 
-  const told = (said: LineTold): void => {
-    if (said.kind === "challenge") return challenged.resolve(said.nonce)
+  const told = (said: LineTold, opened: Seal): void => {
+    if (said.kind === "challenge") return challenged.resolve({ nonce: said.nonce, session: opened.session })
     if (said.kind === "admitted" || said.kind === "denied") return verdicts.shift()?.(said)
     const heard = asked.get(said.id)
     if (heard === undefined) return
@@ -149,11 +153,12 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
       seal = await hello.finish(bytes)
       return
     }
-    const read = await readSealed(seal, bytes)
+    const opened = seal
+    const read = await readSealed(opened, bytes)
     if (read.kind === "broken") throw new Error(read.why)
     if (read.frame.kind === "chunk") return asked.get(read.frame.id)?.bytes(read.frame.data)
     const said = readLineTold(read.frame.text)
-    if (said !== null) told(said)
+    if (said !== null) told(said, opened)
   }
 
   const dialing = await within(
@@ -173,6 +178,8 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
   )
   if (dialing.kind !== "open") return { kind: "down", down: { kind: "no-relay", why: dialing.why } }
   line = dialing.line
+  if (stop.aborted) return { kind: "down", down: close(1000, { kind: "dropped", why: STARTED_OVER }) }
+  stop.addEventListener("abort", () => void close(1000, { kind: "dropped", why: STARTED_OVER }), { once: true })
   staged("sealing")
   line.send(hello.hello)
 
@@ -211,27 +218,31 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     close: () => void close(1000, { kind: "dropped", why: "the phone closed the line" }),
   }
 
-  const nonce = await within(clock, SEAL_MS, Promise.race([challenged.promise, ended.promise]), (): Down => close(1000, { kind: "refused", why: UNSEALED }))
-  if (typeof nonce !== "string") return { kind: "down", down: nonce }
-  const theirs = theirsOf(await wholeOf(sealedLine, "GET", HEALTH_PATH, new Uint8Array()))
-  if (gone) return { kind: "down", down: await ended.promise }
-  if (theirs === null) return { kind: "down", down: close(1000, { kind: "refused", why: UNREAD_HEALTH }) }
-  const met = wireMet(ours, theirs)
-  if (met.kind === "differs") return { kind: "down", down: close(1000, { kind: "outdated", met }) }
-  staged("proving")
-  const session = seal === null ? "" : (seal as Seal).session
-  const message = admit.kind === "pair" ? pairMessage(place.seal, session, admit.code, nonce) : proveMessage(place.seal, session, nonce)
-  const signature = base64UrlOf(await crypto.sign(device.privateJwk, message))
-  const key = deviceKeyOf(device)
-  const verdict = await new Promise<Verdict | Down>((resolve) => {
-    verdicts.push(resolve)
-    void ended.promise.then(resolve)
-    plain(lineControl(admit.kind === "pair" ? { kind: "pair", code: admit.code, key, name: admit.name, signature } : { kind: "prove", key, signature }))
-  })
-  if (verdict.kind === "denied") {
-    close(1000, { kind: "unpaired", why: verdict.why })
-    return { kind: "denied", why: verdict.why }
+  const challenge = await within(clock, SEAL_MS, Promise.race([challenged.promise, ended.promise]), (): Down => close(1000, { kind: "refused", why: UNSEALED }))
+  if (!("nonce" in challenge)) return { kind: "down", down: challenge }
+
+  const proved = async ({ nonce, session }: Challenge): Promise<Opening> => {
+    const theirs = theirsOf(await wholeOf(sealedLine, "GET", HEALTH_PATH, new Uint8Array()))
+    if (gone) return { kind: "down", down: await ended.promise }
+    if (theirs === null) return { kind: "down", down: close(1000, { kind: "refused", why: UNREAD_HEALTH }) }
+    const met = wireMet(ours, theirs)
+    if (met.kind === "differs") return { kind: "down", down: close(1000, { kind: "outdated", met }) }
+    staged("proving")
+    const message = admit.kind === "pair" ? pairMessage(place.seal, session, admit.code, nonce) : proveMessage(place.seal, session, nonce)
+    const signature = base64UrlOf(await crypto.sign(device.privateJwk, message))
+    const key = deviceKeyOf(device)
+    const verdict = await new Promise<Verdict | Down>((resolve) => {
+      verdicts.push(resolve)
+      void ended.promise.then(resolve)
+      plain(lineControl(admit.kind === "pair" ? { kind: "pair", code: admit.code, key, name: admit.name, signature } : { kind: "prove", key, signature }))
+    })
+    if (verdict.kind === "denied") {
+      close(1000, { kind: "unpaired", why: verdict.why })
+      return { kind: "denied", why: verdict.why }
+    }
+    if (verdict.kind !== "admitted") return { kind: "down", down: verdict }
+    return { kind: "open", line: sealedLine, admitted: verdict }
   }
-  if (verdict.kind !== "admitted") return { kind: "down", down: verdict }
-  return { kind: "open", line: sealedLine, admitted: verdict }
+
+  return within(clock, PROVE_MS, proved(challenge), (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", why: UNPROVED }) }))
 }

@@ -24,7 +24,10 @@ export type SceneDaemon = {
   tell(line: string): void
   wire(mark: string | null): void
   answering(on: boolean): void
+  quiet(stage: Quiet): void
 }
+
+export type Quiet = "health" | "proof" | null
 
 const bodyOf = (frame: Frame): { readonly status: number; readonly body: unknown } => {
   if (frame.kind === "error") return { status: frame.status, body: { error: frame.error } }
@@ -45,6 +48,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   let mark: string | null = WIRE_MARK
   const known = new Set<string>([device.publicJwk.x!])
   let spent = false
+  let silent: Quiet = null
 
   const answer = (_url: string, far: FarEnd) => {
     pipes += 1
@@ -79,6 +83,8 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     }
     const control = async (text: string): Promise<void> => {
       const said = readLineAsk(text)
+      if (silent === "health" && said?.kind === "request") return
+      if (silent === "proof" && (said?.kind === "prove" || said?.kind === "pair")) return
       if (said?.kind === "request" && said.bytes === 0) return served(said, "")
       if (said?.kind === "request") return void filling.set(said.id, { asked: said, pieces: [], have: 0 })
       if (said?.kind === "pair") {
@@ -144,5 +150,8 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
       mark = next
     },
     answering,
+    quiet: (stage) => {
+      silent = stage
+    },
   }
 }

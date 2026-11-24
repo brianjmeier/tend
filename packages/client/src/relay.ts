@@ -49,6 +49,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
   let current: SealedLine | null = null
   let failures = 0
   let timer: unknown = null
+  let opening = new AbortController()
 
   const become = (next: RelayState): void => {
     state = next
@@ -81,19 +82,22 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
 
   const dial = (): void => {
     const attempt = failures + 1
+    const mine = new AbortController()
+    opening = mine
     become({ kind: "dialling", attempt })
     const staged = (stage: Stage): void => {
-      if (state.kind !== "stopped") become({ kind: stage, attempt })
+      if (opening === mine && state.kind !== "stopped") become({ kind: stage, attempt })
     }
-    void openLine(reach, sealed, sealed.key, { kind: "prove" }, ours, staged).then((opening) => {
-      if (opening.kind === "denied") return fall({ kind: "unpaired", why: opening.why })
-      if (opening.kind === "down") return fall(opening.down)
-      if (state.kind === "stopped") return opening.line.close()
-      current = opening.line
+    void openLine(reach, sealed, sealed.key, { kind: "prove" }, ours, staged, mine.signal).then((opened) => {
+      if (opening !== mine) return opened.kind === "open" ? opened.line.close() : undefined
+      if (opened.kind === "denied") return fall({ kind: "unpaired", why: opened.why })
+      if (opened.kind === "down") return fall(opened.down)
+      if (state.kind === "stopped") return opened.line.close()
+      current = opened.line
       failures = 0
       become({ kind: "up" })
-      void opening.line.ended.then((down) => {
-        if (current === opening.line) fall(down)
+      void opened.line.ended.then((down) => {
+        if (current === opened.line) fall(down)
       })
     })
   }
@@ -192,12 +196,14 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
     },
     again: () => {
       if (state.kind === "up" && current !== null) return check(current)
-      if (state.kind !== "waiting" && state.kind !== "outdated") return
+      if (state.kind !== "waiting" && state.kind !== "outdated" && !onItsWay(state)) return
+      opening.abort()
       if (timer !== null) clock.clearTimeout(timer)
       timer = null
       dial()
     },
     stop: () => {
+      opening.abort()
       if (timer !== null) clock.clearTimeout(timer)
       timer = null
       become({ kind: "stopped" })

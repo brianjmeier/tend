@@ -83,7 +83,7 @@ export const pairFrom = async (link: string, name: string, reach: Reach, ours: W
   step("dialling")
   const key: KeyPair = await reach.crypto.mint("sign")
   const place = { relay: read.link.relay, route: read.link.route, seal: read.link.seal }
-  const opening = await openLine(reach, place, key, { kind: "pair", code: read.link.code, name: named }, ours, step)
+  const opening = await openLine(reach, place, key, { kind: "pair", code: read.link.code, name: named }, ours, step, new AbortController().signal)
   if (opening.kind === "denied") return { kind: "denied", why: opening.why }
   if (opening.kind === "down") return { kind: "down", down: opening.down }
   opening.line.close()
