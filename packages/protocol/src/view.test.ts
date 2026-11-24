@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeView, DRAWN_KINDS, pressesOf, pressKept, undrawnIn, undrawnRefusal, unreadIn, VIEW_DEPTH, type PressKept, type View } from "./view"
+import { decodeView, DRAWN_KINDS, pressesOf, pressKept, progressRefusal, undrawnIn, undrawnRefusal, unreadIn, VIEW_DEPTH, type PressKept, type View } from "./view"
 import { decodeWith, type At } from "./decode"
 import type { RegionId } from "./ids"
 import type { Json } from "./decode"
@@ -88,6 +88,18 @@ describe("what a view holds that the board does not draw inside a view", () => {
     expect(undrawnRefusal({ kind: "list", items: [face] })).toBe(
       "the view holds a view of kind face, which the board does not draw inside a view; the kinds it draws are stack, row, card, heading, prose, list, word, note, chip, progress, timeLeft, opens, press and grid",
     )
+  })
+})
+
+describe("a progress drawn in a view", () => {
+  test("is refused when its max is 0 or its value is past its max, at any depth, in words that say why, and one within its max is not", () => {
+    const inCard = (value: number, max: number): View => ({ kind: "card", items: [{ kind: "row", items: [{ kind: "progress", value, max }] }] })
+    expect([progressRefusal(inCard(2, 0)), progressRefusal(inCard(7, 5)), progressRefusal(inCard(5, 5)), progressRefusal(inCard(0, 5))]).toEqual([
+      "a progress's max is 0, and a progress counts toward a max above 0",
+      "a progress at 7 of 5 is past its max, and a progress's value is at most its max",
+      null,
+      null,
+    ])
   })
 })
 

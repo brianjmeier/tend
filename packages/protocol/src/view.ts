@@ -185,6 +185,16 @@ export const undrawnIn = (drawn: View): readonly UndrawnKind[] => (isDrawn(drawn
 
 const DRAWN_WORDS = `${DRAWN_KINDS.slice(0, -1).join(", ")} and ${DRAWN_KINDS.at(-1)}`
 
+const viewsIn = (drawn: View): readonly View[] => [drawn, ...within(drawn).flatMap(viewsIn)]
+
+const progressWords = (drawn: View): readonly string[] => {
+  if (drawn.kind !== "progress") return []
+  if (drawn.max === 0) return ["a progress's max is 0, and a progress counts toward a max above 0"]
+  return drawn.value > drawn.max ? [`a progress at ${drawn.value} of ${drawn.max} is past its max, and a progress's value is at most its max`] : []
+}
+
+export const progressRefusal = (drawn: View): string | null => viewsIn(drawn).flatMap(progressWords)[0] ?? null
+
 const PAGE_DRAWN = "the view is a page, and a page is not drawn as a view: a toolkit puts it up with tend.page, an agent with board.page"
 
 const heldWords = (kind: UndrawnKind): string => (kind === "unknown" ? "a view the board does not read" : `a view of kind ${kind}, which the board does not draw inside a view`)

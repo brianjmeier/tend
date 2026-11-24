@@ -162,6 +162,13 @@ describe("board.draw", () => {
     expect(kindOf(await drawer.call("board.draw", { region: "canvas", view: JSON.stringify(every) }))).toBe("done")
   })
 
+  test("a progress past its max is refused in words, and nothing is drawn", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const answer = await drawer.call("board.draw", { region: "canvas", view: JSON.stringify({ kind: "progress", value: 7, max: 5 }) })
+    expect([kindOf(answer), whyOf(answer), g.record().draws]).toEqual(["invalid", "a progress at 7 of 5 is past its max, and a progress's value is at most its max: nothing was drawn", []])
+  })
+
   test("the tools that draw and propose say the rule: what you draw is this garden's, look for a kept component or a tool that draws first, and keeping one is the person's to ask for", () => {
     const says = [board.tools.draw, board.tools.page, board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says)
     expect(says.every((words) => words.includes("What you draw is this garden's.") && words.includes("look for a kept component or a tool that draws it") && words.includes("keeping one is the person's to ask for"))).toBe(true)

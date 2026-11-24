@@ -334,6 +334,17 @@ describe("a drawn view keeps its shape", () => {
     expect([progress.textContent, bar.getAttribute("aria-valuenow"), bar.getAttribute("aria-valuemax"), bar.getAttribute("aria-valuetext")]).toEqual(["2 of 5", "2", "5", "2 of 5"])
   })
 
+  test("a progress kept from before with a max of 0 or a value past its max still says its numbers, and never fills past its end", () => {
+    const shown = (value: number, max: number) => {
+      const bar = onTheMac({ kind: "progress", value, max }).querySelector("[role=progressbar]")!
+      return [bar.parentElement!.textContent, Number(bar.getAttribute("aria-valuenow")) <= Number(bar.getAttribute("aria-valuemax")), (bar.firstElementChild as HTMLElement).style.width]
+    }
+    expect([shown(2, 0), shown(7, 5)]).toEqual([
+      ["2 of 0", true, "0%"],
+      ["7 of 5", true, "100%"],
+    ])
+  })
+
   test("a time left is the kit's shrinking bar, saying the time left", () => {
     const bar = onTheMac({ kind: "timeLeft", startedAt: new Date(FAKE_START).toISOString(), ms: 90_000 }).querySelector("[role=progressbar]")!
     expect([bar.getAttribute("aria-label"), bar.getAttribute("aria-valuetext")]).toEqual(["Time left", "90 seconds left"])

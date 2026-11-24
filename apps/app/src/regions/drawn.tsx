@@ -67,7 +67,7 @@ function Progress({ value, max }: { readonly value: number; readonly max: number
   const share = max === 0 ? 0 : Math.min(100, (value / max) * 100)
   return (
     <div data-progress="" className="flex min-w-0 items-center gap-2 text-meta text-muted">
-      <span role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-valuetext={words} className="relative h-[6px] w-[120px] max-w-full flex-none overflow-hidden rounded-full bg-line">
+      <span role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(value, max)} aria-valuetext={words} className="relative h-[6px] w-[120px] max-w-full flex-none overflow-hidden rounded-full bg-line">
         <span className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${share}%` }} />
       </span>
       <span className="tabular-nums">{words}</span>
