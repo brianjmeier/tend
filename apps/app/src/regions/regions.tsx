@@ -12,7 +12,11 @@ import type {
   Drawing,
   DrawingView,
   FaceState,
+  HeldView,
+  HoldingView,
+  HoldsView,
   LineTone,
+  ListenerLine,
   ListView,
   NameView,
   Palette,
@@ -721,6 +725,64 @@ function AlwaysRunning({ title, view }: { readonly title: string | null; readonl
   )
 }
 
+function HeldRows({ held }: { readonly held: HeldView }) {
+  if (held.kind === "only") return <p className="m-0 text-meta text-muted">{held.words}</p>
+  return (
+    <ul className="m-0 list-none p-0">
+      {held.toolkits.map((toolkit) => (
+        <li key={toolkit.key} className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-0.5">
+          <span className="text-ui font-medium text-ink">{toolkit.name}</span>
+          <span className="min-w-0 text-meta text-muted">{toolkit.why}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ListenerRow({ line }: { readonly line: ListenerLine }) {
+  return (
+    <li className="py-0.5">
+      <p className="m-0 text-ui text-ink">{line.says}</p>
+      {line.failed === null ? null : (
+        <p data-failed={line.trouble ? "trouble" : "past"} className={cx("m-0 text-meta", line.trouble ? "text-amber" : "text-muted")}>
+          {line.failed}
+        </p>
+      )}
+    </li>
+  )
+}
+
+function Holding({ holding }: { readonly holding: HoldingView }) {
+  return (
+    <section aria-label={holding.name} className="flex min-w-0 flex-col gap-1 border-t border-line py-2">
+      <header className="flex h-6 min-w-0 items-center gap-2">
+        <b className="min-w-0 truncate text-row-title font-medium text-ink">{holding.name}</b>
+        <RoleChip role={holding.role} palette={holding.palette} />
+      </header>
+      <HeldRows held={holding.held} />
+      {holding.listeners.length === 0 ? null : (
+        <ul className="m-0 list-none p-0">
+          {holding.listeners.map((line) => (
+            <ListenerRow key={line.key} line={line} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Holds({ title, view }: { readonly title: string | null; readonly view: HoldsView }) {
+  return (
+    <>
+      <RegionHeading title={title} count={null} voice="quiet" end={null} />
+      {view.says === null ? null : <Quiet words={view.says} />}
+      {view.tendies.map((holding) => (
+        <Holding key={holding.tendy} holding={holding} />
+      ))}
+    </>
+  )
+}
+
 const PAGE_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
 
 const framed = (by: string, page: string, html: string): ReactNode => (
@@ -855,6 +917,7 @@ export const RENDERS: Renders = {
   drawn: Drawn,
   conversation: Conversation,
   canvas: Canvas,
+  holds: Holds,
 }
 
 export { RoleChip }
