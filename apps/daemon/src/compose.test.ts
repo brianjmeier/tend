@@ -7111,6 +7111,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const roundTwo = "https://github.test/shelf/pull/7 at def5678: the lid stays on a full jar."
   const findings = "abc1234\nsrc/shelf.ts:4 drops the lid when the jar is full."
   const approval = "def5678: ran the shelf tests and the typecheck; the lid finding holds no more."
+  const quoted = (words: string): string => words.split("\n").map((line) => `> ${line}`).join("\n")
 
   const wholeLoop = async (daemon: Loop & { readonly head: TendyId }, run: Act) => {
     const builder = await startLoop(daemon, run)
@@ -7144,7 +7145,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const builderLine = seen.fixed.find((one) => one.id === seen.builder)
     expect([seen.firstIn.kind, seen.reviewer.parent, builderLine?.parent, seen.brief.length, seen.brief[0]?.includes(seen.name), seen.brief[0]?.includes(roundOne)]).toEqual(["done", daemon.head, daemon.head, 1, false, false])
     expect(seen.read).toEqual({ kind: "done", done: { work: roundTwo, round: 2 } } as never)
-    expect([seen.woken.length, seen.woken[0]?.includes(`${CHANGES}\n\n${findings}`)]).toEqual([1, true])
+    expect([seen.woken.length, seen.woken[0]?.includes(`${CHANGES}\n\n${quoted(findings)}`)]).toEqual([1, true])
     expect([seen.toReviewer.length, seen.reviewersMidway.map((one) => one.id)]).toEqual([1, [seen.reviewer.id]])
     expect([builderLine?.role, finalLines.filter((one) => one.role === "reviewer").map((one) => one.id), finalLines.some((one) => one.id === seen.builder && one.parent === daemon.head), toHead]).toEqual(["fixer", [], true, []] as never)
     expect(later.map((words) => words.slice(0, words.indexOf(":\n\n") + 1))).toEqual([CHANGES, APPROVED])
@@ -7274,7 +7275,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const later = await stepped(daemon.clock, async () => delivered(daemon, REMINDED), () => false, 3 * LOOK_MS / STEP_MS)
     const toHead = await mailRows(daemon, daemon.head)
     await daemon.stop()
-    expect([reminded.length, later.length, woken.map((words) => words.includes(`${CHANGES}\n\n${findings}`)), toHead]).toEqual([1, 1, [true], []] as never)
+    expect([reminded.length, later.length, woken.map((words) => words.includes(`${CHANGES}\n\n${quoted(findings)}`)), toHead]).toEqual([1, 1, [true], []] as never)
   }, 60_000)
 
   test("the daemon restarts between the hand-in and the review, and the loop finishes with one Reviewer", async () => {
@@ -7295,7 +7296,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(second, builder, APPROVED)
     await second.stop()
     expect([answered.kind, fixed.find((one) => one.id === builder)?.role, fixed.filter((one) => one.role === "reviewer").map((one) => one.id), letters.length]).toEqual(["done", "fixer", [], 1] as never)
-    expect(letters.map((words) => words.slice(words.indexOf(APPROVED)))).toEqual([`${APPROVED}\n\n${approval}\n\nYou wear the Fixer now. Your work has no pull request, so nothing leaves draft by itself.`])
+    expect(letters.map((words) => words.slice(words.indexOf(APPROVED)))).toEqual([`${APPROVED}\n\n${quoted(approval)}\n\nYou wear the Fixer now. Your work has no pull request, so nothing leaves draft by itself.`])
   }, 60_000)
 
   const OWED_LOOK_MS = 120_000

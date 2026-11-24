@@ -12,11 +12,13 @@ A review comes back to you as a letter. When it asks for changes, answer each fi
 
 export const changedLetter = "The work you review changed. Read it again with `review.work`, and post your review of it with `review.post`."
 
-export const changesLetter = (words: string): string => `Your work was reviewed, and changes are asked for:\n\n${words}\n\nAnswer each finding, then hand your work in again with \`review-loop.handIn\`.`
+const quoted = (words: string): string => words.split("\n").map((line) => `> ${line}`).join("\n")
 
-export const approvedLetter = (words: string): string => `Your work was reviewed and approved:\n\n${words}\n\nYou wear the Fixer now: what your pull request owes comes to you, and it leaves draft by itself once its checks pass.`
+export const changesLetter = (words: string): string => `Your work was reviewed, and changes are asked for:\n\n${quoted(words)}\n\nAnswer each finding, then hand your work in again with \`review-loop.handIn\`.`
 
-export const approvedUnpulledLetter = (words: string): string => `Your work was reviewed and approved:\n\n${words}\n\nYou wear the Fixer now. Your work has no pull request, so nothing leaves draft by itself.`
+export const approvedLetter = (words: string): string => `Your work was reviewed and approved:\n\n${quoted(words)}\n\nYou wear the Fixer now: what your pull request owes comes to you, and it leaves draft by itself once its checks pass.`
+
+export const approvedUnpulledLetter = (words: string): string => `Your work was reviewed and approved:\n\n${quoted(words)}\n\nYou wear the Fixer now. Your work has no pull request, so nothing leaves draft by itself.`
 
 export const NOT_A_PULL_REQUEST = "pullRequest is the link of your work's pull request, as https://github.com/<owner>/<repository>/pull/<number>, or the word none when the work has none: nothing is handed in"
 

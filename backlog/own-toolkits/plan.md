@@ -888,7 +888,9 @@ review-loop                       started by a call; belongs to the Tendy that c
     marked ready once its checks are green. Approved work with no pull
     request tells you once.
   - **Letters and role changes come from Tend,** naming no Tendy, so a
-    Builder that answers one wakes nobody. The head takes one turn.
+    Builder that answers one wakes nobody. The head takes one turn. A
+    review's words are quoted in the letter, each line marked, so none
+    of them reads as Tend's own.
   - **One Reviewer per Builder,** claimed before it starts and taken up
     again after a restart. A Reviewer ends with the work it reviewed.
 - **Needs:** HAND-4, EX-1. **Ticket:** OWN-04.
