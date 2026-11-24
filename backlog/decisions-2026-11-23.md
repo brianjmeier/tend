@@ -101,8 +101,11 @@ on `main`. Nothing in the app presses until PRESS-2.
 
 ## The review loop (LOOP-1 to LOOP-3)
 
-Built, reviewed by an agent that did not build it, and being fixed. It
-stays off `main` until after the install (W7).
+Built, reviewed by an agent that did not build it, fixed, and on `main`
+since Tend Gardens 0.1.2 was published without it (W7). **The next
+install carries it: your folder needs the loop first.** The five steps,
+and what to tell a Builder or a Fixer that is running when that install
+lands, are under LOOP-1 in `backlog/own-toolkits/plan.md`.
 
 | # | Decided | Over | Why | To change it |
 |---|---|---|---|---|
@@ -113,6 +116,9 @@ stays off `main` until after the install (W7).
 | L5 | A hand-in names its pull request in a field of its own, or says there is none. Approved work with no pull request tells you once that it was approved. | Reading the first link out of the Builder's words; saying nothing. | A hand-in that mentions another pull request first got that one marked ready. | None. |
 | L6 | The Reviewer keeps `garden.peers` and can start a Tendy beside itself, as every role can. | Taking those from the Reviewer too. | The plan says `garden.peers` stays; only its mail was to go. A Tendy it starts could write to the Builder, so the wall is against a careless Reviewer, not a determined one. | A ruling of yours; then one line in the role. |
 | L7 | A Reviewer's read of the work goes to Safety's reviewer, as every read does. | Passing it by rule. | Your ruling of 15 October: no read skips the checker. It costs one more model call per review. | One line in `toolkits/safety-rules/judging.ts`. |
+| L8 | The loop landed as soon as 0.1.2 was published, though your app had not yet taken 0.1.2. | Holding it until the app runs 0.1.2. | W7 held it so that no build with the loop is installed before your folder holds it. 0.1.2 is built and published without it; what your app takes is that build, whenever you press. Later blocks (the reader, a project garden) build on the loop. | The next install is the line: I do not run one until your folder holds the loop, or you say to. |
+| L9 | One Reviewer per Builder, claimed before it is started and taken up again after a restart; a claim that is not taken up within a minute is free again. | Starting a Reviewer on every hand-in. | Two hand-ins close together started two Reviewers, and a restart between the claim and the start left none. | One number, `CLAIM_MS`. |
+| L10 | The loop stays in `tests/own`, a folder laid out as yours, and is not shipped with Tend. | Shipping it as a stock toolkit. | Your ruling of 22 November: a loop is a toolkit of yours, and Tend names no flow. The cost is the five steps before the next install. | Move two files into `toolkits/`. |
 
 ## The phone and the iPad
 
@@ -158,6 +164,8 @@ is named, so you know how late it can still change cheaply.
 | F34 | A pairing link is not trusted. With no pairing kept, a link pairs at once and the screen names the relay it paired through. With one kept, a link never replaces it by itself: the app says one arrived and offers "Pair with this instead". | Pairing with whatever link arrives. | Any web page or app can ask iOS to open a `tend-gardens://` link, so a link could swap your Mac for someone's relay and daemon. | One screen. |
 | F35 | The shell is on `main` before the page knows it is on a phone, so the app today shows "The daemon is not reachable". | Holding the shell until the pairing screen lands. | Nothing ships the phone app, and PHONE-9 needs both. | None needed. |
 | W10 | Tend Gardens 0.1.2 is published from the install checkout and pushed, with the tag `gardens-v0.1.2`. Your app takes it when you press "Refresh to install" in its Settings: with the app already in Applications an install only publishes, and I cannot press in the app. | Removing the app and installing it afresh, which needs no press. | Removing your app to save one press is the wrong trade. | Say so and I do it that way. |
+| F37 | Your three rules for the relay, of 23 November, are rules of the phone plan: the line through a relay is sealed end to end and a relay reads no data; nothing needs a sign-in; the relay is one core with an adapter per host and runs on any computer. Two blocks, being built now, prove and document them: RELAY-1 (a relay that records every frame holds nothing that was said) and RELAY-2 (your own relay, with instructions). | Leaving them as things the code happens to do. | They were true of the old app and of its Rust version, and the seal and the relay on `main` are ports of those: same curve, same key agreement, same cipher, same label. Nothing proved them as one test, and the old relay's instructions, container file and start command had not come over. | None: they are yours. |
+| F38 | A relay on another computer is reached over `https` only; plain `http` is taken for a relay on this machine alone. A computer of your own gets `https` from Tailscale or from Caddy, both written out in the relay's instructions. | Taking plain `http` on a private network, so a computer at home needs no certificate. | It is the old app's rule, and the phone app lets a plain connection out to the device itself only. The seal would still keep the content closed; what a plain line gives away is who talks to whom and when, to anyone on that network. | One function, `relayRefusal`, and one line of the phone app's network rule. Say so and a home network needs no certificate. |
 
 ## Still yours, and not taken
 

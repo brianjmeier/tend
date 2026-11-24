@@ -4,7 +4,7 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, EX-1, PR-1, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, EX-1, PR-1, PR-3, PR-4, PR-5, the
 letter of PR-6, PRESS-1 and DRAW-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -855,6 +855,42 @@ review-loop                       started by a call; belongs to the Tendy that c
   gardens start Builders through it.** The installed 0.1.1 reviews a
   Builder's work from the Builder's own file. An install with this block
   and no loop stops that with no message.
+- **Built on 23 November,** and on `main` after Tend Gardens 0.1.2 was
+  published without it. 0.1.2 still reviews a Builder's work from the
+  Builder's own file. **The next install carries this block, and from
+  then nothing reviews a Builder that was not started through the loop.**
+  - **Before the next install, your folder needs the loop.** Five steps:
+    1. Copy `tests/own/toolkits/review-loop/index.ts` and `words.ts`
+       into `<your folder>/toolkits/review-loop/`.
+    2. Point Tend at your folder: Settings, This machine, "Your folder of
+       toolkits/ and roles/".
+    3. In the garden's settings, "Toolkits each role carries here": add
+       "Review loop" to the role that heads the garden.
+    4. That head starts a Builder with `review-loop.start`, giving it the
+       brief. A Builder started any other way is reviewed by nothing.
+    5. For reviews of pull requests, choose the repository under the
+       Reviewer's settings.
+  - **Tendies running when that install lands:**
+    - A Builder waiting on a review: its old Reviewer is ended, and the
+      Builder is started again through the loop with its brief.
+    - A Fixer waiting for green checks: nothing marks its pull request
+      ready any more. Tell it to call `pr.ready` once the checks pass.
+  - **What a Builder does:** it calls `review-loop.handIn` with its words
+    and its pull request's link, or says there is none. The loop starts
+    one Reviewer beside it, or tells the same one the work changed. The
+    Reviewer reads with `review.work` and answers with `review.post`:
+    approve, or ask for changes.
+  - **A verdict is for the work the Reviewer read.** One on work that
+    changed since is refused and the Reviewer reads again.
+  - **After three rounds** no fourth starts; one question is raised on
+    the Builder.
+  - **On approve** the Builder becomes a Fixer, and its pull request is
+    marked ready once its checks are green. Approved work with no pull
+    request tells you once.
+  - **Letters and role changes come from Tend,** naming no Tendy, so a
+    Builder that answers one wakes nobody. The head takes one turn.
+  - **One Reviewer per Builder,** claimed before it starts and taken up
+    again after a restart. A Reviewer ends with the work it reviewed.
 - **Needs:** HAND-4, EX-1. **Ticket:** OWN-04.
 
 ### LOOP-2. The same Reviewer on a pull request
@@ -869,6 +905,11 @@ review-loop                       started by a call; belongs to the Tendy that c
   posted on a pull request starts no Tendy and changes no role.
 - **Check:** `toolkits/pr/index.test.ts`, over the fake GitHub;
   `roles/reviewer/index.test.ts`.
+- **Built on 23 November.** The tool is `pr.startReviewer`. The verdict
+  is posted on GitHub as a comment that says it, pinned to the commit the
+  Reviewer read, never as an approval or a request for changes: Tend has
+  one GitHub token, yours. A Reviewer is started only on a pull request
+  of the repository its garden works in.
 - **Needs:** LOOP-1. **Ticket:** OWN-04.
 
 ### LOOP-3. The check that keeps roles apart
@@ -880,6 +921,8 @@ review-loop                       started by a call; belongs to the Tendy that c
 - **Proves:** each rule fails on a fixture that breaks it, with words
   naming the file and the line. The tree passes.
 - **Check:** `tooling/check-boundaries.test.ts`.
+- **Built on 23 November.** A role's words are read through the files it
+  imports, so words kept in a file beside the role are checked too.
 - **Needs:** LOOP-1. **Ticket:** OWN-04.
 
 ## The `pr` toolkit
