@@ -2758,7 +2758,7 @@ export type GitHubSays = "owes" | "owes nothing" | "merged" | "fault"
 type Looking = { readonly do: "look"; readonly github: GitHubSays | "not asked"; readonly fixers: number }
 
 export type HoldingStep =
-  | { readonly do: "open"; readonly by: "a Tendy" | "the person" }
+  | { readonly do: "open"; readonly by: "a Tendy" | "the person" | "a Tendy in a garden inside" }
   | { readonly do: "take"; readonly held: boolean }
   | { readonly do: "end the holder"; readonly by: "the person" | "its parent" }
   | { readonly do: "restore the ended" }
@@ -2787,6 +2787,7 @@ export type HoldingGiven = {
 
 const opened: HoldingStep = { do: "open", by: "a Tendy" }
 const openedByPerson: HoldingStep = { do: "open", by: "the person" }
+const openedInside: HoldingStep = { do: "open", by: "a Tendy in a garden inside" }
 const taken = (held: boolean): HoldingStep => ({ do: "take", held })
 const endedBy = (by: "the person" | "its parent"): HoldingStep => ({ do: "end the holder", by })
 const restored: HoldingStep = { do: "restore the ended" }
@@ -2810,10 +2811,11 @@ export const HOLDING_ROWS: readonly HoldingRow[] = [
   { fixer: "loaded", sequence: "open · the person ends the opener · the opener restored · look (owes): the restored opener holds nothing", steps: [opened, endedBy("the person"), restored, looked("owes", 1)] },
   { fixer: "loaded", sequence: "open · the person ends the opener · look (owes) · the opener restored · look", steps: [opened, endedBy("the person"), looked("owes", 1), restored, looked("not asked", 1)] },
   { fixer: "loaded", sequence: "a second Tendy that holds pr stands in the garden · open · the person ends the opener · look (owes) · look: one look per garden, so one Fixer", steps: [anotherLooker, opened, endedBy("the person"), looked("owes", 1), looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "a garden inside whose head holds pr · a Tendy in it opens · its parent ends it · look (owes) · look: the Fixer stands in that garden", steps: [openedInside, endedBy("its parent"), looked("owes", 1), looked("not asked", 1)] },
   { fixer: "not loaded", sequence: "no Fixer role · open · the person ends the opener · look (owes) · look (owes): the start is refused, and said once", steps: [opened, endedBy("the person"), looked("owes", 0), looked("owes", 0)] },
 ]
 
-const ALL_HELD = { "one live holder at most": true, "what owes is held, or said once": true, "said at most once": true, "Fixers within orphanings": true }
+const ALL_HELD = { "one live holder at most": true, "what owes is held, or said once": true, "said at most once": true, "Fixers within orphanings": true, "Fixers stand in the pull request's garden": true }
 
 const expectedOf = (step: HoldingStep, at: number): Json => {
   switch (step.do) {
@@ -2851,6 +2853,7 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
       let ended: TendyId | null = null
       let orphanings = 0
       let owing = false
+      let garden: TendyId = b.home
       const home = async (): Promise<Tend> => b.tendOf(b.home)
       const worn = async (role: string, kept: TendyId | null): Promise<TendyId> => kept ?? tendyOf(await b.wear(role))
       const holdersNow = async (): Promise<readonly TendyId[]> => {
@@ -2862,7 +2865,8 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
       const invariant = async (fixers: number): Promise<Json> => {
         const held = (await holdersNow()).length
         const said = await saidWhyNot()
-        return { "one live holder at most": held <= 1, "what owes is held, or said once": !owing || held === 1 || said === 1, "said at most once": said <= 1, "Fixers within orphanings": fixers <= orphanings }
+        const placed = (await home()).roster().entries.filter((entry) => entry.role === given.fixer).every((entry) => entry.parent === garden)
+        return { "one live holder at most": held <= 1, "what owes is held, or said once": !owing || held === 1 || said === 1, "said at most once": said <= 1, "Fixers within orphanings": fixers <= orphanings, "Fixers stand in the pull request's garden": placed }
       }
       const endAs = async (by: "the person" | "its parent", holder: TendyId): Promise<Answer> => {
         if (by === "the person") return b.endByPerson(holder)
@@ -2898,6 +2902,12 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
             if (step.by === "the person") {
               orphanings += 1
               return { step: at, opened: kindOf(await b.press(given.open.call, given.open.input)) }
+            }
+            if (step.by === "a Tendy in a garden inside") {
+              taker = await worn(given.taker, taker)
+              garden = taker
+              opener = startedBy(await (await b.tendOf(taker)).start(given.opener, "Open the pull request.", "inside"))
+              if (opener === null) return { step: at, opened: "no opener started inside" }
             }
             opener = await worn(given.opener, opener)
             return { step: at, opened: kindOf(await (await b.tendOf(opener)).call(given.open.call, given.open.input)) }
