@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { bindsSource, ComponentId, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, withProposal, type GardenBoard, type Json, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { bindsSource, ComponentId, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, ToolkitId, withProposal, type GardenBoard, type Json, type ListenerRan, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { holding, NOTHING_HELD, type Code, type Handed, type Held, type KeptCarry } from "../../../../packages/tend/src/holding"
+import { PartName } from "../../../../packages/tend/src/ids"
+import type { RosterEntry } from "../../../../packages/tend/src/ports"
+import type { Toolkit } from "../../../../packages/tend/src/toolkit"
+import { done } from "../../../../packages/tend/src/answers"
+import { localMachine } from "../../../../packages/world/src/index"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -11,7 +17,7 @@ import { loadRegistry, toolkitsPicked, type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import { openWriter, type Writer } from "../state/index"
 import { startedBoard } from "../../../../packages/tend/src/starts"
-import { boardKey, boards, catalogueOf, forgetSavedTemplates, shownBoard, type Boards, type Place } from "./index"
+import { boardKey, boards, catalogueOf, forgetSavedTemplates, heldShown, shownBoard, type Boards, type Place } from "./index"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
@@ -485,5 +491,52 @@ describe("the stock board a Fixer gets", () => {
     const owner = data.tendies[1]!
     const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, published: [...data.published, { name: "pr.landable", value: MAY_MERGE, at: "2026-11-11T11:29:00.000Z" }] }, FIXTURE_NOW)
     expect(shown.regions.find((one) => one.region.id === "landable")?.view).toEqual({ shape: "list", view: MAY_MERGE })
+  })
+})
+
+describe("what each Tendy holds, as a garden's board reads it", () => {
+  const kit = (id: string, name: string, base: boolean): Toolkit =>
+    defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, components: {}, ended: async () => {} })
+  const review = defineToolkit({
+    id: "review",
+    name: "Review",
+    settings: [],
+    secrets: [],
+    tools: {},
+    listens: [],
+    publishes: {},
+    base: false,
+    supervises: null,
+    parts: { author: { tools: {}, fills: {}, listens: [{ id: "nudge", every: 60_000, when: async () => null, then: async () => ({ kind: "settled" }) }], skills: [], owes: null } },
+    components: {},
+    ended: async () => {},
+  })
+  const toolkits = [kit("hours", "Hours", false), kit("lamp", "Lamp", false), kit("bell", "Bell", false), kit("garden", "Garden", true), review]
+  const keeper = defineRole({ id: "keeper", tools: ["garden.look", "lamp.look", "ghost.haunt"], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["hours"], worksIn: { kind: "folder" } })
+  const code: Code = { role: (id) => (id === keeper.id ? keeper : null), toolkit: (id) => toolkits.find((one) => one.id === id) ?? null }
+  const SAGE = TendyId.spelled("t-sage")
+  const entry: RosterEntry = { id: FERN, name: "Fern", role: keeper.id, parent: HOME, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null }
+  const ran: readonly ListenerRan[] = [{ listener: "review.nudge", looked: "2026-11-24T10:00:00.000Z", acted: null, failed: { at: "2026-11-24T09:00:00.000Z", what: "crashed", why: "review.nudge crashed: no pull request" } }]
+
+  test("each toolkit once, by its name, with every reason it is held: the role's file, every role, the nearest garden that adds it, or who handed which part; and each listener with what it last did", () => {
+    const kept: readonly KeptCarry[] = [{ role: keeper.id, toolkit: ToolkitId.spelled("bell"), at: FERN }, { role: keeper.id, toolkit: ToolkitId.spelled("bell"), at: HOME }]
+    const handed: readonly Handed[] = [{ toolkit: ToolkitId.spelled("review"), part: PartName.spelled("author"), by: SAGE }]
+    const held = holding(() => code, () => kept, () => handed).holds(entry)
+    expect(heldShown(code, held, ran)).toEqual({
+      toolkits: [
+        { toolkit: ToolkitId.spelled("garden"), name: "Garden", from: [{ kind: "base" }] },
+        { toolkit: ToolkitId.spelled("lamp"), name: "Lamp", from: [{ kind: "role" }] },
+        { toolkit: ToolkitId.spelled("hours"), name: "Hours", from: [{ kind: "role" }] },
+        { toolkit: ToolkitId.spelled("bell"), name: "Bell", from: [{ kind: "garden", at: FERN }] },
+        { toolkit: ToolkitId.spelled("review"), name: "Review", from: [{ kind: "handed", part: "author", by: SAGE }] },
+      ],
+      listeners: ran,
+    })
+  })
+
+  test("a toolkit held for two reasons is one row with both, and a Tendy holding nothing is listed with nothing", () => {
+    const both: Held = { ...NOTHING_HELD, toolkits: [ToolkitId.spelled("lamp")], why: [{ toolkit: ToolkitId.spelled("lamp"), from: { kind: "role" } }, { toolkit: ToolkitId.spelled("lamp"), from: { kind: "handed", part: "author", by: SAGE } }] }
+    expect(heldShown(code, both, []).toolkits).toEqual([{ toolkit: ToolkitId.spelled("lamp"), name: "Lamp", from: [{ kind: "role" }, { kind: "handed", part: "author", by: SAGE }] }])
+    expect(heldShown(code, NOTHING_HELD, [])).toEqual({ toolkits: [], listeners: [] })
   })
 })

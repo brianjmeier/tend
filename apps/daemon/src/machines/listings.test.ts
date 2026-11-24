@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, PageId, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, type Ask, type GardenBoard, type Hand, type Json, type Thread } from "../../../../packages/protocol/src/index"
+import { AskId, HOLDS_NOTHING, PageId, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, type Ask, type GardenBoard, type Hand, type Json, type Thread } from "../../../../packages/protocol/src/index"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
@@ -46,6 +46,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   board: BOARD,
   troubles: [],
   components: [],
+  holds: HOLDS_NOTHING,
 })
 
 const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()
@@ -197,6 +198,16 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     b.life.abort()
     expect([b.listings.tendies(), reported.splice(0)]).toEqual([[tendy("t-a"), tendy("t-b")], []])
+  })
+
+  test("a line from a daemon built before what a Tendy holds was listed reads as one holding nothing, and nothing is reported", async () => {
+    const b = await bench()
+    const older = (id: string): Json => Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "holds"))
+    b.far.listed = liveLines([older("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.tendies().map((one) => one.holds), reported.splice(0)]).toEqual([[HOLDS_NOTHING], []])
   })
 
   test("a listing kept in the shape main writes today, its lines without troubles or components, reads after a reopen as lines in no trouble", async () => {

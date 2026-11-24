@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
-import { AskId, GIVE_CALL, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { AskId, GIVE_CALL, HOLDS_NOTHING, NO_EDITS, RoleId, TendyId, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixture, fixtureBodies, gardenerInsideFixture, HAZEL, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -64,6 +64,7 @@ const sprout: Tendy = {
   board: startingBoard("garden"),
   troubles: [],
   components: [],
+  holds: HOLDS_NOTHING,
 }
 
 const HOME_PROPOSAL = "p-home-1"

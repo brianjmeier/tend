@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type Catalogue, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type Catalogue, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
@@ -112,6 +112,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   board: shippedBoard("garden"),
   troubles: [],
   components: [],
+  holds: HOLDS_NOTHING,
 })
 
 const tendies = (): readonly Tendy[] =>

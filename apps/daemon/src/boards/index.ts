@@ -16,10 +16,14 @@ import {
   type Proposed,
   type Proposer,
   type Catalogue,
+  type HeldToolkit,
+  type ListenerRan,
   type Subject,
+  type TendyHolds,
   type TendyId,
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
+import type { Code, Held as Holds } from "../../../../packages/tend/src/holding"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { componentCatalogue } from "../../../../packages/tend/src/starts"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
@@ -85,6 +89,14 @@ export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): Ca
     ...CORE_SOURCES,
   },
   components: componentCatalogue(registry.toolkits()),
+})
+
+export const heldShown = (code: Pick<Code, "toolkit">, held: Holds, ran: readonly ListenerRan[]): TendyHolds => ({
+  toolkits: [...new Set(held.why.map((one) => one.toolkit))].flatMap((id): readonly HeldToolkit[] => {
+    const toolkit = code.toolkit(id)
+    return toolkit === null ? [] : [{ toolkit: id, name: toolkit.name, from: held.why.filter((one) => one.toolkit === id).map((one) => one.from) }]
+  }),
+  listeners: ran,
 })
 
 type Target = { readonly kind: "target"; readonly tendy: TendyId; readonly name: string; readonly starter: GardenBoard } | { readonly kind: "refused"; readonly why: string }

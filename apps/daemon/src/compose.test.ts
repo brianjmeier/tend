@@ -2299,6 +2299,19 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect(pair.reports).toEqual([])
   })
 
+  test("what a Tendy on devbox holds, and why, is answered by devbox and reaches Home's data as devbox says it", async () => {
+    const pair = await linkedPair("yolo")
+    const home = await homeOf(pair.home)
+    const far = await startOn(pair.home, home, "devbox", "yolo")
+    await listedOn(pair.home, far)
+    const there = (await firstData(pair.far())).data.tendies.find((one) => one.id === far)?.holds
+    const here = (await firstData(pair.home)).data.tendies.find((one) => one.id === far)?.holds
+    await pair.stop()
+    expect(there?.toolkits.find((one) => one.toolkit === "crew")?.from).toEqual([{ kind: "role" }])
+    expect(here).toEqual(there!)
+    expect(pair.reports).toEqual([])
+  })
+
   test("a far Tendy's facts reach Home's tendies.hosting over the link, read again the same", async () => {
     const pair = await linkedPair("yolo")
     const home = await homeOf(pair.home)

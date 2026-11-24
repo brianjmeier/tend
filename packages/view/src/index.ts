@@ -21,6 +21,7 @@ import {
   type RoleInfo,
   type Shape,
   type Subject,
+  type TendyHolds,
   type TendyId,
   type TendyLine,
   type Thread,
@@ -41,6 +42,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly board: GardenBoard
   readonly troubles: readonly RegionTrouble[]
   readonly components: readonly ListedComponent[]
+  readonly holds: TendyHolds
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }

@@ -55,6 +55,7 @@ import {
   type TakenBack,
   type SettingId,
   type Stopping,
+  type TendyHolds,
   type TendyHosting,
   type TendyLine,
   type TendyResult,
@@ -112,6 +113,7 @@ export type TendiesOptions = {
   readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At; readonly program: boolean } | null
   readonly held: (tendy: TendyId) => Until | null
   readonly dismissAsks: (tendy: TendyId) => Promise<void>
+  readonly holds: (entry: RosterEntry) => TendyHolds
   readonly report: Report
 }
 
@@ -1530,7 +1532,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const tendyOf = (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, ...boardShown(entry) }
+    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, ...boardShown(entry), holds: options.holds(rosterEntry(entry)) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

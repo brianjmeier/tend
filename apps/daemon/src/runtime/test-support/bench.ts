@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, pickedReply, ProgramName, RoleId, SayId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, RoleId, SayId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
 import { sourcesOnly } from "../../../../../packages/protocol/test-support/garden-boards"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
@@ -216,6 +216,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
+    holds: () => HOLDS_NOTHING,
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)

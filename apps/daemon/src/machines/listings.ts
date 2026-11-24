@@ -1,4 +1,4 @@
-import { archivedLine, ask, at, decodeGardenBoard, listedComponent, regionTrouble, decodeWith, from, isRecord, json, list, listItem, madeOrUnknown, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { archivedLine, ask, at, decodeGardenBoard, HOLDS_NOTHING, listedComponent, regionTrouble, tendyHolds, decodeWith, from, isRecord, json, list, listItem, madeOrUnknown, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -86,9 +86,9 @@ const lineFields = {
   activeAt: at,
 }
 
-const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent) })
+const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGardenBoard } as Decoder<GardenBoard>, troubles: list(regionTrouble), components: list(listedComponent), holds: tendyHolds })
 
-const LISTED_SINCE = { troubles: [], components: [] } as const
+const LISTED_SINCE = { troubles: [], components: [], holds: HOLDS_NOTHING } as const
 
 const listedBeforeTroubles = (value: unknown): unknown => (isRecord(value) ? { ...Object.fromEntries(Object.entries(LISTED_SINCE).filter(([key]) => !Object.hasOwn(value, key))), ...value } : value)
 

@@ -107,7 +107,11 @@
         "name": "juniper",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-moss",
@@ -195,7 +199,11 @@
         "name": "moss",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-tidal-wren",
@@ -267,7 +275,11 @@
         "name": "tidal wren",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-quiet-heron",
@@ -338,7 +350,11 @@
         "name": "quiet heron",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-calm-moth",
@@ -410,7 +426,11 @@
         "name": "calm moth",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-dusk-otter",
@@ -480,7 +500,11 @@
         "name": "dusk otter",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-fern",
@@ -564,7 +588,11 @@
         "name": "fern",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-ember",
@@ -634,7 +662,77 @@
         "name": "ember",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [
+            {
+              "toolkit": "garden",
+              "name": "Garden",
+              "from": [
+                {
+                  "kind": "base"
+                }
+              ]
+            },
+            {
+              "toolkit": "pr",
+              "name": "Pull requests",
+              "from": [
+                {
+                  "kind": "role"
+                }
+              ]
+            },
+            {
+              "toolkit": "follow-ups",
+              "name": "Follow-ups",
+              "from": [
+                {
+                  "kind": "garden",
+                  "at": "t-fern"
+                }
+              ]
+            },
+            {
+              "toolkit": "review",
+              "name": "Review",
+              "from": [
+                {
+                  "kind": "role"
+                },
+                {
+                  "kind": "handed",
+                  "part": "author",
+                  "by": "t-fern"
+                }
+              ]
+            }
+          ],
+          "listeners": [
+            {
+              "listener": "pr.watch",
+              "looked": "2026-11-11T11:28:00.000Z",
+              "acted": "2026-11-11T10:02:00.000Z",
+              "failed": null
+            },
+            {
+              "listener": "follow-ups.due",
+              "looked": "2026-11-11T11:25:00.000Z",
+              "acted": null,
+              "failed": {
+                "at": "2026-11-11T11:25:00.000Z",
+                "what": "crashed",
+                "why": "follow-ups.due crashed: no pull request is held"
+              }
+            },
+            {
+              "listener": "review.nudge",
+              "looked": null,
+              "acted": null,
+              "failed": null
+            }
+          ]
+        }
       },
       {
         "id": "t-reed",
@@ -737,7 +835,11 @@
             ],
             "troubles": []
           }
-        ]
+        ],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-still-sedge",
@@ -808,7 +910,11 @@
         "name": "still sedge",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       },
       {
         "id": "t-pale-rush",
@@ -878,7 +984,11 @@
         "name": "pale rush",
         "startedAt": "2026-11-11T09:00:00.000Z",
         "troubles": [],
-        "components": []
+        "components": [],
+        "holds": {
+          "toolkits": [],
+          "listeners": []
+        }
       }
     ],
     "asks": [
