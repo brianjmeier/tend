@@ -4,7 +4,7 @@ import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/
 import type { Published } from "../../../../packages/tend/src/toolkit"
 import { sourceName, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
-import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
+import { keptWords, readSource, runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import type { ListenerSource } from "../../../../packages/tend/src/work"
 import { nowAt, stampOf, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -82,9 +82,6 @@ type Ran = { readonly looked: number | null; readonly acted: number | null; read
 
 const NOTHING_RAN: Ran = { looked: null, acted: null, failed: null }
 
-const FAILURE_WORDS_KEPT = 300
-
-const keptWords = (words: string): string => (words.length > FAILURE_WORDS_KEPT ? `${words.slice(0, FAILURE_WORDS_KEPT)}…` : words)
 
 const instantIn = (value: Json | undefined): number | null => (typeof value === "number" ? value : null)
 
@@ -185,12 +182,6 @@ const gardenReadings = (code: Registry, shown: readonly Shown[]): readonly Garde
       return [{ kind: "reading", key: readingKey(garden, source), toolkit: found.toolkit, named: source.name, every: found.published.every, published: found.published, garden, source }]
     }),
   )
-
-const readWords = (named: string, read: Read): SourceRead => {
-  if (read.kind === "read") return { kind: "read", value: read.value }
-  if (read.kind === "late") return { kind: "failed", why: `${named} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due` }
-  return { kind: "failed", why: `${named} could not be read: ${keptWords(wordsOf(read.error))}` }
-}
 
 const lateWords = (named: string): Error => new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`)
 
@@ -392,17 +383,11 @@ export const listeners = (options: ListenersOptions): Listeners => {
   }
 
   const readFor = async (unit: GardenReading, last: number): Promise<void> => {
-    const reading = withTend(hands.toolkit(unit.garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, unit.source.params)).then(
-      (value): Read => ({ kind: "read", value }),
-      (error: unknown): Read => ({ kind: "failed", error }),
-    )
-    const answer = await within(clock, TOOL_DEADLINE_MS, reading, (): Read => ({ kind: "late" }))
+    const read = await readSource(clock, unit.named, hands.toolkit(unit.garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, unit.source.params))
     if (units.get(unit.key) !== unit) return
-    const read = readWords(unit.named, answer)
     const text = JSON.stringify(read)
     const changed = kept.get(unit.key)?.text !== text
     kept.set(unit.key, { reading: { source: unit.source, read }, text })
-    if (changed && read.kind === "failed") report(`${unit.named} was not read for ${unit.garden}`, new Error(read.why))
     if (changed) touched()
     arm(unit.key, last)
   }

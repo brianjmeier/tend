@@ -17,13 +17,14 @@ import {
   type Json,
   type PageBody,
   type Refusal,
+  type SourceRead,
   type TendyId,
   type Thread,
   type ThreadId,
   type View,
 } from "../../protocol/src/index"
 import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
-import { thrownWords as wordsOf, within, type Branch, type Push, type World } from "../../world/src/index"
+import { thrownWords as wordsOf, within, type Branch, type Push, type Timers, type World } from "../../world/src/index"
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
@@ -384,6 +385,21 @@ export const withTend = async <T>(opening: Opening, work: (tend: Tend) => Promis
     opened.end()
   }
 }
+
+export const FAILURE_WORDS_KEPT = 300
+
+export const keptWords = (words: string): string => (words.length > FAILURE_WORDS_KEPT ? `${words.slice(0, FAILURE_WORDS_KEPT)}…` : words)
+
+export const readSource = (timers: Timers, named: string, opening: Opening, read: (tend: Tend) => Promise<Json>): Promise<SourceRead> =>
+  within(
+    timers,
+    TOOL_DEADLINE_MS,
+    withTend(opening, read).then(
+      (value): SourceRead => ({ kind: "read", value }),
+      (error: unknown): SourceRead => ({ kind: "failed", why: `${named} could not be read: ${keptWords(wordsOf(error))}` }),
+    ),
+    (): SourceRead => ({ kind: "failed", why: `${named} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due` }),
+  )
 
 export type Look = { readonly kind: "nothing" } | { readonly kind: "seen"; readonly seen: unknown } | { readonly kind: "crashed"; readonly words: string }
 

@@ -32,7 +32,7 @@ import {
 import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type Letter, type Maker, type Params, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
+import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { Taught } from "./fakes"
 
@@ -606,6 +606,48 @@ export const published = (make: MakeBench): void => {
         null,
         null,
       ])
+    })
+
+    const hanging = (read: () => Promise<Json>) => {
+      const row = (id: string, line: number) => ({ id, title: null, area: { column: 1, row: line, columns: 12, rows: 1 } })
+      const notes = defineToolkit({
+        id: "notes",
+        name: "Notes",
+        settings: [],
+        secrets: [],
+        tools: {},
+        listens: [],
+        publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read } },
+        base: false,
+        supervises: null,
+        parts: {},
+        components: {
+          kind: { params: ["kind"], regions: [{ ...row("list", 1), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
+          desk: [{ ...row("todo", 1), component: "notes.kind", params: { kind: "todo" } }],
+        },
+        ended: async () => {},
+      })
+      return { notes, stocker: defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" } }) }
+    }
+
+    test("a read of a source that takes parameters that throws is that reading failed, in its words cut at 300 characters", async () => {
+      const thrown = `the shelf is locked ${"x".repeat(400)}`
+      const { notes, stocker } = hanging(async () => {
+        throw new Error(thrown)
+      })
+      const b = await make([notes], [stocker])
+      const one = tendyOf(await b.wear("stocker"))
+      await b.advance(MINUTE)
+      expect(b.reading(one, "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept could not be read: ${thrown.slice(0, 300)}…` })
+    })
+
+    test("a read of a source that takes parameters that never returns is that reading failed once its deadline passes, and is read again only when next due", async () => {
+      const { notes, stocker } = hanging(() => new Promise(() => {}))
+      const b = await make([notes], [stocker])
+      const one = tendyOf(await b.wear("stocker"))
+      await b.advance(MINUTE)
+      await b.advance(TOOL_DEADLINE_MS)
+      expect(b.reading(one, "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due` })
     })
   })
 }

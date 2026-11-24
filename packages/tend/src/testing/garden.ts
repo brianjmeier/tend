@@ -83,7 +83,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -303,6 +303,7 @@ export const garden = (planted: Planted): Garden => {
   const running = new Map<string, Promise<void>>()
   const published = new Map<string, Json>()
   const readings = new Map<string, SourceRead>()
+  const inFlight = new Map<string, Promise<void>>()
   const kept = emptyRecord()
   const boards = new Map<TendyId, GardenBoard>()
   const keyed = new Map<string, Started>()
@@ -981,13 +982,13 @@ export const garden = (planted: Planted): Garden => {
       return null
     }
     if (unit.kind === "reading") {
-      readings.set(
-        unit.key,
-        await withTend(unit.opening, unit.read).then(
-          (value): SourceRead => ({ kind: "read", value }),
-          (error: unknown): SourceRead => ({ kind: "failed", why: `${unit.name} could not be read: ${wordsOf(error)}` }),
-        ),
-      )
+      if (inFlight.has(unit.key)) return null
+      const landing = readSource(fake.clock, unit.name, unit.opening, unit.read).then((read) => {
+        inFlight.delete(unit.key)
+        if (units().some((one) => one.key === unit.key)) readings.set(unit.key, read)
+      })
+      inFlight.set(unit.key, landing)
+      await settledSoon(landing)
       return null
     }
     const by = unit.opening.caller.who
@@ -1022,6 +1023,7 @@ export const garden = (planted: Planted): Garden => {
       due = units().filter((unit) => dueAt(unit) <= target)
     }
     fake.clock.advance(target - now())
+    await Promise.all([...inFlight.values()].map(settledSoon))
     return looked
   }
 
