@@ -1,0 +1,103 @@
+import { expect, test } from "bun:test"
+import { existsSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
+import { realWorld } from "../../../packages/world/src/real"
+import { phoneView } from "../../../packages/view/src/phone"
+import type { PhoneLine } from "../../../packages/protocol/src/phone"
+import { LINK_LADDER_MS, LINK_PING_MS } from "../../daemon/src/phone/link"
+import { TOLD } from "../../daemon/src/phone/told"
+import { startRelay } from "./program"
+import worker from "./worker"
+
+const REPOSITORY = resolve(import.meta.dir, "../../..")
+const README = resolve(import.meta.dir, "../README.md")
+
+const readme = async (): Promise<string> => (await Bun.file(README).text()).replace(/\s+/g, " ")
+
+const CONTROLS = ["challenge", "claim", "hello", "ping", "pong", "pipe-open", "pipe-close", "pipe-ack", "pipe-admitted", "refused"] as const
+type Every<Listed, All> = [All] extends [Listed] ? true : "a route control is missing from the list the README is held to"
+true satisfies Every<(typeof CONTROLS)[number], RouteControl["t"]>
+
+const sectionOf = (text: string, heading: string): string => {
+  const from = text.indexOf(`## ${heading}`)
+  const to = text.indexOf(" ## ", from + 3)
+  return text.slice(from, to === -1 ? undefined : to)
+}
+
+test("every file the README names is in the repository", async () => {
+  const named = [...new Set([...(await readme()).matchAll(/`((?:apps|packages|native)\/[^`<>]+)`/g)].map((match) => match[1] ?? ""))]
+  const missing = named.filter((path) => !existsSync(resolve(REPOSITORY, path)))
+  expect([named.length > 8, missing]).toEqual([true, []])
+})
+
+test("what the README says a relay sees names every control a relay carries, and its numbers are the code's", async () => {
+  const sees = sectionOf(await readme(), "What a relay can see")
+  expect([
+    CONTROLS.filter((control) => !sees.includes(`\`${control}\``)),
+    sees.includes("an `ack` from the phone"),
+    sees.includes(`a \`ping\` every ${LINK_PING_MS / 1000} seconds`),
+    sees.includes("86 bytes") && sees.includes("147 bytes") && sees.includes("plus 16 bytes"),
+  ]).toEqual([[], true, true, true])
+})
+
+test("the words the README quotes as a daemon's are on the daemon's closed list, the relay's are the relay's, and the tests it names are there by those names", async () => {
+  const text = await readme()
+  const said = await Promise.all(["apps/relay/src/core.ts", "apps/daemon/src/phone/sealed-line.test.ts", "packages/protocol/src/seal.test.ts"].map((path) => Bun.file(resolve(REPOSITORY, path)).text()))
+  const quoted = [...sectionOf(text, "What a relay can see").matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? "")
+  const told: readonly string[] = Object.values(TOLD)
+  expect([quoted.filter((words) => !told.includes(words) && !said.some((source) => source.includes(`"${words}"`))), quoted.length > 5]).toEqual([[], true])
+})
+
+test("the README's bounds are the code's", async () => {
+  const text = await readme()
+  const seconds = LINK_LADDER_MS.map((ms) => ms / 1000)
+  expect([
+    text.includes(`at most ${ROUTE_PIPES_PER_ROUTE} lines, ${ROUTE_UNADMITTED_PIPES} of them from phones that have not proved themselves`),
+    text.includes(`a frame is at most ${ROUTE_FRAME_BOUND / 1024 / 1024} MiB`),
+    text.includes(`after ${seconds.slice(0, -2).join(", ")} and ${seconds.at(-2)} seconds and then every ${seconds.at(-1)}`),
+  ]).toEqual([true, true, true])
+})
+
+test("the settings' words the README quotes are the ones Tend shows", async () => {
+  const text = await readme()
+  const shown = (line: PhoneLine, paired: number): string => {
+    const devices = Array.from({ length: paired }, (_, at) => ({ id: `d-${at}`, name: "a phone", paired: "2026-11-24T09:00:00.000Z", seen: "2026-11-24T09:00:00.000Z" }))
+    return phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line, devices, pairing: null, ended: null } }, Date.parse("2026-11-24T09:00:00.000Z")).words
+  }
+  const words = [
+    shown({ kind: "up" }, 0),
+    shown({ kind: "up" }, 1),
+    shown({ kind: "refused", why: "…" }, 0),
+    shown({ kind: "unusable-relay", why: "…" }, 0),
+    shown({ kind: "dialling", attempt: 1, why: null }, 0),
+    shown({ kind: "dialling", attempt: 1, why: "…" }, 0),
+  ]
+  expect(words.filter((said) => !text.includes(`"${said}"`))).toEqual([])
+})
+
+test("each host answers its health as the README says", async () => {
+  const text = await readme()
+  const world = realWorld()
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, clock: world.clock, random: world.random, crypto: world.crypto, publicUrl: null, report: () => {} })
+  const program = await Promise.all(["/", "/health"].map(async (path) => JSON.stringify(await (await fetch(`${relay.url}${path}`)).json())))
+  await relay.stop()
+  const env: Parameters<typeof worker.fetch>[1] = {
+    ROUTES: {
+      get: () => {
+        throw new Error("health reaches no route")
+      },
+      idFromName: () => {
+        throw new Error("health reaches no route")
+      },
+    },
+  }
+  const cloudflare = await Promise.all(["/", "/health"].map(async (path) => JSON.stringify(await (await worker.fetch(new Request(`https://relay.test${path}`), env)).json())))
+  expect([program, cloudflare, text.includes('`{"relay":"tend","routes":1}`'), text.includes('`{"relay":"tend"}`')]).toEqual([
+    ['{"relay":"tend","routes":0}', '{"relay":"tend","routes":0}'],
+    ['{"relay":"tend"}', '{"relay":"tend"}'],
+    true,
+    true,
+  ])
+})

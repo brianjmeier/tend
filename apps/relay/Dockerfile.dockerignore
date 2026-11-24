@@ -2,8 +2,11 @@
 !apps/relay/src/main.ts
 !apps/relay/src/program.ts
 !apps/relay/src/core.ts
-!packages/protocol/src/*.ts
-!packages/world/src/*.ts
-**/*.test.ts
-packages/world/src/fake.ts
-packages/world/src/contract.ts
+!packages/protocol/src/decode.ts
+!packages/protocol/src/keys.ts
+!packages/protocol/src/relay.ts
+!packages/world/src/crypto.ts
+!packages/world/src/index.ts
+!packages/world/src/real-line.ts
+!packages/world/src/real-socket.ts
+!packages/world/src/real.ts

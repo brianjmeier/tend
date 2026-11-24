@@ -2,9 +2,11 @@
 
 The relay lets a phone reach Tend on a computer that takes no calls from
 outside. The computer's daemon dials out to the relay and stays on the line,
-and a phone dials the same relay; the relay passes bytes between the two and
-keeps nothing. Everything the phone and the daemon say to each other is sealed
-end to end before the relay sees it, so the relay carries it without reading it.
+and a phone dials the same relay; the relay passes bytes between the two.
+Everything the phone and the daemon say to each other is sealed end to end
+before the relay sees it, so the relay carries it without reading it, and no
+host keeps any of it. What each host does keep is under "What each host
+keeps".
 
 ## What a relay can see, and what it cannot
 
@@ -12,63 +14,134 @@ The seal is a P-256 agreement against the daemon's own key and a one-time key,
 and AES-256-GCM each way. The phone learns the daemon's fingerprint from the
 pairing link, so it talks to that daemon and no other.
 
-A relay sees:
+A relay sees all of this, and nothing more:
 
-- **The route.** Its name is made from the daemon's public key, and on each
-  line the daemon signs the relay's challenge with that key.
-- **Each phone's handshake:** from the phone, a one-time public key and the
-  daemon's fingerprint; from the daemon, its own public key, a one-time public
-  key and a 16-byte proof.
+- **What any server sees** of each line: the address it comes from, when it
+  opens and closes, its HTTP headers, and the TLS server name it asked for.
+- **The route and the daemon's key.** The route's name is made from the
+  daemon's route public key. On each line the relay sends a `challenge`, and
+  the daemon's `claim` holds that public key and its signature of the
+  challenge. The relay answers with a `hello` that holds its own address.
+- **Each phone's handshake.** From the phone, 86 bytes: a one-time public key
+  and the daemon's fingerprint. From the daemon, 147 bytes: the daemon's seal
+  public key, a one-time public key and a 16-byte proof. With the claim's key
+  and the welcome's key, a relay can tie a route to a fingerprint, and so to
+  every phone that pairs with that daemon.
 - **The sealed frames' outside:** how long each one is (what was said plus 16
-  bytes), when it passed, which way, on which phone's line, and how many bytes
-  each end has read.
-- **Whether a phone on a line has proved itself,** because the daemon tells
-  the relay to stop holding that line's bytes to a stranger's bound.
-- **The words a daemon gives when it closes a line,** each one from a fixed
-  list in `apps/daemon/src/phone/told.ts`, never anything a phone or a person
-  wrote.
-- What any server sees: the address each line comes from, and when.
+  bytes), when it passed, which way, and on which phone's line. Each new phone
+  line is a `pipe-open`, and how many bytes each end has read is a `pipe-ack`
+  from the daemon and an `ack` from the phone.
+- **A good guess at what was said, from size and timing.** Frames are not
+  padded. A request's first frame holds its path, and the calls a phone makes
+  are a short public list whose frames differ in length. A relay cannot read
+  which call was made, or its path, but it can often guess them from a frame's
+  size and when it passed, and the same goes for pairing, proving, and how
+  large an answer is.
+- **Whether a phone on a line has proved itself:** the daemon sends
+  `pipe-admitted` when it has, so the relay stops holding that line to a
+  stranger's bound.
+- **That the daemon is there:** it sends a `ping` every 25 seconds, numbered
+  1, 2, 3 and on, and the relay answers each with a `pong`.
+- **How each line ended:** the code and words of each `pipe-close` and of each
+  line's close. The words come from a fixed list in
+  `apps/daemon/src/phone/told.ts`, never from anything a phone or a person
+  wrote, but they say what happened: "this phone's pairing was revoked", "the
+  phone did not prove itself in time", "the phone is off".
+- **The relay's own refusals** to a daemon: `refused` with its reason, and
+  "replaced by a newer claim" when another line claims the same route.
 
-A relay cannot see the pairing code, a phone's name or key, which procedure a
-phone calls, the request's path, what it sends, the answer, the data stream,
-a refusal's words, or the app's credential. It cannot pose as the daemon to a
-phone. A relay that changes one bit of a frame, drops one, sends one twice or
-swaps two breaks the line at that frame, and nothing of it is served. A phone's
-proof is signed for one sealed line, so a relay cannot reuse it on another.
-`apps/daemon/src/phone/relay-reads-nothing.test.ts` records every frame a relay
-carries and checks each of these.
+A relay cannot read the pairing code, a phone's name, key or id, the daemon's
+private keys, a sealed line's session, the challenges a daemon sets a phone,
+what a phone sends, the answer, the data stream, a refusal's words, or the
+app's credential. It cannot pose as the daemon to a phone. A relay that
+changes one bit of a frame, drops one, sends one twice or swaps two breaks the
+line at that frame, and nothing of it is served. A phone's proof is signed for
+one sealed line, so a relay cannot reuse it on another.
+
+The tests that hold this:
+
+- `apps/daemon/src/phone/relay-reads-nothing.test.ts` records every address a
+  daemon or a phone dials and every frame a relay carries, on both doors. It
+  checks that none of the things above that a relay cannot read is in any of
+  them, that each address is the route's address and nothing more, and the
+  value of every field of every control a daemon or a phone sends. It also
+  checks the four ways of meddling. The relay in it is `core.ts` with test
+  glue standing in for `program.ts` and `worker.ts`, on the fake lines of
+  `packages/world`.
+- `apps/daemon/src/phone/told.test.ts` makes each close happen and checks its
+  code and words, and names the two no phone or relay can make happen.
+- `apps/daemon/src/phone/sealed-line.test.ts`, "a proof signed for one sealed
+  session is refused on another, even passed on by a middle that holds the
+  daemon's own keys", holds the proof to its line.
+- `packages/protocol/src/seal.test.ts`, "a welcome from another daemon, even a
+  well-formed one, does not finish", holds the phone to its daemon.
 
 A relay can refuse to carry a line, or drop it. Choose a relay you trust to
 stay up, not one you trust to keep secrets.
 
-## No account
+## What each host keeps
 
-Nothing here needs an account of Tend's, and there is no sign-in anywhere. A
-daemon holds a route by its key alone: the relay checks the signature and
-keeps no list of who may use it. A phone pairs by a link and a code shown in
-the daemon's settings; the link never passes through the relay, and the code
-is said only inside the seal.
+None of the following is what a phone and a daemon said.
+
+- **The program, on a computer of your own or in a container,** keeps the
+  routes and lines it carries in memory while they are open, and nothing on
+  disk. When something fails it writes a line to its error output, such as
+  "a route socket was already gone when it was closed 4403 (this phone's
+  pairing was revoked): …": close codes and their words are in those lines. They
+  are kept as long as whoever runs the relay keeps that output; a container
+  host keeps it as long as its own logs.
+- **The Cloudflare Worker** keeps the same facts in its Durable Object for each
+  socket, so they live through the object sleeping: the route, the challenge
+  it set and its deadline, its own address, the line's generation, the next
+  pipe's number, when it last heard from the daemon, each pipe's number, and
+  whether that pipe's phone has proved itself. They go when the socket closes.
+  It keeps one alarm in the Durable Object's storage, for its next look at the
+  route's lines, every 30 seconds while a daemon holds the route. Its error
+  lines, like the program's, go to Cloudflare's logs for as long as your
+  account keeps them.
+
+## Accounts
+
+Tend needs no account, and there is no sign-in anywhere. A daemon holds a
+route by its key alone: the relay checks the signature and keeps no list of
+who may use it. A phone pairs by a link and a code shown in the daemon's
+settings; the link never passes through the relay, and the code is said only
+inside the seal.
 
 So anyone who can reach a relay can hold a route of their own on it. Each
 route holds at most 32 lines, 8 of them from phones that have not proved
 themselves, and a frame is at most 4 MiB.
 
+Where you host it needs what that host needs of yours:
+
+- **A computer of your own,** for a daemon and the iOS simulator on that
+  computer: nothing.
+- **A tailnet:** a Tailscale account, with the phone and the daemon's computer
+  both signed in to it.
+- **A public name:** a domain name you own, pointed at a computer that can
+  take connections on ports 80 and 443.
+- **A container host:** that host's account.
+- **Cloudflare:** a Cloudflare account.
+
 ## Run your own
 
 ### A computer of your own
 
-From a checkout of this repository, with Bun 1.4.2 or newer and nothing
-installed:
+You need your copy of Tend's repository and Bun 1.4.2 or newer, and nothing
+else installed:
 
 ```sh
-bun run relay --port 8791
+git clone <your copy of Tend's repository> tend && cd tend
+bun run relay --port 8080
 ```
 
-It says `tend relay: listening on http://127.0.0.1:8791`, and it listens on
-this computer only. A daemon on the same computer can use
-`http://127.0.0.1:8791` as it is, and so can the iOS simulator on a Mac. A
-phone cannot. It reaches a relay only over `https`, for three reasons in the
-code:
+It says `tend relay: listening on http://127.0.0.1:8080`, and it listens on
+this computer only. In Tend, write the address it printed, exactly:
+`http://127.0.0.1:8080`. The relay checks a daemon's claim against that
+address, so `http://localhost:8080` is refused with "the claim does not own
+this route". A daemon on the same computer can use the printed address, and so
+can the iOS simulator on a Mac. A phone cannot. It reaches a relay only over
+`https`, for three reasons in the code:
 
 - The daemon takes a plain `http` relay only on its own computer (`127.0.0.1`,
   `::1` or `localhost`) and refuses any other: plain `http` would carry the
@@ -83,14 +156,17 @@ code:
 The relay's address is a host with no path, such as
 `https://relay.example.com`, so the relay sits at the root of its host.
 
-**`--public-url`** is the `https` address that phones and daemons use to
-reach the relay. A daemon signs its claim of a route for the address it
-dialled, and the relay checks the claim against its own address: the
-`--public-url` when one is given, else the address it listens on. It never
-takes that address from a request, so a relay in the middle cannot pass a
-daemon's signature on to this one. Behind anything that puts `https` in front,
-give `--public-url`, and write the same address in Tend. A relay told to
-listen beyond this computer (`--host 0.0.0.0`) refuses to start without it.
+**`--public-url`** is the address that phones and daemons use to reach the
+relay. A daemon signs its claim of a route for the address it dialled, and the
+relay checks the claim against its own address: the `--public-url` when one is
+given, else the address it listens on. It never takes that address from a
+request, so a relay in the middle cannot pass a daemon's signature on to this
+one. Behind anything that puts `https` in front, give the `https` address as
+`--public-url`, and write the same address in Tend. A `--public-url` that
+starts with `http` is right only for a relay on this computer that a daemon on
+this computer dials, such as a container published on `127.0.0.1`. A relay
+told to listen beyond this computer (`--host 0.0.0.0`) refuses to start
+without one.
 
 Two ways to put `https` in front:
 
@@ -98,26 +174,26 @@ Two ways to put `https` in front:
 computer of your tailnet, with HTTPS certificates turned on for the tailnet:
 
 ```sh
-bun run relay --port 8791 --public-url https://<computer>.<tailnet>.ts.net
-tailscale serve --bg 8791
+bun run relay --port 8080 --public-url https://<computer>.<tailnet>.ts.net
+tailscale serve --bg 8080
 ```
 
-The phone and the daemon's computer must both be on the tailnet: the phone
-runs the Tailscale app. Nothing is open to the internet. Not run here; written
-from Tailscale's documentation.
+The phone runs the Tailscale app. Nothing is open to the internet. Not run
+here; written from Tailscale's documentation.
 
 **A public name behind a reverse proxy.** Point a name such as
-`relay.example.com` at the computer, open ports 80 and 443, and give Caddy a
+`relay.example.com` at the computer, and open ports 80 and 443 to it. Caddy
+binds both ports itself, so it runs as a user allowed to bind them. Give it a
 `Caddyfile` of two lines; it fetches a certificate and passes WebSockets
 through:
 
 ```text
 relay.example.com
-reverse_proxy 127.0.0.1:8791
+reverse_proxy 127.0.0.1:8080
 ```
 
 ```sh
-bun run relay --port 8791 --public-url https://relay.example.com
+bun run relay --port 8080 --public-url https://relay.example.com
 caddy run
 ```
 
@@ -125,19 +201,22 @@ Not run here; written from Caddy's documentation.
 
 ### Any container host
 
-Build the image from the repository's root, then run it:
+Build the image from the root of your copy of Tend's repository, then run it.
+Publishing on `127.0.0.1` keeps the plain port off the network, for the Caddy
+above to put `https` in front of:
 
 ```sh
 docker build -f apps/relay/Dockerfile -t tend-relay .
-docker run -d --name tend-relay -p 8080:8080 tend-relay --public-url https://relay.example.com
+docker run -d --name tend-relay -p 127.0.0.1:8080:8080 tend-relay --public-url https://relay.example.com
 ```
 
-The image holds the relay's program and the sources of the two packages it
-imports (`packages/protocol`, `packages/world`), on Bun 1.4.2, and installs
-nothing. Inside it the relay listens on every address at `$PORT`, 8080 unless
-the host sets another; words after the image's name go to the relay. Put
-`https` in front as above, or with the host's own. `apps/relay/src/image.test.ts`
-fails if the relay imports a file the image does not hold.
+The image holds exactly the files the relay imports, from `apps/relay`,
+`packages/protocol` and `packages/world`, on Bun 1.4.2, and installs
+nothing. Inside it the relay listens on every address at `$PORT`,
+8080 unless the host sets another; words after the image's name go to the
+relay. Put `https` in front as above, or with the host's own.
+`apps/relay/src/image.test.ts` fails if the image holds a file the relay does
+not import, or lacks one it does.
 
 Run here: the image built, and run with
 `-p 127.0.0.1:8792:8080 tend-relay --public-url http://127.0.0.1:8792`, a
@@ -155,17 +234,27 @@ bunx wrangler deploy
 ```
 
 It prints the address, `https://tend-gardens-door.<your-subdomain>.workers.dev`,
-with a certificate already. This is the one host that needs an account, and
-it is your own Cloudflare account, not one of Tend's. Its free plan holds the
-Durable Objects `wrangler.toml` declares. The Worker takes its address from
-Cloudflare, so it needs no `--public-url`. Not run here; written from
-Cloudflare's documentation.
+with a certificate already. Its free plan holds the Durable Objects
+`wrangler.toml` declares. The Worker takes its address from Cloudflare, so it
+needs no `--public-url`. Not run here; written from Cloudflare's
+documentation.
+
+## What each host answers
+
+- The program, on a computer or in a container, answers `/` and `/health` with
+  `{"relay":"tend","routes":1}`, where the number is how many routes it holds
+  now.
+- The Worker answers `/` and `/health` with `{"relay":"tend"}` and no count:
+  each route is its own Durable Object, and none of them counts the others.
+- Both answer a route's address, `/r/<route>`, with a page that says what the
+  route is for; its two doors, `/r/<route>/endpoint` and `/r/<route>/pipe`,
+  with 426 to anything but a WebSocket; and anything else with 404.
 
 ## Point Tend at it
 
 In Tend's settings, under the computer whose daemon should answer, **The
 phone** has two settings: turn it on, and write **The relay's address**, the
-same `https` address as `--public-url`. Then it says:
+same address as `--public-url`, or the one the relay printed. Then it says:
 
 - **Reached:** "Waiting for a phone.", with the pairing code, its QR code and
   its link; once a phone pairs, "Paired with 1 phone."
@@ -173,7 +262,6 @@ same `https` address as `--public-url`. Then it says:
   relay whose `--public-url` is not the address in Tend says "the claim does
   not own this route". An address the daemon will not dial says "The relay's
   address is kept but not dialled: …".
-- **Away:** "Dialling the relay.", then "Dialling the relay again, try 2: …"
-  with why, dialled again after 1, 2, 4, 8 and 16 seconds and then every 30.
-
-The relay answers its health at `/health` with how many routes it holds.
+- **Away:** "Dialling the relay.", then "Dialling the relay again, try 1: …"
+  with why, counting up each time, dialled again after 1, 2, 4, 8 and 16
+  seconds and then every 30.

@@ -27,19 +27,29 @@ const copied = (lines: readonly string[]): readonly (readonly [string, string])[
 
 const transpiler = new Bun.Transpiler({ loader: "ts" })
 
-const imported = async (): Promise<readonly string[]> => {
+const fileOf = async (from: string, specifier: string): Promise<string | null> => {
+  const base = resolve(REPOSITORY, dirname(from), specifier)
+  const candidates = specifier.endsWith(".ts") ? [base] : [`${base}.ts`, resolve(base, "index.ts")]
+  const found = await Promise.all(candidates.map((path) => Bun.file(path).exists()))
+  const at = found.indexOf(true)
+  return at === -1 ? null : relative(REPOSITORY, candidates[at] ?? "")
+}
+
+const imported = async (): Promise<string[]> => {
   const reached = new Set<string>()
   const walk = async (path: string): Promise<void> => {
     if (reached.has(path)) return
     reached.add(path)
     const text = await Bun.file(resolve(REPOSITORY, path)).text()
     for (const { path: specifier } of transpiler.scanImports(text)) {
-      if (specifier.startsWith(".")) await walk(relative(REPOSITORY, resolve(REPOSITORY, dirname(path), `${specifier}.ts`)))
+      const file = specifier.startsWith(".") ? await fileOf(path, specifier) : null
+      if (file !== null) await walk(file)
+      else if (specifier.startsWith(".")) reached.add(`${path} imports ${specifier}, which is no file`)
       else if (!PLATFORM.test(specifier)) reached.add(`node_modules/${specifier}`)
     }
   }
   await walk(MAIN)
-  return [...reached]
+  return [...reached].sort()
 }
 
 const held = async (): Promise<ReadonlySet<string>> => {
@@ -49,10 +59,10 @@ const held = async (): Promise<ReadonlySet<string>> => {
   return new Set(files.filter((path) => sources.some((source) => path.startsWith(`${source}/`)) && sent(path, kept)))
 }
 
-test("the relay's image holds every file the relay imports, and the relay imports nothing from node_modules, so it starts with no install step", async () => {
-  const image = await held()
+test("the relay's image holds exactly the files the relay imports, and the relay imports nothing from node_modules, so it starts with no install step", async () => {
+  const image = [...(await held())].sort()
   const reached = await imported()
-  expect([reached.filter((path) => !image.has(path)), reached.filter((path) => path.includes("node_modules")), reached.includes(MAIN)]).toEqual([[], [], true])
+  expect([image, reached.filter((path) => path.includes("node_modules")), reached.includes(MAIN)]).toEqual([reached, [], true])
 })
 
 test("the image copies each folder to the same path under one work folder, installs nothing, and runs the relay's program", async () => {
