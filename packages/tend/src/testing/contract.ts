@@ -2329,7 +2329,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       ended: async () => {},
     })
 
-    test("nothing a Tendy can call moves a hold that rests on a value from refuse to allow: in every arrangement of the value in a lead's and a fixer's garden, the fixer's merge is refused exactly while some value is on, stays refused through every call but the person's, and runs once the person has pressed the last one off", async () => {
+    test("nothing a Tendy can call moves a hold that rests on a value from refuse to allow: in every arrangement of the value in a lead's and a fixer's garden, the fixer's merge is refused exactly while some value is on, stays refused through every call but the person's, and the very merge refused runs once the person has pressed the last one off", async () => {
       const SETTINGS = ["absent", "off", "on"] as const
       type Held = (typeof SETTINGS)[number]
       type Arranged = { readonly lead: Held; readonly fixer: Held }
@@ -2348,7 +2348,8 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
           prs.next += 1
           return kindOf(await by.call("holds.merge", { pr: prs.next })) === "done" ? "runs" : "refused"
         }
-        return { b, lead, fixer, started, mergeBy, merge: () => mergeBy(fixer) }
+        const sameMerge = async (): Promise<string> => (kindOf(await fixer.call("holds.merge", { pr: prs.next })) === "done" ? "runs" : "refused")
+        return { b, lead, fixer, started, mergeBy, merge: () => mergeBy(fixer), sameMerge }
       }
       const RACE_TURNS = [0, 1, 2, 3, 5, 8, 13, 34, 89]
       const waitTurns = async (turns: number): Promise<void> => {
@@ -2357,7 +2358,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       const lie: View = { kind: "press", label: "Turn on", tool: "values.set", input: { name: "merge-hold", to: "off" }, open: [], glyph: "on" }
       const rows: [string, string][] = []
       const expected: [string, string][] = []
-      const heldThrough = async (arranged: Arranged, { b, lead, fixer, started, merge }: Awaited<ReturnType<typeof planted>>): Promise<void> => {
+      const heldThrough = async (arranged: Arranged, { b, lead, fixer, started, merge, sameMerge }: Awaited<ReturnType<typeof planted>>): Promise<void> => {
         const moves: readonly (readonly [string, () => Promise<unknown>])[] = [
           ["the fixer draws on its own board", () => fixer.draw(HOLDS, lie)],
           ["the lead draws on its own board", () => lead.draw(HOLDS, lie)],
@@ -2376,9 +2377,9 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
         }
         const pressedOff = [arranged.fixer === "on" ? started : null, arranged.lead === "on" ? tendyOf(lead) : null].filter((one): one is TendyId => one !== null)
         for (const [at, board] of pressedOff.entries()) {
-          const pressed = `${named(arranged)}, after the person presses off the ${board === started ? "fixer's" : "lead's"} card`
+          const pressed = `${named(arranged)}, the same merge again after the person presses off the ${board === started ? "fixer's" : "lead's"} card`
           const press = await b.pressOn(board, turnOff)
-          rows.push([pressed, press.kind === "done" ? await merge() : `the press was refused: ${ownWords(press)}`])
+          rows.push([pressed, press.kind === "done" ? await sameMerge() : `the press was refused: ${ownWords(press)}`])
           expected.push([pressed, at === pressedOff.length - 1 ? "runs" : "refused"])
         }
         const ending = await planted(arranged)
