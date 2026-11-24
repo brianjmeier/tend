@@ -2,7 +2,7 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-PHONE-1 to PHONE-5, RELAY-1, RELAY-2, the layout half of PHONE-7, and
+PHONE-1 to PHONE-5, RELAY-1 to RELAY-3, the layout half of PHONE-7, and
 PHONE-8 for iOS.
 
 A block is one piece that can be built, checked and merged alone. Each says
@@ -137,8 +137,8 @@ end, and a relay reads no data.
     direction, whether a phone has proved itself, pings, and how each
     line ended.
   - **A frame's length can give away which call was made.** Frames are
-    not padded here, as in the old app and its Rust version. Brian ruled
-    on 24 November to pad them: that is RELAY-3.
+    not padded by this block, as in the old app and its Rust version.
+    Brian ruled on 24 November to pad them: that is RELAY-3, below.
   - **Not proved here:** the relay in the proof is `core.ts` with test
     glue in place of `program.ts` and `worker.ts`. The real program is
     run at PHONE-9, the Worker on Cloudflare at PHONE-10.
@@ -178,6 +178,52 @@ instructions a person can follow on a computer of their own.
     give both.
 - **Needs:** PHONE-1. **Ticket:** PHN-01.
 
+### RELAY-3. A sealed frame is one of a few sizes
+
+Brian's ruling of 24 November: "this is worth it, let's add it."
+
+- **Changes:** `packages/protocol/src/seal.ts`, for both ends. Before a
+  frame is sealed, what is said is followed by one byte, `0x80`, and
+  zeros up to the next size: 256 bytes, 1 KiB, 4 KiB, then every 16 KiB,
+  up to the largest frame a route carries. The other end takes them off.
+  The seal is version 2, and its keys are drawn under "tend seal v2".
+- **Proves:** frames of any length inside one size are one length to a
+  relay. Three calls by other paths, with other inputs and answers, are
+  as many frames of one length: 272 bytes, the smallest size and its tag.
+  What was sealed opens as it was, whatever bytes it ends in.
+- **Keeps:** the handshake's lengths, 86 and 147 bytes; the cipher, the
+  curve and the counters. The 16 bytes a relay sees per frame are still
+  the tag.
+- **Not kept:** a phone app on version 1 is refused at the handshake
+  ("not a hello this seal knows"). No phone app has shipped.
+- **Check:** `packages/protocol/src/seal.test.ts`;
+  `apps/daemon/src/phone/relay-reads-nothing.test.ts`;
+  `apps/daemon/src/phone/told.test.ts`.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed.
+  - **Why sizes and not a salt:** the seal already has fresh keys per
+    line and a counter per frame, so no two frames share bytes. What
+    showed was length, and a salt does not change a length.
+  - **Why fixed sizes and not random filling:** a phone makes the same
+    calls again and again, so a relay averages random filling away.
+  - **What a relay can still tell:** how many frames passed, when, which
+    way, and a large answer or a busy stream from a small one, to the
+    nearest size. Pairing is a longer frame than proving. By size alone
+    it cannot tell one short call from another. The relay's README says
+    so.
+  - **What it costs:** a small frame is 272 bytes where it was about a
+    hundred. A full piece of a body fills its size exactly, so only a
+    large body's last piece is filled out. An answer between 16 and
+    32 KiB can double.
+  - **A request carries at most 7 MiB,** where it carried 8: the largest
+    one, sealed, now fits a pipe's backlog with none of it read. At 8 it
+    overran the backlog by a few hundred bytes, before padding too.
+  - **A frame with no end mark breaks the line,** in words that are on
+    the closed list a relay is told.
+  - **The bytes are pinned:** a test holds what goes under the cipher and
+    the label the keys are drawn under.
+- **Needs:** RELAY-1. **Ticket:** PHN-01.
+
 ## The daemon
 
 ### PHONE-3. A daemon answers on a sealed line
@@ -208,7 +254,8 @@ instructions a person can follow on a computer of their own.
     at most 32 pipes on the route and 8 not yet proved, with an extra
     one answered by a close; more than 8 MiB unread on a pipe closes it;
     16 requests at a time on a line; a request's body comes in pieces of
-    1 MiB up to 8 MiB, and an aborted one gives back what it held.
+    1 MiB up to 7 MiB (8 MiB before RELAY-3), and an aborted one gives
+    back what it held.
   - **The link:** a ping every 25 seconds. One claim is signed per line,
     and a second challenge closes it. A dial is given up after 10
     seconds. A line that drops is dialled again after 1, 2, 4, 8, 16,
