@@ -1163,6 +1163,21 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     expect([b.reports, keptIn(b)]).toEqual([[FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME }]])
   })
 
+  test("the daemon stopping with the clock unmoved does not wait on one that never returns: the Tend it was handed ends, and it is kept to run again", async () => {
+    const b = await bench(asIs)
+    const handed: AbortSignal[] = []
+    b.c.byTool = (tend) => {
+      handed.push(tend.signal)
+      return new Promise<void>(() => {})
+    }
+    b.roster.remove(BUILDER)
+    await flush()
+    const stopping = b.calls.stop().then(() => "stopped")
+    await flush()
+    const stopped = await Promise.race([stopping, Promise.resolve("still waiting")])
+    expect([stopped, handed.map((one) => one.aborted), b.reports, keptIn(b)]).toEqual(["stopped", [true], [FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME }]])
+  })
+
   test("a kept one runs again when a link connects, and is dropped once it returns", async () => {
     const b = await bench(asIs)
     failing(b, "the link to local is down")
