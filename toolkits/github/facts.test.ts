@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { decodeWith, type Json } from "tend"
 
 import { answer, compareUrl, compared, detail, detailOf, handFacts, head, itemsOf, listPage, ok, older, pageBefore, person, planted, pull, pulls, startOf, status, TEND, threadOf, type Answered, type Pull } from "./fixtures"
-import { dismissalOf, dismissedByPerson, keptFacts, type PrFacts } from "./facts"
+import { DETAIL_QUERY, dismissalOf, dismissedByPerson, keptFacts, THREAD_WORDS_AT_MOST, type PrFacts } from "./facts"
 
 
 const read = async (answers: readonly Answered[], runs: readonly Json[]): Promise<{ readonly facts: PrFacts; readonly sent: readonly { readonly url: string; readonly body: Json }[] }> => {
@@ -207,9 +207,17 @@ describe("the head and the base", () => {
     ]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
     expect(facts.threads).toEqual([
-      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "![P1 Badge] the lock leaks", path: "src/lock.ts", line: 12 },
-      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "nit: P3- spacing", path: "README.md", line: null },
+      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "![P1 Badge] the lock leaks", wordsCut: false, path: "src/lock.ts", line: 12 },
+      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "nit: P3- spacing", wordsCut: false, path: "README.md", line: null },
     ])
+  })
+
+  test("a thread's opening words are cut at 4,000 characters as they are read, and the cut is said; the query asks for each thread's file and line", async () => {
+    const long = `${"é".repeat(THREAD_WORDS_AT_MOST)}tail`
+    const threads = [{ id: "T1", isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "kim" }, body: long, pullRequestReview: null }] }, latest: { nodes: [] } }]
+    const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
+    expect([THREAD_WORDS_AT_MOST, [...(facts.threads[0]?.words ?? "")].length, facts.threads[0]?.words.endsWith("tail"), facts.threads[0]?.wordsCut]).toEqual([4000, 4000, false, true])
+    expect(DETAIL_QUERY).toContain("reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1)")
   })
 
   test("a head or comment GitHub sent no time for reads as unknown", async () => {
@@ -233,8 +241,8 @@ describe("facts kept as github.pulls answers them", () => {
   })
 
   test("threads as the build before their words kept them read with no words and no place", () => {
-    const facts = handFacts({ threads: [threadOf("T1", person("kim"), { words: "why?", path: "a.ts", line: 3 })] })
-    const earlier = { ...facts, threads: facts.threads.map(({ words: _words, path: _path, line: _line, ...thread }) => thread) }
+    const facts = handFacts({ threads: [threadOf("T1", person("kim"), { words: "why?", wordsCut: true, path: "a.ts", line: 3 })] })
+    const earlier = { ...facts, threads: facts.threads.map(({ words: _words, wordsCut: _cut, path: _path, line: _line, ...thread }) => thread) }
     expect(decodeWith(keptFacts, earlier)).toEqual({ kind: "decoded", value: { ...facts, threads: [threadOf("T1", person("kim"), {})] } })
   })
 

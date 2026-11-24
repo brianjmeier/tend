@@ -52,6 +52,8 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
 
 export const MOST_PAGES = 20
 
+export const THREAD_WORDS_AT_MOST = 4000
+
 export type Author = { readonly login: string; readonly bot: boolean }
 
 export type Association = "OWNER" | "MEMBER" | "COLLABORATOR" | "OTHER"
@@ -82,6 +84,7 @@ export type Thread = {
   readonly severity: Severity | null
   readonly lastBy: Author
   readonly words: string
+  readonly wordsCut: boolean
   readonly path: string | null
   readonly line: number | null
 }
@@ -307,6 +310,7 @@ const thread: Decoder<Thread> = {
     }).decode(value, where, refuse)
     const opening = raw.comments[0] ?? null
     const openedBy = opening?.author ?? authorOf(null)
+    const words = [...(opening?.body ?? "")]
     return {
       id: raw.id,
       resolved: raw.isResolved,
@@ -314,7 +318,8 @@ const thread: Decoder<Thread> = {
       openedIn: opening?.pullRequestReview?.state ?? "COMMENTED",
       severity: severityOf(opening?.body ?? ""),
       lastBy: raw.latest[0]?.author ?? openedBy,
-      words: opening?.body ?? "",
+      words: words.slice(0, THREAD_WORDS_AT_MOST).join(""),
+      wordsCut: words.length > THREAD_WORDS_AT_MOST,
       path: raw.path,
       line: raw.line,
     }
@@ -454,9 +459,9 @@ const keptReview = struct<Review>({
 
 const severity = words<Severity>(["P1", "P2", "P3"])
 
-const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, path: nullable(text), line: nullable(whole) })
+const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, wordsCut: flag, path: nullable(text), line: nullable(whole) })
 
-const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "path" | "line"> = { words: "", path: null, line: null }
+const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "wordsCut" | "path" | "line"> = { words: "", wordsCut: false, path: null, line: null }
 
 const keptThread: Decoder<Thread> = {
   decode: (value, where, refuse) => keptThreadWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),
