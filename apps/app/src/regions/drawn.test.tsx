@@ -311,9 +311,11 @@ describe("a drawn view keeps its shape", () => {
     expect([word("amber").className.includes("text-amber"), word("red").className.includes("text-red"), word("amber").querySelector("[aria-hidden=true]") !== null, word("red").querySelector("[aria-hidden=true]") !== null, word("calm").querySelector("[aria-hidden=true]")]).toEqual([true, true, true, true, null])
   })
 
-  test("a note says who wrote it and when, as the page says a time", () => {
+  test("a note says it is a note, who the drawer says wrote it and when, in one muted line, never in the voice a comment's author has", () => {
     const note = onTheMac({ kind: "note", by: "fern", at: STAMP, text: "Seen the rounding." }).querySelector("[data-note]")!
-    expect([note.textContent, note.querySelector("time")!.getAttribute("datetime")]).toEqual(["fern9:30 AMSeen the rounding.", STAMP])
+    const [line, text] = [...note.children]
+    const voices = [line!, ...line!.querySelectorAll("*")].flatMap((one) => one.className.toString().split(" "))
+    expect([line!.textContent, text!.textContent, note.querySelector("time")!.getAttribute("datetime"), line!.className.includes("text-muted"), voices.includes("font-medium"), voices.includes("text-ink")]).toEqual(["Note · fern · 9:30 AM", "Seen the rounding.", STAMP, true, false, false])
   })
 
   test("prose is markdown drawn as elements, and html in it stays words", () => {

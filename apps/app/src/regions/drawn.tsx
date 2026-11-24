@@ -41,12 +41,10 @@ function Note({ by, at, text }: { readonly by: string; readonly at: string; read
   const commenting = useCommenting()
   return (
     <div data-note="" className="flex min-w-0 flex-col gap-[2px]">
-      <div className="flex items-center gap-2 text-meta text-muted">
-        <span className="font-medium text-ink">{by}</span>
-        <time dateTime={at} className="font-mono text-fact">
-          {timeOf(commenting, at)}
-        </time>
-      </div>
+      <p className={cx(WORDS, "m-0 text-meta text-muted")}>
+        {`Note · ${by} · `}
+        <time dateTime={at}>{timeOf(commenting, at)}</time>
+      </p>
       <p className={cx(WORDS, "m-0 whitespace-pre-wrap text-ui text-ink")}>{text}</p>
     </div>
   )
