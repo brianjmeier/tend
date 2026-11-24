@@ -10,6 +10,7 @@ import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, Press, pressClass, type PressKind } from "../kit/primitives"
 import { relayReach, type GardenReach } from "../kit/offered"
+import { PairingCode } from "../settings/pairing-code"
 
 export type Links = {
   readonly take: () => Promise<string | null>
@@ -145,6 +146,7 @@ function Paired({ client, pairing, clock, every, garden, onForget }: { readonly 
 type ArrivedLink = { readonly link: string; readonly offer: Offer }
 
 const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
+  pair: { label: "Pair with this Mac", icon: "machine", kind: "primary" },
   replace: { label: "Pair with this instead", icon: "machine", kind: "primary" },
   keep: { label: "Keep this pairing", icon: "check", kind: "quiet" },
   close: { label: "Close", icon: "x", kind: "quiet" },
@@ -154,6 +156,7 @@ function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly o
   return (
     <section data-phone-offer="" aria-label={shown.title} className="fixed inset-x-0 top-0 z-50 flex flex-col gap-2 border-b border-line-strong bg-surface pt-[max(env(safe-area-inset-top),16px)] pr-[max(env(safe-area-inset-right),20px)] pb-4 pl-[max(env(safe-area-inset-left),20px)] text-ink">
       <h2 className="m-0 text-row-title font-semibold">{shown.title}</h2>
+      {shown.code === null ? null : <PairingCode code={shown.code} />}
       <p role={shown.tone === "refused" ? "alert" : "status"} className="m-0 text-ui wrap-anywhere">
         {shown.words}
       </p>
@@ -218,13 +221,16 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
 
   useEffect(() => () => flight.current?.abort(), [])
 
+  const linkPasted = useCallback((link: string): void => pairWith(link, setProgress, false), [pairWith])
+
   const linkArrived = useCallback(
     (link: string): void => {
-      if (!paired && flight.current === null) return pairWith(link, setProgress, false)
       const read = linkRead(link)
-      setArrived({ link, offer: read.kind === "link" ? { kind: "offered", relay: read.link.relay } : { kind: "ended", ended: read } })
+      if (read.kind === "link") return setArrived({ link, offer: { kind: "offered", link: read.link } })
+      if (!paired && flight.current === null) return setProgress({ kind: "ended", ended: read })
+      setArrived({ link, offer: { kind: "ended", ended: read } })
     },
-    [paired, pairWith],
+    [paired],
   )
 
   useEffect(() => {
@@ -256,7 +262,7 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   }, [keep])
 
   const pressed = (press: OfferPress): void => {
-    if (arrived === null || press !== "replace") return setArrived(null)
+    if (arrived === null || press === "keep" || press === "close") return setArrived(null)
     const { link } = arrived
     if (pairing === null) {
       setArrived(null)
@@ -270,7 +276,7 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   if (pairing === null)
     return (
       <>
-        <PairingScreen progress={progress} onLink={linkArrived} />
+        <PairingScreen progress={progress} onLink={linkPasted} />
         {offerSheet}
       </>
     )

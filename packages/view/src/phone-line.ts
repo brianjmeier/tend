@@ -1,6 +1,7 @@
 import type { Paired, PairStep } from "../../client/src/pairing"
 import type { RelayState } from "../../client/src/relay"
 import type { Differs, Down, Refusal } from "../../client/src/sealed"
+import type { PairingLink } from "../../protocol/src/phone"
 
 export const PAIRING_STEPS: readonly string[] = ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", "Point this phone's camera at the code the Mac shows, and open the link it finds."]
 
@@ -68,27 +69,31 @@ const endedWords = (ended: PairingEnded): string => {
 
 export const pairingShown = (pairing: Pairing): PairingShown => (pairing.kind === "working" ? { tone: "working", words: STEP_WORDS[pairing.step](hostOf(pairing.relay)) } : { tone: "refused", words: endedWords(pairing.ended) })
 
-export type Offer = { readonly kind: "offered"; readonly relay: string } | Pairing
+export type Offer = { readonly kind: "offered"; readonly link: PairingLink } | Pairing
 
-export type OfferPress = "replace" | "keep" | "close"
+export type OfferPress = "pair" | "replace" | "keep" | "close"
 
-export type OfferShown = { readonly title: string; readonly words: string; readonly tone: PairingTone; readonly presses: readonly OfferPress[] }
+export type OfferShown = { readonly title: string; readonly code: string | null; readonly words: string; readonly tone: PairingTone; readonly presses: readonly OfferPress[] }
 
 export type Held = { readonly kind: "kept" | "pairing"; readonly relay: string } | { readonly kind: "none" }
 
+const THE_MAC = "with the Mac that shows this code"
+
 const offeredWords = (relay: string, held: Held): string => {
   const host = hostOf(relay)
-  if (held.kind === "none") return `It would pair this phone through ${host}.`
+  if (held.kind === "none") return `It pairs this phone ${THE_MAC}, through ${host}. Check the code on the Mac before you pair.`
   const heldHost = hostOf(held.relay)
-  const pairs = host === heldHost ? `It would pair this phone again through ${host}.` : `It would pair this phone through ${host} instead of ${heldHost}.`
+  const pairs = host === heldHost ? `It would pair this phone again, ${THE_MAC}, through ${host}.` : `It would pair this phone ${THE_MAC}, through ${host} instead of ${heldHost}.`
   return held.kind === "kept" ? `${pairs} ${STAYS_LISTED}` : pairs
 }
 
+const OFFERED_PRESSES: Readonly<Record<Held["kind"], readonly OfferPress[]>> = { none: ["pair", "close"], pairing: ["replace", "close"], kept: ["replace", "keep"] }
+
 export const offerShown = (offer: Offer, held: Held): OfferShown => {
-  if (offer.kind === "offered") return { title: "A pairing link arrived", words: offeredWords(offer.relay, held), tone: "working", presses: held.kind === "kept" ? ["replace", "keep"] : ["replace", "close"] }
+  if (offer.kind === "offered") return { title: "A pairing link arrived", code: offer.link.code, words: offeredWords(offer.link.relay, held), tone: "working", presses: OFFERED_PRESSES[held.kind] }
   const { tone, words } = pairingShown(offer)
-  if (offer.kind === "working") return { title: "Pairing with the new link", words, tone, presses: [] }
-  return { title: held.kind === "kept" ? "This phone stays paired as it was" : "That link was not used", words, tone, presses: ["close"] }
+  if (offer.kind === "working") return { title: "Pairing with the new link", code: null, words, tone, presses: [] }
+  return { title: held.kind === "kept" ? "This phone stays paired as it was" : "That link was not used", code: null, words, tone, presses: ["close"] }
 }
 
 export type LinePress = "try" | "pair"

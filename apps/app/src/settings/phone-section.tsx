@@ -10,6 +10,7 @@ import { FOCUS_RING, Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
+import { PairingCode } from "./pairing-code"
 import { MARK, ROW } from "./row"
 
 export const PHONE_SETTINGS = new Set<string>([PHONE_ON_SETTING, PHONE_RELAY_SETTING])
@@ -91,12 +92,7 @@ function PairingShown({ pairing, copy }: { readonly pairing: PhonePairingView; r
   return (
     <div data-phone-pairing="" className="flex flex-col gap-2 py-2">
       {pairing.scan.kind === "code" ? <ScanCode qr={pairing.scan.qr} label="The pairing code, to scan with the phone" /> : <p className="m-0 break-words text-meta text-muted">The link is too long for a code to scan: copy it to the phone instead.</p>}
-      <div className={cx(ROW, "border-b-0")}>
-        <span className="text-muted">Code</span>
-        <span data-phone-code="" className="font-mono font-medium tracking-[0.12em]">
-          {pairing.code}
-        </span>
-      </div>
+      <PairingCode code={pairing.code} />
       <p data-phone-link="" className="m-0 select-all break-all font-mono text-meta text-ink">
         {pairing.link}
       </p>
