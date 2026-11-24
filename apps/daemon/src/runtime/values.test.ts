@@ -41,4 +41,13 @@ describe("values on the daemon", () => {
     const pressed = await b.pressOn(fixer, TURN_OFF)
     expect([whyOf(pressed), await settingOf(lead)]).toEqual(["no value is called merge-hold in this garden, so nothing was set", "on"])
   })
+
+  test("a remake into a region the board does not leave open is refused and changes nothing: the value keeps its label and region", async () => {
+    const { lead } = await planted()
+    await lead.call("values.make", HOLD)
+    const remade = await lead.call("values.make", { ...HOLD, label: "Hold every merge", region: "nowhere" })
+    const read = await lead.call("values.read", { name: "merge-hold" })
+    const again = await lead.call("values.make", HOLD)
+    expect([remade.kind, read.kind === "done" ? read.done["label"] : whyOf(read), again]).toEqual(["refused", "Hold merges", { kind: "done", done: { remade: "merge-hold", setting: "on" } }])
+  })
 })

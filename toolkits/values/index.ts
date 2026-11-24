@@ -171,9 +171,16 @@ const unmade =
   (name: string) =>
   (values: readonly Kept[]): Changed<null> => ({ values: values.filter((one) => one.name !== name), outcome: null })
 
+const putBack =
+  (was: Kept) =>
+  (values: readonly Kept[]): Changed<null> => ({ values: values.map((one) => (one.name === was.name ? { ...one, label: was.label, region: was.region } : one)), outcome: null })
+
 const remade = async (tend: Tend, garden: TendyId, was: Kept, made: Made): Promise<Answer> => {
   const drawn = await drawRegion(tend, garden, made.region)
-  if (drawn.kind === "refused") return drawn
+  if (drawn.kind === "refused") {
+    await change(tend, garden, putBack(was))
+    return drawn
+  }
   if (was.region !== made.region) await drawRegion(tend, garden, was.region)
   return doneAll({ remade: was.name, setting: was.setting })
 }
