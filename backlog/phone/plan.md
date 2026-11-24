@@ -124,7 +124,7 @@ end, and a relay reads no data.
 - **Built on 24 November,** reviewed by an agent that did not build it,
   and fixed.
   - **What a daemon tells a relay is a closed list,** `TOLD` in
-    `told.ts`: 25 fixed sentences and 7 close codes. A sentence made
+    `told.ts`: 27 fixed sentences and 8 close codes. A sentence made
     from anything a phone or a person wrote does not compile. Each is
     made to happen in `told.test.ts`, except two that no phone or relay
     can cause (the seal failing to seal, a claim that cannot be signed).
@@ -162,6 +162,16 @@ instructions a person can follow on a computer of their own.
   written in its settings.
 - **Old:** `apps/relay/README.md`, `Dockerfile` and `run-local.sh`, left
   behind when PHONE-1 brought the relay over.
+- **The Mac's phone settings point at it** (since later on 24
+  November). With no relay written they say "A phone reaches this
+  machine through a relay. Tend runs no relay for you.", the one
+  command that starts one, that a phone reaches a relay only over
+  https, and a press, "How to run a relay". A refused address is said
+  beside the field. The press opens the instructions on GitHub, since
+  an installed app has no copy of the repository: it works only while
+  that repository can be read by whoever presses. The old app had a
+  built-in relay and no words about running your own, so there was
+  nothing to bring over.
 - **Built on 24 November,** reviewed by an agent that did not build it,
   and fixed.
   - **Accounts:** Tend has none and no sign-in of its own. A route is a
@@ -411,10 +421,39 @@ Brian's ruling of 24 November: "this is worth it, let's add it."
     folder: paired from a link, the garden opened, the page reopened
     with its pairing kept, the relay stopped ("The relay cannot be
     reached … Try now") and started again (the garden came back).
-  - **Left:** a phone cannot remove itself from the Mac's list. After
-    "Forget this pairing" the screen says "This phone stays listed on
-    the Mac until you remove it there." Not yet in the simulator
-    (PHONE-9), and not on a device.
+  - **A link never pairs by itself** (since later on 24 November,
+    after an automatic security review of the push; decision F34).
+    Every link is offered first, whether the shell handed it over or
+    it was pasted: a sheet shows the pairing code the link carries,
+    drawn as the Mac draws it beside its QR code, and the relay's
+    host, and says "If your Mac is not showing this code, close
+    this." Nothing is dialled until "Pair with this Mac" is pressed.
+    A second link that arrives while one is being paired waits on
+    screen and is never overwritten.
+  - **A phone removes itself from the Mac's list.** One more call a
+    phone may make, `phone.unpair`, with no input: it removes the
+    device that proved that very line and nothing else, whatever the
+    phone sends, and the Mac then ends the line. "Forget this
+    pairing" asks the Mac first, for at most five seconds, and
+    forgets either way; only when the Mac did not confirm does the
+    phone say "The Mac did not confirm, so it may still list this
+    phone: revoke it there if it does."
+  - **Pairing in place of a kept pairing** removes the phone from the
+    Mac it was paired with before, once the new pairing is kept and
+    never before, so a pairing that fails leaves the old one whole.
+    The offer says so: "The pairing it has now is then removed from
+    its Mac."
+  - **Reviewed by an agent that did not build it.** It found that a
+    line whose unpairing lost a race with Revoke stayed open and kept
+    streaming; such a line is now ended with the revoked words.
+  - **What a relay sees of an unpairing:** five frames of the padded
+    size every small call has, then the line ending. It can tell that
+    a phone left on that line, not which phone.
+  - **The wire's mark moved,** since the calls a phone may make are in
+    it.
+  - **Left:** when two links arrive seconds apart and the first one
+    fails while the second is on screen, the first one's failure is
+    not said. Not on a device.
 - **Needs:** PHONE-4. **Ticket:** PHN-03.
 
 ### PHONE-7. The page fits a phone

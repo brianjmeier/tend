@@ -180,12 +180,13 @@ heard: keep the shelf".
     ```
 
     Settings shows "This phone": the name it paired under, the relay, and
-    "Forget this pairing". After the press the app is on the pairing screen,
-    and stays there after an end and a start. Today the Mac keeps the phone
-    listed ("This phone stays listed on the Mac until you remove it there.").
-    **Once that change has landed**, the press asks the Mac to remove the phone:
-    expect a confirmation to press in the page first, and `read` to list the
-    phone no more.
+    "Forget this pairing". The press asks the Mac to remove the phone, saying
+    "Asking the Mac to remove this phone from its list." for at most five
+    seconds. Then the app is on the pairing screen, stays there after an end
+    and a start, and `read` lists the phone no more. With the Mac's daemon
+    stopped first, it forgets all the same and says "This phone forgot its
+    pairing. The Mac did not confirm, so it may still list this phone: revoke
+    it there if it does."
 
 10. **The iPad.** Shut the iPhone down (`xcrun simctl shutdown $U`), then
     `bun run start:phone-sim ipad`, start the proxy again on the iPad's socket
