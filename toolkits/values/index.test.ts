@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, doneAll, getTendy, refused, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
+import { defineRole, defineToolkit, doneAll, getTendy, refused, ToolkitId, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
 import { contract, garden, type Garden, type MakeValuesBench } from "tend/testing"
 
 import { startedBy } from "../../packages/protocol/src/index"
@@ -68,10 +68,11 @@ describe("values, a toolkit every role holds", () => {
 })
 
 describe("values.make", () => {
-  test("a Tendy makes a toggle in its own garden: it is drawn where the maker says, as its label, its setting and a press on values.set, and it reads back", async () => {
+  test("a Tendy makes a toggle in its own garden: it is drawn where the maker says, by the Values toolkit, as its label, its setting and a press on values.set, and it reads back", async () => {
     const g = planted()
     const lead = g.wear("lead")
     expect(await lead.call("values.make", HOLD)).toEqual(doneAll({ made: "merge-hold", setting: "on", board: "drawn" }))
+    expect([...new Set(g.record().draws.map((one) => JSON.stringify(one.made)))]).toEqual([JSON.stringify({ kind: "toolkit", toolkit: ToolkitId.spelled("values") })])
     expect(drawnOn(g, tendyOf(lead), "holds")).toEqual({
       kind: "stack",
       items: [

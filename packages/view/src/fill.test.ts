@@ -308,10 +308,11 @@ describe("what a Tendy drew on its board", () => {
 
   test("the line above a drawing names what made it: a Tendy by its name, a toolkit as the toolkit its Tendies hold names it, and one kept before drawings named their maker by nothing", () => {
     const presses = ToolkitId.spelled("presses")
-    const held: TendyHolds = { toolkits: [{ toolkit: presses, name: "Presses", from: [{ kind: "role" }] }], listeners: [], looking: { kind: "looks" } }
+    const values = ToolkitId.spelled("values")
+    const held: TendyHolds = { toolkits: [{ toolkit: presses, name: "Presses", from: [{ kind: "role" }] }, { toolkit: values, name: "Values", from: [{ kind: "base" }] }], listeners: [], looking: { kind: "looks" } }
     const drew = (made: Drawn["made"]): Data => ({ ...drawnOn([{ by: MOSS, region: CANVAS, view: words, made }], []), tendies: data.tendies.map((each) => (each.id === MOSS ? { ...each, holds: held } : each)) })
     const makerOn = (made: Drawn["made"]) => viewOf(filled(drew(made), opened(MOSS)), "canvas", "canvas").drawn?.maker
-    expect([makerOn({ kind: "tendy", tendy: MOSS }), makerOn({ kind: "toolkit", toolkit: presses }), makerOn({ kind: "toolkit", toolkit: ToolkitId.spelled("lamp") }), makerOn({ kind: "unknown" })]).toEqual(["moss", "the Presses toolkit", "the lamp toolkit", null])
+    expect([makerOn({ kind: "tendy", tendy: MOSS }), makerOn({ kind: "toolkit", toolkit: presses }), makerOn({ kind: "toolkit", toolkit: values }), makerOn({ kind: "toolkit", toolkit: ToolkitId.spelled("lamp") }), makerOn({ kind: "unknown" })]).toEqual(["moss", "the Presses toolkit", "the Values toolkit", "the lamp toolkit", null])
   })
 
   const press = (label: string, tool: string, input: Json, open: readonly string[]): View => ({ kind: "press", label, tool, input, open, glyph: null })

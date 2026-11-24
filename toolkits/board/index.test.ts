@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { defineRole, defineToolkit, doneAll, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
-import { garden } from "tend/testing"
+import { contract, garden, type MakePressingBench } from "tend/testing"
 
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
@@ -346,3 +346,17 @@ describe("the board toolkit's components", () => {
     names.forEach((name) => expect([name, board.components[name]]).toEqual([name, MAIN_REGIONS[name]] as never))
   })
 })
+
+const pressingFake: MakePressingBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return {
+    home: g.home,
+    wear: g.wear,
+    press: (call, input) => g.press(g.home).call(call, input),
+    pressOn: g.pressOn,
+    pressed: async (tendy) => g.record().presses.filter((one) => one.garden === tendy).map((one) => one.kept),
+    drawnOn: async (tendy) => g.record().draws.filter((one) => one.on === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })),
+  }
+}
+
+contract.makers(pressingFake, board)
