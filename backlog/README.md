@@ -8,6 +8,8 @@
 
 [Full sweep: delivery constraints, decisions and execution plan](sweep.md)
 
+[A board, not a chat](board-not-chat/README.md): the review of a recording where an agent restated two decisions fifteen times ([`fifteen-asks.html`](board-not-chat/fifteen-asks.html)), and the work that would make a stateful board hold in a conversation's place.
+
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
 Tend's own concepts; contexts, their actions, their views and one person's
