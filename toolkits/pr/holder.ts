@@ -123,7 +123,13 @@ export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   return taken.kind === "held" ? wrote({ holds: linkOf(ref) }) : { kind: "refused", refusing: "denied", why: heldWords(tend, ref, taken.by) }
 }
 
+const endedIn = (tend: Tend, holding: Holding | null, tendy: TendyId): Holding | null => {
+  if (holding === null) return null
+  if (holding.tendy === tendy) return { ...holding, tendy: null, was: tendy }
+  return holding.garden === tendy && holderOf(tend, holding) === null ? null : holding
+}
+
 export const endHoldings = async (tend: Tend, tendy: TendyId): Promise<void> => {
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX))
-  await Promise.all(keys.map((key) => changeAt(tend, key, (record) => ({ record: record.holding !== null && record.holding.tendy === tendy ? { ...record, holding: { ...record.holding, tendy: null, was: tendy } } : record, value: null }))))
+  await Promise.all(keys.map((key) => changeAt(tend, key, (record) => ({ record: { ...record, holding: endedIn(tend, record.holding, tendy) }, value: null }))))
 }

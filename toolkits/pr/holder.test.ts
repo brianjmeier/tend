@@ -162,3 +162,17 @@ describe("a Tendy takes one pull request", () => {
     expect([kindOf(refused), why(refused), await held(old)]).toEqual(["denied", `o/r#1 is held by ${nameOf(old)}: a pull request has one holder while it lives`, [one(1)]])
   })
 })
+
+describe("a garden that ends lets go of the pull requests opened in it", () => {
+  test("its Tendy that opened one ends, then the garden's own Tendy ends: pr keeps nothing for it, and another Tendy takes it", async () => {
+    const g = planted("t0ken")
+    const lead = g.wear("fixer")
+    const started = await lead.start("fixer", "Fix the kettle.", "inside")
+    const inner = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
+    await opened(g, inner, 1)
+    await g.leave(idOf(inner))
+    const before = await keptKeys(g)
+    await g.leave(idOf(lead))
+    expect([before, await keptKeys(g), doneOf(await call(g.wear("reviewer"), "pr.take", ONE))]).toEqual([[keyOf(ONE)], [], { holds: LINK }])
+  })
+})
