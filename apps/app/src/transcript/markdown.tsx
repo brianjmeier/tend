@@ -117,10 +117,9 @@ export type DrawnIn = "row" | "page"
 
 const PAGE_HEADING: readonly string[] = ["mb-2 mt-5 text-wordmark leading-[1.25]", "mb-1.5 mt-5 text-page-heading leading-[1.3]", "mb-1 mt-4 text-touch leading-[1.4]"]
 
-const headingLook = (level: number, drawnIn: DrawnIn): string => {
-  if (drawnIn === "row") return "mb-1 mt-3 text-row-title leading-[1.4]"
-  return PAGE_HEADING[Math.min(level, PAGE_HEADING.length) - 1]!
-}
+export const pageHeadingLook = (level: number): string => PAGE_HEADING[Math.min(Math.max(level, 1), PAGE_HEADING.length) - 1]!
+
+const headingLook = (level: number, drawnIn: DrawnIn): string => (drawnIn === "row" ? "mb-1 mt-3 text-row-title leading-[1.4]" : pageHeadingLook(level))
 
 const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: DrawnIn): ReactNode => {
   switch (block.kind) {

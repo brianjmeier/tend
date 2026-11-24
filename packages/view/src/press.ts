@@ -1,4 +1,4 @@
-import { filledInput, inputFieldsOf, unseenEscaped, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type View } from "../../protocol/src/index"
+import { filledInput, inputFieldsOf, isDrawn, unseenEscaped, type DrawnView, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type UndrawnKind, type View } from "../../protocol/src/index"
 
 export const SHORT_INPUT = 80
 
@@ -20,7 +20,16 @@ export type GridHead = { readonly label: string; readonly presses: readonly Pres
 
 export type GridLine = { readonly header: string; readonly cells: readonly string[]; readonly presses: readonly PressShown[]; readonly press: PressShown | null; readonly menu: readonly PressShown[] }
 
-export type Piece = { readonly kind: "words"; readonly words: string } | { readonly kind: "press"; readonly press: PressShown } | { readonly kind: "grid"; readonly heads: readonly GridHead[]; readonly lines: readonly GridLine[] }
+export type Leaf = Extract<View, { readonly kind: "heading" | "prose" | "word" | "note" | "chip" | "progress" | "timeLeft" | "opens" }>
+
+export type Piece =
+  | Leaf
+  | { readonly kind: "card"; readonly pieces: readonly Piece[] }
+  | { readonly kind: "row"; readonly items: readonly (readonly Piece[])[] }
+  | { readonly kind: "list"; readonly items: readonly (readonly Piece[])[] }
+  | { readonly kind: "press"; readonly press: PressShown }
+  | { readonly kind: "grid"; readonly heads: readonly GridHead[]; readonly lines: readonly GridLine[] }
+  | { readonly kind: "undrawn"; readonly undrawn: UndrawnKind }
 
 export type PressedOn = { readonly board: Subject; readonly region: RegionId }
 
@@ -57,12 +66,42 @@ const shown = (press: Press, counter: Counter): PressShown => {
   return { at, label: press.label, glyph: press.glyph, tool: press.tool, input: press.input, runs: runsOf(press), open: press.open }
 }
 
-const wordsIn = (pieces: readonly Piece[]): string =>
-  pieces
-    .flatMap((piece) => (piece.kind === "words" ? [piece.words] : []))
-    .join(" ")
+const UNDRAWN_NAMES: Readonly<Record<Exclude<UndrawnKind, "unknown">, string>> = { face: "a face", ask: "an ask", conversation: "a conversation", desk: "a desk", setting: "a setting", page: "a page" }
 
-const pressesIn = (pieces: readonly Piece[]): readonly PressShown[] => pieces.flatMap((piece) => (piece.kind === "press" ? [piece.press] : []))
+export const undrawnWords = (kind: UndrawnKind): string => (kind === "unknown" ? "This drawing holds a view the board does not read." : `This drawing holds ${UNDRAWN_NAMES[kind]}, which the board does not draw.`)
+
+const wordsOf = (piece: Piece): readonly string[] => {
+  switch (piece.kind) {
+    case "heading":
+    case "note":
+      return [piece.text]
+    case "prose":
+      return [piece.markdown]
+    case "word":
+      return [piece.words]
+    case "opens":
+      return [piece.label]
+    case "undrawn":
+      return [undrawnWords(piece.undrawn)]
+    case "card":
+      return piece.pieces.flatMap(wordsOf)
+    case "row":
+    case "list":
+      return piece.items.flat().flatMap(wordsOf)
+    default:
+      return []
+  }
+}
+
+const wordsIn = (pieces: readonly Piece[]): string => pieces.flatMap(wordsOf).join(" ")
+
+const pressesIn = (pieces: readonly Piece[]): readonly PressShown[] =>
+  pieces.flatMap((piece): readonly PressShown[] => {
+    if (piece.kind === "press") return [piece.press]
+    if (piece.kind === "card") return pressesIn(piece.pieces)
+    if (piece.kind === "row" || piece.kind === "list") return piece.items.flatMap(pressesIn)
+    return []
+  })
 
 const lineOf = (row: GridRow, counter: Counter): GridLine => {
   const beside = row.beside.flatMap((view) => walk(view, counter))
@@ -72,20 +111,27 @@ const lineOf = (row: GridRow, counter: Counter): GridLine => {
   return { header: row.header, cells: cells.map(wordsIn), presses: [...pressesIn(beside), ...cells.flatMap(pressesIn)], press, menu }
 }
 
-const walk = (view: View, counter: Counter): readonly Piece[] => {
-  if (view.kind === "press") return [{ kind: "press", press: shown(view, counter) }]
-  if (view.kind === "stack" || view.kind === "row" || view.kind === "card" || view.kind === "list") return view.items.flatMap((item) => walk(item, counter))
-  if (view.kind === "grid") {
-    const heads = view.columns.map((column) => ({ label: column.label, presses: pressesIn(column.beside.flatMap((one) => walk(one, counter))) }))
-    return [{ kind: "grid", heads, lines: view.rows.map((row) => lineOf(row, counter)) }]
+const drawnPieces = (view: DrawnView, counter: Counter): readonly Piece[] => {
+  switch (view.kind) {
+    case "press":
+      return [{ kind: "press", press: shown(view, counter) }]
+    case "stack":
+      return view.items.flatMap((item) => walk(item, counter))
+    case "card":
+      return [{ kind: "card", pieces: view.items.flatMap((item) => walk(item, counter)) }]
+    case "row":
+    case "list":
+      return [{ kind: view.kind, items: view.items.map((item) => walk(item, counter)) }]
+    case "grid": {
+      const heads = view.columns.map((column) => ({ label: column.label, presses: pressesIn(column.beside.flatMap((one) => walk(one, counter))) }))
+      return [{ kind: "grid", heads, lines: view.rows.map((row) => lineOf(row, counter)) }]
+    }
+    default:
+      return [view]
   }
-  if (view.kind === "heading") return [{ kind: "words", words: view.text }]
-  if (view.kind === "prose") return [{ kind: "words", words: view.markdown }]
-  if (view.kind === "word") return [{ kind: "words", words: view.words }]
-  if (view.kind === "note") return [{ kind: "words", words: view.text }]
-  if (view.kind === "opens") return [{ kind: "words", words: view.label }]
-  return []
 }
+
+const walk = (view: View, counter: Counter): readonly Piece[] => (isDrawn(view) ? drawnPieces(view, counter) : [{ kind: "undrawn", undrawn: view.kind }])
 
 export const piecesOf = (view: View): readonly Piece[] => walk(view, { next: 0 })
 

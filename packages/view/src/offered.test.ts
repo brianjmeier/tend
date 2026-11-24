@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test"
 
 import { PHONE_CALLS } from "../../protocol/src/phone"
-import { AskId, TendyId } from "../../protocol/src/index"
-import type { Act } from "./index"
-import { actOffered, DONE_ON_THE_MAC, EVERY_CALL, offeredBy, OFFERS, refusalShown, type Offer } from "./offered"
+import { AskId, RegionId, TendyId, type Subject, type View } from "../../protocol/src/index"
+import { FIXTURE_NOW, fixture } from "./fake"
+import { fillBoard } from "./fill"
+import { boardOf, type Act, type Board, type Drawing } from "./index"
+import { actOffered, boardOffered, DONE_ON_THE_MAC, EVERY_CALL, offeredBy, OFFERS, refusalShown, type Offer, type Offered } from "./offered"
+import { piecesOf } from "./press"
 
 const offers = Object.keys(OFFERS) as Offer[]
 
@@ -97,4 +100,44 @@ test("an act is let through only when what it needs is offered; opening, answeri
 
 test("a refusal from the phone's door reads as one plain sentence; any other refusal keeps its words", () => {
   expect([refusalShown("unauthorized", "palette.history is not one a phone may call"), refusalShown("unauthorized", "the credential is not the app's"), refusalShown("invalid", "is not one a phone may call")]).toEqual([DONE_ON_THE_MAC, "the credential is not the app's", "is not one a phone may call"])
+})
+
+const pressOf = (label: string): View => ({ kind: "press", label, tool: `t.${label}`, input: {}, open: [], glyph: null })
+
+const drawnFor = (view: View, offered: Offered): Board => {
+  const home: Subject = { kind: "home" }
+  const data = fixture()
+  const board = fillBoard(home, boardOf(data, home)!, data, FIXTURE_NOW)
+  const drawing: Drawing = { kind: "view", pieces: piecesOf(view), on: { board: home, region: RegionId.spelled("plan") } }
+  return boardOffered({ ...board, regions: [{ region: board.regions[0]!.region, view: { shape: "drawing", view: { by: "moss", drawing } }, trouble: null, proposals: [] }] }, offered)
+}
+
+const UNPRESSED = offeredBy((name) => name !== "boards.press")
+
+const piecesShown = (board: Board): unknown => board.regions.map((region) => (region.view?.shape === "drawing" && region.view.view.drawing.kind === "view" ? region.view.view.drawing.pieces : region.view))
+
+test("a client that may not press is shown a drawing with every press taken out, at every depth, and a card, a row's item or a list's item left empty by that goes too", () => {
+  const drawn: View = {
+    kind: "stack",
+    items: [
+      { kind: "heading", text: "Landing", level: 2 },
+      { kind: "card", items: [pressOf("lonely")] },
+      { kind: "card", items: [{ kind: "prose", markdown: "Ready." }, { kind: "row", items: [pressOf("in-row"), { kind: "word", words: "late", tone: "amber" }] }] },
+      { kind: "list", items: [{ kind: "card", items: [pressOf("deep")] }, { kind: "note", by: "fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }] },
+      { kind: "grid", columns: [{ label: "PR", beside: [pressOf("column")] }], rows: [{ header: "#42", beside: [], cells: [], press: { label: "Merge", tool: "pr.merge", input: {}, open: [], glyph: null }, menu: [] }] },
+    ],
+  }
+  expect(piecesShown(drawnFor(drawn, UNPRESSED))).toEqual([
+    [
+      { kind: "heading", text: "Landing", level: 2 },
+      { kind: "card", pieces: [{ kind: "prose", markdown: "Ready." }, { kind: "row", items: [[{ kind: "word", words: "late", tone: "amber" }]] }] },
+      { kind: "list", items: [[{ kind: "note", by: "fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }]] },
+      { kind: "grid", heads: [{ label: "PR", presses: [] }], lines: [{ header: "#42", cells: [], presses: [], press: null, menu: [] }] },
+    ],
+  ])
+})
+
+test("a drawing that holds only presses, however deep, is not shown to a client that may not press, and is shown whole to one that may", () => {
+  const only: View = { kind: "card", items: [{ kind: "row", items: [pressOf("a"), { kind: "list", items: [pressOf("b")] }] }] }
+  expect([drawnFor(only, UNPRESSED).regions, piecesShown(drawnFor(only, offeredBy(EVERY_CALL)))]).toEqual([[], [piecesOf(only)]])
 })

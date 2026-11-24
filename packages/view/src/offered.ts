@@ -124,12 +124,29 @@ export const commandOffered = (command: string, offered: Offered): boolean => {
 
 const NO_PRESSES = { presses: [], press: null, menu: [] } as const
 
-const piecesOffered = (pieces: readonly Piece[]): readonly Piece[] =>
-  pieces.flatMap((piece): readonly Piece[] => {
-    if (piece.kind === "press") return []
-    if (piece.kind === "words") return [piece]
-    return [{ kind: "grid", heads: piece.heads.map((head) => ({ ...head, presses: [] })), lines: piece.lines.map((line): GridLine => ({ ...line, ...NO_PRESSES })) }]
-  })
+const itemsOffered = (items: readonly (readonly Piece[])[]): readonly (readonly Piece[])[] => items.map(piecesOffered).filter((item) => item.length > 0)
+
+const pieceOffered = (piece: Piece): readonly Piece[] => {
+  switch (piece.kind) {
+    case "press":
+      return []
+    case "card": {
+      const pieces = piecesOffered(piece.pieces)
+      return pieces.length === 0 ? [] : [{ kind: "card", pieces }]
+    }
+    case "row":
+    case "list": {
+      const items = itemsOffered(piece.items)
+      return items.length === 0 ? [] : [{ kind: piece.kind, items }]
+    }
+    case "grid":
+      return [{ kind: "grid", heads: piece.heads.map((head) => ({ ...head, presses: [] })), lines: piece.lines.map((line): GridLine => ({ ...line, ...NO_PRESSES })) }]
+    default:
+      return [piece]
+  }
+}
+
+const piecesOffered = (pieces: readonly Piece[]): readonly Piece[] => pieces.flatMap(pieceOffered)
 
 const drawingOffered = (drawing: Drawing, offered: Offered): Drawing | null => {
   if (drawing.kind !== "view") return offered.readPages ? drawing : null

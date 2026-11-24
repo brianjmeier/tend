@@ -32,7 +32,7 @@ import {
 } from "../../protocol/src/index"
 import type { Piece, PressedOn } from "./press"
 
-export { openFieldsOf, piecesOf, sentOf, SHORT_INPUT, VALUE_CHARS, type GridHead, type GridLine, type OpenField, type OpenFields, type Piece, type PressedOn, type PressShown, type Runs, type Sendable, type Typed } from "./press"
+export { openFieldsOf, piecesOf, sentOf, SHORT_INPUT, undrawnWords, VALUE_CHARS, type GridHead, type GridLine, type Leaf, type OpenField, type OpenFields, type Piece, type PressedOn, type PressShown, type Runs, type Sendable, type Typed } from "./press"
 export { unseenEscaped } from "../../protocol/src/index"
 
 export type Tendy = Omit<TendyLine, "result" | "turns"> & {

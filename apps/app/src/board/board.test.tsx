@@ -613,11 +613,11 @@ describe("a garden's board", () => {
     const note: Region = { id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } }
     drawn({
       ...BILLING_BOARD,
-      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "view", pieces: [{ kind: "words", words: "Retries" }, { kind: "words", words: "Retries back off." }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, trouble: null, proposals: [] }],
+      regions: [{ region: note, view: { shape: "drawing", view: { by: "tidal-wren", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "word", words: "Retries back off.", tone: "calm" }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, trouble: null, proposals: [] }],
     })
 
     expect(region("note").querySelector("header")!.textContent).toBe("Notedrawn by tidal-wren")
-    expect([...region("note").querySelectorAll("[data-drawn] p")].map((each) => each.textContent)).toEqual(["Retries", "Retries back off."])
+    expect([region("note").querySelector("[data-drawn] h4")!.textContent, region("note").querySelector("[data-drawn] [data-tone]")!.textContent]).toEqual(["Retries", "Retries back off."])
   })
 
   test("Escape in the floating Tendy's tray closes the tray and reaches nothing inside it", () => {

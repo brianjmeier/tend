@@ -43,10 +43,11 @@ import type { Offered } from "../../../../packages/view/src/offered"
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
+import { Acting } from "./acting"
 import { DrawnPieces } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 
-export const Acting = createContext<Acts>(() => {})
+export { Acting }
 
 const useAct = () => useContext(Acting)
 

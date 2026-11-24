@@ -4,17 +4,19 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { PageId, RegionId, TendyId, type Json, type PageBody, type View } from "../../../../packages/protocol/src/index"
-import { piecesOf, type Drawing, type DrawingView } from "../../../../packages/view/src/index"
+import { AskId, PageId, RegionId, TendyId, type Json, type PageBody, type View } from "../../../../packages/protocol/src/index"
+import { piecesOf, type Act, type Drawing, type DrawingView } from "../../../../packages/view/src/index"
 import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
-import { seqIds } from "../../../../packages/world/src/fake"
+import { FAKE_START, seqIds } from "../../../../packages/world/src/fake"
 import { drawnWith } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
 import { answersBodies, namedBy } from "../../test-support/pages"
+import { Reached } from "../../test-support/reach"
 import { voicesOf } from "../../test-support/voices"
+import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered"
 import { PressCallContext } from "./press"
-import { RENDERS } from "./regions"
+import { Acting, RENDERS } from "./regions"
 
 afterEach(cleanup)
 
@@ -110,7 +112,7 @@ describe("a canvas", () => {
 
   test("with a view shows its words and who drew it", async () => {
     const shownOn = await canvas(by(viewed(words)))
-    expect([...shownOn.querySelectorAll("[data-drawn] p")].map((each) => each.textContent)).toEqual(["Retries", "Retries back off."])
+    expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
     expect(shownOn.textContent).toContain("drawn by dusk otter")
   })
 })
@@ -137,7 +139,7 @@ describe("a drawing region", () => {
 
   test("with a view still shows its words", async () => {
     const shownOn = await region(by(viewed(words)))
-    expect([...shownOn.querySelectorAll("[data-drawn] p")].map((each) => each.textContent)).toEqual(["Retries", "Retries back off."])
+    expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
   })
 })
 
@@ -147,9 +149,11 @@ const pressedWith = (view: View, script: Script) => {
   const call = fakeClient({ live: [], reachable: true, script, stream: [] }).call
   const Drawn = RENDERS.drawn
   const shown = (drawn: View) => (
-    <PressCallContext.Provider value={call}>
-      <Drawn title="Plan" view={{ by: "dusk otter", drawing: viewed(drawn) }} />
-    </PressCallContext.Provider>
+    <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
+      <PressCallContext.Provider value={call}>
+        <Drawn title="Plan" view={{ by: "dusk otter", drawing: viewed(drawn) }} />
+      </PressCallContext.Provider>
+    </CommentsGiven>
   )
   const { container, rerender } = drawnWith(shown(view)).view
   return { container, redrawn: (drawn: View) => rerender(shown(drawn)) }
@@ -164,7 +168,7 @@ describe("a press drawn in a region", () => {
     const shownOn = await pressing({ kind: "stack", items: [{ kind: "prose", markdown: "The plan is ready." }, press("Approve plan", "pr.merge", { pr: 42 }, [])] }, {})
     expect(buttonNamed(shownOn, "Approve plan").querySelector("svg")).not.toBeNull()
     expect(shownOn.querySelector("[data-press] [data-runs]")!.textContent).toBe('Runs pr.merge with {"pr":42}')
-    expect(shownOn.querySelector("[data-drawn] p")!.textContent).toBe("The plan is ready.")
+    expect(shownOn.querySelector("[data-drawn] [data-prose]")!.textContent).toBe("The plan is ready.")
   })
 
   test("the drawer's label sits isolated in its own direction and wraps whole, inside one frame with Tend's line, apart from the words drawn around it", async () => {
@@ -172,7 +176,7 @@ describe("a press drawn in a region", () => {
     const frame = shownOn.querySelector("[data-press]")!
     const button = frame.querySelector("button")!
     expect([button.querySelector("bdi")?.textContent, button.className.includes("whitespace-normal"), button.className.includes("whitespace-nowrap")]).toEqual(["Approve the plan for the spring release now", true, false])
-    expect([frame.className.split(" ").includes("border"), frame.contains(frame.querySelector("[data-runs]")), frame.contains(shownOn.querySelector("[data-drawn] > p"))]).toEqual([true, true, false])
+    expect([frame.className.split(" ").includes("border"), frame.contains(frame.querySelector("[data-runs]")), frame.contains(shownOn.querySelector("[data-drawn] [data-prose]"))]).toEqual([true, true, false])
   })
 
   test("reads what an open field takes once for the press shown, however often the board is drawn again the same", async () => {
@@ -247,5 +251,103 @@ describe("a press drawn in a region", () => {
     expect([...shownOn.querySelectorAll("[data-runs]")].map((one) => one.textContent)).toEqual(['Runs pr.merge with {"pr":42}'])
     fireEvent.click(shownOn.querySelector("button[aria-label='What else #42 can do']")!)
     expect([...shownOn.querySelectorAll("[data-runs]")].map((one) => one.textContent)).toEqual(['Runs pr.merge with {"pr":42}', 'Runs pr.close with {"pr":42}'])
+  })
+})
+
+const STAMP = "2026-11-11T09:30:00.000Z"
+
+const drawnOnTheBoard = (view: View, acts: Act[], reach: GardenReach) => {
+  const call = fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call
+  const Drawn = RENDERS.drawn
+  return drawnWith(
+    <Reached reach={reach}>
+      <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
+        <PressCallContext.Provider value={call}>
+          <Acting.Provider value={(act) => void acts.push(act)}>
+            <Drawn title="Plan" view={{ by: "dusk otter", drawing: viewed(view) }} />
+          </Acting.Provider>
+        </PressCallContext.Provider>
+      </CommentsGiven>
+    </Reached>,
+  ).view.container.querySelector("[data-drawn]")!
+}
+
+const onTheMac = (view: View) => drawnOnTheBoard(view, [], WINDOW_REACH)
+
+const prose = (markdown: string): View => ({ kind: "prose", markdown })
+
+describe("a drawn view keeps its shape", () => {
+  test("a heading is a heading of the region's content, never a page landmark, in the markdown page's three voices for levels one to three and the third for deeper ones", () => {
+    const drawn = onTheMac({ kind: "stack", items: [1, 2, 3, 5].map((level): View => ({ kind: "heading", text: `Level ${level}`, level })) })
+    expect([voicesOf(drawn), [...drawn.querySelectorAll("h1, h2, h3")].length, [...drawn.querySelectorAll("h4")].map((one) => one.textContent)]).toEqual([["text-wordmark", "text-page-heading", "text-touch", "text-touch"], 0, ["Level 1", "Level 2", "Level 3", "Level 5"]])
+  })
+
+  test("a card frames its own items and not its neighbours, with no left-border accent and no dashed border, and a card inside a card is set apart from it", () => {
+    const drawn = onTheMac({ kind: "stack", items: [prose("Before"), { kind: "card", items: [prose("Inside"), { kind: "card", items: [prose("Deeper")] }] }, prose("After")] })
+    const [outer, inner] = [...drawn.querySelectorAll("[data-card]")]
+    const looks = [outer!, inner!].map((card) => card.className.split(" "))
+    expect([outer!.textContent, inner!.textContent, looks.every((look) => look.includes("border") && look.includes("rounded-card")), looks.some((look) => look.some((name) => /^border-l(-|$)/.test(name) || name === "border-dashed"))]).toEqual(["InsideDeeper", "Deeper", true, false])
+    expect(looks[0]!.find((name) => name.startsWith("bg-"))).not.toBe(looks[1]!.find((name) => name.startsWith("bg-")))
+  })
+
+  test("a row sets its items side by side and wraps them whole, and a press in it keeps a finger's height on a touch screen", () => {
+    const drawn = onTheMac({ kind: "row", items: [{ kind: "word", words: "PAY-12", tone: "calm" }, prose("Ready"), { kind: "press", label: "Open", tool: "items.open", input: {}, open: [], glyph: null }] })
+    const row = drawn.querySelector("[data-row]")!
+    expect([row.className.split(" ").filter((name) => ["flex", "flex-wrap", "flex-col"].includes(name)), [...row.children].map((item) => item.textContent?.slice(0, 5))]).toEqual([["flex", "flex-wrap"], ["PAY-1", "Ready", "OpenR"]])
+    expect(row.querySelector("button")!.className).toContain("touch:min-h-11")
+  })
+
+  test("a list marks each of its items", () => {
+    const drawn = onTheMac({ kind: "list", items: [prose("Line totals round once."), { kind: "stack", items: [{ kind: "heading", text: "Credits", level: 3 }, prose("Credits too.")] }] })
+    const list = drawn.querySelector("ul")!
+    expect([list.className.includes("list-disc"), [...list.children].map((item) => [item.tagName, item.textContent])]).toEqual([true, [["LI", "Line totals round once."], ["LI", "CreditsCredits too."]]])
+  })
+
+  test("a word keeps its tone, said in words and marked, never by colour alone, and a calm one is plain", () => {
+    const drawn = onTheMac({ kind: "row", items: (["calm", "amber", "red"] as const).map((tone): View => ({ kind: "word", words: "checks", tone })) })
+    const word = (tone: string) => drawn.querySelector(`[data-tone=${tone}]`)!
+    expect([word("calm").textContent, word("amber").textContent, word("red").textContent]).toEqual(["checks", "Heads up: checks", "Trouble: checks"])
+    expect([word("amber").className.includes("text-amber"), word("red").className.includes("text-red"), word("amber").querySelector("[aria-hidden=true]") !== null, word("red").querySelector("[aria-hidden=true]") !== null, word("calm").querySelector("[aria-hidden=true]")]).toEqual([true, true, true, true, null])
+  })
+
+  test("a note says who wrote it and when, as the page says a time", () => {
+    const note = onTheMac({ kind: "note", by: "fern", at: STAMP, text: "Seen the rounding." }).querySelector("[data-note]")!
+    expect([note.textContent, note.querySelector("time")!.getAttribute("datetime")]).toEqual(["fern9:30 AMSeen the rounding.", STAMP])
+  })
+
+  test("prose is markdown drawn as elements, and html in it stays words", () => {
+    const drawn = onTheMac(prose("It **ships** today.\n\n- one\n- two\n\nA <b>bold</b> <script>alert(1)</script> stays words."))
+    expect([drawn.querySelector("strong")!.textContent, drawn.querySelectorAll("li").length, drawn.querySelector("b"), drawn.querySelector("script"), drawn.textContent!.includes("A <b>bold</b> <script>alert(1)</script> stays words.")]).toEqual(["ships", 2, null, null, true])
+  })
+
+  test("a chip shows a Tendy's work state as the board's rows do, with its words", () => {
+    const chip = onTheMac({ kind: "chip", state: { kind: "waitingOnYou", ask: AskId.spelled("ask-1"), since: STAMP } }).querySelector("[data-chip]")!
+    expect([chip.textContent, chip.querySelector("[data-state]")!.getAttribute("data-state")]).toEqual(["needs you", "needs"])
+  })
+
+  test("a progress draws how far it is and says its numbers in words", () => {
+    const progress = onTheMac({ kind: "progress", value: 2, max: 5 }).querySelector("[data-progress]")!
+    const bar = progress.querySelector("[role=progressbar]")!
+    expect([progress.textContent, bar.getAttribute("aria-valuenow"), bar.getAttribute("aria-valuemax"), bar.getAttribute("aria-valuetext")]).toEqual(["2 of 5", "2", "5", "2 of 5"])
+  })
+
+  test("a time left is the kit's shrinking bar, saying the time left", () => {
+    const bar = onTheMac({ kind: "timeLeft", startedAt: new Date(FAKE_START).toISOString(), ms: 90_000 }).querySelector("[role=progressbar]")!
+    expect([bar.getAttribute("aria-label"), bar.getAttribute("aria-valuetext")]).toEqual(["Time left", "90 seconds left"])
+  })
+
+  test("an opens is a press that opens its subject, and is its words alone where the client may not open it", () => {
+    const acts: Act[] = []
+    const drawn = drawnOnTheBoard({ kind: "row", items: [{ kind: "opens", label: "Settings", subject: { kind: "settings" } }, { kind: "opens", label: "Archive", subject: { kind: "archive" } }] }, acts, WINDOW_REACH)
+    fireEvent.click(buttonNamed(drawn as HTMLElement, "Settings"))
+    expect(acts).toEqual([{ kind: "open", subject: { kind: "settings" } }])
+    const phone = drawnOnTheBoard({ kind: "opens", label: "Archive", subject: { kind: "archive" } }, [], relayReach({ name: "phone", relay: "relay", forget: async () => {} }))
+    expect([phone.querySelector("button"), phone.textContent]).toEqual([null, "Archive"])
+  })
+
+  test("a drawing kept with a kind the board does not draw inside a view says so in place, in one plain line, and draws the rest", () => {
+    const drawn = onTheMac({ kind: "card", items: [prose("Who is on it"), { kind: "face", tendy: OTTER }, { kind: "unknown", value: { kind: "carousel" } }] })
+    expect([...drawn.querySelectorAll("[data-undrawn]")].map((line) => line.textContent)).toEqual(["This drawing holds a face, which the board does not draw.", "This drawing holds a view the board does not read."])
+    expect(drawn.querySelector("[data-prose]")!.textContent).toBe("Who is on it")
   })
 })

@@ -6,6 +6,7 @@ import { openFieldsOf, sentOf, type GridLine, type OpenFields, type Piece, type 
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, IconButton, pressClass } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
+import { DrawnLeaf } from "./drawn"
 
 export const RAN_MS = 2_500
 
@@ -177,33 +178,81 @@ function Line({ line, on }: { readonly line: GridLine; readonly on: PressedOn })
   )
 }
 
+function Grid({ piece, on }: { readonly piece: Extract<Piece, { readonly kind: "grid" }>; readonly on: PressedOn }) {
+  return (
+    <div data-grid="" className="flex min-w-0 flex-col">
+      <div className="flex flex-wrap gap-x-4 text-meta font-semibold text-muted">
+        {piece.heads.map((head) => (
+          <span key={head.label}>{head.label}</span>
+        ))}
+      </div>
+      {piece.heads.flatMap((head) => head.presses).map((press) => (
+        <PressCard key={press.at} press={press} on={on} />
+      ))}
+      {piece.lines.map((line, at) => (
+        <Line key={at} line={line} on={on} />
+      ))}
+    </div>
+  )
+}
+
+const CARD_GROUNDS = ["bg-surface", "bg-paper-deep"] as const
+
+const FLOW = "flex min-w-0 max-w-full flex-col gap-2"
+
+function Pieces({ pieces, on, depth }: { readonly pieces: readonly Piece[]; readonly on: PressedOn; readonly depth: number }) {
+  return (
+    <>
+      {pieces.map((piece, index) => (
+        <PieceShown key={index} piece={piece} on={on} depth={depth} />
+      ))}
+    </>
+  )
+}
+
+function PieceShown({ piece, on, depth }: { readonly piece: Piece; readonly on: PressedOn; readonly depth: number }) {
+  switch (piece.kind) {
+    case "press":
+      return <PressCard press={piece.press} on={on} />
+    case "grid":
+      return <Grid piece={piece} on={on} />
+    case "card":
+      return (
+        <div data-card="" className={cx(FLOW, "rounded-card border border-line p-3", CARD_GROUNDS[depth % CARD_GROUNDS.length])}>
+          <Pieces pieces={piece.pieces} on={on} depth={depth + 1} />
+        </div>
+      )
+    case "row":
+      return (
+        <div data-row="" className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
+          {piece.items.map((item, index) => (
+            <div key={index} className={FLOW}>
+              <Pieces pieces={item} on={on} depth={depth} />
+            </div>
+          ))}
+        </div>
+      )
+    case "list":
+      return (
+        <ul className="m-0 list-disc space-y-1 pl-[22px]">
+          {piece.items.map((item, index) => (
+            <li key={index} className="min-w-0">
+              <div className={FLOW}>
+                <Pieces pieces={item} on={on} depth={depth} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )
+    default:
+      return <DrawnLeaf leaf={piece} />
+  }
+}
+
 export function DrawnPieces({ by, pieces, on }: { readonly by: string; readonly pieces: readonly Piece[]; readonly on: PressedOn }) {
   return (
     <div data-drawn={by} className="flex min-h-[160px] flex-col gap-2 text-prose text-ink">
-      {pieces.map((piece, index) => {
-        if (piece.kind === "words")
-          return (
-            <p key={index} className="m-0 whitespace-pre-wrap">
-              {piece.words}
-            </p>
-          )
-        if (piece.kind === "press") return <PressCard key={index} press={piece.press} on={on} />
-        return (
-          <div key={index} data-grid="" className="flex min-w-0 flex-col">
-            <div className="flex flex-wrap gap-x-4 text-meta font-semibold text-muted">
-              {piece.heads.map((head) => (
-                <span key={head.label}>{head.label}</span>
-              ))}
-            </div>
-            {piece.heads.flatMap((head) => head.presses).map((press) => (
-              <PressCard key={press.at} press={press} on={on} />
-            ))}
-            {piece.lines.map((line, at) => (
-              <Line key={at} line={line} on={on} />
-            ))}
-          </div>
-        )
-      })}
+      <Pieces pieces={pieces} on={on} depth={0} />
     </div>
   )
 }
