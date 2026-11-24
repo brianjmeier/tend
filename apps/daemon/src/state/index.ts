@@ -20,7 +20,7 @@ import {
 } from "./disk"
 import type { PartKey } from "./key"
 
-export { parsePartKey, type PartKey } from "./key"
+export { PART_KEY_LONGEST, parsePartKey, type PartKey } from "./key"
 
 export type Doc = {
   readonly revision: number

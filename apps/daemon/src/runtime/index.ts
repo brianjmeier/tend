@@ -38,7 +38,7 @@ import type { Diagnostics } from "../diagnostics/index"
 import { gate, type Check, type GateTurns, type Safety } from "../gate/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { Report } from "../scope/task"
-import type { Claim, PartKey, Writer } from "../state/index"
+import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../state/index"
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
@@ -47,7 +47,7 @@ import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../..
 import type { Owing } from "../owing/index"
 import { drawnRefusal, fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
-import { partKey, storeOver } from "./stores"
+import { partKey, partKeyIn, storeOver } from "./stores"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
 export type RuntimeOptions = {
@@ -127,6 +127,8 @@ const foundIn = (tool: Tool | null, toolkit: ToolkitId): Found | null => (tool =
 type Known = { readonly entry: RosterEntry; readonly held: readonly ToolkitId[] }
 
 export const UNFINISHED = partKey(["endings", "unfinished"])
+
+export const START_KEY_TOO_LONG = `the key is too long to keep: a start is kept under its key, the hand that started it and its garden, in at most ${PART_KEY_LONGEST} characters of the state document, and a key holding anything but a-z, 0-9, '.', '-' and '_' takes two characters a byte; give a shorter key`
 
 export const UNFINISHED_AT_MOST = 256
 
@@ -293,7 +295,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   }
 
   const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, place: Place, key: string, helping: ToolkitId | null, pressed: Pressed | null): Promise<Answer> => {
-    const part = partKey(["starts", ...scope, key])
+    const part = partKeyIn(["starts", ...scope, key])
+    if (part === null) return refused("invalid", START_KEY_TOO_LONG)
     const first = keptOf(writer.doc().part(part))
     if (first !== null && first.role === role && first.brief === brief && first.place === place) return done("started", first.tendy)
     if (first !== null) return refused("invalid", `${key} already started ${first.tendy} wearing ${first.role} ${first.place}; another role, brief or place takes another key`)

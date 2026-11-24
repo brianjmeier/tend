@@ -12,9 +12,14 @@ const segment = (text: string): string => (SEGMENT.test(text) && !text.includes(
 
 export const unsegment = (text: string): string => (text.startsWith(ENCODED) ? unhex(text.slice(ENCODED.length)) : text)
 
-export const partKey = (path: readonly string[]): PartKey => {
+export const partKeyIn = (path: readonly string[]): PartKey | null => {
   const found = parsePartKey(path.map(segment).join("/"))
-  if (typeof found !== "string") throw new Error(`${path.join(" / ")} is too long to keep on the state document`)
+  return typeof found === "string" ? found : null
+}
+
+export const partKey = (path: readonly string[]): PartKey => {
+  const found = partKeyIn(path)
+  if (found === null) throw new Error(`${path.join(" / ")} is too long to keep on the state document`)
   return found
 }
 

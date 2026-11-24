@@ -14,8 +14,8 @@ import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry } from "../registry/index"
-import { openWriter } from "../state/index"
-import { runtime } from "./index"
+import { openWriter, PART_KEY_LONGEST } from "../state/index"
+import { runtime, START_KEY_TOO_LONG } from "./index"
 import { codeHolding } from "./ports"
 import type { Safety } from "../gate/index"
 
@@ -163,5 +163,11 @@ describe("a start under a key", () => {
     stopsAfterKeeping.clear()
     const again = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside"))
     expect([lost, again, starts]).toEqual(["Error: the daemon stopped once the start was kept", done("started", "t-new-1"), ["t-builder started reviewer under t-builder: Look it over."]] as never)
+  })
+
+  test("a key too long to keep is refused in words that say the bound, and nothing starts", async () => {
+    const { runner, starts } = await composed("yolo", [])
+    const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.startOnce("k".repeat(PART_KEY_LONGEST), "reviewer", "Look it over.", "inside")).catch((error: unknown) => String(error))
+    expect([answer, starts]).toEqual([refused("invalid", START_KEY_TOO_LONG), []] as never)
   })
 })
