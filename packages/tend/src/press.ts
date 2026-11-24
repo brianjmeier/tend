@@ -1,5 +1,6 @@
 import { filledInput, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
+import { CallName, toolkitOf } from "./ids"
 import { canonical, type Caller, type MadeBy } from "./ports"
 import { InputShapeRefused, isRequiredNode, validateToolInput, type SchemaNode, type ToolInputSchema } from "./tool-schema"
 
@@ -69,10 +70,15 @@ export const DRAWN_BY_ITS_TENDY = "a board is filled by its Tendy, in its own ha
 
 export type Drawer = { readonly board: TendyId; readonly made: Maker }
 
+const ranBy = (tool: string): ToolkitId | null => {
+  const call = CallName.parse(tool)
+  return call.kind === "id" ? toolkitOf(call.id) : null
+}
+
 export const drawerOf = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | null): Drawer | null => {
   if (caller.kind === "tendy") return { board: caller.who.tendy, made: { kind: "tendy", tendy: caller.who.tendy } }
   if (toolkit === null) return null
-  const pressed = caller.kind === "person" && madeBy.kind === "pressed"
+  const pressed = caller.kind === "person" && madeBy.kind === "pressed" && ranBy(madeBy.pressed.tool) === toolkit
   return caller.kind === "toolkit" || pressed ? { board: caller.garden, made: { kind: "toolkit", toolkit } } : null
 }
 

@@ -2170,6 +2170,18 @@ export const pressing = (make: MakePressingBench): void => {
       expect([refusedSaying(unpressed, "on a press, by the toolkit whose tool the press ran"), await b.drawnOn(b.home)]).toEqual([["denied", true], []])
     })
 
+    test("a pressed tool of one toolkit that calls a tool of another may not draw as that other toolkit: only the toolkit whose tool the press ran draws", async () => {
+      const marked: View = { kind: "prose", markdown: "Marked" }
+      const sketch = toolkit("sketch", { mark: { says: "Marks the board it was pressed on.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", marked) } }, [])
+      const relay = toolkit("relay", { pass: { says: "Passes the press on to sketch.mark.", input: {}, onlyReads: false, call: async (tend) => tend.call("sketch.mark", {}) } }, [])
+      const b = await make([sketch, relay], [plain("keeper", [])])
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      await keeper.draw(CANVAS, { kind: "press", label: "Pass it", tool: "relay.pass", input: {}, open: [], glyph: null })
+      const pressed = await b.pressOn(own, { region: CANVAS, at: 0, label: "Pass it", tool: "relay.pass", input: {} })
+      expect([refusedSaying(pressed, "on a press, by the toolkit whose tool the press ran"), (await b.drawnOn(own)).map((one) => one.made)]).toEqual([["denied", true], [{ kind: "tendy", tendy: own }]])
+    })
+
     test("a Tendy a press starts is briefed with the brief the press drew, and none of what it was told reads as typed", async () => {
       const crew = toolkit("crew", { start: { says: "Starts a writer with a brief.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.start("writer", input.brief, "inside") } }, [])
       const b = await make([crew], [plain("writer", [])])
