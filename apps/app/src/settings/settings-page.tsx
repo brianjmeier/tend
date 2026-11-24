@@ -58,7 +58,6 @@ const nameOf = (section: Section): string => {
 
 const THIS_MACHINE = "This machine"
 
-const THIS_PHONE = "This phone"
 
 const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] } }
 
@@ -173,7 +172,7 @@ function SettingsHeader({ shown }: { readonly shown: string }) {
 function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
   return (
     <>
-      <SettingsHeader shown={THIS_PHONE} />
+      <SettingsHeader shown={phone.words.title} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3" data-settings-section="phone">
         <ThisPhoneSection phone={phone} />
       </div>

@@ -10,7 +10,10 @@ import { rungOf } from "../../../../packages/client/src/relay"
 import { CODE, sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
-import { REPLACES, STAYS_LISTED, UNCONFIRMED } from "../../../../packages/view/src/phone-line"
+import { phoneWordsFor, REPLACES } from "../../../../packages/view/src/phone-line"
+
+const PHONE_WORDS = phoneWordsFor("phone")
+const { staysListed: STAYS_LISTED, unconfirmed: UNCONFIRMED } = PHONE_WORDS
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { FAKE_START, fakeWorld, manualClock, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Lines } from "../../../../packages/world/src/index"
@@ -449,6 +452,7 @@ describe("this phone in settings", () => {
         phone={{
           name: "iPhone",
           relay: "https://relay.test",
+          words: PHONE_WORDS,
           forget: () => {
             forgot.push("forgot")
             return asked.promise
@@ -477,6 +481,28 @@ const leaving = async (script: Script, held: readonly string[]) => {
 }
 
 const UNPAIRED: Script = { "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }) }
+
+describe("an iPad", () => {
+  test("its pairing screen says iPad wherever a phone would say phone, and keeps the Mac's own names", async () => {
+    const fake = fakeWorld(FAKE_START)
+    render(<PhoneApp keep={memoryKeep()} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPad" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    expect([body().getByRole("heading", { level: 1 }).textContent, [...document.querySelectorAll("li")].map((step) => step.textContent)]).toEqual([
+      "Pair this iPad with Tend",
+      ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", "Point this iPad's camera at the code the Mac shows, and open the link it finds."],
+    ])
+  })
+
+  test("its settings are headed This iPad, and forgetting says it asks the Mac to remove this iPad", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: true, script: { ...SCRIPT, "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }) }, stream: [fixture()], live: [] }, ["phone.unpair"])
+    const keep = memoryKeep()
+    keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPad" })
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPad" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={thisPhoneGarden} />)
+    await waitFor(() => expect(body().getByRole("button", { name: "Forget this pairing" })).toBeDefined())
+    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    expect([document.querySelector("[data-this-phone]")?.getAttribute("aria-label"), body().getByRole("status").textContent]).toEqual(["This iPad", "Asking the Mac to remove this iPad from its list."])
+  })
+})
 
 describe("a phone that forgets its pairing", () => {
   test("asks the Mac to remove it first; when the Mac answers, the phone forgets and the pairing screen says nothing of the Mac's list", async () => {
@@ -707,6 +733,7 @@ describe("settings on the phone", () => {
       relayReach({
         name: "iPhone",
         relay: "https://relay.test",
+        words: PHONE_WORDS,
         forget: async () => {
           forgot.push("forgot")
         },

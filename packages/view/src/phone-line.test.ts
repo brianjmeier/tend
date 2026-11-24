@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test"
 
 import type { RelayState } from "../../client/src/relay"
-import { deviceNameOf, UNCONFIRMED, lineShown, offerShown, outdatedWords, pairingShown, PAIRING_STEPS, REPLACES, type Held } from "./phone-line"
+import { deviceNameOf, deviceOf, phoneWordsFor, REPLACES, type Held } from "./phone-line"
+
+const PHONE = phoneWordsFor("phone")
+const { unconfirmed: UNCONFIRMED, line: lineShown, offer: offerShown, outdated: outdatedWords, pairing: pairingShown, steps: PAIRING_STEPS } = PHONE
 
 const RELAY = "https://relay.example:8443"
 
@@ -144,5 +147,32 @@ test("a pairing link that arrives while another pairing is on its way shows its 
   expect([offerShown({ kind: "offered", link: LINK }, { kind: "pairing", relay: "https://relay.tend.dev" }), offerShown({ kind: "ended", ended: { kind: "not-a-link" } }, { kind: "pairing", relay: "https://relay.tend.dev" })]).toEqual([
     { title: "A pairing link arrived", code: CODE, words: "It would pair this phone with the Mac that shows this code, through relay.example:8443 instead of relay.tend.dev. If your Mac is not showing this code, close this.", tone: "working", presses: ["replace", "close"] },
     { title: "That link was not used", code: null, words: "That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone.", tone: "refused", presses: ["close"] },
+  ])
+})
+
+test("one word names the device in every sentence about it: an iPad and a tablet say what they are, the Mac's own names stay, and the word comes from the name the device pairs as", () => {
+  const IPAD = phoneWordsFor("iPad")
+  expect([
+    ["iPhone", "iPad", "Android phone", "Android tablet", "Phone"].map(deviceOf),
+    IPAD.title,
+    IPAD.heading,
+    IPAD.steps,
+    IPAD.staysListed,
+    IPAD.unconfirmed,
+    IPAD.leaving,
+    IPAD.offer({ kind: "offered", link: LINK }, { kind: "none" }).words,
+    IPAD.line({ kind: "unpaired", why: "this pairing was revoked or never made" }, AT),
+    phoneWordsFor("tablet").heading,
+  ]).toEqual([
+    ["phone", "iPad", "phone", "tablet", "phone"],
+    "This iPad",
+    "Pair this iPad with Tend",
+    ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", "Point this iPad's camera at the code the Mac shows, and open the link it finds."],
+    "This iPad stays listed on the Mac until you remove it there.",
+    "This iPad forgot its pairing. The Mac did not confirm, so it may still list this iPad: revoke it there if it does.",
+    "Asking the Mac to remove this iPad from its list.",
+    "It pairs this iPad with the Mac that shows this code, through relay.example:8443. If your Mac is not showing this code, close this.",
+    { title: "This iPad is not paired any more", words: "The Mac refused this iPad: this pairing was revoked or never made.", doing: null, press: "pair" },
+    "Pair this tablet with Tend",
   ])
 })

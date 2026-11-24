@@ -4,7 +4,7 @@ import type { Client } from "../../../../packages/client/src/index"
 import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type Pairing, type Unpaired } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
-import { lineShown, offerShown, PAIRING_STEPS, pairingShown, type Held, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress, type Progress } from "../../../../packages/view/src/phone-line"
+import { deviceOf, phoneWordsFor, type Held, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress, type PhoneWords, type Progress } from "../../../../packages/view/src/phone-line"
 import type { Clock } from "../../../../packages/world/src/index"
 import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -32,10 +32,10 @@ const TICK_MS = 1_000
 
 const SAFE_PAGE = "min-h-dvh bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
 
-function PairingScreen({ progress, onLink }: { readonly progress: PairingProgress | null; readonly onLink: (link: string) => void }) {
+function PairingScreen({ words, progress, onLink }: { readonly words: PhoneWords; readonly progress: PairingProgress | null; readonly onLink: (link: string) => void }) {
   const [pasted, setPasted] = useState("")
   const field = useId()
-  const shown = progress === null ? null : pairingShown(progress)
+  const shown = progress === null ? null : words.pairing(progress)
   const working = progress?.kind === "working"
   const submit = (event: { preventDefault(): void }): void => {
     event.preventDefault()
@@ -43,9 +43,9 @@ function PairingScreen({ progress, onLink }: { readonly progress: PairingProgres
   }
   return (
     <main data-app="" data-phone-pairing="" className={cx(SAFE_PAGE, "flex flex-col gap-5")}>
-      <h1 className="m-0 text-page-heading font-semibold">Pair this phone with Tend</h1>
+      <h1 className="m-0 text-page-heading font-semibold">{words.heading}</h1>
       <ol className="m-0 flex flex-col gap-3 pl-5 text-prose">
-        {PAIRING_STEPS.map((step) => (
+        {words.steps.map((step) => (
           <li key={step}>{step}</li>
         ))}
       </ol>
@@ -118,13 +118,13 @@ const useTicking = (clock: Clock, every: Every, state: RelayState): number => {
   return now
 }
 
-function Paired({ client, pairing, clock, every, garden, onForget, onLeave }: { readonly client: RelayClient; readonly pairing: Pairing; readonly clock: Clock; readonly every: Every; readonly garden: PhoneAppProps["garden"]; readonly onForget: () => void; readonly onLeave: () => Promise<void> }) {
+function Paired({ words, client, pairing, clock, every, garden, onForget, onLeave }: { readonly words: PhoneWords; readonly client: RelayClient; readonly pairing: Pairing; readonly clock: Clock; readonly every: Every; readonly garden: PhoneAppProps["garden"]; readonly onForget: () => void; readonly onLeave: () => Promise<void> }) {
   const state = useSyncExternalStore(client.watch, client.state)
   const now = useTicking(clock, every, state)
   const [seen, setSeen] = useState(false)
   if (state.kind === "up" && !seen) setSeen(true)
-  const shown = lineShown(state, now)
-  const reach = useMemo(() => relayReach({ name: pairing.name, relay: pairing.relay, forget: onLeave }), [pairing, onLeave])
+  const shown = words.line(state, now)
+  const reach = useMemo(() => relayReach({ name: pairing.name, relay: pairing.relay, words, forget: onLeave }), [pairing, words, onLeave])
   if (!seen && shown !== null)
     return (
       <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
@@ -186,6 +186,7 @@ const heldOf = (pairing: Pairing | null, progress: PairingProgress | null): Held
 }
 
 export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden }: PhoneAppProps) {
+  const words = useMemo(() => phoneWordsFor(deviceOf(name)), [name])
   const [first] = useState(() => keptPairing(keep))
   const [pairing, setPairing] = useState<Pairing | null>(first.kind === "kept" ? first.pairing : null)
   const [progress, setProgress] = useState<PairingProgress | null>(first.kind === "spoiled" ? { kind: "ended", ended: { kind: "spoiled" } } : null)
@@ -283,19 +284,19 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
     pairWith(link, shownIfShowing, { kind: "instead", old: client })
   }
 
-  const offerSheet = arrived === null ? null : <OfferSheet shown={offerShown(arrived.offer, heldOf(pairing, progress))} onPress={pressed} />
+  const offerSheet = arrived === null ? null : <OfferSheet shown={words.offer(arrived.offer, heldOf(pairing, progress))} onPress={pressed} />
 
   if (pairing === null)
     return (
       <>
-        <PairingScreen progress={progress} onLink={linkArrived} />
+        <PairingScreen words={words} progress={progress} onLink={linkArrived} />
         {offerSheet}
       </>
     )
   if (client === null) return null
   return (
     <>
-      <Paired key={pairing.device + pairing.route} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} onLeave={leave} />
+      <Paired key={pairing.device + pairing.route} words={words} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} onLeave={leave} />
       {offerSheet}
     </>
   )

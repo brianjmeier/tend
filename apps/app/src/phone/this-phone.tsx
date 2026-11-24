@@ -1,6 +1,5 @@
 import { useState } from "react"
 
-import { LEAVING } from "../../../../packages/view/src/phone-line"
 import { Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import { ROW, SECTION_BODY } from "../settings/row"
@@ -14,7 +13,7 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
     void phone.forget()
   }
   return (
-    <section aria-label="This phone" data-this-phone="" className={SECTION_BODY}>
+    <section aria-label={phone.words.title} data-this-phone="" className={SECTION_BODY}>
       <div className={ROW}>
         <span className="flex-none text-muted">Paired as</span>
         <span className="min-w-0 flex-1 break-words">{phone.name}</span>
@@ -31,7 +30,7 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
       </p>
       {leaving ? (
         <p role="status" className="m-0 pt-2 text-ui text-muted">
-          {LEAVING}
+          {phone.words.leaving}
         </p>
       ) : null}
     </section>

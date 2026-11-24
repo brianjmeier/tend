@@ -10,7 +10,7 @@ import { sceneDaemon, type Quiet, type SceneDaemon } from "../test-support/relay
 import { clientContract } from "./contract"
 import { answered, wireLines, type Scene } from "./fake"
 import { isRefused } from "./index"
-import { lineShown } from "../../view/src/phone-line"
+import { phoneWordsFor } from "../../view/src/phone-line"
 import type { Lines } from "../../world/src/index"
 import { relayClient, rungOf, STEADY_MS, type RelayClient, type RelayState } from "./relay"
 import { DIAL_MS, UNANSWERED } from "./sealed"
@@ -179,7 +179,7 @@ describe("the client over the relay", () => {
     side.client.again()
     await until(() => side.client.state().kind === "waiting" && side.fake.lines.dialed().length === 2)
     const refused = side.client.state()
-    const said = [dropped, refused].map((state) => [JSON.stringify(state), JSON.stringify(lineShown(state, FAKE_START))].join(" "))
+    const said = [dropped, refused].map((state) => [JSON.stringify(state), JSON.stringify(phoneWordsFor("phone").line(state, FAKE_START))].join(" "))
     expect([dropped.kind === "waiting" && dropped.down.kind, refused.kind === "waiting" && refused.down.kind, said.filter((one) => one.includes("forged"))]).toEqual(["dropped", "refused", []])
     side.client.stop()
   })

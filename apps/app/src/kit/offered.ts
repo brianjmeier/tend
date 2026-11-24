@@ -2,8 +2,9 @@ import { createContext, useContext } from "react"
 
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import { EVERY_CALL, offeredBy, type Offered } from "../../../../packages/view/src/offered"
+import type { PhoneWords } from "../../../../packages/view/src/phone-line"
 
-export type ThisPhone = { readonly name: string; readonly relay: string; readonly forget: () => Promise<void> }
+export type ThisPhone = { readonly name: string; readonly relay: string; readonly words: PhoneWords; readonly forget: () => Promise<void> }
 
 export type SettingsHeld = { readonly kind: "every" } | { readonly kind: "own"; readonly phone: ThisPhone }
 

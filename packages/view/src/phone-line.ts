@@ -3,7 +3,7 @@ import type { RelayState } from "../../client/src/relay"
 import type { Differs, Down, Refusal } from "../../client/src/sealed"
 import type { PairingLink } from "../../protocol/src/phone"
 
-export const PAIRING_STEPS: readonly string[] = ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", "Point this phone's camera at the code the Mac shows, and open the link it finds."]
+export type Device = "phone" | "iPad" | "tablet"
 
 export type PairingTone = "working" | "said" | "refused"
 
@@ -27,65 +27,13 @@ const STEP_WORDS: Readonly<Record<PairStep, (host: string) => string>> = {
 
 const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`)
 
-export const outdatedWords = (met: Differs): string => {
-  if (met.behind === "phone") return `This phone's app (${met.ours}) is older than Tend on the Mac (${met.theirs}): install the phone's app again from the same Tend as the Mac.`
-  if (met.behind === "daemon") return `Tend on the Mac (${met.theirs}) is older than this phone's app (${met.ours}): update Tend on the Mac, then try again.`
-  return `This phone's app (${met.ours}) and Tend on the Mac (${met.theirs}) speak different wires: install both from the same Tend.`
-}
-
 const AGAIN = "then open the link again."
-
-const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new link on this phone."
 
 const NEW_CODE = "On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code."
 
-export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
-
 export const REPLACES = "The pairing it has now is then removed from its Mac."
 
-const MAY_LIST = "did not confirm, so it may still list this phone: revoke it there if it does."
-
-export const UNCONFIRMED = `This phone forgot its pairing. The Mac ${MAY_LIST}`
-
-export const LEAVING = "Asking the Mac to remove this phone from its list."
-
-export const REFUSAL_WORDS: Readonly<Record<Refusal, string>> = {
-  closed: "The line closed before the Mac sealed it.",
-  unsealed: "The Mac did not seal the line in time.",
-  unread: "The Mac did not say which version it speaks.",
-  unproved: "The Mac did not let this phone in in time.",
-  broken: "Something came over the line that its seal does not open.",
-  failed: "This phone could not open the line.",
-}
-
-const UNREACHED = "This phone cannot reach the relay."
-
 const DROPPED = "The line to the Mac closed. The garden shows what it last had until the line is back."
-
-const downWords = (down: Down): string => {
-  if (down.kind === "no-relay") return `${UNREACHED} Check this phone is online, ${AGAIN}`
-  if (down.kind === "away") return `The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, ${AGAIN}`
-  if (down.kind === "outdated") return outdatedWords(down.met)
-  if (down.kind === "unpaired") return sentence(`The Mac refused this phone: ${down.why}`)
-  const why = down.kind === "refused" ? REFUSAL_WORDS[down.refusal] : "The line to the Mac closed before pairing."
-  return `${why} On the Mac, press “Pair a phone” again, ${AGAIN}`
-}
-
-const endedWords = (ended: PairingEnded): string => {
-  if (ended.kind === "spoiled") return `The pairing this phone kept could not be read. ${NEW_LINK} ${STAYS_LISTED}`
-  if (ended.kind === "unkept") return `${sentence(`This phone could not keep the pairing: ${ended.why}`)} ${NEW_LINK} ${STAYS_LISTED}`
-  if (ended.kind === "not-a-link") return `That is not a pairing link. ${NEW_LINK}`
-  if (ended.kind === "too-long") return `That link is too long to be a pairing link. ${NEW_LINK}`
-  if (ended.kind === "name") return sentence(`This phone's name was refused: ${ended.why}`)
-  if (ended.kind === "denied") return `${sentence(`The Mac refused the pairing: ${ended.why}`)} ${NEW_CODE}`
-  return downWords(ended.down)
-}
-
-export const pairingShown = (pairing: Pairing): PairingShown => {
-  if (pairing.kind === "working") return { tone: "working", words: STEP_WORDS[pairing.step](hostOf(pairing.relay)) }
-  if (pairing.kind === "unconfirmed") return { tone: "said", words: UNCONFIRMED }
-  return { tone: "refused", words: endedWords(pairing.ended) }
-}
 
 export type Offer = { readonly kind: "offered"; readonly link: PairingLink } | Pairing
 
@@ -99,23 +47,7 @@ const THE_MAC = "with the Mac that shows this code"
 
 const NOT_SHOWN = "If your Mac is not showing this code, close this."
 
-const offeredWords = (relay: string, held: Held): string => {
-  const host = hostOf(relay)
-  if (held.kind === "none") return `It pairs this phone ${THE_MAC}, through ${host}. ${NOT_SHOWN}`
-  const heldHost = hostOf(held.relay)
-  const pairs = host === heldHost ? `It would pair this phone again, ${THE_MAC}, through ${host}.` : `It would pair this phone ${THE_MAC}, through ${host} instead of ${heldHost}.`
-  return held.kind === "kept" ? `${pairs} ${REPLACES} ${NOT_SHOWN}` : `${pairs} ${NOT_SHOWN}`
-}
-
 const OFFERED_PRESSES: Readonly<Record<Held["kind"], readonly OfferPress[]>> = { none: ["pair", "close"], pairing: ["replace", "close"], kept: ["replace", "keep"] }
-
-export const offerShown = (offer: Offer, held: Held): OfferShown => {
-  if (offer.kind === "offered") return { title: "A pairing link arrived", code: offer.link.code, words: offeredWords(offer.link.relay, held), tone: "working", presses: OFFERED_PRESSES[held.kind] }
-  if (offer.kind === "unconfirmed") return { title: "Paired with the new link", code: null, words: `The Mac this phone was paired with before ${MAY_LIST}`, tone: "said", presses: ["close"] }
-  const { tone, words } = pairingShown(offer)
-  if (offer.kind === "working") return { title: "Pairing with the new link", code: null, words, tone, presses: [] }
-  return { title: held.kind === "kept" ? "This phone stays paired as it was" : "That link was not used", code: null, words, tone, presses: ["close"] }
-}
 
 export type LinePress = "try" | "pair"
 
@@ -129,23 +61,119 @@ const secondsWords = (left: number): string => {
 
 type Waiting = Extract<RelayState, { readonly kind: "waiting" }>
 
-const waitingShown = (state: Waiting, now: number): LineShown => {
-  const doing = secondsWords(state.again - now)
-  const { down } = state
-  if (down.kind === "no-relay") return { title: "The relay cannot be reached", words: `${UNREACHED} Check it is online.`, doing, press: "try" }
-  if (down.kind === "away") return { title: "The Mac is not on the relay", words: "The relay answers, but Tend on the Mac is not there: it may be asleep or stopped, or have the phone turned off.", doing, press: "try" }
-  if (down.kind === "dropped") return { title: "The line to the Mac dropped", words: DROPPED, doing, press: "try" }
-  return { title: "The line to the Mac was refused", words: REFUSAL_WORDS[down.refusal], doing, press: "try" }
+export type PhoneWords = {
+  readonly title: string
+  readonly heading: string
+  readonly steps: readonly string[]
+  readonly staysListed: string
+  readonly unconfirmed: string
+  readonly leaving: string
+  readonly outdated: (met: Differs) => string
+  readonly pairing: (pairing: Pairing) => PairingShown
+  readonly offer: (offer: Offer, held: Held) => OfferShown
+  readonly line: (state: RelayState, now: number) => LineShown | null
 }
 
-export const lineShown = (state: RelayState, now: number): LineShown | null => {
-  if (state.kind === "up" || state.kind === "stopped") return null
-  if (state.kind === "waiting") return waitingShown(state, now)
-  if (state.kind === "unpaired") return { title: "This phone is not paired any more", words: sentence(`The Mac refused this phone: ${state.why}`), doing: null, press: "pair" }
-  if (state.kind === "outdated") return { title: "This phone and the Mac speak different versions", words: outdatedWords(state.met), doing: null, press: "try" }
-  if (state.attempt <= 1) return null
-  return { title: "Reaching the Mac again", words: "The line to the Mac is being opened again.", doing: `Try ${state.attempt}.`, press: null }
+export const phoneWordsFor = (device: Device): PhoneWords => {
+  const it = `this ${device}`
+  const It = `This ${device}`
+  const NEW_LINK = `On the Mac, press “Pair a phone” again and open the new link on ${it}.`
+  const STAYS_LISTED = `${It} stays listed on the Mac until you remove it there.`
+  const MAY_LIST = `did not confirm, so it may still list ${it}: revoke it there if it does.`
+  const UNREACHED = `${It} cannot reach the relay.`
+  const REFUSAL_WORDS: Readonly<Record<Refusal, string>> = {
+    closed: "The line closed before the Mac sealed it.",
+    unsealed: "The Mac did not seal the line in time.",
+    unread: "The Mac did not say which version it speaks.",
+    unproved: `The Mac did not let ${it} in in time.`,
+    broken: "Something came over the line that its seal does not open.",
+    failed: `${It} could not open the line.`,
+  }
+
+  const outdated = (met: Differs): string => {
+    if (met.behind === "phone") return `${It}'s app (${met.ours}) is older than Tend on the Mac (${met.theirs}): install the ${device}'s app again from the same Tend as the Mac.`
+    if (met.behind === "daemon") return `Tend on the Mac (${met.theirs}) is older than ${it}'s app (${met.ours}): update Tend on the Mac, then try again.`
+    return `${It}'s app (${met.ours}) and Tend on the Mac (${met.theirs}) speak different wires: install both from the same Tend.`
+  }
+
+  const downWords = (down: Down): string => {
+    if (down.kind === "no-relay") return `${UNREACHED} Check ${it} is online, ${AGAIN}`
+    if (down.kind === "away") return `The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, ${AGAIN}`
+    if (down.kind === "outdated") return outdated(down.met)
+    if (down.kind === "unpaired") return sentence(`The Mac refused ${it}: ${down.why}`)
+    const why = down.kind === "refused" ? REFUSAL_WORDS[down.refusal] : "The line to the Mac closed before pairing."
+    return `${why} On the Mac, press “Pair a phone” again, ${AGAIN}`
+  }
+
+  const endedWords = (ended: PairingEnded): string => {
+    if (ended.kind === "spoiled") return `The pairing ${it} kept could not be read. ${NEW_LINK} ${STAYS_LISTED}`
+    if (ended.kind === "unkept") return `${sentence(`${It} could not keep the pairing: ${ended.why}`)} ${NEW_LINK} ${STAYS_LISTED}`
+    if (ended.kind === "not-a-link") return `That is not a pairing link. ${NEW_LINK}`
+    if (ended.kind === "too-long") return `That link is too long to be a pairing link. ${NEW_LINK}`
+    if (ended.kind === "name") return sentence(`${It}'s name was refused: ${ended.why}`)
+    if (ended.kind === "denied") return `${sentence(`The Mac refused the pairing: ${ended.why}`)} ${NEW_CODE}`
+    return downWords(ended.down)
+  }
+
+  const unconfirmed = `${It} forgot its pairing. The Mac ${MAY_LIST}`
+
+  const pairing = (shown: Pairing): PairingShown => {
+    if (shown.kind === "working") return { tone: "working", words: STEP_WORDS[shown.step](hostOf(shown.relay)) }
+    if (shown.kind === "unconfirmed") return { tone: "said", words: unconfirmed }
+    return { tone: "refused", words: endedWords(shown.ended) }
+  }
+
+  const offeredWords = (relay: string, held: Held): string => {
+    const host = hostOf(relay)
+    if (held.kind === "none") return `It pairs ${it} ${THE_MAC}, through ${host}. ${NOT_SHOWN}`
+    const heldHost = hostOf(held.relay)
+    const pairs = host === heldHost ? `It would pair ${it} again, ${THE_MAC}, through ${host}.` : `It would pair ${it} ${THE_MAC}, through ${host} instead of ${heldHost}.`
+    return held.kind === "kept" ? `${pairs} ${REPLACES} ${NOT_SHOWN}` : `${pairs} ${NOT_SHOWN}`
+  }
+
+  const offer = (offered: Offer, held: Held): OfferShown => {
+    if (offered.kind === "offered") return { title: "A pairing link arrived", code: offered.link.code, words: offeredWords(offered.link.relay, held), tone: "working", presses: OFFERED_PRESSES[held.kind] }
+    if (offered.kind === "unconfirmed") return { title: "Paired with the new link", code: null, words: `The Mac ${it} was paired with before ${MAY_LIST}`, tone: "said", presses: ["close"] }
+    const { tone, words } = pairing(offered)
+    if (offered.kind === "working") return { title: "Pairing with the new link", code: null, words, tone, presses: [] }
+    return { title: held.kind === "kept" ? `${It} stays paired as it was` : "That link was not used", code: null, words, tone, presses: ["close"] }
+  }
+
+  const waitingShown = (state: Waiting, now: number): LineShown => {
+    const doing = secondsWords(state.again - now)
+    const { down } = state
+    if (down.kind === "no-relay") return { title: "The relay cannot be reached", words: `${UNREACHED} Check it is online.`, doing, press: "try" }
+    if (down.kind === "away") return { title: "The Mac is not on the relay", words: "The relay answers, but Tend on the Mac is not there: it may be asleep or stopped, or have the phone turned off.", doing, press: "try" }
+    if (down.kind === "dropped") return { title: "The line to the Mac dropped", words: DROPPED, doing, press: "try" }
+    return { title: "The line to the Mac was refused", words: REFUSAL_WORDS[down.refusal], doing, press: "try" }
+  }
+
+  const line = (state: RelayState, now: number): LineShown | null => {
+    if (state.kind === "up" || state.kind === "stopped") return null
+    if (state.kind === "waiting") return waitingShown(state, now)
+    if (state.kind === "unpaired") return { title: `${It} is not paired any more`, words: sentence(`The Mac refused ${it}: ${state.why}`), doing: null, press: "pair" }
+    if (state.kind === "outdated") return { title: `${It} and the Mac speak different versions`, words: outdated(state.met), doing: null, press: "try" }
+    if (state.attempt <= 1) return null
+    return { title: "Reaching the Mac again", words: "The line to the Mac is being opened again.", doing: `Try ${state.attempt}.`, press: null }
+  }
+
+  return {
+    title: It,
+    heading: `Pair ${it} with Tend`,
+    steps: ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", `Point ${it}'s camera at the code the Mac shows, and open the link it finds.`],
+    staysListed: STAYS_LISTED,
+    unconfirmed,
+    leaving: `Asking the Mac to remove ${it} from its list.`,
+    outdated,
+    pairing,
+    offer,
+    line,
+  }
 }
+
+const DEVICES: Readonly<Record<string, Device>> = { iPad: "iPad", "Android tablet": "tablet" }
+
+export const deviceOf = (name: string): Device => DEVICES[name] ?? "phone"
 
 export const deviceNameOf = (agent: string, touchPoints: number): string => {
   if (agent.includes("iPhone")) return "iPhone"
