@@ -522,7 +522,7 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
     const kept: readonly KeptCarry[] = [{ role: keeper.id, toolkit: ToolkitId.spelled("bell"), at: FERN }, { role: keeper.id, toolkit: ToolkitId.spelled("bell"), at: HOME }]
     const handed: readonly Handed[] = [{ toolkit: ToolkitId.spelled("review"), part: PartName.spelled("author"), by: SAGE }]
     const held = holding(() => code, () => kept, () => handed).holds(entry)
-    expect(heldShown(code, held, ran)).toEqual({
+    expect(heldShown(code, held, ran, { kind: "stopped", garden: HOME })).toEqual({
       toolkits: [
         { toolkit: ToolkitId.spelled("garden"), name: "Garden", from: [{ kind: "base" }] },
         { toolkit: ToolkitId.spelled("lamp"), name: "Lamp", from: [{ kind: "role" }] },
@@ -531,12 +531,13 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
         { toolkit: ToolkitId.spelled("review"), name: "Review", from: [{ kind: "handed", part: "author", by: SAGE }] },
       ],
       listeners: ran,
+      looking: { kind: "stopped", garden: HOME },
     })
   })
 
   test("a toolkit held for two reasons is one row with both, and a Tendy holding nothing is listed with nothing", () => {
     const both: Held = { ...NOTHING_HELD, toolkits: [ToolkitId.spelled("lamp")], why: [{ toolkit: ToolkitId.spelled("lamp"), from: { kind: "role" } }, { toolkit: ToolkitId.spelled("lamp"), from: { kind: "handed", part: "author", by: SAGE } }] }
-    expect(heldShown(code, both, []).toolkits).toEqual([{ toolkit: ToolkitId.spelled("lamp"), name: "Lamp", from: [{ kind: "role" }, { kind: "handed", part: "author", by: SAGE }] }])
-    expect(heldShown(code, NOTHING_HELD, [])).toEqual({ toolkits: [], listeners: [] })
+    expect(heldShown(code, both, [], { kind: "looks" }).toolkits).toEqual([{ toolkit: ToolkitId.spelled("lamp"), name: "Lamp", from: [{ kind: "role" }, { kind: "handed", part: "author", by: SAGE }] }])
+    expect(heldShown(code, NOTHING_HELD, [], { kind: "looks" })).toEqual({ toolkits: [], listeners: [], looking: { kind: "looks" } })
   })
 })

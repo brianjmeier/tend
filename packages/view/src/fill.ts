@@ -237,9 +237,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     heard,
     said: lineOf(owner),
   }
-  const gardenAutomations = data.automations.find((one) => one.garden === owner.id)?.automations ?? "off"
   const holds = holdsViewOf(
-    { garden: header.name, automations: gardenAutomations, nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleName: (tendy) => roleName(tendy.role), paletteOf: (tendy) => paletteFor(tendy.role), now },
+    { garden: header.name, nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleName: (tendy) => roleName(tendy.role), paletteOf: (tendy) => paletteFor(tendy.role), now },
     owner,
     childrenOf(owner.id),
   )
@@ -340,7 +339,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     bubble: bubbleOf(asking(members)),
     talk: holdsConversation ? null : { kind: "tendy", tendy: owner.id },
     canSpawn: pickable.length > 0,
-    automations: gardenAutomations,
+    automations: data.automations.find((one) => one.garden === owner.id)?.automations ?? "off",
   }
 
   return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), holdsConversation, tendy }

@@ -838,8 +838,9 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       { listener: "pr.nudge", every: 2 * 60 * 60_000, looked: minutesBefore(1), acted: minutesBefore(1), failed: { at: minutesBefore(30), what: "was refused github.comment", why: "not picked" } },
       { listener: "review.remind", every: 60_000, looked: null, acted: null, failed: null },
     ],
+    looking: { kind: "looks" },
   }
-  const fern: TendyHolds = { toolkits: [kit("garden", "Garden", [{ kind: "base" }]), kit("crew", "Crew", [{ kind: "role" }])], listeners: [] }
+  const fern: TendyHolds = { toolkits: [kit("garden", "Garden", [{ kind: "base" }]), kit("crew", "Crew", [{ kind: "role" }])], listeners: [], looking: { kind: "stopped", garden: JUNIPER } }
   const holding = (data: Data, tendy: TendyId, holds: TendyHolds): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === tendy ? { ...each, holds } : each)) })
   const withHolds = (data: Data): Data => holding(holding(onBoard(data, FERN, withRegions(boardOf(data, opened(FERN))!, [HOLDS])), FERN, fern), EMBER, ember)
 
@@ -872,15 +873,18 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
     ])
   })
 
-  test("with automations off in the garden it says so once, above its Tendies; on, it says nothing of it; and a garden where nothing listens says nothing runs on the clock", () => {
+  test("a Tendy whose listeners the daemon stops says so on its own group, naming the garden whose setting stops them, whatever the viewed garden's own setting; one with no listener says nothing of it", () => {
     const data = withHolds(fixture())
-    const on: Data = { ...data, automations: data.automations.map((one) => (one.garden === FERN ? { ...one, automations: "on" } : one)) }
-    const quiet = holding(data, EMBER, { ...ember, listeners: [] })
-    expect([viewOf(filled(data, opened(FERN)), "holds", "holds").says, viewOf(filled(on, opened(FERN)), "holds", "holds").says, viewOf(filled(quiet, opened(FERN)), "holds", "holds").says]).toEqual([
-      "Automations are off in fern, so no listener here looks.",
-      null,
-      "Nothing here runs on the clock.",
+    const stopped = (looking: TendyHolds["looking"]): readonly (string | null)[] => {
+      const view = viewOf(filled(holding(data, EMBER, { ...ember, looking }), opened(FERN)), "holds", "holds")
+      return [view.says, ...view.tendies.map((one) => one.stopped)]
+    }
+    expect([stopped({ kind: "stopped", garden: FERN }), stopped({ kind: "looks" }), stopped({ kind: "stopped", garden: TendyId.spelled("t-far") })]).toEqual([
+      [null, null, "Automations are off in fern, so ember's listeners do not look.", null],
+      [null, null, null, null],
+      [null, null, "Automations are off in a garden not listed here, so ember's listeners do not look.", null],
     ])
+    expect(viewOf(filled(holding(data, EMBER, { ...ember, listeners: [] }), opened(FERN)), "holds", "holds").says).toBe("Nothing here runs on the clock.")
   })
 
   test("on Home's board it is Home's own Tendy and the Tendies standing in Home, named Home", () => {

@@ -18,6 +18,7 @@ import {
   type Catalogue,
   type HeldToolkit,
   type ListenerRan,
+  type Looking,
   type Subject,
   type TendyHolds,
   type TendyId,
@@ -91,12 +92,13 @@ export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): Ca
   components: componentCatalogue(registry.toolkits()),
 })
 
-export const heldShown = (code: Pick<Code, "toolkit">, held: Holds, ran: readonly ListenerRan[]): TendyHolds => ({
+export const heldShown = (code: Pick<Code, "toolkit">, held: Holds, ran: readonly ListenerRan[], looking: Looking): TendyHolds => ({
   toolkits: [...new Set(held.why.map((one) => one.toolkit))].flatMap((id): readonly HeldToolkit[] => {
     const toolkit = code.toolkit(id)
     return toolkit === null ? [] : [{ toolkit: id, name: toolkit.name, from: held.why.filter((one) => one.toolkit === id).map((one) => one.from) }]
   }),
   listeners: ran,
+  looking,
 })
 
 type Target = { readonly kind: "target"; readonly tendy: TendyId; readonly name: string; readonly starter: GardenBoard } | { readonly kind: "refused"; readonly why: string }

@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import type { Repo } from "../../../packages/repo/src/index"
@@ -363,7 +363,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
-    holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id)),
+    holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -392,10 +392,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (settingsOpening.kind === "refused") return { kind: "refused", why: settingsOpening.why }
   const settings = settingsOpening.settings
   catalogued = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
-  const automationsFor = (tendy: TendyId): Automations => {
+  const lookingFor = (tendy: TendyId): Looking => {
     const entry = getTendy(showing.roster(), tendy)
-    return entry === null ? "off" : automationsOf(settings.read(standsIn(entry), AUTOMATIONS))
+    const garden = entry === null ? tendy : standsIn(entry)
+    return entry !== null && automationsOf(settings.read(garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden }
   }
+  const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
   const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)

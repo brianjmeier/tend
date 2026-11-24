@@ -110,7 +110,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -202,7 +205,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -278,7 +284,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -353,7 +362,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -429,7 +441,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -503,7 +518,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -591,7 +609,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -734,7 +755,11 @@
               "acted": null,
               "failed": null
             }
-          ]
+          ],
+          "looking": {
+            "kind": "stopped",
+            "garden": "t-fern"
+          }
         }
       },
       {
@@ -841,7 +866,10 @@
         ],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -916,7 +944,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       },
       {
@@ -990,7 +1021,10 @@
         "components": [],
         "holds": {
           "toolkits": [],
-          "listeners": []
+          "listeners": [],
+          "looking": {
+            "kind": "looks"
+          }
         }
       }
     ],

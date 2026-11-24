@@ -1,10 +1,9 @@
-import type { Automations, HeldFrom, HeldToolkit, ListenerRan, TendyId } from "../../protocol/src/index"
+import type { HeldFrom, HeldToolkit, ListenerRan, TendyId } from "../../protocol/src/index"
 import { ageOf, spanWords } from "./age"
 import type { HeldLine, HeldView, HoldingView, HoldsView, ListenerLine, Palette, Tendy } from "./index"
 
 export type HoldsWords = {
   readonly garden: string
-  readonly automations: Automations
   readonly nameOf: (tendy: TendyId) => string | null
   readonly roleName: (tendy: Tendy) => string
   readonly paletteOf: (tendy: Tendy) => Palette
@@ -46,17 +45,22 @@ const listenerOf = (ran: ListenerRan, now: number): ListenerLine => ({
   trouble: failedSinceLook(ran),
 })
 
-const holdingOf = (words: HoldsWords, tendy: Tendy, name: string): HoldingView => {
-  const role = words.roleName(tendy)
-  return { tendy: tendy.id, name, role, palette: words.paletteOf(tendy), held: heldOf(words, role, tendy.holds.toolkits), listeners: tendy.holds.listeners.map((ran) => listenerOf(ran, words.now)) }
+const UNLISTED_GARDEN = "a garden not listed here"
+
+const stoppedOf = (words: HoldsWords, tendy: Tendy, name: string): string | null => {
+  const looking = tendy.holds.looking
+  if (tendy.holds.listeners.length === 0 || looking.kind === "looks") return null
+  return `Automations are off in ${words.nameOf(looking.garden) ?? UNLISTED_GARDEN}, so ${name}'s listeners do not look.`
 }
 
-const saidOf = (words: HoldsWords, listening: boolean): string | null => {
-  if (!listening) return "Nothing here runs on the clock."
-  return words.automations === "off" ? `Automations are off in ${words.garden}, so no listener here looks.` : null
+const holdingOf = (words: HoldsWords, tendy: Tendy, name: string): HoldingView => {
+  const role = words.roleName(tendy)
+  return { tendy: tendy.id, name, role, palette: words.paletteOf(tendy), held: heldOf(words, role, tendy.holds.toolkits), stopped: stoppedOf(words, tendy, name), listeners: tendy.holds.listeners.map((ran) => listenerOf(ran, words.now)) }
 }
+
+const saidOf = (listening: boolean): string | null => (listening ? null : "Nothing here runs on the clock.")
 
 export const holdsViewOf = (words: HoldsWords, owner: Tendy, inside: readonly Tendy[]): HoldsView => {
   const shown = [holdingOf(words, owner, words.garden), ...inside.map((tendy) => holdingOf(words, tendy, tendy.name))]
-  return { says: saidOf(words, shown.some((one) => one.listeners.length > 0)), tendies: shown }
+  return { says: saidOf(shown.some((one) => one.listeners.length > 0)), tendies: shown }
 }

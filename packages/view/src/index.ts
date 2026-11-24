@@ -214,7 +214,7 @@ export type HeldView = { readonly kind: "only"; readonly words: string } | { rea
 
 export type ListenerLine = { readonly key: string; readonly says: string; readonly failed: string | null; readonly trouble: boolean }
 
-export type HoldingView = { readonly tendy: TendyId; readonly name: string; readonly role: string; readonly palette: Palette; readonly held: HeldView; readonly listeners: readonly ListenerLine[] }
+export type HoldingView = { readonly tendy: TendyId; readonly name: string; readonly role: string; readonly palette: Palette; readonly held: HeldView; readonly stopped: string | null; readonly listeners: readonly ListenerLine[] }
 
 export type HoldsView = { readonly says: string | null; readonly tendies: readonly HoldingView[] }
 

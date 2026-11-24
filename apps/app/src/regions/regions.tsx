@@ -760,6 +760,7 @@ function Holding({ holding }: { readonly holding: HoldingView }) {
         <RoleChip role={holding.role} palette={holding.palette} />
       </header>
       <HeldRows held={holding.held} />
+      {holding.stopped === null ? null : <p className="m-0 text-meta text-muted">{holding.stopped}</p>}
       {holding.listeners.length === 0 ? null : (
         <ul className="m-0 list-none p-0">
           {holding.listeners.map((line) => (

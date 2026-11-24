@@ -6092,6 +6092,24 @@ export default defineRole({
     expect([lit, dark, home].map((garden) => shown.find((one) => one.garden === garden)?.automations)).toEqual(["on", "off", "off"])
   })
 
+  test("each Tendy's holds say whether its listeners look, by the setting of the garden it stands in: a garden off under Home on stops the Tendy inside it, not the garden's own; the reverse stops the garden's own, not the one inside", async () => {
+    const lookingIn = async (homeSays: string, gardenSays: string): Promise<{ readonly home: TendyId; readonly garden: TendyId; readonly seen: readonly unknown[] }> => {
+      const daemon = await untouchedOn(await watchCode(), await scratch(), manualClock(FAKE_START))
+      const home = await homeOf(daemon)
+      const garden = await startUnder(daemon, "watcher", home)
+      const inside = await startUnder(daemon, "watcher", garden)
+      await automationsAt(daemon, home, homeSays)
+      await automationsAt(daemon, garden, gardenSays)
+      const tendies = (await firstData(daemon)).data.tendies
+      await daemon.stop()
+      return { home, garden, seen: [garden, inside].map((id) => tendies.find((one) => one.id === id)?.holds?.looking) }
+    }
+    const offUnderOn = await lookingIn("on", "off")
+    const onUnderOff = await lookingIn("off", "on")
+    expect(offUnderOn.seen).toEqual([{ kind: "looks" }, { kind: "stopped", garden: offUnderOn.garden }])
+    expect(onUnderOff.seen).toEqual([{ kind: "stopped", garden: onUnderOff.home }, { kind: "looks" }])
+  }, 30_000)
+
   test("a Tendy wearing a role that listens looks on its schedule as itself with no words sent to it; its timing stands across a stop and a start; after it takes another role the old listener is quiet", async () => {
     const code = await watchCode()
     const under = await scratch()

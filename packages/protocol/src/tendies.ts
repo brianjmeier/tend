@@ -114,9 +114,11 @@ export type ListenerFailed = { readonly at: At; readonly what: string; readonly 
 
 export type ListenerRan = { readonly listener: string; readonly every: number; readonly looked: At | null; readonly acted: At | null; readonly failed: ListenerFailed | null }
 
-export type TendyHolds = { readonly toolkits: readonly HeldToolkit[]; readonly listeners: readonly ListenerRan[] }
+export type Looking = { readonly kind: "looks" } | { readonly kind: "stopped"; readonly garden: TendyId }
 
-export const HOLDS_NOTHING: TendyHolds = { toolkits: [], listeners: [] }
+export type TendyHolds = { readonly toolkits: readonly HeldToolkit[]; readonly listeners: readonly ListenerRan[]; readonly looking: Looking }
+
+export const HOLDS_NOTHING: TendyHolds = { toolkits: [], listeners: [], looking: { kind: "looks" } }
 
 const heldFrom = union<HeldFrom>({ role: {}, base: {}, garden: { at: TendyId }, handed: { part: text, by: TendyId } })
 
@@ -126,4 +128,6 @@ const listenerFailed = struct<ListenerFailed>({ at, what: text, why: text })
 
 export const listenerRan = struct<ListenerRan>({ listener: text, every: whole, looked: nullable(at), acted: nullable(at), failed: nullable(listenerFailed) })
 
-export const tendyHolds = struct<TendyHolds>({ toolkits: list(heldToolkit), listeners: list(listenerRan) })
+const looking = union<Looking>({ looks: {}, stopped: { garden: TendyId } })
+
+export const tendyHolds = struct<TendyHolds>({ toolkits: list(heldToolkit), listeners: list(listenerRan), looking })
