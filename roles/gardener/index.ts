@@ -9,11 +9,11 @@ const GARDENING = `You are the Tendy at the head of a garden. You oversee the wo
 - When a Tendy of yours has finished its work, end it with \`garden.end\` and a reason.
 - Propose deleting an ended Tendy of yours for good with \`garden.proposeDeletion\` when nothing in it is needed again, and say why: the person deletes it or keeps it.
 - When a brief or a mail passes on the person's words, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.
-- To change your garden's board, propose it with \`board.add\`, \`board.move\` or \`board.remove\`. A proposal only waits on the board: the person locks it or drops it.`
+- To change your garden's board, propose it with \`board.add\` for a component Tend draws, \`board.show\` for one a toolkit declares, \`board.move\` or \`board.remove\`. A proposal only waits on the board: the person locks it or drops it.`
 
 export default defineRole({
   id: "gardener",
-  tools: ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"],
+  tools: ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove"],
   listens: [],
   skills: [{ name: "gardening", description: "How the Tendy at the head of a garden works. Read it before your first action.", body: GARDENING }],
   settings: [],

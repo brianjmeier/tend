@@ -12,7 +12,7 @@ const MINUTE = 60_000
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
-const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.move", "board.remove"]), role("blind", [])] })
+const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -64,7 +64,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "main", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "show", "threads"])
   })
 })
 
@@ -140,12 +140,12 @@ describe("board.draw", () => {
   })
 
   test("the tools that draw and propose say the rule: what you draw is this garden's, look for a kept component or a tool that draws first, and keeping one is the person's to ask for", () => {
-    const says = [board.tools.draw, board.tools.page, board.tools.add, board.tools.move, board.tools.remove].map((tool) => tool.says)
+    const says = [board.tools.draw, board.tools.page, board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says)
     expect(says.every((words) => words.includes("What you draw is this garden's.") && words.includes("look for a kept component or a tool that draws it") && words.includes("keeping one is the person's to ask for"))).toBe(true)
   })
 })
 
-describe("board.add, board.move and board.remove", () => {
+describe("board.add, board.show, board.move and board.remove", () => {
   test("add proposes the region it names on the caller's own board, by the caller, and answers the proposal's id", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
@@ -163,20 +163,38 @@ describe("board.add, board.move and board.remove", () => {
     expect(proposal!.edit).toEqual({ kind: "add", region: { id: "sketch", title: null, area: AREA, component: "drawn", source: { name: "garden.drawing", params: { drawing: "garden plan" } } } })
   })
 
-  test("add proposes a component a toolkit declared as one region showing it by name, with no source, and a name nothing declares is refused naming the loaded ones", async () => {
+  test("show proposes a component a toolkit declared as one region showing it by name, and add takes only a component Tend draws, with the source it shows", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
-    const answer = await drawer.call("board.add", { region: "home", title: "Home", component: "board.home", ...AREA })
-    const unknown = await drawer.call("board.add", { region: "elsewhere", component: "board.hom", ...AREA })
-    const sourced = await drawer.call("board.add", { region: "sourced", component: "board.home", source: "garden.asks", ...AREA })
-    const loose = await drawer.call("board.add", { region: "loose", component: "board.home", params: "drawing=plan", ...AREA })
+    const answer = await drawer.call("board.show", { region: "home", title: "Home", component: "board.home", ...AREA })
+    const sourced = await drawer.call("board.show", { region: "sourced", title: "Sourced", component: "board.home", source: "garden.asks", ...AREA })
+    const added = await drawer.call("board.add", { region: "added", component: "board.home", source: "garden.asks", ...AREA })
+    const sourceless = await drawer.call("board.add", { region: "bare", component: "needs-you", ...AREA })
     const waiting = g.board(tendyOf(drawer.caller.who)).proposals
     expect([answer, waiting.map((one) => one.edit)]).toEqual([done("proposed", waiting[0]!.id), [{ kind: "add", region: { id: "home", title: "Home", area: AREA, component: "board.home" } }]] as never)
-    expect([whyOf(unknown), whyOf(sourced), whyOf(loose)]).toEqual([
-      'The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the closest are board.home, board.garden, board.blank.',
-      'The proposal does not apply: Region "sourced": board.home is a component a toolkit declares, and its regions bind their own sources: give it no source.',
-      "params are a source's parameters: give the source they belong to, or leave params out",
+    expect([whyOf(sourced), whyOf(added), whyOf(sourceless)]).toEqual([
+      expect.stringContaining('unknown key "source"'),
+      expect.stringContaining('"always-running"'),
+      expect.stringContaining("source"),
+    ] as never)
+  })
+
+  test("show refuses a name nothing declares by listing the declared ones, at most twelve with a count of the rest, and tells a name with no toolkit the <toolkit>.<name> form", async () => {
+    const many = defineToolkit({ id: "many", name: "Many", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`c${String(index).padStart(2, "0")}`, []])), ended: async () => {} })
+    const g = garden({ toolkits: [board, many], roles: [role("drawer", ["board.show"])] })
+    const drawer = g.wear("drawer")
+    const unknown = await drawer.call("board.show", { region: "elsewhere", title: "Elsewhere", component: "board.hom", ...AREA })
+    const bare = await drawer.call("board.show", { region: "bare", title: "Bare", component: "home", ...AREA })
+    const declared = Object.keys(board.components).length + 14
+    expect([whyOf(unknown), whyOf(bare)]).toEqual([
+      `The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the components declared are board.home, board.garden, board.blank, board.agent, board.code-tendy, many.c00, many.c01, many.c02, many.c03, many.c04, many.c05, many.c06, and ${declared - 12} more.`,
+      'component "home" names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden',
     ])
+    expect(g.board(tendyOf(drawer.caller.who)).proposals).toEqual([])
+  })
+
+  test("each says enough to write the call right the first time: add names Tend's components and a source with its parameters, show the <toolkit>.<name> form and no source", () => {
+    expect([board.tools.add.says.includes("source"), board.tools.add.says.includes("board.show"), board.tools.show.says.includes("<toolkit>.<name>"), board.tools.show.says.includes("no source"), board.tools.show.says.includes("board.add")]).toEqual([true, true, true, true, true])
   })
 
   test("move proposes a region's new area, and remove proposes taking a region off", async () => {
@@ -197,7 +215,7 @@ describe("board.add, board.move and board.remove", () => {
     const missing = await drawer.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", ...AREA })
     const twice = await drawer.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", params: "drawing=a&drawing=b", ...AREA })
     expect(whyOf(offGrid)).toBe("a board does not take this edit: edit.area.column must be a whole number from 1 to 12")
-    expect([kindOf(unknown), whyOf(unknown)]).toEqual(["invalid", expect.stringContaining("always-running, drawn, conversation, canvas, or a component a toolkit declares, as board.garden") as never])
+    expect([kindOf(unknown), whyOf(unknown)]).toEqual(["invalid", expect.stringContaining('"always-running"') as never])
     expect(whyOf(missing)).toBe('The proposal does not apply: Region "sketch": garden.drawing needs drawing. Missing: drawing.')
     expect(whyOf(twice)).toBe("params names drawing twice: give each parameter once, as name=value pairs joined by &")
     expect(g.board(tendyOf(drawer.caller.who)).proposals).toEqual([])

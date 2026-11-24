@@ -114,12 +114,13 @@ const sharedStart = (name: string, other: string): number => {
   return differs === undefined ? longest : differs
 }
 
-export const closest = (name: string, live: Iterable<string>): string[] =>
+export const byCloseness = (name: string, live: Iterable<string>): string[] =>
   [...live]
     .map((other) => ({ other, shared: sharedStart(name, other) }))
     .sort((a, b) => b.shared - a.shared)
-    .slice(0, 3)
     .map(({ other }) => other)
+
+export const closest = (name: string, live: Iterable<string>): string[] => byCloseness(name, live).slice(0, 3)
 
 export type RefusedKind = "command" | "tool"
 

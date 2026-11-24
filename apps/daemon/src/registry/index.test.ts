@@ -365,7 +365,7 @@ describe("the registry", () => {
     const unknown = await planted(kits([shows("board.smal", 1)]))
     expect(await loadRegistry(unknown.files, unknown.load, ["/code"], [])).toEqual({
       kind: "refused",
-      why: `${BOARD_FILE}: the component board.garden is no board: Region "shows-1": no loaded toolkit declares the component "board.smal": the closest are board.small, board.garden, board.wide.`,
+      why: `${BOARD_FILE}: the component board.garden is no board: Region "shows-1": no loaded toolkit declares the component "board.smal": the components declared are board.small, board.garden, board.wide, shelf.desk.`,
     })
   })
 

@@ -1,4 +1,4 @@
-import { closest } from "./answer"
+import { byCloseness, closest } from "./answer"
 import { declaredIn, isRecord } from "./decode"
 import { ComponentId } from "./ids"
 
@@ -71,6 +71,18 @@ export const COMPONENT_DEPTH = 3
 export const declaredComponentOf = (catalogue: Catalogue, id: ComponentId): readonly Region[] | null => declaredIn(catalogue.components, id)
 
 export const undeclaredWords = (id: string, declared: Iterable<string>): string => `no loaded toolkit declares the component ${JSON.stringify(id)}: the closest are ${closest(id, declared).join(", ")}`
+
+const NAMED_AT_MOST = 12
+
+const declaredList = (named: readonly string[]): string => {
+  const listed = named.slice(0, NAMED_AT_MOST).join(", ")
+  return named.length > NAMED_AT_MOST ? `${listed}, and ${named.length - NAMED_AT_MOST} more` : listed
+}
+
+const unknownComponentWords = (id: string, declared: readonly string[]): string => {
+  if (declared.length === 0) return `no loaded toolkit declares the component ${JSON.stringify(id)}, nor any other`
+  return `no loaded toolkit declares the component ${JSON.stringify(id)}: the components declared are ${declaredList(byCloseness(id, declared))}`
+}
 
 export const goneWords = (id: ComponentId): string => `${id} is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused`
 
@@ -259,7 +271,7 @@ const declaredReasons = (where: string, input: Record<string, unknown>, id: Comp
       key === "source" ? `${where}: ${id} is a component a toolkit declares, and its regions bind their own sources: give it no source.` : `${where} has "${key}", which a region showing a declared component does not take. It takes: ${DECLARED_REGION_KEYS.join(", ")}.`,
     ),
     titleReason(where, input.title),
-    declaredComponentOf(catalogue, id) === null ? `${where}: ${undeclaredWords(id, Object.keys(catalogue.components))}.` : null,
+    declaredComponentOf(catalogue, id) === null ? `${where}: ${unknownComponentWords(id, Object.keys(catalogue.components))}.` : null,
     ...areaReasons(where, input.area),
     ...innerSourceReasons(where, id, catalogue, [id]),
   ])

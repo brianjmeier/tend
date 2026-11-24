@@ -58,7 +58,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { BOARD_COMPONENTS, closest, COMPONENTS, own, onWords, decodeWith, decodedOr, dict, flag, isRecord, json, kindRefusal, list, nullable, real, struct, text, decodeView, PRESS_LABEL_CHARS, unreadIn, unseenEscaped, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
+export { BOARD_COMPONENTS, closest, ComponentId, COMPONENTS, own, onWords, decodeWith, decodedOr, dict, flag, isRecord, json, kindRefusal, list, nullable, real, struct, text, decodeView, PRESS_LABEL_CHARS, unreadIn, unseenEscaped, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
@@ -88,7 +88,6 @@ export type {
   Shape,
   Skill,
   Region,
-  ComponentId,
   On,
   TendyId,
   TendyResult,

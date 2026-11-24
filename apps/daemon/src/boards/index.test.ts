@@ -312,7 +312,7 @@ describe("a kept board", () => {
     const shows: Region = { id: "small", title: "Small", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: ComponentId.spelled("shelf.small") }
     expect(await on.boards.propose(FERN_BOARD, { kind: "add", region: { ...shows, component: ComponentId.spelled("shelf.smal") } }, PERSON)).toEqual({
       kind: "refused",
-      reasons: ['The proposal does not apply: Region "small": no loaded toolkit declares the component "shelf.smal": the closest are shelf.small, shelf.wide.'],
+      reasons: ['The proposal does not apply: Region "small": no loaded toolkit declares the component "shelf.smal": the components declared are shelf.small, shelf.wide.'],
     })
     await proposalOf(on, FERN_BOARD, shows, PERSON)
     expect(await on.boards.lock(FERN_BOARD)).toEqual({ kind: "changed" })

@@ -342,8 +342,8 @@ describe("a region that shows a component a toolkit declared", () => {
     expect(parseTemplate(JSON.parse(JSON.stringify(template)), DECLARED)).toEqual({ kind: "template", template })
   })
 
-  test("a name no loaded toolkit declares is refused, naming the closest loaded ones in the registry's words", () => {
-    expect(refusalsIn(lone(shows("pulls", "pr.smal", 1)), DECLARED)).toEqual(['Region "pulls": no loaded toolkit declares the component "pr.smal": the closest are pr.small, pr.desk, review.wall.'])
+  test("a name no loaded toolkit declares is refused, naming the declared ones, closest first", () => {
+    expect(refusalsIn(lone(shows("pulls", "pr.smal", 1)), DECLARED)).toEqual(['Region "pulls": no loaded toolkit declares the component "pr.smal": the components declared are pr.small, pr.desk, review.wall.'])
   })
 
   test("a source given to it is refused, since its regions bind their own", () => {
