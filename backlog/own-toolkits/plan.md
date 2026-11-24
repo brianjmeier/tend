@@ -1125,14 +1125,26 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
   and fixed.
   - **The setting is `roles.board`,** "The board each role starts from
     here", in a garden's settings. The nearest pair whose component is
-    loaded wins; a pair whose component is not loaded is passed over.
-    The page does not yet say when one was passed over.
+    loaded wins; a pair whose component is not loaded is passed over,
+    and the page says so under it, with why.
   - **A board left as it started keeps nothing,** so it follows the
     setting again. A proposal that was discarded used to pin it.
-  - **Not yet picked:** the role is picked, and the component is typed
-    as `board.garden`. A wrong one is refused when written, naming the
-    loaded ones. A picker for it is the next piece, since settings are
-    picked and not typed (PICK-1).
+  - **Picked, not typed,** since 24 November. "Choose a board for a
+    role" lists the loaded roles; a role's own menu lists every
+    component a loaded toolkit declares, by toolkit, with the one in
+    use ticked. A role with one board shows it on its own row, with
+    where it was chosen ("Chosen here", or "Chosen in Home: change it
+    there") and Remove. After a pick or a remove, focus is back on the
+    row's menu.
+  - **A pick or a remove changes one pair kept in this garden.** A pair
+    chosen in a garden above is never copied down or changed from here.
+    A role or a component that is no longer loaded stays listed and
+    says so.
+  - **Left:** when a folder that holds only toolkits is reloaded while
+    the page is open, the menus keep the old components until the next
+    change or until the page is opened again. A toolkit or a role that
+    declares a setting of its own cannot use this kind of control yet;
+    it is told to name a component as text.
 - **Needs:** COMP-1, CARRY-2.
 
 ### COMP-3. A region shows a component a toolkit declared
