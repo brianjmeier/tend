@@ -142,6 +142,7 @@ export type Garden = RoleBook & Holding & {
   board(tendy: TendyId): GardenBoard
   proposedName(tendy: TendyId): string | null
   advance(ms: number): Promise<readonly Looked[]>
+  settle(): Promise<void>
   acted(): Promise<readonly Acted[]>
   answer(ask: AskId, label: string): Promise<Answer>
   comment(letter: Letter, key: string): Promise<Answer>
@@ -303,7 +304,8 @@ export const garden = (planted: Planted): Garden => {
   const running = new Map<string, Promise<void>>()
   const published = new Map<string, Json>()
   const readings = new Map<string, SourceRead>()
-  const inFlight = new Map<string, Promise<void>>()
+  const showings = new Map<string, object>()
+  const inFlight = new Map<object, Promise<void>>()
   const kept = emptyRecord()
   const boards = new Map<TendyId, GardenBoard>()
   const keyed = new Map<string, Started>()
@@ -982,12 +984,13 @@ export const garden = (planted: Planted): Garden => {
       return null
     }
     if (unit.kind === "reading") {
-      if (inFlight.has(unit.key)) return null
+      const showing = showings.get(unit.key)
+      if (showing === undefined || inFlight.has(showing)) return null
       const landing = readSource(fake.clock, unit.name, unit.opening, unit.read).then((read) => {
-        inFlight.delete(unit.key)
-        if (units().some((one) => one.key === unit.key)) readings.set(unit.key, read)
+        inFlight.delete(showing)
+        if (showings.get(unit.key) === showing) readings.set(unit.key, read)
       })
-      inFlight.set(unit.key, landing)
+      inFlight.set(showing, landing)
       await settledSoon(landing)
       return null
     }
@@ -1008,9 +1011,31 @@ export const garden = (planted: Planted): Garden => {
     return { listener: unit.listener, for: by, seen: "acting" }
   }
 
+  const showing = async (): Promise<void> => {
+    const reads = new Map(units().flatMap((unit) => (unit.kind === "reading" ? [[unit.key, unit] as const] : [])))
+    const unshown = [...showings.keys()].filter((key) => !reads.has(key))
+    unshown.forEach((key) => {
+      showings.delete(key)
+      readings.delete(key)
+      lastLook.delete(key)
+    })
+    const fresh = [...reads.values()].filter((unit) => !showings.has(unit.key))
+    fresh.forEach((unit) => {
+      showings.set(unit.key, {})
+      lastLook.set(unit.key, now())
+    })
+    await Promise.all(fresh.map(lookAt))
+  }
+
+  const settle = async (): Promise<void> => {
+    await showing()
+    await Promise.all([...inFlight.values()].map(settledSoon))
+  }
+
   const advance = async (ms: number): Promise<readonly Looked[]> => {
     const target = now() + ms
     const looked: Looked[] = []
+    await showing()
     let due = units().filter((unit) => dueAt(unit) <= target)
     while (due.length > 0) {
       const next = Math.min(...due.map(dueAt))
@@ -1020,10 +1045,11 @@ export const garden = (planted: Planted): Garden => {
         const seen = await lookAt(unit)
         if (seen !== null) looked.push(seen)
       }
+      await showing()
       due = units().filter((unit) => dueAt(unit) <= target)
     }
     fake.clock.advance(target - now())
-    await Promise.all([...inFlight.values()].map(settledSoon))
+    await settle()
     return looked
   }
 
@@ -1075,6 +1101,7 @@ export const garden = (planted: Planted): Garden => {
     board: boardOf,
     proposedName: (tendy) => proposals.get(tendy) ?? null,
     advance,
+    settle,
     acted,
     answer,
     comment,

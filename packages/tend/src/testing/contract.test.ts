@@ -2,7 +2,11 @@ import { contract, garden, type Bench, type Garden, type MakeBench, type MakeCom
 
 const benchOf = (g: Garden): Bench => ({
   home: g.home,
-  wear: g.wear,
+  wear: async (role) => {
+    const tend = g.wear(role)
+    await g.settle()
+    return tend
+  },
   press: (call, input) => g.press(g.home).call(call, input),
   tendOf: g.tendOf,
   advance: g.advance,

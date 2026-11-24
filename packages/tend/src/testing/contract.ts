@@ -630,6 +630,38 @@ export const published = (make: MakeBench): void => {
       return { notes, stocker: defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" } }) }
     }
 
+    test("a binding a board newly shows is read at once, with no advance of the clock", async () => {
+      const { notes, stocker } = hanging(async () => ({ from: "notes", items: [] }))
+      const b = await make([notes], [stocker])
+      const one = tendyOf(await b.wear("stocker"))
+      expect(b.reading(one, "notes.kept", { kind: "todo" })).toEqual({ kind: "read", value: { from: "notes", items: [] } })
+    })
+
+    test("a binding hidden while its read is in flight and shown again has no reading until a fresh read lands: the late read is dropped", async () => {
+      const gates: ReturnType<typeof gated>[] = []
+      const { notes, stocker } = hanging(async () => {
+        const gate = gated()
+        gates.push(gate)
+        const read = gates.length
+        await gate
+        return { from: `read ${read}`, items: [] }
+      })
+      const b = await make([notes], [stocker, plain("elsewhere", [])])
+      const tend = await b.wear("stocker")
+      const one = tendyOf(tend)
+      await b.advance(0)
+      await tend.takeRole("elsewhere")
+      await b.advance(0)
+      await tend.takeRole("stocker")
+      await b.advance(0)
+      gates[0]?.open()
+      await b.advance(0)
+      const late = b.reading(one, "notes.kept", { kind: "todo" })
+      gates[1]?.open()
+      await b.advance(0)
+      expect([gates.length, late, b.reading(one, "notes.kept", { kind: "todo" })]).toEqual([2, null, { kind: "read", value: { from: "read 2", items: [] } }])
+    })
+
     test("a read of a source that takes parameters that throws is that reading failed, in its words cut at 300 characters", async () => {
       const thrown = `the shelf is locked ${"x".repeat(400)}`
       const { notes, stocker } = hanging(async () => {
