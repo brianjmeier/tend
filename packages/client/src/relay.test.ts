@@ -11,7 +11,9 @@ import { clientContract } from "./contract"
 import { answered, wireLines, type Scene } from "./fake"
 import { isRefused } from "./index"
 import { lineShown } from "../../view/src/phone-line"
+import type { Lines } from "../../world/src/index"
 import { LADDER_MS, relayClient, type RelayClient, type RelayState } from "./relay"
+import { DIAL_MS } from "./sealed"
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
 
@@ -189,6 +191,22 @@ describe("the client over the relay", () => {
     const client = relayClient(daemon.sealed, { lines: fake.lines, crypto, clock: fake.clock }, OURS)
     await until(() => client.state().kind === "waiting")
     expect([client.state(), daemon.pipes()]).toEqual([expect.objectContaining({ kind: "waiting", down: { kind: "refused", refusal: "failed" }, attempt: 1 }), 0])
+    client.stop()
+  })
+
+  test("a dial that opens after it was given up on is closed when it arrives, and leaves no line open", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, sceneOf({}), [])
+    const gate = Promise.withResolvers<void>()
+    const lines: Lines = { dial: async (url, heard) => gate.promise.then(() => fake.lines.dial(url, heard)) }
+    const client = relayClient(daemon.sealed, { lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+    await until(() => fake.clock.pending().length > 0)
+    fake.clock.advance(DIAL_MS)
+    await until(() => client.state().kind === "waiting")
+    gate.resolve()
+    await until(() => fake.lines.dialed().length === 1)
+    for (let at = 0; at < 50; at += 1) await turn()
+    expect([client.state(), fake.lines.open()]).toEqual([expect.objectContaining({ kind: "waiting", down: { kind: "no-relay" } }), 0])
     client.stop()
   })
 })

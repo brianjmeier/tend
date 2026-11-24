@@ -4,7 +4,7 @@ import { DOOR_REQUESTS, PROVE_MS, lineControl, linePieces, pairMessage, proveMes
 import { ackBatcher, encodePipeAck, ROUTE_ENDPOINT_AWAY_CODE, routePath } from "../../protocol/src/relay"
 import { phoneHello, readSealed, type Seal } from "../../protocol/src/seal"
 import { wireMet, type WireMet, type WireOurs } from "../../protocol/src/wire"
-import { within, type Cryptography, type KeyPair, type Line, type Lines, type Timers } from "../../world/src/index"
+import { within, type Cryptography, type KeyPair, type Line, type LineDialed, type Lines, type Timers } from "../../world/src/index"
 import { parsedJson } from "./index"
 
 export const DIAL_MS = 10_000
@@ -158,21 +158,20 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     if (said !== null) told(said, opened)
   }
 
-  const dialing = await within(
-    clock,
-    DIAL_MS,
-    reach.lines.dial(pipeOf(place), {
-      text: () => {},
-      bytes: (message) => {
-        reading = reading
-          .then(() => heardSealed(message))
-          .then(() => acked(message.length))
-          .catch(() => void close(1002, { kind: "refused", refusal: "broken" }))
-      },
-      closed: (code) => over(closedDown(code, seal !== null)),
-    }),
-    () => ({ kind: "unreachable" as const, why: "the relay did not answer in time" }),
-  )
+  const dialled = reach.lines.dial(pipeOf(place), {
+    text: () => {},
+    bytes: (message) => {
+      reading = reading
+        .then(() => heardSealed(message))
+        .then(() => acked(message.length))
+        .catch(() => void close(1002, { kind: "refused", refusal: "broken" }))
+    },
+    closed: (code) => over(closedDown(code, seal !== null)),
+  })
+  const dialing = await within(clock, DIAL_MS, dialled, (): LineDialed => {
+    void dialled.then((late) => (late.kind === "open" ? late.line.close(1000, "dialled too late") : undefined))
+    return { kind: "unreachable", why: "late" }
+  })
   if (dialing.kind !== "open") return { kind: "down", down: { kind: "no-relay" } }
   line = dialing.line
   if (stop.aborted) return { kind: "down", down: close(1000, { kind: "dropped" }) }
