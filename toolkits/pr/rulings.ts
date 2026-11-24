@@ -10,15 +10,16 @@ export type Rulings = {
 
 export const DEFAULT_RULINGS: Rulings = { followUpsOnceApproved: true, landNeedsApproval: true, stackedStayDrafts: true, adrLabel: "adr", readFirst: false }
 
-type Declared = Exclude<keyof Rulings, "readFirst">
+type Declared = keyof Rulings
 
-const DECLARED: readonly Declared[] = ["followUpsOnceApproved", "landNeedsApproval", "stackedStayDrafts", "adrLabel"]
+const DECLARED: readonly Declared[] = ["followUpsOnceApproved", "landNeedsApproval", "stackedStayDrafts", "adrLabel", "readFirst"]
 
 const LABELS: { readonly [K in Declared]: string } = {
   followUpsOnceApproved: "Once someone other than the author approves, review comments, comments and threads become follow-ups",
   landNeedsApproval: "A pull request lands only with an approval at its head",
   stackedStayDrafts: "A pull request stacked on another stays a draft until its base is the default branch",
   adrLabel: "The label that marks an ADR, which only a person lands",
+  readFirst: "Comments and threads wait for a reader's verdict before the Fixer is told of them",
 }
 
 const idOf = (field: Declared): string => `pr.${field}`
@@ -41,12 +42,14 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const landNeedsApproval = read("landNeedsApproval", flag)
   const stackedStayDrafts = read("stackedStayDrafts", flag)
   const adrLabel = read("adrLabel", text)
+  const readFirst = read("readFirst", flag)
   if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved
   if (landNeedsApproval.kind === "refused") return landNeedsApproval
   if (stackedStayDrafts.kind === "refused") return stackedStayDrafts
   if (adrLabel.kind === "refused") return adrLabel
+  if (readFirst.kind === "refused") return readFirst
   return {
     kind: "rulings",
-    rulings: { followUpsOnceApproved: followUpsOnceApproved.value, landNeedsApproval: landNeedsApproval.value, stackedStayDrafts: stackedStayDrafts.value, adrLabel: adrLabel.value, readFirst: DEFAULT_RULINGS.readFirst },
+    rulings: { followUpsOnceApproved: followUpsOnceApproved.value, landNeedsApproval: landNeedsApproval.value, stackedStayDrafts: stackedStayDrafts.value, adrLabel: adrLabel.value, readFirst: readFirst.value },
   }
 }

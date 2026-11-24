@@ -81,6 +81,14 @@ describe("the pr toolkit", () => {
       "startReviewer",
     ])
   })
+
+  test("it hands two parts: the reviewer's, and the reader's, which holds pr.unread and pr.judge and fills nothing", () => {
+    expect([Object.keys(pr.parts), Object.keys(pr.parts["reader"]?.tools ?? {}), Object.keys(pr.parts["reader"]?.fills ?? {})]).toEqual([["reviewer", "reader"], ["unread", "judge"], []])
+  })
+
+  test("pr.readFirst is a setting the person turns on, off until they do", () => {
+    expect(pr.settings.filter((one) => one.id === "pr.readFirst").map((one) => [one.default, one.control.kind, one.label])).toEqual([[false, "toggle", "Comments and threads wait for a reader's verdict before the Fixer is told of them"]])
+  })
 })
 
 describe("pr.find", () => {
@@ -312,12 +320,19 @@ describe("pr.owes", () => {
     expect([owed.kind, owed.followUps.map((debt) => debt.id)]).toEqual(["nothing", ["thread:T1"]])
   })
 
-  test("it answers number, head and owed alone, and a thread no one has read is owed: nothing reads first while no reader is built", async () => {
+  test("with pr.readFirst off, as it is until the person turns it on, it answers number, head and owed alone, and a thread no one has read is owed", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
     const asked = doneOf(await call(g, "pr.owes", ONE))
     expect([Object.keys(asked), decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed"], ["thread:T1"]])
-    expect(pr.settings.filter((one) => one.id === "pr.readFirst")).toEqual([])
+  })
+
+  test("with pr.readFirst on, the thread owes nothing and comes back unread, with who wrote it and why", async () => {
+    const g = planted("t0ken")
+    g.choose("pr.readFirst", true)
+    answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
+    const asked = doneOf(await call(g, "pr.owes", ONE))
+    expect([decoded(owingNothing, asked.owed).why, asked.unread]).toEqual(["its 1 comments and threads wait to be read before they are owed", [{ id: "thread:T1", to: "@ana", why: "@ana's thread is unresolved" }]] as never)
   })
 
   test("a GitHub fault is refused unreachable", () => faulted("pr.owes", ONE, (g) => answer(g.world.http, broken)))

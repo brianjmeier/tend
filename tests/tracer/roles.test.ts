@@ -193,12 +193,12 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     await rm(root, { recursive: true, force: true })
   })
 
-  test("every toolkit in toolkits/ and the five roles load together", () => {
-    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "reviewer", "safety-reviewer", "gardener"], true])
+  test("every toolkit in toolkits/ and the six roles load together", () => {
+    expect([seen.roles, seen.settings.includes("safety-rules.rules") && seen.settings.includes("safety-rules.decisions")]).toEqual([["builder", "fixer", "reader", "reviewer", "safety-reviewer", "gardener"], true])
   })
 
-  test("the Builder, the Fixer and the Gardener are the roles a started Tendy can wear; the Reviewer is started only by a toolkit that hands it the work", () => {
-    expect(seen.wearable).toEqual(["builder", "fixer", "gardener"])
+  test("the Builder, the Fixer, the reader and the Gardener are the roles a started Tendy can wear; the Reviewer is started only by a toolkit that hands it the work", () => {
+    expect(seen.wearable).toEqual(["builder", "fixer", "reader", "gardener"])
   })
 
   test("settings list builder.repository, a folder or a repository's address left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
@@ -230,7 +230,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   test("roles.words answers the Builder's tools, listeners and supervision from the real code folder, and refuses a role it does not hold", () => {
     expect(seen.words.status).toBe(200)
     expect((seen.words.body as { readonly tools: readonly string[] }).tools).toEqual(expect.arrayContaining(["push.push", "pr.view", "garden.start"]))
-    expect(seen.words.body).toMatchObject({ listens: ["watch", "build", "take-back"] })
+    expect(seen.words.body).toMatchObject({ listens: ["watch", "read", "build", "take-back"] })
     expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
 

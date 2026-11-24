@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
-import { RoleId, type Json, type TendyId } from "../../packages/protocol/src/index"
+import { RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { defineToolkit, done, refusesNothing } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
@@ -13,11 +13,13 @@ import { answer, detailOf, GRAPHQL, head, ok, pull, startOf, status, TEND, type 
 import { missingPull } from "../../toolkits/pr/fixtures"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
+import { moreLetter, READ_LOOK_MS, READER_BRIEF } from "../../toolkits/pr/reading"
 import messagesToolkit from "../../toolkits/messages/index"
 import gardenToolkit from "../../toolkits/garden/index"
 import tendyToolkit from "../../toolkits/tendy/index"
 import builder from "../builder/index"
 import gardener from "../gardener/index"
+import reader from "../reader/index"
 import reviewer from "../reviewer/index"
 import fixer, { LETTER_LOG_LINES, OWED_LOOK_MS, TOLD, TOLD_AT_MOST } from "./index"
 
@@ -235,7 +237,7 @@ const decoder = new TextDecoder()
 
 const owedGarden = (wearing: "fixer" | "builder") => {
   refusing.calls = []
-  const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, builder, reviewer, fixer] })
+  const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, builder, reviewer, fixer, reader] })
   g.choose("github.token", "t0ken")
   const tend = g.wear(wearing)
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
@@ -431,5 +433,113 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     await look([failing()])
     const kept = (await tend.store.get(TOLD)) as readonly string[]
     expect([(await tend.store.keys()).filter((key) => key.startsWith("fixer.")), kept.length, kept[0], kept.at(-1)]).toEqual([[TOLD], TOLD_AT_MOST, `${LINK} thread:OLD1`, `${LINK} ci:${"0".repeat(19)}1${"0".repeat(19)}1`])
+  })
+})
+
+const ASKED_TWICE = (version: number, comments: Json): Answered =>
+  detailOf({ ...pull(1, version), reviews: startOf([]), commits: { nodes: [{ commit: { committedDate: "2026-01-04T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] }, comments }, { login: TEND })
+
+const NO_COMMENT = { nodes: [] }
+
+const KIM_ASKS = { nodes: [{ id: "C7", author: { __typename: "User", login: "kim" }, body: "Could the docs say how?", createdAt: "2026-01-05T00:00:00Z" }] }
+
+const readingGarden = async (readFirst: boolean) => {
+  const owed = owedGarden("fixer")
+  owed.g.choose("pr.readFirst", readFirst)
+  await owed.tend.leaveResult("fixed", `${LINK} at abc1234.`)
+  const step = async (answered: Answered, steps: number): Promise<void> => {
+    for (let at = 0; at < steps; at += 1) {
+      answer(owed.g.world.http, answered)
+      answer(owed.g.world.http, answered)
+      await owed.g.advance(READ_LOOK_MS)
+      await owed.g.acted()
+    }
+  }
+  const readers = () => owed.g.record().starts.filter((one) => one.role === "reader")
+  const readerOf = (): TendyId => readers()[0]!.tendy
+  const mailsTo = (to: TendyId): readonly string[] => owed.g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
+  const judge = async (finding: string, verdict: string, why: string, answered: Answered): Promise<Answer> => {
+    answer(owed.g.world.http, answered)
+    return owed.g.tendOf(readerOf()).call("pr.judge", { finding, verdict, why })
+  }
+  return { ...owed, step, readers, readerOf, mailsTo, judge }
+}
+
+describe("reading first: a cheap reader in front of the Fixer, started by the pr toolkit as that Fixer", () => {
+  test("a finding nobody has read starts one reader inside the Fixer's garden, briefed in words that name no Tendy, and the Fixer is told nothing yet", async () => {
+    const { g, me, step, readers, readerOf, letters, mailsTo } = await readingGarden(true)
+    await step(ASKED_TWICE(1, NO_COMMENT), 3)
+    const parent = g.roster.roster().entries.find((one) => one.id === readerOf())?.parent
+    expect([readers().map((one) => [one.role, one.brief, one.place]), parent, letters(), mailsTo(readerOf()), READER_BRIEF.includes(me)]).toEqual([[["reader", READER_BRIEF, "inside"]], me, [], [], false] as never)
+  })
+
+  test("a verdict of needs-change reaches the Fixer that holds the pull request in its own letter, the reader's sentence quoted", async () => {
+    const { step, judge, letters } = await readingGarden(true)
+    await step(ASKED_TWICE(1, NO_COMMENT), 1)
+    const judged = await judge("thread:T1", "needs-change", "It asks why the loop is there.", ASKED_TWICE(1, NO_COMMENT))
+    await step(ASKED_TWICE(1, NO_COMMENT), 2)
+    expect([judged.kind, letters()]).toEqual(["done", [`Your pull request ${LINK} at ${AT} owes:\n- fix, owed to @ana: @ana's thread is unresolved; read as needing a change:\n> It asks why the loop is there.`]] as never)
+  })
+
+  test("nothing wakes no one: the Fixer is not told, the reader is not told again, and no second reader starts", async () => {
+    const { step, judge, letters, mailsTo, readers, readerOf } = await readingGarden(true)
+    await step(ASKED_TWICE(1, NO_COMMENT), 1)
+    await judge("thread:T1", "nothing", "It is a question already answered in the description.", ASKED_TWICE(1, NO_COMMENT))
+    await step(ASKED_TWICE(1, NO_COMMENT), 3)
+    expect([letters(), mailsTo(readerOf()), readers().length]).toEqual([[], [], 1] as never)
+  })
+
+  test("the same finding is told once per head: a new comment is told to the reader once, and a push tells what is unread at the new head once more", async () => {
+    const { step, mailsTo, readerOf, readers } = await readingGarden(true)
+    await step(ASKED_TWICE(1, NO_COMMENT), 1)
+    await step(ASKED_TWICE(1, KIM_ASKS), 3)
+    const afterComment = mailsTo(readerOf())
+    await step(ASKED_TWICE(2, KIM_ASKS), 3)
+    expect([afterComment, mailsTo(readerOf()), readers().length]).toEqual([[moreLetter(1)], [moreLetter(1), moreLetter(2)], 1] as never)
+  })
+
+  test("a reader started whose keep failed, as a restart between the two would leave it, is taken up again and not doubled, and after a restart no second one starts", async () => {
+    const { g, step, readers, mailsTo, readerOf } = await readingGarden(true)
+    g.breakOnce("keep", 3)
+    await step(ASKED_TWICE(1, NO_COMMENT), 1)
+    const lost = readers().length
+    await step(ASKED_TWICE(1, NO_COMMENT), 1)
+    g.restart()
+    await step(ASKED_TWICE(1, NO_COMMENT), 2)
+    expect([lost, readers().length, mailsTo(readerOf())]).toEqual([1, 1, []] as never)
+  })
+
+  test("a Builder whose result names the same pull request starts no reader: the reader stands in front of a Fixer", async () => {
+    const owed = owedGarden("builder")
+    owed.g.choose("pr.readFirst", true)
+    await owed.tend.leaveResult("done", `${LINK} at abc1234: the shelf holds jars.`)
+    for (let at = 0; at < 3; at += 1) answer(owed.g.world.http, ASKED_TWICE(1, NO_COMMENT))
+    await owed.g.advance(3 * READ_LOOK_MS)
+    await owed.g.acted()
+    expect([owed.g.record().starts.filter((one) => one.role === "reader"), owed.asked()]).toEqual([[], []])
+  })
+
+  test("a reader that ended is replaced by one new reader on the next look", async () => {
+    const { g, step, readers } = await readingGarden(true)
+    await step(ASKED_TWICE(1, NO_COMMENT), 1)
+    await g.leave(readers()[0]!.tendy)
+    await step(ASKED_TWICE(1, NO_COMMENT), 2)
+    expect(readers().length).toBe(2)
+  })
+
+  test("with pr.readFirst off nothing of this runs: no reader starts, GitHub is asked once a look, and the thread is told to the Fixer as now", async () => {
+    const { step, readers, letters, asked } = await readingGarden(false)
+    await step(ASKED_TWICE(1, NO_COMMENT), 1)
+    expect([readers(), asked().length, letters()]).toEqual([[], 1, [`Your pull request ${LINK} at ${AT} owes:\n${THREAD_LINE}`]] as never)
+  })
+})
+
+describe("what a reader's verdict says to the Fixer when its pull request moved on", () => {
+  test("a verdict is for the head it was judged at: after a push the finding is unread again and the Fixer is not told of it", async () => {
+    const { step, judge, letters } = await readingGarden(true)
+    await step(ASKED_TWICE(1, NO_COMMENT), 1)
+    await judge("thread:T1", "needs-change", "It asks why the loop is there.", ASKED_TWICE(1, NO_COMMENT))
+    await step(ASKED_TWICE(2, NO_COMMENT), 2)
+    expect(letters()).toEqual([])
   })
 })

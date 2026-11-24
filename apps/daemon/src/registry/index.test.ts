@@ -298,6 +298,7 @@ describe("the registry", () => {
       builder: MAIN_REGIONS.garden,
       fixer: MAIN_REGIONS["pull-request"],
       gardener: MAIN_REGIONS.home,
+      reader: MAIN_REGIONS.garden,
       reviewer: MAIN_REGIONS.garden,
       "safety-reviewer": MAIN_REGIONS.garden,
     }

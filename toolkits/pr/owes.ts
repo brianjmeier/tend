@@ -77,7 +77,7 @@ const verdictOn = (verdicts: readonly Judged[], head: string, finding: string): 
 
 const judgedDebt = (debt: Debt, judged: Judged | null): readonly Debt[] => {
   if (judged === null || judged.verdict === "nothing") return []
-  return [{ ...debt, owes: VERDICT_OWES[judged.verdict], why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}: ${judged.why}` }]
+  return [{ ...debt, owes: VERDICT_OWES[judged.verdict], why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}:\n> ${judged.why}` }]
 }
 
 const findingOf = (debt: Debt): Finding => ({ id: debt.id, to: debt.to, why: debt.why })

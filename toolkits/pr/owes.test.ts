@@ -173,11 +173,11 @@ describe("what a pull request owes when its findings are read first", () => {
     ])
   })
 
-  test("needs-change makes a finding a fix, needs-answer an answer, each saying the reading's words, and nothing moves it aside", () => {
+  test("needs-change makes a finding a fix, needs-answer an answer, each quoting the reading's words on a line of their own, and nothing moves it aside", () => {
     const verdicts = [judged("comment-review:R2", "needs-answer", HEAD), judged("comment:C1", "needs-change", HEAD), judged("thread:T1", "nothing", HEAD)]
     const owed = owes(handFacts(feedback), READING, verdicts)
     expect([owing(owed), unreadIds(handFacts(feedback), verdicts)]).toEqual([[["answer", "comment-review:R2"], ["fix", "comment:C1"]], []])
-    expect(owed.kind === "owed" ? owed.debts[1]?.why : "").toBe("@kim commented since the head was pushed; read as needing a change: it asks for the docs to say how")
+    expect(owed.kind === "owed" ? owed.debts[1]?.why : "").toBe("@kim commented since the head was pushed; read as needing a change:\n> it asks for the docs to say how")
   })
 
   test("a verdict counts only at the head it was judged at: after a push its finding is unread again", () => {
