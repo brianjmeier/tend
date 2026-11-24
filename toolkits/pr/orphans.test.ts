@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, type Json, type Listener, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { GARDENER } from "../../packages/protocol/src/index"
@@ -25,12 +25,14 @@ const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`)]
 
 const plain = (id: string, carries: readonly string[]) => defineRole({ id, tools: id === GARDENER ? [] : CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" } })
 
-const planted = (headCarries: boolean, withFixer: boolean): Garden => {
+const plantedWith = (kit: Toolkit, headCarries: boolean, withFixer: boolean): Garden => {
   const roles = [plain(GARDENER, headCarries ? ["pr"] : []), plain("builder", []), ...(withFixer ? [plain("fixer", [])] : [])]
-  const g = garden({ toolkits: [github, pr], roles })
+  const g = garden({ toolkits: [github, kit], roles })
   g.choose("github.token", "t0ken")
   return g
 }
+
+const planted = (headCarries: boolean, withFixer: boolean): Garden => plantedWith(pr, headCarries, withFixer)
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
@@ -177,6 +179,57 @@ describe("the look for an open pull request nobody holds", () => {
     const before = reads(g)
     await look(g, [owing()])
     expect([reads(g) - before, fixers(g)]).toEqual([0, []])
+  })
+})
+
+describe("a take that lands between the look's read of GitHub and its start of a Fixer", () => {
+  test("the Fixer the look started is ended, naming who took the pull request, and the taker holds it alone", async () => {
+    const taker: { tend: Tend | null } = { tend: null }
+    const racing: Toolkit = {
+      ...pr,
+      listens: pr.listens.map((one): Listener => {
+        if (one.id !== "orphans") return one
+        return {
+          ...one,
+          then: async (tend, seen) => {
+            if (taker.tend !== null) await taker.tend.call("pr.take", ONE)
+            return one.then(tend, seen)
+          },
+        }
+      }),
+    }
+    const g = plantedWith(racing, true, true)
+    await g.leave(idOf(await openedBy(g, "builder")))
+    const takes = g.wear("builder")
+    taker.tend = takes
+    await look(g, [owing()])
+    const fixer = fixers(g)[0]?.tendy ?? null
+    const takerName = g.roster.roster().entries.find((one) => one.id === idOf(takes))?.name ?? ""
+    expect([fixers(g).length, g.roster.roster().entries.some((one) => one.id === fixer), g.record().ends.find((one) => one.tendy === fixer)?.why ?? null, await heldBy(g, idOf(takes))]).toEqual([
+      1,
+      false,
+      `${takerName} took https://github.com/o/r/pull/1 before you started`,
+      [{ ...ONE, link: "https://github.com/o/r/pull/1" }],
+    ])
+  })
+})
+
+describe("a Fixer started for a pull request that ends before its holding is kept", () => {
+  test("its start hands it back on the next look, which records it as the holder though it has ended; the look after counts its end as an orphaning and starts one more, and no more", async () => {
+    const g = planted(true, true)
+    await g.leave(idOf(await openedBy(g, "builder")))
+    g.breakOnce("keep", 1)
+    await look(g, [owing()])
+    const first = fixers(g)[0]?.tendy ?? null
+    const unkept = first === null ? null : await heldBy(g, first)
+    if (first !== null) await g.leave(first)
+    const counted: number[] = []
+    for (const _ of [1, 2, 3]) {
+      await look(g, [owing()])
+      counted.push(fixers(g).length)
+    }
+    const last = fixers(g)[1]?.tendy ?? null
+    expect([unkept, counted, last === null ? null : await heldBy(g, last)]).toEqual([[], [1, 2, 2], [{ ...ONE, link: "https://github.com/o/r/pull/1" }]])
   })
 })
 
