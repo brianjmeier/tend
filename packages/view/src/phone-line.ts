@@ -11,7 +11,7 @@ export type PairingEnded = Exclude<Paired, { readonly kind: "paired" }> | { read
 
 export type Progress = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: PairingEnded }
 
-export type Pairing = Progress | { readonly kind: "listed" }
+export type Pairing = Progress | { readonly kind: "unconfirmed" }
 
 export type PairingShown = { readonly tone: PairingTone; readonly words: string }
 
@@ -37,7 +37,7 @@ const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new li
 
 export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
 
-export const LISTED = "This phone forgot its pairing, but the Mac could not be told: it lists this phone until you revoke it there."
+export const UNCONFIRMED = "This phone forgot its pairing. The Mac did not confirm, so it may still list this phone: revoke it there if it does."
 
 export const LEAVING = "Asking the Mac to remove this phone from its list."
 
@@ -75,7 +75,7 @@ const endedWords = (ended: PairingEnded): string => {
 
 export const pairingShown = (pairing: Pairing): PairingShown => {
   if (pairing.kind === "working") return { tone: "working", words: STEP_WORDS[pairing.step](hostOf(pairing.relay)) }
-  if (pairing.kind === "listed") return { tone: "said", words: LISTED }
+  if (pairing.kind === "unconfirmed") return { tone: "said", words: UNCONFIRMED }
   return { tone: "refused", words: endedWords(pairing.ended) }
 }
 

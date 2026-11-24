@@ -1,5 +1,5 @@
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys"
-import { lineControl, linePieces, pairingLinkOf, pairMessage, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
+import { lineControl, linePieces, pairingLinkOf, pairMessage, PHONE_NOT_PAIRED, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../protocol/src/phone"
 import { daemonSeal, readSealed, sealFingerprint, type Seal } from "../../protocol/src/seal"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import type { FakeWorld, FarEnd } from "../../world/src/fake"
@@ -105,7 +105,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
       if (said?.kind !== "prove") return
       const signature = fromBase64Url(said.signature)
       const signed = signature !== null && (await crypto.verify(said.key, proveMessage(fingerprint, seal!.session, challenge), signature))
-      tell(signed && known.has(said.key.x) ? { kind: "admitted", device: "d-1", name: "iPhone" } : { kind: "denied", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
+      tell(signed && known.has(said.key.x) ? { kind: "admitted", device: "d-1", name: "iPhone" } : { kind: "denied", why: PHONE_NOT_PAIRED })
     }
     const heard = async (bytes: Uint8Array): Promise<void> => {
       if (seal === null) {

@@ -11,7 +11,8 @@ import type { KeyPair, Serve } from "../../../../packages/world/src/index"
 import { procedure, serve } from "../serve/index"
 import { pulse } from "../serve/pulse"
 import { PAIRING_MS, PAIRING_TRIES, SEEN_EVERY_MS } from "./devices"
-import { BROKEN_CODE, DONE_CODE, REFUSED_CODE, REVOKED, UNPAIRED } from "./door"
+import { BROKEN_CODE, DONE_CODE, REFUSED_CODE } from "./door"
+import { PHONE_REVOKED, PHONE_UNPAIRED } from "../../../../packages/protocol/src/phone"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { sealedClient, type SealedClient } from "./test-support/phone"
@@ -111,7 +112,7 @@ test("a phone that has not paired is refused every procedure of the app's in wor
   const listed = await client.request("POST", "/v1/rpc/tendies.list", null)
   const roles = await client.request("POST", "/v1/rpc/roles.list", null)
   const stream = await client.request("GET", "/v1/data/stream", null)
-  const refusal = { error: { kind: "unauthorized", why: UNPAIRED } }
+  const refusal = { error: { kind: "unauthorized", why: PHONE_UNPAIRED } }
   const bodied = await client.request("POST", "/v1/rpc/tendies.list", {})
   expect([listed.status, jsonOf(listed.body), roles.status, stream.status, bodied.status, (await client.closed).code, side.calls]).toEqual([401, refusal, 401, 401, 0, REFUSED_CODE, []])
   side.owner.stop()
@@ -265,7 +266,7 @@ test("a revoked phone's open line ends at once, and its next line is refused", a
   const ended = await client.closed
   const next = await (await side.phone(fingerprint)).prove(device, fingerprint)
   expect([revoked.kind, ended, next.kind, await side.owner.devices()]).toEqual(["done", { code: REFUSED_CODE, reason: "this phone's pairing was revoked" }, "denied", []])
-  expect(REVOKED).toContain("revoked")
+  expect(PHONE_REVOKED).toContain("revoked")
   side.owner.stop()
 })
 
@@ -296,7 +297,7 @@ test("a phone that has not proved itself unpairs nothing", async () => {
   await paired(side)
   const stranger = await side.phone(await side.fingerprint())
   const asked = await stranger.request("POST", "/v1/rpc/phone.unpair", null)
-  expect([asked.status, jsonOf(asked.body), (await side.owner.devices()).length]).toEqual([401, { error: { kind: "unauthorized", why: UNPAIRED } }, 1])
+  expect([asked.status, jsonOf(asked.body), (await side.owner.devices()).length]).toEqual([401, { error: { kind: "unauthorized", why: PHONE_UNPAIRED } }, 1])
   side.owner.stop()
 })
 

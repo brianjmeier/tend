@@ -25,6 +25,12 @@ export const mayNotCall = (name: string): string => `${name}${MAY_NOT_CALL}`
 
 export const refusedAtTheDoor = (why: string): boolean => why.length > MAY_NOT_CALL.length && why === mayNotCall(why.slice(0, why.length - MAY_NOT_CALL.length))
 
+export const PHONE_UNPAIRED = "this phone has not paired with this daemon"
+export const PHONE_REVOKED = "this phone's pairing was revoked: pair it again in the daemon's settings"
+export const PHONE_NOT_PAIRED = "this phone is not paired with this daemon: pair it in the daemon's settings"
+
+export const notPairedHere = (why: string): boolean => why === PHONE_UNPAIRED || why === PHONE_REVOKED || why === PHONE_NOT_PAIRED
+
 export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "tendies.list",
   "tendies.state",

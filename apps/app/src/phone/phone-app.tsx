@@ -262,9 +262,9 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   }, [keep])
 
   const leave = useCallback(async (): Promise<void> => {
-    const left = client === null ? "listed" : await unpairFrom(client, clock)
+    const left = client === null ? "unconfirmed" : await unpairFrom(client, clock)
     forget()
-    setProgress(left === "unpaired" ? null : { kind: "listed" })
+    setProgress(left === "confirmed" ? null : { kind: "unconfirmed" })
   }, [client, clock, forget])
 
   const pressed = (press: OfferPress): void => {

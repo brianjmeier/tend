@@ -1,6 +1,6 @@
 import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
 import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
-import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
+import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal } from "../../../../packages/protocol/src/seal"
 import { done } from "../../../../packages/tend/src/answers"
@@ -49,9 +49,6 @@ const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "app
 
 export const refusalServed = (status: number, kind: string, why: string): Served => ({ kind: "whole", status, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify({ error: { kind, why } })) })
 
-export const UNPAIRED = "this phone has not paired with this daemon"
-export const REVOKED = "this phone's pairing was revoked: pair it again in the daemon's settings"
-const NOT_PAIRED = "this phone is not paired with this daemon: pair it in the daemon's settings"
 const NOT_SIGNED = "the pairing was not signed for this daemon"
 const PROVED_ALREADY = "this line has proved its phone already"
 const RPC = "/v1/rpc/"
@@ -155,8 +152,8 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const wayOf = (asked: Request): Way => {
     const way = phoneWay(asked.method, asked.path)
     if (way.kind === "health") return { kind: "open", asApp: false }
-    if (who.kind === "stranger") return { kind: "refused", served: refusalServed(401, "unauthorized", UNPAIRED) }
-    if (!devices.holds(who.device.id)) return { kind: "refused", served: refusalServed(401, "unauthorized", REVOKED) }
+    if (who.kind === "stranger") return { kind: "refused", served: refusalServed(401, "unauthorized", PHONE_UNPAIRED) }
+    if (!devices.holds(who.device.id)) return { kind: "refused", served: refusalServed(401, "unauthorized", PHONE_REVOKED) }
     return way.kind === "refused" ? way : { kind: "open", asApp: true }
   }
 
@@ -164,7 +161,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     letGo()
     letGo = () => {}
     removal ??= devices.unpair(device.id)
-    if (!(await removal)) return { served: refusalServed(401, "unauthorized", REVOKED), then: { code: REFUSED_CODE, reason: TOLD.revoked } }
+    if (!(await removal)) return { served: refusalServed(401, "unauthorized", PHONE_REVOKED), then: { code: REFUSED_CODE, reason: TOLD.revoked } }
     return { served: { kind: "whole", status: 200, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify(done("unpaired", device.id))) }, then: { code: DONE_CODE, reason: TOLD.lineDone } }
   }
 
@@ -286,7 +283,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       return
     }
     const known = await devices.known(asked.key)
-    if (known === null) await tell({ kind: "denied", why: NOT_PAIRED })
+    if (known === null) await tell({ kind: "denied", why: PHONE_NOT_PAIRED })
     else await admit(known)
   }
 

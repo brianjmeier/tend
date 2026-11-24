@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { DEVICE_NAME_WORDS, pairingLinkOf } from "../../protocol/src/phone"
+import { DEVICE_NAME_WORDS, pairingLinkOf, PHONE_REVOKED, PHONE_UNPAIRED } from "../../protocol/src/phone"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
 import { RELAY, ROUTE, sceneDaemon } from "../test-support/relay-scene"
@@ -128,21 +128,34 @@ const unpairing = async (script: Script, held: readonly string[], reachable: boo
 
 const UNPAIRED: Script = { "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }) }
 
-test("a phone that unpairs itself asks the Mac with no input, and is unpaired when the Mac answers", async () => {
+test("a phone that unpairs itself asks the Mac with no input, and the Mac confirms it when it answers done", async () => {
   const { fake, daemon, client } = await unpairing(UNPAIRED, [], true)
   const left = await unpairFrom(client, fake.clock)
   client.stop()
-  expect([left, daemon.asked.filter((one) => one.path !== "/v1/health")]).toEqual(["unpaired", [{ method: "POST", path: "/v1/rpc/phone.unpair", body: "{}" }]])
+  expect([left, daemon.asked.filter((one) => one.path !== "/v1/health")]).toEqual(["confirmed", [{ method: "POST", path: "/v1/rpc/phone.unpair", body: "{}" }]])
 })
 
-test("a phone the Mac refuses, cannot reach, or does not answer in time is still listed on the Mac, and no wait outlasts the clock", async () => {
-  const refused = await unpairing({ "phone.unpair": () => failed(401, "unauthorized", "this phone's pairing was revoked") }, [], true)
+test("the Mac confirms a phone is gone when it says over the sealed line that this phone is not paired there: revoked, never paired, or refused at proof", async () => {
+  const revoked = await unpairing({ "phone.unpair": () => failed(401, "unauthorized", PHONE_REVOKED) }, [], true)
+  const stranger = await unpairing({ "phone.unpair": () => failed(401, "unauthorized", PHONE_UNPAIRED) }, [], true)
+  const fake = fakeWorld(FAKE_START)
+  const daemon = await sceneDaemon(fake, { reachable: true, script: UNPAIRED, stream: [], live: [] }, [])
+  const denied = relayClient({ ...daemon.sealed, key: await fake.world.crypto.mint("sign") }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+  await until(() => denied.state().kind === "unpaired")
+  const left = [await unpairFrom(revoked.client, revoked.fake.clock), await unpairFrom(stranger.client, stranger.fake.clock), await unpairFrom(denied, fake.clock)]
+  for (const client of [revoked.client, stranger.client, denied]) client.stop()
+  expect([left, daemon.asked.some((one) => one.path === "/v1/rpc/phone.unpair")]).toEqual([["confirmed", "confirmed", "confirmed"], false])
+})
+
+test("a refusal of any other kind, a line that is down, or no answer in time leaves it unconfirmed, and no wait outlasts the clock", async () => {
+  const refused = await unpairing({ "phone.unpair": () => failed(500, "machine", "the disk is full") }, [], true)
+  const unauthorized = await unpairing({ "phone.unpair": () => failed(401, "unauthorized", "a Tendy's credential may not do that") }, [], true)
   const down = await unpairing(UNPAIRED, [], false)
   const silent = await unpairing(UNPAIRED, ["phone.unpair"], true)
   const waiting = unpairFrom(silent.client, silent.fake.clock)
   await until(() => silent.daemon.asked.some((one) => one.path === "/v1/rpc/phone.unpair"))
   silent.fake.clock.advance(UNPAIR_MS)
-  const left = [await unpairFrom(refused.client, refused.fake.clock), await unpairFrom(down.client, down.fake.clock), await waiting]
-  for (const side of [refused, down, silent]) side.client.stop()
-  expect(left).toEqual(["listed", "listed", "listed"])
+  const left = [await unpairFrom(refused.client, refused.fake.clock), await unpairFrom(unauthorized.client, unauthorized.fake.clock), await unpairFrom(down.client, down.fake.clock), await waiting]
+  for (const side of [refused, unauthorized, down, silent]) side.client.stop()
+  expect(left).toEqual(["unconfirmed", "unconfirmed", "unconfirmed", "unconfirmed"])
 })

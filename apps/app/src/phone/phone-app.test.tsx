@@ -10,7 +10,7 @@ import { rungOf } from "../../../../packages/client/src/relay"
 import { CODE, sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
-import { LISTED, STAYS_LISTED } from "../../../../packages/view/src/phone-line"
+import { STAYS_LISTED, UNCONFIRMED } from "../../../../packages/view/src/phone-line"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { FAKE_START, fakeWorld, manualClock, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Lines } from "../../../../packages/world/src/index"
@@ -32,6 +32,7 @@ import { TimersContext } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { fakeClient } from "../../../../packages/client/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
+import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./start"
 import { devPhoneShell } from "./dev-shell"
 import type { Shell } from "../shell-bridge"
@@ -483,20 +484,27 @@ describe("a phone that forgets its pairing", () => {
     expect([daemon.asked.map((one) => one.path).filter((path) => path !== "/v1/health"), keep.text(), body().queryByRole("status"), body().queryByRole("alert")]).toEqual([["/v1/rpc/phone.unpair"], null, null, null])
   })
 
-  test("when the Mac refuses, the phone still forgets, and then says the Mac still lists it", async () => {
-    const { keep } = await leaving({ "phone.unpair": () => failed(401, "unauthorized", "this phone's pairing was revoked") }, [])
+  test("when the Mac says this phone's pairing was already revoked, the phone forgets and says nothing of the Mac's list", async () => {
+    const { keep } = await leaving({ "phone.unpair": () => failed(401, "unauthorized", PHONE_REVOKED) }, [])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
-    await waitFor(() => expect(body().getByRole("status").textContent).toBe(LISTED))
+    await waitFor(() => expect(body().getByRole("heading", { level: 1 }).textContent).toBe("Pair this phone with Tend"))
+    expect([keep.text(), body().queryByRole("status"), body().queryByRole("alert")]).toEqual([null, null, null])
+  })
+
+  test("when the Mac refuses for another reason, the phone still forgets, and says the Mac may still list it", async () => {
+    const { keep } = await leaving({ "phone.unpair": () => failed(500, "machine", "the disk is full") }, [])
+    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    await waitFor(() => expect(body().getByRole("status").textContent).toBe(UNCONFIRMED))
     expect([keep.text(), body().getByRole("heading", { level: 1 }).textContent]).toEqual([null, "Pair this phone with Tend"])
   })
 
-  test("when the Mac does not answer, the phone forgets once the clock runs out, and says the Mac still lists it", async () => {
+  test("when the Mac does not answer, the phone forgets once the clock runs out, and says the Mac may still list it", async () => {
     const { fake, daemon, keep } = await leaving(UNPAIRED, ["phone.unpair"])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     await waitFor(() => expect(daemon.asked.map((one) => one.path)).toContain("/v1/rpc/phone.unpair"))
     expect(keep.text()).not.toBeNull()
     act(() => fake.clock.advance(UNPAIR_MS))
-    await waitFor(() => expect(body().getByRole("status").textContent).toBe(LISTED))
+    await waitFor(() => expect(body().getByRole("status").textContent).toBe(UNCONFIRMED))
     expect(keep.text()).toBeNull()
   })
 })

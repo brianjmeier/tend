@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { RelayState } from "../../client/src/relay"
-import { deviceNameOf, LISTED, lineShown, offerShown, outdatedWords, pairingShown, PAIRING_STEPS, STAYS_LISTED, type Held } from "./phone-line"
+import { deviceNameOf, UNCONFIRMED, lineShown, offerShown, outdatedWords, pairingShown, PAIRING_STEPS, STAYS_LISTED, type Held } from "./phone-line"
 
 const RELAY = "https://relay.example:8443"
 
@@ -42,8 +42,8 @@ test("while pairing, each step is said; each way it can end is said with what to
   ])
 })
 
-test("a phone that forgot its pairing while the Mac could not be told says, in plain words, that the Mac still lists it", () => {
-  expect([pairingShown({ kind: "listed" }), LISTED]).toEqual([{ tone: "said", words: LISTED }, "This phone forgot its pairing, but the Mac could not be told: it lists this phone until you revoke it there."])
+test("a phone that forgot its pairing without the Mac confirming says the Mac may still list it, and how to remove it there", () => {
+  expect([pairingShown({ kind: "unconfirmed" }), UNCONFIRMED]).toEqual([{ tone: "said", words: UNCONFIRMED }, "This phone forgot its pairing. The Mac did not confirm, so it may still list this phone: revoke it there if it does."])
 })
 
 test("the outdated sentence says which side is behind and what to do, or that neither can be told", () => {

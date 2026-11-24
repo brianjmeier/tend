@@ -1,9 +1,9 @@
 import { decodeWith, struct, text, words } from "../../protocol/src/decode"
-import { deviceNameRefusal, isPairingPlace, keyPart, readPairingLink, type PairingLink } from "../../protocol/src/phone"
+import { deviceNameRefusal, isPairingPlace, keyPart, notPairedHere, readPairingLink, type PairingLink } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { KeyPair, Timers } from "../../world/src/index"
-import { isRefused, isWaits, parsedJson, type Client } from "./index"
-import type { Sealed } from "./relay"
+import { isRefused, isWaits, parsedJson, type Called } from "./index"
+import type { RelayClient, Sealed } from "./relay"
 import { openLine, type Down, type Reach, type Stage } from "./sealed"
 
 export type Pairing = Sealed & { readonly device: string; readonly name: string }
@@ -102,17 +102,24 @@ export const pairFrom = async (link: string, name: string, reach: Reach, ours: W
 
 export const UNPAIR_MS = 5_000
 
-export type Unpaired = "unpaired" | "listed"
+export type Unpaired = "confirmed" | "unconfirmed"
 
-export const unpairFrom = (client: Pick<Client, "call">, timers: Timers): Promise<Unpaired> =>
+const answeredGone = (said: Called<"phone.unpair">): boolean => {
+  if (isRefused(said)) return said.kind === "unauthorized" && notPairedHere(said.why)
+  return !isWaits(said) && said.kind === "done"
+}
+
+export const unpairFrom = (client: Pick<RelayClient, "call" | "state">, timers: Timers): Promise<Unpaired> =>
   new Promise((resolve) => {
-    const late = timers.setTimeout(() => resolve("listed"), UNPAIR_MS)
+    const state = client.state()
+    if (state.kind === "unpaired" && notPairedHere(state.why)) return resolve("confirmed")
+    const late = timers.setTimeout(() => resolve("unconfirmed"), UNPAIR_MS)
     const settled = (left: Unpaired): void => {
       timers.clearTimeout(late)
       resolve(left)
     }
     client.call("phone.unpair", {}).then(
-      (said) => settled(!isRefused(said) && !isWaits(said) && said.kind === "done" ? "unpaired" : "listed"),
-      () => settled("listed"),
+      (said) => settled(answeredGone(said) ? "confirmed" : "unconfirmed"),
+      () => settled("unconfirmed"),
     )
   })

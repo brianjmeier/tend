@@ -140,7 +140,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
   owner.stop()
   relay.stop()
 
-  expect([answer, asked, seen[0]?.tendies[0]?.name, isRefused(refused) ? refused.why : "answered", left, listed]).toEqual([ANSWERED, [{ tendy: ASKED }], STREAMED, `${REFUSED_CALL} ${REFUSED_WORDS}`, "unpaired", []])
+  expect([answer, asked, seen[0]?.tendies[0]?.name, isRefused(refused) ? refused.why : "answered", left, listed]).toEqual([ANSWERED, [{ tendy: ASKED }], STREAMED, `${REFUSED_CALL} ${REFUSED_WORDS}`, "confirmed", []])
 
   const carried = relay.carried()
   const markers: readonly Marker[] = [

@@ -6,7 +6,8 @@ import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { Serve } from "../../../../packages/world/src/index"
 import type { Device } from "./devices"
 import { DOOR_REQUESTS } from "../../../../packages/protocol/src/phone"
-import { DONE_CODE, REFUSED_CODE, REVOKED, sealedDoor, type DoorDevices } from "./door"
+import { DONE_CODE, REFUSED_CODE, sealedDoor, type DoorDevices } from "./door"
+import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone"
 import { TOLD } from "./told"
 import { relayLink } from "./link"
 import { relayInProcess } from "../../../relay/test-support/recording"
@@ -51,7 +52,7 @@ test("a device that stops being held is refused its next call in words, even whi
   holding = false
   const dropped = await client.request("POST", "/v1/rpc/tendies.list", {})
   link.stop()
-  expect([verdict.kind, held.status, dropped.status, JSON.parse(new TextDecoder().decode(dropped.body)), served]).toEqual(["admitted", 200, 401, { error: { kind: "unauthorized", why: REVOKED } }, ["/v1/rpc/tendies.list"]])
+  expect([verdict.kind, held.status, dropped.status, JSON.parse(new TextDecoder().decode(dropped.body)), served]).toEqual(["admitted", 200, 401, { error: { kind: "unauthorized", why: PHONE_REVOKED } }, ["/v1/rpc/tendies.list"]])
 })
 
 test("an ask refused because the door is busy has its body dropped, and the line stays up for the next ask", async () => {
@@ -184,7 +185,7 @@ test("a revoke that lands while a phone's own unpairing waits ends that line too
   const answered = await unpaired
   const ended = await side.client.closed
   side.stop()
-  expect([answered.status, JSON.parse(new TextDecoder().decode(answered.body)), ended, side.stream()?.aborted]).toEqual([401, { error: { kind: "unauthorized", why: REVOKED } }, { code: REFUSED_CODE, reason: TOLD.revoked }, true])
+  expect([answered.status, JSON.parse(new TextDecoder().decode(answered.body)), ended, side.stream()?.aborted]).toEqual([401, { error: { kind: "unauthorized", why: PHONE_REVOKED } }, { code: REFUSED_CODE, reason: TOLD.revoked }, true])
 })
 
 test("two unpairings on one line remove the phone once, and the line ends as done", async () => {
