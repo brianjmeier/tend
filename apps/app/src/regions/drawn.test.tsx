@@ -6,13 +6,14 @@ import type { ReactNode } from "react"
 
 import { PageId, RegionId, TendyId, type Json, type PageBody, type View } from "../../../../packages/protocol/src/index"
 import { piecesOf, type Drawing, type DrawingView } from "../../../../packages/view/src/index"
-import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { drawnWith } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
 import { answersBodies, namedBy } from "../../test-support/pages"
 import { voicesOf } from "../../test-support/voices"
+import { PressCallContext } from "./press"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)
@@ -142,16 +143,19 @@ describe("a drawing region", () => {
 
 const press = (label: string, tool: string, input: Json, open: readonly string[]): View => ({ kind: "press", label, tool, input, open, glyph: null })
 
-const pressing = async (view: View, script: Script) => {
+const pressedWith = (view: View, script: Script) => {
   const call = fakeClient({ live: [], reachable: true, script, stream: [] }).call
   const Drawn = RENDERS.drawn
-  const { container } = drawnWith(
-    <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-      <Drawn title="Plan" view={{ by: "dusk otter", drawing: viewed(view) }} />
-    </CommentsGiven>,
-  ).view
-  return container
+  const shown = (drawn: View) => (
+    <PressCallContext.Provider value={call}>
+      <Drawn title="Plan" view={{ by: "dusk otter", drawing: viewed(drawn) }} />
+    </PressCallContext.Provider>
+  )
+  const { container, rerender } = drawnWith(shown(view)).view
+  return { container, redrawn: (drawn: View) => rerender(shown(drawn)) }
 }
+
+const pressing = async (view: View, script: Script) => pressedWith(view, script).container
 
 const buttonNamed = (shownOn: HTMLElement, label: string): HTMLButtonElement => [...shownOn.querySelectorAll("button")].find((one) => one.textContent === label)!
 
@@ -161,6 +165,37 @@ describe("a press drawn in a region", () => {
     expect(buttonNamed(shownOn, "Approve plan").querySelector("svg")).not.toBeNull()
     expect(shownOn.querySelector("[data-press] [data-runs]")!.textContent).toBe('Runs pr.merge with {"pr":42}')
     expect(shownOn.querySelector("[data-drawn] p")!.textContent).toBe("The plan is ready.")
+  })
+
+  test("the drawer's label sits isolated in its own direction and wraps whole, inside one frame with Tend's line, apart from the words drawn around it", async () => {
+    const shownOn = await pressing({ kind: "stack", items: [{ kind: "prose", markdown: "Runs pr.close with {}" }, press("Approve the plan for the spring release now", "pr.merge", { pr: 42 }, [])] }, {})
+    const frame = shownOn.querySelector("[data-press]")!
+    const button = frame.querySelector("button")!
+    expect([button.querySelector("bdi")?.textContent, button.className.includes("whitespace-normal"), button.className.includes("whitespace-nowrap")]).toEqual(["Approve the plan for the spring release now", true, false])
+    expect([frame.className.split(" ").includes("border"), frame.contains(frame.querySelector("[data-runs]")), frame.contains(shownOn.querySelector("[data-drawn] > p"))]).toEqual([true, true, false])
+  })
+
+  test("reads what an open field takes once for the press shown, however often the board is drawn again the same", async () => {
+    const asked: unknown[] = []
+    const script: Script = {
+      "boards.fields": (input) => {
+        asked.push(input)
+        return answered([{ name: "method", required: true, says: null, takes: { kind: "choice", of: ["squash", "rebase"] } }])
+      },
+    }
+    const drawn = (): View => press("Merge", "pr.merge", { pr: 42 }, ["method"])
+    const { container, redrawn } = pressedWith(drawn(), script)
+    await waitFor(() => expect(container.querySelector("select")).not.toBeNull())
+    redrawn(drawn())
+    redrawn(drawn())
+    await waitFor(() => expect(container.querySelector("select")).not.toBeNull())
+    expect(asked).toHaveLength(1)
+  })
+
+  test("a daemon that cannot say what a press's fields take says so in its own words, not that the tool is missing", async () => {
+    const script: Script = { "boards.fields": () => failed(404, "unwired", "boards.fields is not served by the daemon yet") }
+    const shownOn = await pressing(press("Merge", "pr.merge", { pr: 42 }, ["method"]), script)
+    await waitFor(() => expect(shownOn.querySelector("[data-fields-unread]")?.textContent).toBe("The daemon that hosts this board could not say what pr.merge's fields take, so this press cannot be filled in: boards.fields is not served by the daemon yet"))
   })
 
   test("a long input is cut where it says so, and shown whole on asking", async () => {

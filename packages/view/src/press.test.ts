@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { InputField, Json } from "../../protocol/src/index"
 import { openFieldsOf, sentOf, type PressShown } from "./press"
 
-const merge = (input: Json, open: readonly string[]): PressShown => ({ at: 0, label: "Merge", glyph: null, tool: "pr.merge", input, sends: { kind: "nothing" }, open })
+const merge = (input: Json, open: readonly string[]): PressShown => ({ at: 0, label: "Merge", glyph: null, tool: "pr.merge", input, runs: { line: "Runs pr.merge", whole: null }, open })
 
 const TAKEN: readonly InputField[] = [
   { name: "pr", required: true, says: null, takes: { kind: "number" } },

@@ -28,7 +28,8 @@ import {
 } from "../../protocol/src/index"
 import type { Piece, PressedOn } from "./press"
 
-export { openFieldsOf, piecesOf, sentOf, SHORT_INPUT, type GridHead, type GridLine, type OpenField, type OpenFields, type Piece, type PressedOn, type PressShown, type Sendable, type Sends, type Typed } from "./press"
+export { openFieldsOf, piecesOf, sentOf, SHORT_INPUT, VALUE_CHARS, type GridHead, type GridLine, type OpenField, type OpenFields, type Piece, type PressedOn, type PressShown, type Runs, type Sendable, type Typed } from "./press"
+export { unseenEscaped } from "./unseen"
 
 export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly line: string

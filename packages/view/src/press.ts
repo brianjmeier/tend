@@ -1,8 +1,12 @@
-import { filledInput, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type View } from "../../protocol/src/index"
+import { filledInput, inputFieldsOf, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type View } from "../../protocol/src/index"
+
+import { unseenEscaped } from "./unseen"
 
 export const SHORT_INPUT = 80
 
-export type Sends = { readonly kind: "nothing" } | { readonly kind: "short"; readonly words: string } | { readonly kind: "long"; readonly start: string; readonly whole: string }
+export const VALUE_CHARS = 24
+
+export type Runs = { readonly line: string; readonly whole: string | null }
 
 export type PressShown = {
   readonly at: number
@@ -10,7 +14,7 @@ export type PressShown = {
   readonly glyph: PressGlyph | null
   readonly tool: string
   readonly input: Json
-  readonly sends: Sends
+  readonly runs: Runs
   readonly open: readonly string[]
 }
 
@@ -22,13 +26,29 @@ export type Piece = { readonly kind: "words"; readonly words: string } | { reado
 
 export type PressedOn = { readonly board: Subject; readonly region: RegionId }
 
-const isEmpty = (input: Json): boolean => input === null || (typeof input === "object" && Object.keys(input).length === 0)
+const isEmpty = (input: Json): boolean => {
+  const fields = inputFieldsOf(input)
+  return input === null || (fields !== null && Object.keys(fields).length === 0)
+}
 
-const sendsOf = (input: Json): Sends => {
-  if (isEmpty(input)) return { kind: "nothing" }
-  const words = JSON.stringify(input)
-  if (words.length <= SHORT_INPUT) return { kind: "short", words }
-  return { kind: "long", start: `${words.slice(0, SHORT_INPUT - 1)}…`, whole: JSON.stringify(input, null, 2) }
+const cut = (words: string, chars: number): string => (words.length <= chars ? words : `${words.slice(0, chars - 1)}…`)
+
+const startOf = (input: Json): string => {
+  const fields = inputFieldsOf(input)
+  if (fields === null) return cut(JSON.stringify(input), SHORT_INPUT)
+  return `{${Object.entries(fields)
+    .map(([name, value]) => `${JSON.stringify(name)}:${cut(JSON.stringify(value), VALUE_CHARS)}`)
+    .join(",")}}`
+}
+
+const runsOf = (press: Press): Runs => {
+  const tool = unseenEscaped(press.tool)
+  const rest = press.open.length === 0 ? "" : " and what is filled in below"
+  if (isEmpty(press.input)) return { line: press.open.length === 0 ? `Runs ${tool}` : `Runs ${tool} with what is filled in below`, whole: null }
+  const words = JSON.stringify(press.input)
+  if (words.length <= SHORT_INPUT) return { line: `Runs ${tool} with ${unseenEscaped(words)}${rest}`, whole: null }
+  const whole = JSON.stringify(press.input, null, 2).split("\n").map(unseenEscaped).join("\n")
+  return { line: `Runs ${tool} with ${unseenEscaped(startOf(press.input))}${rest}`, whole: `Runs ${tool}${rest} with\n${whole}` }
 }
 
 type Counter = { next: number }
@@ -36,7 +56,7 @@ type Counter = { next: number }
 const shown = (press: Press, counter: Counter): PressShown => {
   const at = counter.next
   counter.next += 1
-  return { at, label: press.label, glyph: press.glyph, tool: press.tool, input: press.input, sends: sendsOf(press.input), open: press.open }
+  return { at, label: press.label, glyph: press.glyph, tool: press.tool, input: press.input, runs: runsOf(press), open: press.open }
 }
 
 const wordsIn = (pieces: readonly Piece[]): string =>
@@ -73,7 +93,7 @@ export const piecesOf = (view: View): readonly Piece[] => walk(view, { next: 0 }
 
 export type OpenField = { readonly kind: "field"; readonly field: InputField } | { readonly kind: "untaken"; readonly name: string }
 
-export type OpenFields = { readonly kind: "unloaded"; readonly words: string } | { readonly kind: "fields"; readonly fields: readonly OpenField[] }
+export type OpenFields = { readonly kind: "unloaded"; readonly words: string } | { readonly kind: "unread"; readonly words: string } | { readonly kind: "fields"; readonly fields: readonly OpenField[] }
 
 export const openFieldsOf = (press: PressShown, taken: readonly InputField[] | null): OpenFields => {
   if (taken === null) return { kind: "unloaded", words: `No tool ${press.tool} is loaded where this board runs, so this press cannot be filled in.` }
@@ -121,7 +141,7 @@ const readOf = (field: InputField, typed: string | boolean | undefined): Read =>
 
 export const sentOf = (press: PressShown, fields: OpenFields, typed: Typed): Sendable => {
   if (press.open.length === 0) return { kind: "ready", input: press.input }
-  if (fields.kind === "unloaded") return { kind: "unready", words: fields.words }
+  if (fields.kind !== "fields") return { kind: "unready", words: fields.words }
   const untaken = fields.fields.find((one) => one.kind === "untaken")
   if (untaken !== undefined) return { kind: "unready", words: `${press.tool} takes no field ${untaken.name}, so this press cannot be sent.` }
   const reads = fields.fields.flatMap((one) => (one.kind === "field" ? [[one.field.name, readOf(one.field, typed[one.field.name])] as const] : []))

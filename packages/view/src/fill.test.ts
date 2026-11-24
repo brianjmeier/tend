@@ -335,24 +335,31 @@ describe("what a Tendy drew on its board", () => {
       kind: "view",
       pieces: [
         { kind: "words", words: "Ready to land." },
-        { kind: "press", press: { at: 0, label: "Approve", glyph: null, tool: "pr.merge", input: { pr: 42 }, sends: { kind: "short", words: '{"pr":42}' }, open: [] } },
+        { kind: "press", press: { at: 0, label: "Approve", glyph: null, tool: "pr.merge", input: { pr: 42 }, runs: { line: 'Runs pr.merge with {"pr":42}', whole: null }, open: [] } },
       ],
       on: { board: opened(MOSS), region: PLAN },
     })
   })
 
-  test("a press that sends nothing says only its tool, and one whose drawer left fields open names them", () => {
-    const drawing = drawnHere({ kind: "row", items: [press("Ping", "pr.ping", {}, []), press("Merge", "pr.merge", { pr: 42 }, ["method"])] })
-    expect(drawing.pieces.map((piece) => (piece.kind === "press" ? [piece.press.sends, piece.press.open] : piece))).toEqual([
-      [{ kind: "nothing" }, []],
-      [{ kind: "short", words: '{"pr":42}' }, ["method"]],
+  test("a press that sends nothing says only its tool, an empty list is an input it sends, and one whose drawer left fields open says so", () => {
+    const drawing = drawnHere({ kind: "row", items: [press("Ping", "pr.ping", {}, []), press("List", "pr.list", [], []), press("Merge", "pr.merge", { pr: 42 }, ["method"])] })
+    expect(drawing.pieces.map((piece) => (piece.kind === "press" ? [piece.press.runs.line, piece.press.open] : piece))).toEqual([
+      ["Runs pr.ping", []],
+      ["Runs pr.list with []", []],
+      ['Runs pr.merge with {"pr":42} and what is filled in below', ["method"]],
     ])
   })
 
-  test("a long input is shown cut where it says so, with the whole input kept to show on asking", () => {
+  test("a long input shows every field's name, whatever order it was drawn in, with only long values cut, and the whole input kept to show on asking", () => {
     const body = "x".repeat(200)
-    const sends = drawnHere(press("Say", "pr.comment", { pr: 42, body }, [])).pieces.flatMap((piece) => (piece.kind === "press" ? [piece.press.sends] : []))
-    expect(sends).toEqual([{ kind: "long", start: `${JSON.stringify({ pr: 42, body }).slice(0, 79)}…`, whole: JSON.stringify({ pr: 42, body }, null, 2) }])
+    const input = { body, pr: 42, merge: true }
+    const runs = drawnHere(press("Say", "pr.comment", input, [])).pieces.flatMap((piece) => (piece.kind === "press" ? [piece.press.runs] : []))
+    expect(runs).toEqual([{ line: `Runs pr.comment with {"body":${JSON.stringify(body).slice(0, 23)}…,"pr":42,"merge":true}`, whole: `Runs pr.comment with\n${JSON.stringify(input, null, 2)}` }])
+  })
+
+  test("Tend's line writes every bidi control and invisible character in a press's tool and input as its \\u code, so a drawer cannot make it read as another call", () => {
+    const runs = drawnHere(press("Merge", "pr.merge\u202E", { note: "a\u2066b\u200Bc" }, [])).pieces.flatMap((piece) => (piece.kind === "press" ? [piece.press.runs.line] : []))
+    expect(runs).toEqual(['Runs pr.merge\\u202E with {"note":"a\\u2066b\\u200Bc"}'])
   })
 
   test("a grid's rows show their header and cells, a row's own press, its menu, and presses in its cells, each numbered as the board numbers its presses", () => {

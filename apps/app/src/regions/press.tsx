@@ -1,9 +1,8 @@
-import { useContext, useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 
 import { isRefused, isWaits, type Call, type Called } from "../../../../packages/client/src/index"
 import type { InputField, PressGlyph } from "../../../../packages/protocol/src/index"
 import { openFieldsOf, sentOf, type GridLine, type OpenFields, type Piece, type PressedOn, type PressShown, type Typed } from "../../../../packages/view/src/index"
-import { CommentsContext } from "../comments/context"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, IconButton, pressClass } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
@@ -18,11 +17,15 @@ const RUNS = "m-0 min-w-0 break-all font-mono text-fact text-muted"
 
 type Outcome = { readonly kind: "idle" } | { readonly kind: "pressing" } | { readonly kind: "ran" } | { readonly kind: "waits"; readonly waitsFor: string } | { readonly kind: "refused"; readonly words: string }
 
+export const PressCallContext = createContext<Call | null>(null)
+
 const usePressCall = (): Call => {
-  const commenting = useContext(CommentsContext)
-  if (commenting === null) throw new Error("A press is sent through the call handed in at the app's root.")
-  return commenting.call
+  const call = useContext(PressCallContext)
+  if (call === null) throw new Error("A press is sent through the call handed in at the app's root.")
+  return call
 }
+
+const LABELLED = pressClass("quiet").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
 
 const outcomeOf = (called: Called<"boards.press">): Outcome => {
   if (isRefused(called)) return { kind: "refused", words: called.why }
@@ -34,33 +37,40 @@ const outcomeOf = (called: Called<"boards.press">): Outcome => {
 
 type Fields = { readonly kind: "none" } | { readonly kind: "reading" } | { readonly kind: "read"; readonly fields: OpenFields }
 
+const unreadWords = (tool: string, why: string): string => `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`
+
+const fieldsOf = (press: PressShown, read: Called<"boards.fields">): OpenFields => {
+  if (isRefused(read)) return { kind: "unread", words: unreadWords(press.tool, read.why) }
+  if (isWaits(read)) return { kind: "unread", words: unreadWords(press.tool, `it waits until ${read.machine} can be reached`) }
+  return openFieldsOf(press, read)
+}
+
 const useFields = (press: PressShown, on: PressedOn): Fields => {
   const call = usePressCall()
-  const [fields, setFields] = useState<Fields>(press.open.length === 0 ? { kind: "none" } : { kind: "reading" })
+  const asked = press.open.length > 0
+  const [fields, setFields] = useState<Fields>(asked ? { kind: "reading" } : { kind: "none" })
+  const board = JSON.stringify(on.board)
+  const shown = JSON.stringify([press.tool, press.input, press.open])
   useEffect(() => {
-    if (press.open.length === 0) return
+    if (!asked) return
     let live = true
     void call("boards.fields", { board: on.board, tool: press.tool }).then((read) => {
-      if (!live) return
-      const taken: readonly InputField[] | null = isRefused(read) || isWaits(read) ? null : read
-      setFields({ kind: "read", fields: openFieldsOf(press, taken) })
+      if (live) setFields({ kind: "read", fields: fieldsOf(press, read) })
     })
     return () => {
       live = false
     }
-  }, [call, on.board, press])
+  }, [call, board, shown])
   return fields
 }
 
 function Runs({ press }: { readonly press: PressShown }) {
   const [whole, setWhole] = useState(false)
-  const sends = press.sends
-  const rest = press.open.length === 0 ? "" : " and what is filled in below"
-  if (sends.kind === "nothing") return <p data-runs="" className={RUNS}>{press.open.length === 0 ? `Runs ${press.tool}` : `Runs ${press.tool} with what is filled in below`}</p>
-  if (sends.kind === "short") return <p data-runs="" className={RUNS}>{`Runs ${press.tool} with ${sends.words}${rest}`}</p>
+  const runs = press.runs
+  if (runs.whole === null) return <p data-runs="" className={RUNS}>{runs.line}</p>
   return (
     <div data-runs="" className="flex min-w-0 flex-col items-start gap-1">
-      {whole ? <pre className={cx(RUNS, "whitespace-pre-wrap")}>{`Runs ${press.tool}${rest} with\n${sends.whole}`}</pre> : <p className={RUNS}>{`Runs ${press.tool} with ${sends.start}${rest}`}</p>}
+      {whole ? <pre className={cx(RUNS, "whitespace-pre-wrap")}>{runs.whole}</pre> : <p className={RUNS}>{runs.line}</p>}
       <button type="button" className={pressClass("ghost")} onClick={() => setWhole(!whole)}>
         <Icon name={whole ? "up" : "down"} size={14} />
         {whole ? "Show less of the input" : "Show the whole input"}
@@ -91,7 +101,7 @@ function OpenInput({ field, typed, onType }: { readonly field: InputField; reado
 function OpenInputs({ fields, typed, onType }: { readonly fields: Fields; readonly typed: Typed; readonly onType: (name: string, value: string | boolean) => void }) {
   if (fields.kind === "none") return null
   if (fields.kind === "reading") return <p className="m-0 text-meta text-muted">Reading what its fields take…</p>
-  if (fields.fields.kind === "unloaded") return <p className="m-0 text-meta text-amber">{fields.fields.words}</p>
+  if (fields.fields.kind !== "fields") return <p data-fields-unread="" className="m-0 text-meta text-amber">{fields.fields.words}</p>
   return (
     <div className="flex flex-col gap-2">
       {fields.fields.fields.map((one) =>
@@ -127,11 +137,11 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
   }
   const ran = outcome.kind === "ran"
   return (
-    <div data-press={press.at} className="flex min-w-0 flex-col items-start gap-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <button type="button" aria-busy={outcome.kind === "pressing" || undefined} disabled={outcome.kind === "pressing" || fields.kind === "reading"} className={pressClass("quiet")} onClick={() => void send()}>
+    <div data-press={press.at} className="flex min-w-0 max-w-full flex-col items-start gap-1 self-start rounded-card border border-line bg-surface p-2">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+        <button type="button" aria-busy={outcome.kind === "pressing" || undefined} disabled={outcome.kind === "pressing" || fields.kind === "reading"} className={LABELLED} onClick={() => void send()}>
           <Icon name={press.glyph === null ? "send" : GLYPH[press.glyph]} size={14} />
-          {press.label}
+          <bdi>{press.label}</bdi>
         </button>
         <span data-ran="" aria-live="polite" aria-hidden={!ran || undefined} className={cx("inline-flex items-center gap-1 text-meta text-green", ran ? "" : "invisible")}>
           <Icon name="check" size={14} />
