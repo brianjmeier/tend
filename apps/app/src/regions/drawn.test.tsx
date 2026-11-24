@@ -279,9 +279,9 @@ const onTheMac = (view: View) => drawnOnTheBoard(view, [], WINDOW_REACH)
 const prose = (markdown: string): View => ({ kind: "prose", markdown })
 
 describe("a drawn view keeps its shape", () => {
-  test("a heading is a heading of the region's content, never a page landmark, in three voices of its own, the largest below the board's titles, levels three and up the smallest", () => {
+  test("a heading is a heading of the region's content, never a page landmark, in three voices of its own, the largest as large as the prose under it, levels three and up the smallest", () => {
     const drawn = onTheMac({ kind: "stack", items: [0, 1, 2, 3, 6].map((level): View => ({ kind: "heading", text: `Level ${level}`, level })) })
-    expect([voicesOf(drawn), [...drawn.querySelectorAll("h1, h2, h3")].length, [...drawn.querySelectorAll("h4")].map((one) => one.textContent)]).toEqual([["text-ui", "text-ui", "text-meta", "text-eyebrow", "text-eyebrow"], 0, ["Level 0", "Level 1", "Level 2", "Level 3", "Level 6"]])
+    expect([voicesOf(drawn), [...drawn.querySelectorAll("h1, h2, h3")].length, [...drawn.querySelectorAll("h4")].map((one) => one.textContent)]).toEqual([["text-pane-title", "text-pane-title", "text-ui", "text-meta", "text-meta"], 0, ["Level 0", "Level 1", "Level 2", "Level 3", "Level 6"]])
   })
 
   test("a card frames its own items and not its neighbours, with no left-border accent and no dashed border, and a card inside a card is set apart from it", () => {

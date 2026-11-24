@@ -18,7 +18,7 @@ export type LeafShown = Leaf | Extract<Piece, { readonly kind: "undrawn" }>
 
 const WORDS = "min-w-0 [overflow-wrap:anywhere]"
 
-const HEADING_VOICES = ["text-ui", "text-meta", "text-eyebrow"] as const
+const HEADING_VOICES = ["text-pane-title", "text-ui", "text-meta"] as const
 
 const TONE_SAID: Readonly<Record<Exclude<Tone, "calm">, string>> = { amber: "Heads up: ", red: "Trouble: " }
 
