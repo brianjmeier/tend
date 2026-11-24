@@ -391,19 +391,29 @@ describe("a region that shows a component a toolkit declared", () => {
     return found.view
   }
 
+  const withTendy = (base: Data, tendy: TendyId, change: Partial<Data["tendies"][number]>): Data => ({ ...base, tendies: base.tendies.map((each) => (each.id === tendy ? { ...each, ...change } : each)) })
+  const DRAWING_INSIDE = "A drawing shows on a board's own regions, not inside a component."
+
   test("is filled with the component's own regions, each read for the garden whose board shows it, with nothing proposed on them", () => {
     const moss = filled(showing(MOSS, [shows("note", NOTE, 1)]), opened(MOSS))
     const inner = componentOf(moss, "note")
-    expect([inner.id, inner.regions.map(({ region, trouble, proposals }) => [region.id, trouble, proposals])]).toEqual([NOTE, [["asks", null, []], ["leases", null, []], ["plan", null, []]]])
+    expect([inner.id, inner.regions.map(({ region, trouble, proposals }) => [region.id, trouble, proposals])]).toEqual([NOTE, [["asks", null, []], ["leases", null, []], ["plan", DRAWING_INSIDE, []]]])
     expect(inner.regions[0]!.view).toEqual(pairedOf(filled(data, opened(MOSS)), "asks").view)
     expect(inner.regions[1]!.view?.shape).toBe("list")
   })
 
-  test("a drawing inside it is never read, even one its Tendy made on a region of the same id, so nothing drawn there can be pressed", () => {
+  test("a drawing or a canvas inside it is in trouble in words and never read, even where its Tendy drew on a region of the same id, so nothing drawn there can be pressed", () => {
     const plan: Region = { id: "plan", title: null, area: at(1, 5, 12), component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } }
-    const drew = { ...showing(MOSS, [plan, shows("note", NOTE, 1)]), drawn: [{ by: MOSS, region: RegionId.spelled("plan"), view: { kind: "prose", markdown: "Ship it" } as View, made: { kind: "tendy", tendy: MOSS } as const }] }
-    const moss = filled(drew, opened(MOSS))
-    expect([pairedOf(moss, "plan").view?.shape, componentOf(moss, "note").regions.find(({ region }) => region.id === "plan")!.view]).toEqual(["drawing", null])
+    const easel = ComponentId.spelled("greeting.easel")
+    const canvas: Region = { id: "plan", title: null, area: at(1, 1, 12), component: "canvas", source: own("garden.canvas") }
+    const drew = { ...showing(MOSS, [plan, shows("note", NOTE, 1), shows("easel", easel, 6)]), drawn: [{ by: MOSS, region: RegionId.spelled("plan"), view: { kind: "prose", markdown: "Ship it" } as View, made: { kind: "tendy", tendy: MOSS } as const }] }
+    const moss = filled(withTendy(drew, MOSS, { components: [...listed, { id: easel, regions: [canvas], troubles: [] }] }), opened(MOSS))
+    const insideOf = (region: string) => componentOf(moss, region).regions.find((one) => one.region.id === "plan")!
+    expect([pairedOf(moss, "plan").view?.shape, [insideOf("note").trouble, insideOf("note").view], [insideOf("easel").trouble, insideOf("easel").view]]).toEqual([
+      "drawing",
+      [DRAWING_INSIDE, null],
+      ["A canvas shows on a board's own regions, not inside a component.", null],
+    ])
   })
 
   test("the same small component shown in two places, one of them inside another, fills the same regions in both", () => {
@@ -416,23 +426,62 @@ describe("a region that shows a component a toolkit declared", () => {
   test("one the daemon lists in trouble carries why and no view, and the rest of the board fills", () => {
     const why = "greeting.note is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
     const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("asks", 2, "needs-you", "garden.asks")])
-    const moss = filled({ ...troubled, tendies: troubled.tendies.map((each) => (each.id === MOSS ? { ...each, troubles: [{ region: "note", why }], components: [] } : each)) }, opened(MOSS))
+    const moss = filled(withTendy(troubled, MOSS, { troubles: [{ region: "note", why }], components: [] }), opened(MOSS))
     expect([pairedOf(moss, "note").trouble, pairedOf(moss, "note").view, pairedOf(moss, "asks").view?.shape]).toEqual([why, null, "asks"])
   })
 
-  test("a listing that shows a component inside itself, as no daemon lists, stops three components deep", () => {
-    const loop = [{ id: NOTE, regions: [{ id: "again", title: null, area: at(1, 1, 12), component: NOTE }] as readonly Region[], troubles: [] }]
-    const looped = showing(MOSS, [shows("note", NOTE, 1)])
-    const moss = filled({ ...looped, tendies: looped.tendies.map((each) => (each.id === MOSS ? { ...each, components: loop } : each)) }, opened(MOSS))
-    const depth = (view: Board["regions"][number]["view"]): number => (view?.shape === "component" ? 1 + depth(view.view.regions[0]!.view) : 0)
-    expect(depth(pairedOf(moss, "note").view)).toBe(3)
+  test("one the board names but the listing left out, where it or a component it shows is named, is that region in trouble, saying it came without its regions", () => {
+    const moss = filled(withTendy(showing(MOSS, [shows("note", NOTE, 1), shows("wide", WIDE, 2)]), MOSS, { components: [{ id: WIDE, regions: wide, troubles: [] }] }), opened(MOSS))
+    const inner = componentOf(moss, "wide").regions[0]!
+    expect([[pairedOf(moss, "note").trouble, pairedOf(moss, "note").view], [inner.trouble, inner.view]]).toEqual([
+      ["greeting.note came without its regions from the daemon that lists this board.", null],
+      ["greeting.note came without its regions from the daemon that lists this board.", null],
+    ])
   })
 
-  test("a conversation inside one is the board's conversation, so the floating Tendy offers no second one", () => {
+  test("a region inside in trouble says so alone: the component is drawn, and the board's own region of the same id is not touched", () => {
+    const why = "pr.landable is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
+    const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("leases", 3, "bound-list", LEASES)])
+    const moss = filled(withTendy(troubled, MOSS, { troubles: [{ region: "note", why: `greeting.note's region "leases": ${why}` }], components: [{ id: NOTE, regions: note, troubles: [{ region: "leases", why }] }, listed[1]!] }), opened(MOSS))
+    const inner = componentOf(moss, "note").regions
+    expect([pairedOf(moss, "note").trouble, inner.map(({ region, trouble }) => [region.id, trouble]), pairedOf(moss, "leases").trouble]).toEqual([
+      null,
+      [["asks", null], ["leases", why], ["plan", DRAWING_INSIDE]],
+      null,
+    ])
+  })
+
+  test("a region inside is never given the trouble of the board's own region of the same id", () => {
+    const why = "garden.asks is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
+    const troubled = showing(MOSS, [shows("note", NOTE, 1), regionAt("asks", 3, "needs-you", "garden.asks")])
+    const moss = filled(withTendy(troubled, MOSS, { troubles: [{ region: "asks", why }] }), opened(MOSS))
+    const inner = componentOf(moss, "note").regions[0]!
+    expect([pairedOf(moss, "asks").trouble, inner.region.id, inner.trouble, inner.view?.shape]).toEqual([why, "asks", null, "asks"])
+  })
+
+  test("a listing that shows a component inside itself, as no daemon lists, is that region in trouble, naming the chain", () => {
+    const loop = [{ id: NOTE, regions: [{ id: "again", title: null, area: at(1, 1, 12), component: NOTE }] as readonly Region[], troubles: [] }]
+    const moss = filled(withTendy(showing(MOSS, [shows("note", NOTE, 1)]), MOSS, { components: loop }), opened(MOSS))
+    expect([pairedOf(moss, "note").trouble, pairedOf(moss, "note").view]).toEqual(["the component greeting.note shows itself: greeting.note shows greeting.note.", null])
+  })
+
+  test("a listing too wide for one board draws up to 96 regions, and the region that passes them is in trouble in words", () => {
+    const BIG = ComponentId.spelled("greeting.big")
+    const big = { id: BIG, regions: Array.from({ length: 47 }, (_, index) => regionAt(`a${index}`, index + 1, "needs-you", "garden.asks")), troubles: [] }
+    const moss = filled(withTendy(showing(MOSS, [shows("one", BIG, 1), shows("two", BIG, 2), shows("three", BIG, 3)]), MOSS, { components: [big] }), opened(MOSS))
+    expect(["one", "two", "three"].map((id) => [pairedOf(moss, id).trouble, pairedOf(moss, id).view?.shape ?? null])).toEqual([
+      [null, "component"],
+      [null, "component"],
+      ["the board draws 144 regions by this one, counting those inside the components it shows, and a board draws at most 96.", null],
+    ])
+  })
+
+  test("a conversation inside one is the board's conversation: the board says it holds one, and the floating Tendy offers no second one", () => {
     const talk = [{ id: ComponentId.spelled("greeting.talk"), regions: [{ id: "chat", title: null, area: at(1, 1, 12), component: "conversation", source: own("garden.conversation") }] as readonly Region[], troubles: [] }]
     const blank = showing(REED, [shows("talk", ComponentId.spelled("greeting.talk"), 1)])
-    const reed = filled({ ...blank, tendies: blank.tendies.map((each) => (each.id === REED ? { ...each, components: talk } : each)) }, opened(REED))
-    expect(reed.tendy.talk).toBeNull()
+    const reed = filled(withTendy(blank, REED, { components: talk }), opened(REED))
+    const without = filled(showing(REED, []), opened(REED))
+    expect([reed.holdsConversation, reed.tendy.talk, without.holdsConversation, without.tendy.talk]).toEqual([true, null, false, { kind: "tendy", tendy: REED }])
   })
 })
 

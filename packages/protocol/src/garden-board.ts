@@ -90,11 +90,9 @@ const innerTrouble = (id: ComponentId, catalogue: Catalogue): string | null => {
   return found === undefined ? null : `${id}'s region "${found.region}": ${found.why}`
 }
 
-const sentence = (words: string | null): string | null => (words === null ? null : `${words}.`)
-
 export const troublesOf = (board: GardenBoard, catalogue: Catalogue): readonly RegionTrouble[] =>
   expandedBoard(shownRegions(board), catalogue.components).regions.flatMap(({ region, why }) => {
-    const trouble = troubleOf(region, catalogue) ?? sentence(why) ?? (bindsSource(region) ? null : innerTrouble(region.component, catalogue))
+    const trouble = troubleOf(region, catalogue) ?? why ?? (bindsSource(region) ? null : innerTrouble(region.component, catalogue))
     return trouble === null ? [] : [{ region: region.id, why: trouble }]
   })
 

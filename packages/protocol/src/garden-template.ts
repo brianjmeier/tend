@@ -125,7 +125,7 @@ export type PlacedRegion = { readonly region: Region; readonly why: string | nul
 
 export type ExpandedBoard = { readonly count: number; readonly regions: readonly PlacedRegion[] }
 
-const inReadingOrder = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
+export const inReadingOrder = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
 
 const costOf = (expansion: Expansion): number => (expansion.kind === "expands" ? 1 + expansion.regions : 1)
 
@@ -138,10 +138,10 @@ const placedIn = (budget: Budget, region: Region, expansion: Expansion): Budget 
   const cost = costOf(expansion)
   const count = budget.count + cost
   const nesting = nestingWords(expansion)
-  if (nesting !== null) return { count, drawn: budget.drawn, regions: [...budget.regions, { region, why: nesting }] }
+  if (nesting !== null) return { count, drawn: budget.drawn, regions: [...budget.regions, { region, why: `${nesting}.` }] }
   const reached = budget.drawn + cost
   if (reached > REGIONS_PER_BOARD) {
-    const why = `the board draws ${reached} regions by this one, counting those inside the components it shows, and a board draws at most ${REGIONS_PER_BOARD}`
+    const why = `the board draws ${reached} regions by this one, counting those inside the components it shows, and a board draws at most ${REGIONS_PER_BOARD}.`
     return { count, drawn: budget.drawn, regions: [...budget.regions, { region, why }] }
   }
   return { count, drawn: reached, regions: [...budget.regions, { region, why: null }] }

@@ -1,7 +1,8 @@
 import {
   bindsSource,
-  COMPONENT_DEPTH,
   coreSourceOf,
+  expandedBoard,
+  inReadingOrder,
   shapeOfComponent,
   decodeWith,
   growsFrom,
@@ -17,13 +18,17 @@ import {
   type AskId,
   type Decoder,
   type BoundRegion,
+  type ComponentCatalogue,
   type ComponentId,
+  type ListedComponent,
+  type RegionTrouble,
   type GardenBoard,
   type Proposal,
   type Proposer,
   type Region,
   type RoleId,
   type RoleInfo,
+  type Shape,
   type Subject,
   type TendyId,
   type View,
@@ -95,8 +100,6 @@ const bubbleOf = (asking: number): string | null => {
 
 const askIdOf = (state: WorkState): AskId | null => (state.kind === "waitingOnYou" ? state.ask : null)
 
-const inOrder = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
-
 const layoutOf = (board: GardenBoard): Board["layout"] => (board.proposals.length === 0 ? { kind: "locked" } : { kind: "changes", count: board.proposals.length })
 
 const talks = ({ view }: BoardRegion): boolean => {
@@ -104,7 +107,22 @@ const talks = ({ view }: BoardRegion): boolean => {
   return view?.shape === "conversation"
 }
 
-const talkOn = (regions: readonly BoardRegion[], talk: Talk): Talk | null => (regions.some(talks) ? null : talk)
+const cameWithout = (id: ComponentId): string => `${id} came without its regions from the daemon that lists this board.`
+
+const LEFT_TO_THE_BOARD: Readonly<Partial<Record<Shape, string>>> = { drawing: "A drawing", canvas: "A canvas" }
+
+export const onlyOnTheBoard = (shape: Shape): string | null => {
+  const left = LEFT_TO_THE_BOARD[shape]
+  return left === undefined ? null : `${left} shows on a board's own regions, not inside a component.`
+}
+
+const insideTrouble = (region: Region, troubles: readonly RegionTrouble[], listed: ReadonlyMap<ComponentId, ListedComponent>): string | null => {
+  const named = troubles.find((one) => one.region === region.id)
+  if (named !== undefined) return named.why
+  if (!bindsSource(region)) return listed.has(region.component) ? null : cameWithout(region.component)
+  const shape = coreSourceOf(region.source.name)?.shape
+  return shape === undefined ? null : onlyOnTheBoard(shape)
+}
 
 const tendyOf = (data: Data, subject: Subject): Tendy => {
   const tendy = subject.kind === "tendy" ? data.tendies.find((each) => each.id === subject.tendy) : homeOf(data)
@@ -230,9 +248,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return drawn === undefined ? null : { by: owner.name, drawing: drawingOf(drawn.view, region) }
   }
 
-  type DrawnOn = (region: Region) => DrawingView | null
-
-  const core = (region: BoundRegion, drawnFor: DrawnOn): SourceView | null => {
+  const core = (region: BoundRegion): SourceView | null => {
     switch (coreSourceOf(region.source.name)?.shape) {
       case "tendy":
         return { shape: "tendy", view: header }
@@ -243,13 +259,13 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       case "running":
         return { shape: "running", view: { items: running } }
       case "drawing": {
-        const drawn = drawnFor(region)
+        const drawn = drawnOn(region)
         return drawn === null ? null : { shape: "drawing", view: drawn }
       }
       case "conversation":
         return { shape: "conversation", view: { tendy: owner.id, started: startedOf(owner.id).map(rowOf) } }
       case "canvas":
-        return { shape: "canvas", view: { tendy: owner.id, drawn: drawnFor(region) } }
+        return { shape: "canvas", view: { tendy: owner.id, drawn: drawnOn(region) } }
       case "list":
       case undefined:
         return null
@@ -273,25 +289,38 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const troubleIn = (region: Region): string | null => owner.troubles.find((one) => one.region === region.id)?.why ?? null
 
-  const undrawn: DrawnOn = () => null
+  const listed = new Map<ComponentId, ListedComponent>(owner.components.map((one) => [one.id, one]))
 
-  const innerOf = (depth: number) => (region: Region): BoardRegion => ({ region, view: viewIn(region, undrawn, depth), trouble: null, proposals: [] })
+  const shownComponents: ComponentCatalogue = Object.fromEntries(owner.components.map((one) => [one.id, one.regions]))
 
-  const shownIn = (component: ComponentId, depth: number): SourceView | null => {
-    const listed = owner.components.find((one) => one.id === component)
-    if (listed === undefined || depth > COMPONENT_DEPTH) return null
-    return { shape: "component", view: { id: component, regions: inOrder(listed.regions).map(innerOf(depth)) } }
+  const innerOf = (troubles: readonly RegionTrouble[]) => (region: Region): BoardRegion => {
+    const trouble = insideTrouble(region, troubles, listed)
+    return { region, view: trouble === null ? viewIn(region) : null, trouble, proposals: [] }
   }
 
-  const viewIn = (region: Region, drawnFor: DrawnOn, depth: number): SourceView | null => {
-    if (!bindsSource(region)) return shownIn(region.component, depth + 1)
-    return coreSourceOf(region.source.name) === null ? publishedIn(region) : core(region, drawnFor)
+  const shownIn = (id: ComponentId): SourceView | null => {
+    const component = listed.get(id)
+    if (component === undefined) return null
+    return { shape: "component", view: { id, regions: inReadingOrder(component.regions).map(innerOf(component.troubles)) } }
   }
 
-  const regions: readonly BoardRegion[] = inOrder(shownRegions(board)).map((region) => {
-    const trouble = troubleIn(region)
-    return { region, view: trouble === null ? viewIn(region, drawnOn, 0) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
+  const viewIn = (region: Region): SourceView | null => {
+    if (!bindsSource(region)) return shownIn(region.component)
+    return coreSourceOf(region.source.name) === null ? publishedIn(region) : core(region)
+  }
+
+  const boardTrouble = (region: Region, why: string | null): string | null => {
+    if (bindsSource(region)) return troubleIn(region) ?? why
+    if (!listed.has(region.component)) return troubleIn(region) ?? cameWithout(region.component)
+    return why
+  }
+
+  const regions: readonly BoardRegion[] = expandedBoard(shownRegions(board), shownComponents).regions.map(({ region, why }) => {
+    const trouble = boardTrouble(region, why)
+    return { region, view: trouble === null ? viewIn(region) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
   })
+
+  const holdsConversation = regions.some(talks)
 
   const tendy: FloatingTendy = {
     name: owner.name,
@@ -300,10 +329,10 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     facts,
     heard,
     bubble: bubbleOf(asking(members)),
-    talk: talkOn(regions, { kind: "tendy", tendy: owner.id }),
+    talk: holdsConversation ? null : { kind: "tendy", tendy: owner.id },
     canSpawn: pickable.length > 0,
     automations: data.automations.find((one) => one.garden === owner.id)?.automations ?? "off",
   }
 
-  return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), tendy }
+  return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), holdsConversation, tendy }
 }

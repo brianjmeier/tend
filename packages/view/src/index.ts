@@ -244,6 +244,7 @@ export type Board = {
   readonly id: string
   readonly regions: readonly BoardRegion[]
   readonly layout: Layout
+  readonly holdsConversation: boolean
   readonly tendy: FloatingTendy
 }
 

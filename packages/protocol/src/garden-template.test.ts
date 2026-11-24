@@ -441,9 +441,9 @@ describe("how many regions a component and a board draw", () => {
       [
         ["one", null],
         ["two", null],
-        ["three", "the board draws 123 regions by this one, counting those inside the components it shows, and a board draws at most 96"],
+        ["three", "the board draws 123 regions by this one, counting those inside the components it shows, and a board draws at most 96."],
         ["sidebar", null],
-        ["loop", "the component a.loop shows itself: a.loop shows a.loop"],
+        ["loop", "the component a.loop shows itself: a.loop shows a.loop."],
       ],
     ])
   })
