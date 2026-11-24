@@ -474,7 +474,21 @@ describe("the parameters a component takes", () => {
     expect(refusalsIn(lone(giving("open", "pr.pulls", 1, null)), TAKING)).toEqual(['Region "open": pr.pulls needs which. Missing: which.'])
     expect(refusalsIn(lone(giving("open", "pr.pulls", 1, { which: "open", colour: "red" })), TAKING)).toEqual(['Region "open": pr.pulls needs which. Not taken: colour.'])
     expect(refusalsIn(lone(giving("plain", "pr.plain", 1, { which: "open" })), TAKING)).toEqual(['Region "plain": pr.plain takes no parameters. Not taken: which.'])
-    expect(refusalsIn(lone({ ...giving("open", "pr.pulls", 1, null), params: "open" }), TAKING)).toEqual(['Region "open": pr.pulls needs which. Missing: which.'])
+    expect(refusalsIn(lone({ ...giving("open", "pr.pulls", 1, null), params: "open" }), TAKING)).toEqual(['Region "open": pr.pulls is given its parameters as a record of words, as { name: "value" }, not a string.'])
+  })
+
+  test("parameters written as anything but a record of words are refused, in one set of words for a component's and a source's, and never read as none", () => {
+    const odd: readonly (readonly [unknown, string])[] = [
+      [null, "not null"],
+      ["open", "not a string"],
+      [["open"], "not a list"],
+      [{ which: 3 }, 'and "which" is a number'],
+    ]
+    const plainOdd = (params: unknown) => refusalsIn(lone({ ...giving("plain", "pr.plain", 1, null), params }), TAKING)
+    const sourceOdd = (params: unknown) => refusalsIn(lone({ ...listed, source: { name: "github.pulls", params } }), TAKING)
+    expect(odd.map(([params]) => [plainOdd(params), sourceOdd(params)])).toEqual(
+      odd.map(([, words]) => [[`Region "plain": pr.plain is given its parameters as a record of words, as { name: "value" }, ${words}.`], [`Region "list": github.pulls is given its parameters as a record of words, as { name: "value" }, ${words}.`]]),
+    )
   })
 
   test("a component is given 8 parameters and no more, each name and value 256 characters at most, from the same bounds a source's take", () => {

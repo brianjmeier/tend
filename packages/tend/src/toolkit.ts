@@ -1,4 +1,4 @@
-import { ComponentId, declaredIn, isRecord, paramsRefusal, RoleId, SHAPES, type Answer, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, declaredIn, isRecord, paramsRefusal, writtenParamsWords, RoleId, SHAPES, type Answer, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
@@ -179,8 +179,13 @@ const paramsOf = (declared: unknown, field: string, words: string, fault: Fault)
   return refusal === null ? declared : fault(field, refusal)
 }
 
-const regionsOf = (declared: unknown, field: string, fault: Fault): readonly Region[] =>
-  Array.isArray(declared) && declared.every(isRecord) ? (declared as unknown as readonly Region[]) : fault(field, REGIONS_WORDS)
+const regionNamed = (region: Record<string, unknown>): string => (typeof region.id === "string" ? `the region ${JSON.stringify(region.id)}` : "a region with no id")
+
+const regionsOf = (declared: unknown, field: string, fault: Fault): readonly Region[] => {
+  if (!Array.isArray(declared) || !declared.every(isRecord)) return fault(field, REGIONS_WORDS)
+  const odd = declared.map((region) => ({ region, words: writtenParamsWords(region) })).find((one) => one.words !== null)
+  return odd === undefined ? (declared as unknown as readonly Region[]) : fault(field, `holds ${regionNamed(odd.region)}, where ${odd.words}`)
+}
 
 const componentOf = (declared: unknown, field: string, fault: Fault): DeclaredComponent => {
   if (!isRecord(declared) || !Object.hasOwn(declared, "regions")) return { params: [], regions: regionsOf(declared, field, fault) }

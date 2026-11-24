@@ -108,6 +108,27 @@ export const paramsRefusal = (params: readonly string[]): string | null => {
   return twice === undefined ? null : `names the parameter ${JSON.stringify(twice)} twice`
 }
 
+const SORTS: Readonly<Record<string, string>> = { string: "a string", number: "a number", bigint: "a number", boolean: "true or false", undefined: "nothing", function: "a function", symbol: "a symbol" }
+
+const sortOf = (value: unknown): string => {
+  if (value === null) return "null"
+  if (Array.isArray(value)) return "a list"
+  return isRecord(value) ? "a record" : (SORTS[typeof value] ?? typeof value)
+}
+
+export const paramsShapeWords = (named: string, params: unknown): string | null => {
+  const shape = `${named} is given its parameters as a record of words, as { name: "value" }`
+  if (!isRecord(params)) return `${shape}, not ${sortOf(params)}`
+  const odd = Object.keys(params).find((key) => typeof params[key] !== "string")
+  return odd === undefined ? null : `${shape}, and "${odd}" is ${sortOf(params[odd])}`
+}
+
+export const writtenParamsWords = (region: Record<string, unknown>): string | null => {
+  const given = Object.hasOwn(region, "params") ? paramsShapeWords(typeof region.component === "string" ? region.component : "its component", region.params) : null
+  if (given !== null || !isRecord(region.source) || !Object.hasOwn(region.source, "params")) return given
+  return paramsShapeWords(typeof region.source.name === "string" ? region.source.name : "its source", region.source.params)
+}
+
 export const paramWords = (named: string, takes: readonly string[], given: Readonly<Record<string, unknown>>): readonly string[] => {
   const missing = takes.filter((param) => typeof given[param] !== "string" || given[param] === "")
   const unknown = Object.keys(given).filter((param) => !takes.includes(param))
@@ -274,8 +295,10 @@ const sourceReasons = (where: string, component: string, source: unknown, catalo
   const entry = catalogue[source.name]
   if (entry === undefined || !Object.hasOwn(catalogue, source.name)) return [...extra, notSourceReason(where, source.name, catalogue)]
   const fit = fitReasons(where, component, source.name, catalogue)
-  if (!isRecord(source.params)) return [...extra, ...fit, `${where}: ${source.name} needs its parameters: ${entry.params.join(", ")}.`]
-  return [...extra, ...fit, ...paramWords(source.name, entry.params, source.params).map((words) => `${where}: ${words}`)]
+  if (!Object.hasOwn(source, "params")) return [...extra, ...fit, `${where}: ${source.name} needs its parameters: ${entry.params.join(", ")}.`]
+  const shape = paramsShapeWords(source.name, source.params)
+  if (shape !== null) return [...extra, ...fit, `${where}: ${shape}.`]
+  return [...extra, ...fit, ...paramWords(source.name, entry.params, source.params as Record<string, unknown>).map((words) => `${where}: ${words}`)]
 }
 
 const tooLong = (what: string, value: unknown, most: number): string | null =>
@@ -306,6 +329,8 @@ const regionsReason = (count: number): string | null =>
 const titleReason = (where: string, title: unknown): string | null => (typeof title === "string" || title === null ? null : `${where}: title must be words or null.`)
 
 const givenReasons = (where: string, input: Record<string, unknown>, id: ComponentId, component: DeclaredComponent | null): readonly string[] => {
+  const shape = Object.hasOwn(input, "params") ? paramsShapeWords(id, input.params) : null
+  if (shape !== null) return [`${where}: ${shape}.`]
   if (component === null) return []
   return paramWords(id, component.params, isRecord(input.params) ? input.params : {}).map((words) => `${where}: ${words}`)
 }

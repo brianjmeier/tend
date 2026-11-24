@@ -232,6 +232,32 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ components: { kind: { params: "kind" as never, regions: [listed] } } }))).toThrow('toolkit "hours": components.kind.params must be a list of the parameters the component takes, each a word')
   })
 
+  test("a region whose parameters are written as anything but a record of words is refused where the component is written, naming the component and the region, for a component it shows and a source it binds", () => {
+    const area = { column: 1, row: 1, columns: 12, rows: 1 }
+    const odd: readonly (readonly [unknown, string])[] = [
+      [null, "not null"],
+      ["kind", "not a string"],
+      [["kind"], "not a list"],
+      [{ kind: 3 }, 'and "kind" is a number'],
+    ]
+    const thrown = (components: object): string => {
+      try {
+        defineToolkit(toolkit({ components: components as never }))
+        return "defined"
+      } catch (error) {
+        return error instanceof TypeError ? `a TypeError: ${error.message}` : (error as Error).message
+      }
+    }
+    const shows = (params: unknown) => thrown({ desk: [{ id: "todo", title: null, area, component: "hours.kind", params }] })
+    const binds = (params: unknown) => thrown({ kind: [{ id: "list", title: null, area, component: "bound-list", source: { name: "hours.kept", params } }] })
+    expect(odd.map(([params]) => [shows(params), binds(params)])).toEqual(
+      odd.map(([, words]) => [
+        `toolkit "hours": components.desk holds the region "todo", where hours.kind is given its parameters as a record of words, as { name: "value" }, ${words}`,
+        `toolkit "hours": components.kind holds the region "list", where hours.kept is given its parameters as a record of words, as { name: "value" }, ${words}`,
+      ]),
+    )
+  })
+
   test("a toolkit declares parts, each with tools, listeners and skills for one Tendy to hold, and a toolkit of one part alone loads", () => {
     const author = {
       tools: { handIn: { says: "Hands your work in.", input: {}, onlyReads: false, call: async () => done("in", true) } },

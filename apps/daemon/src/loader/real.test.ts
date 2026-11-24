@@ -203,6 +203,43 @@ describe("the real build", () => {
     ])
   })
 
+  test("a region whose parameters are not a record of words is refused naming the file, the component and the region, and the folder beside it still loads", async () => {
+    const root = await scratch()
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await writeFile(join(root, "code/toolkits/board.ts"), `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { garden: [] }, ended: async () => {} })\n`)
+    await mkdir(join(root, "code/roles"), { recursive: true })
+    await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })\n`)
+    const odd: readonly (readonly [string, string])[] = [
+      ["null", "not null"],
+      ['"todo"', "not a string"],
+      ['["todo"]', "not a list"],
+      ["{ kind: 3 }", 'and "kind" is a number'],
+    ]
+    const area = "{ column: 1, row: 1, columns: 12, rows: 1 }"
+    const toolkitWith = (id: string, region: string): string =>
+      `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "${id}", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60000, params: ["kind"], read: async () => [] } }, base: false, supervises: null, parts: {}, components: { plain: [{ id: "list", title: null, area: ${area}, component: "bound-list", source: { name: "${id}.kept", params: { kind: "todo" } } }], desk: [${region}] }, ended: async () => {} })\n`
+    const written = odd.flatMap(([params], index) => [
+      { folder: `shows${index}`, id: `shows${index}`, region: `{ id: "todo", title: null, area: ${area}, component: "shows${index}.plain", params: ${params} }` },
+      { folder: `binds${index}`, id: `binds${index}`, region: `{ id: "list", title: null, area: ${area}, component: "bound-list", source: { name: "binds${index}.kept", params: ${params} } }` },
+    ])
+    for (const one of written) {
+      await mkdir(join(root, one.folder, "toolkits"), { recursive: true })
+      await writeFile(join(root, one.folder, "toolkits/notes.ts"), toolkitWith(one.id, one.region))
+    }
+    const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
+    const stop = new AbortController()
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), ...written.map((one) => join(root, one.folder))], [], stop.signal)
+    stop.abort()
+    if (loaded.kind === "refused") throw new Error(`the code did not load: ${loaded.why}`)
+    expect(loaded.code.state().folders.flatMap((folder) => (folder.kind === "refused" ? [folder.why] : []))).toEqual(
+      odd.flatMap(([, words], index) => [
+        `${join(root, `shows${index}/toolkits/notes.ts`)}: toolkit "shows${index}": components.desk holds the region "todo", where shows${index}.plain is given its parameters as a record of words, as { name: "value" }, ${words}`,
+        `${join(root, `binds${index}/toolkits/notes.ts`)}: toolkit "binds${index}": components.desk holds the region "list", where binds${index}.kept is given its parameters as a record of words, as { name: "value" }, ${words}`,
+      ]),
+    )
+  })
+
   test("your folder written before a toolkit named itself in words: the refusal names the file and what to write in it", async () => {
     const root = await scratch()
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
