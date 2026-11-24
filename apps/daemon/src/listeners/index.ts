@@ -1,4 +1,4 @@
-import { isRecord, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, sourceKey, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type SourceRead, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener } from "../../../../packages/tend/src/declare"
 import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
@@ -36,13 +36,18 @@ export type ListenersOptions = {
   readonly held: Diagnostics["held"]
   readonly isolate: Isolate
   readonly automations: (tendy: TendyId) => Automations
+  readonly shows: () => readonly Shown[]
 }
+
+export type Shown = { readonly garden: TendyId; readonly sources: readonly SourceBinding[] }
 
 export type Listeners = {
   published(): readonly PublishedLine[]
+  readings(garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[]
   ran(tendy: TendyId): readonly ListenerRan[]
   reload(): void
   changed(): void
+  boardsChanged(): void
   stop(): void
 }
 
@@ -52,7 +57,11 @@ type Listening = { readonly kind: "listener"; readonly key: string; readonly nam
 
 type Publishing = { readonly kind: "publish"; readonly key: string; readonly toolkit: ToolkitId; readonly named: string; readonly every: number; readonly published: Published }
 
-type Unit = Listening | Publishing
+type GardenReading = { readonly kind: "reading"; readonly key: string; readonly toolkit: ToolkitId; readonly named: string; readonly every: number; readonly published: Published; readonly garden: TendyId; readonly source: SourceBinding }
+
+type Unit = Listening | Publishing | GardenReading
+
+type KeptRead = { readonly reading: Reading; readonly text: string }
 
 type Held = { readonly line: PublishedLine; readonly text: string }
 
@@ -162,6 +171,28 @@ const wearingUnits = (code: Registry, holding: Holding, handedHand: Hands["hande
     return [...own, ...held]
   })
 
+const readingKey = (garden: TendyId, source: SourceBinding): string => `read:${garden}:${sourceKey(source)}`
+
+const publishedOf = (code: Registry, name: string): { readonly toolkit: ToolkitId; readonly published: Published } | null =>
+  code
+    .toolkits()
+    .flatMap((toolkit) => toolkit.publishes.filter((one) => sourceName(toolkit.id, one.name) === name).map((published) => ({ toolkit: toolkit.id, published })))[0] ?? null
+
+const gardenReadings = (code: Registry, shown: readonly Shown[]): readonly GardenReading[] =>
+  shown.flatMap(({ garden, sources }) =>
+    sources.flatMap((source): readonly GardenReading[] => {
+      const found = publishedOf(code, source.name)
+      if (found === null || found.published.readsFor.kind !== "garden") return []
+      return [{ kind: "reading", key: readingKey(garden, source), toolkit: found.toolkit, named: source.name, every: found.published.every, published: found.published, garden, source }]
+    }),
+  )
+
+const readWords = (named: string, read: Read): SourceRead => {
+  if (read.kind === "read") return { kind: "read", value: read.value }
+  if (read.kind === "late") return { kind: "failed", why: `${named} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due` }
+  return { kind: "failed", why: `${named} could not be read: ${keptWords(wordsOf(read.error))}` }
+}
+
 const lateWords = (named: string): Error => new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`)
 
 const titleOf = (unit: Listening): string => `${unit.named} looking as ${unit.looker.entry.name}`
@@ -185,7 +216,7 @@ const watched = (on: Opening, refusals: Refused[]): Opening => ({
 })
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, root, registry, holding, lookup, hosts, hands, writer, report, tell, touched, held, isolate, automations } = options
+  const { world, root, registry, holding, lookup, hosts, hands, writer, report, tell, touched, held, isolate, automations, shows } = options
   const clock = world.clock
   const life = new AbortController()
   const units = new Map<string, Unit>()
@@ -194,6 +225,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const running = new Set<string>()
   const failing = new Set<string>()
   const values = new Map<string, Held>()
+  const kept = new Map<string, KeptRead>()
   const unheard = new Set<string>()
   let stopped = false
 
@@ -264,6 +296,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const unit = units.get(key)
     if (unit === undefined) return
     const last = due + Math.floor((clock.now() - due) / unit.every) * unit.every
+    if (unit.kind === "reading") {
+      void Promise.resolve()
+        .then(() => readFor(unit, last))
+        .catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
+      return
+    }
     if (unit.kind === "publish") {
       void Promise.resolve()
         .then(() => read(unit, last))
@@ -354,6 +392,54 @@ export const listeners = (options: ListenersOptions): Listeners => {
     arm(unit.key, last)
   }
 
+  const readFor = async (unit: GardenReading, last: number): Promise<void> => {
+    const reading = withTend(hands.toolkit(unit.garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, unit.source.params)).then(
+      (value): Read => ({ kind: "read", value }),
+      (error: unknown): Read => ({ kind: "failed", error }),
+    )
+    const answer = await within(clock, TOOL_DEADLINE_MS, reading, (): Read => ({ kind: "late" }))
+    if (units.get(unit.key) !== unit) return
+    const read = readWords(unit.named, answer)
+    const text = JSON.stringify(read)
+    const changed = kept.get(unit.key)?.text !== text
+    kept.set(unit.key, { reading: { source: unit.source, read }, text })
+    if (changed && read.kind === "failed") report(`${unit.named} was not read for ${unit.garden}`, new Error(read.why))
+    if (changed) touched()
+    arm(unit.key, last)
+  }
+
+  const showing = (): void => {
+    if (stopped) return
+    const next = gardenReadings(registry(), shows())
+    const keys = new Set(next.map((unit) => unit.key))
+    const gone = [...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && !keys.has(unit.key))
+    gone.forEach((unit) => {
+      drop(unit.key)
+      kept.delete(unit.key)
+    })
+    const fresh = next.filter((unit) => !units.has(unit.key) && next.find((other) => other.key === unit.key) === unit)
+    fresh.forEach((unit) => units.set(unit.key, unit))
+    if (gone.length > 0) touched()
+    const now = clock.now()
+    fresh.forEach((unit) => {
+      void readFor(unit, now).catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
+    })
+  }
+
+  const readingsOf = (garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[] => {
+    const code = registry()
+    return sources.flatMap((source): readonly Reading[] => {
+      const found = publishedOf(code, source.name)
+      if (found === null) return []
+      if (found.published.readsFor.kind === "garden") {
+        const read = kept.get(readingKey(garden, source))
+        return read === undefined ? [] : [read.reading]
+      }
+      const held = values.get(source.name)
+      return held === undefined ? [] : [{ source, read: { kind: "read", value: held.line.value } }]
+    })
+  }
+
   const drop = (key: string): void => {
     clock.clearTimeout(timers.get(key))
     timers.delete(key)
@@ -394,6 +480,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const change = new Map<PartKey, Json | null>([...gone.flatMap((unit) => [[unit.part, null] as const, [unit.ran, null] as const]), ...firsts.map((unit) => [unit.part, now] as const), ...retiring(firsts)])
     if (change.size > 0) void writer.commit(() => change).catch((error: unknown) => report("the listeners of the Tendies on the list could not keep when they started or stopped looking", error))
     fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)))
+    showing()
   }
 
   let publishedFor = ""
@@ -415,6 +502,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
     built.forEach((unit) => {
       void read(unit, now).catch((error: unknown) => report(`${unit.named} failed to read`, error))
     })
+    const readings = [...units.values()].filter((unit) => unit.kind === "reading")
+    readings.forEach((unit) => drop(unit.key))
     follow()
   }
 
@@ -423,12 +512,14 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   return {
     published: () => [...values.values()].map((held) => held.line),
+    readings: readingsOf,
     ran: (tendy) => {
       const doc = writer.doc()
       return [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranIn(doc.part(unit.ran)))] : []))
     },
     reload: rebuild,
     changed: follow,
+    boardsChanged: showing,
     stop: () => {
       stopped = true
       life.abort()

@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, readsOf, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import type { Repo } from "../../../packages/repo/src/index"
@@ -15,13 +15,13 @@ import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
 import { catalogs, type Catalogs } from "./catalogs/index"
-import { answerOf, boards, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
+import { answerOf, boards, catalogueOf, forgetSavedTemplates, heldShown, shownBoard, type Place } from "./boards/index"
 import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
 import { draws } from "./draws/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
-import { listeners, type Listeners } from "./listeners/index"
+import { listeners, type Listeners, type Shown } from "./listeners/index"
 import { reachedAgain, type Link, type ListedAt, type Served } from "./link/index"
 import { loadCode, type Build } from "./loader/index"
 import { yoursOf } from "./loader/yours"
@@ -47,7 +47,7 @@ import { mail } from "./mail/index"
 import { ANYTHING, LADDERS_LIST, laddersIn, laddersRefusal, models, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
-import { listedOf, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
+import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { codeHolding, rosterLookup } from "./runtime/ports"
@@ -513,8 +513,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     owing: owed,
   })
   calls = running
-  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor })
+  const shownHere = (): readonly Shown[] => {
+    const catalogue = loadedCatalogue(registry().toolkits())
+    return roster.roster().entries.flatMap((entry) => {
+      const placed = roster.boardPlace(entry.id)
+      return placed.kind === "here" ? [{ garden: entry.id, sources: readsOf(shownBoard(writer.doc(), entry.id, placed.starter), catalogue) }] : []
+    })
+  }
+  const looking = listeners({ world, root: roster.root, registry, holding: held, lookup, hosts: (tendy) => getTendy(roster.roster(), tendy) !== null, hands: { toolkit: running.toolkitHand, tendy: running.tendyHand, handed: running.handedHand }, writer, report, tell: (tendy, words) => letters.send(TEND, tendy, words, null, ABOUT_NOTHING), touched: changes.touch, held: diagnostics.held, isolate: isolate(world.processes, composition.isolate), automations: automationsFor, shows: shownHere })
   schedule = looking
+  ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
   loaded.code.watch(() => looking.reload(), loading.signal)
   loaded.code.watch(() => machines.codeReloaded(), loading.signal)
 

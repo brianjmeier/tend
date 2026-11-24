@@ -319,6 +319,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     owing: owed,
   })
   const looking = listeners({
+    shows: () => [],
     world,
     root: roster.root,
     registry: () => registry,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, RoleId, TendyId, ToolkitId, type Automations, type Hand, type Json, type RoleInfo, type SourceBinding } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
@@ -24,7 +24,7 @@ import { partKey } from "../runtime/stores"
 import { lookPart, writtenPart } from "../runtime/written"
 import { codeHolding } from "../runtime/ports"
 import { openWriter, type Writer } from "../state/index"
-import { listenerParts, listeners, type Listeners } from "./index"
+import { listenerParts, listeners, type Listeners, type Shown } from "./index"
 
 const HOME = TendyId.spelled("t-home")
 const STOCKER = TendyId.spelled("t-stocker")
@@ -148,6 +148,7 @@ type Daemon = {
   commits(): number
   failNextWrite(): void
   use(code: Registry): void
+  show(shown: readonly Shown[]): void
   stop(): Promise<void>
 }
 
@@ -164,6 +165,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
   let touches = 0
   let commits = 0
   let failing = false
+  let showing: readonly Shown[] = []
   const writer: Writer = {
     ...opened.writer,
     commit: async (change) => {
@@ -242,6 +244,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     held: (_name, work) => work(),
     isolate,
     automations: setup.automations,
+    shows: () => showing,
   })
   await settle()
   return {
@@ -261,6 +264,10 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     use: (next) => {
       code = next
       schedule.reload()
+    },
+    show: (shown) => {
+      showing = shown
+      schedule.boardsChanged()
     },
     stop: async () => {
       schedule.stop()
@@ -664,6 +671,121 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
   })
 })
 
+
+type Shelf = { readonly reads: { readonly garden: TendyId | null; readonly params: Json }[]; read: (tend: Tend, params: Readonly<Record<string, string>>) => Promise<Json> }
+
+const shelved = (): Shelf => {
+  const shelf: Shelf = {
+    reads: [],
+    read: async (tend, params) => {
+      shelf.reads.push({ garden: tend.caller.garden, params })
+      return { from: `${tend.caller.garden}:${params.kind}`, items: [] }
+    },
+  }
+  return shelf
+}
+
+const notes = (shelf: Shelf): Toolkit =>
+  defineToolkit({
+    id: "notes",
+    name: "Notes",
+    settings: [],
+    secrets: [],
+    tools: {},
+    listens: [],
+    publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: (tend, params) => shelf.read(tend, params) }, count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } },
+    base: false,
+    supervises: null,
+    parts: {},
+    components: {},
+    ended: async () => {},
+  })
+
+const notesCode = (shelf: Shelf): Registry => registryOf([notes(shelf)], [picking(GARDENER, []), defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["notes"], worksIn: { kind: "folder" } })])
+
+const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
+
+const readIn = (d: Daemon, garden: TendyId, sources: readonly SourceBinding[]): readonly unknown[] => d.schedule.readings(garden, sources).map((one) => [one.source.params.kind ?? one.source.name, one.read])
+
+describe("a toolkit's source that takes parameters, read for each garden whose board shows it", () => {
+  test("is read as that garden with what each region gave, once for two regions that gave the same, and not at all while no board shows it", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    await settle()
+    const unshown = shelf.reads.length
+    d.show([{ garden: HOME, sources: [kept("todo"), kept("done"), kept("todo")] }, { garden: STOCKER, sources: [kept("todo")] }])
+    await settle()
+    expect(unshown).toBe(0)
+    expect(shelf.reads).toEqual([{ garden: HOME, params: { kind: "todo" } }, { garden: HOME, params: { kind: "done" } }, { garden: STOCKER, params: { kind: "todo" } }])
+    expect([readIn(d, HOME, [kept("done"), kept("todo")]), readIn(d, STOCKER, [kept("todo"), kept("done")])]).toEqual([
+      [["done", { kind: "read", value: { from: "t-home:done", items: [] } }], ["todo", { kind: "read", value: { from: "t-home:todo", items: [] } }]],
+      [["todo", { kind: "read", value: { from: "t-stocker:todo", items: [] } }]],
+    ])
+    await d.stop()
+  })
+
+  test("is read again on its clock; a read that changes nothing moves nothing on the page, and one that changes moves it once", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    d.show([{ garden: HOME, sources: [kept("todo")] }])
+    await settle()
+    const shown = d.touches()
+    await stepped(d, MINUTE)
+    const same = d.touches()
+    shelf.read = async () => ({ from: "changed", items: [] })
+    await stepped(d, MINUTE)
+    expect([shelf.reads.length, same - shown, d.touches() - same, readIn(d, HOME, [kept("todo")])]).toEqual([2, 0, 1, [["todo", { kind: "read", value: { from: "changed", items: [] } }]]])
+    await d.stop()
+  })
+
+  test("a read that throws or runs past its deadline is that reading failed, in words cut at 300 characters, read again only when it is next due", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    let tries = 0
+    shelf.read = async () => {
+      tries += 1
+      throw new Error(`the shelf is locked ${"x".repeat(400)}`)
+    }
+    d.show([{ garden: HOME, sources: [kept("todo")] }])
+    await settle()
+    await stepped(d, MINUTE / 2)
+    const thrown = readIn(d, HOME, [kept("todo")])
+    const triedOnce = tries
+    shelf.read = () => new Promise(() => {})
+    await stepped(d, MINUTE / 2)
+    await jumped(d, TOOL_DEADLINE_MS)
+    expect([triedOnce, thrown, readIn(d, HOME, [kept("todo")])]).toEqual([
+      1,
+      [["todo", { kind: "failed", why: `notes.kept could not be read: ${`the shelf is locked ${"x".repeat(400)}`.slice(0, 300)}…` }]],
+      [["todo", { kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due` }]],
+    ])
+    await d.stop()
+  })
+
+  test("a binding no board shows any more stops being read, and its reading goes", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    d.show([{ garden: HOME, sources: [kept("todo"), kept("done")] }])
+    await settle()
+    d.show([{ garden: HOME, sources: [kept("todo")] }])
+    await stepped(d, MINUTE)
+    expect([shelf.reads.filter((one) => JSON.stringify(one.params) === '{"kind":"done"}').length, readIn(d, HOME, [kept("done")])]).toEqual([1, []])
+    await d.stop()
+  })
+
+  test("a source that takes no parameters is read once for everyone on its clock, as before, and every garden that shows it reads that one value", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    d.show([{ garden: STOCKER, sources: [{ name: "notes.count", params: {} }] }])
+    await settle()
+    expect([valueOf(d, "notes.count"), readIn(d, STOCKER, [{ name: "notes.count", params: {} }]), readIn(d, HOME, [{ name: "notes.count", params: {} }])]).toEqual([
+      { from: "everyone", items: [] },
+      [["notes.count", { kind: "read", value: { from: "everyone", items: [] } }]],
+      [["notes.count", { kind: "read", value: { from: "everyone", items: [] } }]],
+    ])
+    await d.stop()
+  })
+})
 
 describe("what a listener last did, kept beside its last look", () => {
   const LOOK = { kind: "toolkit", toolkit: ToolkitId.spelled("tally"), id: "look" } as const
