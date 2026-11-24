@@ -102,7 +102,7 @@ None of the following is what a phone and a daemon said.
 
 ## Accounts
 
-Tend needs no account, and there is no sign-in anywhere. A daemon holds a
+Tend needs no account and has no sign-in of its own. A daemon holds a
 route by its key alone: the relay checks the signature and keeps no list of
 who may use it. A phone pairs by a link and a code shown in the daemon's
 settings; the link never passes through the relay, and the code is said only
