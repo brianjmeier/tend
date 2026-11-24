@@ -1,7 +1,7 @@
-import { createRelayCore, type RelayClock, type RelayCore, type RouteSocket } from "../../../apps/relay/src/core"
-import { parseRoutePath, type RouteDoor } from "../src/relay"
-import type { FakeLines, FarEnd, FarHeard } from "../../world/src/fake"
-import type { Cryptography, Random } from "../../world/src/index"
+import { createRelayCore, type RelayClock, type RelayCore, type RouteSocket } from "../src/core"
+import { parseRoutePath, type RouteDoor } from "../../../packages/protocol/src/relay"
+import type { FakeLines, FarEnd, FarHeard } from "../../../packages/world/src/fake"
+import type { Cryptography, Random } from "../../../packages/world/src/index"
 
 export type CarriedWay = "heard" | "sent"
 

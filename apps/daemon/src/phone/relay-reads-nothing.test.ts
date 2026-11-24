@@ -28,8 +28,8 @@ import {
   toldRelay,
   type Marker,
   type Placed,
-} from "../../../../packages/protocol/test-support/carried"
-import { passThrough, type Meddle } from "../../../../packages/protocol/test-support/relay"
+} from "../../../relay/test-support/carried"
+import { passThrough, type Meddle } from "../../../relay/test-support/recording"
 import { settle } from "./test-support/waits"
 
 const APP = "marker-app-credential-Pq8"

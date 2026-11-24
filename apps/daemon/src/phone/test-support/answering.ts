@@ -7,7 +7,7 @@ import { serve, type Handler } from "../../serve/index"
 import { pulse } from "../../serve/pulse"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone, type PhoneKeys } from "../index"
 import { sealedClient, type SealedClient } from "./phone"
-import { meddlingRelay, type InProcessRelay, type Meddle } from "../../../../../packages/protocol/test-support/relay"
+import { meddlingRelay, type InProcessRelay, type Meddle } from "../../../../relay/test-support/recording"
 import { eventually } from "./waits"
 
 export const RELAY = "https://relay.test"

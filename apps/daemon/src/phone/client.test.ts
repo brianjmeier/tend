@@ -14,7 +14,7 @@ import { procedure, serve } from "../serve/index"
 import { pulse, type Pulse } from "../serve/pulse"
 import { PAIRING_MS, PAIRING_TRIES } from "./devices"
 import { phone, phoneTurnOf, type Phone } from "./index"
-import { relayInProcess } from "../../../../packages/protocol/test-support/relay"
+import { relayInProcess } from "../../../relay/test-support/recording"
 
 const RELAY = "https://relay.test"
 const APP = "the-app-credential"

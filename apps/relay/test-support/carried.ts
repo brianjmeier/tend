@@ -1,5 +1,5 @@
-import { decodeChunk, parsePipeAck, parseRouteControl, type RouteControl, type RouteDoor } from "../src/relay"
-import type { Carried, CarriedWay } from "./relay"
+import { decodeChunk, parsePipeAck, parseRouteControl, type RouteControl, type RouteDoor } from "../../../packages/protocol/src/relay"
+import type { Carried, CarriedWay } from "./recording"
 
 export type Marker = { readonly name: string; readonly bytes: Uint8Array }
 
