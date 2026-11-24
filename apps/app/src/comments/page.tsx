@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
+import { useOffered } from "../kit/offered"
 import { onWords, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
 import { FootRoom } from "../board/foot"
 import type { PageBar } from "../pages/shown"
@@ -264,20 +265,21 @@ export function CommentablePage({
   readonly frame: ReactNode
 }) {
   const { drafting, threads, aim, spend } = useCommenting()
+  const comments = useOffered().commentPages
   const foot = useContext(FootRoom)
   const [mode, setMode] = useState(false)
   const [composing, setComposing] = useState<Composing | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const region = useRef<HTMLDivElement>(null)
   const blocks = useMemo(() => (body.kind === "markdown" ? blocksOf(body.markdown) : []), [body])
-  const mine = threads.filter((thread) => thread.tendy === tendy && thread.page === page)
+  const mine = threads.filter((thread) => comments && thread.tendy === tendy && thread.page === page)
   const open = placed(
     mine.filter((thread) => thread.resolved === null),
     (thread) => thread.on,
     blocks,
   )
   const drafts = placed(
-    drafting.book.drafts.filter((draft) => draft.tendy === tendy && draft.page === page),
+    drafting.book.drafts.filter((draft) => comments && draft.tendy === tendy && draft.page === page),
     (draft) => draft.on,
     blocks,
   )
@@ -309,6 +311,7 @@ export function CommentablePage({
   }
   const onWhole = (): void => compose({ spot: WHOLE, on: { kind: "page" }, editing: null })
   const turnOn = (): void => {
+    if (!comments) return
     setMode(true)
     if (body.kind === "html") onWhole()
   }
@@ -367,10 +370,12 @@ export function CommentablePage({
   const end = (
     <>
       {openCount === 0 ? null : <span className="whitespace-nowrap font-mono text-fact text-muted">{counted(openCount, "open thread")}</span>}
-      <button type="button" aria-pressed={mode} className={pressClass(mode ? "primary" : "quiet")} onClick={() => (mode ? turnOff() : turnOn())}>
-        <Icon name="comment" size={14} />
-        Comment
-      </button>
+      {comments ? (
+        <button type="button" aria-pressed={mode} className={pressClass(mode ? "primary" : "quiet")} onClick={() => (mode ? turnOff() : turnOn())}>
+          <Icon name="comment" size={14} />
+          Comment
+        </button>
+      ) : null}
     </>
   )
   const whole = mode ? (
@@ -383,7 +388,7 @@ export function CommentablePage({
   ) : null
   const lead = (
     <>
-      <SendLine tendy={tendy} />
+      {comments ? <SendLine tendy={tendy} /> : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
     </>
   )

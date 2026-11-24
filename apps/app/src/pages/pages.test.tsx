@@ -1,5 +1,5 @@
 import "../../test-support/dom"
-import { WINDOW_REACH } from "../kit/offered"
+import { WINDOW_REACH, type GardenReach } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -322,7 +322,9 @@ describe("comments wait for the page's words", () => {
 })
 
 describe("the words held, across the app", () => {
-  const mounted = (client: FakeClient) =>
+  const mounted = (client: FakeClient) => mountedWith(client, WINDOW_REACH)
+
+  const mountedWith = (client: FakeClient, reach: GardenReach) =>
     render(
       <GardenApp
         stashes={() => NOWHERE}
@@ -341,7 +343,7 @@ describe("the words held, across the app", () => {
         alerts={NO_ALERTS}
         updates={null}
         screens={DESK_SCREENS}
-        reach={WINDOW_REACH}
+        reach={reach}
       />,
     )
 
@@ -351,6 +353,15 @@ describe("the words held, across the app", () => {
     fireEvent.click(await waitFor(() => document.querySelector(`[data-garden="${OTTER}"]`) as HTMLElement))
     await waitFor(() => expect(canvas().querySelector("[data-page] h4")?.textContent).toBe("Rounding handed to review"))
   }
+
+  test("a client that reads pages but may not comment draws the page with no Comment press, no threads and no drafts to send, and asks nothing of comments", async () => {
+    const client = fakeClient({ live: [], reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [fixture()] })
+    mountedWith(client, { ...WINDOW_REACH, offered: { ...WINDOW_REACH.offered, commentPages: false } })
+    await openOtter()
+    const page = canvas().querySelector("[data-commentable]") as HTMLElement
+    fireEvent.keyDown(page, { key: "n" })
+    expect([within(canvas()).queryByRole("button", { name: "Comment" }) === null, page.dataset.commentMode, canvas().querySelectorAll("[data-thread]").length, client.calls.filter((call) => call.name.startsWith("comments.")).length]).toEqual([true, "off", 0, 0])
+  })
 
   test("a lost connection changes nothing: the body already held stays shown, and nothing is fetched again", async () => {
     const client = fakeClient({ live: [], reachable: true, script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "boards.page": answersBodies(fixtureBodies()) }, stream: [fixture()] })

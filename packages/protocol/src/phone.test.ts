@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { LINE_REQUEST_BYTES_BOUND, linePieces, pairingLinkOf, readLineAsk, readLineTold, readPairingLink, type PairingLink } from "./phone"
+import { LINE_REQUEST_BYTES_BOUND, linePieces, pairingLinkOf, readLineAsk, readLineTold, readPairingLink, type PairingLink, mayNotCall, refusedAtTheDoor } from "./phone"
 import { decodePlain, SEAL_FRAME_BOUND } from "./seal"
 
 const LINK: PairingLink = { relay: "https://relay.example", route: "abcdefghijklmnopqrstuvwxyz", code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" }
@@ -45,4 +45,8 @@ test("bytes larger than a sealed frame go in pieces that each fit one, and join 
     return at + one.data.length
   }, 0)
   expect([pieces.length, pieces.every((piece) => piece.length <= SEAL_FRAME_BOUND), read.every((one) => one?.kind === "chunk" && one.id === 9), Bun.deepEquals(joined, bytes)]).toEqual([4, true, true, true])
+})
+
+test("the door's refusal of a call a phone may not make is one sentence, made and recognised in one place", () => {
+  expect([mayNotCall("palette.history"), refusedAtTheDoor(mayNotCall("palette.history")), refusedAtTheDoor(mayNotCall("")), refusedAtTheDoor("palette.history is not one a phone may call."), refusedAtTheDoor("the credential is not the app's")]).toEqual(["palette.history is not one a phone may call", true, false, false, false])
 })
