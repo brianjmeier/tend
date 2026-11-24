@@ -17,6 +17,8 @@ import { Entry, MAIL_CALL, type NameOf } from "./rows"
 import { ScrollContext } from "./scroll"
 import { NO_BACK, TranscriptView, type Paging } from "./transcript"
 import { DETAIL_BYTES, WholesContext, type WholeRead, type Wholes } from "./wholes"
+import { VisibilityContext } from "./visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -59,11 +61,11 @@ const opened: Detailed[] = []
 
 const given = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
   <WordsContext.Provider value={WORDS}>
-    <ScrollContext.Provider value={scroll}>
+    <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
       <WholesContext.Provider value={wholes}>
         <DetailContext.Provider value={(detailed) => void opened.push(detailed)}>{node}</DetailContext.Provider>
       </WholesContext.Provider>
-    </ScrollContext.Provider>
+    </VisibilityContext.Provider></ScrollContext.Provider>
   </WordsContext.Provider>
 )
 

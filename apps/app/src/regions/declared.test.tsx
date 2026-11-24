@@ -9,6 +9,8 @@ import { BILLING, drawnWith, gardenBoard, SAMPLE_GARDEN, SAMPLE_SCENE } from "..
 import { GardenBoard, type Arranged } from "../board/board"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
+import { VisibilityContext } from "../transcript/visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -104,9 +106,9 @@ describe("a region that shows a component a toolkit declared", () => {
     const scroll = fakeScroll()
     const board: Board = { ...boardWith(), regions: [showing("talk", 1, { shape: "component", view: { id: ComponentId.spelled("greeting.talk"), regions: [talk] } }, null)], holdsConversation: true, tendy: { ...boardWith().tendy, talk: null } }
     drawnWith(
-      <ScrollContext.Provider value={scroll}>
+      <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
         <GardenBoard board={board} onAct={() => {}} seat={null} onSeat={() => {}} arranged="list" />
-      </ScrollContext.Provider>,
+      </VisibilityContext.Provider></ScrollContext.Provider>,
     )
     expect(scroll.bottomed.map((one) => one.hasAttribute("data-board-scroller"))).toEqual([true])
   })

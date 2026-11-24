@@ -24,6 +24,7 @@ import { revealInBrowser } from "./files/downloads"
 import { NO_ALERTS, type Alerts, type AskNote } from "./asks/alerts"
 import { paletteHistoryOf, withRun, type PaletteRunRecord } from "../../../packages/view/src/palette-history"
 import { startingBoard } from "../../../packages/protocol/test-support/garden-boards"
+import { fakeVisibility } from "../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -103,7 +104,7 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()}
+      scroll={fakeScroll()} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
@@ -160,7 +161,7 @@ describe("the Settings tab", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={fakeScroll()} visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
@@ -243,7 +244,7 @@ describe("the Archive tab", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={fakeScroll()} visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}
@@ -1355,7 +1356,7 @@ describe("a question from a Tendy you are not looking at", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={fakeScroll()} visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={alerts(world)}
@@ -1472,7 +1473,7 @@ describe("an ended Tendy's conversation", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={fakeScroll()} visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}

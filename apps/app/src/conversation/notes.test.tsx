@@ -18,6 +18,8 @@ import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { ANSWER_FIRST, NOTES_OVER_BOUND } from "./notes"
+import { VisibilityContext } from "../transcript/visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -68,7 +70,7 @@ const noting = (first: Data, seeded: Held) => {
     }, [])
     return (
       <TimersContext.Provider value={manualClock(0)}>
-        <ScrollContext.Provider value={fakeScroll()}>
+        <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk
             key={tendy}
             client={client}
@@ -89,7 +91,7 @@ const noting = (first: Data, seeded: Held) => {
             onAct={async () => {}}
             files={pickingNothing}
           /></OnTheMac>
-        </ScrollContext.Provider>
+        </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>
     )
   }

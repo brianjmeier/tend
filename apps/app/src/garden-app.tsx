@@ -60,6 +60,7 @@ import { NO_TENDY_REFS } from "./transcript/tendy-refs"
 import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 import { ScrollContext, type Scroll } from "./transcript/scroll"
+import { VisibilityContext, type Visibility } from "./transcript/visibility"
 import type { Layout, Screens } from "./screen/screen"
 import { BuildsGate, UpdateSlot } from "./updates/update-settings"
 import type { UpdatesPort } from "./updates/updates"
@@ -101,6 +102,7 @@ export type GardenAppProps = {
   readonly appearance: Appearances
   readonly ids: Ids
   readonly scroll: Scroll
+  readonly visibility: Visibility
   readonly files: FilePorts
   readonly reveal: Reveal
   readonly alerts: Alerts
@@ -574,6 +576,7 @@ export function GardenApp(props: GardenAppProps) {
     <ReachContext.Provider value={props.reach}>
     <TimersContext.Provider value={props.clock}>
       <ScrollContext.Provider value={props.scroll}>
+        <VisibilityContext.Provider value={props.visibility}>
         <PagesContext.Provider value={pages}>
           {props.updates === null ? (
             page()
@@ -583,6 +586,7 @@ export function GardenApp(props: GardenAppProps) {
             </BuildsGate>
           )}
         </PagesContext.Provider>
+        </VisibilityContext.Provider>
       </ScrollContext.Provider>
     </TimersContext.Provider>
     </ReachContext.Provider>

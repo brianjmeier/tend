@@ -9,6 +9,7 @@ import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
 import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type NameOf } from "./rows"
 import { useScroll, type Anchor } from "./scroll"
+import { useFollowedWhenShown } from "./visibility"
 import type { Caption } from "./turns"
 import { turnTimesOf, turnTimeWords, type ViewerClock } from "./turn-time"
 import { TurnTime } from "./turns"
@@ -190,6 +191,12 @@ export function TranscriptView({
     if (log === null || !following) return
     return scroll.resized(log, () => scroll.bottom(log))
   }, [scroll, following])
+  useFollowedWhenShown(following, () => {
+    const log = scroller.current
+    anchor.current = null
+    setFollowing(true)
+    if (log !== null) scroll.bottom(log)
+  })
   const moves: Moves = {
     reveal: (change) => {
       setFollowing(false)

@@ -22,6 +22,7 @@ import { answersBodies } from "../../test-support/pages"
 import { controlledWindow, heldScreens, PHONE, PHONE_BEFORE_LOAD } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
 import { screensOf, type Layout, type ScreenKind, type Screens } from "./screen"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -50,7 +51,7 @@ const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()}
+      scroll={fakeScroll()} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}

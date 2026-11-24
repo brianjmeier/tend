@@ -19,6 +19,7 @@ import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "../garden-app"
 import { NOWHERE, openingOf, type Opening } from "../shell/tabs"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -73,7 +74,7 @@ const mountedOn = (data: Data, script: Script, opening: Opening) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()}
+      scroll={fakeScroll()} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}

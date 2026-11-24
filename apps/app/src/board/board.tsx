@@ -10,6 +10,7 @@ import { cx, Icon } from "../kit/icons"
 import { BackPress, FOCUS_RING, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 import { useScroll } from "../transcript/scroll"
+import { useFollowedWhenShown } from "../transcript/visibility"
 import { FootRoom } from "./foot"
 import { useOffered } from "../kit/offered"
 
@@ -479,6 +480,10 @@ function KeptAtBottom({ scroller, content }: { readonly scroller: HTMLElement; r
     return () => scroller.removeEventListener("scroll", moved)
   }, [scroll, scroller])
   useEffect(() => (following ? scroll.resized(content, () => scroll.bottom(scroller)) : undefined), [scroll, scroller, content, following])
+  useFollowedWhenShown(following, () => {
+    setFollowing(true)
+    scroll.bottom(scroller)
+  })
   return null
 }
 

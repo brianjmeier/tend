@@ -21,6 +21,8 @@ import { UNSAID } from "../../test-support/picker"
 import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { DRAFT_SAVE_MS } from "./draft"
 import { UNSAVED } from "./use-draft"
+import { VisibilityContext } from "../transcript/visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -116,7 +118,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
     const [held, setHeld] = useState<Held>(NOTHING_HELD)
     return (
       <TimersContext.Provider value={clock}>
-        <ScrollContext.Provider value={scroll}>
+        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk
             client={client}
             ids={seqIds()}
@@ -136,7 +138,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             onAct={() => {}}
             files={pickingNothing}
           /></OnTheMac>
-        </ScrollContext.Provider>
+        </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>
     )
   }

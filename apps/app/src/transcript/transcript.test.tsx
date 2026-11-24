@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import { TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
@@ -13,6 +13,8 @@ import { NO_BACK, TranscriptView, type Mine } from "./transcript"
 import { voicesOf } from "../../test-support/voices"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { ScrollContext } from "./scroll"
+import { VisibilityContext } from "./visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 import { WholesContext, type Wholes } from "./wholes"
 import { DetailContext } from "./detail-context"
 import type { Detailed } from "./detail"
@@ -34,12 +36,16 @@ const PAGING: Paging = { history: { earlier: false, gaps: [], loading: false, no
 
 const details: Detailed[] = []
 
+const SEEN = fakeVisibility()
+
 const held = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
   <WordsContext.Provider value={WORDS}>
     <ScrollContext.Provider value={scroll}>
-      <WholesContext.Provider value={wholes}>
-        <DetailContext.Provider value={(detailed) => void details.push(detailed)}>{node}</DetailContext.Provider>
-      </WholesContext.Provider>
+      <VisibilityContext.Provider value={SEEN}>
+        <WholesContext.Provider value={wholes}>
+          <DetailContext.Provider value={(detailed) => void details.push(detailed)}>{node}</DetailContext.Provider>
+        </WholesContext.Provider>
+      </VisibilityContext.Provider>
     </ScrollContext.Provider>
   </WordsContext.Provider>
 )
@@ -161,6 +167,40 @@ describe("the transcript's page", () => {
     fireEvent.scroll(log)
     view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[{ kind: "words", key: "say-4", words: "four", carried: { kind: "sent", files: [] }, caption: { kind: "steering" } }]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect(scroll.bottoms.count).toBeGreaterThan(followed)
+  })
+
+  test("a page hidden while it followed the newest row goes back to the bottom when shown, though a scroll that came on the way back read as reading back, and follows what arrives after", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with moss" })
+    act(() => SEEN.hide())
+    scroll.close = false
+    fireEvent.scroll(log)
+    const away = scroll.bottoms.count
+    act(() => SEEN.show())
+    const shown = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([shown > away, scroll.bottoms.count > shown, scroll.held]).toEqual([true, true, []])
+  })
+
+  test("a page or window hidden while the person read back is left where they put it when shown, and what arrives after does not move it", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
+    const view = wrapped(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with moss" })
+    scroll.close = false
+    scroll.at = { row: 0, offset: -40 }
+    fireEvent.scroll(log)
+    const reading = scroll.bottoms.count
+    act(() => SEEN.hide())
+    act(() => SEEN.show())
+    view.rerender(held(<TranscriptView label="Transcript with moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([reading, { row: 0, offset: -40 }])
+    view.unmount()
+    expect(SEEN.watched()).toBe(0)
   })
 
   test("when the log is made shorter, as a phone's keyboard does, the newest row stays in view for a reader at the bottom, and not for one reading back", () => {

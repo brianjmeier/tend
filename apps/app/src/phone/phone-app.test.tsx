@@ -36,6 +36,7 @@ import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./start"
 import { devPhoneShell } from "./dev-shell"
 import type { Shell } from "../shell-bridge"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -85,7 +86,7 @@ const garden = (client: Client, reach: GardenReach) => (
     leaves={{ random: () => 0, still: () => false }}
     appearance={RESTING_APPEARANCE}
     ids={seqIds()}
-    scroll={fakeScroll()}
+    scroll={fakeScroll()} visibility={fakeVisibility()}
     files={pickingNothing}
     reveal={revealInBrowser}
     alerts={NO_ALERTS}

@@ -18,6 +18,7 @@ import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
 import { revealInBrowser } from "../files/downloads"
 import { NO_ALERTS } from "../asks/alerts"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -46,7 +47,7 @@ const mountedWith = (live: readonly LiveLine[], data: Data) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()}
+      scroll={fakeScroll()} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}

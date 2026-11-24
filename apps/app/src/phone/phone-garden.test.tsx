@@ -21,6 +21,7 @@ import { pickingNothing } from "../../test-support/files"
 import { heldScreens } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
 import { relayReach } from "../kit/offered"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -61,7 +62,7 @@ const mountedAs = ({ data, opening, screens }: OnPhone) => {
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()}
+      scroll={fakeScroll()} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
@@ -326,7 +327,7 @@ describe("the garden's opening", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={fakeScroll()} visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}

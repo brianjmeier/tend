@@ -18,6 +18,8 @@ import { readFile } from "../../test-support/files"
 import { NO_ROOM_FOR_MESSAGE, DRAFT_CHANGED, FILES_CHANGED, MESSAGE_NOT_ATTACHED, TOO_MANY_FILES, TOO_MANY_IMAGES, type FilePorts } from "../composer/attachments"
 import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { DRAFT_SAVE_MS } from "./draft"
+import { VisibilityContext } from "../transcript/visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -100,7 +102,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
     const data = fixture()
     return (
       <TimersContext.Provider value={clock}>
-        <ScrollContext.Provider value={fakeScroll()}>
+        <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk
             client={client}
             ids={ids}
@@ -120,7 +122,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
             files={files}
             onAct={() => {}}
           /></OnTheMac>
-        </ScrollContext.Provider>
+        </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>
     )
   }

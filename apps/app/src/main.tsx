@@ -34,6 +34,7 @@ import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
 import { updatesPortOf } from "./updates/updates"
 import type { Scroll } from "./transcript/scroll"
+import type { Visibility } from "./transcript/visibility"
 import { screensOf, type ScreenWindow } from "./screen/screen"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
@@ -163,6 +164,14 @@ const scroll: Scroll = {
   },
 }
 
+const visibility: Visibility = {
+  watch: (changed) => {
+    const seen = (): void => changed(document.visibilityState === "hidden" ? "hidden" : "shown")
+    document.addEventListener("visibilitychange", seen)
+    return () => document.removeEventListener("visibilitychange", seen)
+  },
+}
+
 const files: FilePorts = {
   pick: () =>
     new Promise((resolve) => {
@@ -202,6 +211,7 @@ const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, u
     appearance={appearance}
     ids={ids}
     scroll={scroll}
+    visibility={visibility}
     files={files}
     reveal={bindings.reveal}
     alerts={alertsOf(bindings.notifier)}

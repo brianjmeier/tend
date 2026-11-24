@@ -15,6 +15,8 @@ import { ScrollContext } from "./scroll"
 import { NO_TENDY_REFS } from "./tendy-refs"
 import { NO_BACK, TranscriptView, type Mine, type Paging } from "./transcript"
 import { WholesContext } from "./wholes"
+import { VisibilityContext } from "./visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -32,13 +34,13 @@ const PAGING: Paging = { history: { earlier: false, gaps: [], loading: false, no
 const held = (node: ReactNode, places: Places | null) =>
   render(
     <WordsContext.Provider value={WORDS}>
-      <ScrollContext.Provider value={fakeScroll()}>
+      <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
         <WholesContext.Provider value={{ read: async () => ({ kind: "refused", why: "nothing is kept" }) }}>
           <DetailContext.Provider value={() => {}}>
             <PlacesContext.Provider value={places}>{node}</PlacesContext.Provider>
           </DetailContext.Provider>
         </WholesContext.Provider>
-      </ScrollContext.Provider>
+      </VisibilityContext.Provider></ScrollContext.Provider>
     </WordsContext.Provider>,
   )
 

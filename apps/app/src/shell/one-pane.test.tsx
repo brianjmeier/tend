@@ -22,6 +22,8 @@ import type { Act, Board } from "../../../../packages/view/src/index"
 import { BILLING, drawnWith, DUSK_OTTER, gardenBoard, HOME, homeBoard, nameIn, SAMPLE_SCENE, TIDAL_WREN, type Scene } from "../../test-support/boards"
 import type { Layout } from "../screen/screen"
 import { ScrollContext } from "../transcript/scroll"
+import { VisibilityContext } from "../transcript/visibility"
+import { fakeVisibility, type FakeVisibility } from "../../test-support/visibility"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { GardenShell } from "./shell"
 import { openingOf, useTabs, type OpenTab } from "./tabs"
@@ -41,9 +43,9 @@ const boardsIn =
     return automationsOff(gardenBoard(scene, tab.tendy, startingBoard("garden").template))
   }
 
-type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number; readonly scroll: FakeScroll; readonly scene: Scene }
+type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number; readonly scroll: FakeScroll; readonly seen: FakeVisibility; readonly scene: Scene }
 
-function Shell({ layout, open, active, acts, talked, again, scroll, scene }: Drawn) {
+function Shell({ layout, open, active, acts, talked, again, scroll, seen, scene }: Drawn) {
   const held = useTabs(openingOf(open, active), names, HOME, true, layout, WINDOW_REACH.offered)
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
@@ -53,6 +55,7 @@ function Shell({ layout, open, active, acts, talked, again, scroll, scene }: Dra
   return (
     <OnTheMac>
     <ScrollContext.Provider value={scroll}>
+      <VisibilityContext.Provider value={seen}>
       <GardenShell
         key={again}
         layout={layout}
@@ -74,6 +77,7 @@ function Shell({ layout, open, active, acts, talked, again, scroll, scene }: Dra
         onWindow={() => {}}
         onNotice={() => {}}
       />
+      </VisibilityContext.Provider>
     </ScrollContext.Provider>
     </OnTheMac>
   )
@@ -83,9 +87,10 @@ const shell = (layout: Layout, open: readonly OpenTab[] = [], active: Subject = 
   const acts: Act[] = []
   const talked: TendyId[] = []
   const scroll = fakeScroll()
-  const drawn = (again: number) => <Shell layout={layout} open={open} active={active} acts={acts} talked={talked} again={again} scroll={scroll} scene={scene} />
+  const seen = fakeVisibility()
+  const drawn = (again: number) => <Shell layout={layout} open={open} active={active} acts={acts} talked={talked} again={again} scroll={scroll} seen={seen} scene={scene} />
   const { view } = drawnWith(drawn(0))
-  return { view, acts, talked, scroll, drawnAgain: () => view.rerender(drawn(1)) }
+  return { view, acts, talked, scroll, seen, drawnAgain: () => view.rerender(drawn(1)) }
 }
 
 const line = (id: string): HTMLElement => document.querySelector(`[data-region="gardens"] [data-garden="${id}"]`) as HTMLElement
@@ -205,6 +210,29 @@ describe("one pane at a time", () => {
     expect(scroll.bottomed.slice(bottomed)).toEqual([board])
   })
 
+  test("a Tendy's page hidden at its bottom goes back to it when shown, though a scroll on the way back read as reading up; one hidden while read up is left where it was", () => {
+    const { scroll, seen } = shell("one")
+    fireEvent.click(line(BILLING))
+    const board = document.querySelector("[data-board-scroller]") as HTMLElement
+
+    act(() => seen.hide())
+    scroll.close = false
+    fireEvent.scroll(board)
+    const away = scroll.bottomed.length
+    act(() => seen.show())
+    const shown = scroll.bottomed.slice(away).map((one) => one === board)
+    scroll.resize()
+    expect([shown, scroll.bottomed.slice(away).map((one) => one === board)]).toEqual([[true], [true, true]])
+
+    scroll.close = false
+    fireEvent.scroll(board)
+    const reading = scroll.bottomed.length
+    act(() => seen.hide())
+    act(() => seen.show())
+    scroll.resize()
+    expect(scroll.bottomed.length).toBe(reading)
+  })
+
   test("the list itself is left where the person scrolls it", () => {
     const { scroll } = shell("one")
 
@@ -311,6 +339,7 @@ describe("the app's edges on a touch screen", () => {
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
         scroll={fakeScroll()}
+        visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}

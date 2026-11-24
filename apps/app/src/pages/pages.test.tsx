@@ -21,6 +21,7 @@ import { pickingNothing } from "../../test-support/files"
 import { NOWHERE } from "../shell/tabs"
 import { revealInBrowser } from "../files/downloads"
 import { NO_ALERTS } from "../asks/alerts"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -337,7 +338,7 @@ describe("the words held, across the app", () => {
         leaves={{ random: () => 0, still: () => false }}
         appearance={RESTING_APPEARANCE}
         ids={seqIds()}
-        scroll={fakeScroll()}
+        scroll={fakeScroll()} visibility={fakeVisibility()}
         files={pickingNothing}
         reveal={revealInBrowser}
         alerts={NO_ALERTS}

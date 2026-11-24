@@ -20,6 +20,8 @@ import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { UNSAID } from "../../test-support/picker"
+import { VisibilityContext } from "../transcript/visibility"
+import { fakeVisibility } from "../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -93,7 +95,7 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
     }, [])
     return (
       <TimersContext.Provider value={clock}>
-        <ScrollContext.Provider value={scroll}>
+        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk
             key={mount}
             client={client}
@@ -117,7 +119,7 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
             }}
             files={pickingNothing}
           /></OnTheMac>
-        </ScrollContext.Provider>
+        </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>
     )
   }
@@ -780,9 +782,9 @@ describe("the conversation region", () => {
     const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
     render(
       <TimersContext.Provider value={manualClock(0)}>
-        <ScrollContext.Provider value={fakeScroll()}>
+        <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
-        </ScrollContext.Provider>
+        </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>,
     )
     await box()
