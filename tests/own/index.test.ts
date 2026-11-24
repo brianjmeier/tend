@@ -12,7 +12,9 @@ import { realWorld } from "../../packages/world/src/real"
 import { loadCode, type Code } from "../../apps/daemon/src/loader/index"
 import { realBuild } from "../../apps/daemon/src/loader/real"
 import { loadedCatalogue } from "../../apps/daemon/src/registry/index"
-import { DRAWN } from "./toolkits/presses/index"
+import { drawnAt } from "./toolkits/presses/index"
+
+const DRAWN = drawnAt("2026-11-24T09:30:00.000Z")
 
 const SHIPPED = resolve(import.meta.dir, "../..")
 const OWN = import.meta.dir
