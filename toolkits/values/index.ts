@@ -1,4 +1,4 @@
-import { actsFor, closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
+import { actsFor, closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Json, type RosterEntry, type Tend, type TendyId, type View } from "tend"
 
 export const NAME_AT_MOST = 40
 export const LABEL_AT_MOST = 60
@@ -91,13 +91,20 @@ const keptIn = async (tend: Tend, garden: string): Promise<readonly Kept[]> => {
   return kept.filter((one): one is Kept => one !== null)
 }
 
-const reachOf = (tend: Tend): readonly TendyId[] => {
+type Reach = { readonly here: readonly TendyId[]; readonly elsewhere: RosterEntry | null }
+
+const reachOf = (tend: Tend): Reach => {
+  const roster = tend.roster()
   const own = actsFor(tend.caller)
-  return [own, ...gardensAbove(tend.roster(), own)]
+  const host = getTendy(roster, own)?.machine ?? null
+  const gardens = [own, ...gardensAbove(roster, own)]
+  const far = gardens.findIndex((garden) => host !== null && getTendy(roster, garden)?.machine !== host)
+  if (far === -1) return { here: gardens, elsewhere: null }
+  return { here: gardens.slice(0, far), elsewhere: getTendy(roster, gardens[far]!) }
 }
 
 const nearest = async (tend: Tend, name: string): Promise<Kept | null> => {
-  for (const garden of reachOf(tend)) {
+  for (const garden of reachOf(tend).here) {
     const kept = await keptAt(tend, keyOf(garden, name))
     if (kept !== null) return kept
   }
@@ -105,7 +112,9 @@ const nearest = async (tend: Tend, name: string): Promise<Kept | null> => {
 }
 
 const notFound = async (tend: Tend, name: string, after: string): Promise<Answer> => {
-  const reached = await Promise.all(reachOf(tend).map((garden) => keptIn(tend, garden)))
+  const reach = reachOf(tend)
+  if (reach.elsewhere !== null) return refused("unreachable", `no value is called ${name} in this garden or the gardens above it on this machine, and the next garden above, ${reach.elsewhere.name}, is hosted on ${reach.elsewhere.machine}: a value kept there is not read from here${after}`)
+  const reached = await Promise.all(reach.here.map((garden) => keptIn(tend, garden)))
   const named = reached.flat().map((one) => one.name)
   return refused({ kind: "unknown", closest: closest(name, named) }, `no value is called ${name} in this garden or a garden above it${after}`)
 }

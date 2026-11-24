@@ -265,6 +265,21 @@ describe("values.read", () => {
   })
 })
 
+describe("a garden above hosted on another machine", () => {
+  test("a read or a set that reaches a garden above hosted on another machine says so, and never that no value is called so; a value nearer, on this machine, is still read", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const fixer = await below(g, lead)
+    await fixer.call("values.make", HOLD)
+    g.roster.put({ ...getTendy(g.roster.roster(), tendyOf(lead))!, machine: "devbox" as never })
+    const far = "no value is called note in this garden or the gardens above it on this machine, and the next garden above, " + getTendy(g.roster.roster(), tendyOf(lead))!.name + ", is hosted on devbox: a value kept there is not read from here"
+    const read = await fixer.call("values.read", { name: "note" })
+    const set = await g.press(tendyOf(fixer)).call("values.set", { name: "note", to: "x" })
+    expect([kindOf(read), whyOf(read), whyOf(set)]).toEqual(["unreachable", far, `${far}, so nothing was set`])
+    expect(settingOf(await fixer.call("values.read", { name: "merge-hold" }))).toBe("on")
+  })
+})
+
 describe("a value ends with its garden", () => {
   test("when the Tendy whose garden holds a value ends, the value is removed, and the values of another garden stay", async () => {
     const g = planted()
