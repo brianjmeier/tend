@@ -357,8 +357,30 @@ test("the relay knows Cloudflare in its Worker alone: nothing else imports Cloud
   })
   const result = await check(root)
   expect(result.violations).toEqual([
-    "apps/relay/src/env.ts: only apps/relay/src/worker.ts may import cloudflare:workers",
+    "apps/relay/src/env.ts: only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may import cloudflare:workers",
     "apps/relay/src/program.ts: imports apps/relay/src/worker.ts, which only Cloudflare runs",
-    "packages/protocol/src/relay.ts: only apps/relay/src/worker.ts may import @cloudflare/workers-types",
+    "packages/protocol/src/relay.ts: only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may import @cloudflare/workers-types",
+  ])
+})
+
+test("the relay's Cloudflare adapter is worker.ts and alarm.ts: no other file uses a Cloudflare global, imports wrangler's or miniflare's modules, or imports the adapter by any path", async () => {
+  const root = await tree({
+    "apps/relay/src/worker.ts": `import { alarmTimers } from "./alarm"\nconst pair = new WebSocketPair()\nexport const door = [alarmTimers, pair, caches]\n`,
+    "apps/relay/src/alarm.ts": `export const alarmTimers = (state: DurableObjectState) => state\n`,
+    "apps/relay/src/core.ts": `export const pair = new WebSocketPair()\nexport const kept = caches.default\nexport const read = (state: DurableObjectState) => state\nexport const own = globalThis.HTMLRewriter\nexport const named = globalThis["DurableObject"]\nexport const fine = { caches: 1 }.caches\n`,
+    "apps/relay/src/program.ts": `import { alarmTimers } from "./alarm"\nimport { door } from "apps/relay/src/worker"\nexport const program = [alarmTimers, door]\n`,
+    "apps/relay/src/dev.ts": `import { unstable_dev } from "wrangler/dev"\nimport { Miniflare } from "miniflare"\nexport const dev = [unstable_dev, Miniflare]\n`,
+  })
+  const result = await check(root)
+  expect(result.violations.filter((one) => one.startsWith("apps/relay/"))).toEqual([
+    "apps/relay/src/core.ts:1: uses WebSocketPair, a Cloudflare global only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may use",
+    "apps/relay/src/core.ts:2: uses caches, a Cloudflare global only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may use",
+    "apps/relay/src/core.ts:3: uses DurableObjectState, a Cloudflare global only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may use",
+    "apps/relay/src/core.ts:4: uses HTMLRewriter, a Cloudflare global only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may use",
+    "apps/relay/src/core.ts:5: uses DurableObject, a Cloudflare global only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may use",
+    "apps/relay/src/dev.ts: only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may import miniflare",
+    "apps/relay/src/dev.ts: only the relay's Cloudflare adapter (apps/relay/src/worker.ts, apps/relay/src/alarm.ts) may import wrangler/dev",
+    "apps/relay/src/program.ts: imports apps/relay/src/alarm.ts, which only Cloudflare runs",
+    "apps/relay/src/program.ts: imports apps/relay/src/worker, which only Cloudflare runs",
   ])
 })

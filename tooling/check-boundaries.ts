@@ -34,6 +34,26 @@ export const importsOf = (syntax: ts.SourceFile): ImportOf[] => {
   return found
 }
 
+const CLOUDFLARE_GLOBAL = /^(WebSocketPair|HTMLRewriter|caches|DurableObject\w*)$/
+
+const isMemberName = (node: ts.Node): boolean => {
+  const { parent } = node
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return !(ts.isIdentifier(parent.expression) && parent.expression.text === "globalThis")
+  return (ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isPropertyDeclaration(parent) || ts.isMethodDeclaration(parent)) && parent.name === node
+}
+
+const cloudflareGlobalsIn = (syntax: ts.SourceFile): { readonly word: string; readonly line: number }[] => {
+  const found: { readonly word: string; readonly line: number }[] = []
+  const visit = (node: ts.Node): void => {
+    const named = ts.isIdentifier(node) && !isMemberName(node)
+    const indexed = ts.isStringLiteral(node) && ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node
+    if ((named || indexed) && CLOUDFLARE_GLOBAL.test(node.text)) found.push({ word: node.text, line: syntax.getLineAndCharacterOfPosition(node.getStart(syntax)).line + 1 })
+    ts.forEachChild(node, visit)
+  }
+  visit(syntax)
+  return found
+}
+
 export const checkBoundaries = async (root: string, files: BoundaryFilesystem = nodeFilesystem): Promise<BoundaryCheck> => {
   const sources: string[] = []
   const skipped = (name: string) => name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(name)
@@ -73,8 +93,10 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
   const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
   const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/") || specifier.startsWith("@mermaid-js/")
-  const cloudflareWorker = "apps/relay/src/worker.ts"
-  const isCloudflare = (specifier: string) => specifier.startsWith("cloudflare:") || specifier.startsWith("@cloudflare/") || specifier === "wrangler"
+  const cloudflareAdapter = ["apps/relay/src/worker.ts", "apps/relay/src/alarm.ts"]
+  const theAdapter = `the relay's Cloudflare adapter (${cloudflareAdapter.join(", ")})`
+  const isCloudflare = (specifier: string) => /^(cloudflare:|@cloudflare\/|wrangler(\/|$)|miniflare(\/|$))/.test(specifier)
+  const namesTheAdapter = (specifier: string) => /(^|\/)apps\/relay\/src\/(worker|alarm)(\.ts)?$/.test(specifier)
   const violations: string[] = []
   const graph = new Map<string, string[]>()
   for (const file of [...sources, ...runtimeOnly]) {
@@ -85,7 +107,9 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     const check = (specifier: string, typeOnly: boolean) => {
       if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
       if (isMermaid(specifier) && name !== mermaidLoader) violations.push(`${name}: only ${mermaidLoader} may import ${specifier}`)
-      if (isCloudflare(specifier) && name !== cloudflareWorker) violations.push(`${name}: only ${cloudflareWorker} may import ${specifier}`)
+      const inAdapter = cloudflareAdapter.includes(name)
+      if (isCloudflare(specifier) && !inAdapter) violations.push(`${name}: only ${theAdapter} may import ${specifier}`)
+      if (!specifier.startsWith(".") && namesTheAdapter(specifier) && !inAdapter) violations.push(`${name}: imports ${specifier}, which only Cloudflare runs`)
       if (!sourceSet.has(file)) return
       if (specifier.startsWith("@tauri-apps/") && !name.startsWith("apps/desktop/") && !name.startsWith("apps/mobile/")) violations.push(`${name}: native implementation imports ${specifier}`)
       if (!specifier.startsWith(".")) return
@@ -94,13 +118,14 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (target === undefined) return
       const targetName = relative(root, target)
       if (!typeOnly) edges.push(target)
-      if (targetName === cloudflareWorker) violations.push(`${name}: imports ${cloudflareWorker}, which only Cloudflare runs`)
+      if (cloudflareAdapter.includes(targetName) && !cloudflareAdapter.includes(name)) violations.push(`${name}: imports ${targetName}, which only Cloudflare runs`)
       if (name.startsWith("packages/") && targetName.startsWith("apps/")) violations.push(`${name}: shared code imports application ${targetName}`)
       if (name.startsWith("packages/kit/") && targetName.startsWith("packages/renderer/")) violations.push(`${name}: public kit imports application renderer ${targetName}`)
       if (name.startsWith("apps/daemon/") && /^apps\/(desktop|mobile|relay)\//.test(targetName)) violations.push(`${name}: daemon imports another runtime ${targetName}`)
       if (targetName.startsWith("packages/gardens/") && /^(apps\/daemon|packages\/(protocol|tend|kit|boards))\//.test(name)) violations.push(`${name}: only the renderer draws the garden views, and this imports ${targetName}`)
     }
     for (const { specifier, typeOnly } of importsOf(syntax)) check(specifier, typeOnly)
+    if (!cloudflareAdapter.includes(name)) for (const { word, line } of cloudflareGlobalsIn(syntax)) violations.push(`${name}:${line}: uses ${word}, a Cloudflare global only ${theAdapter} may use`)
     if (sourceSet.has(file)) graph.set(file, edges)
   }
 const PROGRAM_VOCABULARY = /\b(extension_ui_request|extension_ui_response|agent_settled|agent_start|message_update|message_end|tool_execution_start|tool_execution_update|tool_execution_end|get_entries|get_messages|get_session_stats|get_available_models|get_available_thinking_levels|set_thinking_level|set_model|compaction_start|compaction_end|followUp|follow_up|steeringMessages|followUpMessages|assistantMessageEvent|toolcall_end|control_request|control_response|control_cancel_request|can_use_tool|set_permission_mode|compact_boundary|content_block_start|content_block_delta|content_block_stop|input_json_delta|stream_event|command_lifecycle|CLAUDE_CONFIG_DIR|thread\/start|thread\/resume|thread\/fork|thread\/read|thread\/compact\/start|turn\/start|turn\/steer|turn\/interrupt|turn\/started|turn\/completed|item\/started|item\/completed|item\/agentMessage\/delta|requestApproval|requestUserInput|serverRequest\/resolved|acceptForSession|CODEX_HOME|session\/prompt|session\/update|session\/load|session\/request_permission|session\/set_config_option|agent_message_chunk|agent_thought_chunk|user_message_chunk|tool_call_update|available_commands_update|config_option_update|usage_update|OPENCODE_CONFIG_CONTENT)\b/g
