@@ -35,13 +35,18 @@ describe("defineRole checks the declaration when the file loads", () => {
     )
   })
 
-  test("a role names the component its board starts from with its toolkit; a name without its toolkit, or a role written before board, is told what to write", () => {
+  test("a role names the component its board starts from with its toolkit; a name without its toolkit, or a role written before board, is kept as written for the registry to answer from what is loaded", () => {
     expect(["board.garden", "pr.pull-request"].map((board) => defineRole(role({ board })).board)).toEqual(["board.garden", "pr.pull-request"] as never)
-    expect(() => defineRole(role({ board: "garden" }))).toThrow('role "builder": board "garden" names a component without its toolkit: write it as toolkit.name, as board.garden')
     expect(() => defineRole(role({ board: "board.two words" }))).toThrow('role "builder": board "board.two words" names no component: must name the component the board starts from, with its toolkit, as board: "board.garden"')
     const { board: _board, ...before } = role({})
     // @ts-expect-error
-    expect(() => defineRole({ ...before, template: "garden" })).toThrow('role "builder": template is named board now, and names the component the board starts from with its toolkit: write board: "board.garden" where you wrote template: "garden"')
+    const renamed = defineRole({ ...before, template: "pull-request" }).board
+    // @ts-expect-error
+    expect(() => defineRole({ ...before, template: 3 })).toThrow('role "builder": template is named board now, and names the component the board starts from with its toolkit, as board: "board.garden"')
+    expect([defineRole(role({ board: "garden" })).board, renamed]).toEqual([
+      { kind: "unplaced", field: "board", written: "garden" },
+      { kind: "unplaced", field: "template", written: "pull-request" },
+    ])
   })
 
   test("two listeners with one name are refused", () => {

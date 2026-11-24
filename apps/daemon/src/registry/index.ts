@@ -5,7 +5,7 @@ import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { openPicksOf, roleHeld, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
-import { componentOf } from "../../../../packages/tend/src/starts"
+import { boardRefusal } from "../../../../packages/tend/src/starts"
 import { callName, sourceName, toolOf, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, type Files } from "../../../../packages/world/src/index"
@@ -229,7 +229,11 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     if (held.length > 0) throw new Refused(held.join("; "))
     const carried = [...found.values()].flatMap(({ path, value }) => value.carries.flatMap((id) => carryRefusal(toolkits, value.id, id).map((why) => `${path}: ${why}`)))
     if (carried.length > 0) throw new Refused(carried.join("; "))
-    const unstarted = [...found.values()].flatMap(({ path, value }) => (componentOf({ toolkit: (id) => toolkits.get(id) ?? null }, value.board) === null ? [`${path}: ${value.id} starts its board from ${value.board}, which no toolkit declares: the closest are ${closest(value.board, componentsOf(toolkits.values())).join(", ")}`] : []))
+    const declared = componentsOf(toolkits.values())
+    const unstarted = [...found.values()].flatMap(({ path, value }) => {
+      const why = boardRefusal(value, declared)
+      return why === null ? [] : [`${path}: ${why}`]
+    })
     if (unstarted.length > 0) throw new Refused(unstarted.join("; "))
     const infos = roleInfos(roles, toolkits)
     const supervising = [...toolkits.values()].filter((toolkit) => toolkit.supervises !== null).sort((a, b) => a.id.localeCompare(b.id))

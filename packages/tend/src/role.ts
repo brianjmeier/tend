@@ -6,6 +6,10 @@ export type WorksIn = { readonly kind: "folder" } | { readonly kind: "worktree";
 
 export type WorksInDeclaration = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly repository: string }
 
+export type UnplacedBoard = { readonly kind: "unplaced"; readonly field: "board" | "template"; readonly written: string }
+
+export type RoleBoard = ComponentId | UnplacedBoard
+
 export type Role = {
   readonly id: RoleId
   readonly tools: readonly CallName[]
@@ -14,7 +18,7 @@ export type Role = {
   readonly skills: readonly Skill[]
   readonly settings: readonly SettingDecl[]
   readonly secrets: readonly SecretDecl[]
-  readonly board: ComponentId
+  readonly board: RoleBoard
   readonly helpers: readonly RoleId[]
   readonly worksIn: WorksIn
 }
@@ -38,13 +42,14 @@ const skillFile = (name: string, description: string, body: string): string => `
 
 const BOARD_WORDS = 'must name the component the board starts from, with its toolkit, as board: "board.garden"'
 
-const RENAMED_BOARD = 'is named board now, and names the component the board starts from with its toolkit: write board: "board.garden" where you wrote template: "garden"'
+const RENAMED_BOARD = 'is named board now, and names the component the board starts from with its toolkit, as board: "board.garden"'
 
-const boardOf = (declaration: object, fault: Fault): ComponentId => {
-  if ("template" in declaration) return fault("template", RENAMED_BOARD)
-  const board = (declaration as { readonly board?: unknown }).board
+const boardOf = (declaration: object, fault: Fault): RoleBoard => {
+  const written = declaration as { readonly board?: unknown; readonly template?: unknown }
+  if ("template" in declaration) return typeof written.template === "string" && written.template !== "" ? { kind: "unplaced", field: "template", written: written.template } : fault("template", RENAMED_BOARD)
+  const board = written.board
   if (typeof board !== "string") return fault("board", BOARD_WORDS)
-  if (isOneWord(board)) return fault("board", `${JSON.stringify(board)} names a component without its toolkit: write it as toolkit.name, as board.${board}`)
+  if (isOneWord(board)) return { kind: "unplaced", field: "board", written: board }
   const parsed = ComponentId.parse(board)
   return parsed.kind === "id" ? parsed.id : fault("board", `${JSON.stringify(board)} names no component: ${BOARD_WORDS}`)
 }

@@ -185,6 +185,7 @@ describe("the real build", () => {
     const root = await scratch()
     await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await writeFile(join(root, "code/toolkits/board.ts"), `import { defineToolkit } from "tend"\nexport default defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { garden: [] }, ended: async () => {} })\n`)
     await mkdir(join(root, "code/roles"), { recursive: true })
     await writeFile(join(root, "code/roles/gardener.ts"), `import { defineRole } from "tend"\nexport default defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })\n`)
     await mkdir(join(root, "older/toolkits"), { recursive: true })

@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { ComponentId, GARDENER, own, RoleId, type Region } from "../../../../packages/protocol/src/index"
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineRole, defineToolkit, done, fill } from "../../../../packages/tend/src/index"
-import { componentOf } from "../../../../packages/tend/src/starts"
+import { boardOfRole, componentOf } from "../../../../packages/tend/src/starts"
 import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
 import { entries, foldersOf, loadRegistry, toolkitsPicked, type Folder, type Loaded, type Registry } from "./index"
@@ -294,7 +294,7 @@ describe("the registry", () => {
       reviewer: garden,
       "safety-reviewer": garden,
     }
-    const after = Object.fromEntries(shipped.roles().map((info) => [info.id, componentOf(shipped, shipped.role(info.id)!.board)]))
+    const after = Object.fromEntries(shipped.roles().map((info) => [info.id, componentOf(shipped, boardOfRole(shipped.role(info.id)!)!)]))
     expect(after).toEqual(before as never)
     expect(["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "pr.pull-request"].map((id) => componentOf(shipped, ComponentId.spelled(id))?.length ?? null)).toEqual([2, 3, 0, 5, 3, 4])
   })
@@ -305,6 +305,25 @@ describe("the registry", () => {
     expect([await loadRegistry(unbound.files, unbound.load, ["/code"], []), await loadRegistry(unnamed.files, unnamed.load, ["/code"], [])]).toEqual([
       { kind: "refused", why: `${BOARD_FILE}: the component board.garden binds shelf.landed in its region "landable", which no loaded toolkit publishes: the closest are garden.tendy, garden.tendies, garden.asks` },
       { kind: "refused", why: "/code/roles/keeper.ts: keeper starts its board from board.gardn, which no toolkit declares: the closest are board.garden" },
+    ])
+  })
+
+  test("a role whose board names a component without its toolkit, or that still says template, is told to write the loaded ids whose name it wrote, or that none is loaded, naming the file", async () => {
+    const desk = (id: string) => defineToolkit({ id, name: `Toolkit ${id}`, settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: [], "pull-request": [] }, ended: async () => {} })
+    const { board: _board, ...before } = bare("keeper", [])
+    const keeper = (written: { readonly board: string } | { readonly template: string }) => ({ ...before, ...written }) as never
+    const answer = async (written: { readonly board: string } | { readonly template: string }): Promise<string> => {
+      const { files, load } = await planted({ "/code/toolkits/pr.ts": { default: desk("pr") }, "/code/toolkits/shop.ts": { default: { ...desk("shop"), components: { desk: [] } } }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole(keeper(written)) } })
+      const read = await loadRegistry(files, load, ["/code"], [])
+      return read.kind === "refused" ? read.why : read.kind
+    }
+    expect(await Promise.all([{ board: "pull-request" }, { board: "desk" }, { board: "lamp" }, { template: "garden" }, { template: "pull-request" }, { template: "lamp" }].map(answer))).toEqual([
+      '/code/roles/keeper.ts: role "keeper": board "pull-request" names a component without its toolkit: write board: "pr.pull-request"',
+      '/code/roles/keeper.ts: role "keeper": board "desk" names a component without its toolkit: write board: "pr.desk" or board: "shop.desk"',
+      '/code/roles/keeper.ts: role "keeper": board "lamp" names a component without its toolkit, and no loaded toolkit declares one called lamp: write board: "<toolkit>.lamp", naming the toolkit that declares it',
+      '/code/roles/keeper.ts: role "keeper": template is named board now, and names the component the board starts from with its toolkit: write board: "board.garden" where you wrote template: "garden"',
+      '/code/roles/keeper.ts: role "keeper": template is named board now, and names the component the board starts from with its toolkit: write board: "pr.pull-request" where you wrote template: "pull-request"',
+      '/code/roles/keeper.ts: role "keeper": template is named board now, and names the component the board starts from with its toolkit, and no loaded toolkit declares one called lamp: write board: "<toolkit>.lamp" where you wrote template: "lamp", naming the toolkit that declares it',
     ])
   })
 
