@@ -440,7 +440,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START))
     const data = b.roster.data()
     expect(data.tendies.map((tendy) => [tendy.id, tendy.role, tendy.parent])).toEqual([[b.roster.root()!, GARDENER, null]])
-    expect([data.tendies[0]!.board, data.roles.at(-1)!.id, data.asks, data.drawn, data.pages, data.threads, data.published]).toEqual([startingBoard("home"), GARDENER, [], [], [], [], []])
+    expect([data.tendies[0]!.board, data.roles.at(-1)!.id, data.asks, data.drawn, data.pages, data.threads]).toEqual([startingBoard("home"), GARDENER, [], [], [], []])
     await b.stop()
   })
 
@@ -506,7 +506,9 @@ describe("the roster", () => {
   })
 
   test("a Tendy whose board cannot be read is listed with its board in trouble, saying why, and every other Tendy is listed as it is", async () => {
-    const broken = defineToolkit({ id: "broken", name: "Broken", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: [{ id: "desk", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: { read: (() => "not a value") as never } } }] }, ended: async () => {} })
+    const desk = { id: "desk", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
+    const defined = defineToolkit({ id: "broken", name: "Broken", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: [desk] }, ended: async () => {} })
+    const broken = { ...defined, components: { desk: { params: [], regions: [{ ...desk, source: { name: "garden.canvas", params: { read: (() => "not a value") as never } } }] } } }
     const registry: Registry = { ...REGISTRY, toolkit: (id) => (id === broken.id ? broken : REGISTRY.toolkit(id)), role: (id) => (id === BUILDER ? { ...REGISTRY.role(BUILDER)!, board: ComponentId.spelled("broken.desk") } : REGISTRY.role(id)) }
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
     const tendy = await builderUnder(b, b.roster.root()!)

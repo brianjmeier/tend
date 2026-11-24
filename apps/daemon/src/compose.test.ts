@@ -5692,18 +5692,32 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     return automationsOn(await yolo({ under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }))
   }
 
+  const PANTRY: Region = { id: "pantry", title: "Pantry", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-list", source: { name: STOCKED, params: {} } }
+
+  const shownOnHome = async (daemon: Daemon): Promise<void> => {
+    const board = { kind: "home" }
+    await rpc(daemon, "boards.propose", daemon.app, { board, edit: { kind: "add", region: PANTRY } })
+    await rpc(daemon, "boards.lock", daemon.app, { board })
+  }
+
+  const readOnHome = (data: Data): Json | null => {
+    const read = data.tendies.find((one) => one.parent === null)?.readings?.find((one) => one.source.name === STOCKED)?.read
+    return read?.kind === "read" ? read.value : null
+  }
+
   const jarsOn = async (daemon: Daemon): Promise<number | null> => {
     const line = (await rpcAnswer(daemon, "tools.published", daemon.app, {})).find((one) => one.name === STOCKED)
     return line === undefined ? null : decoded(stocked, line.value).items.length
   }
 
-  test("what a picked tool publishes is read when the daemon starts: tools.published answers it to the app and the data carries it", async () => {
+  test("what a picked tool publishes is read when the daemon starts: tools.published answers it to the app, and the data carries it as Home's reading once Home's board shows it", async () => {
     const daemon = await onManualClock()
     const jars = await until(() => jarsOn(daemon), (seen) => seen !== null)
-    const data = (await firstData(daemon)).data
+    const unshown = readOnHome((await firstData(daemon)).data)
+    await shownOnHome(daemon)
+    const shown = readOnHome((await until(() => firstData(daemon), (seen) => readOnHome(seen.data) !== null)).data)
     await daemon.stop()
-    expect(jars).toBe(0)
-    expect(data.published.map((one) => [one.name, one.value])).toEqual([[STOCKED, { from: "pantry", items: [] }]])
+    expect([jars, unshown, shown]).toEqual([0, null, { from: "pantry", items: [] }])
   })
 
   test("after an hour the pantry's listener has stocked a jar with no Tendy started, and a data frame carries the new list with no new request", async () => {
@@ -5719,7 +5733,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
       frames.text = frames.text.slice(frames.text.indexOf("\n") + 1)
       return framed(read, line).data
     }
-    const first = await next()
+    await shownOnHome(daemon)
     daemon.clock.advance(HOUR_MS)
     const jars = await until(
       async () => {
@@ -5728,12 +5742,14 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
       },
       (seen) => seen !== null && seen > 0,
     )
-    const stockedIn = (data: Data): number => decoded(stocked, data.published.find((one) => one.name === STOCKED)?.value).items.length
+    const stockedIn = (data: Data): number => {
+      const value = readOnHome(data)
+      return value === null ? 0 : decoded(stocked, value).items.length
+    }
     const after = await until(next, (data) => stockedIn(data) > 0)
     await reader.cancel()
     const launches = daemon.program.launches().length
     await daemon.stop()
-    expect(first.published.map((one) => one.name)).toEqual([STOCKED])
     expect(jars).toBeGreaterThan(0)
     expect(stockedIn(after)).toBeGreaterThan(0)
     expect(launches).toBe(0)
@@ -5742,14 +5758,14 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
   test("a daemon on a linked machine reads no published value before it hears from Home which Tendy is the root, and once it has, publishes what its own tools read as its own", async () => {
     const under = await scratch()
     const alone = await daemonOf(await composedAs(linkedAs(mintLinkCredential(realWorld()), () => {}), under, []), under)
-    const unheard = (await firstData(alone)).data.published
+    const unheard = await rpcAnswer(alone, "tools.published", alone.app, {})
     await alone.stop()
     const pair = await linkedPair("yolo")
     const jars = await until(() => jarsOn(pair.far()), (seen) => seen !== null)
-    const data = (await firstData(pair.far())).data
+    const lines = await rpcAnswer(pair.far(), "tools.published", pair.far().app, {})
     await pair.stop()
     expect([unheard, jars]).toEqual([[], 0])
-    expect(data.published.map((one) => [one.name, one.value])).toEqual([[STOCKED, { from: "pantry", items: [] }]])
+    expect(lines.map((one) => [one.name, one.value])).toEqual([[STOCKED, { from: "pantry", items: [] }]])
   })
 })
 

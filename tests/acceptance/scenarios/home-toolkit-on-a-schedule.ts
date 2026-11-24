@@ -58,7 +58,7 @@ export const homeToolkitOnASchedule: Scenario = {
 
     const data = await home.data()
     expect(homeOf(data)?.board.template.regions).toContainEqual(pantryRegion)
-    expect(data.published.map((one) => one.name)).toContain(STOCKED)
+    expect(homeOf(data)?.readings?.find((one) => one.source.name === STOCKED)?.read.kind).toBe("read")
     expect(await home.call("tendies.list", {}, PERSON)).toEqual(before)
     expect(daemons.program(0).launches()).toHaveLength(0)
   },

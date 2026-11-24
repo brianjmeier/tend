@@ -11,7 +11,6 @@ import {
   type MachineEntry,
   type PageFormat,
   type PageId,
-  type Published,
   type Region,
   type ComponentId,
   type ListedComponent,
@@ -58,7 +57,6 @@ export type Data = {
   readonly drawn: readonly Drawn[]
   readonly pages: readonly DrawnPage[]
   readonly threads: readonly Thread[]
-  readonly published: readonly Published[]
   readonly waiting: readonly WaitingCall[]
   readonly machines: readonly MachineEntry[]
   readonly automations: readonly GardenAutomations[]

@@ -74,7 +74,7 @@ describe("the fixture", () => {
       "garden.canvas": true,
       "garden.conversation": true,
       "garden.drawing": data.drawn.length > 0,
-      [LEASES]: data.published.some((one) => one.name === LEASES),
+      [LEASES]: data.tendies.some((tendy) => (tendy.readings ?? []).some((one) => one.source.name === LEASES)),
     }
     sources.forEach((source) => expect([source, fed[source]]).toEqual([source, true]))
   })

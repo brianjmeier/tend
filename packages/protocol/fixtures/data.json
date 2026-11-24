@@ -1249,31 +1249,6 @@
         "mark": null
       }
     ],
-    "published": [
-      {
-        "name": "databases.leases",
-        "value": {
-          "from": "databases",
-          "items": [
-            {
-              "id": "db-1",
-              "title": "db-1",
-              "end": "t-moss",
-              "word": null,
-              "tone": "plain"
-            },
-            {
-              "id": "db-2",
-              "title": "db-2",
-              "end": "t-fern",
-              "word": "idle 20 h",
-              "tone": "warn"
-            }
-          ]
-        },
-        "at": "2026-11-11T11:29:00.000Z"
-      }
-    ],
     "waiting": [
       {
         "id": "call-1",

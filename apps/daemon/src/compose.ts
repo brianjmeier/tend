@@ -381,7 +381,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       drawn: drawing.drawn(),
       pages: drawing.pages(),
       threads: commenting.shown(),
-      published: schedule === null ? [] : schedule.published(),
       waiting: waits.listed(),
       machines: machines.entries(),
       automationsOf: (garden) => automationsOf(settings.read(garden, AUTOMATIONS)),

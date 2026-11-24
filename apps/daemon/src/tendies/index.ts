@@ -1613,7 +1613,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     lines: () => alive().map(line),
     archived,
     archivedEntries,
-    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [], automations: [], deletions: archived().filter((line) => line.deletion !== null) }),
+    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], deletions: archived().filter((line) => line.deletion !== null) }),
     follow,
     cut,
     revive,

@@ -9,7 +9,6 @@ import {
   GARDENER,
   machineEntry,
   pageFormat,
-  published,
   regionOf,
   roleInfo,
   thread,
@@ -51,13 +50,16 @@ export const dataContract = (name: string, make: () => Data): void => {
       expect(roots.map((tendy) => tendy.role)).toEqual([GARDENER])
     })
 
-    test("no role, Tendy, ask, page, draw on a region, thread or published value is held twice", () => {
+    test("holds what the page draws and nothing more: a value a toolkit publishes reaches the page only as a reading of the Tendy whose board shows it", () => {
+      expect(Object.keys(data).sort()).toEqual(["asks", "automations", "deletions", "drawn", "machines", "pages", "roles", "tendies", "threads", "waiting"])
+    })
+
+    test("no role, Tendy, ask, page, draw on a region or thread is held twice", () => {
       expect(repeated(data.roles.map((role) => role.id))).toEqual([])
       expect(repeated(data.tendies.map((tendy) => tendy.id))).toEqual([])
       expect(repeated(data.asks.map((each) => each.id))).toEqual([])
       expect(repeated(data.pages.map((page) => `${page.tendy} ${page.page}`))).toEqual([])
       expect(repeated(data.threads.map((each) => each.id))).toEqual([])
-      expect(repeated(data.published.map((one) => one.name))).toEqual([])
       expect(repeated(data.drawn.map((drawn) => `${drawn.by} ${drawn.region}`))).toEqual([])
       expect(repeated(data.waiting.map((one) => one.id))).toEqual([])
     })
@@ -70,7 +72,6 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.drawn.forEach((drawn) => expectDecodes(view, drawn.view))
       data.pages.forEach((page) => expectDecodes(pageFormat, page.format))
       data.threads.forEach((each) => expectDecodes(thread, each))
-      data.published.forEach((one) => expectDecodes(published, one))
       data.waiting.forEach((one) => expectDecodes(waitingCall, one))
       data.machines.forEach((one) => expectDecodes(machineEntry, one))
     })

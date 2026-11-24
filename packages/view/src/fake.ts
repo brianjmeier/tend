@@ -214,9 +214,6 @@ export const fixture = (): Data => ({
       mark: null,
     },
   ],
-  published: [
-    { name: LEASES, value: LEASES_VALUE, at: "2026-11-11T11:29:00.000Z" },
-  ],
   waiting: [
     { id: "call-1", procedure: "tendies.say", about: { kind: "tendy", tendy: REED }, machine: "devbox", at: "2026-11-11T11:25:00.000Z", hand: { kind: "person" }, refused: null },
     {
