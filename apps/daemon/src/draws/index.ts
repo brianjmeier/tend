@@ -1,4 +1,4 @@
-import { decodeWith, list, madeOrUnknown, maker, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { bindsSource, decodeWith, list, madeOrUnknown, maker, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
 import { heldPress, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
@@ -57,7 +57,7 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
   return read.kind === "decoded" ? { kind: "kept", part: read.value } : { kind: "unread" }
 }
 
-const fillable = (board: GardenBoard): readonly RegionId[] => board.template.regions.filter((one) => FILLED_BY_TENDY.includes(one.source.name)).map((one) => one.id as RegionId)
+const fillable = (board: GardenBoard): readonly RegionId[] => board.template.regions.filter(bindsSource).filter((one) => FILLED_BY_TENDY.includes(one.source.name)).map((one) => one.id as RegionId)
 
 const pointsAt = (view: View, tendy: TendyId, page: PageId): boolean => view.kind === "page" && view.tendy === tendy && view.page === page
 

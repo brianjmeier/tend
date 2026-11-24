@@ -455,7 +455,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, starts })
     const running = await builderUnder(b, b.roster.root()!)
     const locked = await builderUnder(b, b.roster.root()!)
-    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => CORE_SOURCES, touched: () => {} })
+    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => ({ sources: CORE_SOURCES, components: {} }), touched: () => {} })
     const dropped = await laid.propose({ kind: "tendy", tendy: locked }, { kind: "remove", region: "canvas" }, PERSON)
     expect([dropped.kind, await laid.lock({ kind: "tendy", tendy: locked })]).toEqual(["proposed", { kind: "changed" }])
     const shown = (tendy: TendyId) => b.roster.data().tendies.find((one) => one.id === tendy)!.board

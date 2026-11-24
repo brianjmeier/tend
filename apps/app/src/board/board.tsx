@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover"
 import { Component, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
-import { COMPONENTS, declaredIn, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
+import { bindsSource, COMPONENTS, declaredIn, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
@@ -46,13 +46,13 @@ function RegionBody({ region, view, trouble }: { readonly region: Region; readon
   const name = region.title ?? region.id
   if (trouble !== null) return <RegionTrouble words={`${name} cannot be drawn: ${trouble}`} />
   const component = region.component
-  if (view === null || !isComponent(component)) {
+  if (view === null || !bindsSource(region) || !isComponent(component)) {
     return (
       <>
         <RegionHeading title={region.title} count={null} voice="quiet" end={null} />
         <p className="m-0 flex items-center gap-2 text-meta text-muted">
           <Icon name="clock" size={13} />
-          Nothing from {region.source.name} yet.
+          Nothing from {bindsSource(region) ? region.source.name : region.component} yet.
         </p>
       </>
     )

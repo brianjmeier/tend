@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, type GardenBoard, type Json, type Proposer, type Region, type SourceCatalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { bindsSource, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, type GardenBoard, type Json, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -22,7 +22,8 @@ const GONE = TendyId.spelled("t-gone")
 const HOME_BOARD: Subject = { kind: "home" }
 const FERN_BOARD: Subject = { kind: "tendy", tendy: FERN }
 
-const STOCKED: SourceCatalogue = { ...CORE_SOURCES, "pantry.stocked": { shape: "list", params: [] } }
+const STOCKED: Catalogue = { sources: { ...CORE_SOURCES, "pantry.stocked": { shape: "list", params: [] } }, components: {} }
+const CORE: Catalogue = { sources: CORE_SOURCES, components: {} }
 
 const running: Region = { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
 const pantry: Region = { id: "pantry", title: "Pantry", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pantry.stocked", params: {} } }
@@ -35,7 +36,7 @@ type Bench = {
   readonly boards: Boards
   readonly places: Map<TendyId, Place>
   readonly touches: () => number
-  catalogue: SourceCatalogue
+  catalogue: Catalogue
   board(tendy: TendyId): GardenBoard
 }
 
@@ -149,7 +150,7 @@ describe("a kept board", () => {
   test("lock is refused while a proposal no longer applies, in the helper's words, and the board is left as it was", async () => {
     const on = await bench()
     const id = await proposalOf(on, HOME_BOARD, pantry, PERSON)
-    on.catalogue = CORE_SOURCES
+    on.catalogue = CORE
     const answer = await on.boards.lock(HOME_BOARD)
     expect(answer.kind).toBe("refused")
     expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toStartWith('The proposal that adds "pantry" no longer applies: Region "pantry": "pantry.stocked" is not a source.')
@@ -161,7 +162,7 @@ describe("a kept board", () => {
     const on = await bench()
     await proposalOf(on, HOME_BOARD, pantry, PERSON)
     await on.boards.lock(HOME_BOARD)
-    on.catalogue = CORE_SOURCES
+    on.catalogue = CORE
     const again = await reopened(on)
     expect(again.board(HOME).template.regions).toContainEqual(pantry)
   })
@@ -277,7 +278,7 @@ describe("a kept board", () => {
     const on = await bench()
     const kept = { template: { id: "home", regions: startingBoard("home").template.regions }, proposals: [] }
     await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
-    expect([on.board(HOME), troublesOf(on.board(HOME), CORE_SOURCES)]).toEqual([kept as never, []])
+    expect([on.board(HOME), troublesOf(on.board(HOME), CORE)]).toEqual([kept as never, []])
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
     expect([on.board(HOME).template.id, ids(on.board(HOME).template.regions)]).toEqual(["home", ["gardens", "asks", "running"]])
@@ -288,7 +289,7 @@ describe("a kept board", () => {
     const kept = { template: { id: "home", regions: [...startingBoard("home").template.regions, queue] }, proposals: [] }
     await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
     expect(on.board(HOME)).toEqual(kept as never)
-    expect(troublesOf(on.board(HOME), CORE_SOURCES)).toEqual([{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }])
+    expect(troublesOf(on.board(HOME), CORE)).toEqual([{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }])
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "queue", "running"])
@@ -298,7 +299,7 @@ describe("a kept board", () => {
     const on = await bench()
     const kept = { template: { id: "home", regions: startingBoard("home").template.regions }, proposals: [{ id: "p-queue", edit: { kind: "add", region: queue }, by: { kind: "person" }, at: new Date(FAKE_START).toISOString() }] }
     await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
-    expect([on.board(HOME), troublesOf(on.board(HOME), CORE_SOURCES)]).toEqual([kept as never, [{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }]])
+    expect([on.board(HOME), troublesOf(on.board(HOME), CORE)]).toEqual([kept as never, [{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }]])
     expect(await on.boards.drop(HOME_BOARD, "p-queue")).toEqual({ kind: "changed" })
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
@@ -309,7 +310,7 @@ describe("a kept board", () => {
     const on = await bench()
     await proposalOf(on, HOME_BOARD, pantry, PERSON)
     await on.boards.lock(HOME_BOARD)
-    expect([troublesOf(on.board(HOME), STOCKED), troublesOf(on.board(HOME), CORE_SOURCES)]).toEqual([
+    expect([troublesOf(on.board(HOME), STOCKED), troublesOf(on.board(HOME), CORE)]).toEqual([
       [],
       [{ region: "pantry", why: "pantry.stocked is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." }],
     ])
@@ -434,9 +435,9 @@ describe("the catalogue a region may bind to", () => {
       "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["pantry.look", "garden.look"]) },
     })
     const catalogue = catalogueOf(registry, toolkitsPicked(registry))
-    expect(Object.keys(catalogue).sort()).toEqual([...Object.keys(CORE_SOURCES), "garden.beds", "pantry.stocked"].sort())
-    expect(catalogue["pantry.stocked"]).toEqual({ shape: "list", params: [] })
-    expect(catalogue["garden.tendy"]).toEqual(CORE_SOURCES["garden.tendy"]!)
+    expect(Object.keys(catalogue.sources).sort()).toEqual([...Object.keys(CORE_SOURCES), "garden.beds", "pantry.stocked"].sort())
+    expect(catalogue.sources["pantry.stocked"]).toEqual({ shape: "list", params: [] })
+    expect(catalogue.sources["garden.tendy"]).toEqual(CORE_SOURCES["garden.tendy"]!)
   })
 })
 
@@ -448,7 +449,7 @@ describe("the stock board a Fixer gets", () => {
     const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const board = startedBoard(loaded.registry, RoleId.spelled("fixer"), [])
-    const region = board.template.regions.find((one) => one.source.name === "pr.landable")
+    const region = board.template.regions.filter(bindsSource).find((one) => one.source.name === "pr.landable")
     expect([region?.title, region?.component, parseTemplate(board.template, catalogueOf(loaded.registry, toolkitsPicked(loaded.registry))).kind]).toEqual(["May merge", "bound-list", "template"])
     const data = fixture()
     const owner = data.tendies[1]!

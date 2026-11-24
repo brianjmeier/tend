@@ -1,5 +1,6 @@
-import { AREA_KEYS, COMPONENTS, EDIT_KEYS, editTemplate, isComponent, GRID_COLUMNS, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type GridArea, type Refused, type Region, type SourceCatalogue, type Template } from "./garden-template"
-import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, struct, text, type Refuse } from "./decode"
+import { AREA_KEYS, bindsSource, COMPONENT_DEPTH, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, isComponent, GRID_COLUMNS, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
+import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
+import { ComponentId } from "./ids"
 
 export type Proposer =
   | { readonly kind: "person" }
@@ -37,7 +38,7 @@ const onShownRegions = (board: GardenBoard, proposals: readonly Proposal[]): rea
     return shown ? [...kept, proposal] : kept
   }, [])
 
-const pendingOf = (board: GardenBoard, catalogue: SourceCatalogue): Pending =>
+const pendingOf = (board: GardenBoard, catalogue: Catalogue): Pending =>
   board.proposals.reduce<Pending>((pending, proposal) => {
     const outcome = editTemplate(pending.template, proposal.edit, catalogue)
     if (outcome.kind === "edited") return { ...pending, template: outcome.template }
@@ -48,7 +49,7 @@ export const withProposal = (
   board: GardenBoard,
   edit: unknown,
   made: { readonly id: string; readonly by: Proposer; readonly at: string },
-  catalogue: SourceCatalogue,
+  catalogue: Catalogue,
 ): Changed => {
   if (board.proposals.length >= PROPOSALS_PER_BOARD) return refused(`The board already holds ${PROPOSALS_PER_BOARD} waiting proposals, the most it takes. Drop or lock some first.`)
   const waiting = pendingOf(board, catalogue).template
@@ -75,21 +76,44 @@ export type RegionTrouble = { readonly region: string; readonly why: string }
 
 export const regionTrouble = struct<RegionTrouble>({ region: text, why: text })
 
-const troubleOf = (region: Region, sources: SourceCatalogue): string | null => {
+const troubleOf = (region: Region, catalogue: Catalogue, depth: number): string | null => {
+  if (!bindsSource(region)) return declaredTrouble(region.component, catalogue, depth + 1)
   if (!isComponent(region.component)) return `${region.component} is a component this version of Tend does not draw.`
-  if (!Object.hasOwn(sources, region.source.name)) return `${region.source.name} is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.`
+  if (!Object.hasOwn(catalogue.sources, region.source.name)) return `${region.source.name} is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.`
   return null
 }
 
-export const troublesOf = (board: GardenBoard, sources: SourceCatalogue): readonly RegionTrouble[] =>
+const declaredTrouble = (id: ComponentId, catalogue: Catalogue, depth: number): string | null => {
+  const regions = declaredComponentOf(catalogue, id)
+  if (regions === null) return `${id} is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.`
+  if (depth > COMPONENT_DEPTH) return `${id} sits more than ${COMPONENT_DEPTH} components deep, and a component shows others at most ${COMPONENT_DEPTH} deep.`
+  const inner = regions.map((region) => ({ region: region.id, why: troubleOf(region, catalogue, depth) })).find((one) => one.why !== null)
+  return inner === undefined ? null : `${id}'s region "${inner.region}": ${inner.why}`
+}
+
+export const troublesOf = (board: GardenBoard, catalogue: Catalogue): readonly RegionTrouble[] =>
   shownRegions(board).flatMap((region) => {
-    const why = troubleOf(region, sources)
+    const why = troubleOf(region, catalogue, 0)
     return why === null ? [] : [{ region: region.id, why }]
+  })
+
+export type ListedComponent = { readonly id: ComponentId; readonly regions: readonly Region[] }
+
+const reached = (regions: readonly Region[], catalogue: Catalogue, seen: readonly ComponentId[]): readonly ComponentId[] =>
+  regions.reduce<readonly ComponentId[]>((found, region) => {
+    if (bindsSource(region) || found.includes(region.component)) return found
+    return reached(declaredComponentOf(catalogue, region.component) ?? [], catalogue, [...found, region.component])
+  }, seen)
+
+export const componentsShown = (board: GardenBoard, catalogue: Catalogue): readonly ListedComponent[] =>
+  reached(shownRegions(board), catalogue, []).flatMap((id) => {
+    const regions = declaredComponentOf(catalogue, id)
+    return regions === null ? [] : [{ id, regions }]
   })
 
 export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
 
-export const locked = (board: GardenBoard, catalogue: SourceCatalogue): Changed => {
+export const locked = (board: GardenBoard, catalogue: Catalogue): Changed => {
   const pending = pendingOf(board, catalogue)
   if (pending.stale.length > 0) return refused(`${pending.stale.join(" ")} Drop it, then lock.`)
   return { kind: "board", board: lockedBoard(pending.template) }
@@ -115,21 +139,24 @@ const decodeParams = (value: unknown, where: string, refuse: Refuse): Record<str
 
 const decodeDrawnRegion = (value: unknown, where: string, refuse: Refuse): Region => {
   const region = decodeRegion(value, where, refuse)
-  if (!isComponent(region.component)) refuse(`${where}.component must be one of ${Object.keys(COMPONENTS).join(", ")}`)
+  if (bindsSource(region) && !isComponent(region.component)) refuse(`${where}.component must be one of ${Object.keys(COMPONENTS).join(", ")}, or a component a toolkit declares, as board.garden`)
   return region
 }
 
 const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => {
-  const record = expectExactRecord(value, REGION_KEYS, where, refuse)
+  const shows = expectRecord(value, where, refuse)
+  const record = expectExactRecord(value, Object.hasOwn(shows, "source") ? REGION_KEYS : DECLARED_REGION_KEYS, where, refuse)
+  const placed = { id: expectNonEmptyString(record.id, `${where}.id`, refuse), title: expectNullableString(record.title, `${where}.title`, refuse), area: decodeArea(record.area, `${where}.area`, refuse) }
+  if (!Object.hasOwn(record, "source")) return { ...placed, component: ComponentId.decode(record.component, `${where}.component`, refuse) }
   const source = expectExactRecord(record.source, SOURCE_KEYS, `${where}.source`, refuse)
   return {
-    id: expectNonEmptyString(record.id, `${where}.id`, refuse),
-    title: expectNullableString(record.title, `${where}.title`, refuse),
-    area: decodeArea(record.area, `${where}.area`, refuse),
+    ...placed,
     component: expectNonEmptyString(record.component, `${where}.component`, refuse),
     source: { name: expectNonEmptyString(source.name, `${where}.source.name`, refuse), params: decodeParams(source.params, `${where}.source.params`, refuse) },
   }
 }
+
+export const listedComponent = struct<ListedComponent>({ id: ComponentId, regions: list({ decode: decodeRegion } as Decoder<Region>) })
 
 export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): Template => {
   const record = expectExactRecord(value, TEMPLATE_KEYS, where, refuse)

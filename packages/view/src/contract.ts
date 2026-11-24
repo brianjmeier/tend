@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   ask,
+  bindsSource,
   CORE_SOURCES,
   decodeGardenBoard,
   decodeWith,
@@ -114,7 +115,7 @@ export const dataContract = (name: string, make: () => Data): void => {
 
     test("a Tendy draws only into a region of its own board that is left to it: its canvas or a drawing", () => {
       data.drawn.forEach((drawn) => {
-        const region = tendyOf(drawn.by)?.board.template.regions.find((each) => each.id === drawn.region)
+        const region = tendyOf(drawn.by)?.board.template.regions.filter(bindsSource).find((each) => each.id === drawn.region)
         expect([drawn.by, drawn.region, LEFT_TO_ITS_TENDY.has(CORE_SOURCES[region?.source.name ?? ""]?.shape ?? "list")]).toEqual([drawn.by, drawn.region, true])
       })
     })
@@ -136,6 +137,7 @@ export const dataContract = (name: string, make: () => Data): void => {
       const names = new Set(data.published.map((one) => one.name))
       data.tendies.forEach((tendy) =>
         tendy.board.template.regions
+          .filter(bindsSource)
           .filter((region) => CORE_SOURCES[region.source.name] === undefined)
           .forEach((region) => expect([region.source.name, names.has(region.source.name)]).toEqual([region.source.name, true])),
       )

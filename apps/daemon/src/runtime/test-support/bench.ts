@@ -231,7 +231,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
-  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => CORE_SOURCES, touched: changes.touch })
+  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => ({ sources: CORE_SOURCES, components: {} }), touched: changes.touch })
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"

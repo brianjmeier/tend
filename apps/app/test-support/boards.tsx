@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
+import { bindsSource, own, RoleId, TendyId, type Region, type Template } from "../../../packages/protocol/src/index"
 import type { Board, BoardRegion, Choice, FaceState, FloatingTendy, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { TimersContext } from "../src/kit/timers"
@@ -123,6 +123,7 @@ const TROUBLES = [{ role: "Pantry", words: "disk 94%" }]
 
 const viewOf = (scene: Scene, of: TendyId, region: Region, header: SourceView): SourceView | null => {
   const rows = rowsOf(scene, of)
+  if (!bindsSource(region)) return null
   if (region.source.name === "garden.tendy") return header
   if (region.source.name === "garden.tendies") return { shape: "tendies", view: { tendies: rows } }
   if (region.source.name === "garden.asks") return { shape: "asks", view: { asks: [], troubles: of === HOME ? TROUBLES : [], names: [], deletions: [], waiting: [] } }

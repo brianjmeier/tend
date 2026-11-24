@@ -1,14 +1,17 @@
 import { describe, expect, test } from "bun:test"
 
-import { addedOneByOne, CATALOGUE, HOME_TEMPLATE, taken } from "../test-support/garden-boards"
-import { addRegion, COMPONENTS, editTemplate, moveRegion, parseTemplate, sourceKey, type Region, type Template } from "./garden-template"
+import { addedOneByOne, CATALOGUE, HOME_TEMPLATE, SOURCES, sourcesOnly, taken } from "../test-support/garden-boards"
+import type { ComponentId } from "./ids"
+import { addRegion, bindsSource, COMPONENTS, editTemplate, moveRegion, nestingOf, nestingWords, parseTemplate, sourceKey, type Catalogue, type Region, type Template } from "./garden-template"
 
 type Built = { readonly id: string; readonly regions: readonly unknown[] }
 
 const parsed = (input: Built): Template => taken(addedOneByOne(input, CATALOGUE))
 
-const refusals = (input: Built): readonly string[] => {
-  const outcome = addedOneByOne(input, CATALOGUE)
+const refusals = (input: Built): readonly string[] => refusalsIn(input, CATALOGUE)
+
+const refusalsIn = (input: Built, catalogue: Catalogue): readonly string[] => {
+  const outcome = addedOneByOne(input, catalogue)
   if (outcome.kind === "template") throw new Error("the template was taken")
   return outcome.reasons
 }
@@ -35,13 +38,13 @@ describe("a template built one added region at a time", () => {
 
   test("an unknown source is refused with the names of the sources this catalogue registers", () => {
     const [reason] = refusals(lone({ ...sidebar, source: { name: "github.pull", params: { repo: "acme/billing" } } }))
-    expect(reason).toBe(`Region "sidebar": "github.pull" is not a source. The sources are: ${Object.keys(CATALOGUE).sort().join(", ")}.`)
+    expect(reason).toBe(`Region "sidebar": "github.pull" is not a source. The sources are: ${Object.keys(SOURCES).sort().join(", ")}.`)
   })
 
   test("the sources are whatever the caller registers: a name the catalogue lacks is refused, one it adds is taken", () => {
     const pulls = { ...sidebar, component: "bound-list", source: { name: "gitlab.merges", params: { project: "acme" } } }
     expect(addedOneByOne(lone(pulls), CATALOGUE).kind).toBe("refused")
-    expect(addedOneByOne(lone(pulls), { ...CATALOGUE, "gitlab.merges": { shape: "list", params: ["project"] } }).kind).toBe("template")
+    expect(addedOneByOne(lone(pulls), sourcesOnly({ ...SOURCES, "gitlab.merges": { shape: "list", params: ["project"] } })).kind).toBe("template")
   })
 
   test("a source the component cannot show is refused with the sources it can show", () => {
@@ -60,7 +63,7 @@ describe("a template built one added region at a time", () => {
     expect(refusals(lone({ ...sidebar, component: "gardens-lst", area: { column: 0, row: 1, columns: 3, rows: 1 }, source: { name: "nowhere", params: {} } }))).toEqual([
       `Region "sidebar": "gardens-lst" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`,
       'Region "sidebar": column must be a whole number from 1 to 12.',
-      `Region "sidebar": "nowhere" is not a source. The sources are: ${Object.keys(CATALOGUE).sort().join(", ")}.`,
+      `Region "sidebar": "nowhere" is not a source. The sources are: ${Object.keys(SOURCES).sort().join(", ")}.`,
     ])
   })
 
@@ -191,7 +194,7 @@ describe("how much a template takes", () => {
   })
   const cells = (count: number) => ({ id: "cells", regions: Array.from({ length: count }, (_, index) => cell(index)) })
   const longParams = (count: number) => Array.from({ length: count }, (_, index) => `p${index}`)
-  const wide = (params: readonly string[]) => ({ ...CATALOGUE, "wide.list": { shape: "list" as const, params } })
+  const wide = (params: readonly string[]) => sourcesOnly({ ...SOURCES, "wide.list": { shape: "list" as const, params } })
   const listing = (params: Record<string, string>) => ({ ...sidebar, component: "bound-list", source: { name: "wide.list", params } })
   const filled = (names: readonly string[], value: string) => Object.fromEntries(names.map((name) => [name, value]))
 
@@ -216,7 +219,7 @@ describe("how much a template takes", () => {
 
   test("a source's name takes 128 characters and no more", () => {
     const named = (name: string) => lone({ ...sidebar, component: "bound-list", source: { name, params: {} } })
-    expect(addedOneByOne(named("s".repeat(128)), { ...CATALOGUE, ["s".repeat(128)]: { shape: "list", params: [] } }).kind).toBe("template")
+    expect(addedOneByOne(named("s".repeat(128)), sourcesOnly({ ...SOURCES, ["s".repeat(128)]: { shape: "list", params: [] } })).kind).toBe("template")
     expect(refusals(named("s".repeat(129)))).toEqual(['Region "sidebar": a source\'s name is at most 128 characters, not 129. Use a shorter one.'])
   })
 
@@ -266,13 +269,13 @@ describe("an edit to a template holding a region whose source is gone", () => {
     expect(editTemplate(holding, { kind: "move", region: "running", area: { column: 1, row: 6, columns: 8, rows: 1 } }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "running" and "pulls" overlap.'] })
     expect(editTemplate(holding, { kind: "add", region: { ...stale, id: "again", area: { column: 1, row: 8, columns: 12, rows: 1 } } }, CATALOGUE)).toEqual({
       kind: "refused",
-      reasons: [`Region "again": "gone.list" is not a source. The sources are: ${Object.keys(CATALOGUE).sort().join(", ")}.`],
+      reasons: [`Region "again": "gone.list" is not a source. The sources are: ${Object.keys(SOURCES).sort().join(", ")}.`],
     })
   })
 })
 
 describe("a source that takes no parameters", () => {
-  const bare = { ...CATALOGUE, "garden.tendies": { shape: "tendies" as const, params: [] } }
+  const bare = sourcesOnly({ ...SOURCES, "garden.tendies": { shape: "tendies" as const, params: [] } })
   const tendies = { id: "tendies", title: null, area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
 
   test("is bound with no parameters, and one given a parameter is told it takes none", () => {
@@ -299,7 +302,7 @@ describe("a whole template parsed at once", () => {
       kind: "refused",
       reasons: [
         `Region "first": "chart" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`,
-        `Region "second": "nowhere" is not a source. The sources are: ${Object.keys(CATALOGUE).sort().join(", ")}.`,
+        `Region "second": "nowhere" is not a source. The sources are: ${Object.keys(SOURCES).sort().join(", ")}.`,
       ],
     })
     expect(refusals(input)).toHaveLength(1)
@@ -323,6 +326,63 @@ describe("a whole template parsed at once", () => {
   test("keeps only the parameters a source takes, in the order the catalogue names them", () => {
     const shuffled = { ...sidebar, component: "bound-list", source: { name: "github.pulls", params: { which: "open", repo: "acme/billing" } } }
     const read = whole(lone(shuffled))
-    expect(read.kind === "template" && Object.keys(read.template.regions[0]!.source.params)).toEqual(["repo", "which"])
+    const [region] = read.kind === "template" ? read.template.regions : []
+    expect(region !== undefined && bindsSource(region) && Object.keys(region.source.params)).toEqual(["repo", "which"])
+  })
+})
+
+describe("a region that shows a component a toolkit declared", () => {
+  const small: readonly Region[] = [{ id: "pulls", title: "Pulls", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }]
+  const shows = (id: string, component: string, column: number): Region => ({ id, title: null, area: { column, row: 1, columns: 6, rows: 1 }, component: component as ComponentId })
+  const DECLARED: Catalogue = { sources: SOURCES, components: { "pr.small": small, "pr.desk": [shows("left", "pr.small", 1)], "review.wall": [shows("right", "pr.small", 7)] } }
+
+  test("is named <toolkit>.<name>, carries no source, and is kept as that name and nothing more", () => {
+    const template = taken(addedOneByOne(lone(shows("pulls", "pr.small", 1)), DECLARED))
+    expect(template.regions).toEqual([shows("pulls", "pr.small", 1)])
+    expect(parseTemplate(JSON.parse(JSON.stringify(template)), DECLARED)).toEqual({ kind: "template", template })
+  })
+
+  test("a name no loaded toolkit declares is refused, naming the closest loaded ones in the registry's words", () => {
+    expect(refusalsIn(lone(shows("pulls", "pr.smal", 1)), DECLARED)).toEqual(['Region "pulls": no loaded toolkit declares the component "pr.smal": the closest are pr.small, pr.desk, review.wall.'])
+  })
+
+  test("a source given to it is refused, since its regions bind their own", () => {
+    expect(refusalsIn(lone({ ...shows("pulls", "pr.small", 1), source: { name: "github.pulls", params: { repo: "r", which: "w" } } }), DECLARED)).toEqual([
+      'Region "pulls": pr.small is a component a toolkit declares, and its regions bind their own sources: give it no source.',
+    ])
+  })
+
+  test("is held to the grid like any region", () => {
+    expect(refusalsIn({ id: "two", regions: [shows("a", "pr.small", 1), shows("b", "pr.desk", 4)] }, DECLARED)).toEqual(['Regions "a" and "b" overlap.'])
+  })
+
+  test("a component Tend draws reads and is refused exactly as before", () => {
+    expect(addedOneByOne(lone(sidebar), DECLARED)).toEqual(addedOneByOne(lone(sidebar), CATALOGUE))
+    const [reason] = refusalsIn(lone({ ...sidebar, component: "gardens-lst" }), DECLARED)
+    expect(reason).toBe(`Region "sidebar": "gardens-lst" is not a component. The components are: ${Object.keys(COMPONENTS).sort().join(", ")}.`)
+  })
+})
+
+describe("how deep components show one another", () => {
+  const at = (column: number) => ({ column, row: 1, columns: 1, rows: 1 })
+  const showing = (...ids: string[]): readonly Region[] => ids.map((id, index) => ({ id: `r${index}`, title: null, area: at(index + 1), component: id as ComponentId }))
+
+  test("two components may show the same small one, and three deep is the most", () => {
+    const components = { "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": [], "b.other": showing("a.three") }
+    expect(["a.one", "a.two", "b.other"].map((id) => nestingOf(components, id as ComponentId))).toEqual([null, null, null])
+  })
+
+  test("a component that shows itself, straight or through another, is named with the chain that closes", () => {
+    const straight = nestingOf({ "a.loop": showing("a.loop") }, "a.loop" as ComponentId)
+    const through = nestingOf({ "a.one": showing("b.two"), "b.two": showing("a.one") }, "a.one" as ComponentId)
+    expect([straight, through].map((nesting) => (nesting === null ? null : nestingWords(nesting)))).toEqual([
+      "the component a.loop shows itself: a.loop shows a.loop",
+      "the component a.one shows itself: a.one shows b.two shows a.one",
+    ])
+  })
+
+  test("a fourth component deep is refused, naming the chain and the most", () => {
+    const deep = nestingOf({ "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": showing("a.four"), "a.four": [] }, "a.one" as ComponentId)
+    expect(deep === null ? null : nestingWords(deep)).toBe("the component a.one nests 4 components deep: a.one shows a.two shows a.three shows a.four, and a component shows others at most 3 deep, counting itself")
   })
 })

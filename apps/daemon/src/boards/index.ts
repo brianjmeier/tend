@@ -15,12 +15,13 @@ import {
   type Json,
   type Proposed,
   type Proposer,
-  type SourceCatalogue,
+  type Catalogue,
   type Subject,
   type TendyId,
 } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
+import { componentCatalogue } from "../../../../packages/tend/src/starts"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
@@ -37,7 +38,7 @@ export type BoardsOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly root: () => TendyId | null
   readonly place: (tendy: TendyId) => Place
-  readonly catalogue: () => SourceCatalogue
+  readonly catalogue: () => Catalogue
   readonly touched: () => void
 }
 
@@ -78,9 +79,12 @@ export const forgetSavedTemplates = async (writer: Writer, report: Report): Prom
   await writer.commit(() => new Map(saved.map((key) => [key, null]))).catch((error: unknown) => report("the templates main saved could not be removed, so they are left unread", error))
 }
 
-export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): SourceCatalogue => ({
-  ...Object.fromEntries(inUse.flatMap((id) => (registry.toolkit(id)?.publishes ?? []).map((one) => [sourceName(id, one.name), { shape: one.shape, params: [] }] as const))),
-  ...CORE_SOURCES,
+export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): Catalogue => ({
+  sources: {
+    ...Object.fromEntries(inUse.flatMap((id) => (registry.toolkit(id)?.publishes ?? []).map((one) => [sourceName(id, one.name), { shape: one.shape, params: [] }] as const))),
+    ...CORE_SOURCES,
+  },
+  components: componentCatalogue(registry.toolkits()),
 })
 
 type Target = { readonly kind: "target"; readonly tendy: TendyId; readonly name: string; readonly starter: GardenBoard } | { readonly kind: "refused"; readonly why: string }

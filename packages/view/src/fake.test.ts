@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { type WorkState } from "../../protocol/src/index"
+import { bindsSource, type WorkState } from "../../protocol/src/index"
 import { dataContract } from "./contract"
 import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies, fromDevboxFixture, LEASES, linkDownFixture, waitingFixture } from "./fake"
 import { homeOf } from "./index"
@@ -62,12 +62,12 @@ describe("the fixture", () => {
   test("opens Home on the home starter board with a region for what a tool Home holds publishes, and its gardens on the garden starter board", () => {
     const home = homeOf(data)!
     expect(home.board.template.regions.slice(0, startingBoard("home").template.regions.length)).toEqual([...startingBoard("home").template.regions])
-    expect(home.board.template.regions.map((region) => region.source.name)).toContain(LEASES)
+    expect(home.board.template.regions.filter(bindsSource).map((region) => region.source.name)).toContain(LEASES)
     below(home.id).forEach((tendy) => expect(tendy.board.template.id).toBe(startingBoard("garden").template.id))
   })
 
   test("gives every region of its boards something to show", () => {
-    const sources = new Set(data.tendies.flatMap((tendy) => tendy.board.template.regions.map((region) => region.source.name)))
+    const sources = new Set(data.tendies.flatMap((tendy) => tendy.board.template.regions.filter(bindsSource).map((region) => region.source.name)))
     const fed: Record<string, boolean> = {
       "garden.tendies": data.tendies.length > 0,
       "garden.asks": data.asks.length > 0,
@@ -98,7 +98,7 @@ describe("the fixture", () => {
     expect(data.tendies.some((tendy) => tendy.board.proposals.length > 0)).toBe(true)
     const drawn = data.drawn[0]!
     const owner = data.tendies.find((tendy) => tendy.id === drawn.by)!
-    const region = owner.board.template.regions.find((each) => each.id === drawn.region)!
-    expect(CATALOGUE[region.source.name]?.shape).toBe("drawing")
+    const region = owner.board.template.regions.filter(bindsSource).find((each) => each.id === drawn.region)!
+    expect(CATALOGUE.sources[region.source.name]?.shape).toBe("drawing")
   })
 })

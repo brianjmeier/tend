@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { SAMPLE_BOARDS } from "../test-support/garden-boards"
+import { MAIN_REGIONS, SAMPLE_BOARDS, sourcesOnly } from "../test-support/garden-boards"
 import { CORE_SOURCES } from "./garden-starter-boards"
-import type { BoardEdit, Region } from "./garden-template"
-import { discarded, locked, lockedBoard, regionOf, shownRegions, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
+import type { ComponentId } from "./ids"
+import type { BoardEdit, Catalogue, Region } from "./garden-template"
+import { componentsShown, decodeEdit, decodeGardenBoard, discarded, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
+const CORE = sourcesOnly(CORE_SOURCES)
 const PERSON: Proposer = { kind: "person" }
 const LEAD: Proposer = { kind: "tendy", tendy: "lead" }
 const BUILDER: Proposer = { kind: "role", role: "builder" }
@@ -28,7 +30,7 @@ const refusalOf = (outcome: Changed): string => {
 }
 
 const proposedAll = (edits: readonly (readonly [string, BoardEdit, Proposer])[]): GardenBoard =>
-  edits.reduce((board, [id, edit, by]) => boardOf(withProposal(board, edit, { id, by, at: AT }, CORE_SOURCES)), GARDEN)
+  edits.reduce((board, [id, edit, by]) => boardOf(withProposal(board, edit, { id, by, at: AT }, CORE)), GARDEN)
 
 describe("proposing", () => {
   test("a proposal waits beside the template, with who made it and when", () => {
@@ -46,20 +48,20 @@ describe("proposing", () => {
     ["a region it would overlap", { kind: "add", region: { ...widget, area: { column: 1, row: 1, columns: 2, rows: 1 } } }, [], 'The proposal does not apply: Regions "tendy" and "widget" overlap.'],
   ] as const)("a proposal that would not apply is refused, naming %s", (_name, edit, before, refusal) => {
     const board = proposedAll(before)
-    expect(refusalOf(withProposal(board, edit, { id: "next", by: PERSON, at: AT }, CORE_SOURCES))).toBe(refusal)
+    expect(refusalOf(withProposal(board, edit, { id: "next", by: PERSON, at: AT }, CORE))).toBe(refusal)
   })
 
   test("a proposal that would leave the board as it already is, with what is waiting, is refused naming the region", () => {
     const board = proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), PERSON]])
-    expect(refusalOf(withProposal(board, moveTo(7), { id: "p3", by: LEAD, at: AT }, CORE_SOURCES))).toBe('The proposal changes nothing: the board already shows "widget" that way.')
-    expect(boardOf(withProposal(board, moveTo(1), { id: "p3", by: LEAD, at: AT }, CORE_SOURCES)).proposals).toHaveLength(3)
-    expect(boardOf(withProposal(board, { kind: "remove", region: "widget" }, { id: "p3", by: LEAD, at: AT }, CORE_SOURCES)).proposals).toHaveLength(3)
+    expect(refusalOf(withProposal(board, moveTo(7), { id: "p3", by: LEAD, at: AT }, CORE))).toBe('The proposal changes nothing: the board already shows "widget" that way.')
+    expect(boardOf(withProposal(board, moveTo(1), { id: "p3", by: LEAD, at: AT }, CORE)).proposals).toHaveLength(3)
+    expect(boardOf(withProposal(board, { kind: "remove", region: "widget" }, { id: "p3", by: LEAD, at: AT }, CORE)).proposals).toHaveLength(3)
   })
 
   test("a board holds 24 waiting proposals and refuses the next", () => {
     const full = proposedAll([["p0", ADD, LEAD], ...Array.from({ length: 23 }, (_, index) => [`p${index + 1}`, moveTo(index % 2 === 0 ? 7 : 1), LEAD] as const)])
     expect(full.proposals).toHaveLength(24)
-    expect(refusalOf(withProposal(full, moveTo(1), { id: "p24", by: LEAD, at: AT }, CORE_SOURCES)))
+    expect(refusalOf(withProposal(full, moveTo(1), { id: "p24", by: LEAD, at: AT }, CORE)))
       .toBe("The board already holds 24 waiting proposals, the most it takes. Drop or lock some first.")
   })
 })
@@ -72,7 +74,7 @@ describe("dropping", () => {
     const left = boardOf(withoutProposal(from, "p1", PERSON))
     expect(left.proposals.map((each) => each.id)).toEqual(["p3"])
     expect(shownRegions(left).map((region) => region.id)).not.toContain("widget")
-    expect(boardOf(locked(left, CORE_SOURCES)).proposals).toEqual([])
+    expect(boardOf(locked(left, CORE)).proposals).toEqual([])
   })
 
   test("a proposal on a region the board still shows stays when another on it is dropped", () => {
@@ -107,7 +109,7 @@ describe("dropping", () => {
 
 describe("what is waiting", () => {
   test("the waiting proposals fold into the template they would make", () => {
-    const folded = boardOf(locked(proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), PERSON]]), CORE_SOURCES))
+    const folded = boardOf(locked(proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), PERSON]]), CORE))
     expect(folded.template.regions.find((region) => region.id === "widget")?.area.column).toBe(7)
   })
 
@@ -115,10 +117,10 @@ describe("what is waiting", () => {
     const inConversationsPlace: BoardEdit = { kind: "add", region: { ...widget, area: { column: 1, row: 3, columns: 12, rows: 1 } } }
     const board = boardOf(withoutProposal(proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", inConversationsPlace, PERSON], ["p3", { kind: "remove", region: "asks" }, PERSON]]), "p1", PERSON))
     expect(board.proposals.map((each) => each.id)).toEqual(["p2", "p3"])
-    expect(refusalOf(locked(board, CORE_SOURCES)))
+    expect(refusalOf(locked(board, CORE)))
       .toBe('The proposal that adds "widget" no longer applies: Regions "conversation" and "widget" overlap. Drop it, then lock.')
     const beside: BoardEdit = { kind: "add", region: { ...widget, id: "beside", area: { column: 1, row: 2, columns: 4, rows: 1 } } }
-    expect(boardOf(withProposal(board, beside, { id: "p4", by: PERSON, at: AT }, CORE_SOURCES)).proposals.map((each) => each.id)).toEqual(["p2", "p3", "p4"])
+    expect(boardOf(withProposal(board, beside, { id: "p4", by: PERSON, at: AT }, CORE)).proposals.map((each) => each.id)).toEqual(["p2", "p3", "p4"])
   })
 })
 
@@ -144,7 +146,7 @@ describe("showing a board with its waiting proposals", () => {
 
 describe("locking and discarding", () => {
   test("locking writes the folded template and clears the proposals", () => {
-    const board = boardOf(locked(proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), LEAD], ["p3", REMOVE_CONVERSATION, PERSON]]), CORE_SOURCES))
+    const board = boardOf(locked(proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), LEAD], ["p3", REMOVE_CONVERSATION, PERSON]]), CORE))
     expect(board.proposals).toEqual([])
     expect(board.template.regions.map((region) => [region.id, region.area.column])).toEqual([["tendy", 1], ["asks", 1], ["tendies", 5], ["widget", 7]])
   })
@@ -153,11 +155,68 @@ describe("locking and discarding", () => {
     const again: BoardEdit = { kind: "add", region: { ...widget, id: "conversation", area: { column: 1, row: 3, columns: 12, rows: 1 } } }
     const moved: BoardEdit = { kind: "move", region: "conversation", area: { column: 1, row: 3, columns: 6, rows: 1 } }
     const board = boardOf(withoutProposal(proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", again, PERSON], ["p3", moved, PERSON]]), "p2", PERSON))
-    expect(refusalOf(locked(board, CORE_SOURCES)))
+    expect(refusalOf(locked(board, CORE)))
       .toBe('The proposal that moves "conversation" no longer applies: There is no region "conversation". The regions are: tendy, asks, tendies. Drop it, then lock.')
   })
 
   test("discarding drops every proposal and keeps the template", () => {
     expect(discarded(proposedAll([["p1", ADD, PERSON], ["p2", REMOVE_CONVERSATION, LEAD]]))).toEqual(GARDEN)
+  })
+})
+
+describe("a board that shows components a toolkit declared", () => {
+  const listed: Region = { id: "pulls", title: "Pulls", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pr.pulls", params: {} } }
+  const named = (component: string): ComponentId => component as ComponentId
+  const showing = (id: string, component: string, row: number): Region => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: named(component) })
+  const LOADED: Catalogue = { sources: { ...CORE_SOURCES, "pr.pulls": { shape: "list", params: [] } }, components: { "pr.small": [listed], "pr.desk": [showing("inside", "pr.small", 1)] } }
+  const board = lockedBoard({ id: "garden", regions: [showing("desk", "pr.desk", 1), showing("small", "pr.small", 2)] })
+  const refuse = (why: string): never => {
+    throw new Error(why)
+  }
+
+  test("lists each component it shows once, the ones inside others too, as their toolkits declare them now", () => {
+    expect(componentsShown(board, LOADED)).toEqual([
+      { id: named("pr.desk"), regions: [showing("inside", "pr.small", 1)] },
+      { id: named("pr.small"), regions: [listed] },
+    ])
+  })
+
+  test("a component no loaded toolkit declares is that one region in trouble, in words", () => {
+    const gone: Catalogue = { ...LOADED, components: { "pr.desk": LOADED.components["pr.desk"]! } }
+    expect(troublesOf(board, gone)).toEqual([
+      { region: "desk", why: 'pr.desk\'s region "inside": pr.small is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.' },
+      { region: "small", why: "pr.small is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." },
+    ])
+    expect(componentsShown(board, gone)).toEqual([{ id: named("pr.desk"), regions: [showing("inside", "pr.small", 1)] }])
+  })
+
+  test("a region inside it whose source is gone puts the region that shows it in trouble, naming the inner one", () => {
+    expect(troublesOf(board, { ...LOADED, sources: CORE_SOURCES })).toEqual([
+      { region: "desk", why: 'pr.desk\'s region "inside": pr.small\'s region "pulls": pr.pulls is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.' },
+      { region: "small", why: 'pr.small\'s region "pulls": pr.pulls is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.' },
+    ])
+  })
+
+  test("a board with no trouble says none", () => {
+    expect(troublesOf(board, LOADED)).toEqual([])
+  })
+
+  test("is kept and read back as the names it shows, and an add of one is a proposal like any other", () => {
+    expect(decodeGardenBoard(JSON.parse(JSON.stringify(board)), "board", refuse)).toEqual(board)
+    const added = boardOf(withProposal(GARDEN, { kind: "add", region: showing("more", "pr.small", 4) }, { id: "p1", by: PERSON, at: AT }, LOADED))
+    expect(decodeGardenBoard(JSON.parse(JSON.stringify(added)), "board", refuse)).toEqual(added)
+    expect(shownRegions(added).at(-1)).toEqual(showing("more", "pr.small", 4))
+  })
+
+  test("a kept region that names no declared component, or one Tend draws given no source, does not read", () => {
+    expect(() => decodeGardenBoard({ template: { id: "g", regions: [{ ...showing("x", "pr.small", 1), component: "small" }] }, proposals: [] }, "board", refuse)).toThrow("board.template.regions[0].component")
+    expect(() => decodeEdit({ kind: "add", region: { ...listed, source: undefined, component: "bound-list" } }, "edit", refuse)).toThrow()
+    expect(decodeEdit({ kind: "add", region: showing("x", "pr.small", 1) }, "edit", refuse)).toEqual({ kind: "add", region: showing("x", "pr.small", 1) })
+  })
+
+  test("a board kept in the shape main writes today reads unchanged, in no trouble", () => {
+    const mains = { template: { id: "board.garden", regions: MAIN_REGIONS.garden }, proposals: [] }
+    const read = decodeGardenBoard(JSON.parse(JSON.stringify(mains)), "board", refuse)
+    expect([read, troublesOf(read, sourcesOnly(CORE_SOURCES)), componentsShown(read, LOADED)]).toEqual([mains as never, [], []])
   })
 })

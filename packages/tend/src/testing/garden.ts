@@ -79,7 +79,7 @@ import {
 } from "../ports"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
-import { boardRefusal, declaredComponents, startedBoard, startRefusal, type KeptStart, type Starts } from "../starts"
+import { boardRefusal, componentCatalogue, declaredComponents, startedBoard, startRefusal, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -744,7 +744,7 @@ export const garden = (planted: Planted): Garden => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", PROPOSED_BY_ITS_TENDY)
       const held = boardOf(who.tendy)
-      const changed = withProposal(held, edit, { id: `proposal-${mint()}`, by: { kind: "tendy", tendy: who.tendy }, at: at() }, { ...toolSources(), ...CORE_SOURCES })
+      const changed = withProposal(held, edit, { id: `proposal-${mint()}`, by: { kind: "tendy", tendy: who.tendy }, at: at() }, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
       if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
       boards.set(who.tendy, changed.board)
       return done("proposed", changed.board.proposals.at(-1)!.id)

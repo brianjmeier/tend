@@ -1,8 +1,8 @@
 import { own, shippedBoard } from "../src/garden-starter-boards"
 import { lockedBoard, type GardenBoard } from "../src/garden-board"
-import { editTemplate, type Edited, type Parsed, type Region, type SourceCatalogue, type Template } from "../src/garden-template"
+import { editTemplate, type Catalogue, type Edited, type Parsed, type Region, type SourceCatalogue, type Template } from "../src/garden-template"
 
-export const CATALOGUE: SourceCatalogue = {
+export const SOURCES: SourceCatalogue = {
   "garden.tendy": { shape: "tendy", params: ["garden"] },
   "garden.asks": { shape: "asks", params: ["garden"] },
   "garden.running": { shape: "running", params: ["garden"] },
@@ -10,6 +10,10 @@ export const CATALOGUE: SourceCatalogue = {
   "tendy.drawing": { shape: "drawing", params: ["tendy", "drawing"] },
   "github.pulls": { shape: "list", params: ["repo", "which"] },
 }
+
+export const sourcesOnly = (sources: SourceCatalogue): Catalogue => ({ sources, components: {} })
+
+export const CATALOGUE: Catalogue = sourcesOnly(SOURCES)
 
 export const HOME_TEMPLATE: Template = {
   id: "home",
@@ -47,7 +51,7 @@ export const taken = (outcome: Parsed | Edited): Template => {
   return outcome.template
 }
 
-export const addedOneByOne = (template: { readonly id: string; readonly regions: readonly unknown[] }, catalogue: SourceCatalogue): Parsed =>
+export const addedOneByOne = (template: { readonly id: string; readonly regions: readonly unknown[] }, catalogue: Catalogue): Parsed =>
   template.regions.reduce<Parsed>((built, region) => {
     if (built.kind === "refused") return built
     const outcome = editTemplate(built.template, { kind: "add", region }, catalogue)

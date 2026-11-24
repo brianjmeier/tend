@@ -1,11 +1,11 @@
-import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, parseTemplate, type FolderNames, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
+import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, parseTemplate, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { openOfCall, openPicksOf, roleHeld, toolOfCall, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
-import { boardRefusal, declaredComponents } from "../../../../packages/tend/src/starts"
+import { boardRefusal, componentCatalogue, declaredComponents } from "../../../../packages/tend/src/starts"
 import { callName, sourceName, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, type Files } from "../../../../packages/world/src/index"
@@ -189,22 +189,32 @@ const fillRefusals = (toolkits: ReadonlyMap<string, Toolkit>, filler: Toolkit): 
   )
 }
 
-export const loadedSources = (toolkits: Iterable<Toolkit>): SourceCatalogue => ({
+export const loadedCatalogue = (toolkits: Iterable<Toolkit>): Catalogue => {
+  const all = [...toolkits]
+  return { sources: loadedSources(all), components: componentCatalogue(all) }
+}
+
+const loadedSources = (toolkits: Iterable<Toolkit>): SourceCatalogue => ({
   ...Object.fromEntries([...toolkits].flatMap((toolkit) => toolkit.publishes.map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: [] }] as const))),
   ...CORE_SOURCES,
 })
 
 
-const componentRefusals = (toolkit: Toolkit, sources: SourceCatalogue): readonly string[] =>
+const boundName = (region: Region): string | null => {
+  const written = region as unknown as Record<string, unknown>
+  return isRecord(written.source) && typeof written.source.name === "string" ? written.source.name : null
+}
+
+const componentRefusals = (toolkit: Toolkit, catalogue: Catalogue): readonly string[] =>
   Object.keys(toolkit.components).flatMap((name) => {
     const id = componentId(toolkit.id, name)
     const regions = toolkit.components[name]!
     const unbound = regions.flatMap((region) => {
-      const bound = isRecord(region.source) && typeof region.source.name === "string" ? region.source.name : null
-      return bound === null || Object.hasOwn(sources, bound) ? [] : [`the component ${id} binds ${bound} in its region "${region.id}", which no loaded toolkit publishes: the closest are ${closest(bound, Object.keys(sources)).join(", ")}`]
+      const bound = boundName(region)
+      return bound === null || Object.hasOwn(catalogue.sources, bound) ? [] : [`the component ${id} binds ${bound} in its region "${region.id}", which no loaded toolkit publishes: the closest are ${closest(bound, Object.keys(catalogue.sources)).join(", ")}`]
     })
     if (unbound.length > 0) return unbound
-    const parsed = parseTemplate({ id, regions }, sources)
+    const parsed = parseTemplate({ id, regions }, catalogue)
     return parsed.kind === "refused" ? [`the component ${id} is no board: ${parsed.reasons.join(" ")}`] : []
   })
 
@@ -216,8 +226,8 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     const toolkits = withProvided(foundToolkits, provided)
     const misfilled = [...foundToolkits.values()].flatMap(({ path, value }) => fillRefusals(toolkits, value).map((why) => `${path}: ${why}`))
     if (misfilled.length > 0) throw new Refused(misfilled.join("; "))
-    const sources = loadedSources(toolkits.values())
-    const unbound = [...foundToolkits.values()].flatMap(({ path, value }) => componentRefusals(value, sources).map((why) => `${path}: ${why}`))
+    const catalogue = loadedCatalogue(toolkits.values())
+    const unbound = [...foundToolkits.values()].flatMap(({ path, value }) => componentRefusals(value, catalogue).map((why) => `${path}: ${why}`))
     if (unbound.length > 0) throw new Refused(unbound.join("; "))
     const found = await loaded(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles })), ROLE)
     const base = baseCalls(toolkits.values())

@@ -1,4 +1,5 @@
 import {
+  bindsSource,
   coreSourceOf,
   shapeOfComponent,
   decodeWith,
@@ -14,6 +15,7 @@ import {
   type Ask,
   type AskId,
   type Decoder,
+  type BoundRegion,
   type GardenBoard,
   type Proposal,
   type Proposer,
@@ -221,7 +223,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return drawn === undefined ? null : { by: owner.name, drawing: drawingOf(drawn.view, region) }
   }
 
-  const core = (region: Region): SourceView | null => {
+  const core = (region: BoundRegion): SourceView | null => {
     switch (coreSourceOf(region.source.name)?.shape) {
       case "tendy":
         return { shape: "tendy", view: header }
@@ -245,7 +247,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     }
   }
 
-  const publishedIn = (region: Region): SourceView | null => {
+  const publishedIn = (region: BoundRegion): SourceView | null => {
     const value = publishedAs(data, region.source.name)
     if (value === null || shapeOfComponent(region.component) !== "list") return null
     const read = decodeWith(listView, value.value)
@@ -262,7 +264,10 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const troubleIn = (region: Region): string | null => owner.troubles.find((one) => one.region === region.id)?.why ?? null
 
-  const viewIn = (region: Region): SourceView | null => (coreSourceOf(region.source.name) === null ? publishedIn(region) : core(region))
+  const viewIn = (region: Region): SourceView | null => {
+    if (!bindsSource(region)) return null
+    return coreSourceOf(region.source.name) === null ? publishedIn(region) : core(region)
+  }
 
   const regions: readonly BoardRegion[] = inOrder(shownRegions(board)).map((region) => {
     const trouble = troubleIn(region)

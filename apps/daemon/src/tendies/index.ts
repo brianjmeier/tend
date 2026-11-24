@@ -81,7 +81,7 @@ import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
 import { nowAt, parseBranch, parseRefName, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import type { Models } from "../models/index"
-import { loadedSources, type Registry } from "../registry/index"
+import { loadedCatalogue, type Registry } from "../registry/index"
 import type { History, RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -1519,7 +1519,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     try {
       const code = registry()
       const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, starts(entry.id)))
-      return { board, troubles: troublesOf(board, loadedSources(code.toolkits())) }
+      return { board, troubles: troublesOf(board, loadedCatalogue(code.toolkits())) }
     } catch (error) {
       return { board: lockedBoard({ id: UNREAD_BOARD.id, regions: [UNREAD_BOARD] }), troubles: [{ region: UNREAD_BOARD.id, why: `${entry.name}'s board could not be read: ${thrownWords(error)}` }] }
     }

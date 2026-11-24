@@ -1,4 +1,6 @@
-import { isRecord } from "./decode"
+import { closest } from "./answer"
+import { declaredIn, isRecord } from "./decode"
+import { ComponentId } from "./ids"
 
 export const GRID_COLUMNS = 12
 const GRID_ROWS = 100
@@ -41,12 +43,51 @@ export type GridArea = { readonly column: number; readonly row: number; readonly
 
 export type SourceBinding = { readonly name: string; readonly params: Readonly<Record<string, string>> }
 
-export type Region = {
+export type BoundRegion = {
   readonly id: string
   readonly title: string | null
   readonly area: GridArea
   readonly component: string
   readonly source: SourceBinding
+}
+
+export type DeclaredRegion = {
+  readonly id: string
+  readonly title: string | null
+  readonly area: GridArea
+  readonly component: ComponentId
+}
+
+export type Region = BoundRegion | DeclaredRegion
+
+export const bindsSource = (region: Region): region is BoundRegion => Object.hasOwn(region, "source")
+
+export type ComponentCatalogue = Readonly<Record<string, readonly Region[]>>
+
+export type Catalogue = { readonly sources: SourceCatalogue; readonly components: ComponentCatalogue }
+
+export const COMPONENT_DEPTH = 3
+
+export const declaredComponentOf = (catalogue: Catalogue, id: ComponentId): readonly Region[] | null => declaredIn(catalogue.components, id)
+
+export const undeclaredWords = (id: string, declared: Iterable<string>): string => `no loaded toolkit declares the component ${JSON.stringify(id)}: the closest are ${closest(id, declared).join(", ")}`
+
+export type Nesting = { readonly kind: "shows itself" | "too deep"; readonly chain: readonly ComponentId[] }
+
+const nestingFrom = (components: ComponentCatalogue, chain: readonly ComponentId[]): Nesting | null => {
+  const last = chain.at(-1)!
+  if (chain.indexOf(last) !== chain.length - 1) return { kind: "shows itself", chain }
+  if (chain.length > COMPONENT_DEPTH) return { kind: "too deep", chain }
+  const shown = (declaredIn(components, last) ?? []).filter((region): region is DeclaredRegion => !bindsSource(region))
+  return shown.reduce<Nesting | null>((found, region) => found ?? nestingFrom(components, [...chain, region.component]), null)
+}
+
+export const nestingOf = (components: ComponentCatalogue, id: ComponentId): Nesting | null => nestingFrom(components, [id])
+
+export const nestingWords = (nesting: Nesting): string => {
+  const chain = nesting.chain.join(" shows ")
+  if (nesting.kind === "shows itself") return `the component ${nesting.chain[0]} shows itself: ${chain}`
+  return `the component ${nesting.chain[0]} nests ${nesting.chain.length} components deep: ${chain}, and a component shows others at most ${COMPONENT_DEPTH} deep, counting itself`
 }
 
 export type Template = { readonly id: string; readonly regions: readonly Region[] }
@@ -56,6 +97,7 @@ export type Parsed = { readonly kind: "template"; readonly template: Template } 
 
 export const TEMPLATE_KEYS = ["id", "regions"]
 export const REGION_KEYS = ["id", "title", "area", "component", "source"]
+export const DECLARED_REGION_KEYS = ["id", "title", "area", "component"]
 export const AREA_KEYS = ["column", "row", "columns", "rows"]
 export const SOURCE_KEYS = ["name", "params"]
 
@@ -137,7 +179,25 @@ const sizeReasons = (where: string, input: Record<string, unknown>): string[] =>
 const regionsReason = (count: number): string | null =>
   count > REGIONS_PER_TEMPLATE ? `A template holds at most ${REGIONS_PER_TEMPLATE} regions, not ${count}. Remove one first.` : null
 
-const regionReasons = (input: unknown, index: number, catalogue: SourceCatalogue): string[] => {
+const titleReason = (where: string, title: unknown): string | null => (typeof title === "string" || title === null ? null : `${where}: title must be words or null.`)
+
+const declaredReasons = (where: string, input: Record<string, unknown>, id: ComponentId, catalogue: Catalogue): string[] =>
+  kept([
+    ...strangers(input, DECLARED_REGION_KEYS, (key) =>
+      key === "source" ? `${where}: ${id} is a component a toolkit declares, and its regions bind their own sources: give it no source.` : `${where} has "${key}", which a region showing a declared component does not take. It takes: ${DECLARED_REGION_KEYS.join(", ")}.`,
+    ),
+    titleReason(where, input.title),
+    declaredComponentOf(catalogue, id) === null ? `${where}: ${undeclaredWords(id, Object.keys(catalogue.components))}.` : null,
+    ...areaReasons(where, input.area),
+  ])
+
+const declaredIdOf = (component: unknown): ComponentId | null => {
+  if (typeof component !== "string") return null
+  const parsed = ComponentId.parse(component)
+  return parsed.kind === "id" ? parsed.id : null
+}
+
+const regionReasons = (input: unknown, index: number, catalogue: Catalogue): string[] => {
   if (!isRecord(input)) return [`Region ${index + 1} is not a region.`]
   if (typeof input.id !== "string" || input.id === "") return [`Region ${index + 1} needs an id.`]
   const longId = tooLong(`Region ${index + 1}: an id`, input.id, REGION_ID_LENGTH)
@@ -145,14 +205,16 @@ const regionReasons = (input: unknown, index: number, catalogue: SourceCatalogue
   const where = `Region "${input.id}"`
   const sizes = sizeReasons(where, input)
   if (sizes.length > 0) return sizes
+  const declared = declaredIdOf(input.component)
+  if (declared !== null) return declaredReasons(where, input, declared, catalogue)
   const component = typeof input.component === "string" ? input.component : ""
   return kept([
     ...strangers(input, REGION_KEYS, (key) => `${where} has "${key}", which a region does not take. It takes: ${REGION_KEYS.join(", ")}.`),
-    typeof input.title === "string" || input.title === null ? null : `${where}: title must be words or null.`,
+    titleReason(where, input.title),
     typeof input.component !== "string" ? `${where}: component must name a component.` : null,
     component !== "" && !isComponent(component) ? `${where}: "${component}" is not a component. The components are: ${names(COMPONENTS)}.` : null,
     ...areaReasons(where, input.area),
-    ...sourceReasons(where, component, input.source, catalogue),
+    ...sourceReasons(where, component, input.source, catalogue.sources),
   ])
 }
 
@@ -164,16 +226,13 @@ const overlapReasons = (regions: readonly Region[]): string[] =>
     regions.slice(index + 1).filter((second) => covers(first.area, second.area)).map((second) => `Regions "${first.id}" and "${second.id}" overlap.`),
   )
 
-const regionOf = (input: Record<string, unknown>, catalogue: SourceCatalogue): Region => {
+const regionOf = (input: Record<string, unknown>, catalogue: Catalogue): Region => {
   const area = input.area as GridArea
+  const placed = { id: input.id as string, title: input.title as string | null, area: { column: area.column, row: area.row, columns: area.columns, rows: area.rows } }
+  const declared = declaredIdOf(input.component)
+  if (declared !== null) return { ...placed, component: declared }
   const source = input.source as SourceBinding
-  return {
-    id: input.id as string,
-    title: input.title as string | null,
-    area: { column: area.column, row: area.row, columns: area.columns, rows: area.rows },
-    component: input.component as string,
-    source: { name: source.name, params: Object.fromEntries(catalogue[source.name]!.params.map((param) => [param, source.params[param]!])) },
-  }
+  return { ...placed, component: input.component as string, source: { name: source.name, params: Object.fromEntries(catalogue.sources[source.name]!.params.map((param) => [param, source.params[param]!])) } }
 }
 
 const missingRegion = (template: Template, id: string): Refused => ({
@@ -192,7 +251,7 @@ const laidOut = (template: Template): Parsed => {
   return { kind: "template", template }
 }
 
-export const addRegion = (template: Template, region: Region, catalogue: SourceCatalogue): Parsed => {
+export const addRegion = (template: Template, region: Region, catalogue: Catalogue): Parsed => {
   const index = template.regions.length
   const crowded = regionsReason(index + 1)
   if (crowded !== null) return { kind: "refused", reasons: [crowded] }
@@ -208,7 +267,7 @@ const twiceNamed = (regions: readonly Region[]): string[] => {
   return [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))].map((id) => `Two regions are called "${id}".`)
 }
 
-export const parseTemplate = (template: Template, catalogue: SourceCatalogue): Parsed => {
+export const parseTemplate = (template: Template, catalogue: Catalogue): Parsed => {
   const input = template as unknown as Record<string, unknown>
   const regions: readonly unknown[] = Array.isArray(input.regions) ? input.regions : []
   const reasons = kept([
@@ -225,7 +284,7 @@ export const parseTemplate = (template: Template, catalogue: SourceCatalogue): P
   return laidOut({ id: template.id, regions: read })
 }
 
-export const moveRegion =(template: Template, id: string, area: GridArea): Parsed => {
+export const moveRegion = (template: Template, id: string, area: GridArea): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
   const reasons = areaReasons(`Region "${id}"`, area)
   if (reasons.length > 0) return { kind: "refused", reasons }
@@ -256,7 +315,7 @@ const regionNamed = (template: Template, id: string): Region => template.regions
 const editedAs = (outcome: Parsed, edit: (template: Template) => BoardEdit): Edited =>
   outcome.kind === "refused" ? outcome : { kind: "edited", edit: edit(outcome.template), template: outcome.template }
 
-const editOf = (template: Template, kind: EditKind, input: Record<string, unknown>, catalogue: SourceCatalogue): Edited => {
+const editOf = (template: Template, kind: EditKind, input: Record<string, unknown>, catalogue: Catalogue): Edited => {
   if (kind === "add") {
     const outcome = addRegion(template, input.region as Region, catalogue)
     return editedAs(outcome, (after) => ({ kind, region: after.regions.at(-1)! }))
@@ -267,7 +326,7 @@ const editOf = (template: Template, kind: EditKind, input: Record<string, unknow
   return editedAs(removeRegion(template, id), () => ({ kind, region: id }))
 }
 
-export const editTemplate = (template: Template, input: unknown, catalogue: SourceCatalogue): Edited => {
+export const editTemplate = (template: Template, input: unknown, catalogue: Catalogue): Edited => {
   if (!isRecord(input) || typeof input.kind !== "string" || !Object.hasOwn(EDIT_KEYS, input.kind)) {
     return refusedFor([`An edit is one of: ${Object.keys(EDIT_KEYS).join(", ")}.`])
   }

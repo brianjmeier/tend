@@ -1,11 +1,11 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type SourceCatalogue, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type Catalogue, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
 
 export const LEASES = "databases.leases"
 
-export const CATALOGUE: SourceCatalogue = { ...CORE_SOURCES, [LEASES]: { shape: "list", params: [] } }
+export const CATALOGUE: Catalogue = { sources: { ...CORE_SOURCES, [LEASES]: { shape: "list", params: [] } }, components: {} }
 
 const BUILDER = RoleId.spelled("builder")
 const FIXER = RoleId.spelled("fixer")
