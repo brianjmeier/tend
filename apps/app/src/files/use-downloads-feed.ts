@@ -15,13 +15,14 @@ export type DownloadsFeed = {
   readonly changed: unknown
   readonly reveal: Reveal
   readonly told: (notice: Notice) => void
+  readonly reads: boolean
 }
 
 const NONE: readonly Download[] = []
 
 const moving = (records: readonly Download[]): boolean => records.some((record) => record.kind === "downloading")
 
-export const useDownloadsFeed = ({ call, timers, changed, reveal, told }: DownloadsFeed): DownloadsView => {
+export const useDownloadsFeed = ({ call, timers, changed, reveal, told, reads }: DownloadsFeed): DownloadsView => {
   const [records, setRecords] = useState<readonly Download[]>(NONE)
   const read = useRef<() => void>(() => {})
   const telling = useRef(told)
@@ -65,7 +66,9 @@ export const useDownloadsFeed = ({ call, timers, changed, reveal, told }: Downlo
       timers.clearTimeout(timer)
     }
   }, [call, timers])
-  useEffect(() => read.current(), [call, timers, changed])
+  useEffect(() => {
+    if (reads) read.current()
+  }, [call, timers, changed, reads])
   const settle = (work: Promise<Called<"downloads.again">>): void => {
     void work.then(
       (called) => {

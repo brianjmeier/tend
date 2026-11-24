@@ -87,7 +87,7 @@ const noting = (first: Data, seeded: Held) => {
             boxes={NO_BOXES}
             onAct={async () => {}}
             files={pickingNothing}
-          />
+          tellsTheLine />
         </ScrollContext.Provider>
       </TimersContext.Provider>
     )

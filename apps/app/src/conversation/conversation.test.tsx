@@ -115,7 +115,7 @@ const talking = (script: Script, tendy: TendyId, first: Data, rows: readonly Tra
               if (refusing.current !== null) throw new Error(refusing.current)
             }}
             files={pickingNothing}
-          />
+          tellsTheLine />
         </ScrollContext.Provider>
       </TimersContext.Provider>
     )
@@ -780,7 +780,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}>
-          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} />
+          <Talk client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} started={null} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} tellsTheLine />
         </ScrollContext.Provider>
       </TimersContext.Provider>,
     )

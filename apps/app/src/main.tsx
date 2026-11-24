@@ -21,7 +21,8 @@ import { GardenApp } from "./garden-app"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
 import { PAIRING_KEY, storageKeep } from "./phone/keep"
-import { PhoneApp, type Links } from "./phone/phone-app"
+import { PhoneApp, type GardenReach, type Links } from "./phone/phone-app"
+import { EVERY_OFFER } from "./kit/offered"
 import { shownIn, startOf } from "./phone/start"
 import type { Appearances } from "./settings/appearance"
 import type { UpdatesPort } from "./updates/updates"
@@ -185,9 +186,11 @@ const painted = {
   },
 }
 
+const WINDOW_REACH: GardenReach = { offered: EVERY_OFFER, tellsTheLine: true }
+
 const PHONE_APPEARANCE = "On a phone, Tend follows the phone's own light and dark."
 
-const garden = (bindings: Bindings, appearance: Appearances, updates: UpdatesPort | null) => (
+const garden = (bindings: Bindings, appearance: Appearances, updates: UpdatesPort | null, reach: GardenReach) => (
   <GardenApp
     stashes={stashes}
     client={bindings.client}
@@ -205,6 +208,8 @@ const garden = (bindings: Bindings, appearance: Appearances, updates: UpdatesPor
     alerts={alertsOf(bindings.notifier)}
     updates={updates}
     screens={screens}
+    offered={reach.offered}
+    tellsTheLine={reach.tellsTheLine}
   />
 )
 
@@ -215,7 +220,7 @@ const startWindow = async (shell: Shell | null): Promise<void> => {
   const commands = shell === null ? null : shellCommandsIn(window)
   const updates = commands === null || boardOfQuery(window.location.search) !== null ? null : updatesPortOf(commands)
   const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...painted })
-  drawn(garden(bindings, appearance, updates))
+  drawn(garden(bindings, appearance, updates, WINDOW_REACH))
 }
 
 const startPhone = async (links: Links): Promise<void> => {
@@ -229,7 +234,7 @@ const startPhone = async (links: Links): Promise<void> => {
       links={links}
       clock={clock}
       every={every}
-      garden={(client) => garden(browserBindings(client), appearance, null)}
+      garden={(client, reach) => garden(browserBindings(client), appearance, null, reach)}
     />,
   )
 }

@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useOffered } from "../kit/offered"
 
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import type { Acts, Board } from "../../../../packages/view/src/index"
@@ -177,6 +178,7 @@ function Pane(props: PaneProps) {
     if (splitting.kind === "narrow") return onNotice(NARROW_WORDS)
     change(() => splitting.workspace)
   }
+  const offers = useOffered()
   const begin = (event: ReactPointerEvent<HTMLElement>) => {
     const tabElement = (event.target as Element).closest<HTMLElement>("[data-tab-id]")
     if (tabElement === null || (event.target as Element).closest("button") !== null) return
@@ -207,7 +209,7 @@ function Pane(props: PaneProps) {
               menu={tabMenu(tabs.workspace, leaf, tab, change)}
             />
           ))}
-          <IconButton name="plus" label="Spawn a Tendy" size={13} box={26} className="mb-[3px]" onClick={() => void onAct({ kind: "spawn", parent: onScreen })} />
+          {offers.startTendies ? <IconButton name="plus" label="Spawn a Tendy" size={13} box={26} className="mb-[3px]" onClick={() => void onAct({ kind: "spawn", parent: onScreen })} /> : null}
         </div>
         {first ? (
           <button

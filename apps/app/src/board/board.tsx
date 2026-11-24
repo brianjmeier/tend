@@ -10,6 +10,7 @@ import { BackPress, FOCUS_RING, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 import { useScroll } from "../transcript/scroll"
 import { FootRoom } from "./foot"
+import { useOffered } from "../kit/offered"
 
 type Guarded = { readonly name: string; readonly children: ReactNode }
 
@@ -105,13 +106,15 @@ function LayoutChanges({ of, count, act }: { readonly of: TendyId; readonly coun
   )
 }
 
-function AutomationsOff({ of, act, overTalk }: { readonly of: TendyId; readonly act: Acts; readonly overTalk: boolean }) {
+function AutomationsOff({ of, act, overTalk }: { readonly of: TendyId; readonly act: Acts | null; readonly overTalk: boolean }) {
   return (
     <div className={cx("mx-2 mt-2 flex h-10 flex-none items-center gap-2 rounded-pane bg-accent-wash pl-4 pr-[6px] touch:h-auto touch:py-1", overTalk && "phone:hidden")} data-automations="off">
       <span className="min-w-0 flex-1 truncate text-meta text-muted touch:whitespace-normal">Automations are off. Nothing here starts by itself.</span>
-      <Press kind="quiet" icon="settings" onClick={() => void act({ kind: "settings", garden: of })}>
-        Open settings
-      </Press>
+      {act === null ? null : (
+        <Press kind="quiet" icon="settings" onClick={() => void act({ kind: "settings", garden: of })}>
+          Open settings
+        </Press>
+      )}
     </div>
   )
 }
@@ -414,11 +417,12 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const talksHere = arranged === "list" && board.regions.some(({ region }) => region.component === "conversation")
+  const offers = useOffered()
   return (
     <Acting.Provider value={onAct}>
       <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
-        {board.layout.kind === "changes" ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
-        {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={onAct} overTalk={talksHere} />}
+        {board.layout.kind === "changes" && offers.arrangeBoards ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
+        {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={offers.readSettings ? onAct : null} overTalk={talksHere} />}
         <div ref={setScroller} className={placing.scroller} data-board-scroller="">
           <div ref={setContent} className={placing.content} style={placing.contentStyle}>
             {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}
@@ -433,7 +437,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
                   className={cx("flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card", placed.className)}
                   style={placed.style}
                 >
-                  {proposals.length === 0 ? null : (
+                  {proposals.length === 0 || !offers.arrangeBoards ? null : (
                     <div className="flex flex-none flex-col gap-1 border-b border-line bg-accent-wash py-[6px] pl-4 pr-[6px]" data-proposals="">
                       {proposals.map((proposal) => (
                         <Proposed

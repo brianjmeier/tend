@@ -37,7 +37,7 @@ const daemon = () => {
 type Fed = { view: DownloadsView | null }
 
 function Feed({ call, clock, changed, reveal, told, fed }: { readonly call: Call; readonly clock: ManualClock; readonly changed: number; readonly reveal: Reveal; readonly told: (notice: Notice) => void; readonly fed: Fed }) {
-  fed.view = useDownloadsFeed({ call, timers: clock, changed, reveal, told })
+  fed.view = useDownloadsFeed({ call, timers: clock, changed, reveal, told, reads: true })
   return null
 }
 

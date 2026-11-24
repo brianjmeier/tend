@@ -22,7 +22,8 @@ import { pickingNothing } from "../../test-support/files"
 import { answersBodies } from "../../test-support/pages"
 import { heldScreens } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
-import { PhoneApp, type Links } from "./phone-app"
+import { PhoneApp, RELAY_REACH, type GardenReach, type Links } from "./phone-app"
+import { EVERY_OFFER, OfferedContext } from "../kit/offered"
 import { ThisPhoneContext, ThisPhoneSection, type ThisPhone } from "./this-phone"
 import { SettingsPage } from "../settings/settings-page"
 import { TimersContext } from "../kit/timers"
@@ -65,7 +66,7 @@ const fakeLinks = (): FakeLinks => {
   }
 }
 
-const garden = (client: Client) => (
+const garden = (client: Client, reach: GardenReach) => (
   <GardenApp
     stashes={() => NOWHERE}
     client={client}
@@ -83,6 +84,8 @@ const garden = (client: Client) => (
     alerts={NO_ALERTS}
     updates={null}
     screens={heldScreens("phone", "one")}
+    offered={reach.offered}
+    tellsTheLine={reach.tellsTheLine}
   />
 )
 
@@ -189,6 +192,7 @@ describe("the phone with a pairing", () => {
     await waitFor(() => expect(document.querySelector("[data-phone-line]")).not.toBeNull())
     const sheet = within(document.querySelector("[data-phone-line]") as HTMLElement)
     expect([sheet.getByRole("heading").textContent, sheet.getByRole("status").textContent, gardenShown()]).toEqual(["The line to the Mac dropped", `Dialling again in ${LADDER_MS[0]! / 1_000} second.`, true])
+    expect([document.querySelector("[data-board-lost]"), body().queryByText("Reconnecting")]).toEqual([null, null])
     const dialled = fake.lines.dialed().length
     fireEvent.click(sheet.getByRole("button", { name: "Try now" }))
     await waitFor(() => expect(fake.lines.dialed().length).toBe(dialled + 1))
@@ -364,24 +368,30 @@ describe("the page in the phone app's shell", () => {
 })
 
 describe("settings on the phone", () => {
-  const settingsAs = (phone: ThisPhone | null) =>
+  const settingsAs = (phone: ThisPhone | null, reach: GardenReach) => {
+    const client = fakeClient({ reachable: true, script: {}, stream: [], live: [] })
     render(
-      <TimersContext.Provider value={manualClock(0)}>
-        <ThisPhoneContext.Provider value={phone}>
-          <SettingsPage first="appearance" client={fakeClient({ reachable: true, script: {}, stream: [], live: [] })} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
-        </ThisPhoneContext.Provider>
-      </TimersContext.Provider>,
+      <OfferedContext.Provider value={reach.offered}>
+        <TimersContext.Provider value={manualClock(0)}>
+          <ThisPhoneContext.Provider value={phone}>
+            <SettingsPage first="appearance" client={client} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
+          </ThisPhoneContext.Provider>
+        </TimersContext.Provider>
+      </OfferedContext.Provider>,
     )
+    return client
+  }
 
-  test("on the phone, settings opens on this phone, where its pairing is forgotten; on the Mac there is no such section", () => {
+  test("through the relay, settings is this phone alone: its pairing is forgotten there, and nothing of the Mac's is drawn or read", () => {
     const forgot: string[] = []
-    settingsAs({ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") })
-    const nav = within(body().getByRole("navigation", { name: "Settings sections" }))
-    expect(nav.getAllByRole("button")[0]!.textContent).toBe("This phone")
+    const client = settingsAs({ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") }, RELAY_REACH)
+    expect([body().queryByRole("navigation", { name: "Settings sections" }), body().queryByText("Appearance"), body().getByRole("region", { name: "This phone" }).textContent?.includes("iPhone")]).toEqual([null, null, true])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
-    expect(forgot).toEqual(["forgot"])
-    cleanup()
-    settingsAs(null)
+    expect([forgot, client.calls]).toEqual([["forgot"], []])
+  })
+
+  test("on the Mac there is no section for this phone", () => {
+    settingsAs(null, { offered: EVERY_OFFER, tellsTheLine: true })
     expect(within(body().getByRole("navigation", { name: "Settings sections" })).queryByRole("button", { name: "This phone" })).toBeNull()
   })
 })

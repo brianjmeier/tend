@@ -1,4 +1,5 @@
 import "../../test-support/dom"
+import { EVERY_OFFER } from "../kit/offered"
 
 import { useState } from "react"
 import { afterEach, describe, expect, test } from "bun:test"
@@ -15,7 +16,7 @@ afterEach(cleanup)
 const data = fixture()
 const home = homeOf(data)!
 
-const viewOf = (query: string): PaletteView => paletteView(query, { data, home, onScreen: home.id, history: NO_PALETTE_HISTORY, archived: [], now: FIXTURE_NOW })
+const viewOf = (query: string): PaletteView => paletteView(query, { data, home, onScreen: home.id, history: NO_PALETTE_HISTORY, archived: [], now: FIXTURE_NOW, offered: EVERY_OFFER })
 
 function Harness({ ran, closed }: { readonly ran: string[]; readonly closed: string[] }) {
   const [query, setQuery] = useState("")

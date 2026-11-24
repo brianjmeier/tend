@@ -5,6 +5,8 @@ import type { Tendy } from "./index"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, PALETTE_RUNS_KEPT, withRun, type PaletteHistory, type PaletteRunRecord } from "./palette-history"
 import { paletteView, type PaletteRun, type PaletteWorld } from "./palette"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
+import { EVERY_CALL, offeredBy } from "./offered"
+import { PHONE_CALLS } from "../../protocol/src/phone"
 
 const NOW = Date.parse("2026-11-11T11:30:00.000Z")
 const MINUTE = 60_000
@@ -61,6 +63,7 @@ const world = (history: PaletteHistory = NO_PALETTE_HISTORY): PaletteWorld => ({
   history,
   archived: [archivedLine("t-old", "Old migration", "the 2025 schema move", true), archivedLine("t-lost", "Lost migration", null, false)],
   now: NOW,
+  offered: offeredBy(EVERY_CALL),
 })
 
 const sectionsOf = (query: string, held: PaletteWorld = world()) => paletteView(query, held).sections
@@ -278,4 +281,9 @@ test("a PR number typed lists the Tendies that name it and never a number one di
     data: { ...world().data, tendies: [home, worker("t-overview", "THE-7411 overview table · PR #4455"), worker("t-holds", "#3455 settle holds"), worker("t-blueprint", "#4459 blueprint covers holds")] },
   }
   expect(drawn("4455", numbered)).toEqual([["Tendies", ["THE-7411 overview table · PR #4455"]]])
+})
+
+test("through a door that offers no spawning, archive, health or terminal, the palette jumps to gardens and Tendies alone and says so", () => {
+  const phone: PaletteWorld = { ...world(), archived: [], offered: offeredBy((name) => PHONE_CALLS.has(name)) }
+  expect([paletteView("", phone).placeholder, drawn("", phone).map(([label]) => label), drawn("term", phone), drawn("arch", phone)]).toEqual(["A Tendy's name", ["Tendies"], [], []])
 })

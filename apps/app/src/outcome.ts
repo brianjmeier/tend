@@ -1,6 +1,7 @@
 import { isRefused, isWaits, type Call, type Refused, type Waits } from "../../../packages/client/src/index"
 import type { Answer, Pickable } from "../../../packages/protocol/src/index"
 import { waitsWords } from "../../../packages/view/src/waiting"
+import { refusalShown } from "../../../packages/view/src/offered"
 import type { Notice } from "./kit/refusal"
 import type { Picks, Recents } from "./kit/route-picker"
 
@@ -10,7 +11,7 @@ export type Outcome<A> =
   | { readonly kind: "waits"; readonly call: string; readonly machine: string; readonly waitsFor: string; readonly why: string }
 
 export const outcomeOf = <A>(called: A | Refused | Waits): Outcome<A> => {
-  if (isRefused(called)) return { kind: "refused", cause: called.kind, why: called.why }
+  if (isRefused(called)) return { kind: "refused", cause: called.kind, why: refusalShown(called.kind, called.why) }
   if (isWaits(called)) {
     const waitsFor = `the link to ${called.machine}`
     return { kind: "waits", call: called.id, machine: called.machine, waitsFor, why: `It waits for ${waitsFor}.` }

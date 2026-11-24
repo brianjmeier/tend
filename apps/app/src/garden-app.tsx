@@ -4,7 +4,8 @@ import type { Client, Refused, Waits } from "../../../packages/client/src/index"
 import { startedBy, type Answer, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
-import { homeKnownOf } from "../../../packages/view/src/set-up"
+import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
+import { actOffered, DONE_ON_THE_MAC, type Offered } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
@@ -32,6 +33,7 @@ import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/timers"
+import { OfferedContext } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
@@ -104,6 +106,8 @@ export type GardenAppProps = {
   readonly alerts: Alerts
   readonly updates: UpdatesPort | null
   readonly screens: Screens
+  readonly offered: Offered
+  readonly tellsTheLine: boolean
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -164,20 +168,20 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, drafting, data, home, tabs, holds, holding, lost, archiving, layout, offered, tellsTheLine }: ShellProps) {
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
   const now = useNow(clock, every)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice })
+  const downloads = useDownloadsFeed({ call: client.call, timers: clock, changed: data, reveal, told: setNotice, reads: offered.readDownloads })
   const setRefusal = (words: string | null): void => setNotice(words === null ? null : { words, tone: "error" })
   const [starting, setStarting] = useState<TendyId | null>(null)
   const [renaming, setRenaming] = useState<TendyId | null>(null)
   const [jumping, setJumping] = useState<{ readonly query: string } | null>(null)
   const [settingsAt, setSettingsAt] = useState<{ readonly first: FirstSection; readonly times: number }>({ first: "appearance", times: 0 })
   const [aim, setAim] = useState<Aim | null>(null)
-  const archived = useArchivedWhileOpen(client, jumping !== null)
-  const remembered = usePaletteHistory(client, jumping !== null, setRefusal)
+  const archived = useArchivedWhileOpen(client, jumping !== null && offered.readArchive)
+  const remembered = usePaletteHistory(client, jumping !== null, setRefusal, offered.rememberJumps)
   const filled = new Map<string, Board | null>()
   const boardFor = (subject: Subject): Board | null => {
     const key = tabKey(subject)
@@ -219,6 +223,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)))
 
   const onAct: Acts = (act) => {
+    if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_MAC)
     if (act.kind === "open") return tabs.open(act.subject)
     if (act.kind === "close") return tabs.close(act.subject)
     setRefusal(null)
@@ -385,6 +390,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         boxes={boxes}
         onAct={onAct}
         files={files}
+        tellsTheLine={tellsTheLine}
       />
     )
   }
@@ -431,7 +437,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       </WordsContext.Provider>
       {jumping === null ? null : (
         <JumpPalette
-          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now })}
+          view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}
           onRun={runPalette}
@@ -460,7 +466,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         />
       )}
       {renamed === null ? null : <RenameTendyDialog key={renamed.id} name={renamed.name} onRename={(name) => rename(renamed.id, name)} onClose={() => setRenaming(null)} />}
-      {lost === null ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
+      {lost === null || !tellsTheLine ? null : <LostLine lost={lost} now={now} viewer={viewer} />}
       {alerts.kind === "none" ? null : <OutOfReachNotes machines={data.machines} notifier={alerts.notifier} naming={naming} />}
       {alerts.kind === "none" ? null : (
         <AskNotices
@@ -496,6 +502,15 @@ function Archive({ client, data, now, open }: { readonly client: Client; readonl
 }
 
 type SetUpShown = "unseen" | "shown" | "left"
+
+function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
+  return (
+    <main data-app="" data-home-elsewhere="" className="flex h-dvh flex-col justify-center gap-3 bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink">
+      <h1 className="m-0 text-page-heading font-semibold">{shown.title}</h1>
+      <p className="m-0 text-ui">{shown.words}</p>
+    </main>
+  )
+}
 
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial } = useDaemon(props.client, props.clock)
@@ -542,6 +557,8 @@ export function GardenApp(props: GardenAppProps) {
           <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
         </div>
       )
+    const elsewhere = props.offered.setUpHome ? null : homeElsewhereShown(data)
+    if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
     const known = homeKnownOf(data)
     if (known.kind === "place" && setUp === "unseen") setSetUp("shown")
     if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} every={props.every} onOpen={() => setSetUp("left")} />
@@ -555,6 +572,7 @@ export function GardenApp(props: GardenAppProps) {
     return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} />
   }
   return (
+    <OfferedContext.Provider value={props.offered}>
     <TimersContext.Provider value={props.clock}>
       <ScrollContext.Provider value={props.scroll}>
         <PagesContext.Provider value={pages}>
@@ -568,5 +586,6 @@ export function GardenApp(props: GardenAppProps) {
         </PagesContext.Provider>
       </ScrollContext.Provider>
     </TimersContext.Provider>
+    </OfferedContext.Provider>
   )
 }

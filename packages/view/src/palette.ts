@@ -3,6 +3,7 @@ import { tendiesWords } from "./fill"
 import { HOME_NAME, type Data, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"
 import { compareMatches, exactIdentity, labelParts, searchScorer, type LabelPart, type SearchMatch } from "./search-match"
+import type { Offer, Offered } from "./offered"
 
 export const PALETTE_TITLE = "Jump to a garden or a Tendy"
 
@@ -35,6 +36,7 @@ export type PaletteWorld = {
   readonly history: PaletteHistory
   readonly archived: readonly ArchivedLine[]
   readonly now: number
+  readonly offered: Offered
 }
 
 type Candidate = {
@@ -72,18 +74,22 @@ const MOST_LIFT = 2.5
 const ACTIONS_ONLY = ">"
 const ASKS_FOR_TERMINAL = /\b(term|shell)/i
 
-const groupsOf = (query: string, { data, home, onScreen, archived }: PaletteWorld): Groups => {
+const ACTION_OFFERS = { spawn: "startTendies", archive: "readArchive", health: "readHealth" } as const satisfies Readonly<Record<string, Offer>>
+
+const JUMPS_ONLY = "A Tendy's name"
+
+const groupsOf = (query: string, { data, home, onScreen, archived, offered }: PaletteWorld): Groups => {
   const isNamed = exactIdentity(query)
   const byId = new Map(data.tendies.map((tendy) => [tendy.id, tendy]))
   const roleName = (role: RoleId): string => data.roles.find((each) => each.id === role)?.name ?? role
   const placeOf = (tendy: Tendy): string => (tendy.parent === null || tendy.parent === home.id ? HOME_NAME : (byId.get(tendy.parent)?.name ?? tendy.parent))
   const shown = onScreen === home.id ? undefined : byId.get(onScreen)
   const here = shown === undefined ? { id: home.id, name: HOME_NAME } : { id: shown.id, name: shown.name }
-  const actions: readonly Candidate[] = [
+  const actions: readonly Candidate[] = ([
     { id: "spawn", icon: "plus", label: "Spawn a Tendy", sub: `in ${here.name}`, keywords: ["new"], identity: [], run: { kind: "spawn", parent: here.id } },
     { id: "archive", icon: "archive", label: "Archive", sub: "Restore or delete what was archived", keywords: [], identity: [], run: { kind: "open", subject: { kind: "archive" } } },
     { id: "health", icon: "health", label: "Health", sub: "Each machine's build, start and what went wrong", keywords: ["daemon", "log"], identity: [], run: { kind: "open", subject: { kind: "health" } } },
-  ]
+  ] as const satisfies readonly (Candidate & { readonly id: keyof typeof ACTION_OFFERS })[]).filter((action) => offered[ACTION_OFFERS[action.id]])
   const listed: readonly Candidate[] = data.tendies
     .filter((tendy) => tendy.id !== home.id)
     .map((tendy) => ({
@@ -104,7 +110,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived }: PaletteWorl
     identity: [name, tendy],
     run: { kind: "open", subject: { kind: "terminal", tendy } },
   })
-  const terminals: readonly Candidate[] = !ASKS_FOR_TERMINAL.test(query) ? [] : [terminalRow(home.id, HOME_NAME, home.machine), ...data.tendies.filter((tendy) => tendy.id !== home.id).map((tendy) => terminalRow(tendy.id, tendy.name, tendy.machine))]
+  const terminals: readonly Candidate[] = !offered.openTerminals || !ASKS_FOR_TERMINAL.test(query) ? [] : [terminalRow(home.id, HOME_NAME, home.machine), ...data.tendies.filter((tendy) => tendy.id !== home.id).map((tendy) => terminalRow(tendy.id, tendy.name, tendy.machine))]
   const homeRow: Candidate = {
     id: "home",
     icon: "home",
@@ -205,6 +211,6 @@ const rankedSections = (rawQuery: string, world: PaletteWorld): readonly Section
 
 export const paletteView = (query: string, world: PaletteWorld): PaletteView => ({
   title: PALETTE_TITLE,
-  placeholder: PALETTE_PLACEHOLDER,
+  placeholder: world.offered.startTendies ? PALETTE_PLACEHOLDER : JUMPS_ONLY,
   sections: rankedSections(query, world),
 })

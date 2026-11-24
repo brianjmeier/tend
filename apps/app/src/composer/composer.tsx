@@ -43,7 +43,7 @@ export type ComposerProps = {
   readonly onDraft: (draft: string) => void
   readonly working: boolean
   readonly route: Route | null
-  readonly onRoute: () => void
+  readonly onRoute: (() => void) | null
   readonly picker: ReactNode
   readonly routeRefusal: string | null
   readonly stop: Stop
@@ -56,10 +56,10 @@ export type ComposerProps = {
   readonly stash: readonly string[]
   readonly onRestore: (index: number) => void
   readonly onDiscard: (index: number) => void
-  readonly onStop: () => void
+  readonly onStop: (() => void) | null
   readonly files: readonly Slot[]
-  readonly onAttach: () => void
-  readonly onFiles: (files: readonly File[]) => void
+  readonly onAttach: (() => void) | null
+  readonly onFiles: ((files: readonly File[]) => void) | null
   readonly onRemove: (key: string) => void
   readonly printLine: PrintLine
   readonly forks: Forks
@@ -203,7 +203,7 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
 }
 
 export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks }: ComposerProps) {
-  const stops = working && draft.trim() === "" && files.length === 0
+  const stops = onStop !== null && working && draft.trim() === "" && files.length === 0
   const stopLabel = stop.kind === "none" ? "Stop" : STOP_WORD[stop.kind]
   const continues = !stops && carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
   const field = useRef<HTMLTextAreaElement>(null)
@@ -306,15 +306,15 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           onKeyDown={keyed}
           onPaste={(event) => {
             const pasted = pastedFiles(event.clipboardData)
-            if (pasted.length === 0) return
+            if (pasted.length === 0 || onFiles === null) return
             event.preventDefault()
             onFiles(pasted)
           }}
           className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
-          <IconButton name="paperclip" label="Attach" size={14} box={28} className="" onClick={onAttach} />
-          <RoutePress route={route} open={picker !== null} onPress={onRoute} />
+          {onAttach === null ? null : <IconButton name="paperclip" label="Attach" size={14} box={28} className="" onClick={onAttach} />}
+          {onRoute === null ? null : <RoutePress route={route} open={picker !== null} onPress={onRoute} />}
           <span className="flex-1" />
           {continues ? (
             <ContinuePress carryOn={carryOn} />
@@ -323,7 +323,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
               type="button"
               aria-label={stops ? stopLabel : "Send"}
               className={cx("inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper touch:size-11", stops ? "bg-red" : "bg-ink", FOCUS_RING)}
-              onClick={stops ? onStop : () => onSend("now")}
+              onClick={stops && onStop !== null ? onStop : () => onSend("now")}
             >
               <Icon name={stops ? "square" : "send"} size={13} />
             </button>

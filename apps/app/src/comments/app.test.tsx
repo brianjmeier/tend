@@ -1,4 +1,5 @@
 import "../../test-support/dom"
+import { EVERY_OFFER } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -51,6 +52,8 @@ const mountedWith = (live: readonly LiveLine[], data: Data) => {
       alerts={NO_ALERTS}
       updates={null}
       screens={DESK_SCREENS}
+      offered={EVERY_OFFER}
+      tellsTheLine
     />,
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }

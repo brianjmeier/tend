@@ -1,4 +1,5 @@
 import "../test-support/dom"
+import { EVERY_OFFER } from "./kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -107,6 +108,8 @@ const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => {
       alerts={NO_ALERTS}
       updates={null}
       screens={DESK_SCREENS}
+      offered={EVERY_OFFER}
+      tellsTheLine
     />,
   )
   return { view, client, clock, ticks }
@@ -163,6 +166,8 @@ describe("the Settings tab", () => {
         alerts={NO_ALERTS}
         updates={null}
         screens={DESK_SCREENS}
+        offered={EVERY_OFFER}
+        tellsTheLine
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -245,6 +250,8 @@ describe("the Archive tab", () => {
         alerts={NO_ALERTS}
         updates={null}
         screens={DESK_SCREENS}
+        offered={EVERY_OFFER}
+        tellsTheLine
       />,
     )
     const row = (await body().findByText("clover")).closest("[data-archive-row]") as HTMLElement
@@ -1356,6 +1363,8 @@ describe("a question from a Tendy you are not looking at", () => {
         alerts={alerts(world)}
         updates={null}
         screens={DESK_SCREENS}
+        offered={EVERY_OFFER}
+        tellsTheLine
       />,
     )
     const show = (data: Data) => act(async () => client.show(data))
@@ -1472,6 +1481,8 @@ describe("an ended Tendy's conversation", () => {
         alerts={NO_ALERTS}
         updates={null}
         screens={DESK_SCREENS}
+        offered={EVERY_OFFER}
+        tellsTheLine
       />,
     )
     await waitFor(() => expect(document.querySelector('[data-archive-row="t-yarrow"]')).not.toBeNull())

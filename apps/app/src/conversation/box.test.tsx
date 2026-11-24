@@ -134,7 +134,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             boxes={given.boxes ?? NO_BOXES}
             onAct={() => {}}
             files={pickingNothing}
-          />
+          tellsTheLine />
         </ScrollContext.Provider>
       </TimersContext.Provider>
     )

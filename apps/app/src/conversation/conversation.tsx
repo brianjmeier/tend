@@ -59,6 +59,7 @@ import { ANSWER_FIRST, noted, notesIntoDraft, ReviewNotes, withoutNote } from ".
 import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
 import { useHosting, type Hosting } from "./hosting"
+import { useOffered } from "../kit/offered"
 import { DropTarget, useFileDrop } from "./file-drop"
 import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, released, retried, sameSends, sent, sentWithout, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
 import { useStop } from "./stop"
@@ -241,9 +242,10 @@ export type TalkProps = {
   readonly boxes: Boxes
   readonly onAct: Acts
   readonly files: FilePorts
+  readonly tellsTheLine: boolean
 }
 
-export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files }: TalkProps) {
+export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files, tellsTheLine }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -251,7 +253,8 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
       return outcome.kind === "answer" ? { kind: "read", segment: outcome.answer } : { kind: "refused", why: outcome.why }
     },
   }), [client, tendy.id])
-  const { hosting, again: hostAgain } = useHosting(client, tendy.id, data)
+  const offers = useOffered()
+  const { hosting, again: hostAgain } = useHosting(client, tendy.id, data, offers.readHosting)
   const timers = useTimers()
   const rows = transcript.kind === "read" ? transcript.rows : []
   const sends = standing(held.sends, rows, queued, data.waiting)
@@ -666,10 +669,10 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   useBoxCommands(boxes, tendy.id, (command) => {
     if (command.kind === "send") return send("now")
     if (command.kind === "follow-up" || command.kind === "queue") return send(working ? "after" : "now")
-    if (command.kind === "abort") return stoppable ? stopper.press() : undefined
+    if (command.kind === "abort") return stoppable && offers.stopTurns ? stopper.press() : undefined
     onBox(command)
   })
-  const { isDraggingFiles, dropHandlers } = useFileDrop(attach)
+  const { isDraggingFiles, dropHandlers } = useFileDrop(offers.attachFiles ? attach : () => {})
   const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
   const here = data.machines.some((one) => one.kind === "here" && one.machine === tendy.machine)
   const away = useMachineAway(data.machines, tendy.machine)
@@ -686,14 +689,14 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
         data-conversation-surface=""
         {...dropHandlers}
         onKeyDown={(event) => {
-          if (event.key !== "Escape" || !stoppable || event.defaultPrevented) return
+          if (event.key !== "Escape" || !stoppable || !offers.stopTurns || event.defaultPrevented) return
           event.preventDefault()
           stopper.press()
         }}
       >
         {isDraggingFiles ? <DropTarget /> : null}
         {away === null ? null : <MachineAwayBanner away={away} name={machineWords(data, tendy.machine)} retry={retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" }))} />}
-        {lost && away === null ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
+        {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
         <WholesContext.Provider value={wholes}>
           <NotesContext.Provider value={notes}>
             <PlacesContext.Provider value={places}>
@@ -752,7 +755,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
               route={route}
-              onRoute={openPicker}
+              onRoute={offers.pickPrograms ? openPicker : null}
               picker={
                 picking === null ? null : (
                   <RoutePicker
@@ -783,10 +786,10 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               stash={stash}
               onRestore={restore}
               onDiscard={(index) => setStash(stashDiscard(stash, index))}
-              onStop={stopper.press}
+              onStop={offers.stopTurns ? stopper.press : null}
               files={held.files}
-              onAttach={() => void files.pick().then(attach)}
-              onFiles={attach}
+              onAttach={offers.attachFiles ? () => void files.pick().then(attach) : null}
+              onFiles={offers.attachFiles ? attach : null}
               onRemove={remove}
               printLine={printedOf(hosting, now, viewer.timeZone, tendy.state)}
               forks={forks}

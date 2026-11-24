@@ -118,7 +118,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
             boxes={NO_BOXES}
             files={files}
             onAct={() => {}}
-          />
+          tellsTheLine />
         </ScrollContext.Provider>
       </TimersContext.Provider>
     )

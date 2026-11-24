@@ -1,4 +1,5 @@
 import "../../test-support/dom"
+import { EVERY_OFFER } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -70,6 +71,8 @@ const mounted = (stored: string | null, windowRefusal: string | null = null) => 
       alerts={NO_ALERTS}
       updates={null}
       screens={DESK_SCREENS}
+      offered={EVERY_OFFER}
+      tellsTheLine
     />,
   )
   return { view, client, outside }
@@ -229,7 +232,7 @@ describe("one table, read three times", () => {
     const data = fixture()
     const home = homeOf(data)!
     const ran: string[] = []
-    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW })
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: EVERY_OFFER })
     const drawn = render(<JumpPalette view={view("> split")} query="> split" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])
@@ -246,7 +249,7 @@ describe("one table, read three times", () => {
     const data = fixture()
     const home = homeOf(data)!
     const ran: string[] = []
-    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW })
+    const view = (query: string) => paletteView(query, { data, home, onScreen: home.id, history: { rows: [], picks: [] }, archived: [], now: FIXTURE_NOW, offered: EVERY_OFFER })
     const drawn = render(<JumpPalette view={view("> effort")} query="> effort" onQuery={() => {}} onRun={() => {}} onCommand={(command) => ran.push(JSON.stringify(command))} onClose={() => {}} />)
     const shell = drawn.getByRole("group", { name: "Shell" })
     const rows = [...shell.querySelectorAll('[role="option"]')].map((row) => [row.querySelector("span:nth-child(2)")!.textContent, row.querySelector("[data-row-keys]")!.textContent])

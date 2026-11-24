@@ -34,6 +34,8 @@ import { MenuButton, menuGroups, type MenuEntry, type MenuItem } from "../kit/me
 import { DownloadsDialog, downloadsOf, useDownloads } from "../files/downloads"
 import { Loader } from "../kit/loader"
 import { EmptyState, FOCUS_RING, IconButton, pressClass, StateDot } from "../kit/primitives"
+import { useOffered } from "../kit/offered"
+import type { Offered } from "../../../../packages/view/src/offered"
 import { Tip } from "../kit/tip"
 import { CommentablePage } from "../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
@@ -78,6 +80,7 @@ const terminalOf = (tendy: TendyId): Act => ({ kind: "open", subject: { kind: "t
 
 function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
   const act = useAct()
+  const offers = useOffered()
   const line = view.said
   return (
     <div className="flex h-[38px] min-w-0 items-center gap-3">
@@ -91,7 +94,7 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
       <span className="min-w-0 flex-1 truncate text-ui text-ink" title={line}>
         {line}
       </span>
-      <IconButton name="terminal" label="Open terminal" size={14} box={28} className="flex-none" onClick={() => void act(terminalOf(view.tendy))} />
+      {offers.openTerminals ? <IconButton name="terminal" label="Open terminal" size={14} box={28} className="flex-none" onClick={() => void act(terminalOf(view.tendy))} /> : null}
     </div>
   )
 }
@@ -110,7 +113,7 @@ function TroubleLine({ trouble }: { readonly trouble: Trouble }) {
 
 type ProposalPress = { readonly label: string; readonly icon: "check" | "x" | "trash"; readonly act: Act }
 
-function ProposalCard({ marks, who, words, under, presses }: { readonly marks: Readonly<Record<string, string>>; readonly who: AskView["who"]; readonly words: string; readonly under: readonly string[]; readonly presses: readonly [ProposalPress, ProposalPress] }) {
+function ProposalCard({ marks, who, words, under, presses }: { readonly marks: Readonly<Record<string, string>>; readonly who: AskView["who"]; readonly words: string; readonly under: readonly string[]; readonly presses: readonly ProposalPress[] }) {
   const act = useAct()
   const latch = useRef<number | null>(null)
   const [pressed, setPressed] = useState<number | null>(null)
@@ -138,57 +141,62 @@ function ProposalCard({ marks, who, words, under, presses }: { readonly marks: R
             {line}
           </p>
         ))}
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {presses.map((each, which) => (
-            <button key={each.label} type="button" aria-busy={pressed === which || undefined} disabled={pressed !== null && pressed !== which} className={pressClass("quiet")} onClick={() => press(which, each.act)}>
-              {pressed === which ? (
-                <span className="-mx-[3px] inline-flex">
-                  <Loader />
-                </span>
-              ) : (
-                <Icon name={each.icon} size={14} />
-              )}
-              {each.label}
-            </button>
-          ))}
-        </div>
+        {presses.length === 0 ? null : (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {presses.map((each, which) => (
+              <button key={each.label} type="button" aria-busy={pressed === which || undefined} disabled={pressed !== null && pressed !== which} className={pressClass("quiet")} onClick={() => press(which, each.act)}>
+                {pressed === which ? (
+                  <span className="-mx-[3px] inline-flex">
+                    <Loader />
+                  </span>
+                ) : (
+                  <Icon name={each.icon} size={14} />
+                )}
+                {each.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </article>
   )
 }
 
 function NameCard({ name }: { readonly name: NameView }) {
+  const offers = useOffered()
   return (
     <ProposalCard
       marks={{ "data-name": name.key }}
       who={name.who}
       words={`Proposes the name “${name.proposed}”`}
       under={[]}
-      presses={[
+      presses={offeredOnly(offers.tendTendies, [
         { label: "Keep", icon: "check", act: name.keep },
         { label: "Drop", icon: "x", act: name.drop },
-      ]}
+      ])}
     />
   )
 }
 
 function DeletionCard({ deletion }: { readonly deletion: DeletionView }) {
+  const offers = useOffered()
   return (
     <ProposalCard
       marks={{ "data-deletion": deletion.key }}
       who={deletion.who}
       words={`${deletion.who.name} proposes deleting ${deletion.name} for good`}
       under={[deletion.why, deletion.stays]}
-      presses={[
+      presses={offeredOnly(offers.tendTendies, [
         { label: "Delete", icon: "trash", act: deletion.remove },
         { label: "Keep", icon: "check", act: deletion.keep },
-      ]}
+      ])}
     />
   )
 }
 
 function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
   const act = useAct()
+  const offers = useOffered()
   const latch = useRef(false)
   const [going, setGoing] = useState(false)
   const drop = () => {
@@ -217,16 +225,18 @@ function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
         )}
         <span className={cx(FACT, "flex-none")}>{line.since}</span>
       </span>
-      <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "flex-none")} onClick={drop}>
-        {going ? (
-          <span className="-mx-[3px] inline-flex">
-            <Loader />
-          </span>
-        ) : (
-          <Icon name="trash" size={14} />
-        )}
-        Drop
-      </button>
+      {offers.dropWaiting ? (
+        <button type="button" aria-label={`Drop ${line.what}`} aria-busy={going || undefined} className={cx(pressClass("ghost"), "flex-none")} onClick={drop}>
+          {going ? (
+            <span className="-mx-[3px] inline-flex">
+              <Loader />
+            </span>
+          ) : (
+            <Icon name="trash" size={14} />
+          )}
+          Drop
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -267,28 +277,31 @@ const opened = (row: TendyRowView): Act => ({ kind: "open", subject: { kind: "te
 
 const downloadsItem = (count: number, onSelect: () => void): readonly MenuItem[] => (count === 0 ? [] : [{ kind: "glyph", label: `Downloads (${String(count)})`, icon: "download", onSelect }])
 
-const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[]): readonly MenuEntry[] =>
-  menuGroups(
-    [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }, { kind: "item", label: "Rename", onSelect: () => void act({ kind: "rename", tendy: row.id }) }, ...downloads],
-    [
-      {
-        kind: "choice",
-        label: "Role",
-        value: row.moves.role,
-        options: row.moves.roles.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "move", tendy: row.id, role: value }) })),
-      },
-      {
-        kind: "choice",
-        label: "Grows in",
-        value: row.moves.parent,
-        options: row.moves.parents.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "adopt", tendy: row.id, parent: value }) })),
-      },
-    ],
-    [
-      { kind: "item", label: "Start over", onSelect: () => void act({ kind: "restart", tendy: row.id }) },
-      { kind: "item", label: "Archive", onSelect: () => void act({ kind: "archive", tendy: row.id }) },
-    ],
-  )
+const offeredOnly = <T,>(offered: boolean, items: readonly T[]): readonly T[] => (offered ? items : [])
+
+const rowMenu = (row: TendyRowView, act: Acts, downloads: readonly MenuItem[], offers: Offered): readonly MenuEntry[] => {
+  const terminal: readonly MenuItem[] = offeredOnly(offers.openTerminals, [{ kind: "glyph", label: "Open terminal", icon: "terminal", onSelect: () => void act(terminalOf(row.id)) }])
+  const rename: readonly MenuItem[] = offeredOnly(offers.tendTendies, [{ kind: "item", label: "Rename", onSelect: () => void act({ kind: "rename", tendy: row.id }) }])
+  const moves: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
+    {
+      kind: "choice",
+      label: "Role",
+      value: row.moves.role,
+      options: row.moves.roles.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "move", tendy: row.id, role: value }) })),
+    },
+    {
+      kind: "choice",
+      label: "Grows in",
+      value: row.moves.parent,
+      options: row.moves.parents.map(({ value, label }) => ({ value, label, onChoose: () => void act({ kind: "adopt", tendy: row.id, parent: value }) })),
+    },
+  ])
+  const ends: readonly MenuItem[] = offeredOnly(offers.tendTendies, [
+    { kind: "item", label: "Start over", onSelect: () => void act({ kind: "restart", tendy: row.id }) },
+    { kind: "item", label: "Archive", onSelect: () => void act({ kind: "archive", tendy: row.id }) },
+  ])
+  return menuGroups([...terminal, ...rename, ...downloads], moves, ends)
+}
 
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
 
@@ -297,9 +310,10 @@ function RowMenu({ row, box }: { readonly row: TendyRowView; readonly box: numbe
   const shelf = useDownloads()
   const [showing, setShowing] = useState(false)
   const count = downloadsOf(shelf, row.id).length
+  const items = rowMenu(row, act, downloadsItem(count, () => setShowing(true)), useOffered())
   return (
     <>
-      <MenuButton items={rowMenu(row, act, downloadsItem(count, () => setShowing(true)))} label="More" size={13} box={box} width={280} disabled={false} />
+      {items.length === 0 ? null : <MenuButton items={items} label="More" size={13} box={box} width={280} disabled={false} />}
       {showing && shelf !== null ? <DownloadsDialog tendy={row.id} name={row.name} view={shelf} onClose={() => setShowing(false)} /> : null}
     </>
   )
