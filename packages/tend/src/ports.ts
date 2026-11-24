@@ -234,21 +234,26 @@ export type Cited = Quoted | PressCited
 
 export type Settle = { readonly kind: "allow"; readonly reason: string; readonly words: Cited | null } | { readonly kind: "refuse"; readonly reason: string }
 
-export type Ruling = Settle
+export type Stands = "until the person speaks" | "while what it read is so"
+
+export type Ruling = Extract<Settle, { readonly kind: "allow" }> | { readonly kind: "refuse"; readonly reason: string; readonly stands: Stands }
 
 export type Allowed = { readonly reason: string; readonly by: ToolkitId; readonly words: Cited | null }
 
 export type Ruled = { readonly by: ToolkitId; readonly ruling: Ruling }
 
-export type Weighed = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolkitId }
+export type Weighed = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolkitId; readonly stands: Stands }
+
+export const standsOf = (refusals: readonly Stands[]): Stands => (refusals.every((stands) => stands === "while what it read is so") ? "while what it read is so" : "until the person speaks")
 
 export const weigh = (heard: readonly Ruled[]): Weighed => {
-  const refusing = heard.find(({ ruling }) => ruling.kind === "refuse")
-  if (refusing !== undefined && refusing.ruling.kind === "refuse") return { kind: "refused", reason: refusing.ruling.reason, by: refusing.by }
+  const refusing = heard.flatMap(({ by, ruling }) => (ruling.kind === "refuse" ? [{ by, reason: ruling.reason, stands: ruling.stands }] : []))
+  const first = refusing[0]
+  if (first !== undefined) return { kind: "refused", reason: first.reason, by: first.by, stands: standsOf(refusing.map(({ stands }) => stands)) }
   return { kind: "allowed", allowed: heard.flatMap(({ by, ruling }): Allowed[] => (ruling.kind === "allow" ? [{ reason: ruling.reason, by, words: ruling.words }] : [])) }
 }
 
-export type Checked = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolkitId | null }
+export type Checked = { readonly kind: "allowed"; readonly allowed: readonly Allowed[] } | { readonly kind: "refused"; readonly reason: string; readonly by: ToolkitId | null; readonly stands: Stands }
 
 export type Checker = {
   check(call: GatedCall): Promise<Checked>

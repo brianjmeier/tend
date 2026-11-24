@@ -606,7 +606,7 @@ describe("the person's press", () => {
     listens: [],
     publishes: {},
     base: false,
-    supervises: { covers: "owner", supervisors: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now" }) }], helpers: [] },
+    supervises: { covers: "owner", supervisors: [{ id: "no", when: async () => true, then: async () => ({ kind: "refuse", reason: "not now", stands: "until the person speaks" }) }], helpers: [] },
     parts: {},
     components: {},
     ended: async () => {},

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { ToolkitId, type GatedCall, type Roster, type RosterEntry, type Ruling } from "tend"
+import { ToolkitId, type GatedCall, type Roster, type RosterEntry, type Settle } from "tend"
 
 import { RoleId, TendyId } from "../../packages/protocol/src/index"
 import type { MachineId } from "../../packages/world/src/index"
@@ -125,8 +125,8 @@ describe("what each rule rules", () => {
   })
 
   test("the shared rules' ruling stands as it is", () => {
-    const allowed: Ruling = { kind: "allow", reason: "allowed by touch *", words: null }
-    const refused: Ruling = { kind: "refuse", reason: "denied by rm *" }
+    const allowed: Settle = { kind: "allow", reason: "allowed by touch *", words: null }
+    const refused: Settle = { kind: "refuse", reason: "denied by rm *" }
     expect([sharedRuling({ kind: "ruled", ruling: allowed }, CALLER), sharedRuling({ kind: "ruled", ruling: refused }, LISTENER)]).toEqual([
       { kind: "ruled", ruling: allowed },
       { kind: "ruled", ruling: refused },

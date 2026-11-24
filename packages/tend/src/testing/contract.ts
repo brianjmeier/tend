@@ -576,7 +576,7 @@ const allowReads: SupervisorDeclaration<unknown> = {
   id: "reads-only",
   when: async (_tend, call) => (call.gated.kind === "tool" ? call.gated : null),
   then: async (_tend, call): Promise<Ruling> =>
-    call.gated.kind === "tool" && call.gated.onlyReads ? { kind: "allow", reason: "it only reads", words: null } : { kind: "refuse", reason: "it writes" },
+    call.gated.kind === "tool" && call.gated.onlyReads ? { kind: "allow", reason: "it only reads", words: null } : { kind: "refuse", reason: "it writes", stands: "until the person speaks" },
 }
 
 const supervising = (id: string, covers: Covers, supervisors: readonly SupervisorDeclaration<unknown>[], helpers: readonly string[]): Toolkit =>
@@ -667,7 +667,7 @@ export const supervisors = (make: MakeBench): void => {
     })
 
     test("a then that refuses refuses the call in its toolkit's words, and the call does not run", async () => {
-      const b = await bench(heardBy("closed", [], { kind: "refuse", reason: "the count is closed today" }))
+      const b = await bench(heardBy("closed", [], { kind: "refuse", reason: "the count is closed today", stands: "until the person speaks" }))
       const builder = await b.wear("builder")
       const answer = await builder.call("count.add", {})
       expect([kindOf(answer), ownWords(answer)]).toEqual(["denied", "safety refused count.add: the count is closed today"])
@@ -675,7 +675,7 @@ export const supervisors = (make: MakeBench): void => {
     })
 
     test("with two supervisors in one tool, one refusal refuses the call whatever the other rules, and both are heard", async () => {
-      const refusing: Ruling = { kind: "refuse", reason: "not now" }
+      const refusing: Ruling = { kind: "refuse", reason: "not now", stands: "until the person speaks" }
       const allowing: Ruling = { kind: "allow", reason: "always", words: null }
       const ruledOnce = async (first: Ruling, second: Ruling): Promise<readonly Json[]> => {
         const heard: string[] = []
@@ -727,9 +727,9 @@ export const supervisors = (make: MakeBench): void => {
           if (caller.kind === "tendy") {
             const mailed = await tend.mail(caller.tendy, "I am watching you.")
             if (mailed.kind === "refused") unheard.push(mailed.refusal.why)
-            return mailed.kind === "refused" ? { kind: "allow", reason: "unseen", words: null } : { kind: "refuse", reason: "the supervisor was heard" }
+            return mailed.kind === "refused" ? { kind: "allow", reason: "unseen", words: null } : { kind: "refuse", reason: "the supervisor was heard", stands: "until the person speaks" }
           }
-          return { kind: "refuse", reason: "no Tendy called" }
+          return { kind: "refuse", reason: "no Tendy called", stands: "until the person speaks" }
         },
       }
       const b = await make([counting(), supervising("safety", "owner", [watching], ["aide"])], [...roles(), plain("aide", [])])
@@ -904,7 +904,7 @@ export const roles = (make: MakeBench): void => {
     })
 
     test("the supervisors over it hear the call: one that refuses it keeps the role", async () => {
-      const b = await bench([supervising("watcher", "owner", [heardBy("no-turning", [], { kind: "refuse", reason: "not today" })], [])])
+      const b = await bench([supervising("watcher", "owner", [heardBy("no-turning", [], { kind: "refuse", reason: "not today", stands: "until the person speaks" })], [])])
       const builder = await b.wear("builder")
       const answer = await builder.call("turn.take", { role: "fixer" })
       expect([kindOf(answer), ownWords(answer), roleOf(builder)]).toEqual(["denied", "watcher refused turn.take: not today", "builder" as RoleId])
@@ -2117,7 +2117,7 @@ export const pressing = (make: MakePressingBench): void => {
               when: async (_tend: Tend, call) => (call.gated.kind === "tool" && call.gated.call === "merges.merge" ? call : null),
               then: async (tend: Tend, call): Promise<Ruling> => {
                 heard.push([call.caller.kind, call.caller.garden, call.madeBy.kind])
-                return (await tend.store.get("held")) === true ? { kind: "refuse", reason: HELD } : { kind: "allow", reason: "no hold is set", words: null }
+                return (await tend.store.get("held")) === true ? { kind: "refuse", reason: HELD, stands: "while what it read is so" } : { kind: "allow", reason: "no hold is set", words: null }
               },
             },
           ],
@@ -2308,10 +2308,10 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "holds.merge" ? true : null),
       then: async (tend): Promise<Ruling> => {
         const read = await tend.call("values.read", { name: "merge-hold" })
-        if (read.kind !== "done") return { kind: "refuse", reason: "merge-hold could not be read" }
+        if (read.kind !== "done") return { kind: "refuse", reason: "merge-hold could not be read", stands: "while what it read is so" }
         const unread = field(read, "unread")
-        if (!Array.isArray(unread) || unread.length > 0) return { kind: "refuse", reason: "a garden above was not read" }
-        return listed(read).every((one) => isRecord(one) && one["setting"] === "off") ? { kind: "allow", reason: "no merge-hold is on", words: null } : { kind: "refuse", reason: "a merge-hold is on" }
+        if (!Array.isArray(unread) || unread.length > 0) return { kind: "refuse", reason: "a garden above was not read", stands: "while what it read is so" }
+        return listed(read).every((one) => isRecord(one) && one["setting"] === "off") ? { kind: "allow", reason: "no merge-hold is on", words: null } : { kind: "refuse", reason: "a merge-hold is on", stands: "while what it read is so" }
       },
     }
     const holds = defineToolkit({

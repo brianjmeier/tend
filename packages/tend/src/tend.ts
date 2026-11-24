@@ -408,7 +408,7 @@ export const runRuling = async (opening: Opening, named: string, then: (tend: Te
   try {
     return await withTend(opening, then)
   } catch (error) {
-    return { kind: "refuse", reason: `${named} crashed, so the call stays refused: ${wordsOf(error)}` }
+    return { kind: "refuse", reason: `${named} crashed, so the call stays refused: ${wordsOf(error)}`, stands: "until the person speaks" }
   }
 }
 
@@ -420,7 +420,7 @@ export const hear = async (over: readonly Over[], gated: GatedCall, supervisors:
         const on = open(one)
         const look = await runWhen(on, named, (tend) => supervisor.when(tend, gated))
         if (look.kind === "nothing") return null
-        if (look.kind === "crashed") return { by: one.toolkit, ruling: { kind: "refuse", reason: look.words } }
+        if (look.kind === "crashed") return { by: one.toolkit, ruling: { kind: "refuse", reason: look.words, stands: "until the person speaks" } }
         return { by: one.toolkit, ruling: await runRuling(on, named, (tend) => supervisor.then(tend, gated, look.seen)) }
       }),
     ),

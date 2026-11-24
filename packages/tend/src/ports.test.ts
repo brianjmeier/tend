@@ -137,9 +137,19 @@ test("a call no supervisor ruled on is allowed, and one every supervisor allows 
   })
 })
 
+const spoken = (reason: string): Ruling => ({ kind: "refuse", reason, stands: "until the person speaks" })
+const stated = (reason: string): Ruling => ({ kind: "refuse", reason, stands: "while what it read is so" })
+
 test("one refusal refuses the call in its own words, whoever else allowed it", () => {
-  const heard = [ruled(lenient, allow("always")), ruled(safety, { kind: "refuse", reason: "it writes" }), ruled(lenient, { kind: "refuse", reason: "second" })]
-  expect(weigh(heard)).toEqual({ kind: "refused", reason: "it writes", by: safety })
+  const heard = [ruled(lenient, allow("always")), ruled(safety, spoken("it writes")), ruled(lenient, spoken("second"))]
+  expect(weigh(heard)).toEqual({ kind: "refused", reason: "it writes", by: safety, stands: "until the person speaks" })
+})
+
+test("a refusal rests on what it read only when every refusal heard does; one that stands until the person speaks makes the call's refusal stand, in either order", () => {
+  const holds = ToolkitId.spelled("holds")
+  expect(weigh([ruled(lenient, allow("always")), ruled(holds, stated("a hold is on")), ruled(holds, stated("another hold is on"))])).toEqual({ kind: "refused", reason: "a hold is on", by: holds, stands: "while what it read is so" })
+  expect(weigh([ruled(holds, stated("a hold is on")), ruled(safety, spoken("it writes"))])).toEqual({ kind: "refused", reason: "a hold is on", by: holds, stands: "until the person speaks" })
+  expect(weigh([ruled(safety, spoken("it writes")), ruled(holds, stated("a hold is on"))])).toEqual({ kind: "refused", reason: "it writes", by: safety, stands: "until the person speaks" })
 })
 
 test("a caller says once what it acts as: a Tendy in its garden, a supervisor of its toolkit for one owner in the garden that owner stands in, a tool on its own, or the person in the garden they pressed on", () => {

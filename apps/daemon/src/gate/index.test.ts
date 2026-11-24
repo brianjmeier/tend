@@ -25,7 +25,7 @@ const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry =
 const ENTRIES = [entry(HOME, "gardener", null), entry(BUILDER, "builder", HOME), entry(FIXER, "fixer", HOME), entry(PLANTER, "planter", HOME), entry(WORKER, "builder", PLANTER)]
 
 const ALLOWED: Checked = { kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] }
-const REFUSED: Checked = { kind: "refused", reason: "it deletes the checkout", by: SAFETY }
+const REFUSED: Checked = { kind: "refused", reason: "it deletes the checkout", by: SAFETY, stands: "until the person speaks" }
 
 const command = (line: string): Gated => ({ kind: "command", line, cwd: "/work" })
 const read = (path: string): Gated => ({ kind: "tool", call: CallName.spelled("files.read"), input: { path }, onlyReads: true })

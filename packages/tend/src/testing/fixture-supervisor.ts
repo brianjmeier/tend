@@ -6,7 +6,7 @@ const toolCall = async (_tend: Tend, call: GatedCall): Promise<ToolCall | null> 
 
 const judge = async (_tend: Tend, _call: GatedCall, tool: ToolCall): Promise<Ruling> => {
   if (tool.onlyReads) return { kind: "allow", reason: `${tool.call} only reads`, words: null }
-  return { kind: "refuse", reason: `${tool.call} changes something` }
+  return { kind: "refuse", reason: `${tool.call} changes something`, stands: "until the person speaks" }
 }
 
 export default defineToolkit({

@@ -1,4 +1,4 @@
-import { inReach, tendiesNamed, type Gated, type GatedCall, type Json, type MadeBy, type Roster, type Ruling } from "tend"
+import { inReach, tendiesNamed, type Gated, type GatedCall, type Json, type MadeBy, type Roster, type Settle } from "tend"
 
 import { touchesCredential } from "./credential"
 import { innerOf, wordsOf } from "./git"
@@ -82,7 +82,7 @@ export const readLine = (line: string): Line => {
   return read.includes("unread") ? "unread" : "plain"
 }
 
-export type Judged = { readonly kind: "ruled"; readonly ruling: Ruling } | { readonly kind: "review"; readonly reason: string; readonly needsWords: boolean }
+export type Judged = { readonly kind: "ruled"; readonly ruling: Settle } | { readonly kind: "review"; readonly reason: string; readonly needsWords: boolean }
 
 const ofField = (input: Json): string | null => {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return null
@@ -115,9 +115,9 @@ export const readsJudged = (answered: Answered): Judged => {
   return { kind: "review", reason: answered.reason, needsWords: false }
 }
 
-export const nativeAskRuling = (): Ruling => ({ kind: "allow", reason: NATIVE_ASK_GOES, words: null })
+export const nativeAskRuling = (): Settle => ({ kind: "allow", reason: NATIVE_ASK_GOES, words: null })
 
-export const reviewerRuling = (gated: Gated): Ruling =>
+export const reviewerRuling = (gated: Gated): Settle =>
   gated.kind === "tool" && gated.call === VERDICT ? { kind: "allow", reason: "The reviewer answers its check.", words: null } : { kind: "refuse", reason: REVIEWER_RUNS_NOTHING }
 
 export const reviewersRuling = (gated: Gated): Judged => {

@@ -50,6 +50,7 @@ export type {
   Ruling,
   Said,
   Settle,
+  Stands,
   TendyLookup,
   TendyRef,
   Telling,

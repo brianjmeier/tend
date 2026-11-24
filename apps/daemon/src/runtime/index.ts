@@ -202,7 +202,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const code = registry()
       const over = supervisorsOver(lookup.now(), code.supervising(), subject)
       const heard = await hear(over, gated, (toolkit) => code.toolkit(toolkit)?.supervises?.supervisors ?? [], (one) => supervisorHand(one, { kind: "caller" }))
-      if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), subject)?.name ?? subject), by: null }
+      if (gated.gated.kind !== "tool" && heard.length === 0) return { kind: "refused", reason: nobodyRuled(over, getTendy(lookup.now(), subject)?.name ?? subject), by: null, stands: "until the person speaks" }
       return weigh(heard)
     },
   }

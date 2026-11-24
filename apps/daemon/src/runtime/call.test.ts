@@ -460,7 +460,7 @@ describe("the order of a call", () => {
       },
     }))
     b.watch()
-    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today", stands: "until the person speaks" })
     const peek = await call(b, "shelf.peek", {})
     const put = await call(b, "shelf.put", { item: "jam" })
     expect([kindOf(peek), kindOf(put), b.c.events]).toEqual(["denied", "denied", ["admit shelf.peek", "admit shelf.put", "gate shelf.put"]])
@@ -500,7 +500,7 @@ describe("a toolkit's own tool run on a machine", () => {
   test("asked to run a tool here, the runtime runs it in the toolkit's own hand over the root's garden, with this daemon's memory for the toolkit and its settings, and nothing admits or judges it", async () => {
     const b = await bench(recording)
     b.watch()
-    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today", stands: "until the person speaks" })
     const who = await b.calls.run("probe.who", {}, null)
     const put = await b.calls.run("shelf.put", { item: "jam" }, null)
     const colour = await b.calls.run("probe.setting", { id: "probe.colour" }, null)
@@ -689,7 +689,10 @@ describe("the gate in the call path", () => {
   test("a reviewer that never answers is refused in the reviewer's words before the gate stops waiting, and the tool has not run", async () => {
     const b = await bench(asIs)
     b.watch()
-    b.c.ruling = async (gated, tend) => settleFrom(await tend.call("watch.review", { call: JSON.stringify(gated), reason: "no rule matched", helper: "fixer", needsWords: false }))
+    b.c.ruling = async (gated, tend) => {
+      const settle = settleFrom(await tend.call("watch.review", { call: JSON.stringify(gated), reason: "no rule matched", helper: "fixer", needsWords: false }))
+      return settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" }
+    }
     const seen: { answer: Answer | null } = { answer: null }
     void call(b, "shelf.put", { item: "jam" }).then((answer) => {
       seen.answer = answer
@@ -712,7 +715,7 @@ describe("the gate in the call path", () => {
   test("the journal shows a refused call, and the person's allow-once lets the same call run next time", async () => {
     const b = await bench(asIs)
     b.watch()
-    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today", stands: "until the person speaks" })
     await call(b, "shelf.put", { item: "jam" })
     const [refusedCheck] = b.calls.journal()
     const once = b.calls.allowOnce(refusedCheck!.check, PERSON)
@@ -732,7 +735,7 @@ describe("a call a Tendy's work owes", () => {
     b.fake.clock.advance(CHECK_WAIT_MS)
     const pending = kindOf(await undecided)
     const pendingMade = [...b.made]
-    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today", stands: "until the person speaks" })
     const refusedPut = kindOf(await call(b, "shelf.put", { item: "fig" }))
     const refusedMade = [...b.made]
     b.c.ruling = async () => ({ kind: "allow", reason: "seen", words: null })
@@ -751,7 +754,7 @@ describe("a program's own call, judged for its Tendy", () => {
     const heard: GatedCall[] = []
     b.c.ruling = async (asked) => {
       heard.push(asked)
-      return asked.gated.kind === "command" ? { kind: "refuse", reason: "it writes" } : { kind: "allow", reason: "it reads", words: null }
+      return asked.gated.kind === "command" ? { kind: "refuse", reason: "it writes", stands: "until the person speaks" } : { kind: "allow", reason: "it reads", words: null }
     }
     const refusedAnswer = await b.calls.judge(BUILDER, command, null)
     const allowed = await b.calls.judge(BUILDER, read, null)
@@ -975,7 +978,7 @@ describe("the person's press", () => {
   test("a supervisor that refuses a Tendy's call is never asked about the person's same call, and the journal holds no check for it", async () => {
     const b = await bench(recording)
     b.watch()
-    b.c.ruling = async () => ({ kind: "refuse", reason: "not today" })
+    b.c.ruling = async () => ({ kind: "refuse", reason: "not today", stands: "until the person speaks" })
     const theirs = await call(b, "shelf.put", { item: "jam" })
     const before = b.calls.journal().length
     const own = await press(b, HOME, "shelf.put", { item: "jam" })

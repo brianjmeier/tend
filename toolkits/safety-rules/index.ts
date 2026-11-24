@@ -104,8 +104,10 @@ const matched = (rule: RuleId) => async (tend: Tend, call: GatedCall): Promise<t
   return home !== null && ruleFor(call, tend.roster(), home) === rule ? true : null
 }
 
+const standing = (settle: Settle): Ruling => (settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" })
+
 const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Ruling> =>
-  judged.kind === "ruled" ? judged.ruling : safetyRules.review(tend, call, { reason: judged.reason, helper: REVIEWER, needsWords: judged.needsWords })
+  judged.kind === "ruled" ? standing(judged.ruling) : safetyRules.review(tend, call, { reason: judged.reason, helper: REVIEWER, needsWords: judged.needsWords })
 
 export default defineToolkit({
   id: "safety-rules",
@@ -161,10 +163,10 @@ export default defineToolkit({
   supervises: {
     covers: "owner",
     supervisors: [
-      { id: "needs-home", when: unhomed, then: async () => ({ kind: "refuse", reason: NEEDS_HOME }) },
-      { id: "window-credential", when: matched("window-credential"), then: async () => ({ kind: "refuse", reason: WINDOW_CREDENTIAL }) },
-      { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => reviewerRuling(call.gated) },
-      { id: "native-asks", when: matched("native-asks"), then: async () => nativeAskRuling() },
+      { id: "needs-home", when: unhomed, then: async () => standing({ kind: "refuse", reason: NEEDS_HOME }) },
+      { id: "window-credential", when: matched("window-credential"), then: async () => standing({ kind: "refuse", reason: WINDOW_CREDENTIAL }) },
+      { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => standing(reviewerRuling(call.gated)) },
+      { id: "native-asks", when: matched("native-asks"), then: async () => standing(nativeAskRuling()) },
       { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated)) },
       { id: "reads-in-reach", when: matched("reads-in-reach"), then: async (tend, call) => settled(tend, call, readsJudged(await safetyRules.rule(tend, call))) },
       { id: "shared-rules", when: matched("shared-rules"), then: async (tend, call) => settled(tend, call, sharedRuling(await safetyRules.rule(tend, call), call.madeBy)) },
@@ -182,6 +184,6 @@ export const safetyRules = {
     if (typeof read === "string") return { kind: "ruled", ruling: { kind: "refuse", reason: `The person's decisions could not be read, so the rules judge nothing: ${read}` } }
     return answered(tend, call, read.decisions)
   },
-  review: async (tend: Tend, call: GatedCall, asked: Asked): Promise<Settle> =>
-    settleFrom(await tend.call("safety-rules.review", { call: JSON.stringify(call), reason: asked.reason, helper: asked.helper, needsWords: asked.needsWords })),
+  review: async (tend: Tend, call: GatedCall, asked: Asked): Promise<Ruling> =>
+    standing(settleFrom(await tend.call("safety-rules.review", { call: JSON.stringify(call), reason: asked.reason, helper: asked.helper, needsWords: asked.needsWords }))),
 }

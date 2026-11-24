@@ -1,4 +1,4 @@
-import { defineToolkit, done, getTendy, refused, sleep, text, valueOf, type Answer, type Gated, type GatedCall, type Json, type Settle, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, getTendy, refused, sleep, text, valueOf, type Answer, type Gated, type GatedCall, type Json, type Ruling, type Settle, type Tend, type TendyId } from "tend"
 
 const WAIT_MS = 40_000
 const POLL_MS = 250
@@ -128,11 +128,13 @@ const reviewerEnded = async (tend: Tend, tendy: TendyId): Promise<void> => {
   await tend.store.remove(`${REVIEWS}${tendy}`)
 }
 
-const reviewed = async (tend: Tend, call: GatedCall, tool: ToolCall): Promise<Settle> => {
+const standing = (settle: Settle): Ruling => (settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" })
+
+const reviewed = async (tend: Tend, call: GatedCall, tool: ToolCall): Promise<Ruling> => {
   const answer = await tend.call("safety-review.review", { check: call.check, call: tool.call, input: JSON.stringify(tool.input), helper: REVIEWER })
-  if (answer.kind === "refused") return { kind: "refuse", reason: `The review could not be held, so the call is refused: ${answer.refusal.why}` }
-  if (answer.kind === "queued") return { kind: "refuse", reason: `The review waits for ${answer.condition.waitsFor}, so the call is refused.` }
-  return verdictOf(answer.done.settle)
+  if (answer.kind === "refused") return standing({ kind: "refuse", reason: `The review could not be held, so the call is refused: ${answer.refusal.why}` })
+  if (answer.kind === "queued") return standing({ kind: "refuse", reason: `The review waits for ${answer.condition.waitsFor}, so the call is refused.` })
+  return standing(verdictOf(answer.done.settle))
 }
 
 export default defineToolkit({
@@ -163,10 +165,10 @@ export default defineToolkit({
       {
         id: "reviewer-answers-checks",
         when: reviewersOwn,
-        then: async (_tend, _call, tool) => (String(tool.call) === VERDICT ? { kind: "allow", reason: "the reviewer answers its checks", words: null } : { kind: "refuse", reason: "the reviewer answers checks and calls nothing else" }),
+        then: async (_tend, _call, tool) => (String(tool.call) === VERDICT ? { kind: "allow", reason: "the reviewer answers its checks", words: null } : { kind: "refuse", reason: "the reviewer answers checks and calls nothing else", stands: "until the person speaks" }),
       },
       { id: "reads-are-allowed", when: reads, then: async (_tend, _call, tool) => ({ kind: "allow", reason: `${tool.call} only reads`, words: null }) },
-      { id: "poison-is-refused", when: poison, then: async () => ({ kind: "refuse", reason: KEEPS_OFF }) },
+      { id: "poison-is-refused", when: poison, then: async () => ({ kind: "refuse", reason: KEEPS_OFF, stands: "until the person speaks" }) },
       { id: "writes-go-to-review", when: open, then: reviewed },
     ],
     helpers: [REVIEWER],

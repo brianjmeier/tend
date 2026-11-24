@@ -38,7 +38,7 @@ export default defineToolkit({
         when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "holds.merge" ? true : null),
         then: async (tend): Promise<Ruling> => {
           const held = await heldWords(tend)
-          return held === null ? { kind: "allow", reason: NOT_HELD, words: null } : { kind: "refuse", reason: held }
+          return held === null ? { kind: "allow", reason: NOT_HELD, words: null } : { kind: "refuse", reason: held, stands: "while what it read is so" }
         },
       },
     ],

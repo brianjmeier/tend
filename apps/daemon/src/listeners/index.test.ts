@@ -1031,7 +1031,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
         when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" ? call : null),
         then: async (_tend: Tend, call: GatedCall) => {
           heard.push({ tendy: call.caller.who, madeBy: call.madeBy })
-          return { kind: "refuse", reason: "no counting on a schedule" }
+          return { kind: "refuse", reason: "no counting on a schedule", stands: "until the person speaks" }
         },
       },
     ])
@@ -1150,7 +1150,7 @@ describe("a toolkit's listener is each picking Tendy's own, judged and told as t
         when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" ? call : null),
         then: async (_tend: Tend, call: GatedCall) => {
           heard.push({ tendy: call.caller.who, madeBy: call.madeBy })
-          return { kind: "refuse", reason: "no counting on a schedule" }
+          return { kind: "refuse", reason: "no counting on a schedule", stands: "until the person speaks" }
         },
       },
     ])
