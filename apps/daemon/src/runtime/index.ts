@@ -558,8 +558,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       () => Promise.reject(new Error(`${one.tool}.ended did not return within ${TOOL_DEADLINE_MS / 1000} s`)),
       () => (life.signal.aborted ? Promise.reject(life.signal.reason) : new Promise<never>(() => {})),
     )
+    const running = Promise.resolve().then(() => toolkit.ended(opened.tend, one.tendy))
+    void running.finally(() => runningEnds.delete(key)).catch(() => undefined)
     try {
-      await Promise.race([toolkit.ended(opened.tend, one.tendy), late])
+      await Promise.race([running, late])
       saidOfEnds.delete(key)
       await finished(one)
     } catch (error) {
@@ -570,7 +572,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     } finally {
       over.abort()
       opened.end()
-      runningEnds.delete(key)
     }
   }
 

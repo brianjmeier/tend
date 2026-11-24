@@ -1256,6 +1256,34 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     expect([whileHeld, keptIn(b)]).toEqual([["running"], null])
   })
 
+  test("one cut at the deadline is said once and not started again while its first run has not returned; once it returns it runs again on the period", async () => {
+    const b = await bench(asIs)
+    const gate = held()
+    const runs: string[] = []
+    b.c.byTool = async () => {
+      runs.push("running")
+      await gate.promise
+    }
+    b.roster.remove(BUILDER)
+    await flush()
+    const { stop } = following(b)
+    await flush()
+    b.fake.clock.advance(TOOL_DEADLINE_MS)
+    await flush()
+    b.fake.clock.advance(ASK_AGAIN_MS)
+    await flush()
+    b.fake.clock.advance(TOOL_DEADLINE_MS)
+    await flush()
+    const whileRunning = [...runs]
+    gate.release()
+    await flush()
+    b.fake.clock.advance(ASK_AGAIN_MS)
+    await flush()
+    stop.abort()
+    await b.calls.stop()
+    expect([whileRunning, runs, b.reports, keptIn(b)]).toEqual([["running"], ["running", "running"], [FAILED], null])
+  })
+
   test(`at most ${UNFINISHED_AT_MOST} are kept: past that the oldest is dropped with a report that names it`, async () => {
     const before = await bench(asIs)
     const old = Array.from({ length: UNFINISHED_AT_MOST }, (_, n) => ({ tool: "shelf", tendy: `t-old-${n}`, garden: HOME }))
