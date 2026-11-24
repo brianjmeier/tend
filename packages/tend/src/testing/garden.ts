@@ -735,6 +735,7 @@ export const garden = (planted: Planted): Garden => {
       return done("drawn", region)
     },
     page: async (tend, region, page, body) => {
+      if (tend.caller.kind !== "tendy") return refused("denied", DRAWN_BY_ITS_TENDY)
       kept.pages.push({ by: tend.caller.who, region, page, body })
       return doneAll({ drawn: page, region })
     },

@@ -620,7 +620,7 @@ describe("the person's press", () => {
     expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", []))
   })
 
-  test("what the person starts, mails and pages is kept as by the person, in the garden pressed on, and a draw of the person's own, not a press's tool, is refused and draws nothing", async () => {
+  test("what the person starts and mails is kept as by the person, in the garden pressed on, and a draw or a page of the person's own is refused and draws nothing", async () => {
     const g = pressing()
     const person = g.press(g.home)
     const tendy = await startedBy(person, "planner", "Plan the week.")
@@ -628,10 +628,10 @@ describe("the person's press", () => {
     expect(await person.startOnce("plan", "planner", "Plan again.", "inside")).toEqual(await person.startOnce("plan", "planner", "Plan again.", "inside"))
     await person.mail(tendy, "skip Friday")
     const drawn = await person.draw("main", { kind: "prose", markdown: "Nine to six." })
-    await person.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
+    const paged = await person.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
     const record = g.record()
-    const hands = [record.starts[0]!.by, record.mails[0]!.by, record.pages[0]!.by]
-    expect([hands, kindOf(drawn), record.draws]).toEqual([Array(3).fill({ kind: "person" }), "denied", []])
+    const hands = [record.starts[0]!.by, record.mails[0]!.by]
+    expect([hands, kindOf(drawn), record.draws, kindOf(paged), record.pages]).toEqual([Array(2).fill({ kind: "person" }), "denied", [], "denied", []])
   })
 
   test("the person ends what they started and nothing a Tendy started", async () => {

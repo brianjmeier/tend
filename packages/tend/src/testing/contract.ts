@@ -2170,6 +2170,12 @@ export const pressing = (make: MakePressingBench): void => {
       expect([refusedSaying(unpressed, "on a press, by the toolkit whose tool the press ran"), await b.drawnOn(b.home)]).toEqual([["denied", true], []])
     })
 
+    test("a page is put up only by a Tendy: a toolkit's tool the person calls is refused, in the words a draw is", async () => {
+      const pager = toolkit("pager", { put: { says: "Puts up a page.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "# Plan" }) } }, [])
+      const b = await make([pager], [plain("keeper", [])])
+      expect(refusedSaying(await b.press("pager.put", {}), "only a Tendy puts up a page")).toEqual(["denied", true])
+    })
+
     test("a pressed tool of one toolkit that calls a tool of another may not draw as that other toolkit: only the toolkit whose tool the press ran draws", async () => {
       const marked: View = { kind: "prose", markdown: "Marked" }
       const sketch = toolkit("sketch", { mark: { says: "Marks the board it was pressed on.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", marked) } }, [])
