@@ -1,8 +1,9 @@
 import { decodeWith, HEALTH_PATH, type LineMethod, type ProcedureName } from "../../protocol/src/index"
+import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
 import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
-import { LINE_DOWN, openLine, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
+import { LINE_DOWN, openLine, TOO_BIG, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 export const CHECK_MS = 5_000
@@ -168,7 +169,9 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
     call: async <N extends ProcedureName>(name: N, input: unknown) => {
       const line = await settled()
       if (line === null) return refusal("unreachable", LINE_DOWN)
-      const answered = await wholeOf(line, "POST", `/v1/rpc/${name}`, encoded(input))
+      const body = encoded(input)
+      if (body.length > LINE_REQUEST_BYTES_BOUND) return refusal("invalid", TOO_BIG)
+      const answered = await wholeOf(line, "POST", `/v1/rpc/${name}`, body)
       if (answered.kind === "lost") return refusal("unreachable", answered.why)
       const parsed = parsedJson(new TextDecoder().decode(answered.body))
       if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)

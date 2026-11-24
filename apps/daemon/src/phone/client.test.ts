@@ -2,9 +2,10 @@ import { expect, test } from "bun:test"
 
 import { forgetPairing, keepPairing, memoryKeep, pairFrom, type Pairing } from "../../../../packages/client/src/pairing"
 import { LADDER_MS, relayClient, type RelayClient } from "../../../../packages/client/src/relay"
+import { TOO_BIG } from "../../../../packages/client/src/sealed"
 import { isRefused } from "../../../../packages/client/src/index"
 import { BuildId, TendyId, type DaemonHealth, type LiveLine } from "../../../../packages/protocol/src/index"
-import { DOOR_REQUESTS, readPairingLink, pairingLinkOf } from "../../../../packages/protocol/src/phone"
+import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, readPairingLink, pairingLinkOf } from "../../../../packages/protocol/src/phone"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -279,6 +280,17 @@ test("a stream the phone stops gives its place at the door back at once, while n
   side.release()
   const answers = await Promise.all(held)
   expect(answers.filter((answer) => isRefused(answer))).toEqual([])
+  client.stop()
+  side.owner.stop()
+})
+
+test("an ask too big for the line is refused on the phone in words, and the line stays up for the next", async () => {
+  const side = await sideOf()
+  const client = side.client(await paired(side))
+  await until(() => client.state().kind === "up")
+  const big = await client.call("tendies.list", { words: "a".repeat(LINE_REQUEST_BYTES_BOUND) })
+  const next = await client.call("tendies.list", {})
+  expect([big, isRefused(next), client.state().kind]).toEqual([expect.objectContaining({ kind: "invalid", why: TOO_BIG }), false, "up"])
   client.stop()
   side.owner.stop()
 })
