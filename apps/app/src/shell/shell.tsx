@@ -42,6 +42,7 @@ import type { HeldTabs } from "./tabs"
 import { backHome, shownIn } from "./shown"
 import { withoutTree } from "./tree"
 import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
+import { GROUND_UNDER_HOME_BAR, SAFE_BOTTOM } from "../screen/ground"
 
 const SETTINGS: Subject = { kind: "settings" }
 
@@ -113,28 +114,28 @@ function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, a
   const key = tabKey(shownTab)
   if (shownTab.kind === "settings") {
     return (
-      <div role="tabpanel" aria-label="Settings" className="flex min-h-0 flex-1 flex-col">
+      <div role="tabpanel" aria-label="Settings" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
         {settings}
       </div>
     )
   }
   if (shownTab.kind === "archive") {
     return (
-      <div role="tabpanel" aria-label="Archive" className="flex min-h-0 flex-1 flex-col">
+      <div role="tabpanel" aria-label="Archive" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
         {archive}
       </div>
     )
   }
   if (shownTab.kind === "health") {
     return (
-      <div role="tabpanel" aria-label="Health" className="flex min-h-0 flex-1 flex-col">
+      <div role="tabpanel" aria-label="Health" className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
         {health}
       </div>
     )
   }
   if (shownTab.kind === "terminal") {
     return (
-      <div role="tabpanel" aria-label={label} className="flex min-h-0 flex-1 flex-col">
+      <div role="tabpanel" aria-label={label} className={cx("flex min-h-0 flex-1 flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
         {terminal(shownTab.tendy)}
       </div>
     )
@@ -359,7 +360,7 @@ function Bar({ title, back, end }: { readonly title: string; readonly back: (() 
 
 const settingsPress = (onAct: Acts): ReactNode => <IconButton name="settings" label="Settings" size={16} box={TOUCHED} className="" onClick={() => void onAct({ kind: "open", subject: SETTINGS })} />
 
-export const SAFE_EDGES = "pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[var(--screen-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]"
+export const SAFE_EDGES = `pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] ${SAFE_BOTTOM} pl-[env(safe-area-inset-left)]`
 
 type Seated = { readonly seats: ReadonlyMap<string, Seat>; readonly onSeat: (key: string, seat: Seat) => void }
 

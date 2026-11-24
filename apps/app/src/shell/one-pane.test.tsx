@@ -372,6 +372,17 @@ describe("the app's edges on a touch screen", () => {
     ])
   })
 
+  test("on a phone the ground under the home bar is the screen's own: the column paints none, and the board and the settings page each carry their own ground down into the clear edge", async () => {
+    const { box } = await app("one")
+    const column = box[0] as HTMLElement
+    const reaches = (element: Element | null): boolean => element !== null && ["after:bg-inherit", "after:h-[var(--safe-bottom"].every((part) => element.className.includes(part))
+    const board = document.querySelector("[data-board]")
+    fireEvent.click(within(document.querySelector("header") as HTMLElement).getByRole("button", { name: "Settings" }))
+    await act(async () => frame())
+    const settings = document.querySelector('[role="tabpanel"][aria-label="Settings"]')
+    expect([column.className.split(" ").filter((name) => name.startsWith("bg-")), reaches(board), reaches(settings), settings?.className.includes("bg-paper")]).toEqual([[], true, true, true])
+  })
+
   test("the Mac's panes keep no clear edges at all", async () => {
     const { box } = await app("panes")
     expect([box.length, document.body.innerHTML.includes("safe-area")]).toEqual([0, false])

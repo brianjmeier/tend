@@ -11,6 +11,7 @@ import { BackPress, FOCUS_RING, Press, StateDot } from "../kit/primitives"
 import { Acting, RegionHeading, RENDERS, RoleChip, Surfacing } from "../regions/regions"
 import { useScroll } from "../transcript/scroll"
 import { useFollowedWhenShown } from "../transcript/visibility"
+import { GROUND_UNDER_HOME_BAR } from "../screen/ground"
 import { FootRoom } from "./foot"
 import { useOffered } from "../kit/offered"
 
@@ -457,7 +458,7 @@ function OwnLine({ tendy, onTalk }: { readonly tendy: FloatingTendy; readonly on
 
 function TalkSheet({ tendy, talk, act, onBack }: { readonly tendy: FloatingTendy; readonly talk: Talk; readonly act: Acts; readonly onBack: () => void }) {
   return (
-    <div data-talk-sheet="" className="absolute inset-0 z-[var(--z-menu)] flex flex-col bg-paper">
+    <div data-talk-sheet="" className={cx("absolute inset-0 z-[var(--z-menu)] flex flex-col bg-paper", GROUND_UNDER_HOME_BAR)}>
       <header className="flex h-12 flex-none items-center gap-2 border-b border-line pl-1 pr-4">
         <BackPress onBack={onBack} />
         <Sprite palette={tendy.palette} size="mini" pose="quiet" ahead={null} />
@@ -502,7 +503,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
   return (
     <Acting.Provider value={onAct}>
       <Arranging.Provider value={arranged}>
-        <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
+        <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", GROUND_UNDER_HOME_BAR, arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
           {board.layout.kind === "changes" && offers.arrangeBoards ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
           {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={offers.readSettings ? onAct : null} overTalk={talksHere} />}
           <div ref={setScroller} className={placing.scroller} data-board-scroller="">
