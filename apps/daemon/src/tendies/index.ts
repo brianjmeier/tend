@@ -69,7 +69,7 @@ import { openPickWords, openPicksOf, owedByHanded, skillsHanded, unfilledRefusal
 import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
-import { startedBoard, type Starts } from "../../../../packages/tend/src/starts"
+import { startedBoard, type KeptStart } from "../../../../packages/tend/src/starts"
 import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
@@ -105,7 +105,7 @@ export type TendiesOptions = {
   readonly endedElsewhere: (tendy: TendyId) => string | null
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
-  readonly starts: (tendy: TendyId) => readonly Starts[]
+  readonly starts: (tendy: TendyId) => readonly KeptStart[]
   readonly touched: () => void
   readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At; readonly program: boolean } | null
   readonly held: (tendy: TendyId) => Until | null

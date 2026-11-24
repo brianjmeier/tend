@@ -10,8 +10,8 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import type { Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { fakeSecretStore } from "./fake"
-import { startedFrom } from "../../../../packages/tend/src/starts"
-import { carriedIn, gardenWrite, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, startsIn } from "./tend"
+import { startedFrom, startOf } from "../../../../packages/tend/src/starts"
+import { carriedIn, gardenWrite, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf } from "./tend"
 import { declarationsOf, settingsOn, type Declarations, type GardenValue, type SecretStore, type Settings, type SettingsOptions } from "./index"
 
 const DIR = "/bench/state"
@@ -858,7 +858,7 @@ describe("which component a garden's boards start from", () => {
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     return { settings, write: gardenWrite({ settings, registry: loaded, programsIn: () => [], root: () => HOME }) }
   }
-  const from = (settings: Settings, at: TendyId, name: string): string | null => startedFrom(now, RoleId.spelled(name), startsIn(settings.read(at, ROLES_BOARD)))
+  const from = (settings: Settings, at: TendyId, name: string): string | null => startedFrom(now, RoleId.spelled(name), keptStarts(settings.items(at, ROLES_BOARD)))
   const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
   const UNDECLARED = 'roles.board cannot take that value: no loaded toolkit declares the component "board.desk": the closest are board.blank, board.garden, board.home'
 
@@ -905,6 +905,20 @@ describe("which component a garden's boards start from", () => {
     const fresh = await write(INNER, ROLES_BOARD, [], [stale])
     expect([why(kept), why(fresh)]).toEqual(["done", UNDECLARED])
     expect([from(settings, INNER, "builder"), from(settings, INNER, GARDENER)]).toEqual(["board.home", "board.garden"])
+  })
+
+  test("which pair a role starts from in a garden says where it was kept, and every nearer pair skipped says why; with none the role's own", async () => {
+    let loaded = then
+    const { write, settings } = await opening(() => loaded)
+    await write(OUTER, ROLES_BOARD, [], [{ role: "builder", component: "board.desk" }, { role: GARDENER, component: "board.garden" }])
+    await write(HOME, ROLES_BOARD, [], [{ role: "builder", component: "board.home" }])
+    loaded = now
+    const kept = keptStarts(settings.items(INNER, ROLES_BOARD))
+    expect([startOf(now, RoleId.spelled("builder"), kept), startOf(now, GARDENER, kept), startOf(now, GARDENER, [])]).toEqual([
+      { component: "board.home", from: { kind: "garden", at: HOME }, skipped: [{ component: "board.desk", at: OUTER, why: "no loaded toolkit declares board.desk: its toolkit is gone, or the folder that holds it was refused" }] },
+      { component: "board.garden", from: { kind: "garden", at: OUTER }, skipped: [] },
+      { component: "board.blank", from: { kind: "role" }, skipped: [] },
+    ] as never)
   })
 })
 

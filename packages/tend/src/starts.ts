@@ -1,8 +1,14 @@
-import { closest, lockedBoard, nameOfComponent, toolkitOfComponent, type ComponentId, type GardenBoard, type Region, type RoleId } from "../../protocol/src/index"
+import { closest, lockedBoard, nameOfComponent, toolkitOfComponent, type ComponentId, type GardenBoard, type Region, type RoleId, type TendyId } from "../../protocol/src/index"
 import type { Code } from "./holding"
 import type { Role, UnplacedBoard } from "./role"
 
 export type Starts = { readonly role: RoleId; readonly component: ComponentId }
+
+export type KeptStart = Starts & { readonly at: TendyId }
+
+export type StartSkipped = { readonly component: ComponentId; readonly at: TendyId; readonly why: string }
+
+export type Started = { readonly component: ComponentId | null; readonly from: { readonly kind: "garden"; readonly at: TendyId } | { readonly kind: "role" }; readonly skipped: readonly StartSkipped[] }
 
 export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): readonly Region[] | null => {
   const components = code.toolkit(toolkitOfComponent(id))?.components ?? {}
@@ -31,14 +37,22 @@ export const boardRefusal = (role: Role, declared: readonly ComponentId[]): stri
   return `role "${role.id}": ${unplacedWords(board)}${toWrite(board, named)}`
 }
 
-export const startedFrom = (code: Code, role: RoleId, starts: readonly Starts[]): ComponentId | null => {
-  const picked = starts.find((pair) => pair.role === role && componentOf(code, pair.component) !== null)
+const skippedWhy = (component: ComponentId): string => `no loaded toolkit declares ${component}: its toolkit is gone, or the folder that holds it was refused`
+
+export const startOf = (code: Code, role: RoleId, kept: readonly KeptStart[]): Started => {
+  const mine = kept.filter((pair) => pair.role === role)
+  const picked = mine.findIndex((pair) => componentOf(code, pair.component) !== null)
+  const passed = picked === -1 ? mine : mine.slice(0, picked)
+  const skipped = passed.map((pair) => ({ component: pair.component, at: pair.at, why: skippedWhy(pair.component) }))
+  if (picked !== -1) return { component: mine[picked]!.component, from: { kind: "garden", at: mine[picked]!.at }, skipped }
   const own = code.role(role)
-  return picked?.component ?? (own === null ? null : boardOfRole(own))
+  return { component: own === null ? null : boardOfRole(own), from: { kind: "role" }, skipped }
 }
 
-export const startedBoard = (code: Code, role: RoleId, starts: readonly Starts[]): GardenBoard => {
-  const from = startedFrom(code, role, starts)
+export const startedFrom = (code: Code, role: RoleId, kept: readonly KeptStart[]): ComponentId | null => startOf(code, role, kept).component
+
+export const startedBoard = (code: Code, role: RoleId, kept: readonly KeptStart[]): GardenBoard => {
+  const from = startedFrom(code, role, kept)
   const regions = from === null ? null : componentOf(code, from)
   return lockedBoard(structuredClone({ id: from ?? NO_ROLE, regions: [...(regions ?? [])] }))
 }

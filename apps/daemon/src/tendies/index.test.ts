@@ -30,7 +30,7 @@ import { handedKey, missedKey } from "./handed"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
-import type { Starts } from "../../../../packages/tend/src/starts"
+import type { KeptStart } from "../../../../packages/tend/src/starts"
 import { boards } from "../boards/index"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
@@ -103,7 +103,7 @@ type Setup = {
   readonly endedElsewhere: ReadonlyMap<TendyId, string>
   readonly repo: FakeRepo
   readonly chosen: Map<string, Json>
-  readonly starts: Map<TendyId, readonly Starts[]>
+  readonly starts: Map<TendyId, readonly KeptStart[]>
   readonly ladders: readonly Ladder[]
   readonly fences: ReadonlyMap<RoleId, Fence>
   readonly credentials: readonly CredentialSetup[]
@@ -451,7 +451,7 @@ describe("the roster", () => {
   })
 
   test("a board nobody locked starts from the nearest pair of its garden each time it is shown, a running Tendy's too; a board someone locked is left as it was", async () => {
-    const starts = new Map<TendyId, readonly Starts[]>()
+    const starts = new Map<TendyId, readonly KeptStart[]>()
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, starts })
     const running = await builderUnder(b, b.roster.root()!)
     const locked = await builderUnder(b, b.roster.root()!)
@@ -460,7 +460,7 @@ describe("the roster", () => {
     expect([dropped.kind, await laid.lock({ kind: "tendy", tendy: locked })]).toEqual(["proposed", { kind: "changed" }])
     const shown = (tendy: TendyId) => b.roster.data().tendies.find((one) => one.id === tendy)!.board
     const before = [shown(running), shown(locked)]
-    const home: readonly Starts[] = [{ role: BUILDER, component: ComponentId.spelled("board.home") }]
+    const home: readonly KeptStart[] = [{ role: BUILDER, component: ComponentId.spelled("board.home"), at: b.roster.root()! }]
     starts.set(running, home)
     starts.set(locked, home)
     const placed = b.roster.boardPlace(running)

@@ -59,7 +59,7 @@ import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, t
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, AUTOMATIONS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, safetyOf, startsIn, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, AUTOMATIONS, automationsOf, CODE_OWN, CODE_OWN_SETTING, gardenWrite, GATE_SAFETY, keptIn, MODELS_LADDERS, MODELS_RELEASE, ownFoldersOf, PROGRAMS, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, safetyOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
@@ -356,7 +356,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
     worktrees: trees,
     setting: (garden, id) => settings.read(garden, id),
-    starts: (tendy) => startsIn(settings.read(tendy, ROLES_BOARD)),
+    starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: (tendy) => (routed === null ? null : routed.held(tendy)),

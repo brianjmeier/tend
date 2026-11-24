@@ -45,7 +45,7 @@ import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
 import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
-import { gardenWrite, keptIn, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, startsIn } from "../../settings/tend"
+import { gardenWrite, keptIn, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
 
 const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
@@ -210,7 +210,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     endedElsewhere: () => null,
     worktrees: trees,
     setting: () => null,
-    starts: (tendy) => startsIn(settings.read(tendy, ROLES_BOARD)),
+    starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: () => null,
@@ -342,7 +342,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await seated()
     return written
   }
-  const starter = (tendy: TendyId) => startedBoard(registry, getTendy(up.roster.roster(), tendy)?.role ?? GARDENER_ROLE.id, startsIn(up.settings.read(tendy, ROLES_BOARD)))
+  const starter = (tendy: TendyId) => startedBoard(registry, getTendy(up.roster.roster(), tendy)?.role ?? GARDENER_ROLE.id, keptStarts(up.settings.items(tendy, ROLES_BOARD)))
   const tendOf = (tendy: TendyId): Tend => {
     const entry = getTendy(up.roster.roster(), tendy)
     if (entry === null) throw new Error(`no Tendy ${tendy} is on the bench's roster`)
