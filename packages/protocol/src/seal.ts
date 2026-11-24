@@ -7,8 +7,9 @@ export const SEAL_VERSION = 2
 export const SEAL_TAG_BYTES = 16
 export const SEAL_STEPS = [256, 1024, 4096] as const
 export const SEAL_STEP_ABOVE = 16 * 1024
+export const SEAL_MARK_BYTES = 1
 const PADDED_BOUND = ROUTE_FRAME_BOUND - SEAL_TAG_BYTES
-export const SEAL_FRAME_BOUND = PADDED_BOUND - 1
+export const SEAL_FRAME_BOUND = PADDED_BOUND - SEAL_MARK_BYTES
 export const SEAL_FINGERPRINT_BYTES = 20
 export const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
 
@@ -115,7 +116,7 @@ const sealersFor = async (crypto: Cryptography, side: Side, agreements: readonly
   return side === "daemon" ? { send: daemonToPhone, hear: phoneToDaemon, session } : { send: phoneToDaemon, hear: daemonToPhone, session }
 }
 
-const paddedBytes = (plain: number): number => SEAL_STEPS.find((step) => plain < step) ?? Math.min(Math.ceil((plain + 1) / SEAL_STEP_ABOVE) * SEAL_STEP_ABOVE, PADDED_BOUND)
+const paddedBytes = (plain: number): number => SEAL_STEPS.find((step) => plain + SEAL_MARK_BYTES <= step) ?? Math.min(Math.ceil((plain + SEAL_MARK_BYTES) / SEAL_STEP_ABOVE) * SEAL_STEP_ABOVE, PADDED_BOUND)
 
 const padded = (plain: Uint8Array): Uint8Array => {
   const out = new Uint8Array(paddedBytes(plain.length))

@@ -33,16 +33,18 @@ A relay sees all of this, and nothing more:
   `ack` from the phone.
 - **A size, and not a length.** Before a frame is sealed it is filled out to
   the next of a few sizes: 256 bytes, 1 KiB, 4 KiB, and above that the next
-  multiple of 16 KiB. The relay carries that size plus 16 bytes. Anything
+  multiple of 16 KiB, up to the largest frame a route carries. The relay
+  carries that size plus 16 bytes. Anything
   under 256 bytes is one size, so every call's first frame and every short
   answer look the same: 272 bytes.
 - **What size and timing still give away.** A relay can count the frames, see
   when each passed and which way, and tell a long message, a large answer or
   a busy stream from a small one, to the nearest size. So it knows that a
   phone is in use and roughly how much moved, and from that it can sometimes
-  guess what kind of call was made. It cannot tell one short call from
-  another. Pairing a new phone is a longer frame than proving a paired one,
-  so a relay can tell those two apart.
+  guess what kind of call was made. By size alone it cannot tell one short
+  call from another. Pairing a new phone is a longer frame than proving a
+  paired one, so a relay can tell those two apart, and a phone whose name
+  takes more than about 180 bytes is admitted in a longer frame than others.
 - **Whether a phone on a line has proved itself:** the daemon sends
   `pipe-admitted` when it has, so the relay stops holding that line to a
   stranger's bound.
@@ -72,7 +74,7 @@ The tests that hold this:
   them, that each address is the route's address and nothing more, and the
   value of every field of every control a daemon or a phone sends. It also
   checks the four ways of meddling, and that three calls by other paths, with
-  other inputs and answers, are frames of one length. The relay in it is
+  other inputs and answers, are as many frames of one length. The relay in it is
   `core.ts` with test
   glue standing in for `program.ts` and `worker.ts`, on the fake lines of
   `packages/world`.

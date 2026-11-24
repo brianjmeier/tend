@@ -4,7 +4,8 @@ import { FAKE_START, fakeWorld } from "../../world/src/fake"
 import type { Cryptography } from "../../world/src/index"
 import { unmarking } from "../test-support/unmarking"
 import { decodeKeyPair } from "./keys"
-import { ROUTE_FRAME_BOUND } from "./relay"
+import { LINE_PIECE_BYTES, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces } from "./phone"
+import { ROUTE_FRAME_BOUND, ROUTE_PIPE_BACKLOG_BOUND } from "./relay"
 import {
   SEAL_FINGERPRINT,
   SEAL_FRAME_BOUND,
@@ -106,6 +107,52 @@ describe("the handshake", () => {
     const sealed = await phone.seal(text("the board stream, in the clear"))
     expect(read(sealed)).not.toContain("board")
     expect(sealed.length).toBe(256 + SEAL_TAG_BYTES)
+  })
+
+  test("under the cipher go the words, one byte of 0x80 and zeros, with keys drawn under the label tend seal v2", async () => {
+    const crypto = cryptoOf()
+    const labels: string[] = []
+    const sealedPlain: number[][] = []
+    const watched: Cryptography = {
+      ...crypto,
+      derive: (secret, salt, info, length) => {
+        labels.push(read(info))
+        return crypto.derive(secret, salt, info, length)
+      },
+      sealer: async (key) => {
+        const real = await crypto.sealer(key)
+        return {
+          seal: (nonce, plain) => {
+            sealedPlain.push([...plain])
+            return real.seal(nonce, plain)
+          },
+          open: real.open,
+        }
+      },
+    }
+    const key = await crypto.mint("agree")
+    const hello = await phoneHello(watched, await fingerprintOf(crypto, key.publicJwk))
+    const daemon = await daemonSeal(crypto, key, hello.hello)
+    if (daemon.kind !== "opened") throw new Error("refused")
+    const phone = await hello.finish(daemon.welcome)
+    await phone.seal(text("one"))
+    expect(labels).toEqual(["tend seal v2"])
+    expect(sealedPlain).toEqual([[...text("one"), 0x80, ...new Uint8Array(256 - 4)]])
+  })
+
+  test("a full piece of a body fills one of the seal's sizes to the byte, so only a body's last piece is padded", async () => {
+    const { phone } = await opened(cryptoOf())
+    const sealed: number[] = []
+    for (const piece of linePieces(1, new Uint8Array(2 * LINE_PIECE_BYTES))) sealed.push((await phone.seal(piece)).length - SEAL_TAG_BYTES)
+    expect(sealed).toEqual([LINE_PIECE_BYTES, LINE_PIECE_BYTES, 256])
+  })
+
+  test("the largest request a phone may send, sealed with its head, fits a pipe's backlog with none of it read yet", async () => {
+    const { phone } = await opened(cryptoOf())
+    const frames = [lineControl({ kind: "request", id: 1, method: "POST", path: "/v1/rpc/tendies.say", bytes: LINE_REQUEST_BYTES_BOUND }), ...linePieces(1, new Uint8Array(LINE_REQUEST_BYTES_BOUND))]
+    let sealed = 0
+    for (const frame of frames) sealed += (await phone.seal(frame)).length
+    expect([sealed <= ROUTE_PIPE_BACKLOG_BOUND, LINE_REQUEST_BYTES_BOUND]).toEqual([true, 7 * 1024 * 1024])
   })
 
   test("the seal's sizes are 256 bytes, 1 KiB, 4 KiB, and then every 16 KiB", () => {

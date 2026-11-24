@@ -159,7 +159,7 @@ test("a paired phone calls a procedure on its list as the app, is refused one of
   side.owner.stop()
 })
 
-test("a request aborted while its body comes gives back what it held: more than 8 MiB of bodies aborted in turn, and one more body is still taken", async () => {
+test("a request aborted while its body comes gives back what it held: more than 7 MiB of bodies aborted in turn, and one more body is still taken", async () => {
   const side = await answering(HEALTH)
   const { client } = await paired(side)
   const piece = 2 * 1024 * 1024

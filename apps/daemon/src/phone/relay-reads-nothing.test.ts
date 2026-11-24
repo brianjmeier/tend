@@ -295,7 +295,7 @@ test("a relay that records every dial and every frame it carries, on both doors,
   expect(pipes.map((one) => one.fromPhone.length > 0 && one.toPhone.length > 0)).toEqual([true, true])
 })
 
-test("three calls a phone makes, by other paths and with other inputs and answers, are frames of one length to a relay", async () => {
+test("three calls a phone makes, by other paths and with other inputs and answers, are as many frames of one length to a relay", async () => {
   const side = await answering(passThrough, proofDoor([]))
   const client = await side.phone()
   await client.challenge()
@@ -316,7 +316,7 @@ test("three calls a phone makes, by other paths and with other inputs and answer
     seen.push({ carried: passed().slice(before[0]), said: [...client.plainSent().slice(before[1]), ...client.plainHeard().slice(before[2])] })
   }
   side.owner.stop()
-  expect(seen.map((one) => [...new Set(one.carried)])).toEqual([[SMALLEST], [SMALLEST], [SMALLEST]])
+  expect(seen.map((one) => one.carried)).toEqual([0, 1, 2].map(() => Array.from({ length: 5 }, () => SMALLEST)))
   expect(new Set(seen.map((one) => one.said.join(" "))).size).toBe(3)
 })
 

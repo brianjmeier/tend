@@ -1,10 +1,10 @@
 import { at, decodeWith, flag, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder } from "./decode"
-import { isRouteId, isRouteNonce } from "./relay"
-import { encodePlainChunk, encodePlainControl, SEAL_FINGERPRINT, SEAL_FRAME_BOUND } from "./seal"
+import { isRouteId, isRouteNonce, ROUTE_PIPE_BACKLOG_BOUND } from "./relay"
+import { encodePlainChunk, encodePlainControl, SEAL_FINGERPRINT, SEAL_FRAME_BOUND, SEAL_MARK_BYTES } from "./seal"
 
 export const LINE_CHUNK_HEADER_BYTES = 5
 export const LINE_PIECE_BYTES = 1024 * 1024
-export const LINE_REQUEST_BYTES_BOUND = 8 * 1024 * 1024
+export const LINE_REQUEST_BYTES_BOUND = ROUTE_PIPE_BACKLOG_BOUND - LINE_PIECE_BYTES
 export const LINE_ID_LIMIT = 2 ** 32
 export const LINE_PATH_BOUND = 2048
 
@@ -170,7 +170,7 @@ export const readLineTold = (said: string): LineTold | null => {
 export const lineControl = (said: LineAsk | LineTold): Uint8Array => encodePlainControl(JSON.stringify(said))
 
 export const linePieces = (id: number, bytes: Uint8Array): readonly Uint8Array[] => {
-  const room = Math.min(LINE_PIECE_BYTES, SEAL_FRAME_BOUND - LINE_CHUNK_HEADER_BYTES)
+  const room = Math.min(LINE_PIECE_BYTES - SEAL_MARK_BYTES, SEAL_FRAME_BOUND) - LINE_CHUNK_HEADER_BYTES
   const pieces: Uint8Array[] = []
   for (let at = 0; at < bytes.length; at += room) pieces.push(encodePlainChunk(id, bytes.subarray(at, at + room)))
   return pieces

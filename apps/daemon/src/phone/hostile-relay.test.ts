@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { lineControl } from "../../../../packages/protocol/src/phone"
+import { LINE_REQUEST_BYTES_BOUND, lineControl } from "../../../../packages/protocol/src/phone"
 import { ROUTE_PIPE_BACKLOG_CODE, ROUTE_PIPES_FULL_CODE, ROUTE_PIPES_PER_ROUTE, ROUTE_REFUSED_CODE, ROUTE_UNADMITTED_PIPES } from "../../../../packages/protocol/src/relay"
 import { phoneHello } from "../../../../packages/protocol/src/seal"
 import { REFUSED_CODE } from "./door"
@@ -45,7 +45,7 @@ test("a stranger that declares a body is closed before a byte of it is held, and
   await greeted(hostile)
   hostile.relay.open(1)
   const seal = await sealedOn(hostile, 1)
-  hostile.relay.chunk(1, await seal.seal(lineControl({ kind: "request", id: 1, method: "POST", path: "/v1/rpc/tendies.list", bytes: 8 * 1024 * 1024 })))
+  hostile.relay.chunk(1, await seal.seal(lineControl({ kind: "request", id: 1, method: "POST", path: "/v1/rpc/tendies.list", bytes: LINE_REQUEST_BYTES_BOUND })))
   const closed = await waitFor(() => hostile.relay.closed(), (seen) => seen.length > 0)
   expect([closed.map((one) => [one.id, one.code]), hostile.link.pipes(), hostile.served]).toEqual([[[1, REFUSED_CODE]], 0, []])
 })
