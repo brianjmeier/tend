@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover"
 import { Component, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
-import { COMPONENTS, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
+import { COMPONENTS, declaredIn, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
 import { Sprite, spriteHeight } from "../face/sprite"
 import { LastHeard } from "../kit/heard"
@@ -325,7 +325,7 @@ const FILLS: ReadonlySet<string> = new Set<ComponentName>(["canvas", "conversati
 
 const PADDING: Readonly<Partial<Record<string, string>>> = { "tendy-header": "px-4 py-1", conversation: "px-2 py-2" }
 
-const paddingOf = (component: string): string => (Object.hasOwn(PADDING, component) ? PADDING[component]! : "px-4 py-3")
+const paddingOf = (component: string): string => declaredIn(PADDING, component) ?? "px-4 py-3"
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 

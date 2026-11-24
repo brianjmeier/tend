@@ -1,4 +1,4 @@
-import { ComponentId, isRecord, RoleId, SHAPES, type Answer, type Json, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, declaredIn, isRecord, RoleId, SHAPES, type Answer, type Json, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
@@ -198,8 +198,8 @@ const fillsOf = (declared: unknown, own: Opens, fault: Fault): { readonly [name:
       if (parsed.kind === "refused") return fault(field, `names no call: a part fills an open tool by its call name, as ${own.toolkit}.${key}`)
       const declaredFill = fills[key]
       const filling = typeof declaredFill === "object" && declaredFill !== null && typeof declaredFill.open === "object" && declaredFill.open !== null ? declaredFill.open : fault(field, "must be made by fill(openTool, code)")
-      const open = toolkitOf(parsed.id) === own.toolkit ? own.opens[toolOf(parsed.id)] : filling
-      if (open === undefined) return fault(field, `names no open tool of ${own.toolkit}: a part fills only an open tool, and ${own.toolkit} has ${named.length === 0 ? "none" : named.join(", ")}`)
+      const open = toolkitOf(parsed.id) === own.toolkit ? declaredIn(own.opens, toolOf(parsed.id)) : filling
+      if (open === null) return fault(field, `names no open tool of ${own.toolkit}: a part fills only an open tool, and ${own.toolkit} has ${named.length === 0 ? "none" : named.join(", ")}`)
       if (!sameSchema(open.input, filling.input)) return fault(field, `takes another input than the open tool ${key}`)
       const filled: PartTool = { says: filling.says, input: filling.input, onlyReads: filling.onlyReads, call: fn(declaredFill!.call as PartTool["call"], field, fault) }
       return [key, filled]

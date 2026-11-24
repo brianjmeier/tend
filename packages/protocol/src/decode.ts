@@ -32,6 +32,8 @@ export const decodedOr = <T>(decoder: Decoder<T>, value: unknown, otherwise: T):
 
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
+export const declaredIn = <T>(record: { readonly [name: string]: T }, name: string): T | null => (Object.hasOwn(record, name) ? record[name]! : null)
+
 export const isIsoStamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value))
 
 export const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean =>

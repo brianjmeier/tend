@@ -1,4 +1,4 @@
-import { closest, componentId, lockedBoard, nameOfComponent, toolkitOfComponent, type ComponentId, type GardenBoard, type Region, type RoleId, type TendyId } from "../../protocol/src/index"
+import { closest, componentId, declaredIn, lockedBoard, nameOfComponent, toolkitOfComponent, type ComponentId, type GardenBoard, type Region, type RoleId, type TendyId } from "../../protocol/src/index"
 import type { Code } from "./holding"
 import type { Role, UnplacedBoard } from "./role"
 import type { Toolkit } from "./toolkit"
@@ -12,9 +12,7 @@ export type StartSkipped = { readonly component: ComponentId; readonly at: Tendy
 export type Started = { readonly component: ComponentId | null; readonly from: { readonly kind: "garden"; readonly at: TendyId } | { readonly kind: "role" }; readonly skipped: readonly StartSkipped[] }
 
 export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): readonly Region[] | null => {
-  const components = code.toolkit(toolkitOfComponent(id))?.components ?? {}
-  const name = nameOfComponent(id)
-  return Object.hasOwn(components, name) ? components[name]! : null
+  return declaredIn(code.toolkit(toolkitOfComponent(id))?.components ?? {}, nameOfComponent(id))
 }
 
 const NO_ROLE = "none"

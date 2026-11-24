@@ -1,12 +1,12 @@
-import { closest, RoleId, type Answer, type CarryFault, type Carrying, type Skill, type TendyId } from "../../protocol/src/index"
+import { closest, declaredIn, RoleId, type Answer, type CarryFault, type Carrying, type Skill, type TendyId } from "../../protocol/src/index"
 import { refused } from "./answers"
 import type { Listener } from "./declare"
 import { callName, toolkitOf, toolOf, type CallName, type PartName, type ToolkitId, type ToolName } from "./ids"
 import { getTendy, tendyCaller, type Caller, type Roster, type RosterEntry } from "./ports"
 import type { Role } from "./role"
 import { withTend, type Opening, type Tend } from "./tend"
-import type { Tool } from "./tool"
-import type { PartListener, PartTool, Toolkit } from "./toolkit"
+import type { OpenTool, Tool } from "./tool"
+import type { Part, PartListener, PartTool, Toolkit } from "./toolkit"
 
 export type Handed = { readonly toolkit: ToolkitId; readonly part: PartName; readonly by: TendyId }
 
@@ -34,7 +34,15 @@ export const NOTHING_HELD: Held = { toolkits: [], tools: [], listens: [], owes: 
 
 const toolsOf = (toolkit: Toolkit): readonly HeldTool[] => Object.keys(toolkit.tools).map((name) => ({ call: callName(toolkit.id, name as ToolName), tool: toolkit.tools[name]!, handed: null }))
 
-const picked = (code: Code, call: CallName): HeldTool => ({ call, tool: code.toolkit(toolkitOf(call))?.tools[toolOf(call)] ?? null, handed: null })
+type Toolkits = Pick<Code, "toolkit">
+
+export const toolOfCall = (code: Toolkits, call: CallName): Tool | null => declaredIn<Tool>(code.toolkit(toolkitOf(call))?.tools ?? {}, toolOf(call))
+
+export const openOfCall = (code: Toolkits, call: CallName): OpenTool | null => declaredIn(code.toolkit(toolkitOf(call))?.opens ?? {}, toolOf(call))
+
+export const partOfToolkit = (code: Toolkits, toolkit: ToolkitId, part: string): Part | null => declaredIn(code.toolkit(toolkit)?.parts ?? {}, part)
+
+const picked = (code: Code, call: CallName): HeldTool => ({ call, tool: toolOfCall(code, call), handed: null })
 
 export const toolsHeld = (held: Held): readonly { readonly call: CallName; readonly tool: Described }[] => held.tools.flatMap(({ call, tool }) => (tool === null ? [] : [{ call, tool }]))
 
@@ -124,14 +132,14 @@ export const carriedWhy = (code: Code, roles: readonly RoleId[], kept: readonly 
 }
 
 const partHeld = (code: Code, handed: Handed, role: RoleId): Held => {
-  const part = code.toolkit(handed.toolkit)?.parts[handed.part]
-  if (part === undefined) return NOTHING_HELD
+  const part = partOfToolkit(code, handed.toolkit, handed.part)
+  if (part === null) return NOTHING_HELD
   const picks = code.role(role)?.tools ?? []
   const own = Object.keys(part.tools).map((name): HeldTool => ({ call: callName(handed.toolkit, name as ToolName), tool: part.tools[name]!, handed }))
   const filled = Object.keys(part.fills).filter((key) => picks.includes(key as CallName)).map((key): HeldTool => {
     const call = key as CallName
     const fill = part.fills[key]!
-    const open = code.toolkit(toolkitOf(call))?.opens[toolOf(call)] ?? fill
+    const open = openOfCall(code, call) ?? fill
     return { call, tool: { says: open.says, input: open.input, onlyReads: open.onlyReads, call: fill.call }, handed }
   })
   return {
@@ -165,15 +173,15 @@ export const callsOf = (toolkit: Toolkit): readonly CallName[] =>
 
 export const owedByHanded = (code: Code, handed: readonly Handed[]): readonly CallName[] =>
   handed.flatMap((one) => {
-    const owes = code.toolkit(one.toolkit)?.parts[one.part]?.owes ?? null
+    const owes = partOfToolkit(code, one.toolkit, one.part)?.owes ?? null
     return owes === null ? [] : [owes]
   })
 
-export const skillsHanded = (code: Code, handed: readonly Handed[]): readonly Skill[] => handed.flatMap((one) => code.toolkit(one.toolkit)?.parts[one.part]?.skills ?? [])
+export const skillsHanded = (code: Code, handed: readonly Handed[]): readonly Skill[] => handed.flatMap((one) => partOfToolkit(code, one.toolkit, one.part)?.skills ?? [])
 
 export const partRefusal = (code: Code, toolkit: ToolkitId, part: PartName): Answer | null => {
   const own = code.toolkit(toolkit)
-  if (own !== null && own.parts[part] !== undefined) return null
+  if (partOfToolkit(code, toolkit, part) !== null) return null
   const parts = Object.keys(own?.parts ?? {})
   return refused({ kind: "unknown", closest: closest(part, parts) }, `${toolkit} has no part called ${part}: a toolkit hands only its own parts, and ${toolkit}'s are ${parts.join(", ") || "none"}`)
 }
@@ -183,7 +191,7 @@ export const belowRefusal = (by: RosterEntry, to: RosterEntry): Answer | null =>
 
 type Piece = Pick<Handed, "toolkit" | "part">
 
-const fillsOfPiece = (code: Code, piece: Piece): readonly CallName[] => Object.keys(code.toolkit(piece.toolkit)?.parts[piece.part]?.fills ?? {}) as CallName[]
+const fillsOfPiece = (code: Code, piece: Piece): readonly CallName[] => Object.keys(partOfToolkit(code, piece.toolkit, piece.part)?.fills ?? {}) as CallName[]
 
 export const fillClash = (code: Code, name: string, pieces: readonly Piece[]): Answer | null => {
   const seen = new Map<CallName, Piece>()
@@ -241,9 +249,9 @@ export const listenerOfHeld = (held: HeldListener, owner: (handed: Handed) => Op
   return handedListener(held.listener, () => owner(handed))
 }
 
-export const openPicksOf = (code: Code, role: Role): readonly CallName[] => role.tools.filter((call) => code.toolkit(toolkitOf(call))?.opens[toolOf(call)] !== undefined)
+export const openPicksOf = (code: Code, role: Role): readonly CallName[] => role.tools.filter((call) => openOfCall(code, call) !== null)
 
-export const isOpen = (code: Code, call: CallName): boolean => code.toolkit(toolkitOf(call))?.opens[toolOf(call)] !== undefined
+export const isOpen = (code: Code, call: CallName): boolean => openOfCall(code, call) !== null
 
 export const unfilledWords = (call: CallName): string => `${call} is an open tool a part fills, and no part you hold fills it`
 

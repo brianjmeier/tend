@@ -198,6 +198,20 @@ describe("the registry", () => {
     ])
   })
 
+  test("a name a file or a caller wrote reads only what its toolkit declares: constructor, toString and hasOwnProperty are no tool, no open tool and nothing a part fills", async () => {
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: { review: REVIEW }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
+    const desk = defineToolkit({ id: "desk", name: "Desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { stamp: { tools: {}, fills: { "crew.constructor": fill(REVIEW, async () => done("stamped", true)) }, listens: [], skills: [], owes: null } }, components: {}, ended: async () => {} })
+    const plain = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    const picking = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/crew.ts": { default: crew }, "/code/roles/gardener.ts": { default: bare(GARDENER, ["shelf.toString", "crew.hasOwnProperty"]) } })
+    const filling = await planted({ "/code/toolkits/crew.ts": { default: crew }, "/code/toolkits/desk.ts": { default: desk }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    const registry = registryOf(await loadRegistry(plain.files, plain.load, ["/code"], []))
+    expect([["shelf.constructor", "shelf.toString", "crew.hasOwnProperty", "crew.constructor"].map((call) => registry.tool(CallName.spelled(call))), await loadRegistry(picking.files, picking.load, ["/code"], []), await loadRegistry(filling.files, filling.load, ["/code"], [])]).toEqual([
+      [null, null, null, null],
+      { kind: "refused", why: "/code/roles/gardener.ts: gardener picks shelf.toString, which no toolkit has; /code/roles/gardener.ts: gardener picks crew.hasOwnProperty, which no toolkit has" },
+      { kind: "refused", why: "/code/toolkits/desk.ts: desk's part stamp fills crew.constructor, which is no open tool: the closest is crew.review" },
+    ])
+  })
+
   test("refuses a code folder with no Gardener", async () => {
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/builder.ts": { default: bare("builder", ["shelf.peek"]) } })
     expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: `/code/roles holds no ${GARDENER}: Home's Tendy wears it` })

@@ -1,3 +1,4 @@
+import { declaredIn } from "./decode"
 import { lockedBoard, type GardenBoard } from "./garden-board"
 import type { Region, SourceBinding, SourceCatalogue } from "./garden-template"
 
@@ -13,7 +14,7 @@ export const CORE_SOURCES: SourceCatalogue = {
   "garden.canvas": { shape: "canvas", params: [] },
 }
 
-export const coreSourceOf = (name: string): SourceCatalogue[string] | null => (Object.hasOwn(CORE_SOURCES, name) ? CORE_SOURCES[name]! : null)
+export const coreSourceOf = (name: string): SourceCatalogue[string] | null => declaredIn(CORE_SOURCES, name)
 
 const drawing = (name: string): SourceBinding => ({ name: "garden.drawing", params: { drawing: name } })
 

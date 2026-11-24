@@ -7,7 +7,8 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import { heldPress } from "../../../../packages/tend/src/press"
 import { defineRole, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
-import { toolOf, CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
+import { CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
+import { toolOfCall } from "../../../../packages/tend/src/holding"
 import { startersOf } from "../../../../packages/tend/src/helpers"
 import type { Admit, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
 import { TOOL_DEADLINE_MS, withTend, type Tend } from "../../../../packages/tend/src/tend"
@@ -238,7 +239,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
     roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
-    tool: (call) => byToolkit.get(toolkitOf(call))?.tools[toolOf(call)] ?? null,
+    tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),
     listing: () => [],
     supervising: () => toolkits.filter((toolkit) => toolkit.supervises !== null),
   }
@@ -521,6 +522,18 @@ describe("a toolkit's own tool run on a machine", () => {
     const unknown = await b.calls.run("shelf.dust", {}, null)
     const unspelled = await b.calls.run("shelf", {}, null)
     expect([kindOf(unknown), whyOf(unknown), kindOf(unspelled), b.c.events]).toEqual(["unknown", "no tool is called shelf.dust", "invalid", []])
+  })
+
+  test("a tool named constructor or toString is one no toolkit declares: refused as unknown, in words naming it, and nothing runs", async () => {
+    const b = await bench(recording)
+    const answers = [await b.calls.run("shelf.constructor", {}, null), await b.calls.run("shelf.toString", {}, null)]
+    expect([answers.map((answer) => [kindOf(answer), whyOf(answer)]), b.c.events]).toEqual([
+      [
+        ["unknown", "no tool is called shelf.constructor"],
+        ["unknown", "no tool is called shelf.toString"],
+      ],
+      [],
+    ])
   })
 })
 

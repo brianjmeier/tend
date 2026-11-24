@@ -46,7 +46,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { belowRefusal, callsOf, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, openPicksOf, partRefusal, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
+import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, openPicksOf, partRefusal, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -322,7 +322,7 @@ export const garden = (planted: Planted): Garden => {
   const toolkitStore = (toolkit: ToolkitId): Store => storeOf(`tool:${toolkit}`)
   const tendyStore = (tendy: TendyId): Store => storeOf(`tendy:${tendy}`)
   const calls = (): CallName[] => [...toolkits.values()].flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => callName(toolkit.id, tool as ToolName)))
-  const toolAt = (call: CallName): Tool | null => toolkits.get(toolkitOf(call))?.tools[toolOf(call)] ?? null
+  const toolAt = (call: CallName): Tool | null => toolOfCall({ toolkit: (id) => toolkits.get(id) ?? null }, call)
   const inputAt: InputOf = (tool) => {
     const parsed = CallName.parse(tool)
     return parsed.kind === "refused" ? null : (toolAt(parsed.id)?.input ?? null)

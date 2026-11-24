@@ -1672,6 +1672,20 @@ export const handing = (make: MakeBench): void => {
       expect(refusals.map(ownWords).every((words) => words.length > 0)).toBe(true)
     })
 
+    test("a part or a tool named constructor or toString is one the toolkit does not have: a part is refused as unknown, in words naming it, and a press answers as one of a tool no toolkit declares", async () => {
+      const b = await make([crew([]), turning], roles)
+      const lead = await b.wear("lead")
+      const worker = started(await lead.call("crew.start", { parts: "work" }))
+      const parts = [await lead.call("crew.start", { parts: "constructor" }), await lead.call("crew.hand", { tendy: worker, part: "toString" })]
+      const pressed = [await b.press("crew.constructor", {}), await b.press("crew.toString", {})]
+      const dust = await b.press("crew.dust", {})
+      expect(parts.map((answer) => [kindOf(answer), ownWords(answer)])).toEqual([
+        ["unknown", "crew has no part called constructor: a toolkit hands only its own parts, and crew's are work"],
+        ["unknown", "crew has no part called toString: a toolkit hands only its own parts, and crew's are work"],
+      ])
+      expect([kindOf(dust), ...pressed.map((answer) => ownWords(answer))]).toEqual(["unknown", ownWords(dust).replace("crew.dust", "crew.constructor"), ownWords(dust).replace("crew.dust", "crew.toString")])
+    })
+
     test("an open tool a role picks is admitted only while a part the Tendy holds fills it, and runs that part's code; a start of the role with no part that fills it is refused", async () => {
       const b = await make([crew([]), turning], roles)
       const lead = await b.wear("lead")
