@@ -62,6 +62,20 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
     ])
   }, 30_000)
 
+  test("its presses toolkit's tools that draw what it keeps load beside the tool their press runs, and what they draw holds only kinds the board draws", async () => {
+    const registry = (await loaded()).now()
+    const drawn: { region: string; view: unknown }[] = []
+    const tend = {
+      draw: async (region: string, view: unknown) => {
+        drawn.push({ region, view })
+        return sdk.done("drawn", region)
+      },
+    }
+    const answer = await registry.tool(CallName.spelled("presses.card"))?.call(tend as never, { region: "canvas" })
+    const [card] = drawn.map((one) => decodeView(one.view as never))
+    expect([answer, registry.tool(CallName.spelled("presses.handoff")) !== null, card === undefined ? null : [undrawnIn(card), pressesOf(card).map((one) => one.tool)]]).toEqual([sdk.done("drawn", "canvas"), true, [[], ["presses.merge"]]])
+  }, 30_000)
+
   test("what its presses toolkit draws holds every kind the board draws inside a view, and none it does not", () => {
     const written = JSON.stringify(DRAWN)
     expect([DRAWN_KINDS.filter((kind) => !written.includes(`"kind":"${kind}"`)), undrawnIn(decodeView(DRAWN))]).toEqual([[], []])

@@ -512,6 +512,18 @@ describe("Home keeps the last listing of each linked machine", () => {
     })
   }
 
+  test("a drawing a toolkit's tool made on the linked machine crosses naming that toolkit, and still does after a reopen", async () => {
+    const b = await bench()
+    const byKit: Drawn = { ...drawnOf("t-a"), made: { kind: "toolkit", toolkit: ToolkitId.spelled("presses") } }
+    b.far.listed = { ...liveOnly([tendy("t-a")]), drawn: [byKit] }
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    await settle()
+    const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => true })
+    expect([b.listings.drawn(), again.drawn()]).toEqual([[byKit], [byKit]])
+  })
+
   test("asks, drawn regions, pages and threads are kept through a reopen, read from the state document alone with the link gone", async () => {
     const b = await bench()
     const listed: FarListing = { live: [tendy("t-a")], archived: [], settings: [], asks: [askOf("ask-1", "t-a")], drawn: [drawnOf("t-a")], pages: [pageOf("t-a")], threads: [threadOf("th-1", "t-a")], ...AS_LISTED }

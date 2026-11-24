@@ -1,5 +1,7 @@
 import { defineToolkit, done, outcomeOf, queued, refused, type At, type Tend, type View } from "tend"
 
+import { HANDOFF, MERGE_CARD } from "./kept"
+
 const BODY = "Checks are green on every platform, the review asked for one rename which landed in the second commit, and the migration was tried on a copy of last week's data without a change in row counts."
 
 const SEEN_AT = "2026-11-24T09:30:00.000Z"
@@ -83,6 +85,8 @@ export default defineToolkit({
     comment: { says: "Posts a comment on a pull request, made up for the demo.", input: { pr: "number", body: "string" }, onlyReads: false, call: async (_tend, input) => done("commented", input.pr) },
     release: { says: "Waits for the release window, made up for the demo.", input: { version: "string" }, onlyReads: false, call: async () => queued("the release window on Thursday", "gate") },
     close: { says: "Refuses every close: closing is held in this garden.", input: { pr: "number" }, onlyReads: false, call: async () => refused("denied", "closing is held in this garden until the release is out") },
+    card: { says: "Draws the card that merges pull request #42 into a region of your board, as this toolkit keeps it.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, MERGE_CARD) },
+    handoff: { says: "Puts up the hand-over page of pull request #42 in a region of your board, as this toolkit keeps it.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, "handoff", { kind: "markdown", markdown: HANDOFF }) },
   },
   listens: [{ id: "draw", every: 1_000, when: drawnAlready, then: drawOnce }],
   publishes: {},
