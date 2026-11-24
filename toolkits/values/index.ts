@@ -130,11 +130,13 @@ const controlOf = (value: Kept): readonly View[] => {
   return [word(value.setting === "" ? "Nothing written" : value.setting), { kind: "press", label: "Write it", tool: SET, input: { name: value.name }, open: ["to"], glyph: "play" }]
 }
 
-const cardOf = (value: Kept): View => ({ kind: "card", items: [{ kind: "heading", text: value.label, level: 3 }, { kind: "row", items: controlOf(value) }] })
+const alsoSets = (tend: Tend, value: Kept): readonly View[] => (value.setBy === "person and maker" ? [word(`${makerName(tend, value)} may set this too`)] : [])
+
+const cardOf = (tend: Tend, value: Kept): View => ({ kind: "card", items: [{ kind: "heading", text: value.label, level: 3 }, ...alsoSets(tend, value), { kind: "row", items: controlOf(value) }] })
 
 const drawRegion = async (tend: Tend, garden: string, region: string): Promise<Answer> => {
   const shown = (await heldIn(tend, garden)).filter((one) => one.region === region).sort((one, other) => one.name.localeCompare(other.name))
-  return tend.draw(region, { kind: "stack", items: shown.map(cardOf) })
+  return tend.draw(region, { kind: "stack", items: shown.map((value) => cardOf(tend, value)) })
 }
 
 const whoSets = (setBy: SetBy): string => (setBy === "person" ? "set by the person alone" : "set by the person and the Tendy that made it")
@@ -249,7 +251,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     make: {
-      says: `Makes a named value in your own garden that the person sets on your board: its name (lowercase letters, digits and dashes, at most ${NAME_AT_MOST}), the label the person reads (at most ${LABEL_AT_MOST} characters), its control (a toggle, set to on or off; a choice of ${OPTIONS_AT_LEAST} to ${OPTIONS_AT_MOST} options you state, each at most ${OPTION_AT_MOST} characters; or words, at most ${WORDS_AT_MOST} characters, with options []), its first setting, who sets it (the person alone, or the person and you) and the region of your board it is drawn in. Your garden reads it with values.read, and so do the gardens below it. Making the same name again with the same control and the same who sets it changes its label and leaves its setting.`,
+      says: `Makes a named value in your own garden that the person sets on your board: its name (lowercase letters, digits and dashes, at most ${NAME_AT_MOST}), the label the person reads (at most ${LABEL_AT_MOST} characters), its control (a toggle, set to on or off; a choice of ${OPTIONS_AT_LEAST} to ${OPTIONS_AT_MOST} options you state, each at most ${OPTION_AT_MOST} characters; or words, at most ${WORDS_AT_MOST} characters, with options []), its first setting, who sets it (the person alone, or the person and you) and the region of your board it is drawn in. That region is given to your garden's values: what you draw there yourself replaces them until your next make or set. Your garden reads it with values.read, and so do the gardens below it. Making the same name again with the same control and the same who sets it changes its label and leaves its setting.`,
       input: { name: "string", label: "string", control: { type: "string", enum: [...CONTROLS] }, options: { type: "array", items: "string" }, setting: "string", setBy: { type: "string", enum: [...SETTERS] }, region: "string" },
       onlyReads: false,
       call: async (tend, input) => make(tend, { name: input.name, label: input.label, control: input.control as Control, options: input.options, setting: input.setting, setBy: input.setBy as SetBy, region: input.region }),

@@ -103,6 +103,7 @@ describe("values.make", () => {
           kind: "card",
           items: [
             { kind: "heading", text: "A note for the Fixer", level: 3 },
+            { kind: "word", words: `${getTendy(g.roster.roster(), tendyOf(lead))!.name} may set this too`, tone: "calm" },
             { kind: "row", items: [{ kind: "word", words: "Nothing written", tone: "calm" }, { kind: "press", label: "Write it", tool: "values.set", input: { name: "note" }, open: ["to"], glyph: "play" }] },
           ],
         },
