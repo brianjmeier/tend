@@ -1,6 +1,6 @@
 import { sameLogin, tends, type PrFacts, type Review, type Thread } from "../github/facts"
 import { approvedByPerson, byAuthor, byPerson, latestOpinions, mention } from "./hands"
-import type { FindingVerdict, Judged } from "./record"
+import type { FindingVerdict, Judged, Wait } from "./record"
 import type { Rulings } from "./rulings"
 
 export type Owing = "fix" | "answer" | "rebase"
@@ -67,6 +67,10 @@ const feedback = (facts: PrFacts): readonly Debt[] => [
     .map((thread) => ({ owes: "answer" as const, to: mention(thread.openedBy), id: `thread:${thread.id}`, why: `${mention(thread.openedBy)}'s thread is unresolved` })),
 ]
 
+export const READ_WITHIN_MS = 10 * 60_000
+
+export const lapsedOf = (waits: readonly Wait[], head: string, now: number): readonly string[] => waits.filter((one) => one.head === head && now >= one.owedAt).map((one) => one.finding)
+
 type Owning = Exclude<FindingVerdict, "nothing">
 
 const VERDICT_OWES: { readonly [V in Owning]: Owing } = { "needs-change": "fix", "needs-answer": "answer" }
@@ -75,10 +79,14 @@ const VERDICT_WORDS: { readonly [V in Owning]: string } = { "needs-change": "rea
 
 const verdictOn = (verdicts: readonly Judged[], head: string, finding: string): Judged | null => verdicts.find((one) => one.finding === finding && one.head === head) ?? null
 
-const judgedDebt = (debt: Debt, judged: Judged | null): readonly Debt[] => {
-  if (judged === null || judged.verdict === "nothing") return []
+const judgedDebt = (debt: Debt, judged: Judged | null, lapsed: readonly string[]): readonly Debt[] => {
+  if (judged === null) return lapsed.includes(debt.id) ? [{ ...debt, why: `${debt.why}; not read in time` }] : []
+  if (judged.verdict === "nothing") return []
   return [{ ...debt, owes: VERDICT_OWES[judged.verdict], why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}:\n> ${judged.why}` }]
 }
+
+const readNothing = (debt: Debt, judged: Judged | null): readonly Finding[] =>
+  judged !== null && judged.verdict === "nothing" ? [{ id: debt.id, to: debt.to, why: `${debt.why}; read as needing nothing:\n> ${judged.why}` }] : []
 
 const findingOf = (debt: Debt): Finding => ({ id: debt.id, to: debt.to, why: debt.why })
 
@@ -89,21 +97,26 @@ const nothingWhy = (facts: PrFacts, followUps: readonly Debt[], unread: readonly
   return "no change request at the head, red CI, conflict, comment or thread waits on it"
 }
 
-type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[] }
+type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[]; readonly readAsNothing: readonly Finding[] }
 
-const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[]): Sorted => {
-  if (facts.state !== "open") return { owed: { kind: "nothing", why: `it is ${facts.state}`, followUps: [] }, unread: [] }
+const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly string[]): Sorted => {
+  if (facts.state !== "open") return { owed: { kind: "nothing", why: `it is ${facts.state}`, followUps: [] }, unread: [], readAsNothing: [] }
   const owing = always(facts)
   const asked = facts.draft ? [] : feedback(facts)
   const approved = rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0
   const reading = rulings.readFirst && !approved
-  const owedAsked = reading ? asked.flatMap((debt) => judgedDebt(debt, verdictOn(verdicts, facts.head, debt.id))) : asked
-  const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts.head, debt.id) === null).map(findingOf) : []
+  const owedAsked = reading ? asked.flatMap((debt) => judgedDebt(debt, verdictOn(verdicts, facts.head, debt.id), lapsed)) : asked
+  const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts.head, debt.id) === null && !lapsed.includes(debt.id)).map(findingOf) : []
+  const readAsNothing = reading ? asked.flatMap((debt) => readNothing(debt, verdictOn(verdicts, facts.head, debt.id))) : []
   const debts = facts.draft ? owing.filter((debt) => debt.owes === "rebase") : [...owing, ...(approved ? [] : owedAsked)]
   const followUps = approved ? asked : []
-  return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, followUps, unread), followUps } : { kind: "owed", debts, followUps }, unread }
+  return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, followUps, unread), followUps } : { kind: "owed", debts, followUps }, unread, readAsNothing }
 }
 
-export const owes = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[]): Owed => sorted(facts, rulings, verdicts).owed
+export const findings = sorted
 
-export const unread = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[]): readonly Finding[] => sorted(facts, rulings, verdicts).unread
+export const owes = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly string[]): Owed => sorted(facts, rulings, verdicts, lapsed).owed
+
+export const unread = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly string[]): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).unread
+
+export const readAsNothing = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly string[]): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).readAsNothing

@@ -10,7 +10,7 @@ import { LOG_LINES, PAGE_BYTES } from "./reads"
 
 const REST = "https://api.github.com/repos/o/r"
 
-const CALLS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "github.pulls"]
+const CALLS = ["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.read", "github.pulls"]
 
 const planted = (token: string | null): Garden => {
   const g = garden({
@@ -78,12 +78,16 @@ describe("the pr toolkit", () => {
       "open", "edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "attach", "progress",
       "claim", "release",
       "mergeRules", "ruleMet", "keepRules", "setGate", "liftGate", "merge", "ready", "draft", "autoMerge", "resolveBot",
-      "startReviewer",
+      "startReviewer", "read",
     ])
   })
 
-  test("it hands two parts: the reviewer's, and the reader's, which holds pr.unread and pr.judge and fills nothing", () => {
-    expect([Object.keys(pr.parts), Object.keys(pr.parts["reader"]?.tools ?? {}), Object.keys(pr.parts["reader"]?.fills ?? {})]).toEqual([["reviewer", "reader"], ["unread", "judge"], []])
+  test("declares pr.unread and pr.judge open: only the reader's part fills them, so only a Tendy handed that part reads and judges", () => {
+    expect([Object.keys(pr.opens), pr.opens["unread"]?.onlyReads, pr.opens["judge"]?.onlyReads]).toEqual([["unread", "judge"], true, false])
+  })
+
+  test("it hands two parts: the reviewer's, and the reader's, which fills pr.unread and pr.judge and holds no tool of its own", () => {
+    expect([Object.keys(pr.parts), Object.keys(pr.parts["reader"]?.tools ?? {}), Object.keys(pr.parts["reader"]?.fills ?? {})]).toEqual([["reviewer", "reader"], [], ["pr.unread", "pr.judge"]])
   })
 
   test("pr.readFirst is a setting the person turns on, off until they do", () => {
@@ -320,11 +324,11 @@ describe("pr.owes", () => {
     expect([owed.kind, owed.followUps.map((debt) => debt.id)]).toEqual(["nothing", ["thread:T1"]])
   })
 
-  test("with pr.readFirst off, as it is until the person turns it on, it answers number, head and owed alone, and a thread no one has read is owed", async () => {
+  test("with pr.readFirst off, as it is until the person turns it on, it answers number, head, owed and no reading, and a thread no one has read is owed", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
     const asked = doneOf(await call(g, "pr.owes", ONE))
-    expect([Object.keys(asked), decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed"], ["thread:T1"]])
+    expect([Object.keys(asked), asked.reading, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed", "reading"], null, ["thread:T1"]])
   })
 
   test("with pr.readFirst on, the thread owes nothing and comes back unread, with who wrote it and why", async () => {
@@ -332,7 +336,7 @@ describe("pr.owes", () => {
     g.choose("pr.readFirst", true)
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
     const asked = doneOf(await call(g, "pr.owes", ONE))
-    expect([decoded(owingNothing, asked.owed).why, asked.unread]).toEqual(["its 1 comments and threads wait to be read before they are owed", [{ id: "thread:T1", to: "@ana", why: "@ana's thread is unresolved" }]] as never)
+    expect([decoded(owingNothing, asked.owed).why, asked.reading]).toEqual(["its 1 comments and threads wait to be read before they are owed", { unread: [{ id: "thread:T1", to: "@ana", why: "@ana's thread is unresolved" }], readAsNothing: [] }] as never)
   })
 
   test("a GitHub fault is refused unreachable", () => faulted("pr.owes", ONE, (g) => answer(g.world.http, broken)))
@@ -346,5 +350,39 @@ describe("the calls", () => {
   test("find, view, diff, logs, owes and gates only read", () => {
     const actions = pr.tools as { readonly [name: string]: { readonly onlyReads: boolean } }
     expect(["find", "view", "diff", "logs", "owes", "gates"].map((name) => actions[name]?.onlyReads)).toEqual([true, true, true, true, true, true])
+  })
+})
+
+describe("pr.read", () => {
+  const holding = async (link: string) => {
+    const g = planted("t0ken")
+    g.choose("pr.readFirst", true)
+    const tend = g.wear("lander")
+    await tend.leaveResult("done", `${link} at abc1234.`)
+    return { g, tend }
+  }
+
+  const reading = { ...ONE, head: head(1, 1), unread: ["thread:T1"] }
+
+  test("an invalid pr.readFirst ruling is said in words, not read as off", async () => {
+    const { g, tend } = await holding("https://github.com/o/r/pull/1")
+    const typed = { ...pr, settings: pr.settings.map((one) => (one.id === "pr.readFirst" ? { ...one, default: "", control: { kind: "text" as const, trims: true } } : one)) }
+    g.swap({ kind: "toolkit", toolkit: typed as typeof pr })
+    g.choose("pr.readFirst", "yes")
+    g.swap({ kind: "toolkit", toolkit: pr })
+    const answered = await tend.call("pr.read", reading)
+    expect([kindOf(answered), why(answered).includes("pr.readFirst")]).toEqual(["invalid", true])
+  })
+
+  test("a Tendy hands to be read only the findings of the pull request its own result names, and reads nothing from GitHub to do it", async () => {
+    const { g, tend } = await holding("https://github.com/o/r/pull/2")
+    const answered = await tend.call("pr.read", reading)
+    expect([kindOf(answered), why(answered), g.world.http.sent().length]).toEqual(["denied", "you hand to be read only the findings of the pull request your result names, https://github.com/o/r/pull/2", 0])
+  })
+
+  test("a finding not named as pr.owes names it is refused, saying at most 60 characters of it", async () => {
+    const { tend } = await holding("https://github.com/o/r/pull/1")
+    const answered = await tend.call("pr.read", { ...reading, unread: [`ci:${"x".repeat(5000)}`] })
+    expect([kindOf(answered), why(answered).length < 200]).toEqual(["invalid", true])
   })
 })

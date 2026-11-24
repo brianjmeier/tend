@@ -51,6 +51,14 @@ const owing = struct<{ readonly kind: string; readonly debts: readonly Debt[]; r
 
 const nothing = struct<{ readonly kind: string; readonly why: string; readonly followUps: readonly Debt[] }>({ kind: text, why: text, followUps: list(debt) })
 
+type Finding = { readonly id: string; readonly to: string; readonly why: string }
+
+type Reading = { readonly unread: readonly Finding[]; readonly readAsNothing: readonly Finding[] }
+
+const finding = struct<Finding>({ id: text, to: text, why: text })
+
+const reading = nullable(struct<Reading>({ unread: list(finding), readAsNothing: list(finding) }))
+
 const pullRequestIn = (words: string): PullRequest | null => {
   const found = PULL_LINK.exec(words)
   return found === null ? null : { link: found[0], owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
@@ -86,10 +94,15 @@ const debtLines = async (tend: Tend, pull: PullRequest, head: string, one: Debt)
   return one.id.startsWith("ci:") ? [line, ...(await checkLines(tend, pull, head))] : [line]
 }
 
-const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[]): Promise<string> => {
+const nothingLines = (count: number, head: string): readonly string[] => {
+  if (count === 0) return []
+  return [count === 1 ? `One finding at ${short(head)} was read as needing nothing; pr.owes shows it.` : `${count} findings at ${short(head)} were read as needing nothing; pr.owes shows them.`]
+}
+
+const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[], readAsNothing: number): Promise<string> => {
   const lines: string[] = [`Your pull request ${pull.link} at ${short(head)} owes:`]
   for (const one of debts) lines.push(...(await debtLines(tend, pull, head, one)))
-  return lines.join("\n")
+  return [...lines, ...nothingLines(readAsNothing, head)].join("\n")
 }
 
 const toldEntry = (pull: PullRequest, one: Debt): string => `${pull.link} ${one.id}`
@@ -122,13 +135,22 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   if (head.kind !== "value") return outcomeOf(head)
   const debts = debtsOf(owed.value)
   if (debts.kind !== "value") return outcomeOf(debts)
+  const read = valueOf(asked, "reading", reading)
+  if (read.kind !== "value") return outcomeOf(read)
+  const handed = read.value === null ? null : await tend.call("pr.read", { owner: pull.owner, repo: pull.repo, number: pull.number, head: head.value, unread: read.value.unread.map((one) => one.id) })
+  const letter = await tellDebts(tend, pull, head.value, debts.value, read.value === null ? 0 : read.value.readAsNothing.length)
+  return handed !== null && handed.kind !== "done" ? outcomeOf(handed) : letter
+}
+
+const tellDebts = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[], readAsNothing: number): Promise<Outcome> => {
+  if (tend.caller.who.kind !== "tendy") return SETTLED
   const told = await toldOf(tend)
-  const untold = debts.value.filter((one) => !told.includes(toldEntry(pull, one)))
+  const untold = debts.filter((one) => !told.includes(toldEntry(pull, one)))
   if (untold.length === 0) return SETTLED
-  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: await owedLetter(tend, pull, head.value, untold) })
+  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: await owedLetter(tend, pull, head, untold, readAsNothing) })
   if (mailed.kind !== "done") return outcomeOf(mailed)
-  await tend.store.put(TOLD, [...told, ...untold.map((one) => toldEntry(pull, one))].slice(-TOLD_AT_MOST))
-  return SETTLED
+  const kept = await tend.store.put(TOLD, [...told, ...untold.map((one) => toldEntry(pull, one))].slice(-TOLD_AT_MOST))
+  return kept.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", "the Fixer was told what its pull request owes, and could not keep that it was told") }
 }
 
 export default defineRole({
@@ -139,6 +161,7 @@ export default defineRole({
     "pr.diff",
     "pr.logs",
     "pr.owes",
+    "pr.read",
     "pr.reply",
     "pr.progress",
     "pr.edit",

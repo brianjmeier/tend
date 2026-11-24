@@ -1,15 +1,15 @@
-import { defineToolkit, own } from "tend"
+import { defineTool, defineToolkit, fill, own } from "tend"
 
 import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { NUDGE_AFTER_SETTING } from "./nudge"
-import { endReading, judgeOf, JUDGE_SAYS, READING_SKILL, readingFirst, tellingMore, unreadOf, UNREAD_SAYS } from "./reading"
-import { FINDING_VERDICTS } from "./record"
+import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
 import { endReviewing, reviewerPart, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
 import { landingTools } from "./tools/landing"
+import { PR } from "./tools/answers"
 import { readTools } from "./tools/reads"
 import { writeTools } from "./tools/writes"
 import { watching } from "./watch"
@@ -21,20 +21,26 @@ export default defineToolkit({
   name: "Pull requests",
   settings: [...SETTINGS, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
   secrets: [],
-  tools: { ...readTools, ...writeTools, ...claimTools, ...landingTools, startReviewer },
-  listens: [watching, readingFirst],
+  tools: {
+    ...readTools,
+    ...writeTools,
+    ...claimTools,
+    ...landingTools,
+    startReviewer,
+    read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" } }, onlyReads: false, call: (tend, input) => readOf(tend, input) }),
+    unread: unreadTool,
+    judge: judgeTool,
+  },
+  listens: [watching],
   publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable } },
   base: false,
   supervises: null,
   parts: {
     reviewer: reviewerPart,
     reader: {
-      tools: {
-        unread: { says: UNREAD_SAYS, input: {}, onlyReads: true, call: (tend, _input, owner) => unreadOf(tend, owner) },
-        judge: { says: JUDGE_SAYS, input: { finding: "string", verdict: { type: "string", enum: FINDING_VERDICTS }, why: "string" }, onlyReads: false, call: (tend, input, owner) => judgeOf(tend, { finding: String(input.finding), verdict: String(input.verdict), why: String(input.why) }, owner) },
-      },
-      fills: {},
-      listens: [tellingMore],
+      tools: {},
+      fills: { "pr.unread": fill(unreadTool, (tend, _input, owner) => unreadOf(tend, owner)), "pr.judge": fill(judgeTool, (tend, input, owner) => judgeOf(tend, input, owner)) },
+      listens: [readerLife],
       skills: [READING_SKILL],
       owes: null,
     },
