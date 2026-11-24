@@ -558,7 +558,7 @@ export function GardenApp(props: GardenAppProps) {
           <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
         </div>
       )
-    const elsewhere = props.reach.offered.setUpHome ? null : homeElsewhereShown(data)
+    const elsewhere = props.reach.homeElsewhere === null ? null : homeElsewhereShown(data, props.reach.homeElsewhere)
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
     const known = homeKnownOf(data)
     if (known.kind === "place" && setUp === "unseen") setSetUp("shown")

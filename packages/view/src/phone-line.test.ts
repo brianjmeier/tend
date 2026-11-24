@@ -177,4 +177,10 @@ test("one word names the device in every sentence about it: an iPad and a tablet
     { title: "This iPad is not paired any more", words: "The Mac refused this iPad: this pairing was revoked or never made.", doing: null, press: "pair" },
     "Pair this tablet with Tend",
   ])
+  expect([IPAD.tooBig, IPAD.homeElsewhere.words, IPAD.appearance, PHONE.appearance]).toEqual([
+    "this iPad sends at most 7 MB to the Mac at once",
+    "Start it there: open Tend Gardens on the Mac and press “Start Home here”. This iPad opens the garden by itself once Home is there.",
+    "On an iPad, Tend follows the iPad's own light and dark.",
+    "On a phone, Tend follows the phone's own light and dark.",
+  ])
 })

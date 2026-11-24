@@ -1,9 +1,12 @@
 import type { Paired, PairStep } from "../../client/src/pairing"
 import type { RelayState } from "../../client/src/relay"
 import type { Differs, Down, Refusal } from "../../client/src/sealed"
-import type { PairingLink } from "../../protocol/src/phone"
+import { LINE_REQUEST_BYTES_BOUND, type PairingLink } from "../../protocol/src/phone"
+import type { HomeElsewhere } from "./set-up"
 
 export type Device = "phone" | "iPad" | "tablet"
+
+const A_DEVICE: Readonly<Record<Device, string>> = { phone: "a phone", iPad: "an iPad", tablet: "a tablet" }
 
 export type PairingTone = "working" | "said" | "refused"
 
@@ -70,6 +73,9 @@ export type PhoneWords = {
   readonly staysListed: string
   readonly unconfirmed: string
   readonly leaving: string
+  readonly tooBig: string
+  readonly homeElsewhere: HomeElsewhere
+  readonly appearance: string
   readonly outdated: (met: Differs) => string
   readonly pairing: (pairing: Pairing) => PairingShown
   readonly offer: (offer: Offer, held: Held) => OfferShown
@@ -166,6 +172,9 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     staysListed: STAYS_LISTED,
     unconfirmed,
     leaving: `Asking the Mac to remove ${it} from its list.`,
+    tooBig: `${it} sends at most ${LINE_REQUEST_BYTES_BOUND / (1024 * 1024)} MB to the Mac at once`,
+    homeElsewhere: { title: "Home is not started on the Mac yet", words: `Start it there: open Tend Gardens on the Mac and press “Start Home here”. ${It} opens the garden by itself once Home is there.` },
+    appearance: `On ${A_DEVICE[device]}, Tend follows the ${device}'s own light and dark.`,
     outdated,
     pairing,
     offer,

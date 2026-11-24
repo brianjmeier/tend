@@ -1,6 +1,6 @@
 import { BuildId, HEALTH_PATH } from "../../protocol/src/index"
 import { base64UrlOf } from "../../protocol/src/keys"
-import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, PROVE_MS, lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineMethod, type LineTold } from "../../protocol/src/phone"
+import { DOOR_REQUESTS, PROVE_MS, lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineMethod, type LineTold } from "../../protocol/src/phone"
 import { ackBatcher, encodePipeAck, ROUTE_ENDPOINT_AWAY_CODE, routePath } from "../../protocol/src/relay"
 import { phoneHello, readSealed, type Seal } from "../../protocol/src/seal"
 import { wireMet, type WireMet, type WireOurs } from "../../protocol/src/wire"
@@ -11,7 +11,6 @@ export const DIAL_MS = 10_000
 export const SEAL_MS = 10_000
 export const LINE_DOWN = "the line to the daemon through the relay is down"
 export const UNANSWERED = "the daemon ended an answer before it said how it went"
-export const TOO_BIG = `this phone sends at most ${LINE_REQUEST_BYTES_BOUND / (1024 * 1024)} MB to the Mac at once`
 
 export type Reach = { readonly lines: Lines; readonly crypto: Cryptography; readonly clock: Timers }
 
@@ -195,8 +194,8 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
 
   const sealedLine: SealedLine = {
     ask: (method, path, body, heard) => {
-      if (gone || body.length > LINE_REQUEST_BYTES_BOUND) {
-        heard.lost(gone ? LINE_DOWN : TOO_BIG)
+      if (gone) {
+        heard.lost(LINE_DOWN)
         return () => {}
       }
       let id: number | null = null

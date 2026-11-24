@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client"
 import type { Client } from "../../../packages/client/src/index"
 import { realClient } from "../../../packages/client/src/real"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
-import { deviceNameOf } from "../../../packages/view/src/phone-line"
+import { deviceNameOf, deviceOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
 import { shellCommandsIn, shellIn } from "../../desktop/src/shell"
 import { systemCryptography } from "../../../packages/world/src/crypto"
 import { VERSION_PIN } from "../../../packages/world/src/install"
@@ -196,8 +196,6 @@ const paintedOn = (shownAgain: Links["shown"]) => ({
 
 const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
-const PHONE_APPEARANCE = "On a phone, Tend follows the phone's own light and dark."
-
 const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, reach: GardenReach) => (
   <GardenApp
     stashes={stashes}
@@ -232,14 +230,16 @@ const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<voi
 }
 
 const startPhone = async (links: Links): Promise<void> => {
-  const appearance = await keptAppearance({ read: async () => null, write: async () => PHONE_APPEARANCE, ...paintedOn(links.shown) })
+  const name = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints)
+  const { appearance: followed } = phoneWordsFor(deviceOf(name))
+  const appearance = await keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn(links.shown) })
   const opening = openingFor(browserWindows)
   drawn(
     <PhoneApp
       keep={storageKeep(window.localStorage, PAIRING_KEY)}
       reach={{ lines: realLines, crypto: systemCryptography, clock }}
       ours={{ wire: WIRE_MARK, version: VERSION_PIN }}
-      name={deviceNameOf(navigator.userAgent, navigator.maxTouchPoints)}
+      name={name}
       links={links}
       clock={clock}
       every={every}

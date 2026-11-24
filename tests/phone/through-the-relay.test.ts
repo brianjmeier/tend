@@ -123,7 +123,7 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
 
   const paired = await pairFrom(started.answer.link, NAME, reach, OURS, () => {}, new AbortController().signal)
   if (paired.kind !== "paired") throw new Error(`the phone did not pair: ${JSON.stringify(paired)}`)
-  const client = relayClient(paired.pairing, reach, OURS)
+  const client = relayClient(paired.pairing, reach, OURS, "too big")
   await until(() => client.state().kind === "up")
   const answer = await client.call(CALLED, { tendy: TendyId.spelled(ASKED) })
   const seen: Data[] = []

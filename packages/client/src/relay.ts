@@ -3,7 +3,7 @@ import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
 import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
-import { LINE_DOWN, openLine, TOO_BIG, UNANSWERED, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
+import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const FIRST_RUNG_MS = 1_000
 export const LAST_RUNG_MS = 30_000
@@ -45,7 +45,7 @@ const refusedWords = (what: string, status: number, body: string): string => {
 
 type Read = { readonly kind: "read" } | { readonly kind: "broken"; readonly why: string }
 
-export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): RelayClient => {
+export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, tooBig: string): RelayClient => {
   const { clock } = reach
   const watchers = new Set<(state: RelayState) => void>()
   let state: RelayState = { kind: "dialling", attempt: 1 }
@@ -128,6 +128,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
     const line = await settled()
     if (signal.aborted) return
     if (line === null) throw new Error(LINE_DOWN)
+    if (body.length > LINE_REQUEST_BYTES_BOUND) throw new Error(tooBig)
     return new Promise<void>((resolve, reject) => {
       const decoder = new TextDecoder()
       let status: number | null = null
@@ -186,7 +187,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
       const line = await settled()
       if (line === null) return refusal("unreachable", LINE_DOWN)
       const body = encoded(input)
-      if (body.length > LINE_REQUEST_BYTES_BOUND) return refusal("invalid", TOO_BIG)
+      if (body.length > LINE_REQUEST_BYTES_BOUND) return refusal("invalid", tooBig)
       const answered = await wholeOf(line, "POST", `/v1/rpc/${name}`, body)
       if (answered.kind === "lost") return refusal("unreachable", answered.why)
       if (line === current) steady()

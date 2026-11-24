@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { forgetPairing, keepPairing, memoryKeep, pairFrom, type Pairing } from "../../../../packages/client/src/pairing"
 import { relayClient, rungOf, type RelayClient } from "../../../../packages/client/src/relay"
-import { TOO_BIG } from "../../../../packages/client/src/sealed"
+import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { isRefused } from "../../../../packages/client/src/index"
 import { BuildId, TendyId, type DaemonHealth, type LiveLine } from "../../../../packages/protocol/src/index"
 import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, readPairingLink, pairingLinkOf } from "../../../../packages/protocol/src/phone"
@@ -15,6 +15,8 @@ import { pulse, type Pulse } from "../serve/pulse"
 import { PAIRING_MS, PAIRING_TRIES } from "./devices"
 import { phone, phoneTurnOf, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
+
+const TOO_BIG = phoneWordsFor("phone").tooBig
 
 const RELAY = "https://relay.test"
 const APP = "the-app-credential"
@@ -96,7 +98,7 @@ const sideOf = async (): Promise<Side> => {
       if (started.kind !== "read") throw new Error("pairing did not start")
       return started.answer.link
     },
-    client: (pairing, ours = OURS) => relayClient(pairing, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours),
+    client: (pairing, ours = OURS) => relayClient(pairing, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours, TOO_BIG),
   }
 }
 

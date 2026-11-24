@@ -265,13 +265,13 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
 
   useEffect(() => {
     if (pairing === null) return
-    const made = relayClient(pairing, reach, ours)
+    const made = relayClient(pairing, reach, ours, words.tooBig)
     setClient(made)
     return () => {
       made.stop()
       setClient(null)
     }
-  }, [pairing, reach, ours])
+  }, [pairing, reach, ours, words])
 
   useEffect(() => {
     const opened = (): void =>

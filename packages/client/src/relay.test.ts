@@ -31,7 +31,7 @@ type Side = { readonly fake: FakeWorld; readonly daemon: SceneDaemon; readonly c
 const sideOf = async (scene: Scene, ours = OURS, held: readonly string[] = []): Promise<Side> => {
   const fake = fakeWorld(FAKE_START)
   const daemon = await sceneDaemon(fake, scene, held)
-  const client = relayClient(daemon.sealed, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours)
+  const client = relayClient(daemon.sealed, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours, "too big")
   const states: RelayState[] = [client.state()]
   client.watch((state) => states.push(state))
   return { fake, daemon, client, states }
@@ -117,7 +117,7 @@ describe("the client over the relay", () => {
     const fake = fakeWorld(FAKE_START)
     const daemon = await sceneDaemon(fake, sceneOf({}), [])
     const stranger = { ...daemon.sealed, key: await fake.world.crypto.mint("sign") }
-    const client = relayClient(stranger, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+    const client = relayClient(stranger, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big")
     await until(() => client.state().kind === "unpaired")
     expect(client.state()).toEqual({ kind: "unpaired", why: "this pairing was revoked or never made" })
     expect(fake.clock.pending()).toEqual([])
@@ -188,7 +188,7 @@ describe("the client over the relay", () => {
     const fake = fakeWorld(FAKE_START)
     const daemon = await sceneDaemon(fake, sceneOf({}), [])
     const crypto = { ...fake.world.crypto, sign: async () => Promise.reject(new Error("the key is gone")) }
-    const client = relayClient(daemon.sealed, { lines: fake.lines, crypto, clock: fake.clock }, OURS)
+    const client = relayClient(daemon.sealed, { lines: fake.lines, crypto, clock: fake.clock }, OURS, "too big")
     await until(() => client.state().kind === "waiting")
     expect([client.state(), daemon.pipes()]).toEqual([expect.objectContaining({ kind: "waiting", down: { kind: "refused", refusal: "failed" }, attempt: 1 }), 0])
     client.stop()
@@ -199,7 +199,7 @@ describe("the client over the relay", () => {
     const daemon = await sceneDaemon(fake, sceneOf({}), [])
     const gate = Promise.withResolvers<void>()
     const lines: Lines = { dial: async (url, heard) => gate.promise.then(() => fake.lines.dial(url, heard)) }
-    const client = relayClient(daemon.sealed, { lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+    const client = relayClient(daemon.sealed, { lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big")
     await until(() => fake.clock.pending().length > 0)
     fake.clock.advance(DIAL_MS)
     await until(() => client.state().kind === "waiting")
@@ -247,7 +247,7 @@ describe("the client over the relay", () => {
     const fake = fakeWorld(FAKE_START)
     const daemon = await sceneDaemon(fake, sceneOf({}), [])
     const { x: _x, ...lacking } = daemon.sealed.key.publicJwk
-    const client = relayClient({ ...daemon.sealed, key: { ...daemon.sealed.key, publicJwk: lacking } }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+    const client = relayClient({ ...daemon.sealed, key: { ...daemon.sealed.key, publicJwk: lacking } }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big")
     await until(() => client.state().kind === "waiting")
     expect(client.state()).toEqual(expect.objectContaining({ down: { kind: "refused", refusal: "failed" } }))
     client.stop()

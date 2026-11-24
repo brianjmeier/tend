@@ -116,7 +116,7 @@ const until = async (read: () => boolean): Promise<void> => {
 const unpairing = async (script: Script, held: readonly string[], reachable: boolean) => {
   const fake = fakeWorld(FAKE_START)
   const daemon = await sceneDaemon(fake, { reachable: true, script, stream: [], live: [] }, held)
-  const client = relayClient(daemon.sealed, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+  const client = relayClient(daemon.sealed, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big")
   await until(() => client.state().kind === "up")
   if (!reachable) {
     daemon.answering(false)
@@ -140,7 +140,7 @@ test("the Mac confirms a phone is gone when it says over the sealed line that th
   const stranger = await unpairing({ "phone.unpair": () => failed(401, "unauthorized", PHONE_UNPAIRED) }, [], true)
   const fake = fakeWorld(FAKE_START)
   const daemon = await sceneDaemon(fake, { reachable: true, script: UNPAIRED, stream: [], live: [] }, [])
-  const denied = relayClient({ ...daemon.sealed, key: await fake.world.crypto.mint("sign") }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+  const denied = relayClient({ ...daemon.sealed, key: await fake.world.crypto.mint("sign") }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, "too big")
   await until(() => denied.state().kind === "unpaired")
   const left = [await unpairFrom(revoked.client, revoked.fake.clock), await unpairFrom(stranger.client, stranger.fake.clock), await unpairFrom(denied, fake.clock)]
   for (const client of [revoked.client, stranger.client, denied]) client.stop()
