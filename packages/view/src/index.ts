@@ -212,7 +212,7 @@ export type HeldLine = { readonly key: string; readonly name: string; readonly w
 
 export type HeldView = { readonly kind: "only"; readonly words: string } | { readonly kind: "each"; readonly toolkits: readonly HeldLine[] }
 
-export type ListenerLine = { readonly key: string; readonly says: string; readonly failed: string | null; readonly trouble: boolean }
+export type ListenerLine = { readonly key: string; readonly name: string; readonly says: string; readonly failed: string | null; readonly trouble: boolean }
 
 export type HoldingView = { readonly tendy: TendyId; readonly name: string; readonly role: string; readonly palette: Palette; readonly held: HeldView; readonly stopped: string | null; readonly listeners: readonly ListenerLine[] }
 

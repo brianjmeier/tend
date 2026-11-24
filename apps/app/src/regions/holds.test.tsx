@@ -25,8 +25,8 @@ const VIEW: HoldsView = {
       held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: "every Fixer holds it" }, { key: "follow-ups", name: "Follow-ups", why: "the setting of fern adds it to the Fixers inside it" }] },
       stopped: "Automations are off in fern, so ember's listeners do not look.",
       listeners: [
-        { key: "pr.watch", says: "pr.watch looks every 5s and last acted 1h ago.", failed: "30m ago it crashed: no pull request is held", trouble: false },
-        { key: "follow-ups.due", says: "follow-ups.due looks every 15m and has not acted yet.", failed: "5m ago follow-ups.due crashed: no pull request is held", trouble: true },
+        { key: "toolkit:pr:watch", name: "Pull requests · watch", says: "looks every 5s and last acted 1h ago.", failed: "30m ago it crashed: no pull request is held", trouble: false },
+        { key: "toolkit:follow-ups:due", name: "Follow-ups · due", says: "looks every 15m and has not acted yet.", failed: "5m ago follow-ups.due crashed: no pull request is held", trouble: true },
       ],
     },
   ],
@@ -44,7 +44,7 @@ describe("the region of what a garden's Tendies hold", () => {
     const ember = groupOf(getByRole, "ember")
     expect(getByRole("heading", { name: "What runs here" })).toBeTruthy()
     expect(groupOf(getByRole, "fern").getByText("Holds only what every Builder holds: Garden, Crew.")).toBeTruthy()
-    expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("the setting of fern adds it to the Fixers inside it"), ember.getByText("pr.watch looks every 5s and last acted 1h ago.")].every(Boolean)).toBe(true)
+    expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("the setting of fern adds it to the Fixers inside it"), ember.getByText("Pull requests · watch")].every(Boolean)).toBe(true)
     expect(container.querySelectorAll("button, a, input").length).toBe(0)
   })
 
@@ -55,6 +55,12 @@ describe("the region of what a garden's Tendies hold", () => {
       ["5m ago follow-ups.due crashed: no pull request is held", "trouble"],
     ])
     expect(groupOf(getByRole, "ember").getByText("Automations are off in fern, so ember's listeners do not look.")).toBeTruthy()
+  })
+
+  test("a listener's row reads as one sentence, led by what it belongs to", () => {
+    const { getByRole } = drawn(VIEW)
+    const rows = [...(getByRole("heading", { name: "ember", level: 4 }).closest("li") as HTMLElement).querySelectorAll("[data-listener]")]
+    expect(rows.map((row) => row.textContent)).toEqual(["Pull requests · watch looks every 5s and last acted 1h ago.", "Follow-ups · due looks every 15m and has not acted yet."])
   })
 
   test("each Tendy is a heading one level under the region's, in a list item, and no Tendy is a landmark", () => {
@@ -71,7 +77,7 @@ describe("the region of what a garden's Tendies hold", () => {
     const ember = VIEW.tendies[1]!
     const long: HoldsView = {
       says: null,
-      tendies: [{ ...ember, held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: `every Fixer holds it from ${PATH}` }] }, listeners: [{ key: "pr.watch", says: `${PATH} looks every 5s and has not acted yet.`, failed: `5m ago it was refused ${PATH}: not picked`, trouble: true }] }],
+      tendies: [{ ...ember, held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: `every Fixer holds it from ${PATH}` }] }, listeners: [{ key: "written:watch", name: `written by ember · ${PATH}`, says: "looks every 5s and has not acted yet.", failed: `5m ago it was refused ${PATH}: not picked`, trouble: true }] }],
     }
     expect(PATH.length).toBe(200)
     const { getByText } = renderOnTheMac(
@@ -79,7 +85,7 @@ describe("the region of what a garden's Tendies hold", () => {
         <RENDERS.holds title="What runs here" view={long} />
       </div>,
     )
-    const lines = [getByText(`every Fixer holds it from ${PATH}`), getByText(`${PATH} looks every 5s and has not acted yet.`), getByText(`5m ago it was refused ${PATH}: not picked`)]
+    const lines = [getByText(`every Fixer holds it from ${PATH}`), getByText(`written by ember · ${PATH}`).closest("p") as HTMLElement, getByText(`5m ago it was refused ${PATH}: not picked`)]
     expect(lines.map((line) => line.className.includes("[overflow-wrap:anywhere]"))).toEqual([true, true, true])
   })
 

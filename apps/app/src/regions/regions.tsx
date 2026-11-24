@@ -742,7 +742,9 @@ function HeldRows({ held }: { readonly held: HeldView }) {
 function ListenerRow({ line }: { readonly line: ListenerLine }) {
   return (
     <li className="py-0.5">
-      <p className="m-0 text-ui text-ink [overflow-wrap:anywhere]">{line.says}</p>
+      <p data-listener="" className="m-0 text-ui text-ink [overflow-wrap:anywhere]">
+        <span className="font-medium">{line.name}</span> {line.says}
+      </p>
       {line.failed === null ? null : (
         <p data-failed={line.trouble ? "trouble" : "past"} className={cx("m-0 text-meta [overflow-wrap:anywhere]", line.trouble ? "text-amber" : "text-muted")}>
           {line.failed}

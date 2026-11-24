@@ -731,14 +731,22 @@
           ],
           "listeners": [
             {
-              "listener": "pr.watch",
+              "of": {
+                "kind": "toolkit",
+                "toolkit": "pr",
+                "id": "watch"
+              },
               "every": 5000,
               "looked": "2026-11-11T11:28:00.000Z",
               "acted": "2026-11-11T10:02:00.000Z",
               "failed": null
             },
             {
-              "listener": "follow-ups.due",
+              "of": {
+                "kind": "toolkit",
+                "toolkit": "follow-ups",
+                "id": "due"
+              },
               "every": 900000,
               "looked": "2026-11-11T11:25:00.000Z",
               "acted": null,
@@ -749,7 +757,10 @@
               }
             },
             {
-              "listener": "review.nudge",
+              "of": {
+                "kind": "role",
+                "id": "nudge"
+              },
               "every": 60000,
               "looked": null,
               "acted": null,

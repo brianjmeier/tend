@@ -112,7 +112,9 @@ export type HeldToolkit = { readonly toolkit: ToolkitId; readonly name: string; 
 
 export type ListenerFailed = { readonly at: At; readonly what: string; readonly why: string }
 
-export type ListenerRan = { readonly listener: string; readonly every: number; readonly looked: At | null; readonly acted: At | null; readonly failed: ListenerFailed | null }
+export type ListenerOf = { readonly kind: "toolkit"; readonly toolkit: ToolkitId; readonly id: string } | { readonly kind: "role"; readonly id: string } | { readonly kind: "written"; readonly id: string }
+
+export type ListenerRan = { readonly of: ListenerOf; readonly every: number; readonly looked: At | null; readonly acted: At | null; readonly failed: ListenerFailed | null }
 
 export type Looking = { readonly kind: "looks" } | { readonly kind: "stopped"; readonly garden: TendyId }
 
@@ -126,7 +128,9 @@ const heldToolkit = struct<HeldToolkit>({ toolkit: ToolkitId, name: text, from: 
 
 const listenerFailed = struct<ListenerFailed>({ at, what: text, why: text })
 
-export const listenerRan = struct<ListenerRan>({ listener: text, every: whole, looked: nullable(at), acted: nullable(at), failed: nullable(listenerFailed) })
+const listenerOf = union<ListenerOf>({ toolkit: { toolkit: ToolkitId, id: text }, role: { id: text }, written: { id: text } })
+
+export const listenerRan = struct<ListenerRan>({ of: listenerOf, every: whole, looked: nullable(at), acted: nullable(at), failed: nullable(listenerFailed) })
 
 const looking = union<Looking>({ looks: {}, stopped: { garden: TendyId } })
 

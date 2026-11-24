@@ -1,4 +1,4 @@
-import { isRecord, type Answer, type Automations, type Json, type ListenerFailed, type ListenerRan, type Published as PublishedLine, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener } from "../../../../packages/tend/src/declare"
 import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
@@ -93,7 +93,13 @@ const stampedOr = (at: number | null): string | null => (at === null ? null : st
 
 const failedShown = (failed: Failed | null): ListenerFailed | null => (failed === null ? null : { at: stampOf(failed.at), what: failed.what, why: failed.why })
 
-const ranShown = (unit: Listening, ran: Ran): ListenerRan => ({ listener: unit.named, every: unit.every, looked: stampedOr(ran.looked), acted: stampedOr(ran.acted), failed: failedShown(ran.failed) })
+const ofUnit = (unit: Listening): ListenerOf => {
+  const from = unit.looker.from
+  if (from.kind === "toolkit") return { kind: "toolkit", toolkit: from.toolkit, id: unit.listener.id }
+  return { kind: from.kind, id: unit.listener.id }
+}
+
+const ranShown = (unit: Listening, ran: Ran): ListenerRan => ({ of: ofUnit(unit), every: unit.every, looked: stampedOr(ran.looked), acted: stampedOr(ran.acted), failed: failedShown(ran.failed) })
 
 const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.toolkit)
 

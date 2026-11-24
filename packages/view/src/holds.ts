@@ -1,4 +1,4 @@
-import type { HeldFrom, HeldToolkit, ListenerFailed, ListenerRan, TendyHolds, TendyId } from "../../protocol/src/index"
+import type { HeldFrom, HeldToolkit, ListenerFailed, ListenerOf, ListenerRan, TendyHolds, TendyId } from "../../protocol/src/index"
 import { ageOf, spanWords } from "./age"
 import type { HeldLine, HeldView, HoldingView, HoldsView, ListenerLine, Palette, Tendy } from "./index"
 
@@ -37,14 +37,24 @@ const doneWords = (ran: ListenerRan, now: number): string => {
   return ran.acted === null ? "has not acted yet" : `last acted ${ago(ran.acted, now)}`
 }
 
-const saysOf = (ran: ListenerRan, now: number): string => `${ran.listener} looks every ${spanWords(ran.every)} and ${doneWords(ran, now)}.`
+const saysOf = (ran: ListenerRan, now: number): string => `looks every ${spanWords(ran.every)} and ${doneWords(ran, now)}.`
 
 const failedSinceLook = (ran: ListenerRan): boolean => ran.failed !== null && (ran.looked === null || Date.parse(ran.failed.at) >= Date.parse(ran.looked))
 
 const failedWords = (failed: ListenerFailed, now: number): string => (failed.what === "crashed" ? `${ago(failed.at, now)} ${failed.why}` : `${ago(failed.at, now)} it ${failed.what}: ${failed.why}`)
 
-const listenerOf = (ran: ListenerRan, now: number): ListenerLine => ({
-  key: ran.listener,
+type Belongs = { readonly role: string; readonly name: string; readonly toolkits: readonly HeldToolkit[] }
+
+const keyOf = (of: ListenerOf): string => (of.kind === "toolkit" ? `toolkit:${of.toolkit}:${of.id}` : `${of.kind}:${of.id}`)
+
+const belongsTo = (belongs: Belongs, of: ListenerOf): string => {
+  if (of.kind === "toolkit") return belongs.toolkits.find((one) => one.toolkit === of.toolkit)?.name ?? of.toolkit
+  return of.kind === "role" ? belongs.role : `written by ${belongs.name}`
+}
+
+const listenerOf = (belongs: Belongs, ran: ListenerRan, now: number): ListenerLine => ({
+  key: keyOf(ran.of),
+  name: `${belongsTo(belongs, ran.of)} · ${ran.of.id}`,
   says: saysOf(ran, now),
   failed: ran.failed === null ? null : failedWords(ran.failed, now),
   trouble: failedSinceLook(ran),
@@ -60,7 +70,8 @@ const holdingOf = (words: HoldsWords, tendy: Tendy, name: string): HoldingView =
   const role = words.roleName(tendy)
   const shown = { tendy: tendy.id, name, role, palette: words.paletteOf(tendy) }
   if (tendy.holds === null) return { ...shown, held: { kind: "only", words: `${words.machineOf(tendy)} runs an older Tend, so what ${name} holds is not shown.` }, stopped: null, listeners: [] }
-  return { ...shown, held: heldOf(words, role, tendy.holds.toolkits), stopped: stoppedOf(words, tendy.holds, name), listeners: tendy.holds.listeners.map((ran) => listenerOf(ran, words.now)) }
+  const belongs: Belongs = { role, name, toolkits: tendy.holds.toolkits }
+  return { ...shown, held: heldOf(words, role, tendy.holds.toolkits), stopped: stoppedOf(words, tendy.holds, name), listeners: tendy.holds.listeners.map((ran) => listenerOf(belongs, ran, words.now)) }
 }
 
 const saidOf = (listening: boolean): string | null => (listening ? null : "Nothing here runs on the clock.")
