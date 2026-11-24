@@ -297,8 +297,8 @@ describe("takes one Tendy makes at once", () => {
 })
 
 describe("a Fixer the look started has spent its take", () => {
-  test("pr.held says a pull request may be held by being started to fix it", () => {
-    expect(pr.tools.held.says).toBe("The pull requests you hold: each you opened with pr.open, took with pr.take, or were started to fix.")
+  test("pr.held says what holding a pull request means and names no tool, so it is true for every role that picks it", () => {
+    expect([pr.tools.held.says, /pr\.[a-z]/i.test(pr.tools.held.says)]).toEqual(["The pull requests you hold: what each owes is told to you, and nobody else may take it while you live.", false])
   })
 
   test("it holds the pull request it was started for, and a take of another is refused, naming that one", async () => {
