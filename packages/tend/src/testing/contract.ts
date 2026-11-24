@@ -2026,6 +2026,18 @@ export const pressing = (make: MakePressingBench): void => {
       expect(await b.drawnOn(own)).toEqual([])
     })
 
+    test("a view holding a kind the board does not draw inside a view is refused when drawn, in words that name the kind and list the kinds it draws, and nothing is drawn", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      const answer = await keeper.draw(CANVAS, { kind: "card", items: [{ kind: "heading", text: "Who is on it", level: 2 }, { kind: "face", tendy: own }] })
+      expect([kindOf(answer), answer.kind === "refused" ? answer.refusal.why : answer.kind]).toEqual([
+        "invalid",
+        "the view holds a view of kind face, which the board does not draw inside a view; the kinds it draws are stack, row, card, heading, prose, list, word, note, chip, progress, timeLeft, opens, press and grid: nothing was drawn",
+      ])
+      expect(await b.drawnOn(own)).toEqual([])
+    })
+
     test("a press on a tool that is not loaded is refused in words, and is not kept", async () => {
       const b = await vaulted()
       const keeper = await b.wear("keeper")

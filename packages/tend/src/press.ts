@@ -1,4 +1,4 @@
-import { filledInput, inputFieldsOf, pressDrawnRefusal, pressesOf, type Answer, type FieldTakes, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type View } from "../../protocol/src/index"
+import { filledInput, inputFieldsOf, pressDrawnRefusal, pressesOf, undrawnRefusal, type Answer, type FieldTakes, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { canonical } from "./ports"
 import { InputShapeRefused, isRequiredNode, validateToolInput, type SchemaNode, type ToolInputSchema } from "./tool-schema"
@@ -66,9 +66,7 @@ export const heldPress = (name: string, shown: Shown, sent: Sent, inputOf: Input
 }
 
 export const drawnRefusal = (view: View, inputOf: InputOf): string | null => {
-  const wrong = pressesOf(view)
-    .map((press) => pressDrawnRefusal(press, takenNames(inputOf(press.tool))))
-    .find((words) => words !== null)
+  const wrong = [undrawnRefusal(view), ...pressesOf(view).map((press) => pressDrawnRefusal(press, takenNames(inputOf(press.tool))))].find((words) => words !== null)
   return wrong === undefined ? null : `${wrong}: nothing was drawn`
 }
 

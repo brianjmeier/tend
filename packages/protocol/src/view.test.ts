@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeView, pressesOf, pressKept, unreadIn, VIEW_DEPTH, type PressKept, type View } from "./view"
+import { decodeView, DRAWN_KINDS, pressesOf, pressKept, undrawnIn, undrawnRefusal, unreadIn, VIEW_DEPTH, type PressKept, type View } from "./view"
 import { decodeWith, type At } from "./decode"
 import type { RegionId } from "./ids"
 import type { Json } from "./decode"
@@ -58,6 +58,29 @@ describe("what a view holds that the board cannot read", () => {
       ],
     })
     expect([unreadIn(drawn), unreadIn(decodeView({ kind: "prose", markdown: "fine" }))]).toEqual([[{ kind: "press", label: "Merge" }, { kind: "carousel" }, { kind: "heading", text: "no level" }], []])
+  })
+})
+
+describe("what a view holds that the board does not draw inside a view", () => {
+  const face: View = { kind: "face", tendy: "t-quiet-heron" as TendyId }
+
+  test("the board draws fourteen kinds inside a view, and a view holding only those holds none it does not draw", () => {
+    const drawn: View = { kind: "card", items: [{ kind: "heading", text: "Ready", level: 2 }, { kind: "word", words: "late", tone: "amber" }, { kind: "progress", value: 2, max: 5 }] }
+    expect([DRAWN_KINDS, undrawnIn(drawn), undrawnRefusal(drawn)]).toEqual([["stack", "row", "card", "heading", "prose", "list", "word", "note", "chip", "progress", "timeLeft", "opens", "press", "grid"], [], null])
+  })
+
+  test("each kind it does not draw is named, at every depth, in a grid's cells too, in the order the view is read", () => {
+    const drawn: View = {
+      kind: "stack",
+      items: [face, { kind: "row", items: [{ kind: "desk", tendy: "t-quiet-heron" as TendyId }] }, { kind: "grid", columns: [], rows: [{ header: "a", beside: [], cells: [{ kind: "unknown", value: { kind: "carousel" } }], press: null, menu: [] }] }],
+    }
+    expect([undrawnIn(drawn), undrawnIn(face)]).toEqual([["face", "desk", "unknown"], ["face"]])
+  })
+
+  test("is refused in words that name the first such kind and list the kinds the board draws", () => {
+    expect(undrawnRefusal({ kind: "list", items: [face] })).toBe(
+      "the view holds a view of kind face, which the board does not draw inside a view; the kinds it draws are stack, row, card, heading, prose, list, word, note, chip, progress, timeLeft, opens, press and grid",
+    )
   })
 })
 

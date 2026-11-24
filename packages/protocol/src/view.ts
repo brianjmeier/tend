@@ -171,6 +171,25 @@ const within = (drawn: View): readonly View[] => {
 
 export const unreadIn = (drawn: View): readonly Json[] => (drawn.kind === "unknown" ? [drawn.value] : within(drawn).flatMap(unreadIn))
 
+export const DRAWN_KINDS = ["stack", "row", "card", "heading", "prose", "list", "word", "note", "chip", "progress", "timeLeft", "opens", "press", "grid"] as const satisfies readonly View["kind"][]
+
+export type DrawnKind = (typeof DRAWN_KINDS)[number]
+
+export type UndrawnKind = Exclude<View["kind"], DrawnKind>
+
+export type DrawnView = Extract<View, { readonly kind: DrawnKind }>
+
+export const isDrawn = (drawn: View): drawn is DrawnView => (DRAWN_KINDS as readonly string[]).includes(drawn.kind)
+
+export const undrawnIn = (drawn: View): readonly UndrawnKind[] => (isDrawn(drawn) ? within(drawn).flatMap(undrawnIn) : [drawn.kind])
+
+const DRAWN_WORDS = `${DRAWN_KINDS.slice(0, -1).join(", ")} and ${DRAWN_KINDS.at(-1)}`
+
+export const undrawnRefusal = (drawn: View): string | null => {
+  const [first] = undrawnIn(drawn)
+  return first === undefined ? null : `the view holds a view of kind ${first}, which the board does not draw inside a view; the kinds it draws are ${DRAWN_WORDS}`
+}
+
 const rowPresses = (row: GridRow): readonly Press[] => [...row.beside.flatMap(pressesOf), ...row.cells.flatMap(pressesOf), ...(row.press === null ? [] : [row.press]), ...row.menu]
 
 export const pressesOf = (drawn: View): readonly Press[] => {

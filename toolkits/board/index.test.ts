@@ -139,6 +139,29 @@ describe("board.draw", () => {
     expect(g.record().draws).toEqual([])
   })
 
+  test("a view holding a kind the board does not draw inside a view is refused in words naming it and listing the kinds it draws, and nothing is drawn; each kind it draws is drawn", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const own = tendyOf(drawer.caller.who)
+    const undrawn = await drawer.call("board.draw", { region: "canvas", view: JSON.stringify({ kind: "row", items: [{ kind: "word", words: "late", tone: "amber" }, { kind: "conversation", tendy: own }] }) })
+    expect([kindOf(undrawn), whyOf(undrawn), g.record().draws]).toEqual([
+      "invalid",
+      "the view holds a view of kind conversation, which the board does not draw inside a view; the kinds it draws are stack, row, card, heading, prose, list, word, note, chip, progress, timeLeft, opens, press and grid: nothing was drawn",
+      [],
+    ])
+    const every: View = {
+      kind: "stack",
+      items: [
+        { kind: "card", items: [{ kind: "heading", text: "Ready", level: 2 }, { kind: "prose", markdown: "It **ships**." }] },
+        { kind: "row", items: [{ kind: "chip", state: { kind: "working", verb: "reading" } }, { kind: "word", words: "late", tone: "amber" }] },
+        { kind: "list", items: [{ kind: "note", by: "fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }, { kind: "progress", value: 2, max: 5 }, { kind: "timeLeft", startedAt: "2026-11-24T09:30:00.000Z", ms: 60_000 }] },
+        { kind: "opens", label: "Settings", subject: { kind: "settings" } },
+        { kind: "grid", columns: [{ label: "PR", beside: [] }], rows: [] },
+      ],
+    }
+    expect(kindOf(await drawer.call("board.draw", { region: "canvas", view: JSON.stringify(every) }))).toBe("done")
+  })
+
   test("the tools that draw and propose say the rule: what you draw is this garden's, look for a kept component or a tool that draws first, and keeping one is the person's to ask for", () => {
     const says = [board.tools.draw, board.tools.page, board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says)
     expect(says.every((words) => words.includes("What you draw is this garden's.") && words.includes("look for a kept component or a tool that draws it") && words.includes("keeping one is the person's to ask for"))).toBe(true)
