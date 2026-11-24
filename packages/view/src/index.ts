@@ -13,6 +13,7 @@ import {
   type PageId,
   type Published,
   type Region,
+  type ListedComponent,
   type RegionTrouble,
   type RegionId,
   type RoleId,
@@ -38,6 +39,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly activeAt: At
   readonly board: GardenBoard
   readonly troubles: readonly RegionTrouble[]
+  readonly components: readonly ListedComponent[]
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }

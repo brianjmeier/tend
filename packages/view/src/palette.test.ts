@@ -29,6 +29,7 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   activeAt: "2026-11-11T09:00:00.000Z",
   board: startingBoard("garden"),
   troubles: [],
+  components: [],
 })
 
 const home = tendy("t-juniper", "juniper", null, GARDENER)

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { bindsSource, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, type GardenBoard, type Json, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { bindsSource, ComponentId, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, type GardenBoard, type Json, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -304,6 +304,19 @@ describe("a kept board", () => {
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running"])
+  })
+
+  test("the person adds a component a toolkit declared to a live board as one region, kept by its name alone; a name nothing declares is refused naming the loaded ones", async () => {
+    const on = await bench()
+    on.catalogue = { ...STOCKED, components: { "shelf.small": [pantry], "shelf.wide": [] } }
+    const shows: Region = { id: "small", title: "Small", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: ComponentId.spelled("shelf.small") }
+    expect(await on.boards.propose(FERN_BOARD, { kind: "add", region: { ...shows, component: ComponentId.spelled("shelf.smal") } }, PERSON)).toEqual({
+      kind: "refused",
+      reasons: ['The proposal does not apply: Region "small": no loaded toolkit declares the component "shelf.smal": the closest are shelf.small, shelf.wide.'],
+    })
+    await proposalOf(on, FERN_BOARD, shows, PERSON)
+    expect(await on.boards.lock(FERN_BOARD)).toEqual({ kind: "changed" })
+    expect([on.board(FERN).template.regions.at(-1), on.writer.doc().part(boardKey(FERN))]).toEqual([shows, { template: { ...startingBoard("garden").template, regions: [...startingBoard("garden").template.regions, shows] }, proposals: [] } as never])
   })
 
   test("a region whose source no loaded toolkit publishes is the one region in trouble, saying so", async () => {

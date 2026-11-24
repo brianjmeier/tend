@@ -6,6 +6,7 @@ import {
   at,
   decodeGardenBoard,
   regionTrouble,
+  listedComponent,
   list,
   machineEntry,
   gardenAutomations,
@@ -109,6 +110,7 @@ export const tendy = struct<Tendy>({
   activeAt: at,
   board: gardenBoard,
   troubles: list(regionTrouble),
+  components: list(listedComponent),
 })
 
 export const drawn = madeOrUnknown(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker }))

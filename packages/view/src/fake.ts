@@ -111,6 +111,7 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   proposedName: null,
   board: shippedBoard("garden"),
   troubles: [],
+  components: [],
 })
 
 const tendies = (): readonly Tendy[] =>

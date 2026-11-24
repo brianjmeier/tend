@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
-import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, ModelId, ProgramName, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, ModelId, ProgramName, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Region, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -31,7 +31,7 @@ import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 import type { KeptStart } from "../../../../packages/tend/src/starts"
-import { boards } from "../boards/index"
+import { boards, catalogueOf } from "../boards/index"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
 
@@ -466,6 +466,36 @@ describe("the roster", () => {
     const placed = b.roster.boardPlace(running)
     expect([before[0], shown(running), placed.kind === "here" ? placed.starter : placed.kind]).toEqual([startingBoard("garden"), startingBoard("home"), startingBoard("home")])
     expect([shown(locked), shown(locked).template.regions.map((region) => region.id)]).toEqual([before[1]!, ["asks", "conversation"]])
+    await b.stop()
+  })
+
+  test("a component a toolkit declared is shown by name: two Tendies' kept boards show it, and when its toolkit changes both list its new regions with nothing written to either board", async () => {
+    const asksAt = (row: number): Region => ({ id: `asks-${row}`, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: "needs-you", source: { name: "garden.asks", params: {} } })
+    const shelfWith = (small: readonly Region[]) =>
+      defineToolkit({ id: "shelf", name: "Shelf", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { small, desk: [{ id: "small", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "shelf.small" }] }, ended: async () => {} })
+    const withShelf = (small: readonly Region[]): Registry => {
+      const shelf = shelfWith(small)
+      return { ...REGISTRY, toolkit: (id) => (id === shelf.id ? shelf : REGISTRY.toolkit(id)), toolkits: () => [...REGISTRY.toolkits(), shelf] }
+    }
+    const live = { registry: withShelf([asksAt(1)]) }
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, get registry() {
+      return live.registry
+    } })
+    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => catalogueOf(live.registry, []), touched: () => {} })
+    const shelved = [await builderUnder(b, b.roster.root()!), await builderUnder(b, b.roster.root()!)]
+    const shows: Region = { id: "shelf", title: "Shelf", area: { column: 1, row: 9, columns: 12, rows: 1 }, component: ComponentId.spelled("shelf.desk") }
+    for (const tendy of shelved) {
+      expect((await laid.propose({ kind: "tendy", tendy }, { kind: "add", region: shows }, PERSON)).kind).toBe("proposed")
+      expect(await laid.lock({ kind: "tendy", tendy })).toEqual({ kind: "changed" })
+    }
+    const kept = () => shelved.map((tendy) => JSON.stringify(b.writer.doc().part(partKey(["boards", tendy]))))
+    const listedOf = () => shelved.map((tendy) => b.roster.data().tendies.find((one) => one.id === tendy)!).map((one) => [one.board.template.regions.at(-1), one.components, one.troubles])
+    const before = kept()
+    const desk = { id: ComponentId.spelled("shelf.desk"), regions: shelfWith([]).components.desk! }
+    expect(listedOf()).toEqual([0, 1].map(() => [shows, [desk, { id: ComponentId.spelled("shelf.small"), regions: [asksAt(1)] }], []]))
+    live.registry = withShelf([asksAt(1), asksAt(2)])
+    expect(listedOf()).toEqual([0, 1].map(() => [shows, [desk, { id: ComponentId.spelled("shelf.small"), regions: [asksAt(1), asksAt(2)] }], []]))
+    expect(kept()).toEqual(before)
     await b.stop()
   })
 

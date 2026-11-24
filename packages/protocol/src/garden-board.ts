@@ -139,7 +139,7 @@ const decodeParams = (value: unknown, where: string, refuse: Refuse): Record<str
 
 const decodeDrawnRegion = (value: unknown, where: string, refuse: Refuse): Region => {
   const region = decodeRegion(value, where, refuse)
-  if (bindsSource(region) && !isComponent(region.component)) refuse(`${where}.component must be one of ${Object.keys(COMPONENTS).join(", ")}, or a component a toolkit declares, as board.garden`)
+  if (bindsSource(region) && !isComponent(region.component) && ComponentId.parse(region.component).kind === "refused") refuse(`${where}.component must be one of ${Object.keys(COMPONENTS).join(", ")}, or a component a toolkit declares, as board.garden`)
   return region
 }
 

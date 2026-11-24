@@ -163,6 +163,22 @@ describe("board.add, board.move and board.remove", () => {
     expect(proposal!.edit).toEqual({ kind: "add", region: { id: "sketch", title: null, area: AREA, component: "drawn", source: { name: "garden.drawing", params: { drawing: "garden plan" } } } })
   })
 
+  test("add proposes a component a toolkit declared as one region showing it by name, with no source, and a name nothing declares is refused naming the loaded ones", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const answer = await drawer.call("board.add", { region: "home", title: "Home", component: "board.home", ...AREA })
+    const unknown = await drawer.call("board.add", { region: "elsewhere", component: "board.hom", ...AREA })
+    const sourced = await drawer.call("board.add", { region: "sourced", component: "board.home", source: "garden.asks", ...AREA })
+    const loose = await drawer.call("board.add", { region: "loose", component: "board.home", params: "drawing=plan", ...AREA })
+    const waiting = g.board(tendyOf(drawer.caller.who)).proposals
+    expect([answer, waiting.map((one) => one.edit)]).toEqual([done("proposed", waiting[0]!.id), [{ kind: "add", region: { id: "home", title: "Home", area: AREA, component: "board.home" } }]] as never)
+    expect([whyOf(unknown), whyOf(sourced), whyOf(loose)]).toEqual([
+      'The proposal does not apply: Region "elsewhere": no loaded toolkit declares the component "board.hom": the closest are board.home, board.garden, board.blank.',
+      'The proposal does not apply: Region "sourced": board.home is a component a toolkit declares, and its regions bind their own sources: give it no source.',
+      "params are a source's parameters: give the source they belong to, or leave params out",
+    ])
+  })
+
   test("move proposes a region's new area, and remove proposes taking a region off", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
@@ -181,7 +197,7 @@ describe("board.add, board.move and board.remove", () => {
     const missing = await drawer.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", ...AREA })
     const twice = await drawer.call("board.add", { region: "sketch", component: "drawn", source: "garden.drawing", params: "drawing=a&drawing=b", ...AREA })
     expect(whyOf(offGrid)).toBe("a board does not take this edit: edit.area.column must be a whole number from 1 to 12")
-    expect([kindOf(unknown), whyOf(unknown)]).toEqual(["invalid", expect.stringContaining('"always-running"') as never])
+    expect([kindOf(unknown), whyOf(unknown)]).toEqual(["invalid", expect.stringContaining("always-running, drawn, conversation, canvas, or a component a toolkit declares, as board.garden") as never])
     expect(whyOf(missing)).toBe('The proposal does not apply: Region "sketch": garden.drawing needs drawing. Missing: drawing.')
     expect(whyOf(twice)).toBe("params names drawing twice: give each parameter once, as name=value pairs joined by &")
     expect(g.board(tendyOf(drawer.caller.who)).proposals).toEqual([])

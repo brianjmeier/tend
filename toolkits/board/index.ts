@@ -1,4 +1,4 @@
-import { BOARD_COMPONENTS, COMPONENTS, decodeView, defineToolkit, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Roster, type ThreadId, type View } from "tend"
+import { BOARD_COMPONENTS, COMPONENTS, decodeView, defineToolkit, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentId, type ComponentName, type Hand, type Json, type PageBody, type Roster, type ThreadId, type View } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -77,14 +77,16 @@ export default defineToolkit({
       },
     },
     add: {
-      says: `Proposes adding a region to your board: an id, an optional title, the component that shows it, the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. The person locks or drops it. ${RULE}`,
-      input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },
+      says: `Proposes adding a region to your board: an id, an optional title, the component that shows it, and its area on the 12-column grid. A component Tend draws (${COMPONENT_NAMES.join(", ")}) shows the source you name; write a source's parameters as name=value pairs joined by &, as in drawing=plan. A component a toolkit declares is named <toolkit>.<name>, as board.garden, and takes no source: its own regions bind theirs. The person locks or drops it. ${RULE}`,
+      input: { region: "string", title: { type: "string", optional: true }, component: "string", source: { type: "string", optional: true }, params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
         const read = paramsOf(input.params ?? "")
         if (read.kind === "twice") return refused("invalid", `params names ${read.name} twice: give each parameter once, as name=value pairs joined by &`)
-        const area = { column: input.column, row: input.row, columns: input.columns, rows: input.rows }
-        return tend.propose({ kind: "add", region: { id: input.region, title: input.title ?? null, area, component: input.component, source: { name: input.source, params: read.params } } })
+        const placed = { id: input.region, title: input.title ?? null, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }
+        if (input.source !== undefined) return tend.propose({ kind: "add", region: { ...placed, component: input.component, source: { name: input.source, params: read.params } } })
+        if (input.params !== undefined) return refused("invalid", "params are a source's parameters: give the source they belong to, or leave params out")
+        return tend.propose({ kind: "add", region: { ...placed, component: input.component as ComponentId } })
       },
     },
     move: {

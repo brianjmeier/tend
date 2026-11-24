@@ -62,6 +62,7 @@ const sprout: Tendy = {
   activeAt: "2026-11-11T11:30:00.000Z",
   board: startingBoard("garden"),
   troubles: [],
+  components: [],
 }
 
 const HOME_PROPOSAL = "p-home-1"

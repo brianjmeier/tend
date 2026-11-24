@@ -45,6 +45,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   activeAt: new Date(FAKE_START).toISOString(),
   board: BOARD,
   troubles: [],
+  components: [],
 })
 
 const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()
@@ -188,9 +189,9 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
-  test("a line from a daemon built before troubles were listed is read as one in no trouble, and nothing is reported", async () => {
+  test("a line from a daemon built before troubles or components were listed is read as one in no trouble showing no declared component, and nothing is reported", async () => {
     const b = await bench()
-    const older = (id: string): Json => Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "troubles"))
+    const older = (id: string): Json => Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "troubles" && key !== "components"))
     b.far.listed = liveLines([older("t-a"), older("t-b")])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -198,9 +199,9 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect([b.listings.tendies(), reported.splice(0)]).toEqual([[tendy("t-a"), tendy("t-b")], []])
   })
 
-  test("a listing kept in the shape main writes today, its lines without troubles, reads after a reopen as lines in no trouble", async () => {
+  test("a listing kept in the shape main writes today, its lines without troubles or components, reads after a reopen as lines in no trouble", async () => {
     const b = await bench()
-    const mains = (id: string): Json => ({ ...Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "troubles")), board: { template: { id: "garden", regions: [] }, proposals: [] } })
+    const mains = (id: string): Json => ({ ...Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "troubles" && key !== "components")), board: { template: { id: "garden", regions: [] }, proposals: [] } })
     await b.writer.commit(() => new Map<ReturnType<typeof partKey>, Json | null>([[partKey(["machines", "listed", devbox]), { machine: devbox, ...liveOnly([]), live: [mains("t-a")] } as Json]]))
     const again = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => true })
     expect([again.tendies(), reported.splice(0)]).toEqual([[tendy("t-a")], []])

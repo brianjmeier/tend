@@ -2,6 +2,8 @@ import {
   at as atCodec,
   closest,
   troublesOf,
+  componentsShown,
+  type ListedComponent,
   lockedBoard,
   type GardenBoard,
   type RegionTrouble,
@@ -1515,13 +1517,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
 
-  const boardShown = (entry: Live): { readonly board: GardenBoard; readonly troubles: readonly RegionTrouble[] } => {
+  const boardShown = (entry: Live): { readonly board: GardenBoard; readonly troubles: readonly RegionTrouble[]; readonly components: readonly ListedComponent[] } => {
     try {
       const code = registry()
       const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, starts(entry.id)))
-      return { board, troubles: troublesOf(board, loadedCatalogue(code.toolkits())) }
+      const catalogue = loadedCatalogue(code.toolkits())
+      return { board, troubles: troublesOf(board, catalogue), components: componentsShown(board, catalogue) }
     } catch (error) {
-      return { board: lockedBoard({ id: UNREAD_BOARD.id, regions: [UNREAD_BOARD] }), troubles: [{ region: UNREAD_BOARD.id, why: `${entry.name}'s board could not be read: ${thrownWords(error)}` }] }
+      return { board: lockedBoard({ id: UNREAD_BOARD.id, regions: [UNREAD_BOARD] }), troubles: [{ region: UNREAD_BOARD.id, why: `${entry.name}'s board could not be read: ${thrownWords(error)}` }], components: [] }
     }
   }
 
