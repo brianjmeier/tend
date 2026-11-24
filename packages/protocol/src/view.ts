@@ -185,9 +185,14 @@ export const undrawnIn = (drawn: View): readonly UndrawnKind[] => (isDrawn(drawn
 
 const DRAWN_WORDS = `${DRAWN_KINDS.slice(0, -1).join(", ")} and ${DRAWN_KINDS.at(-1)}`
 
+const PAGE_DRAWN = "the view is a page, and a page is not drawn as a view: a toolkit puts it up with tend.page, an agent with board.page"
+
+const heldWords = (kind: UndrawnKind): string => (kind === "unknown" ? "a view the board does not read" : `a view of kind ${kind}, which the board does not draw inside a view`)
+
 export const undrawnRefusal = (drawn: View): string | null => {
+  if (drawn.kind === "page") return PAGE_DRAWN
   const [first] = undrawnIn(drawn)
-  return first === undefined ? null : `the view holds a view of kind ${first}, which the board does not draw inside a view; the kinds it draws are ${DRAWN_WORDS}`
+  return first === undefined ? null : `the view holds ${heldWords(first)}; the kinds it draws are ${DRAWN_WORDS}`
 }
 
 const rowPresses = (row: GridRow): readonly Press[] => [...row.beside.flatMap(pressesOf), ...row.cells.flatMap(pressesOf), ...(row.press === null ? [] : [row.press]), ...row.menu]

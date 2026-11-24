@@ -77,6 +77,13 @@ describe("what a view holds that the board does not draw inside a view", () => {
     expect([undrawnIn(drawn), undrawnIn(face)]).toEqual([["face", "desk", "unknown"], ["face"]])
   })
 
+  test("a page handed in as the view is refused in words naming the calls that put a page up, and a view the board does not read is called that", () => {
+    expect([undrawnRefusal({ kind: "page", tendy: "t-quiet-heron" as TendyId, page: "plan" as never }), undrawnRefusal({ kind: "stack", items: [{ kind: "unknown", value: { kind: "carousel" } }] })]).toEqual([
+      "the view is a page, and a page is not drawn as a view: a toolkit puts it up with tend.page, an agent with board.page",
+      "the view holds a view the board does not read; the kinds it draws are stack, row, card, heading, prose, list, word, note, chip, progress, timeLeft, opens, press and grid",
+    ])
+  })
+
   test("is refused in words that name the first such kind and list the kinds the board draws", () => {
     expect(undrawnRefusal({ kind: "list", items: [face] })).toBe(
       "the view holds a view of kind face, which the board does not draw inside a view; the kinds it draws are stack, row, card, heading, prose, list, word, note, chip, progress, timeLeft, opens, press and grid",

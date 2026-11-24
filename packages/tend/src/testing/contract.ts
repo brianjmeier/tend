@@ -2035,6 +2035,8 @@ export const pressing = (make: MakePressingBench): void => {
         "invalid",
         "the view holds a view of kind face, which the board does not draw inside a view; the kinds it draws are stack, row, card, heading, prose, list, word, note, chip, progress, timeLeft, opens, press and grid: nothing was drawn",
       ])
+      const page = await keeper.draw(CANVAS, { kind: "page", tendy: own, page: PageId.spelled("plan") })
+      expect(page.kind === "refused" ? page.refusal.why : page.kind).toBe("the view is a page, and a page is not drawn as a view: a toolkit puts it up with tend.page, an agent with board.page: nothing was drawn")
       expect(await b.drawnOn(own)).toEqual([])
     })
 
