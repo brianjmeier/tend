@@ -167,6 +167,22 @@ describe("a Tendy takes one pull request", () => {
     expect([kindOf(refused), why(refused), doneOf(await call(restored, "pr.take", ONE))]).toEqual(["denied", "a Tendy takes one pull request, and you took o/r#1: o/r#2 is not taken", { holds: LINK }])
   })
 
+  test("a restored Tendy refused the one it took, because another took it meanwhile, has still spent its take: a take of another is refused", async () => {
+    const g = planted(null)
+    const first = g.wear("fixer")
+    await call(first, "pr.take", ONE)
+    const entry = g.roster.roster().entries.find((one) => one.id === idOf(first))
+    if (entry === undefined) throw new Error("the fixer is not on the roster")
+    await g.leave(entry.id)
+    const other = g.wear("fixer")
+    await call(other, "pr.take", ONE)
+    g.roster.put(entry)
+    const restored = g.tendOf(entry.id)
+    const again = await call(restored, "pr.take", ONE)
+    const another = await call(restored, "pr.take", TWO)
+    expect([kindOf(again), kindOf(another), why(another)]).toEqual(["denied", "denied", "a Tendy takes one pull request, and you took o/r#1: o/r#2 is not taken"])
+  })
+
   test("the pull requests a Tendy opens are not takes: it opens two and still takes one, and no more", async () => {
     const g = planted("t0ken")
     const builder = g.wear("fixer")
