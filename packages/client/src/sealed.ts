@@ -10,6 +10,7 @@ import { parsedJson } from "./index"
 export const DIAL_MS = 10_000
 export const SEAL_MS = 10_000
 export const LINE_DOWN = "the line to the daemon through the relay is down"
+export const UNANSWERED = "the daemon ended an answer before it said how it went"
 export const TOO_BIG = `this phone sends at most ${LINE_REQUEST_BYTES_BOUND / (1024 * 1024)} MB to the Mac at once`
 
 export type Reach = { readonly lines: Lines; readonly crypto: Cryptography; readonly clock: Timers }
@@ -53,7 +54,10 @@ export type Stage = "sealing" | "proving"
 
 export const pipeOf = (place: Place): string => `${place.relay.replace(/^http/, "ws")}${routePath(place.route, "pipe")}`
 
-export const deviceKeyOf = (device: KeyPair): DeviceKey => ({ kty: "EC", crv: "P-256", x: device.publicJwk.x ?? "", y: device.publicJwk.y ?? "" })
+export const deviceKeyOf = (device: KeyPair): DeviceKey | null => {
+  const { x, y } = device.publicJwk
+  return x === undefined || y === undefined ? null : { kty: "EC", crv: "P-256", x, y }
+}
 
 const closedDown = (code: number, sealed: boolean): Down => {
   if (code === ROUTE_ENDPOINT_AWAY_CODE) return { kind: "away" }
@@ -73,14 +77,14 @@ export type Whole = { readonly kind: "whole"; readonly status: number; readonly 
 
 export const wholeOf = (line: SealedLine, method: LineMethod, path: string, body: Uint8Array): Promise<Whole> =>
   new Promise((resolve) => {
-    let status = 0
+    let status: number | null = null
     const pieces: Uint8Array[] = []
     line.ask(method, path, body, {
       status: (said) => {
         status = said
       },
       bytes: (bytes) => pieces.push(bytes.slice()),
-      end: () => resolve({ kind: "whole", status, body: joined(pieces) }),
+      end: () => resolve(status === null ? { kind: "lost", why: UNANSWERED } : { kind: "whole", status, body: joined(pieces) }),
       lost: (why) => resolve({ kind: "lost", why }),
     })
   })
@@ -218,6 +222,8 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
   const challenge = await within(clock, SEAL_MS, Promise.race([challenged.promise, ended.promise]), (): Down => close(1000, { kind: "refused", refusal: "unsealed" }))
   if (!("nonce" in challenge)) return { kind: "down", down: challenge }
 
+  const failed = (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", refusal: "failed" }) })
+
   const proved = async ({ nonce, session }: Challenge): Promise<Opening> => {
     const theirs = theirsOf(await wholeOf(sealedLine, "GET", HEALTH_PATH, new Uint8Array()))
     if (gone) return { kind: "down", down: await ended.promise }
@@ -228,6 +234,7 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     const message = admit.kind === "pair" ? pairMessage(place.seal, session, admit.code, nonce) : proveMessage(place.seal, session, nonce)
     const signature = base64UrlOf(await crypto.sign(device.privateJwk, message))
     const key = deviceKeyOf(device)
+    if (key === null) return failed()
     const verdict = await new Promise<Verdict | Down>((resolve) => {
       verdicts.push(resolve)
       void ended.promise.then(resolve)
@@ -241,6 +248,5 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     return { kind: "open", line: sealedLine, admitted: verdict }
   }
 
-  const failed = (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", refusal: "failed" }) })
   return within(clock, PROVE_MS, proved(challenge).catch(failed), (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", refusal: "unproved" }) }))
 }

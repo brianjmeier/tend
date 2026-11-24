@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, type Script } from "../../../../packages/client/src/fake"
 import type { Client } from "../../../../packages/client/src/index"
 import { keepPairing, keptPairing, memoryKeep, PAIRING_LINK_MAX_BYTES, type MemoryKeep } from "../../../../packages/client/src/pairing"
-import { LADDER_MS } from "../../../../packages/client/src/relay"
+import { rungOf } from "../../../../packages/client/src/relay"
 import { sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
@@ -254,7 +254,7 @@ describe("the phone with a pairing", () => {
     act(() => void fake.lines.drop())
     await waitFor(() => expect(document.querySelector("[data-phone-line]")).not.toBeNull())
     const sheet = within(document.querySelector("[data-phone-line]") as HTMLElement)
-    expect([sheet.getByRole("heading").textContent, sheet.getByRole("status").textContent, gardenShown()]).toEqual(["The line to the Mac dropped", `Dialling again in ${LADDER_MS[0]! / 1_000} second.`, true])
+    expect([sheet.getByRole("heading").textContent, sheet.getByRole("status").textContent, gardenShown()]).toEqual(["The line to the Mac dropped", `Dialling again in ${rungOf(1) / 1_000} second.`, true])
     expect([document.querySelector("[data-board-lost]"), body().queryByText("Reconnecting")]).toEqual([null, null])
     const dialled = fake.lines.dialed().length
     fireEvent.click(sheet.getByRole("button", { name: "Try now" }))

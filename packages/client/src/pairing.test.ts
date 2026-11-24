@@ -75,7 +75,7 @@ test("a link longer than any pairing link is refused before it is read, and noth
   const padded = `${link}&pad=${"a".repeat(PAIRING_LINK_MAX_BYTES - link.length - "&pad=".length)}`
   const over = `${padded}a`
   const outcome = await pairFrom(over, "iPhone", { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, () => {}, STAYS)
-  expect([new TextEncoder().encode(padded).length, linkRead(padded).kind, linkRead(over), outcome, fake.lines.dialed()]).toEqual([PAIRING_LINK_MAX_BYTES, "link", { kind: "too-long", bytes: PAIRING_LINK_MAX_BYTES + 1 }, { kind: "too-long", bytes: PAIRING_LINK_MAX_BYTES + 1 }, []])
+  expect([new TextEncoder().encode(padded).length, linkRead(padded).kind, linkRead(over), outcome, fake.lines.dialed()]).toEqual([PAIRING_LINK_MAX_BYTES, "link", { kind: "too-long" }, { kind: "too-long" }, []])
 })
 
 test("a relay the link gives as http or https is dialled as ws or wss, and nothing else is asked of the network", async () => {

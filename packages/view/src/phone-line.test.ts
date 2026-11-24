@@ -18,7 +18,7 @@ test("while pairing, each step is said; each way it can end is said with what to
     pairingShown({ kind: "working", step: "sealing", relay: RELAY }),
     pairingShown({ kind: "working", step: "proving", relay: RELAY }),
     pairingShown({ kind: "ended", ended: { kind: "not-a-link" } }),
-    pairingShown({ kind: "ended", ended: { kind: "too-long", bytes: 5000 } }),
+    pairingShown({ kind: "ended", ended: { kind: "too-long" } }),
     pairingShown({ kind: "ended", ended: { kind: "name", why: "a phone's name holds no control characters" } }),
     pairingShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay" } } }),
@@ -99,7 +99,7 @@ test("a pairing link that arrives over a kept pairing names both relays, says th
     offerShown({ kind: "offered", relay: RELAY }, kept),
     offerShown({ kind: "offered", relay: kept.relay }, kept),
     offerShown({ kind: "working", step: "sealing", relay: RELAY }, kept),
-    offerShown({ kind: "ended", ended: { kind: "too-long", bytes: 5000 } }, kept),
+    offerShown({ kind: "ended", ended: { kind: "too-long" } }, kept),
     offerShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent" } }, kept),
   ]).toEqual([
     { title: "A pairing link arrived", words: `It would pair this phone through relay.example:8443 instead of relay.tend.dev. ${STAYS_LISTED}`, tone: "working", presses: ["replace", "keep"] },

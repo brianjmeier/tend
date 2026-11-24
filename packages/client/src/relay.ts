@@ -3,9 +3,10 @@ import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
 import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
-import { LINE_DOWN, openLine, TOO_BIG, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
+import { LINE_DOWN, openLine, TOO_BIG, UNANSWERED, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
-export const LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
+export const FIRST_RUNG_MS = 1_000
+export const LAST_RUNG_MS = 30_000
 export const CHECK_MS = 5_000
 export const STEADY_MS = 10_000
 
@@ -31,7 +32,7 @@ export type RelayReach = Reach & { readonly clock: Clock }
 
 const onItsWay = (state: RelayState): boolean => state.kind === "dialling" || state.kind === "sealing" || state.kind === "proving"
 
-const rungOf = (failures: number): number => LADDER_MS[Math.min(failures, LADDER_MS.length) - 1] ?? LADDER_MS[0]!
+export const rungOf = (failures: number): number => Math.min(FIRST_RUNG_MS * 2 ** (failures - 1), LAST_RUNG_MS)
 
 const encoded = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
 
@@ -129,7 +130,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
     if (line === null) throw new Error(LINE_DOWN)
     return new Promise<void>((resolve, reject) => {
       const decoder = new TextDecoder()
-      let status = 0
+      let status: number | null = null
       let held = ""
       let broken: string | null = null
       const stop = line.ask(method, path, body, {
@@ -143,9 +144,9 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
             held = text
             return
           }
-          const lines = text.split("\n")
-          held = lines.pop()!
-          for (const one of lines.filter((said) => said.trim().length > 0)) {
+          const cut = text.lastIndexOf("\n") + 1
+          held = text.slice(cut)
+          for (const one of text.slice(0, cut).split("\n").filter((said) => said.trim().length > 0)) {
             const done: Read | null = broken === null ? read(one) : null
             if (done?.kind === "broken") broken = done.why
           }
@@ -156,6 +157,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
         },
         end: () => {
           if (broken !== null) return
+          if (status === null) return reject(new Error(UNANSWERED))
           if (status !== 200) return reject(new Error(refusedWords(what, status, held)))
           if (signal.aborted) return resolve()
           reject(new Error(`the daemon ended ${what}`))

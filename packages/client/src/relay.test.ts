@@ -12,8 +12,8 @@ import { answered, wireLines, type Scene } from "./fake"
 import { isRefused } from "./index"
 import { lineShown } from "../../view/src/phone-line"
 import type { Lines } from "../../world/src/index"
-import { LADDER_MS, relayClient, STEADY_MS, type RelayClient, type RelayState } from "./relay"
-import { DIAL_MS } from "./sealed"
+import { relayClient, rungOf, STEADY_MS, type RelayClient, type RelayState } from "./relay"
+import { DIAL_MS, UNANSWERED } from "./sealed"
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
 
@@ -60,12 +60,12 @@ describe("the client over the relay", () => {
     side.fake.lines.drop()
     expect(await first.then(() => "ended", (error: unknown) => String(error))).toContain("Error")
     await until(() => side.client.state().kind === "waiting")
-    expect(side.client.state()).toMatchObject({ kind: "waiting", down: { kind: "dropped" }, attempt: 1, again: FAKE_START + LADDER_MS[0]! })
+    expect(side.client.state()).toMatchObject({ kind: "waiting", down: { kind: "dropped" }, attempt: 1, again: FAKE_START + rungOf(1) })
     const after: Data[] = []
     const stop = new AbortController()
     const second = side.client.data(stop.signal, (data) => after.push(data))
     expect(await second.then(() => "ended", (error: unknown) => String(error))).toContain("the line to the daemon through the relay is down")
-    side.fake.clock.advance(LADDER_MS[0]!)
+    side.fake.clock.advance(rungOf(1))
     await until(() => side.client.state().kind === "up")
     const third = side.client.data(stop.signal, (data) => after.push(data))
     await until(() => after.length === 1)
@@ -85,7 +85,7 @@ describe("the client over the relay", () => {
     await until(() => side.daemon.asked.some((one) => one.path === "/v1/rpc/tendies.say"))
     side.fake.lines.drop()
     const answer = await pending
-    side.fake.clock.advance(LADDER_MS[0]!)
+    side.fake.clock.advance(rungOf(1))
     await until(() => side.client.state().kind === "up")
     expect([isRefused(answer), answer]).toEqual([true, expect.objectContaining({ kind: "unreachable" })])
     expect(side.daemon.asked.filter((one) => one.path === "/v1/rpc/tendies.say")).toHaveLength(1)
@@ -95,9 +95,9 @@ describe("the client over the relay", () => {
   test("a relay that is not there leaves the client waiting on the ladder, each rung longer, and trying now dials at once", async () => {
     const side = await sideOf(sceneOf({ reachable: false }))
     await until(() => side.client.state().kind === "waiting")
-    side.fake.clock.advance(LADDER_MS[0]!)
+    side.fake.clock.advance(rungOf(1))
     await until(() => side.client.state().kind === "waiting" && (side.client.state() as { attempt: number }).attempt === 2)
-    expect(side.client.state()).toMatchObject({ kind: "waiting", down: { kind: "no-relay" }, attempt: 2, again: FAKE_START + LADDER_MS[0]! + LADDER_MS[1]! })
+    expect(side.client.state()).toMatchObject({ kind: "waiting", down: { kind: "no-relay" }, attempt: 2, again: FAKE_START + rungOf(1) + rungOf(2) })
     side.daemon.answering(true)
     side.client.again()
     await until(() => side.client.state().kind === "up")
@@ -146,7 +146,7 @@ describe("the client over the relay", () => {
       await until(() => side.client.state().kind === "waiting")
       expect([side.client.state(), side.daemon.pipes()]).toEqual([expect.objectContaining({ kind: "waiting", down: expect.objectContaining({ kind: "refused" }), attempt: 1 }), 0])
       side.daemon.quiet(null)
-      side.fake.clock.advance(LADDER_MS[0]!)
+      side.fake.clock.advance(rungOf(1))
       await until(() => side.client.state().kind === "up")
       side.client.stop()
     })
@@ -234,5 +234,22 @@ describe("the client over the relay", () => {
     const answering = await dropped()
     expect([first, quick, steady, answering].map((state) => (state.kind === "waiting" ? state.attempt : 0))).toEqual([1, 2, 1, 1])
     side.client.stop()
+  })
+
+  test("an answer the daemon ends before it says its status is no answer, in words", async () => {
+    const side = await sideOf(sceneOf({ script: { "tendies.list": () => answered([]) } }))
+    side.daemon.bare("tendies.list")
+    expect(await side.client.call("tendies.list", {})).toEqual(expect.objectContaining({ kind: "unreachable", why: UNANSWERED }))
+    side.client.stop()
+  })
+
+  test("a key that lacks a part is not sent; the line is refused on the phone", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, sceneOf({}), [])
+    const { x: _x, ...lacking } = daemon.sealed.key.publicJwk
+    const client = relayClient({ ...daemon.sealed, key: { ...daemon.sealed.key, publicJwk: lacking } }, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+    await until(() => client.state().kind === "waiting")
+    expect(client.state()).toEqual(expect.objectContaining({ down: { kind: "refused", refusal: "failed" } }))
+    client.stop()
   })
 })

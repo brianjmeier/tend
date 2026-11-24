@@ -61,13 +61,12 @@ export const forgetPairing = (keep: Keep): void => keep.clear()
 
 export const PAIRING_LINK_MAX_BYTES = 4096
 
-export type LinkRefused = { readonly kind: "too-long"; readonly bytes: number } | { readonly kind: "not-a-link" }
+export type LinkRefused = { readonly kind: "too-long" } | { readonly kind: "not-a-link" }
 
 export type LinkRead = { readonly kind: "link"; readonly link: PairingLink } | LinkRefused
 
 export const linkRead = (said: string): LinkRead => {
-  const bytes = new TextEncoder().encode(said).length
-  if (bytes > PAIRING_LINK_MAX_BYTES) return { kind: "too-long", bytes }
+  if (said.length > PAIRING_LINK_MAX_BYTES || new TextEncoder().encode(said).length > PAIRING_LINK_MAX_BYTES) return { kind: "too-long" }
   const link = readPairingLink(said.trim())
   return link === null ? { kind: "not-a-link" } : { kind: "link", link }
 }

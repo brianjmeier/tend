@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { forgetPairing, keepPairing, memoryKeep, pairFrom, type Pairing } from "../../../../packages/client/src/pairing"
-import { LADDER_MS, relayClient, type RelayClient } from "../../../../packages/client/src/relay"
+import { relayClient, rungOf, type RelayClient } from "../../../../packages/client/src/relay"
 import { TOO_BIG } from "../../../../packages/client/src/sealed"
 import { isRefused } from "../../../../packages/client/src/index"
 import { BuildId, TendyId, type DaemonHealth, type LiveLine } from "../../../../packages/protocol/src/index"
@@ -165,7 +165,7 @@ test("a line cut mid-stream is dialled again; the data stream read again starts 
   expect(await first.then(() => "ended", () => "failed")).toBe("failed")
   side.show(fixture())
   for (let rung = 0; rung < 4 && client.state().kind !== "up"; rung += 1) {
-    side.fake.clock.advance(LADDER_MS[0]!)
+    side.fake.clock.advance(rungOf(1))
     await until(() => side.owner.state().kind === "up" && client.state().kind !== "dialling" && client.state().kind !== "sealing" && client.state().kind !== "proving")
   }
   expect(client.state().kind).toBe("up")
@@ -190,7 +190,7 @@ test("a call in flight when the line is cut answers unreachable, and the daemon 
   const answer = await pending
   side.release()
   for (let rung = 0; rung < 4 && client.state().kind !== "up"; rung += 1) {
-    side.fake.clock.advance(LADDER_MS[0]!)
+    side.fake.clock.advance(rungOf(1))
     await until(() => ["up", "waiting"].includes(client.state().kind))
   }
   expect([isRefused(answer) ? answer.kind : "answered", client.state().kind, side.calls.filter((name) => name === "asks.list")]).toEqual(["unreachable", "up", ["asks.list"]])
@@ -205,7 +205,7 @@ test("a revoked phone's line ends; the next line's proof is refused in the daemo
   const [device] = await side.owner.devices()
   await side.owner.revoke(device!.id)
   await until(() => client.state().kind === "waiting")
-  side.fake.clock.advance(LADDER_MS[0]!)
+  side.fake.clock.advance(rungOf(1))
   await until(() => client.state().kind === "unpaired")
   expect(client.state()).toEqual({ kind: "unpaired", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
   const answer = await client.call("tendies.list", {})

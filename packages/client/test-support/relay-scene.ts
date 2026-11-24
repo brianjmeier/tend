@@ -26,6 +26,7 @@ export type SceneDaemon = {
   answering(on: boolean): void
   quiet(stage: Quiet): void
   cut(code: number, reason: string): void
+  bare(name: string): void
 }
 
 export type Quiet = "health" | "proof" | null
@@ -52,6 +53,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   let silent: Quiet = null
   const heldBack: Array<() => Promise<void>> = []
   const ends = new Set<FarEnd>()
+  const bares = new Set<string>()
 
   const answer = (_url: string, far: FarEnd) => {
     pipes += 1
@@ -81,6 +83,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
       if (request.path === "/v1/live") return reply(request.id, 200, scene.live.map((line) => `${JSON.stringify(line)}\n`), false)
       const name = request.path.slice("/v1/rpc/".length)
       if (held.includes(name)) return
+      if (bares.has(name)) return tell({ kind: "end", id: request.id })
       const scripted = (scene.script as Record<string, ((input: unknown) => Frame) | undefined>)[name]
       const frame = scripted === undefined ? bodyOf({ kind: "error", status: 404, error: { kind: "unknown", why: `no procedure ${name}` } }) : bodyOf(scripted(JSON.parse(body)))
       reply(request.id, frame.status, [JSON.stringify(frame.body)], true)
@@ -155,6 +158,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     },
     answering,
     cut: (code, reason) => ends.forEach((far) => far.close(code, reason)),
+    bare: (name) => void bares.add(name),
     quiet: (stage) => {
       silent = stage
       if (stage === null) heldBack.splice(0).forEach((again) => void again())
