@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, doneAll, getTendy, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
+import { defineRole, defineToolkit, doneAll, getTendy, refused, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
 import { contract, garden, type Garden, type MakeValuesBench } from "tend/testing"
 
 import { startedBy } from "../../packages/protocol/src/index"
@@ -201,6 +201,38 @@ describe("values.make", () => {
     expect([nearestOf(read, "label"), nearestOf(read, "setting")]).toEqual(["Hold every merge", "off"])
     expect(whyOf(await lead.call("values.make", { ...HOLD, control: "words" }))).toBe("your garden already holds merge-hold, a toggle set by the person alone: make it again with the same control and the same who sets it to change its label, or name another value")
     expect(whyOf(await lead.call("values.make", { ...HOLD, setBy: "person and maker" }))).toBe("your garden already holds merge-hold, a toggle set by the person alone: make it again with the same control and the same who sets it to change its label, or name another value")
+  })
+})
+
+describe("a make whose card cannot be drawn again once the value is kept", () => {
+  const drawsOnce = (tend: Tend): Tend => {
+    let draws = 0
+    return {
+      ...tend,
+      draw: async (region, view) => {
+        draws += 1
+        return draws === 1 ? tend.draw(region, view) : refused("invalid", "the region left the board")
+      },
+    }
+  }
+
+  const made = values.tools["make"]!
+
+  const losingItsRegion = (g: Garden): void => g.swap({ kind: "toolkit", toolkit: { ...values, tools: { ...values.tools, make: { ...made, call: (tend, input) => made.call(drawsOnce(tend), input as never) } } } })
+
+  test("says the board may not show the value as it is kept now, and never that it shows it as before", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    losingItsRegion(g)
+    expect(await lead.call("values.make", HOLD)).toEqual(doneAll({ made: "merge-hold", setting: "on", board: "the board may not show merge-hold as it is kept now: the region left the board" }))
+  })
+
+  test("a make refused after its card was drawn says the board may still show a card for it", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    for (const at of Array.from({ length: VALUES_AT_MOST }, (_, at) => at)) await lead.call("values.make", { ...HOLD, name: `hold-${at}` })
+    losingItsRegion(g)
+    expect(whyOf(await lead.call("values.make", { ...HOLD, name: "one-more" }))).toBe(`your garden holds ${VALUES_AT_MOST} values, as many as a garden holds: nothing was made; the board may still show a card for one-more: the region left the board`)
   })
 })
 

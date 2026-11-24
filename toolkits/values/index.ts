@@ -174,10 +174,10 @@ const wouldBe = (held: readonly Kept[], made: Made, maker: TendyId): readonly Ke
   return [...held.filter((one) => one.name !== made.name), next]
 }
 
-const redrawnIn = async (tend: Tend, garden: TendyId, name: string, regions: readonly string[]): Promise<string> => {
+const notRedrawn = async (tend: Tend, garden: TendyId, regions: readonly string[]): Promise<string | null> => {
   const drawn = await Promise.all([...new Set(regions)].map((region) => drawRegion(tend, garden, region)))
   const failed = drawn.find((one) => one.kind === "refused")
-  return failed?.kind === "refused" ? `what is drawn for ${name} shows it as it was before: ${failed.refusal.why}` : "drawn"
+  return failed?.kind === "refused" ? failed.refusal.why : null
 }
 
 const make = async (tend: Tend, made: Made): Promise<Answer> => {
@@ -189,10 +189,12 @@ const make = async (tend: Tend, made: Made): Promise<Answer> => {
   const tried = await tend.draw(made.region, regionView(tend, wouldBe(await heldIn(tend, garden), made, garden), made.region))
   if (tried.kind === "refused") return tried
   const outcome = await change(tend, garden, making(made, garden))
-  const board = await redrawnIn(tend, garden, made.name, outcome !== null && outcome.kind === "remade" ? [made.region, outcome.was.region] : [made.region])
-  if (outcome === null) return refused("gone", `${ENDED}: ${NOTHING_MADE}`)
-  if (outcome.kind === "other") return refused("invalid", `your garden already holds ${made.name}, ${CONTROL_WORDS[outcome.was.control]} ${whoSets(outcome.was.setBy)}: make it again with the same control and the same who sets it to change its label, or name another value`)
-  if (outcome.kind === "full") return refused("invalid", `your garden holds ${VALUES_AT_MOST} values, as many as a garden holds: ${NOTHING_MADE}`)
+  const stale = await notRedrawn(tend, garden, outcome !== null && outcome.kind === "remade" ? [made.region, outcome.was.region] : [made.region])
+  const notMade = (why: string): string => (stale === null ? why : `${why}; the board may still show a card for ${made.name}: ${stale}`)
+  const board = stale === null ? "drawn" : `the board may not show ${made.name} as it is kept now: ${stale}`
+  if (outcome === null) return refused("gone", notMade(`${ENDED}: ${NOTHING_MADE}`))
+  if (outcome.kind === "other") return refused("invalid", notMade(`your garden already holds ${made.name}, ${CONTROL_WORDS[outcome.was.control]} ${whoSets(outcome.was.setBy)}: make it again with the same control and the same who sets it to change its label, or name another value`))
+  if (outcome.kind === "full") return refused("invalid", notMade(`your garden holds ${VALUES_AT_MOST} values, as many as a garden holds: ${NOTHING_MADE}`))
   if (outcome.kind === "remade") return doneAll({ remade: made.name, setting: outcome.was.setting, board })
   return doneAll({ made: made.name, setting: made.setting, board })
 }
