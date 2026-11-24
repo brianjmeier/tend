@@ -151,7 +151,7 @@ describe("the phone with no pairing", () => {
     expect([offer()?.getByRole("heading").textContent, offer()?.getByText(CODE).getAttribute("data-phone-code"), offer()?.getByRole("status").textContent, fake.lines.dialed(), keep.text()]).toEqual([
       "A pairing link arrived",
       "",
-      "It pairs this phone with the Mac that shows this code, through relay.test. Check the code on the Mac before you pair.",
+      "It pairs this phone with the Mac that shows this code, through relay.test. If your Mac is not showing this code, close this.",
       [],
       null,
     ])
@@ -334,7 +334,7 @@ describe("the phone with a pairing", () => {
     links.hand(daemon.link)
     act(() => links.front())
     await waitFor(() => expect(offer()).not.toBeNull())
-    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", `It would pair this phone again, with the Mac that shows this code, through relay.test. ${STAYS_LISTED}`, true, true, dialled])
+    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", `It would pair this phone again, with the Mac that shows this code, through relay.test. ${STAYS_LISTED} If your Mac is not showing this code, close this.`, true, true, dialled])
     expect(offer()?.getByText(CODE)).toBeDefined()
     fireEvent.click(offer()!.getByRole("button", { name: "Keep this pairing" }))
     expect([offer(), keep.text() === kept, fake.lines.dialed().length]).toEqual([null, true, dialled])

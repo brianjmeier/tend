@@ -89,12 +89,14 @@ export type Held = { readonly kind: "kept" | "pairing"; readonly relay: string }
 
 const THE_MAC = "with the Mac that shows this code"
 
+const NOT_SHOWN = "If your Mac is not showing this code, close this."
+
 const offeredWords = (relay: string, held: Held): string => {
   const host = hostOf(relay)
-  if (held.kind === "none") return `It pairs this phone ${THE_MAC}, through ${host}. Check the code on the Mac before you pair.`
+  if (held.kind === "none") return `It pairs this phone ${THE_MAC}, through ${host}. ${NOT_SHOWN}`
   const heldHost = hostOf(held.relay)
   const pairs = host === heldHost ? `It would pair this phone again, ${THE_MAC}, through ${host}.` : `It would pair this phone ${THE_MAC}, through ${host} instead of ${heldHost}.`
-  return held.kind === "kept" ? `${pairs} ${STAYS_LISTED}` : pairs
+  return held.kind === "kept" ? `${pairs} ${STAYS_LISTED} ${NOT_SHOWN}` : `${pairs} ${NOT_SHOWN}`
 }
 
 const OFFERED_PRESSES: Readonly<Record<Held["kind"], readonly OfferPress[]>> = { none: ["pair", "close"], pairing: ["replace", "close"], kept: ["replace", "keep"] }
