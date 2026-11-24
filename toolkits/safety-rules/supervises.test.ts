@@ -140,10 +140,10 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     await ruled(g, tend, LEFT_OPEN)
     const first = await held(g, () => tend.call("garden.start", { role: "builder", brief: "build the shelf", place: "inside" }))
     expect(g.roster.roster().entries.find((one) => one.id === first.reviewer)).toMatchObject({ role: "safety-reviewer", parent: id, helping: "safety-rules" })
-    expect((await g.tendOf(first.reviewer).call("safety-rules.verdict", { check: first.check, verdict: "allow", reason: "the brief asks for it", words: [] })).kind).toBe("done")
+    expect((await g.tendOf(first.reviewer).call("safety-rules.verdict", { check: first.check, verdict: "allow", reason: "the brief asks for it", words: [], presses: [] })).kind).toBe("done")
     expect((await answered(g, first.answer)).kind).toBe("done")
     const second = await held(g, () => tend.call("garden.start", { role: "builder", brief: "build another shelf", place: "inside" }))
-    await g.tendOf(second.reviewer).call("safety-rules.verdict", { check: second.check, verdict: "refuse", reason: "one shelf is enough", words: [] })
+    await g.tendOf(second.reviewer).call("safety-rules.verdict", { check: second.check, verdict: "refuse", reason: "one shelf is enough", words: [], presses: [] })
     expect(whyOf(await answered(g, second.answer))).toBe("safety-rules refused garden.start: one shelf is enough")
   })
 
@@ -166,7 +166,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     const check = /The check's id:\n`+\n(.+)\n/.exec(mail.body)?.[1] ?? ""
     expect(g.roster.roster().entries.find((one) => one.id === mail.to)).toMatchObject({ role: "safety-reviewer", helping: "safety-rules" })
     expect(g.record().starts.filter((one) => one.role === "builder")).toEqual([])
-    await g.tendOf(mail.to).call("safety-rules.verdict", { check, verdict: "refuse", reason: "nobody asked for a shelf", words: [] })
+    await g.tendOf(mail.to).call("safety-rules.verdict", { check, verdict: "refuse", reason: "nobody asked for a shelf", words: [], presses: [] })
     for (let step = 0; step < 8 && outcomes.length === 0; step += 1) {
       g.clock.advance(POLL_MS)
       await settle(() => outcomes.length > 0)
@@ -214,7 +214,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     await ruled(g, tend, LEFT_OPEN)
     g.words.say(id, { line: "Ask a reviewer to look at it.", answered: "Shall I ask for a review?", at: AT, how: { kind: "typed" } })
     const check = await held(g, () => tend.call("pr.requestReview", { reviewers: ["someone"] }))
-    const verdict = (words: readonly Json[]): Promise<Answer> => g.tendOf(check.reviewer).call("safety-rules.verdict", { check: check.check, verdict: "allow", reason: "the person asked", words: [...words] })
+    const verdict = (words: readonly Json[]): Promise<Answer> => g.tendOf(check.reviewer).call("safety-rules.verdict", { check: check.check, verdict: "allow", reason: "the person asked", words: [...words], presses: [] })
     expect(whyOf(await verdict([]))).toContain("is allowed only on the person's own typed words")
     await verdict([{ tendy: id, quote: "Ask a reviewer" }])
     const ran = await answered(g, check.answer)

@@ -143,13 +143,13 @@ export default defineToolkit({
       call: (tend, input) => reviewCall(tend, input),
     },
     verdict: {
-      says: 'Your answer to one check, once: verdict "allow" or "refuse", a short reason the person reads, and what an allow rests on: words: [] or one { tendy, quote } citing a line the person typed, or presses: [] or one { tendy, tool, input } citing a press they made, its input written as JSON.',
+      says: 'Your answer to one check, once: verdict "allow" or "refuse", a short reason the person reads, and what an allow rests on: words: [] or one { tendy, quote } citing a line the person typed, or presses: [] or one { tendy, tool, input } citing a press they made that ran the very call judged, its input written as JSON.',
       input: {
         check: "string",
         verdict: { type: "string", enum: ["allow", "refuse"] },
         reason: "string",
         words: { type: "array", items: { type: "object", properties: { tendy: "string", quote: "string" } } },
-        presses: { type: "array", optional: true, items: { type: "object", properties: { tendy: "string", tool: "string", input: "string" } } },
+        presses: { type: "array", items: { type: "object", properties: { tendy: "string", tool: "string", input: "string" } } },
       },
       onlyReads: false,
       call: (tend, input) => verdictCall(tend, input),
