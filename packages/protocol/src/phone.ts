@@ -65,7 +65,7 @@ const status: Decoder<number> = refined(whole, (code) => (code >= 100 && code <=
 
 const KEY_PART = /^[A-Za-z0-9_-]{43}$/
 
-const keyPart: Decoder<string> = refined(text, (said) => (KEY_PART.test(said) ? null : "a part of a P-256 key is 43 base64url letters"))
+export const keyPart: Decoder<string> = refined(text, (said) => (KEY_PART.test(said) ? null : "a part of a P-256 key is 43 base64url letters"))
 
 export const deviceKey = struct<DeviceKey>({ kty: words<"EC">(["EC"]), crv: words<"P-256">(["P-256"]), x: keyPart, y: keyPart })
 
@@ -117,6 +117,10 @@ const isRelayOrigin = (said: string): boolean => {
   }
 }
 
+export type PairingPlace = Pick<PairingLink, "relay" | "route" | "seal">
+
+export const isPairingPlace = (place: PairingPlace): boolean => isRelayOrigin(place.relay) && isRouteId(place.route) && SEAL_FINGERPRINT.test(place.seal)
+
 export const readPairingLink = (said: string): PairingLink | null => {
   let url: URL
   try {
@@ -127,7 +131,7 @@ export const readPairingLink = (said: string): PairingLink | null => {
   if (url.protocol !== PAIR_SCHEME || url.host !== "pair") return null
   const read = (name: string): string => url.searchParams.get(name) ?? ""
   const link: PairingLink = { relay: read("relay"), route: read("route"), code: read("code"), seal: read("seal") }
-  return isRelayOrigin(link.relay) && isRouteId(link.route) && PAIRING_CODE.test(link.code) && SEAL_FINGERPRINT.test(link.seal) ? link : null
+  return isPairingPlace(link) && PAIRING_CODE.test(link.code) ? link : null
 }
 
 export const PHONE_ON_SETTING = "phone.on"

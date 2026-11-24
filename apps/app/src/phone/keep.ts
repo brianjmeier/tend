@@ -1,4 +1,5 @@
 import type { Keep } from "../../../../packages/client/src/pairing"
+import { thrownWords } from "../../../../packages/world/src/index"
 
 export const PAIRING_KEY = "tend.phone.pairing"
 
@@ -10,6 +11,19 @@ export const storageKeep = (storage: Pick<Storage, "getItem" | "setItem" | "remo
       return null
     }
   },
-  write: (text) => storage.setItem(key, text),
-  clear: () => storage.removeItem(key),
+  write: (text) => {
+    try {
+      storage.setItem(key, text)
+      return { kind: "written" }
+    } catch (error) {
+      return { kind: "refused", why: thrownWords(error) }
+    }
+  },
+  clear: () => {
+    try {
+      storage.removeItem(key)
+    } catch {
+      return
+    }
+  },
 })

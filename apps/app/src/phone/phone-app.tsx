@@ -183,8 +183,9 @@ const heldOf = (pairing: Pairing | null, progress: PairingProgress | null): Held
 }
 
 export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden }: PhoneAppProps) {
-  const [pairing, setPairing] = useState<Pairing | null>(() => keptPairing(keep))
-  const [progress, setProgress] = useState<PairingProgress | null>(null)
+  const [first] = useState(() => keptPairing(keep))
+  const [pairing, setPairing] = useState<Pairing | null>(first.kind === "kept" ? first.pairing : null)
+  const [progress, setProgress] = useState<PairingProgress | null>(first.kind === "spoiled" ? { kind: "ended", ended: { kind: "spoiled" } } : null)
   const [arrived, setArrived] = useState<ArrivedLink | null>(null)
   const [client, setClient] = useState<RelayClient | null>(null)
   const paired = pairing !== null
@@ -208,9 +209,13 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
         flight.current = null
         if (outcome.kind !== "paired") return show({ kind: "ended", ended: outcome })
         const kept = keptPairing(keep)
+        if (kept.kind === "kept" && !replaces) {
+          show(null)
+          return setPairing(kept.pairing)
+        }
+        const written = keepPairing(keep, outcome.pairing)
+        if (written.kind === "refused") return show({ kind: "ended", ended: { kind: "unkept", why: written.why } })
         show(null)
-        if (kept !== null && !replaces) return setPairing(kept)
-        keepPairing(keep, outcome.pairing)
         setPairing(outcome.pairing)
       })
     },

@@ -1,5 +1,5 @@
 import { decodeWith, struct, text, words } from "../../protocol/src/decode"
-import { deviceNameRefusal, readPairingLink, type PairingLink } from "../../protocol/src/phone"
+import { deviceNameRefusal, isPairingPlace, keyPart, readPairingLink, type PairingLink } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { KeyPair } from "../../world/src/index"
 import { parsedJson } from "./index"
@@ -8,9 +8,11 @@ import { openLine, type Down, type Reach, type Stage } from "./sealed"
 
 export type Pairing = Sealed & { readonly device: string; readonly name: string }
 
+export type Written = { readonly kind: "written" } | { readonly kind: "refused"; readonly why: string }
+
 export type Keep = {
   read(): string | null
-  write(text: string): void
+  write(text: string): Written
   clear(): void
 }
 
@@ -22,6 +24,7 @@ export const memoryKeep = (): MemoryKeep => {
     read: () => held,
     write: (said) => {
       held = said
+      return { kind: "written" }
     },
     clear: () => {
       held = null
@@ -33,22 +36,26 @@ export const memoryKeep = (): MemoryKeep => {
 type PublicJwk = { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string }
 type PrivateJwk = PublicJwk & { readonly d: string }
 
-const ec = { kty: words<"EC">(["EC"]), crv: words<"P-256">(["P-256"]), x: text, y: text }
+const ec = { kty: words<"EC">(["EC"]), crv: words<"P-256">(["P-256"]), x: keyPart, y: keyPart }
 
-const keyPair = struct<{ readonly privateJwk: PrivateJwk; readonly publicJwk: PublicJwk }>({ privateJwk: struct<PrivateJwk>({ ...ec, d: text }), publicJwk: struct<PublicJwk>(ec) })
+const keyPair = struct<{ readonly privateJwk: PrivateJwk; readonly publicJwk: PublicJwk }>({ privateJwk: struct<PrivateJwk>({ ...ec, d: keyPart }), publicJwk: struct<PublicJwk>(ec) })
 
-const pairing = struct<Pairing>({ relay: text, route: text, seal: text, key: keyPair as never, device: text, name: text })
+const pairing = struct<Pairing>({ relay: text, route: text, seal: text, key: keyPair, device: text, name: text })
 
-export const keptPairing = (keep: Keep): Pairing | null => {
+export type KeptRead = { readonly kind: "none" } | { readonly kind: "kept"; readonly pairing: Pairing } | { readonly kind: "spoiled" }
+
+const SPOILED: KeptRead = { kind: "spoiled" }
+
+export const keptPairing = (keep: Keep): KeptRead => {
   const said = keep.read()
-  if (said === null) return null
+  if (said === null) return { kind: "none" }
   const parsed = parsedJson(said)
-  if (parsed.kind === "broken") return null
+  if (parsed.kind === "broken") return SPOILED
   const read = decodeWith(pairing, parsed.value)
-  return read.kind === "decoded" ? read.value : null
+  return read.kind === "decoded" && isPairingPlace(read.value) ? { kind: "kept", pairing: read.value } : SPOILED
 }
 
-export const keepPairing = (keep: Keep, kept: Pairing): void => keep.write(JSON.stringify(kept))
+export const keepPairing = (keep: Keep, kept: Pairing): Written => keep.write(JSON.stringify(kept))
 
 export const forgetPairing = (keep: Keep): void => keep.clear()
 
@@ -81,11 +88,15 @@ export const pairFrom = async (link: string, name: string, reach: Reach, ours: W
   const refused = deviceNameRefusal(named)
   if (refused !== null) return { kind: "name", why: refused }
   step("dialling")
-  const key: KeyPair = await reach.crypto.mint("sign")
-  const place = { relay: read.link.relay, route: read.link.route, seal: read.link.seal }
-  const opening = await openLine(reach, place, key, { kind: "pair", code: read.link.code, name: named }, ours, step, stop)
-  if (opening.kind === "denied") return { kind: "denied", why: opening.why }
-  if (opening.kind === "down") return { kind: "down", down: opening.down }
-  opening.line.close()
-  return { kind: "paired", pairing: { ...place, key, device: opening.admitted.device, name: opening.admitted.name } }
+  try {
+    const key: KeyPair = await reach.crypto.mint("sign")
+    const place = { relay: read.link.relay, route: read.link.route, seal: read.link.seal }
+    const opening = await openLine(reach, place, key, { kind: "pair", code: read.link.code, name: named }, ours, step, stop)
+    if (opening.kind === "denied") return { kind: "denied", why: opening.why }
+    if (opening.kind === "down") return { kind: "down", down: opening.down }
+    opening.line.close()
+    return { kind: "paired", pairing: { ...place, key, device: opening.admitted.device, name: opening.admitted.name } }
+  } catch {
+    return { kind: "down", down: { kind: "refused", refusal: "failed" } }
+  }
 }

@@ -181,4 +181,14 @@ describe("the client over the relay", () => {
     expect([dropped.kind === "waiting" && dropped.down.kind, refused.kind === "waiting" && refused.down.kind, said.filter((one) => one.includes("forged"))]).toEqual(["dropped", "refused", []])
     side.client.stop()
   })
+
+  test("a line that throws while it opens is a refused line the ladder dials again, never a stuck one", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, sceneOf({}), [])
+    const crypto = { ...fake.world.crypto, sign: async () => Promise.reject(new Error("the key is gone")) }
+    const client = relayClient(daemon.sealed, { lines: fake.lines, crypto, clock: fake.clock }, OURS)
+    await until(() => client.state().kind === "waiting")
+    expect([client.state(), daemon.pipes()]).toEqual([expect.objectContaining({ kind: "waiting", down: { kind: "refused", refusal: "failed" }, attempt: 1 }), 0])
+    client.stop()
+  })
 })

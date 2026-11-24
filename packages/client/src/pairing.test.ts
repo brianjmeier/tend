@@ -4,7 +4,7 @@ import { DEVICE_NAME_WORDS, pairingLinkOf } from "../../protocol/src/phone"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
 import { RELAY, ROUTE } from "../test-support/relay-scene"
-import { forgetPairing, keepPairing, keptPairing, linkRead, memoryKeep, pairFrom, PAIRING_LINK_MAX_BYTES, type Pairing } from "./pairing"
+import { forgetPairing, keepPairing, keptPairing, linkRead, memoryKeep, pairFrom, PAIRING_LINK_MAX_BYTES, type Keep, type Pairing } from "./pairing"
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
 const STAYS = new AbortController().signal
@@ -21,15 +21,37 @@ test("a pairing is kept and read back whole, and forgetting it is one call", asy
   keepPairing(keep, pairing)
   const kept = keptPairing(keep)
   forgetPairing(keep)
-  expect([before, kept, keptPairing(keep), keep.text()]).toEqual([null, pairing, null, null])
+  expect([before, kept, keptPairing(keep), keep.text()]).toEqual([{ kind: "none" }, { kind: "kept", pairing }, { kind: "none" }, null])
 })
 
-test("what is kept and does not read as a pairing is no pairing", () => {
+test("what is kept and does not read as a pairing, or names a place no pairing link could, is a spoiled pairing", async () => {
   const keep = memoryKeep()
-  keep.write("{\"relay\":1}")
-  const spoiled = keptPairing(keep)
-  keep.write("not json")
-  expect([spoiled, keptPairing(keep)]).toEqual([null, null])
+  const pairing = await pairingOf()
+  const spoiledBy = [
+    "not json",
+    JSON.stringify({ relay: 1 }),
+    JSON.stringify({ ...pairing, relay: "https://relay.test/a/path" }),
+    JSON.stringify({ ...pairing, route: "short" }),
+    JSON.stringify({ ...pairing, seal: "x" }),
+    JSON.stringify({ ...pairing, key: { ...pairing.key, publicJwk: { ...pairing.key.publicJwk, x: "" } } }),
+    JSON.stringify({ ...pairing, key: { ...pairing.key, privateJwk: { ...pairing.key.privateJwk, d: "!" } } }),
+  ].map((said) => {
+    keep.write(said)
+    return keptPairing(keep).kind
+  })
+  expect(spoiledBy).toEqual(Array.from({ length: 7 }, () => "spoiled"))
+})
+
+test("a pairing that cannot be written is said in words", async () => {
+  const refusing: Keep = { read: () => null, write: () => ({ kind: "refused", why: "the storage is full" }), clear: () => {} }
+  expect(keepPairing(refusing, await pairingOf())).toEqual({ kind: "refused", why: "the storage is full" })
+})
+
+test("a line that throws while it opens is a refused pairing, never a stuck one", async () => {
+  const fake = fakeWorld(FAKE_START)
+  const crypto = { ...fake.world.crypto, mint: async () => Promise.reject(new Error("no keys here")) }
+  const link = pairingLinkOf({ relay: RELAY, route: ROUTE, code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" })
+  expect(await pairFrom(link, "iPhone", { lines: fake.lines, crypto, clock: fake.clock }, OURS, () => {}, STAYS)).toEqual({ kind: "down", down: { kind: "refused", refusal: "failed" } })
 })
 
 test("a link that is not a pairing link, and a name a phone may not have, are refused before anything is dialled", async () => {

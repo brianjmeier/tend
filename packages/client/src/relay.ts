@@ -2,7 +2,7 @@ import { decodeWith, HEALTH_PATH, type LineMethod, type ProcedureName } from "..
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
 import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
-import { LINE_DOWN, openLine, wholeOf, type Down, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
+import { LINE_DOWN, openLine, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 export const CHECK_MS = 5_000
@@ -88,7 +88,8 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
     const staged = (stage: Stage): void => {
       if (opening === mine && state.kind !== "stopped") become({ kind: stage, attempt })
     }
-    void openLine(reach, sealed, sealed.key, { kind: "prove" }, ours, staged, mine.signal).then((opened) => {
+    const threw = (): Opening => ({ kind: "down", down: { kind: "refused", refusal: "failed" } })
+    void openLine(reach, sealed, sealed.key, { kind: "prove" }, ours, staged, mine.signal).catch(threw).then((opened) => {
       if (opening !== mine) return opened.kind === "open" ? opened.line.close() : undefined
       if (opened.kind === "denied") return fall({ kind: "unpaired", why: opened.why })
       if (opened.kind === "down") return fall(opened.down)

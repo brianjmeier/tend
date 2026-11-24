@@ -241,5 +241,6 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     return { kind: "open", line: sealedLine, admitted: verdict }
   }
 
-  return within(clock, PROVE_MS, proved(challenge), (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", refusal: "unproved" }) }))
+  const failed = (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", refusal: "failed" }) })
+  return within(clock, PROVE_MS, proved(challenge).catch(failed), (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", refusal: "unproved" }) }))
 }

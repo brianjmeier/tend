@@ -6,7 +6,9 @@ export const PAIRING_STEPS: readonly string[] = ["On the Mac, open Settings, the
 
 export type PairingTone = "working" | "refused"
 
-export type Pairing = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: Exclude<Paired, { readonly kind: "paired" }> }
+export type PairingEnded = Exclude<Paired, { readonly kind: "paired" }> | { readonly kind: "spoiled" } | { readonly kind: "unkept"; readonly why: string }
+
+export type Pairing = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: PairingEnded }
 
 export type PairingShown = { readonly tone: PairingTone; readonly words: string }
 
@@ -30,6 +32,8 @@ const AGAIN = "then open the link again."
 
 const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new link on this phone."
 
+export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
+
 export const REFUSAL_WORDS: Readonly<Record<Refusal, string>> = {
   closed: "The line closed before the Mac sealed it.",
   unsealed: "The Mac did not seal the line in time.",
@@ -52,7 +56,9 @@ const downWords = (down: Down): string => {
   return `${why} On the Mac, press “Pair a phone” again, ${AGAIN}`
 }
 
-const endedWords = (ended: Extract<Pairing, { readonly kind: "ended" }>["ended"]): string => {
+const endedWords = (ended: PairingEnded): string => {
+  if (ended.kind === "spoiled") return `The pairing this phone kept could not be read. ${NEW_LINK} ${STAYS_LISTED}`
+  if (ended.kind === "unkept") return `${sentence(`This phone could not keep the pairing: ${ended.why}`)} ${NEW_LINK} ${STAYS_LISTED}`
   if (ended.kind === "not-a-link") return `That is not a pairing link. ${NEW_LINK}`
   if (ended.kind === "too-long") return `That link is too long to be a pairing link. ${NEW_LINK}`
   if (ended.kind === "name") return sentence(`This phone's name was refused: ${ended.why}`)
@@ -69,8 +75,6 @@ export type OfferPress = "replace" | "keep" | "close"
 export type OfferShown = { readonly title: string; readonly words: string; readonly tone: PairingTone; readonly presses: readonly OfferPress[] }
 
 export type Held = { readonly kind: "kept" | "pairing"; readonly relay: string } | { readonly kind: "none" }
-
-export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
 
 const offeredWords = (relay: string, held: Held): string => {
   const host = hostOf(relay)

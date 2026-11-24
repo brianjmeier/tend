@@ -104,6 +104,11 @@ const mounted = async (paired: boolean, ours: WireOurs = OURS): Promise<Mounted>
 
 const body = () => within(document.body)
 
+const keptOf = (keep: MemoryKeep) => {
+  const read = keptPairing(keep)
+  return read.kind === "kept" ? read.pairing : null
+}
+
 const tooLong = (link: string): string => `${link}&pad=${"a".repeat(PAIRING_LINK_MAX_BYTES)}`
 
 const NOT_A_LINK = "tend-gardens://pair?relay=https%3A%2F%2Frelay.test&route=short&code=ABCD2345&seal=x"
@@ -129,7 +134,7 @@ describe("the phone with no pairing", () => {
     links.hand(daemon.link)
     act(() => links.front())
     await waitFor(() => expect(gardenShown()).toBe(true))
-    expect(keptPairing(keep)?.name).toBe("iPhone")
+    expect(keptOf(keep)?.name).toBe("iPhone")
     expect(body().queryByRole("heading", { name: "Pair this phone with Tend" })).toBeNull()
   })
 
@@ -155,7 +160,7 @@ describe("the phone with no pairing", () => {
     expect([offer()?.getByRole("heading").textContent, fake.lines.dialed().length, keep.text()]).toEqual(["A pairing link arrived", 1, null])
     act(() => daemon.quiet(null))
     await waitFor(() => expect(gardenShown()).toBe(true))
-    expect([keptPairing(keep)?.device, fake.lines.dialed().length]).toEqual(["d-2", 2])
+    expect([keptOf(keep)?.device, fake.lines.dialed().length]).toEqual(["d-2", 2])
   })
 
   test("pressing “Pair with this instead” while a pairing is on its way gives that pairing up and pairs with the new link alone", async () => {
@@ -172,6 +177,32 @@ describe("the phone with no pairing", () => {
     act(() => daemon.quiet(null))
     await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: that pairing code is spent: start pairing again in the daemon's settings."))
     expect([offer(), keep.text(), gardenShown()]).toEqual([null, null, false])
+  })
+
+  test("a kept pairing that cannot be read is said on the pairing screen, nothing is dialled, and pairing again is kept over it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
+    const keep = memoryKeep()
+    keep.write(JSON.stringify({ ...daemon.sealed, relay: "https://relay.test/a/path", device: "d-1", name: "iPhone" }))
+    const links = fakeLinks()
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    expect([body().getByRole("alert").textContent, fake.lines.dialed()]).toEqual([`The pairing this phone kept could not be read. On the Mac, press “Pair a phone” again and open the new link on this phone. ${STAYS_LISTED}`, []])
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    expect(keptOf(keep)?.device).toBe("d-2")
+  })
+
+  test("a pairing this phone cannot keep is said before the phone says it is paired, and the garden does not open", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
+    const keep: MemoryKeep = { ...memoryKeep(), write: () => ({ kind: "refused", why: "the storage is full" }) }
+    const links = fakeLinks()
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(body().queryByRole("alert")?.textContent).toBe(`This phone could not keep the pairing: the storage is full. On the Mac, press “Pair a phone” again and open the new link on this phone. ${STAYS_LISTED}`))
+    expect([gardenShown(), body().getByRole("heading", { level: 1 }).textContent]).toEqual([false, "Pair this phone with Tend"])
   })
 
   test("a link that arrives names the host of the relay it pairs through", async () => {
@@ -262,7 +293,7 @@ describe("the phone with a pairing", () => {
     act(() => links.front())
     await waitFor(() => expect(offer()).not.toBeNull())
     fireEvent.click(offer()!.getByRole("button", { name: "Pair with this instead" }))
-    await waitFor(() => expect(keptPairing(keep)?.device).not.toBe("d-1"))
+    await waitFor(() => expect(keptOf(keep)?.device).not.toBe("d-1"))
     await waitFor(() => expect([offer(), gardenShown()]).toEqual([null, true]))
   })
 
