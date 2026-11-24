@@ -112,12 +112,12 @@ const farthest = async (tend: Tend, gardens: readonly TendyId[], name: string): 
   return kept.filter((one): one is Kept => one !== null).at(-1) ?? null
 }
 
-const notFound = async (tend: Tend, name: string, after: string): Promise<Answer> => {
+const notFound = async (tend: Tend, name: string): Promise<Answer> => {
   const reach = reachOf(tend)
-  if (reach.elsewhere !== null) return refused("unreachable", `no value is called ${name} in this garden or the gardens above it on this machine, and the next garden above, ${reach.elsewhere.name}, is hosted on ${reach.elsewhere.machine}: a value kept there is not read from here${after}`)
+  if (reach.elsewhere !== null) return refused("unreachable", `no value is called ${name} in this garden or the gardens above it on this machine, and the next garden above, ${reach.elsewhere.name}, is hosted on ${reach.elsewhere.machine}: a value kept there is not read from here`)
   const reached = await Promise.all(reach.here.map((garden) => keptIn(tend, garden)))
   const named = reached.flat().map((one) => one.name)
-  return refused({ kind: "unknown", closest: closest(name, named) }, `no value is called ${name} in this garden or a garden above it${after}`)
+  return refused({ kind: "unknown", closest: closest(name, named) }, `no value is called ${name} in this garden or a garden above it`)
 }
 
 const word = (words: string): View => ({ kind: "word", words, tone: "calm" })
@@ -182,14 +182,14 @@ const setterRefusal = (tend: Tend, value: Kept): string | null => {
 }
 
 const redrawn = async (tend: Tend, value: Kept): Promise<string> => {
-  if (actsFor(tend.caller) !== value.maker) return `${value.name} is drawn on the board of ${makerName(tend, value)}, which made it, and was set from another, so what is drawn there shows the setting before`
   const drawn = await drawRegion(tend, value.maker, value.region)
   return drawn.kind === "refused" ? `what is drawn for ${value.name} shows the setting before: ${drawn.refusal.why}` : "drawn again"
 }
 
 const set = async (tend: Tend, name: string, to: string): Promise<Answer> => {
-  const found = await farthest(tend, reachOf(tend).here, name)
-  if (found === null) return notFound(tend, name, `, so ${NOTHING_SET}`)
+  const garden = actsFor(tend.caller)
+  const found = await keptAt(tend, keyOf(garden, name))
+  if (found === null) return refused({ kind: "unknown", closest: closest(name, (await keptIn(tend, garden)).map((one) => one.name)) }, `no value is called ${name} in this garden, so ${NOTHING_SET}`)
   const who = setterRefusal(tend, found)
   if (who !== null) return refused("denied", `${who}, so ${NOTHING_SET}`)
   const wrong = settingRefusal(found, to)
@@ -201,7 +201,7 @@ const set = async (tend: Tend, name: string, to: string): Promise<Answer> => {
 
 const read = async (tend: Tend, name: string): Promise<Answer> => {
   const found = await farthest(tend, reachOf(tend).here, name)
-  if (found === null) return notFound(tend, name, "")
+  if (found === null) return notFound(tend, name)
   return doneAll({ value: found.name, label: found.label, control: found.control, options: [...found.options], setting: found.setting, setBy: found.setBy, lastSetBy: found.lastSetBy, madeBy: found.maker })
 }
 
@@ -218,7 +218,7 @@ export default defineToolkit({
       call: async (tend, input) => make(tend, { name: input.name, label: input.label, control: input.control as Control, options: input.options, setting: input.setting, setBy: input.setBy as SetBy, region: input.region }),
     },
     set: {
-      says: "Sets the nearest value of a name, in your garden or a garden above it, to what its control takes: on or off for a toggle, one of its options for a choice, or words. The person sets any value from the board; a Tendy sets only one it made, and only when it made it to be set by the person and itself.",
+      says: "Sets the value of a name your own garden holds, never one of a garden above it, to what its control takes: on or off for a toggle, one of its options for a choice, or words. The person sets any value from the board; a Tendy sets only one it made, and only when it made it to be set by the person and itself.",
       input: { name: "string", to: "string" },
       onlyReads: false,
       call: async (tend, input) => set(tend, input.name, input.to),

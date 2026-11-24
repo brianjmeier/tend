@@ -212,7 +212,7 @@ describe("values.set", () => {
     expect(JSON.stringify(drawn).includes('"words":"Off"')).toBe(true)
   })
 
-  test("a value set by the person alone is refused to its maker, and any value is refused to a Tendy that did not make it, in words that say who may", async () => {
+  test("a value set by the person alone is refused to its maker in words that say who may, and a Tendy below finds no value of its garden above to set", async () => {
     const g = planted()
     const lead = g.wear("lead")
     const fixer = await below(g, lead)
@@ -221,7 +221,7 @@ describe("values.set", () => {
     const answers = [await lead.call("values.set", { name: "merge-hold", to: "off" }), await fixer.call("values.set", { name: "release-hold", to: "off" })]
     expect(answers.map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["denied", "merge-hold is set by the person alone, from the board: its maker said so, so nothing was set"],
-      ["denied", `release-hold is set by the person and by ${getTendy(g.roster.roster(), tendyOf(lead))!.name}, the Tendy that made it, and by nobody else, so nothing was set`],
+      ["unknown", "no value is called release-hold in this garden, so nothing was set"],
     ])
     expect(settingOf(await lead.call("values.read", { name: "release-hold" }))).toBe("on")
   })
@@ -234,12 +234,12 @@ describe("values.set", () => {
     expect(settingOf(await lead.call("values.read", { name: "merge-hold" }))).toBe("on")
   })
 
-  test("a name no garden in reach holds is refused in words, naming the closest", async () => {
+  test("a name the setter's own garden does not hold is refused in words, naming the closest there", async () => {
     const g = planted()
     const lead = g.wear("lead")
     await lead.call("values.make", HOLD)
     const answer = await g.press(tendyOf(lead)).call("values.set", { name: "merge-held", to: "off" })
-    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["merge-hold"] }, why: "no value is called merge-held in this garden or a garden above it, so nothing was set" } })
+    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["merge-hold"] }, why: "no value is called merge-held in this garden, so nothing was set" } })
   })
 })
 
@@ -294,7 +294,7 @@ describe("values.read", () => {
 })
 
 describe("a garden above hosted on another machine", () => {
-  test("a read or a set that reaches a garden above hosted on another machine says so, and never that no value is called so; a value nearer, on this machine, is still read", async () => {
+  test("a read that reaches a garden above hosted on another machine says so, and never that no value is called so; a value nearer, on this machine, is still read", async () => {
     const g = planted()
     const lead = g.wear("lead")
     const fixer = await below(g, lead)
@@ -302,8 +302,7 @@ describe("a garden above hosted on another machine", () => {
     g.roster.put({ ...getTendy(g.roster.roster(), tendyOf(lead))!, machine: "devbox" as never })
     const far = "no value is called note in this garden or the gardens above it on this machine, and the next garden above, " + getTendy(g.roster.roster(), tendyOf(lead))!.name + ", is hosted on devbox: a value kept there is not read from here"
     const read = await fixer.call("values.read", { name: "note" })
-    const set = await g.press(tendyOf(fixer)).call("values.set", { name: "note", to: "x" })
-    expect([kindOf(read), whyOf(read), whyOf(set)]).toEqual(["unreachable", far, `${far}, so nothing was set`])
+    expect([kindOf(read), whyOf(read)]).toEqual(["unreachable", far])
     expect(settingOf(await fixer.call("values.read", { name: "merge-hold" }))).toBe("on")
   })
 })

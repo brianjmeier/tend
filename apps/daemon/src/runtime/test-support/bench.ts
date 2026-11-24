@@ -20,7 +20,7 @@ import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
-import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
+import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
@@ -41,6 +41,7 @@ import { conversations } from "../../turns/index"
 import { attached } from "../../attached/index"
 import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
+import { storeOver } from "../stores"
 import { owing } from "../../owing/index"
 import { codeHolding, rosterLookup } from "../ports"
 import { installUnder } from "../../../../../packages/world/src/install"
@@ -151,7 +152,12 @@ const settle = async (): Promise<void> => {
 
 type Letter = { readonly from: Hand; readonly to: TendyId; readonly body: string; readonly key: string | null }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench
+export type KeepingBench = ValuesBench & {
+  restore(tendy: TendyId): Promise<Answer>
+  keys(toolkit: string): Promise<readonly string[]>
+}
+
+type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench
 
 const stops: (() => Promise<void>)[] = []
 
@@ -420,6 +426,15 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     press: (call, input) => up.calls.press(up.home, call, input, null),
     pressOn: (tendy, sent) => up.calls.pressOn({ kind: "tendy", tendy }, sent, null),
     pressed: async (tendy) => up.roster.pressed(tendy),
+    restore: async (tendy) => {
+      const restored = await up.roster.restore(tendy, PERSON)
+      await seated()
+      return restored
+    },
+    keys: async (toolkit) => {
+      await settle()
+      return storeOver(up.writer, ["tools", toolkit]).keys()
+    },
     drawnOn: async (tendy) => up.drawing.drawn().filter((one) => one.by === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })),
     board: (tendy) => shownBoard(up.writer.doc(), tendy, starter(tendy)),
     proposedName: (tendy) => up.roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
@@ -470,3 +485,5 @@ export const commentingDaemon: MakeCommentingBench = (toolkits, roles) => daemon
 export const pressingDaemon: MakePressingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<KeepingBench> => daemon(toolkits, roles)

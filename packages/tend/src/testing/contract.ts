@@ -2212,6 +2212,18 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       expect([shown.includes('"words":"Off"'), shown.includes('"label":"Turn on","tool":"values.set"')]).toEqual([true, true])
     })
 
+    test("a press on a child's board for a name only the garden above it holds is refused, and the value above is unchanged", async () => {
+      const b = await make([kit], [plain("lead", []), plain("fixer", [])])
+      const lead = await b.wear("lead")
+      const started = startedBy(await lead.start("fixer", "fix what the lead asks", "inside"))
+      if (started === null) throw new Error("the lead started no fixer")
+      const fixer = await b.tendOf(started)
+      await lead.call("values.make", hold)
+      await fixer.draw(HOLDS, { kind: "press", label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" }, open: [], glyph: "off" })
+      const pressed = await b.pressOn(started, turnOff)
+      expect([kindOf(pressed), ownWords(pressed), field(await lead.call("values.read", { name: "merge-hold" }), "setting")]).toEqual(["unknown", "no value is called merge-hold in this garden, so nothing was set", "on"])
+    })
+
     const held = "merges are held until the person sets merge-hold off"
     const holding: SupervisorDeclaration<unknown> = {
       id: "hold",
