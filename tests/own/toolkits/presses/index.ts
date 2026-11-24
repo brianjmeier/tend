@@ -1,4 +1,4 @@
-import { defineToolkit, done, outcomeOf, refused, type Tend, type View } from "tend"
+import { defineToolkit, done, outcomeOf, queued, refused, type Tend, type View } from "tend"
 
 const BODY = "Checks are green on every platform, the review asked for one rename which landed in the second commit, and the migration was tried on a copy of last week's data without a change in row counts."
 
@@ -9,6 +9,7 @@ export const DRAWN: View = {
     { kind: "prose", markdown: "Checks are green and the review is done." },
     { kind: "press", label: "Approve", tool: "presses.merge", input: { pr: 42 }, open: ["method", "note"], glyph: "play" },
     { kind: "press", label: "Post the summary", tool: "presses.comment", input: { pr: 42, body: BODY }, open: [], glyph: null },
+    { kind: "press", label: "Release 0.1.3", tool: "presses.release", input: { version: "0.1.3" }, open: [], glyph: "play" },
     {
       kind: "grid",
       columns: [
@@ -51,6 +52,7 @@ export default defineToolkit({
       call: async (_tend, input) => done("merged", input.pr),
     },
     comment: { says: "Posts a comment on a pull request, made up for the demo.", input: { pr: "number", body: "string" }, onlyReads: false, call: async (_tend, input) => done("commented", input.pr) },
+    release: { says: "Waits for the release window, made up for the demo.", input: { version: "string" }, onlyReads: false, call: async () => queued("the release window on Thursday", "gate") },
     close: { says: "Refuses every close: closing is held in this garden.", input: { pr: "number" }, onlyReads: false, call: async () => refused("denied", "closing is held in this garden until the release is out") },
   },
   listens: [{ id: "draw", every: 1_000, when: drawnAlready, then: drawOnce }],

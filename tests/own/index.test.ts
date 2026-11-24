@@ -48,9 +48,11 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
     const code = await loaded()
     const registry = code.now()
     expect(await registry.tool(CallName.spelled("presses.merge"))?.call({} as never, { pr: 42, method: "squash" })).toEqual(sdk.done("merged", 42))
+    expect(await registry.tool(CallName.spelled("presses.release"))?.call({} as never, { version: "0.1.3" })).toEqual(sdk.queued("the release window on Thursday", "gate"))
     expect(pressesOf(decodeView(DRAWN)).map((one) => [one.label, one.tool, one.open])).toEqual([
       ["Approve", "presses.merge", ["method", "note"]],
       ["Post the summary", "presses.comment", []],
+      ["Release 0.1.3", "presses.release", []],
       ["Merge #41", "presses.merge", []],
       ["Close #41", "presses.close", []],
     ])
