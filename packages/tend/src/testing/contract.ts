@@ -691,14 +691,16 @@ export const supervisors = (make: MakeBench): void => {
       ])
     })
 
-    test("a ruling Tend cannot read leaves the call refused, in words naming the supervisor: one that is neither allow nor refuse, and a refusal that does not say how it stands", async () => {
+    test("a ruling Tend cannot read leaves the call refused, in words naming the supervisor: one that is neither an allow nor a refusal, and a refusal that does not say how it stands, which keeps its reason", async () => {
       const answers: string[] = []
-      for (const ruling of [{ kind: "maybe", reason: "later" }, { kind: "refuse", reason: "not now", stands: "for a while" }, { kind: "refuse", reason: "not now" }, null]) {
+      for (const ruling of [{ kind: "maybe", reason: "later" }, null, { kind: "refuse", reason: "not now", stands: "for a while" }, { kind: "refuse", reason: "not now" }]) {
         const garbled: SupervisorDeclaration<unknown> = { id: "garbled", when: async () => true, then: async () => ruling as never }
         const builder = await (await bench(garbled)).wear("builder")
         answers.push(ownWords(await builder.call("count.add", {})))
       }
-      expect(answers).toEqual(Array(4).fill("safety refused count.add: safety.garbled gave a ruling that is neither an allow nor a refusal that says how it stands, so the call stays refused"))
+      const unread = "safety refused count.add: safety.garbled gave a ruling that is neither an allow nor a refusal, so the call stays refused"
+      const unsaid = "safety refused count.add: not now (safety.garbled did not say how its refusal stands, so it stands until the person speaks)"
+      expect(answers).toEqual([unread, unread, unsaid, unsaid])
     })
 
     test("with two supervising toolkits, one refusal refuses the call, and a call both allow runs under both", async () => {

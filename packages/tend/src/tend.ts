@@ -22,7 +22,7 @@ import {
   type ThreadId,
   type View,
 } from "../../protocol/src/index"
-import { inReach, isRuling, tendiesNamed, type TendyRef } from "./ports"
+import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type Push, type World } from "../../world/src/index"
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { refusal, refused, type Outcome } from "./answers"
@@ -406,8 +406,7 @@ export const runThen = async (opening: Opening, named: string, then: (tend: Tend
 
 export const runRuling = async (opening: Opening, named: string, then: (tend: Tend) => Promise<Ruling>): Promise<Ruling> => {
   try {
-    const made = await withTend(opening, then)
-    return isRuling(made) ? made : { kind: "refuse", reason: `${named} gave a ruling that is neither an allow nor a refusal that says how it stands, so the call stays refused`, stands: "until the person speaks" }
+    return rulingOf(named, await withTend(opening, then))
   } catch (error) {
     return { kind: "refuse", reason: `${named} crashed, so the call stays refused: ${wordsOf(error)}`, stands: "until the person speaks" }
   }

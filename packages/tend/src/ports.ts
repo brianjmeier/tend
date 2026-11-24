@@ -238,10 +238,13 @@ export type Stands = "until the person speaks" | "while what it read is so"
 
 export type Ruling = Extract<Settle, { readonly kind: "allow" }> | { readonly kind: "refuse"; readonly reason: string; readonly stands: Stands }
 
-export const isRuling = (made: unknown): made is Ruling => {
-  if (typeof made !== "object" || made === null || !("kind" in made)) return false
-  if (made.kind === "allow") return true
-  return made.kind === "refuse" && "stands" in made && (made.stands === "until the person speaks" || made.stands === "while what it read is so")
+export const rulingOf = (named: string, made: unknown): Ruling => {
+  const unread: Ruling = { kind: "refuse", reason: `${named} gave a ruling that is neither an allow nor a refusal, so the call stays refused`, stands: "until the person speaks" }
+  if (typeof made !== "object" || made === null || !("kind" in made)) return unread
+  if (made.kind === "allow") return made as Ruling
+  if (made.kind !== "refuse" || !("reason" in made) || typeof made.reason !== "string") return unread
+  const said = "stands" in made && (made.stands === "until the person speaks" || made.stands === "while what it read is so")
+  return said ? (made as Ruling) : { kind: "refuse", reason: `${made.reason} (${named} did not say how its refusal stands, so it stands until the person speaks)`, stands: "until the person speaks" }
 }
 
 export type Allowed = { readonly reason: string; readonly by: ToolkitId; readonly words: Cited | null }
