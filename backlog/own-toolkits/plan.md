@@ -4,7 +4,7 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, EX-1, PR-1, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, EX-1, PR-1, PR-3, PR-4, PR-5, the
 letter of PR-6, PRESS-1 and DRAW-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -1234,6 +1234,33 @@ OWN-17.
 - **Keeps:** a view of words draws as now.
 - **Check:** `packages/view/src/fill.test.ts`; a test beside
   `apps/app/src/regions/regions.tsx`. Demo.
+- **Built on 24 November.** One component draws every press: in a drawn
+  view, beside a grid's column, in a row, in a row's menu.
+  - **A press sits in a frame only Tend draws:** the drawer's label on
+    the button, and under it Tend's own line, "Runs `<tool>` with
+    `<input>`". Characters you cannot see, and ones that change the
+    direction of text, are written as their codes in Tend's line. A long
+    input names every field and cuts only values; "Show the whole input"
+    opens it.
+  - **Open fields.** A press names the top-level fields its drawer left
+    open (`open`, required on the wire; a press kept before reads as none
+    open). The app asks the daemon that hosts the board what those fields
+    take (`boards.fields`) and draws a field for each: a choice is picked,
+    a toggle is ticked, a number or text is typed. What is typed is the
+    input sent, and the record keeps what was sent.
+  - **Checked when drawn,** in words: a label is at most 60 characters; a
+    field is fixed or left open, never both; an open field is one the
+    tool takes.
+  - **In place:** a refusal's words stay under the press, a press that
+    ran says "Ran" for a moment, and one that waits says what it waits
+    for, in amber. They stay until the next press or the next drawing.
+  - **On a phone** a press is a finger's height and wraps whole.
+  - **To see it with nothing real:** the toolkit "Presses" in
+    `tests/own/toolkits/presses` draws one of each kind. The demo is
+    recorded, 50 seconds.
+  - **Left:** a press that waits is kept as waiting for good; the record
+    is not changed when the call later runs. The wrapping label rewrites
+    the kit's button classes; a test fails if the kit changes them.
 - **Needs:** PRESS-1, DRAW-1.
 
 ### PRESS-3. A press is your word
@@ -1247,6 +1274,20 @@ OWN-17.
   typed is today.
 - **Keeps:** an allow citing a typed line is checked as now.
 - **Check:** `toolkits/safety-rules`, and the gate's own test.
+- **Built on 24 November,** narrower than first written, after a review
+  showed any press could lift a gate of another call.
+  - **A press is your word only for the call it ran:** that tool with
+    that input. Safety keeps a mark of the call it judges, shows its
+    reviewer only presses of that very call, and refuses an allow that
+    cites any other. A check of a command, or of a program's own call,
+    takes no press: only a line you typed.
+  - **A label is never your word.** The reviewer sees the tool and the
+    input that ran, not what the drawer called it.
+  - **Only a press that ran counts.** One that was refused, failed or
+    still waits is shown as that, and clears no count of refusals.
+  - **A verdict always says which presses it rests on,** none included.
+  - **Reading what a Tendy was told** (`tendies.told`, `reach.told`) now
+    includes the presses made on its board.
 - **Needs:** PRESS-1.
 
 ## Drawing
