@@ -413,13 +413,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const next = gardenReadings(registry(), shows())
     const keys = new Set(next.map((unit) => unit.key))
     const gone = [...units.values()].filter((unit): unit is GardenReading => unit.kind === "reading" && !keys.has(unit.key))
-    gone.forEach((unit) => {
-      drop(unit.key)
-      kept.delete(unit.key)
-    })
+    gone.forEach((unit) => drop(unit.key))
+    const unshown = [...kept.keys()].filter((key) => !keys.has(key))
+    unshown.forEach((key) => kept.delete(key))
     const fresh = next.filter((unit) => !units.has(unit.key) && next.find((other) => other.key === unit.key) === unit)
     fresh.forEach((unit) => units.set(unit.key, unit))
-    if (gone.length > 0) touched()
+    if (unshown.length > 0) touched()
     const now = clock.now()
     fresh.forEach((unit) => {
       void readFor(unit, now).catch((error: unknown) => report(`${unit.named} failed to read for ${unit.garden}`, error))
@@ -502,9 +501,13 @@ export const listeners = (options: ListenersOptions): Listeners => {
     built.forEach((unit) => {
       void read(unit, now).catch((error: unknown) => report(`${unit.named} failed to read`, error))
     })
+    follow()
+  }
+
+  const reload = (): void => {
     const readings = [...units.values()].filter((unit) => unit.kind === "reading")
     readings.forEach((unit) => drop(unit.key))
-    follow()
+    rebuild()
   }
 
   rebuild()
@@ -517,7 +520,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       const doc = writer.doc()
       return [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit, ranIn(doc.part(unit.ran)))] : []))
     },
-    reload: rebuild,
+    reload,
     changed: follow,
     boardsChanged: showing,
     stop: () => {

@@ -10,6 +10,7 @@ import { type ListenerDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { toolOf, ListenerId, toolkitOf } from "../../../../packages/tend/src/ids"
+import type { KeptCarry } from "../../../../packages/tend/src/holding"
 import { tendyCaller, type Caller, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { openTend, TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeIsolate, fakeLookup, fakeRoster, type FakeIsolate, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
@@ -129,11 +130,11 @@ const tallied = (): Tally => ({
 
 type Told = { readonly tendy: TendyId; readonly words: string }
 
-type Setup = { readonly safety: (garden: TendyId) => Safety; readonly root: () => TendyId | null; readonly automations: (tendy: TendyId) => Automations }
+type Setup = { readonly safety: (garden: TendyId) => Safety; readonly root: () => TendyId | null; readonly automations: (tendy: TendyId) => Automations; readonly carried: readonly KeptCarry[] }
 
-const YOLO: Setup = { safety: () => "yolo", root: () => HOME, automations: () => "on" }
+const YOLO: Setup = { safety: () => "yolo", root: () => HOME, automations: () => "on", carried: [] }
 
-const REVIEWING: Setup = { safety: () => "reviewing", root: () => HOME, automations: () => "on" }
+const REVIEWING: Setup = { safety: () => "reviewing", root: () => HOME, automations: () => "on", carried: [] }
 
 type Daemon = {
   readonly fake: FakeWorld
@@ -184,13 +185,13 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     machine: localMachine(),
     registry: () => code,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => codeHolding(() => code, () => [], () => [])),
+    admit: admission(roster.roster, () => codeHolding(() => code, () => setup.carried, () => [])),
     turns: fakeTurnEvents(),
     safety: setup.safety,
     writer: opened.writer,
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report,
-    holding: codeHolding(() => code, () => [], () => []),
+    holding: codeHolding(() => code, () => setup.carried, () => []),
     hand: async () => refused("unreachable", "no part is handed in this test"),
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
@@ -228,7 +229,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     world: fake.world,
     root: setup.root,
     registry: () => code,
-    holding: codeHolding(() => code, () => [], () => []),
+    holding: codeHolding(() => code, () => setup.carried, () => []),
     lookup: fakeLookup(roster),
     hosts: (tendy) => roster.roster().entries.some((entry) => entry.id === tendy && entry.machine !== DEVBOX),
     hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand, handed: calls.handedHand },
@@ -701,7 +702,15 @@ const notes = (shelf: Shelf): Toolkit =>
     ended: async () => {},
   })
 
-const notesCode = (shelf: Shelf): Registry => registryOf([notes(shelf)], [picking(GARDENER, []), defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["notes"], worksIn: { kind: "folder" } })])
+const stockerRole = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["notes"], worksIn: { kind: "folder" } })
+
+const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picking(GARDENER, []), stockerRole])
+
+const notesCode = (shelf: Shelf): Registry => stockedWith(notes(shelf))
+
+const countOnly = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
+
+const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
 
 const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
 
@@ -770,6 +779,54 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     d.show([{ garden: HOME, sources: [kept("todo")] }])
     await stepped(d, MINUTE)
     expect([shelf.reads.filter((one) => JSON.stringify(one.params) === '{"kind":"done"}').length, readIn(d, HOME, [kept("done")])]).toEqual([1, []])
+    await d.stop()
+  })
+
+  test("a read in flight when its binding stops being shown, by an edit of its board or its Tendy ending, lands nowhere and moves nothing", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    const answers: ((value: Json) => void)[] = []
+    shelf.read = () => new Promise((resolve) => answers.push(resolve))
+    d.show([{ garden: HOME, sources: [kept("todo")] }, { garden: STOCKER, sources: [kept("todo")] }])
+    await settle()
+    d.show([{ garden: HOME, sources: [kept("done")] }])
+    await settle()
+    const touched = d.touches()
+    answers.slice(0, 2).forEach((answer) => answer({ from: "late", items: [] }))
+    await settle()
+    expect([answers.length, readIn(d, HOME, [kept("todo"), kept("done")]), readIn(d, STOCKER, [kept("todo")]), d.touches() - touched]).toEqual([3, [], [], 0])
+    await d.stop()
+  })
+
+  test("a reload without its source drops the reading, so after a reload with it the old value never shows as current while the new read is in flight", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    d.show([{ garden: HOME, sources: [kept("todo")] }])
+    await settle()
+    const shown = readIn(d, HOME, [kept("todo")])
+    d.use(stockedWith(countOnly))
+    await settle()
+    shelf.read = () => new Promise(() => {})
+    d.use(notesCode(shelf))
+    await settle()
+    expect([shown, readIn(d, HOME, [kept("todo")])]).toEqual([[["todo", { kind: "read", value: { from: "t-home:todo", items: [] } }]], []])
+    await d.stop()
+  })
+
+  test("a Tendy carrying another toolkit starting reads every shown binding again only when it is next due", async () => {
+    const shelf = shelved()
+    const jarrer = defineRole({ id: "jarrer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const carrying: Setup = { ...YOLO, carried: [{ role: RoleId.spelled("jarrer"), toolkit: ToolkitId.spelled("jars"), at: HOME }] }
+    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker]), registryOf([notes(shelf), jars], [picking(GARDENER, []), stockerRole, jarrer]), carrying)
+    d.show([{ garden: HOME, sources: [kept("todo")] }])
+    await settle()
+    await stepped(d, MINUTE / 2)
+    const before = [shelf.reads.length, valueOf(d, "jars.count")]
+    d.roster.put(named(TendyId.spelled("t-jarrer"), "Jarrer", "jarrer", HOME, localMachine()))
+    await settle()
+    const started = [shelf.reads.length, valueOf(d, "jars.count")]
+    await stepped(d, MINUTE / 2)
+    expect([before, started, shelf.reads.length]).toEqual([[1, null], [1, { from: "jars", items: [] }], 2])
     await d.stop()
   })
 
