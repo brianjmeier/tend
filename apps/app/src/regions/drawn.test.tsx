@@ -108,7 +108,7 @@ describe("a canvas", () => {
 
   test("with a page whose body is not here says so in words", async () => {
     const shownOn = await canvas(by({ kind: "unheld", page: HANDOFF }))
-    expect(shownOn.textContent).toBe("dusk otter put the page handoff here, but its words have not arrived.")
+    expect(shownOn.textContent).toBe("The page handoff was put here by dusk otter, but its words have not arrived.")
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
@@ -136,7 +136,25 @@ describe("a drawing region", () => {
   test("with a page whose body is not here says so under its title", async () => {
     const shownOn = await region(by({ kind: "unheld", page: HANDOFF }))
     expect(shownOn.querySelector("header")!.textContent).toBe("Plandrawn by dusk otter")
-    expect(shownOn.textContent).toContain("dusk otter put the page handoff here, but its words have not arrived.")
+    expect(shownOn.textContent).toContain("The page handoff was put here by dusk otter, but its words have not arrived.")
+  })
+
+  test("names what put up a page, never the board's own Tendy in its place: in the words for a page whose body is not here and in the title of an html page's frame, and names nobody when the maker is unknown", async () => {
+    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker } })
+    const seen = async (shown: Shown, read: (on: HTMLElement) => string | null): Promise<string | null> => {
+      const text = read(await canvas(shown))
+      cleanup()
+      return text
+    }
+    const words = (on: HTMLElement): string | null => on.textContent
+    const title = (on: HTMLElement): string | null => on.querySelector("iframe")!.getAttribute("title")
+    const unheld: Drawing = { kind: "unheld", page: HANDOFF }
+    expect([await seen(madeBy("the Presses toolkit", unheld), words), await seen(madeBy(null, unheld), words), await seen(madeBy("the Presses toolkit", htmlPage), title), await seen(madeBy(null, htmlPage), title)]).toEqual([
+      "The page handoff was put here by the Presses toolkit, but its words have not arrived.",
+      "The page handoff was put here, but its words have not arrived.",
+      "handoff, by the Presses toolkit",
+      "handoff",
+    ])
   })
 
   test("names the toolkit that drew a view or put up a page, and says nothing of who drew one whose maker is unknown", async () => {

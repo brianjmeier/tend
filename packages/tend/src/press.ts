@@ -68,11 +68,18 @@ export const heldPress = (name: string, shown: Shown, sent: Sent, inputOf: Input
 
 export const DRAWN_BY_ITS_TENDY = "a board is filled by its Tendy, in its own hand, drawn on by a toolkit's own code for its garden, and on a press, by the toolkit whose tool the press ran: the person and a supervisor fill none, and only a Tendy puts up a page"
 
+export const DRAWN_IN_ITS_OWN_NAME = "a drawing names a Tendy as its maker only when that Tendy made the call, or wrote the listener that did: a toolkit's listener and a handed part draw with tend.draw or tend.page, as their toolkit: nothing was drawn"
+
 export type Drawer = { readonly board: TendyId; readonly made: Maker }
 
 const ranBy = (tool: string): ToolkitId | null => {
   const call = CallName.parse(tool)
   return call.kind === "id" ? toolkitOf(call.id) : null
+}
+
+export const inItsOwnNameRefusal = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | null): string | null => {
+  if (caller.kind !== "tendy") return DRAWN_BY_ITS_TENDY
+  return toolkit === null || madeBy.kind === "caller" || madeBy.kind === "written" ? null : DRAWN_IN_ITS_OWN_NAME
 }
 
 export const drawerOf = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | null): Drawer | null => {

@@ -789,21 +789,21 @@ function Holds({ title, view }: { readonly title: string | null; readonly view: 
 
 const PAGE_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
 
-const framed = (by: string, page: string, html: string): ReactNode => (
-  <iframe title={`${page}, by ${by}`} sandbox="" srcDoc={`${PAGE_POLICY}${html}`} className="block min-h-[160px] w-full flex-1 border-0" />
+const framed = (maker: string | null, page: string, html: string): ReactNode => (
+  <iframe title={maker === null ? page : `${page}, by ${maker}`} sandbox="" srcDoc={`${PAGE_POLICY}${html}`} className="block min-h-[160px] w-full flex-1 border-0" />
 )
 
-function PageShown({ by, drawing, bar }: { readonly by: string; readonly drawing: PageDrawing; readonly bar: PageBar }) {
+function PageShown({ maker, drawing, bar }: { readonly maker: string | null; readonly drawing: PageDrawing; readonly bar: PageBar }) {
   return (
     <PageFetched drawing={drawing} bar={bar}>
-      {(body, above) => <CommentablePage tendy={drawing.tendy} page={drawing.page} body={body} bar={bar} above={above} frame={body.kind === "html" ? framed(by, drawing.page, body.html) : null} />}
+      {(body, above) => <CommentablePage tendy={drawing.tendy} page={drawing.page} body={body} bar={bar} above={above} frame={body.kind === "html" ? framed(maker, drawing.page, body.html) : null} />}
     </PageFetched>
   )
 }
 
 function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly drawing: Exclude<Drawing, PageDrawing> }) {
   if (drawing.kind === "view") return <DrawnPieces key={JSON.stringify(drawing.pieces)} by={view.by} pieces={drawing.pieces} on={drawing.on} />
-  return <Quiet words={`${view.by} put the page ${drawing.page} here, but its words have not arrived.`} />
+  return <Quiet words={`The page ${drawing.page} was put here${view.maker === null ? "" : ` by ${view.maker}`}, but its words have not arrived.`} />
 }
 
 const drawnBy = (maker: string | null) => (maker === null ? null : <span className={cx(FACT, "truncate")}>drawn by {maker}</span>)
@@ -852,7 +852,7 @@ function Drawn({ title, view }: { readonly title: string | null; readonly view: 
         {under}
       </>
     )
-  return <PageShown by={view.by} drawing={drawing} bar={bar} />
+  return <PageShown maker={view.maker} drawing={drawing} bar={bar} />
 }
 
 export type Surfaces = { readonly conversation: (tendy: TendyId, started: ReactNode) => ReactNode }
@@ -889,13 +889,13 @@ function Canvas({ view }: { readonly view: CanvasView }) {
   if (drawing.kind === "page" && drawing.format === "html")
     return (
       <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col" data-canvas={view.tendy}>
-        <PageShown by={drawn.by} drawing={drawing} bar={(end, under) => <div className="px-4 pt-2">{pageBar(end, under)}</div>} />
+        <PageShown maker={drawn.maker} drawing={drawing} bar={(end, under) => <div className="px-4 pt-2">{pageBar(end, under)}</div>} />
       </div>
     )
   if (drawing.kind === "page")
     return (
       <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col px-6 py-5" data-canvas={view.tendy}>
-        <PageShown by={drawn.by} drawing={drawing} bar={pageBar} />
+        <PageShown maker={drawn.maker} drawing={drawing} bar={pageBar} />
       </div>
     )
   return (

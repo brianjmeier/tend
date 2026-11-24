@@ -20,7 +20,7 @@ import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
-import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
+import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
@@ -483,6 +483,8 @@ export const proposingDaemon: MakeProposingBench = (toolkits, roles) => daemon(t
 export const commentingDaemon: MakeCommentingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const pressingDaemon: MakePressingBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const makersDaemon: MakeMakersBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkits, roles)
 

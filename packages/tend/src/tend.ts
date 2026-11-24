@@ -27,6 +27,7 @@ import { thrownWords as wordsOf, within, type Branch, type Push, type World } fr
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
+import { inItsOwnNameRefusal } from "./press"
 import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
@@ -244,6 +245,10 @@ export const openTend = (opening: Opening): Opened => {
       const parsed = kind.parse(text)
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
+  const inItsOwnName = (verb: () => Promise<Answer>): Promise<Answer> => {
+    const why = inItsOwnNameRefusal(caller, madeBy, toolkit)
+    return why === null ? verb() : Promise.resolve(refused("denied", why))
+  }
   const notThePerson = (words: string, verb: () => Promise<Answer>): Promise<Answer> => (caller.kind === "person" ? Promise.resolve(refused("invalid", words)) : verb())
   const placed = (place: Place, verb: () => Promise<Answer>): Promise<Answer> => {
     if (place === "inside") return verb()
@@ -316,9 +321,9 @@ export const openTend = (opening: Opening): Opened => {
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),
     draw: (region, view) => spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view)),
-    drawAsCaller: (region, view) => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)),
+    drawAsCaller: (region, view) => inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view))),
     page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, toolkit, id, pageId, body))),
-    pageAsCaller: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, null, id, pageId, body))),
+    pageAsCaller: (region, page, body) => inItsOwnName(() => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, null, id, pageId, body)))),
     propose: (edit) => {
       if (caller.kind !== "tendy") return Promise.resolve(refused("denied", PROPOSED_BY_ITS_TENDY))
       const read = decodeWith(editCodec, edit)

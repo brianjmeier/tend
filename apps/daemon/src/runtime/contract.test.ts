@@ -2,7 +2,7 @@ import { contract } from "../../../../packages/tend/src/testing/index"
 import boardToolkit from "../../../../toolkits/board/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
 import valuesToolkit from "../../../../toolkits/values/index"
-import { commentingDaemon, daemonBench, namingDaemon, pressingDaemon, proposingDaemon, valuesDaemon } from "./test-support/bench"
+import { commentingDaemon, daemonBench, makersDaemon, namingDaemon, pressingDaemon, proposingDaemon, valuesDaemon } from "./test-support/bench"
 
 contract.calls(daemonBench)
 contract.stores(daemonBench)
@@ -23,6 +23,6 @@ contract.proposals(proposingDaemon)
 contract.boardStarts(proposingDaemon)
 contract.comments(commentingDaemon)
 contract.pressing(pressingDaemon)
-contract.makers(pressingDaemon, boardToolkit)
+contract.makers(makersDaemon, boardToolkit)
 contract.values(valuesDaemon, valuesToolkit)
 contract.baseReads(daemonBench, gardenToolkit)
