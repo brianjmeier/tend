@@ -287,6 +287,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     void ran
       .then((outcome) => {
         if (outcome.kind === "crashed") return failed(unit, "crashed", new Error(outcome.words))
+        if (outcome.kind === "failed") return failed(unit, "failed", new Error(outcome.refusal.why))
         const first = refusals[0]
         if (first !== undefined) return failed(unit, `was refused ${first.call}`, new Error(first.why))
         worked(unit)

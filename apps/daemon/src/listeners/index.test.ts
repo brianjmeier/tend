@@ -5,7 +5,7 @@ import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
 import { admission } from "../../../../packages/tend/src/admission"
-import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
+import { done, doneAll, refused, type Outcome } from "../../../../packages/tend/src/answers"
 import { type ListenerDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
@@ -83,7 +83,7 @@ type Tally = {
   readonly looks: string[]
   readonly hands: { readonly caller: Caller; readonly madeBy: MadeBy }[]
   answer: () => Promise<Json>
-  then: (tend: Tend) => Promise<void>
+  then: (tend: Tend) => Promise<void | Outcome>
   read: (tend: Tend) => Promise<Json>
 }
 
@@ -104,7 +104,8 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
           return t.answer()
         },
         then: async (tend: Tend) => {
-          await t.then(tend)
+          const said = await t.then(tend)
+          if (typeof said === "object") return said
           await tend.store.update("n", (now) => (typeof now === "number" ? now : 0) + 1)
           return { kind: "settled" }
         },
@@ -689,6 +690,17 @@ describe("what a listener last did, kept beside its last look", () => {
     expect(d.schedule.ran(STOCKER)).toEqual([{ of: LOOK, every: MINUTE, looked: ranAt(4), acted: ranAt(4), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
     expect(d.schedule.ran(HOME)).toEqual([])
     await d.stop()
+  })
+
+  test("a listener whose act answers that it failed is kept as failed and told to its Tendy, as a crash is, never taken as having worked", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.then = async () => ({ kind: "failed", refusal: { kind: { kind: "unreachable" }, why: "GitHub answered HTTP 502" } })
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    await stepped(d, MINUTE)
+    await d.stop()
+    expect([d.told.map((one) => one.words), d.schedule.ran(STOCKER)[0]?.failed]).toEqual([["The listener tally.look of the toolkit tally, which your role picks, failed: GitHub answered HTTP 502"], { at: ranAt(2), what: "failed", why: "GitHub answered HTTP 502" }])
   })
 
   test("a listener that fails twice in a row tells its Tendy once, and keeps the second failure's time and words", async () => {
