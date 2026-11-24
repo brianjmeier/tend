@@ -51,6 +51,7 @@ export const refusalServed = (status: number, kind: string, why: string): Served
 
 const NOT_SIGNED = "the pairing was not signed for this daemon"
 const PROVED_ALREADY = "this line has proved its phone already"
+export const NOT_REMOVED = "the Mac could not remove this phone from its list, so it may still list it"
 const RPC = "/v1/rpc/"
 const UNPAIR = `${RPC}phone.unpair`
 
@@ -161,7 +162,12 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     letGo()
     letGo = () => {}
     removal ??= devices.unpair(device.id)
-    if (!(await removal)) return { served: refusalServed(401, "unauthorized", PHONE_REVOKED), then: { code: REFUSED_CODE, reason: TOLD.revoked } }
+    const removed = await removal.catch((error: unknown) => {
+      report("removing a phone that asked to be removed", error)
+      return null
+    })
+    if (removed === null) return { served: refusalServed(500, "machine", NOT_REMOVED), then: { code: BROKEN_CODE, reason: TOLD.lineDone } }
+    if (!removed) return { served: refusalServed(401, "unauthorized", PHONE_REVOKED), then: { code: REFUSED_CODE, reason: TOLD.revoked } }
     return { served: { kind: "whole", status: 200, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify(done("unpaired", device.id))) }, then: { code: DONE_CODE, reason: TOLD.lineDone } }
   }
 

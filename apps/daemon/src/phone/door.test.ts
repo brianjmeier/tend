@@ -6,7 +6,7 @@ import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { Serve } from "../../../../packages/world/src/index"
 import type { Device } from "./devices"
 import { DOOR_REQUESTS } from "../../../../packages/protocol/src/phone"
-import { DONE_CODE, REFUSED_CODE, sealedDoor, type DoorDevices } from "./door"
+import { BROKEN_CODE, DONE_CODE, NOT_REMOVED, REFUSED_CODE, sealedDoor, type DoorDevices } from "./door"
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone"
 import { TOLD } from "./told"
 import { relayLink } from "./link"
@@ -95,7 +95,7 @@ test("an ask refused because the door is busy has its body dropped, and the line
   expect([busy.status, answered.every((one) => one.status === 200), after.status]).toEqual([503, true, 200])
 })
 
-type Unpairing = { readonly client: SealedClient; readonly calls: () => number; readonly asked: () => boolean; readonly settle: (removed: boolean) => void; readonly revoke: () => void; readonly stream: () => AbortSignal | null; readonly stop: () => void }
+type Unpairing = { readonly client: SealedClient; readonly calls: () => number; readonly asked: () => boolean; readonly settle: (removed: boolean) => void; readonly fail: (why: string) => void; readonly revoke: () => void; readonly stream: () => AbortSignal | null; readonly stop: () => void }
 
 const unpairing = async (): Promise<Unpairing> => {
   const fake = fakeWorld(FAKE_START)
@@ -161,6 +161,7 @@ const unpairing = async (): Promise<Unpairing> => {
     calls: () => calls,
     asked: () => calls > 0,
     settle: (removed) => removal.resolve(removed),
+    fail: (why) => removal.reject(new Error(why)),
     revoke: () => {
       holding = false
       for (const end of [...ends]) end()
@@ -199,4 +200,16 @@ test("two unpairings on one line remove the phone once, and the line ends as don
   const ended = await side.client.closed
   side.stop()
   expect([answered.status, side.calls(), ended]).toEqual([200, 1, { code: DONE_CODE, reason: TOLD.lineDone }])
+})
+
+test("an unpairing the Mac could not carry out says so to the phone and ends that line, so no line is left open that a later revoke would miss, and an open stream on it stops", async () => {
+  const side = await unpairing()
+  await side.client.firstLines("GET", "/v1/data/stream", null, 1)
+  const unpaired = side.client.request("POST", "/v1/rpc/phone.unpair", {})
+  await until(side.asked)
+  side.fail("the disk is full")
+  const answered = await unpaired
+  const ended = await side.client.closed
+  side.stop()
+  expect([answered.status, JSON.parse(new TextDecoder().decode(answered.body)), ended, side.stream()?.aborted]).toEqual([500, { error: { kind: "machine", why: NOT_REMOVED } }, { code: BROKEN_CODE, reason: TOLD.lineDone }, true])
 })
