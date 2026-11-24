@@ -1,7 +1,7 @@
 import type { Answer, At, CheckId, Hand, Refusal, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import type { TurnEvents } from "../../../../packages/programs/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { Allowed, Checked, Checker, Gated, GatedCall, TendyLookup } from "../../../../packages/tend/src/ports"
+import type { Allowed, Checked, Checker, Gated, GatedCall, Stands, TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { nowAt, type World } from "../../../../packages/world/src/index"
 
@@ -64,7 +64,7 @@ type Deciding = {
 
 type Held = {
   stretch: number
-  refused: { readonly key: string; readonly label: string }[]
+  refused: { readonly key: string; readonly label: string; readonly stands: Stands }[]
   stopped: boolean
   passes: Pass[]
   readonly standing: Map<string, readonly Allowed[]>
@@ -201,10 +201,10 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       .then(() => checker.check(call))
       .catch((error: unknown): Outcome => ({ kind: "failed", reason: `Nobody could judge this call, so it did not run: ${wordsOf(error)}` }))
 
-  const counted = async (tendy: TendyId, gated: Gated, stretch: number, reason: string): Promise<string> => {
+  const counted = async (tendy: TendyId, gated: Gated, stretch: number, reason: string, stands: Stands): Promise<string> => {
     const h = held.get(tendy)
     if (h === undefined || h.stretch !== stretch) return `${reason}\n\n${EARLIER}`
-    h.refused.push({ key: keyOf(gated), label: labelOf(gated) })
+    h.refused.push({ key: keyOf(gated), label: labelOf(gated), stands })
     const count = h.refused.length
     const deaf = heardFailure === null ? "" : `\n\nTend stopped hearing the person's messages (${heardFailure}), so these refusals are not reset when the person speaks.`
     return `${(await footed(tendy, h, count, reason))}${deaf}`
@@ -228,7 +228,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     const h = held.get(tendy)
     if (decided.kind === "allowed" && onlyReads(call.gated) && h !== undefined && h.stretch === stretch) h.standing.set(keyOf(call.gated), decided.allowed)
     if (outcome.kind !== "refused") return judgmentOf(call.check, decided)
-    return { kind: "refused", reason: await counted(tendy, call.gated, stretch, outcome.reason), by: outcome.by }
+    return { kind: "refused", reason: await counted(tendy, call.gated, stretch, outcome.reason, outcome.stands), by: outcome.by }
   }
 
   const settleLate = async (d: Deciding, outcome: Outcome): Promise<void> => {
@@ -251,7 +251,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       return
     }
     if (outcome.kind === "refused") {
-      answer({ kind: "refused", reason: await counted(d.tendy, d.call.gated, d.stretch, outcome.reason), by: outcome.by })
+      answer({ kind: "refused", reason: await counted(d.tendy, d.call.gated, d.stretch, outcome.reason, outcome.stands), by: outcome.by })
       return
     }
     answer(judgmentOf(d.check, decided))
@@ -282,9 +282,9 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       put(call, pass.decided)
       return { kind: "allowed", allowed: pass.allowed }
     }
-    if (h.refused.some((one) => one.key === key)) {
+    if (h.refused.some((one) => one.key === key && one.stands !== "while what it read is so")) {
       put(call, { kind: "refused", reason: REPEATED, by: null })
-      return { kind: "refused", reason: await counted(tendy, call.gated, h.stretch, REPEATED), by: null }
+      return { kind: "refused", reason: await counted(tendy, call.gated, h.stretch, REPEATED, "until the person speaks"), by: null }
     }
     const d = h.deciding.find((one) => one.key === key && one.stretch === h.stretch) ?? begin(call, tendy, key, h)
     const pendingOn = (): void => {

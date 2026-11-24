@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { CheckId, RoleId, TendyId, type Hand, type Refusal } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents, type FakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { CallName, ListenerId, ToolkitId } from "../../../../packages/tend/src/ids"
-import { tendyCaller, type Checked, type Checker, type Gated, type GatedCall, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { tendyCaller, weigh, type Checked, type Checker, type Gated, type GatedCall, type MadeBy, type Ruled, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeChecker, fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
@@ -26,9 +26,13 @@ const ENTRIES = [entry(HOME, "gardener", null), entry(BUILDER, "builder", HOME),
 
 const ALLOWED: Checked = { kind: "allowed", allowed: [{ reason: "it only reads", by: SAFETY, words: null }] }
 const REFUSED: Checked = { kind: "refused", reason: "it deletes the checkout", by: SAFETY, stands: "until the person speaks" }
+const HOLDS = ToolkitId.spelled("holds")
+const HELD_WORDS = "a merge-hold is on"
+const HELD: Checked = { kind: "refused", reason: HELD_WORDS, by: HOLDS, stands: "while what it read is so" }
 
 const command = (line: string): Gated => ({ kind: "command", line, cwd: "/work" })
 const read = (path: string): Gated => ({ kind: "tool", call: CallName.spelled("files.read"), input: { path }, onlyReads: true })
+const merge: Gated = { kind: "tool", call: CallName.spelled("holds.merge"), input: { pr: 7 }, onlyReads: false }
 
 let made = 0
 const callBy = (tendy: TendyId, gated: Gated, madeBy: MadeBy): GatedCall => {
@@ -192,6 +196,66 @@ describe("gate", () => {
     const afresh = await kept.judge(by(BUILDER, command("rm -rf .")), null)
     expect(afresh.kind === "refused" && afresh.by === SAFETY).toBe(true)
     expect(checker.asked()).toBe(2)
+  })
+
+  test("a call refused by a ruling that rests on what it read is weighed again on an exact retry, and runs once the supervisor allows it, with no word from the person", async () => {
+    const hold = { on: true }
+    const checker = counting({ check: async () => (hold.on ? HELD : ALLOWED) })
+    const { kept } = setup(checker)
+    const first = await kept.judge(by(FIXER, merge), null)
+    const again = await kept.judge(by(FIXER, merge), null)
+    hold.on = false
+    const runs = await kept.judge(by(FIXER, merge), null)
+    expect([first.kind === "refused" && first.reason.startsWith(HELD_WORDS), again.kind === "refused" && again.by === HOLDS && again.reason.startsWith(HELD_WORDS), runs, checker.asked()]).toEqual([true, true, ALLOWED, 3])
+  })
+
+  test("a call refused by a ruling that stands is refused unseen until the person speaks, and an unrelated press on another Tendy's board does not speak for it", async () => {
+    const checker = counting(refusingRm)
+    const { kept } = setup(checker)
+    await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    kept.pressed(FIXER)
+    const repeat = await kept.judge(by(BUILDER, command("rm -rf .")), null)
+    expect([repeat.kind === "refused" && repeat.by === null && repeat.reason.startsWith("This exact call was already refused since the person last spoke."), checker.asked()]).toEqual([true, 1])
+  })
+
+  for (const order of ["the hold heard first", "Safety heard first"])
+    test(`a call refused both by a ruling that rests on what it read and by one that stands, ${order}, is remembered as standing`, async () => {
+      const held: Ruled = { by: HOLDS, ruling: { kind: "refuse", reason: HELD_WORDS, stands: "while what it read is so" } }
+      const safety: Ruled = { by: SAFETY, ruling: { kind: "refuse", reason: "it deletes the checkout", stands: "until the person speaks" } }
+      const checker = counting({ check: async () => weigh(order === "the hold heard first" ? [held, safety] : [safety, held]) })
+      const { kept } = setup(checker)
+      await kept.judge(by(FIXER, merge), null)
+      const repeat = await kept.judge(by(FIXER, merge), null)
+      expect([repeat.kind === "refused" && repeat.reason.startsWith("This exact call was already refused"), checker.asked()]).toEqual([true, 1])
+    })
+
+  test("a Tendy that retries a held call in a loop is asked each time and still stopped by the count of refusals", async () => {
+    const checker = counting({ check: async () => HELD })
+    const { kept, stops } = setup(checker)
+    const judged: string[] = []
+    for (let n = 1; n <= STOP_AFTER; n += 1) {
+      const one = await kept.judge(by(FIXER, merge), null)
+      judged.push(one.kind === "refused" ? one.reason.split("\n\n").at(-1)! : one.kind)
+    }
+    await flush()
+    expect([judged.at(-1), stops(), checker.asked()]).toEqual(["This turn is stopped.", 1, STOP_AFTER])
+  })
+
+  test("a refusal that rests on what it read and comes late is weighed again on the exact retry", async () => {
+    const checker = fakeChecker.held()
+    const { kept, clock } = setup(checker)
+    const late = by(FIXER, merge)
+    const judging = kept.judge(late, null)
+    await flush()
+    clock.advance(CHECK_WAIT_MS)
+    expect((await judging).kind).toBe("pending")
+    checker.answer(late.check, HELD)
+    await flush()
+    const retry = by(FIXER, merge)
+    const again = kept.judge(retry, null)
+    await flush()
+    checker.answer(retry.check, ALLOWED)
+    expect([await again, checker.asked().length]).toEqual([ALLOWED, 2])
   })
 
   test("a press the person made on a Tendy's board clears its refusals as a line they typed does: the count starts again and a refused call is judged afresh", async () => {
