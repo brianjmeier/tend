@@ -1,4 +1,4 @@
-import { filledInput, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
+import { bindsSource, filledInput, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { CallName, toolkitOf } from "./ids"
 import { canonical, type Caller, type MadeBy } from "./ports"
@@ -80,6 +80,17 @@ export const drawerOf = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | nu
   if (toolkit === null) return null
   const pressed = caller.kind === "person" && madeBy.kind === "pressed" && ranBy(madeBy.pressed.tool) === toolkit
   return caller.kind === "toolkit" || pressed ? { board: caller.garden, made: { kind: "toolkit", toolkit } } : null
+}
+
+const FILLED_BY_TENDY = ["garden.canvas", "garden.drawing"]
+
+export const fillable = (board: GardenBoard): readonly RegionId[] => board.template.regions.filter(bindsSource).filter((one) => FILLED_BY_TENDY.includes(one.source.name)).map((one) => one.id as RegionId)
+
+export const regionRefusal = (name: string, board: GardenBoard, region: RegionId): string | null => {
+  const open = fillable(board)
+  if (open.includes(region)) return null
+  if (open.length === 0) return `${name}'s board leaves no region to ${name} to fill, so "${region}" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`
+  return `${name}'s board has no region "${region}" left to ${name} to fill: ${name} can fill ${open.join(", ")}`
 }
 
 export const drawnRefusal = (view: View, inputOf: InputOf): string | null => {

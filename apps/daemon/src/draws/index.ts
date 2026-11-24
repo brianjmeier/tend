@@ -1,6 +1,6 @@
-import { bindsSource, decodeWith, list, madeOrUnknown, maker, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { decodeWith, list, madeOrUnknown, maker, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
-import { heldPress, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
+import { fillable, heldPress, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
 import { shownBoard, type Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -12,8 +12,6 @@ export const PAGE_CHARS = 131_072
 export const VIEW_CHARS = 131_072
 
 export const TENDY_BYTES = 2 * 1024 * 1024
-
-const FILLED_BY_TENDY = ["garden.canvas", "garden.drawing"]
 
 export type DrawsOptions = {
   readonly writer: Writer
@@ -57,8 +55,6 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
   return read.kind === "decoded" ? { kind: "kept", part: read.value } : { kind: "unread" }
 }
 
-const fillable = (board: GardenBoard): readonly RegionId[] => board.template.regions.filter(bindsSource).filter((one) => FILLED_BY_TENDY.includes(one.source.name)).map((one) => one.id as RegionId)
-
 const pointsAt = (view: View, tendy: TendyId, page: PageId): boolean => view.kind === "page" && view.tendy === tendy && view.page === page
 
 const filled = (part: Part, fill: Fill): readonly Fill[] =>
@@ -99,13 +95,6 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
     return placed.kind === "here" ? { name: placed.name, board: shownBoard(doc, tendy, placed.starter) } : null
   }
 
-  const regionRefusal = (name: string, board: GardenBoard, region: RegionId): Answer | null => {
-    const open = fillable(board)
-    if (open.includes(region)) return null
-    if (open.length === 0) return refused("invalid", `${name}'s board leaves no region to ${name} to fill, so "${region}" cannot be filled: a region bound to garden.canvas or garden.drawing is one a Tendy fills`)
-    return refused("invalid", `${name}'s board has no region "${region}" left to ${name} to fill: ${name} can fill ${open.join(", ")}`)
-  }
-
   const fill = async (tendy: TendyId, region: RegionId, change: Change, answer: Answer): Promise<Answer> => {
     const outcome: { answer: Answer; wrote: boolean } = { answer, wrote: false }
     await writer.commit((doc) => {
@@ -116,7 +105,7 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
       const name = placed.name
       const wrong = regionRefusal(name, shownBoard(doc, tendy, placed.starter), region)
       if (wrong !== null) {
-        outcome.answer = wrong
+        outcome.answer = refused("invalid", wrong)
         return new Map()
       }
       const held = heldAt(doc, tendy)

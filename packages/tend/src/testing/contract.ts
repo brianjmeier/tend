@@ -2266,6 +2266,18 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       expect([answers.filter((one) => one.kind === "done").length, answers.filter((one) => one.kind === "refused").map(ownWords), read.filter((held) => held === 1).length]).toEqual([32, ["your garden holds 32 values, as many as a garden holds: nothing was made"], 32])
     })
 
+    for (const first of ["the refused make", "the drawn make"])
+      test(`a make into a region its board lacks, at once with one that can be drawn, ${first} called first, leaves the values as if it were never called, and the other's answer is true`, async () => {
+        const b = await make([kit], [plain("lead", [])])
+        const lead = await b.wear("lead")
+        const nowhere = () => lead.call("values.make", { ...hold, region: RegionId.spelled("nowhere") })
+        const drawn = () => lead.call("values.make", hold)
+        const [failed, kept] = first === "the refused make" ? await Promise.all([nowhere(), drawn()]) : await Promise.all([drawn(), nowhere()]).then(([one, other]) => [other, one])
+        const read = await lead.call("values.read", { name: "merge-hold" })
+        const shown = JSON.stringify((await b.drawnOn(tendyOf(lead))).filter((one) => one.region === HOLDS).at(-1)?.view ?? null)
+        expect([kindOf(failed!), kept, nearest(read, "setting"), shown.includes('"label":"Turn off"')]).toEqual(["invalid", { kind: "done", done: { made: "merge-hold", setting: "on", board: "drawn" } }, "on", true])
+      })
+
     test("a press on a child's board for a name only the garden above it holds is refused, and the value above is unchanged", async () => {
       const b = await make([kit], [plain("lead", []), plain("fixer", [])])
       const lead = await b.wear("lead")

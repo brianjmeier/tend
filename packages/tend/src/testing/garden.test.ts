@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, json, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { fixtureRole, fixtureToolkit, garden } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
@@ -510,9 +510,9 @@ describe("listeners, draws and the repository", () => {
     const g = planted()
     const tend = g.wear("planner")
     const view = { kind: "prose", markdown: "Nine to six." } as const
-    expect(await tend.draw("main", view)).toEqual(done("drawn", "main"))
+    expect(await tend.draw("canvas", view)).toEqual(done("drawn", "canvas"))
     expect(kindOf(await tend.draw("a region", view))).toBe("invalid")
-    await tend.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
+    await tend.page("canvas", "plan", { kind: "markdown", markdown: "# Plan" })
     const to = parseRefName("refs/heads/planning") as RefName
     expect(await tend.push({ to, lease: null })).toEqual(done("pushed", to))
     const squashed = await tend.squash(parseBranch("main") as Branch, "Plan the week")
@@ -520,6 +520,18 @@ describe("listeners, draws and the repository", () => {
     const record = g.record()
     expect([record.draws.length, record.pages.length, record.pushes.length, record.squashes.length]).toEqual([1, 1, 1, 1])
     expect(record.pushes[0]?.by).toEqual(tend.caller.who)
+  })
+
+  test("a draw or a page into a region the board does not leave to its Tendy is refused in the daemon's words, and nothing is kept", async () => {
+    const g = planted()
+    const tend = g.wear("planner")
+    const who = tend.caller.who
+    const name = who.kind === "tendy" ? getTendy(g.roster.roster(), who.tendy)!.name : ""
+    const view = { kind: "prose", markdown: "Nine to six." } as const
+    const words = `${name}'s board has no region "nowhere" left to ${name} to fill: ${name} can fill canvas`
+    expect(await tend.draw("nowhere", view)).toEqual(refused("invalid", words))
+    expect(await tend.page("nowhere", "plan", { kind: "markdown", markdown: "# Plan" })).toEqual(refused("invalid", words))
+    expect([g.record().draws.length, g.record().pages.length]).toEqual([0, 0])
   })
 
   test("a Tendy's give is kept with its hand and answers a receipt; the person's is refused, and a missing file is refused in words", async () => {

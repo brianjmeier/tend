@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, done, ListenerId, queued, refused, type Answer, type GatedCall, type Json, type Ruling, type Tend, type RoleId, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
+import { startedBy } from "../../packages/protocol/src/index"
+
 import safetyRulesToolkit, { safetyRules } from "./index"
 import { CHECKS_PER_REVIEWER, POLL_MS, STANDING_BRIEF, WAIT_MS } from "./review"
 
@@ -29,7 +31,7 @@ const reviewing = {
 } satisfies Toolkit
 
 const plain = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const shelf = defineToolkit({
   id: "shelf",
@@ -347,10 +349,11 @@ describe("an allow that rests on a press the person made", () => {
   })
 
   test("a press made on the board of a Tendy above it is the person's word too", async () => {
-    const { g, planner } = bench()
-    await pressed(g, g.home, "shelf.put", { item: "cup" })
+    const { g, planner: lead, id } = bench()
+    const planner = g.tendOf(startedBy(await lead.start("planner", "shelve what the lead asks", "inside"))!)
+    expect(kindOf(await pressed(g, id, "shelf.put", { item: "cup" }))).toBe("done")
     const { answer, check, reviewer } = await checking(g, planner, "cup")
-    expect(await verdict(g, reviewer, citing(check, [{ tendy: g.home, tool: "shelf.put", input: '{"item":"cup"}' }]))).toEqual(done("kept", check))
+    expect(await verdict(g, reviewer, citing(check, [{ tendy: id, tool: "shelf.put", input: '{"item":"cup"}' }]))).toEqual(done("kept", check))
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"))
   })
 

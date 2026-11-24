@@ -29,24 +29,24 @@ describe("board.page", () => {
   test("fills a region with an html page as the caller", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
-    const answer = await drawer.call("board.page", { region: "main", page: "plan", html: "<h1>Plan</h1>" })
-    expect(answer).toEqual(doneAll({ drawn: "plan", region: "main" }))
-    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "main", page: "plan", body: { kind: "html", html: "<h1>Plan</h1>" } }] as never)
+    const answer = await drawer.call("board.page", { region: "canvas", page: "plan", html: "<h1>Plan</h1>" })
+    expect(answer).toEqual(doneAll({ drawn: "plan", region: "canvas" }))
+    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "plan", body: { kind: "html", html: "<h1>Plan</h1>" } }] as never)
   })
 
   test("fills a region with a markdown page as the caller", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
-    await drawer.call("board.page", { region: "notes", page: "today", markdown: "# Today" })
-    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "notes", page: "today", body: { kind: "markdown", markdown: "# Today" } }] as never)
+    await drawer.call("board.page", { region: "canvas", page: "today", markdown: "# Today" })
+    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "today", body: { kind: "markdown", markdown: "# Today" } }] as never)
   })
 
   test("a page with both html and markdown, or neither, is refused and nothing is drawn", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
     const inputs: readonly Json[] = [
-      { region: "main", page: "plan", html: "<p>a</p>", markdown: "a" },
-      { region: "main", page: "plan" },
+      { region: "canvas", page: "plan", html: "<p>a</p>", markdown: "a" },
+      { region: "canvas", page: "plan" },
     ]
     for (const input of inputs) expect(kindOf(await drawer.call("board.page", input))).toBe("invalid")
     expect(g.record().pages).toEqual([])
@@ -56,14 +56,14 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "two words", page: "plan", markdown: "a" }))).toBe("invalid")
-    expect(kindOf(await drawer.call("board.page", { region: "main", page: "", markdown: "a" }))).toBe("invalid")
+    expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "", markdown: "a" }))).toBe("invalid")
     expect(g.record().pages).toEqual([])
   })
 
   test("no shape operation is a board call: shapes in the input are refused", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
-    expect(kindOf(await drawer.call("board.page", { region: "main", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
+    expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
     expect(Object.keys(board.tools).sort()).toEqual(["add", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "show", "threads"])
   })
 })
@@ -324,7 +324,7 @@ describe("admission", () => {
     const g = planted()
     const blind = g.wear("blind")
     const inputs: readonly [string, Json][] = [
-      ["board.page", { region: "main", page: "plan", markdown: "a" }],
+      ["board.page", { region: "canvas", page: "plan", markdown: "a" }],
       ["board.draw", { region: "canvas", view: JSON.stringify({ kind: "prose", markdown: "a" }) }],
       ["board.reply", { thread: "th-1", body: "b" }],
       ["board.resolve", { thread: "th-1" }],

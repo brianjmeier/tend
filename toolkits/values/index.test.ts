@@ -1,15 +1,32 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, doneAll, getTendy, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
+import { defineRole, defineToolkit, doneAll, getTendy, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
 import { contract, garden, type Garden, type MakeValuesBench } from "tend/testing"
 
 import { startedBy } from "../../packages/protocol/src/index"
 
 import values, { LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
 
-const role = (id: string) => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const drawing = (id: string, row: number) => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: id } } })
 
-const planted = () => garden({ toolkits: [values], roles: [role("lead"), role("fixer")] })
+const deck = defineToolkit({
+  id: "deck",
+  name: "Deck",
+  settings: [],
+  secrets: [],
+  tools: {},
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  components: { values: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }, drawing("holds", 2), drawing("notes", 3)] },
+  ended: async () => {},
+})
+
+const role = (id: string) => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "deck.values", helpers: [], carries: [], worksIn: { kind: "folder" } })
+
+const planted = () => garden({ toolkits: [values, deck], roles: [role("lead"), role("fixer")] })
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 
