@@ -4,7 +4,7 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
 letter of PR-6, PRESS-1 and DRAW-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -1209,6 +1209,47 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
 - **Check:** `packages/protocol/src/garden-template.test.ts`,
   `apps/daemon/src/boards/index.test.ts`, `packages/view/src/fill.test.ts`;
   a test beside `apps/app/src/regions/regions.tsx`. Demo.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed.
+  - **A region shows a declared component by name,** written
+    `<toolkit>.<name>` with no source of its own. Its regions are drawn
+    inside the region's cell, on the component's own grid, with no
+    frame of their own. A component with one region shows one title:
+    the outer one, or its region's own when the outer has none.
+  - **Narrow, it becomes a column.** A component lays itself out by its
+    own width, not the window's: under about 50rem its regions stack.
+    On a phone they are part of the list.
+  - **Bounds, one owner.** A component shows others at most three deep
+    and draws at most 48 regions, counting those inside what it shows;
+    past either it is refused when its folder loads, shipped toolkits
+    included. A board draws at most 96: a proposal past that is refused
+    in words, and on a kept board the region that crosses it says so
+    and the rest draw. One walk beside `COMPONENT_DEPTH` in
+    `packages/protocol/src/garden-template.ts` counts all of it.
+  - **A component that shows itself,** straight or through another, is
+    refused at load, naming the chain.
+  - **Trouble stays where it is.** One inner region in trouble is that
+    one region in trouble, with its path said ("Region "desk":
+    pr.desk's region "left": …"); the regions beside it draw. A
+    component whose toolkit is gone says so in its region.
+  - **An inner source must be one the garden has.** A component whose
+    inner region reads a source that is not in the catalogue is in
+    trouble with the sources named.
+  - **Two tools for an agent.** `board.add` proposes a region of a
+    component Tend draws, with its source; `board.show` proposes one a
+    toolkit declared, by name. The Gardener and the Builder pick both.
+    A name nobody declares is refused with the closest declared names.
+  - **A drawing or a canvas is not shown inside a component.** They
+    show on a board's own regions; inside, the region says so.
+  - **Proved** in `tests/own`: the greeting toolkit's two components
+    show the same small one in different places. And my look at the
+    page at 1440, 1024 and 600 wide and on a phone.
+  - **The wire's mark moved,** since a Tendy is now listed with the
+    components its board shows. A phone app built before this says the
+    Mac is newer and what to install.
+  - **Left:** a board's troubles and listing are worked out again on
+    each reading, for every board, with nothing kept between. It is
+    bounded by the 96, and a cache needs its own owner. Demo owed.
 - **Needs:** COMP-1.
 
 ### COMP-4. A component and a source take parameters
