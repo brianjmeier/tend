@@ -246,7 +246,7 @@ export const openTend = (opening: Opening): Opened => {
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
   const inItsOwnName = (verb: () => Promise<Answer>): Promise<Answer> => {
-    const why = inItsOwnNameRefusal(caller, madeBy, toolkit)
+    const why = inItsOwnNameRefusal(caller, madeBy)
     return why === null ? verb() : Promise.resolve(refused("denied", why))
   }
   const notThePerson = (words: string, verb: () => Promise<Answer>): Promise<Answer> => (caller.kind === "person" ? Promise.resolve(refused("invalid", words)) : verb())

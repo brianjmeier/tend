@@ -2532,31 +2532,50 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       expect([await writer.call("pen.write", {}), await b.drawnOn(own)]).toEqual([done("drawn", CANVAS), [{ region: CANVAS, view: written, made: { kind: "tendy", tendy: own } }]])
     })
 
-    test("a toolkit's listener may not draw in the name of a Tendy that called nothing: drawAsCaller and pageAsCaller are refused there and draw nothing, and its own draw names its toolkit; a listener the Tendy wrote that calls board.draw names the Tendy", async () => {
+    test("a Tendy's own listeners draw in its name through board.draw, the one its role has and the one it wrote; a toolkit's listener that draws names its toolkit", async () => {
       const seen: View = { kind: "prose", markdown: "Seen on the clock" }
       const mine: View = { kind: "prose", markdown: "Written by the Tendy's own listener" }
-      const answers: Answer[] = []
+      const roled: View = { kind: "prose", markdown: "Drawn by the role's listener" }
+      const always = async (): Promise<boolean> => true
       const clock = toolkit("clock", { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, [
         {
           id: "tick",
           every: MINUTE,
-          when: async () => true,
+          when: always,
           then: async (tend: Tend) => {
-            answers.push(await tend.drawAsCaller(CANVAS, seen), await tend.pageAsCaller(CANVAS, "seen", { kind: "markdown", markdown: "Seen" }), await tend.draw(CANVAS, seen))
+            await tend.draw(CANVAS, seen)
             return settled
           },
         },
       ])
-      const b = await make([board, clock], [plain("keeper", ["clock.nothing"]), plain("writer", ["board.draw"])])
+      const watching = role("watcher", ["board.draw"], {
+        listens: [
+          {
+            id: "watch",
+            every: MINUTE,
+            when: always,
+            then: async (tend: Tend) => {
+              await tend.call("board.draw", { region: CANVAS, view: JSON.stringify(roled) })
+              return settled
+            },
+          },
+        ],
+      })
+      const b = await make([board, clock], [plain("keeper", ["clock.nothing"]), plain("writer", ["board.draw"]), watching])
       const keeper = await b.wear("keeper")
       const writer = await b.wear("writer")
-      const source = "async (tend) => (await tend.call('board.draw', { region: 'canvas', view: '{\"kind\":\"prose\",\"markdown\":\"Written by the Tendy\\'s own listener\"}' })).kind"
+      const watcher = await b.wear("watcher")
+      const source = "async (tend) => (await tend.call('board.draw', { region: 'canvas', view: 'mine' })).kind"
       b.teach(source, async (tend) => (await tend.call("board.draw", { region: CANVAS, view: JSON.stringify(mine) })).kind)
       expect(await writer.listen({ id: "note", every: MINUTE, when: source, then: source })).toEqual(done("listening", "note"))
       await b.advance(MINUTE)
       await b.acted()
-      expect([answers.slice(0, 2), answers[2], await b.drawnOn(tendyOf(keeper))]).toEqual([Array(2).fill(refused("denied", DRAWN_IN_ITS_OWN_NAME)), done("drawn", CANVAS), [{ region: CANVAS, view: seen, made: { kind: "toolkit", toolkit: "clock" as never } }]])
-      expect((await b.drawnOn(tendyOf(writer))).at(-1)).toEqual({ region: CANVAS, view: mine, made: { kind: "tendy", tendy: tendyOf(writer) } })
+      const last = async (tend: Tend): Promise<DrawnOn | undefined> => (await b.drawnOn(tendyOf(tend))).at(-1)
+      expect([await last(keeper), await last(writer), await last(watcher)]).toEqual([
+        { region: CANVAS, view: seen, made: { kind: "toolkit", toolkit: "clock" as never } },
+        { region: CANVAS, view: mine, made: { kind: "tendy", tendy: tendyOf(writer) } },
+        { region: CANVAS, view: roled, made: { kind: "tendy", tendy: tendyOf(watcher) } },
+      ])
     })
 
     test("a handed part may not draw in the name of the Tendy that handed it: its holder's call draws nothing on the hander's board as the hander's own", async () => {
