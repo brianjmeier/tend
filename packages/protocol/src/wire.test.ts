@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { BuildId } from "./health"
-import { PHONE_CALLS } from "./phone"
+import { PHONE_CALLS, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
 import { THIS_WIRE, WIRE_MARK, WIRE_SHAPES, wireMarkOf, wireMet, type WireParts } from "./wire"
 
 const changed = (parts: WireParts, change: (copy: { -readonly [K in keyof WireParts]: WireParts[K] }) => void): string => {
@@ -30,6 +30,14 @@ test("a change to a call a phone makes, to any shape's fixture, or to what a pho
   ]
   expect(marks.filter((mark) => mark === WIRE_MARK)).toEqual([])
   expect(Object.keys(THIS_WIRE.calls).sort()).toEqual([...PHONE_CALLS].sort())
+})
+
+test("the sentences both ends compare as text are part of the mark, and rewording one moves it", () => {
+  expect(THIS_WIRE.line.said).toEqual([PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED])
+  const reworded = changed(THIS_WIRE, (copy) => {
+    copy.line = { ...copy.line, said: [`${PHONE_UNPAIRED}!`, PHONE_REVOKED, PHONE_NOT_PAIRED] }
+  })
+  expect(reworded).not.toBe(WIRE_MARK)
 })
 
 test("the order keys are written in does not move the mark", () => {

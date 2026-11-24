@@ -10,7 +10,7 @@
   },
   {
     "kind": "denied",
-    "why": "that pairing code is spent: start pairing again in the daemon's settings"
+    "why": "this pairing code no longer works"
   },
   {
     "kind": "answer",
@@ -24,6 +24,6 @@
   {
     "kind": "cut",
     "id": 2,
-    "why": "the daemon could not answer that"
+    "why": "Tend could not answer that"
   }
 ]
