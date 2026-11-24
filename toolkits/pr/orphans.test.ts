@@ -234,6 +234,10 @@ describe("a Fixer started for a pull request that ends before its holding is kep
 })
 
 describe("a Fixer the look started has spent its take", () => {
+  test("pr.held says a pull request may be held by being started to fix it", () => {
+    expect(pr.tools.held.says).toBe("The pull requests you hold: each you opened with pr.open, took with pr.take, or were started to fix.")
+  })
+
   test("it holds the pull request it was started for, and a take of another is refused, naming that one", async () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")))

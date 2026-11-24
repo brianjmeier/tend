@@ -5,7 +5,7 @@ import { answered, PR, refOf } from "./answers"
 
 export const TAKE_SAYS = "Hold a pull request you did not open, so its debts are yours to hear: refused while another Tendy holds it, naming that Tendy."
 
-export const HELD_SAYS = "The pull requests you hold: each you opened with pr.open or took with pr.take."
+export const HELD_SAYS = "The pull requests you hold: each you opened with pr.open, took with pr.take, or were started to fix."
 
 export const holdingTools = {
   take: defineTool({ says: TAKE_SAYS, input: PR, onlyReads: false, call: async (tend, input) => answered(await take(tend, refOf(input))) }),
