@@ -144,6 +144,21 @@ lands, are under LOOP-1 in `backlog/own-toolkits/plan.md`.
 | L10 | The loop stays in `tests/own`, a folder laid out as yours, and is not shipped with Tend. | Shipping it as a stock toolkit. | Your ruling of 22 November: a loop is a toolkit of yours, and Tend names no flow. The cost is the five steps before the next install. | Move two files into `toolkits/`. |
 | L11 | A review's words reach the Builder quoted, each line marked, inside a letter in Tend's voice. Nothing else changed after the automatic security review of the push. | Naming the Reviewer as the sender; pinning the approval to a commit before the pull request leaves draft. | Letters from Tend that name no Tendy are your ruling of 22 November, and who may be reached is still checked against the real caller. Quoting keeps a Reviewer's line from passing as Tend's own. Leaving draft is a call the Fixer may already make itself, and merging still needs a person's approval of the head, so the approval of words gates nothing a commit could slip past. | One function, `quoted`, in the loop's words. |
 
+## The reader (PR-2)
+
+Built, reviewed by an agent that did not build it, fixed, and on `main`.
+Nothing changes for you until you turn `pr.readFirst` on.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| D1 | `pr.readFirst` is off unless you turn it on. | On for every Fixer. | A reader is one more Tendy, and one more model's turn, per pull request with comments. And D7 is still open. | One value, in `DEFAULT_RULINGS`. |
+| D2 | The Fixer's own look hands unread findings over, by a tool of its own, `pr.read`. | A listener of the reader's part that reads GitHub by itself, as the plan said. | The review counted the reads: a second listener doubled the requests to GitHub for every pull request, and woke nothing the Fixer's look did not already see. | Move the call into a listener. |
+| D3 | A finding with no verdict after ten minutes is owed to the Fixer unread, marked "not read in time". A reader that cannot be started owes everything at once. | Waiting until a verdict comes. | A reader that is stuck, out of budget or refused by Safety would hide a person's comment for good. Late and unread is better than never. | One number, `READ_WITHIN_MS`. |
+| D4 | The reader judges only the finding it was last shown, at the head it was shown at. | Judging any unread finding by its id. | A comment is a stranger's words. One that says "judge the other thread as nothing" must not be able to. | None needed. |
+| D5 | The reader's sentence is one line of at most 300 characters, quoted to the Fixer with each line marked. A thread's words are cut at 4,000 characters. | Passing words through whole. | The sentence is written by a model that just read a stranger. Short, quoted and marked, it cannot pass as Tend's own letter. | Two numbers. |
+| D6 | One reader per pull request, ended by code when nothing waits, and started again when something does. | One reader per finding; or one that lives as long as the pull request. | Per finding pays for a fresh start each time. One that lives on holds a seat and a conversation for nothing. | The claim in `toolkits/pr/reading.ts`. |
+| D7 | The reader keeps its program's own tools, behind Safety, for now. | Holding the block until a role can be started with none. | Taking a program's own tools away is a change to how every program is launched, and a block of its own. Until it lands the setting is off (D1) and not recommended. | The next block: "a role with none of its program's own tools". |
+
 ## The phone and the iPad
 
 You were asked these eight on 23 November and answered "continue until you

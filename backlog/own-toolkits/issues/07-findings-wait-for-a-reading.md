@@ -18,3 +18,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 
 - 2026-11-22: the reader's two tools are a part the `pr` toolkit hands to the reader it starts, so the `reader` role holds no tool of its own and no other Tendy is listed them. PR-2 in the plan.
 - 2026-11-22: PR-1 is built without its setting: `pr.readFirst` is declared with the reader, PR-2, since with it on and no reader every comment stayed unread for good.
+- 2026-11-24: PR-2 is built, reviewed by an agent that did not build it, fixed, and on `main`. With `pr.readFirst` on, a Fixer's unread findings are read by one reader inside its garden, which judges only the finding it was last shown; a finding not read in ten minutes is owed unread. The setting is off unless turned on. Left: the reader still holds its program's own tools behind Safety, so the setting is not yet recommended.

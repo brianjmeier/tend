@@ -4,7 +4,7 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, EX-1, PR-1, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
 letter of PR-6, PRESS-1 and DRAW-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -960,6 +960,51 @@ review-loop                       started by a call; belongs to the Tendy that c
   The same finding is told once per head. A verdict outside the three is
   refused with words.
 - **Check:** `roles/reader/index.test.ts`, `roles/fixer/index.test.ts`.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed. The setting `pr.readFirst` is declared with it, and is off
+  unless you turn it on.
+  - **How a finding reaches the reader.** The Fixer's own look at its
+    pull request, on the clock, already reads GitHub. With something
+    unread it calls a tool of its own, `pr.read`, with the head and the
+    findings. That tool starts the reader, or mails it "N more findings
+    wait" when one is alive, once per finding per head. No listener of
+    the toolkit or of the reader's part reads GitHub: the only reads are
+    the Fixer's look and the reader's own two tools.
+  - **One reader per pull request,** inside the Fixer's garden, claimed
+    before it is started and taken up again after a restart. It reads a
+    batch in one conversation, so the second finding costs less than the
+    first.
+  - **The reader judges only what it was shown.** `pr.judge` takes the
+    finding `pr.unread` last showed, at the head it was shown at, and
+    refuses any other in words. A comment that names another finding
+    and tells the reader what to say about it moves nothing but itself.
+  - **A finding does not wait for good.** One that has no verdict ten
+    minutes after it was handed over is owed to the Fixer as it would be
+    with the setting off, marked "not read in time". When the reader
+    cannot be started at all, everything handed over is owed at once and
+    the Fixer is told why.
+  - **A verdict reaches the Fixer as a debt** with the reader's sentence
+    quoted under it, each line marked: at most 300 characters, one line,
+    with characters you cannot see written as codes. The Fixer's skill
+    says a quoted line is someone else's words. `nothing` wakes no one;
+    the Fixer's next letter counts what was read as needing nothing, and
+    `pr.owes` lists it with the sentence.
+  - **A thread's words** are read with its file and line, and cut at
+    4,000 characters; the reader is told when they were cut.
+  - **The reader lives only while something waits.** It is ended by the
+    toolkit's code after its last verdict, when nothing waits at the
+    head, when the setting is turned off, and when its Fixer no longer
+    holds the pull request.
+  - **Not offered when you start a Tendy:** the Reader, like the
+    Reviewer, is started only by the toolkit that hands it the work.
+  - **Left, and why the setting stays off for now:** the reader keeps
+    its program's own tools (reading files, a shell), each behind
+    Safety as for any Tendy. A reader should hold none of them, since
+    all it does is read a stranger's words and answer in one of three.
+    "A role with none of its program's own tools" is the next block
+    before the setting is recommended. Also left: replies under a
+    thread are not shown to the reader, only its opening words; and a
+    Fixer with a live reader is not ended until the reader is.
 - **Needs:** PR-1, HAND-1. **Ticket for PR-1 and PR-2:** OWN-07.
 
 ### PR-3. The review bot is asked again on the clock
