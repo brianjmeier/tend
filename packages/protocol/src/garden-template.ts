@@ -319,12 +319,20 @@ const innerSourceReasons = (where: string, id: ComponentId, catalogue: Catalogue
     return Object.hasOwn(catalogue.sources, region.source.name) ? [] : [notSourceReason(inner, region.source.name, catalogue.sources)]
   })
 
-const sourceReasons = (where: string, component: string, source: SourceBinding, catalogue: SourceCatalogue): string[] => {
+export type TemplateOf = "board" | "component"
+
+const passedOnReasons = (where: string, named: string, params: Params, of: TemplateOf): string[] => {
+  if (of === "component") return []
+  const passed = Object.keys(params).filter((param) => takenParam(params[param]!) !== null)
+  return passed.map((param) => `${where}: ${named} is given ${JSON.stringify(params[param])} for ${param}, and only a component passes a parameter on: give it the value itself.`)
+}
+
+const sourceReasons = (where: string, component: string, source: SourceBinding, catalogue: SourceCatalogue, of: TemplateOf): string[] => {
   const extra = strangers(source, SOURCE_KEYS, (key) => `${where}: the source has "${key}", which it does not take. It takes: ${SOURCE_KEYS.join(", ")}.`)
   const entry = catalogue[source.name]
   if (entry === undefined || !Object.hasOwn(catalogue, source.name)) return [...extra, notSourceReason(where, source.name, catalogue)]
   const fit = fitReasons(where, component, source.name, catalogue)
-  return [...extra, ...fit, ...paramWords(source.name, entry.params, source.params).map((words) => `${where}: ${words}`)]
+  return [...extra, ...fit, ...paramWords(source.name, entry.params, source.params).map((words) => `${where}: ${words}`), ...passedOnReasons(where, source.name, source.params, of)]
 }
 
 const tooLong = (what: string, value: unknown, most: number): string | null =>
@@ -352,16 +360,17 @@ const sizeReasons = (where: string, input: Record<string, unknown>): string[] =>
 const regionsReason = (count: number): string | null =>
   count > REGIONS_PER_TEMPLATE ? `A template holds at most ${REGIONS_PER_TEMPLATE} regions, not ${count}. Remove one first.` : null
 
-const givenReasons = (where: string, input: Record<string, unknown>, id: ComponentId, component: DeclaredComponent | null): readonly string[] => {
+const givenReasons = (where: string, input: Record<string, unknown>, id: ComponentId, component: DeclaredComponent | null, of: TemplateOf): readonly string[] => {
   if (component === null) return []
-  return paramWords(id, component.params, isRecord(input.params) ? input.params : {}).map((words) => `${where}: ${words}`)
+  const given = (isRecord(input.params) ? input.params : {}) as Params
+  return [...paramWords(id, component.params, given).map((words) => `${where}: ${words}`), ...passedOnReasons(where, id, given, of)]
 }
 
-const declaredReasons = (where: string, input: Record<string, unknown>, id: ComponentId, catalogue: Catalogue): string[] =>
+const declaredReasons = (where: string, input: Record<string, unknown>, id: ComponentId, catalogue: Catalogue, of: TemplateOf): string[] =>
   kept([
     ...strangers(input, DECLARED_REGION_KEYS, (key) => `${where} has "${key}", which a region showing a declared component does not take. It takes: ${DECLARED_REGION_KEYS.join(", ")}.`),
     declaredComponentOf(catalogue, id) === null ? `${where}: ${unknownComponentWords(id, Object.keys(catalogue.components))}.` : null,
-    ...givenReasons(where, input, id, declaredComponentOf(catalogue, id)),
+    ...givenReasons(where, input, id, declaredComponentOf(catalogue, id), of),
     ...areaReasons(where, input.area),
     ...innerSourceReasons(where, id, catalogue, [id]),
   ])
@@ -374,7 +383,7 @@ const declaredIdOf = (component: unknown): ComponentId | null => {
 
 const regionWhere = (input: unknown, index: number): string => (isRecord(input) && isWords(input.id) ? `Region "${input.id}"` : `Region ${index + 1}`)
 
-const regionReasons = (written: unknown, index: number, catalogue: Catalogue): string[] => {
+const regionReasons = (written: unknown, index: number, catalogue: Catalogue, of: TemplateOf): string[] => {
   const faults = writtenRegionFaults(written)
   if (faults.length > 0) return faults.map((fault) => `${regionWhere(written, index)}: ${fault}.`)
   const input = written as Record<string, unknown> & { readonly id: string }
@@ -384,13 +393,13 @@ const regionReasons = (written: unknown, index: number, catalogue: Catalogue): s
   const sizes = sizeReasons(where, input)
   if (sizes.length > 0) return sizes
   const declared = declaredIdOf(input.component)
-  if (declared !== null) return declaredReasons(where, input, declared, catalogue)
+  if (declared !== null) return declaredReasons(where, input, declared, catalogue, of)
   const component = input.component as string
   return kept([
     ...strangers(input, REGION_KEYS, (key) => `${where} has "${key}", which a region does not take. It takes: ${REGION_KEYS.join(", ")}.`),
     isComponent(component) ? null : `${where}: "${component}" is not a component. The components are: ${names(COMPONENTS)}.`,
     ...areaReasons(where, input.area),
-    ...sourceReasons(where, component, input.source as SourceBinding, catalogue.sources),
+    ...sourceReasons(where, component, input.source as SourceBinding, catalogue.sources, of),
   ])
 }
 
@@ -434,7 +443,7 @@ export const addRegion = (template: Template, region: Region, catalogue: Catalog
   const index = template.regions.length
   const crowded = regionsReason(index + 1)
   if (crowded !== null) return { kind: "refused", reasons: [crowded] }
-  const reasons = regionReasons(region, index, catalogue)
+  const reasons = regionReasons(region, index, catalogue, "board")
   if (reasons.length > 0) return { kind: "refused", reasons }
   const added = regionOf(region as unknown as Record<string, unknown>, catalogue)
   if (template.regions.some((each) => each.id === added.id)) return { kind: "refused", reasons: [`Two regions are called "${added.id}".`] }
@@ -449,7 +458,7 @@ const twiceNamed = (regions: readonly Region[]): string[] => {
   return [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))].map((id) => `Two regions are called "${id}".`)
 }
 
-export const parseTemplate = (template: Template, catalogue: Catalogue): Parsed => {
+export const parseTemplate = (template: Template, catalogue: Catalogue, of: TemplateOf): Parsed => {
   const input = template as unknown as Record<string, unknown>
   const regions: readonly unknown[] = Array.isArray(input.regions) ? input.regions : []
   const reasons = kept([
@@ -457,7 +466,7 @@ export const parseTemplate = (template: Template, catalogue: Catalogue): Parsed 
     typeof input.id === "string" && input.id !== "" ? null : "A template needs an id.",
     Array.isArray(input.regions) ? null : "A template's regions must be a list.",
     regionsReason(regions.length),
-    ...regions.flatMap((region, index) => regionReasons(region, index, catalogue)),
+    ...regions.flatMap((region, index) => regionReasons(region, index, catalogue, of)),
   ])
   if (reasons.length > 0) return { kind: "refused", reasons }
   const read = regions.map((region) => regionOf(region as Record<string, unknown>, catalogue))

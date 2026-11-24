@@ -288,7 +288,7 @@ describe("a source that takes no parameters", () => {
 })
 
 describe("a whole template parsed at once", () => {
-  const whole = (input: Built) => parseTemplate(input as unknown as Template, CATALOGUE)
+  const whole = (input: Built) => parseTemplate(input as unknown as Template, CATALOGUE, "board")
   const spot = (id: string, row: number): Region => ({ ...sidebar, id, area: { column: 1, row, columns: 3, rows: 1 } })
 
   test("takes what adding its regions one at a time takes, and answers the same template", () => {
@@ -339,7 +339,7 @@ describe("a region that shows a component a toolkit declared", () => {
   test("is named <toolkit>.<name>, carries no source, and is kept as that name and nothing more", () => {
     const template = taken(addedOneByOne(lone(shows("pulls", "pr.small", 1)), DECLARED))
     expect(template.regions).toEqual([shows("pulls", "pr.small", 1)])
-    expect(parseTemplate(JSON.parse(JSON.stringify(template)), DECLARED)).toEqual({ kind: "template", template })
+    expect(parseTemplate(JSON.parse(JSON.stringify(template)), DECLARED, "board")).toEqual({ kind: "template", template })
   })
 
   test("a name no loaded toolkit declares is refused, naming the declared ones, closest first", () => {
@@ -358,7 +358,7 @@ describe("a region that shows a component a toolkit declared", () => {
 
   test("its title and its place on the grid are held as any region's, both named in one pass", () => {
     const off = { ...shows("pulls", "pr.small", 1), title: 5, area: { column: "1", row: 1, columns: 6, rows: 1 } }
-    expect(parseTemplate(lone(off) as unknown as Template, DECLARED)).toEqual({
+    expect(parseTemplate(lone(off) as unknown as Template, DECLARED, "board")).toEqual({
       kind: "refused",
       reasons: ['Region "pulls": its title is written as words or null, not 5.', 'Region "pulls": its area\'s column is written as a number, not a string.'],
     })
@@ -467,7 +467,7 @@ describe("the parameters a component takes", () => {
   test("a region that shows one gives each parameter, kept in the order the component names them; one that takes none is written as today", () => {
     const template = taken(addedOneByOne({ id: "two", regions: [giving("open", "pr.pulls", 1, { which: "open" }), giving("plain", "pr.plain", 7, null)] }, TAKING))
     expect(template.regions).toEqual([giving("open", "pr.pulls", 1, { which: "open" }), giving("plain", "pr.plain", 7, null)])
-    expect(parseTemplate(JSON.parse(JSON.stringify(template)), TAKING)).toEqual({ kind: "template", template })
+    expect(parseTemplate(JSON.parse(JSON.stringify(template)), TAKING, "board")).toEqual({ kind: "template", template })
   })
 
   test("a parameter not given, or one the component does not take, is refused in the words a source's parameters get", () => {
@@ -489,6 +489,17 @@ describe("the parameters a component takes", () => {
     expect(odd.map(([params]) => [plainOdd(params), sourceOdd(params)])).toEqual(
       odd.map(([, words]) => [[`Region "plain": ${words("its params")}.`], [`Region "list": ${words("its source's params")}.`]]),
     )
+  })
+
+  test("on a board, a value written {name} is refused for a source it binds and a component it shows, since only a component passes a parameter on", () => {
+    const onBoard = [lone({ ...listed, source: { name: "github.pulls", params: { repo: "acme/billing", which: "{which}" } } }), lone(giving("open", "pr.pulls", 1, { which: "{which}" }))]
+    const words = [
+      'Region "list": github.pulls is given "{which}" for which, and only a component passes a parameter on: give it the value itself.',
+      'Region "open": pr.pulls is given "{which}" for which, and only a component passes a parameter on: give it the value itself.',
+    ]
+    expect(onBoard.map((board) => refusalsIn(board, TAKING))).toEqual(words.map((one) => [one]))
+    expect(onBoard.map((board) => parseTemplate(board as unknown as Template, TAKING, "board"))).toEqual(words.map((one) => ({ kind: "refused", reasons: [one] })))
+    expect(onBoard.map((board) => parseTemplate(board as unknown as Template, TAKING, "component").kind)).toEqual(["template", "template"])
   })
 
   test("a component is given 8 parameters and no more, each name and value 256 characters at most, from the same bounds a source's take", () => {

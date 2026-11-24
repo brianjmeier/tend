@@ -211,7 +211,7 @@ const componentRefusals = (toolkit: Toolkit, catalogue: Catalogue): readonly str
       return bound === null || Object.hasOwn(catalogue.sources, bound) ? [] : [`the component ${id} binds ${bound} in its region "${region.id}", which no loaded toolkit publishes: the closest are ${closest(bound, Object.keys(catalogue.sources)).join(", ")}`]
     })
     if (unbound.length > 0) return unbound
-    const parsed = parseTemplate({ id, regions }, catalogue)
+    const parsed = parseTemplate({ id, regions }, catalogue, "component")
     if (parsed.kind === "refused") return [`the component ${id} is no board: ${parsed.reasons.join(" ")}`]
     const refusal = componentRefusal(catalogue.components, id)
     return refusal === null ? [] : [refusal]
