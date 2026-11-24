@@ -4,6 +4,7 @@ import { declaring, MAIN_REGIONS, SAMPLE_BOARDS, sourcesOnly } from "../test-sup
 import { CORE_SOURCES } from "./garden-starter-boards"
 import type { ComponentId } from "./ids"
 import type { BoardEdit, Catalogue, Region } from "./garden-template"
+import { readsOf } from "./readings"
 import { componentsShown, decodeEdit, decodeGardenBoard, discarded, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
 const CORE = sourcesOnly(CORE_SOURCES)
@@ -251,6 +252,25 @@ describe("a board that shows components a toolkit declared", () => {
 
 describe("a kept board whose toolkit changed the parameters under it", () => {
   const named = (component: string): ComponentId => component as ComponentId
+
+  test("a board kept by a build before parameters, binding a toolkit's source with none and showing a component with none, reads unchanged, in no trouble, and reads that source with none", () => {
+    const row = (line: number) => ({ column: 1, row: line, columns: 12, rows: 1 })
+    const before = {
+      template: {
+        id: "g",
+        regions: [
+          { id: "leases", title: null, area: row(1), component: "bound-list", source: { name: "databases.leases", params: {} } },
+          { id: "note", title: null, area: row(2), component: "greeting.note" },
+        ],
+      },
+      proposals: [],
+    }
+    const catalogue: Catalogue = { sources: { ...CORE_SOURCES, "databases.leases": { shape: "list", params: [] } }, components: { "greeting.note": { params: [], regions: [{ id: "asks", title: null, area: row(1), component: "needs-you", source: { name: "garden.asks", params: {} } }] } } }
+    const read = decodeGardenBoard(JSON.parse(JSON.stringify(before)), "board", (why: string): never => {
+      throw new Error(why)
+    })
+    expect([read, troublesOf(read, catalogue), readsOf(read, catalogue)]).toEqual([before as never, [], [{ name: "databases.leases", params: {} }]])
+  })
   const listed: Region = { id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }
   const taking = (params: readonly string[]): Catalogue => ({ sources: { ...CORE_SOURCES, "notes.kept": { shape: "list", params } }, components: { "notes.kind": { params: ["kind"], regions: [listed] } } })
   const bound: Region = { id: "todo", title: null, area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "bound-list", source: { name: "notes.kept", params: { kind: "todo" } } }
