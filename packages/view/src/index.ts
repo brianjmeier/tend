@@ -208,6 +208,16 @@ export type ConversationView = SurfaceView & { readonly started: readonly TendyR
 
 export type CanvasView = SurfaceView & { readonly drawn: DrawingView | null }
 
+export type HeldLine = { readonly key: string; readonly name: string; readonly why: string }
+
+export type HeldView = { readonly kind: "only"; readonly words: string } | { readonly kind: "each"; readonly toolkits: readonly HeldLine[] }
+
+export type ListenerLine = { readonly key: string; readonly says: string; readonly failed: string | null; readonly trouble: boolean }
+
+export type HoldingView = { readonly tendy: TendyId; readonly name: string; readonly role: string; readonly palette: Palette; readonly held: HeldView; readonly listeners: readonly ListenerLine[] }
+
+export type HoldsView = { readonly says: string | null; readonly tendies: readonly HoldingView[] }
+
 export type ShapeViews = {
   readonly tendy: TendyHeaderView
   readonly asks: AsksView
@@ -217,6 +227,7 @@ export type ShapeViews = {
   readonly drawing: DrawingView
   readonly conversation: ConversationView
   readonly canvas: CanvasView
+  readonly holds: HoldsView
 }
 
 export type ComponentView = { readonly id: ComponentId; readonly regions: readonly BoardRegion[] }

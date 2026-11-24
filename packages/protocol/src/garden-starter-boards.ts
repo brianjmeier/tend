@@ -12,6 +12,7 @@ export const CORE_SOURCES: SourceCatalogue = {
   "garden.drawing": { shape: "drawing", params: ["drawing"] },
   "garden.conversation": { shape: "conversation", params: [] },
   "garden.canvas": { shape: "canvas", params: [] },
+  "garden.holds": { shape: "holds", params: [] },
 }
 
 export const coreSourceOf = (name: string): SourceCatalogue[string] | null => declaredIn(CORE_SOURCES, name)

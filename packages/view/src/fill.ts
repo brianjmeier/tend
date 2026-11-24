@@ -73,6 +73,7 @@ import {
 import { ageOf } from "./age"
 import { piecesOf } from "./press"
 import { askViewOf, askWhoOf } from "./asks"
+import { holdsViewOf } from "./holds"
 import { heardWords, machineWords } from "./machines"
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
 
@@ -236,6 +237,12 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     heard,
     said: lineOf(owner),
   }
+  const gardenAutomations = data.automations.find((one) => one.garden === owner.id)?.automations ?? "off"
+  const holds = holdsViewOf(
+    { garden: header.name, automations: gardenAutomations, nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleName: (tendy) => roleName(tendy.role), paletteOf: (tendy) => paletteFor(tendy.role), now },
+    owner,
+    childrenOf(owner.id),
+  )
 
   const drawingOf = (view: View, region: Region): Drawing => {
     if (view.kind !== "page") return { kind: "view", pieces: piecesOf(view), on: { board: subject, region: RegionId.spelled(region.id) } }
@@ -266,6 +273,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
         return { shape: "conversation", view: { tendy: owner.id, started: startedOf(owner.id).map(rowOf) } }
       case "canvas":
         return { shape: "canvas", view: { tendy: owner.id, drawn: drawnOn(region) } }
+      case "holds":
+        return { shape: "holds", view: holds }
       case "list":
       case undefined:
         return null
@@ -331,7 +340,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     bubble: bubbleOf(asking(members)),
     talk: holdsConversation ? null : { kind: "tendy", tendy: owner.id },
     canSpawn: pickable.length > 0,
-    automations: data.automations.find((one) => one.garden === owner.id)?.automations ?? "off",
+    automations: gardenAutomations,
   }
 
   return { of: owner.id, id: board.template.id, regions, layout: layoutOf(board), holdsConversation, tendy }

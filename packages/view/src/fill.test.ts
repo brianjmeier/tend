@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, AskId, ComponentId, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound } from "../../protocol/src/index"
+import { addRegion, AskId, ComponentId, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES } from "./fake"
 import { piecesOf } from "./press"
 import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
@@ -823,5 +823,70 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
         ["The programs on devbox could not be read: the link to devbox gave no answer", "No program Tend has an adapter for was found on this machine."],
       ])
     })
+  })
+})
+
+describe("what a garden's Tendies hold, as its board shows it", () => {
+  const HOLDS = regionAt("holds", 4, "holds", "garden.holds")
+  const minutesBefore = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
+  const kit = (toolkit: string, name: string, from: TendyHolds["toolkits"][number]["from"]): TendyHolds["toolkits"][number] => ({ toolkit: ToolkitId.spelled(toolkit), name, from })
+  const ember: TendyHolds = {
+    toolkits: [kit("garden", "Garden", [{ kind: "base" }]), kit("pr", "Pull requests", [{ kind: "role" }]), kit("follow-ups", "Follow-ups", [{ kind: "garden", at: FERN }]), kit("review", "Review", [{ kind: "role" }, { kind: "handed", part: "author", by: FERN }]), kit("lamp", "Lamp", [{ kind: "handed", part: "keeper", by: TendyId.spelled("t-gone") }])],
+    listeners: [
+      { listener: "pr.watch", looked: minutesBefore(2), acted: minutesBefore(60), failed: null },
+      { listener: "follow-ups.due", looked: minutesBefore(5), acted: null, failed: { at: minutesBefore(5), what: "crashed", why: "follow-ups.due crashed: no pull request is held" } },
+      { listener: "pr.nudge", looked: minutesBefore(1), acted: minutesBefore(1), failed: { at: minutesBefore(30), what: "was refused github.comment", why: "not picked" } },
+      { listener: "review.remind", looked: null, acted: null, failed: null },
+    ],
+  }
+  const fern: TendyHolds = { toolkits: [kit("garden", "Garden", [{ kind: "base" }]), kit("crew", "Crew", [{ kind: "role" }])], listeners: [] }
+  const holding = (data: Data, tendy: TendyId, holds: TendyHolds): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === tendy ? { ...each, holds } : each)) })
+  const withHolds = (data: Data): Data => holding(holding(onBoard(data, FERN, withRegions(boardOf(data, opened(FERN))!, [HOLDS])), FERN, fern), EMBER, ember)
+
+  test("each Tendy of the garden is a group: the garden's own Tendy first; a toolkit held beyond the role says why in words, and listeners say when they looked and acted, a failure since their last look in the trouble voice", () => {
+    const view = viewOf(filled(withHolds(fixture()), opened(FERN)), "holds", "holds")
+    expect(view.tendies.map((one) => [one.name, one.role])).toEqual([
+      ["fern", "Builder"],
+      ["ember", "Fixer"],
+      ["still sedge", "Safety reviewer"],
+    ])
+    expect(view.tendies.map((one) => one.held)).toEqual([
+      { kind: "only", words: "Holds only what every Builder holds: Garden, Crew." },
+      {
+        kind: "each",
+        toolkits: [
+          { key: "garden", name: "Garden", why: "every role holds it" },
+          { key: "pr", name: "Pull requests", why: "every Fixer holds it" },
+          { key: "follow-ups", name: "Follow-ups", why: "fern adds it to every Fixer" },
+          { key: "review", name: "Review", why: "every Fixer holds it, and fern handed it the author part" },
+          { key: "lamp", name: "Lamp", why: "a Tendy that has ended handed it the keeper part" },
+        ],
+      },
+      { kind: "only", words: "Holds no toolkit." },
+    ])
+    expect(view.tendies[1]!.listeners).toEqual([
+      { key: "pr.watch", says: "pr.watch looked 2m ago and last acted 1h ago.", failed: null, trouble: false },
+      { key: "follow-ups.due", says: "follow-ups.due looked 5m ago and has not acted yet.", failed: "5m ago it crashed: follow-ups.due crashed: no pull request is held", trouble: true },
+      { key: "pr.nudge", says: "pr.nudge looked 1m ago and last acted 1m ago.", failed: "30m ago it was refused github.comment: not picked", trouble: false },
+      { key: "review.remind", says: "review.remind has not looked yet.", failed: null, trouble: false },
+    ])
+  })
+
+  test("with automations off in the garden it says so once, above its Tendies; on, it says nothing of it; and a garden where nothing listens says nothing runs on the clock", () => {
+    const data = withHolds(fixture())
+    const on: Data = { ...data, automations: data.automations.map((one) => (one.garden === FERN ? { ...one, automations: "on" } : one)) }
+    const quiet = holding(data, EMBER, { ...ember, listeners: [] })
+    expect([viewOf(filled(data, opened(FERN)), "holds", "holds").says, viewOf(filled(on, opened(FERN)), "holds", "holds").says, viewOf(filled(quiet, opened(FERN)), "holds", "holds").says]).toEqual([
+      "Automations are off in fern, so no listener here looks.",
+      null,
+      "Nothing here runs on the clock.",
+    ])
+  })
+
+  test("on Home's board it is Home's own Tendy and the Tendies standing in Home, named Home", () => {
+    const data = fixture()
+    const home = onBoard(data, JUNIPER, withRegions(boardOf(data, HOME)!, [HOLDS]))
+    const view = viewOf(filled(home, HOME), "holds", "holds")
+    expect([view.tendies.map((one) => one.name), view.says]).toEqual([["Home", "moss", "fern"], "Nothing here runs on the clock."])
   })
 })
