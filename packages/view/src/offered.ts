@@ -26,6 +26,7 @@ export const OFFERS = {
     "settings.secret",
     "tendies.settings",
     "tendies.carried",
+    "tendies.starts",
     "tendies.picks",
     "machines.links",
     "machines.press",

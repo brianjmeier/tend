@@ -1,7 +1,8 @@
 import "../../test-support/dom"
 
+import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within, type RenderResult } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import { ComponentId, isRecord, RoleId, SettingId, TendyId, ToolkitId, type Json, type ListedSetting, type ListItem, type RoleBoard, type RolesStarted, type SettingChoice } from "../../../../packages/protocol/src/index"
@@ -130,7 +131,7 @@ const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens,
 const openedWith = async (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens): Promise<RenderResult> => {
   const shown: { result: RenderResult | null } = { result: null }
   await act(async () => {
-    shown.result = render(page(client, gardens, ROLES))
+    shown.result = renderOnTheMac(page(client, gardens, ROLES))
   })
   return shown.result!
 }
