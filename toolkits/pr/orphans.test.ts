@@ -178,6 +178,20 @@ describe("the look for an open pull request nobody holds", () => {
   })
 })
 
+describe("a Fixer the look started has spent its take", () => {
+  test("it holds the pull request it was started for, and a take of another is refused, naming that one", async () => {
+    const g = planted(true, true)
+    await g.leave(idOf(await openedBy(g, "builder")))
+    await look(g, [owing()])
+    const fixer = g.tendOf(fixers(g)[0]!.tendy)
+    const refused = await fixer.call("pr.take", { owner: "o", repo: "r", number: 2 })
+    expect([refused.kind === "refused" ? refused.refusal.why : refused.kind, await heldBy(g, fixers(g)[0]!.tendy)]).toEqual([
+      "a Tendy takes one pull request, and you were started to fix o/r#1: o/r#2 is not taken",
+      [{ ...ONE, link: "https://github.com/o/r/pull/1" }],
+    ])
+  })
+})
+
 describe("what the look says", () => {
   test("one debt is named; several are counted and the first named; only findings waiting to be read are counted", () => {
     expect([owesWords(["CI fails at the head"], 0), owesWords(["CI fails at the head", "it conflicts with main"], 2), owesWords([], 1), owesWords([], 3)]).toEqual([

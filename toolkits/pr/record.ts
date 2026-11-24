@@ -42,7 +42,11 @@ export type Bar = { readonly head: string; readonly title: string }
 
 export type Wait = { readonly finding: string; readonly head: string; readonly owedAt: number }
 
-export type Holding = { readonly pull: PrRef; readonly garden: string; readonly tendy: string | null; readonly was: string | null }
+export const HOW_HELD = ["opened", "taken", "given"] as const
+
+export type HowHeld = (typeof HOW_HELD)[number]
+
+export type Holding = { readonly pull: PrRef; readonly garden: string; readonly tendy: string | null; readonly was: string | null; readonly how: HowHeld }
 
 export type PrRecord = {
   readonly claim: Claim | null
@@ -106,7 +110,7 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
   verdicts: list(struct<Judged>({ finding: text, head: text, verdict: words(FINDING_VERDICTS), why: text, by: text, at: whole })),
   bar: nullable(struct<Bar>({ head: text, title: text })),
   waits: list(struct<Wait>({ finding: text, head: text, owedAt: whole })),
-  holding: nullable(struct<Holding>({ pull: struct<PrRef>({ owner: text, repo: text, number: whole }), garden: text, tendy: nullable(text), was: nullable(text) })),
+  holding: nullable(struct<Holding>({ pull: struct<PrRef>({ owner: text, repo: text, number: whole }), garden: text, tendy: nullable(text), was: nullable(text), how: words(HOW_HELD) })),
 })
 
 export type Kept = { readonly kind: "kept"; readonly record: PrRecord } | Refused

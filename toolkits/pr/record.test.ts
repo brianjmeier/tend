@@ -64,8 +64,8 @@ describe("the record pr keeps per pull request", () => {
     expect(decodeRecord(KEY, kept)).toEqual({ kind: "kept", record: { ...kept, holding: null } })
   })
 
-  test("a holding is kept with the pull request, the garden, who holds it and who held it last", () => {
-    const holding = { pull: { owner: "Acme", repo: "Kettle", number: 7 }, garden: "t-home", tendy: null, was: "t-x" }
+  test("a holding is kept with the pull request, the garden, who holds it, who held it last and how it was gained", () => {
+    const holding = { pull: { owner: "Acme", repo: "Kettle", number: 7 }, garden: "t-home", tendy: null, was: "t-x", how: "taken" as const }
     expect(decodeRecord(KEY, { ...EMPTY, holding })).toEqual({ kind: "kept", record: { ...EMPTY, holding } })
   })
 
