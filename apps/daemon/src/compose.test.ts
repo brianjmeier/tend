@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, howSaid, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, howSaid, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
@@ -3895,7 +3895,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     expect(read).toEqual(PAGE_READ)
   })
 
-  test("it draws a region and proposes one; the person locks at Home, and Home's data shows the board devbox keeps for it, which Home's state document does not hold", async () => {
+  test("a tool it calls draws a region, named as that tool's toolkit, and it proposes one; the person locks at Home, and Home's data shows the board devbox keeps for it, which Home's state document does not hold", async () => {
     const pair = await linkedPairOn(await boardCode(), BUILT, FAKE_REPO, "yolo", "dialing")
     const { far, token } = await farBuilder(pair, "yolo")
     const drawn = await tool(pair.far(), token, "reach.draw", {})
@@ -3907,7 +3907,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
     await pair.stop()
     expect([drawn.kind, proposed.kind, waiting, locked.body]).toEqual(["done", "done", 1, { kind: "changed" }])
-    expect(shownDrawn).toEqual([{ by: far, region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "tendy", tendy: far } }])
+    expect(shownDrawn).toEqual([{ by: far, region: RegionId.spelled("canvas"), view: { kind: "prose", markdown: "plan" }, made: { kind: "toolkit", toolkit: ToolkitId.spelled("reach") } }])
     expect(shown).toEqual(["canvas", "conversation"])
     expect(parts.map((held) => [partKey(["boards", far]), partKey(["draws", far])].map((key) => held.includes(key)))).toEqual([[false, false], [true, true]])
   })
