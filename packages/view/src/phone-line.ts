@@ -37,6 +37,8 @@ const AGAIN = "then open the link again."
 
 const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new link on this phone."
 
+const NEW_CODE = "On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code."
+
 export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
 
 export const REPLACES = "The pairing it has now is then removed from its Mac."
@@ -75,7 +77,7 @@ const endedWords = (ended: PairingEnded): string => {
   if (ended.kind === "not-a-link") return `That is not a pairing link. ${NEW_LINK}`
   if (ended.kind === "too-long") return `That link is too long to be a pairing link. ${NEW_LINK}`
   if (ended.kind === "name") return sentence(`This phone's name was refused: ${ended.why}`)
-  if (ended.kind === "denied") return sentence(`The Mac refused the pairing: ${ended.why}`)
+  if (ended.kind === "denied") return `${sentence(`The Mac refused the pairing: ${ended.why}`)} ${NEW_CODE}`
   return downWords(ended.down)
 }
 
@@ -139,7 +141,7 @@ const waitingShown = (state: Waiting, now: number): LineShown => {
 export const lineShown = (state: RelayState, now: number): LineShown | null => {
   if (state.kind === "up" || state.kind === "stopped") return null
   if (state.kind === "waiting") return waitingShown(state, now)
-  if (state.kind === "unpaired") return { title: "This phone is not paired any more", words: state.why, doing: null, press: "pair" }
+  if (state.kind === "unpaired") return { title: "This phone is not paired any more", words: sentence(`The Mac refused this phone: ${state.why}`), doing: null, press: "pair" }
   if (state.kind === "outdated") return { title: "This phone and the Mac speak different versions", words: outdatedWords(state.met), doing: null, press: "try" }
   if (state.attempt <= 1) return null
   return { title: "Reaching the Mac again", words: "The line to the Mac is being opened again.", doing: `Try ${state.attempt}.`, press: null }

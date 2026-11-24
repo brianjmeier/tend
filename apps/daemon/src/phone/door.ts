@@ -49,7 +49,7 @@ const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "app
 
 export const refusalServed = (status: number, kind: string, why: string): Served => ({ kind: "whole", status, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify({ error: { kind, why } })) })
 
-const NOT_SIGNED = "the pairing was not signed for this daemon"
+const NOT_SIGNED = "the pairing's signature does not match this line"
 const PROVED_ALREADY = "this line has proved its phone already"
 export const NOT_REMOVED = "the Mac could not remove this phone from its list, so it may still list it"
 const RPC = "/v1/rpc/"
@@ -192,7 +192,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     } catch (error) {
       if (flight.signal.aborted) return
       report(`answering ${asked.method} ${asked.path} for a phone`, error)
-      await tell({ kind: "cut", id: asked.id, why: "the daemon could not answer that" })
+      await tell({ kind: "cut", id: asked.id, why: "Tend could not answer that" })
     } finally {
       if (flights.get(asked.id) === flight) flights.delete(asked.id)
     }

@@ -119,7 +119,7 @@ describe("the client over the relay", () => {
     const stranger = { ...daemon.sealed, key: await fake.world.crypto.mint("sign") }
     const client = relayClient(stranger, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
     await until(() => client.state().kind === "unpaired")
-    expect(client.state()).toEqual({ kind: "unpaired", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
+    expect(client.state()).toEqual({ kind: "unpaired", why: "this pairing was revoked or never made" })
     expect(fake.clock.pending()).toEqual([])
   })
 

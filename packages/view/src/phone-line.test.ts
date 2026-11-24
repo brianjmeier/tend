@@ -20,7 +20,7 @@ test("while pairing, each step is said; each way it can end is said with what to
     pairingShown({ kind: "ended", ended: { kind: "not-a-link" } }),
     pairingShown({ kind: "ended", ended: { kind: "too-long" } }),
     pairingShown({ kind: "ended", ended: { kind: "name", why: "a phone's name holds no control characters" } }),
-    pairingShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" } }),
+    pairingShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code was already used" } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay" } } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "away" } } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "refused", refusal: "unproved" } } }),
@@ -33,7 +33,7 @@ test("while pairing, each step is said; each way it can end is said with what to
     { tone: "refused", words: "That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone." },
     { tone: "refused", words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone." },
     { tone: "refused", words: "This phone's name was refused: a phone's name holds no control characters." },
-    { tone: "refused", words: "The Mac refused the pairing: that pairing code is spent: start pairing again in the daemon's settings." },
+    { tone: "refused", words: "The Mac refused the pairing: this pairing code was already used. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code." },
     { tone: "refused", words: "This phone cannot reach the relay. Check this phone is online, then open the link again." },
     { tone: "refused", words: "The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, then open the link again." },
     { tone: "refused", words: "The Mac did not let this phone in in time. On the Mac, press “Pair a phone” again, then open the link again." },
@@ -68,7 +68,7 @@ test("a line that is up shows nothing; one that is down says why, what the app i
     waiting({ kind: "dropped" }),
     waiting({ kind: "refused", refusal: "closed" }),
     lineShown({ kind: "sealing", attempt: 3 }, AT),
-    lineShown({ kind: "unpaired", why: "this phone is not paired with this daemon: pair it in the daemon's settings" }, AT),
+    lineShown({ kind: "unpaired", why: "this pairing was revoked or never made" }, AT),
     lineShown({ kind: "outdated", met: { kind: "differs", behind: "daemon", ours: "0.1.4", theirs: "0.1.1" } }, AT),
   ]).toEqual([
     { title: "The relay cannot be reached", words: "This phone cannot reach the relay. Check it is online.", doing: "Dialling again in 8 seconds.", press: "try" },
@@ -76,7 +76,7 @@ test("a line that is up shows nothing; one that is down says why, what the app i
     { title: "The line to the Mac dropped", words: "The line to the Mac closed. The garden shows what it last had until the line is back.", doing: "Dialling again in 8 seconds.", press: "try" },
     { title: "The line to the Mac was refused", words: "The line closed before the Mac sealed it.", doing: "Dialling again in 8 seconds.", press: "try" },
     { title: "Reaching the Mac again", words: "The line to the Mac is being opened again.", doing: "Try 3.", press: null },
-    { title: "This phone is not paired any more", words: "this phone is not paired with this daemon: pair it in the daemon's settings", doing: null, press: "pair" },
+    { title: "This phone is not paired any more", words: "The Mac refused this phone: this pairing was revoked or never made.", doing: null, press: "pair" },
     { title: "This phone and the Mac speak different versions", words: "Tend on the Mac (0.1.1) is older than this phone's app (0.1.4): update Tend on the Mac, then try again.", doing: null, press: "try" },
   ])
 })
@@ -120,13 +120,13 @@ test("a pairing link that arrives over a kept pairing shows its code, names both
     offerShown({ kind: "offered", link: linkThrough(kept.relay) }, kept),
     offerShown({ kind: "working", step: "sealing", relay: RELAY }, kept),
     offerShown({ kind: "ended", ended: { kind: "too-long" } }, kept),
-    offerShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent" } }, kept),
+    offerShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code was already used" } }, kept),
   ]).toEqual([
     { title: "A pairing link arrived", code: CODE, words: `It would pair this phone with the Mac that shows this code, through relay.example:8443 instead of relay.tend.dev. The pairing it has now is then removed from its Mac. If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
     { title: "A pairing link arrived", code: CODE, words: `It would pair this phone again, with the Mac that shows this code, through relay.tend.dev. ${REPLACES} If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
     { title: "Pairing with the new link", code: null, words: "Opening a sealed line to the Mac through relay.example:8443.", tone: "working", presses: [] },
     { title: "This phone stays paired as it was", code: null, words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone.", tone: "refused", presses: ["close"] },
-    { title: "This phone stays paired as it was", code: null, words: "The Mac refused the pairing: that pairing code is spent.", tone: "refused", presses: ["close"] },
+    { title: "This phone stays paired as it was", code: null, words: "The Mac refused the pairing: this pairing code was already used. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code.", tone: "refused", presses: ["close"] },
   ])
 })
 

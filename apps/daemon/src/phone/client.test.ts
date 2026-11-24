@@ -147,9 +147,9 @@ test("a pairing code is refused in the daemon's words when it is spent, wrong or
   const timedOut = await pairFrom(late, "iPad", reach(side), OURS, () => {}, STAYS)
   expect([first.kind, spent, wrong.kind, timedOut]).toEqual([
     "paired",
-    { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" },
+    { kind: "denied", why: "this pairing code was already used" },
     "denied",
-    { kind: "denied", why: "there is no pairing code now: start pairing again in the daemon's settings" },
+    { kind: "denied", why: "there is no pairing code now" },
   ])
   expect(PAIRING_TRIES).toBeGreaterThan(1)
   side.owner.stop()
@@ -207,7 +207,7 @@ test("a revoked phone's line ends; the next line's proof is refused in the daemo
   await until(() => client.state().kind === "waiting")
   side.fake.clock.advance(rungOf(1))
   await until(() => client.state().kind === "unpaired")
-  expect(client.state()).toEqual({ kind: "unpaired", why: "this phone is not paired with this daemon: pair it in the daemon's settings" })
+  expect(client.state()).toEqual({ kind: "unpaired", why: "this pairing was revoked or never made" })
   const answer = await client.call("tendies.list", {})
   expect(isRefused(answer) ? answer.kind : "answered").toBe("unreachable")
   side.owner.stop()

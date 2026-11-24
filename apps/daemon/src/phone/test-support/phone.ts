@@ -4,7 +4,7 @@ import { ackBatcher, encodePipeAck } from "../../../../../packages/protocol/src/
 import { encodePlainChunk, encodePlainControl, phoneHello, readSealed, type PlainFrame, type Seal } from "../../../../../packages/protocol/src/seal"
 import type { Cryptography, KeyPair, Line, Lines } from "../../../../../packages/world/src/index"
 
-export type Answered = { readonly status: number; readonly body: Uint8Array; readonly ended: "end" | "cut" | "open" }
+export type Answered = { readonly status: number; readonly body: Uint8Array; readonly ended: "end" | "cut" | "open"; readonly why: string | null }
 
 export type Verdict = Extract<LineTold, { readonly kind: "admitted" | "denied" }>
 
@@ -28,7 +28,7 @@ export type SealedClient = {
   close(): void
 }
 
-type Waiting = { status: number | null; readonly pieces: Uint8Array[]; readonly heard: () => void; ended: Answered["ended"] }
+type Waiting = { status: number | null; readonly pieces: Uint8Array[]; readonly heard: () => void; ended: Answered["ended"]; why: string | null }
 
 const joined = (pieces: readonly Uint8Array[]): Uint8Array => {
   const whole = new Uint8Array(pieces.reduce((total, piece) => total + piece.length, 0))
@@ -92,6 +92,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     if (one === undefined) return
     if (told.kind === "answer") one.status = told.status
     else one.ended = told.kind
+    if (told.kind === "cut") one.why = told.why
     one.heard()
   }
 
@@ -130,7 +131,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     const id = next
     next += 1
     const bytes = encoded(body)
-    const one: Waiting = { status: null, pieces: [], heard, ended: "open" }
+    const one: Waiting = { status: null, pieces: [], heard, ended: "open", why: null }
     waiting.set(id, one)
     sendSealed(lineControl({ kind: "request", id, method, path, bytes: bytes.length }))
     for (const piece of linePieces(id, bytes)) sendSealed(piece)
@@ -163,7 +164,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     request: (method, path, body) =>
       new Promise((resolve) => {
         const one: Waiting = asked(method, path, body, () => {
-          if (one.ended !== "open" || gone) resolve({ status: one.status ?? 0, body: joined(one.pieces), ended: one.ended })
+          if (one.ended !== "open" || gone) resolve({ status: one.status ?? 0, body: joined(one.pieces), ended: one.ended, why: one.why })
         })
       }),
     firstLines: (method, path, body, count) =>

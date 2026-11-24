@@ -184,7 +184,7 @@ test("a pairing code pairs once: a second phone with the same code is refused in
   const code = await side.code()
   const first = await (await side.phone(fingerprint)).pair(code, await side.device(), "one", fingerprint)
   const second = await (await side.phone(fingerprint)).pair(code, await side.device(), "two", fingerprint)
-  expect([first.kind, second]).toEqual(["admitted", { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" }])
+  expect([first.kind, second]).toEqual(["admitted", { kind: "denied", why: "this pairing code was already used" }])
   side.owner.stop()
 })
 
@@ -194,10 +194,10 @@ test("a code tried a sixth time is refused, even when it is right", async () => 
   const code = await side.code()
   const client = await side.phone(fingerprint)
   const device = await side.device()
-  const wrong: string[] = []
-  for (let tried = 0; tried < PAIRING_TRIES; tried += 1) wrong.push((await client.pair("AAAAAAAA", device, "guess", fingerprint)).kind)
+  const wrong: unknown[] = []
+  for (let tried = 0; tried < PAIRING_TRIES; tried += 1) wrong.push(await client.pair("AAAAAAAA", device, "guess", fingerprint))
   const right = await client.pair(code, device, "guess", fingerprint)
-  expect([wrong, right]).toEqual([Array(PAIRING_TRIES).fill("denied"), { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" }])
+  expect([wrong, right]).toEqual([Array(PAIRING_TRIES).fill({ kind: "denied", why: "that is not the current pairing code" }), { kind: "denied", why: "this pairing code was already used" }])
   expect(await side.owner.devices()).toEqual([])
   side.owner.stop()
 })
@@ -208,7 +208,7 @@ test("a code older than ten minutes is refused in words", async () => {
   const code = await side.code()
   side.fake.clock.hold(PAIRING_MS)
   const verdict = await (await side.phone(fingerprint)).pair(code, await side.device(), "late", fingerprint)
-  expect(verdict).toEqual({ kind: "denied", why: "there is no pairing code now: start pairing again in the daemon's settings" })
+  expect(verdict).toEqual({ kind: "denied", why: "there is no pairing code now" })
   side.owner.stop()
 })
 
@@ -221,7 +221,7 @@ test("a pairing signed for another daemon's seal is refused and spends no try", 
   const other = (await sealFingerprint(side.fake.world.crypto, (await side.fake.world.crypto.mint("agree")).publicJwk))!
   const forOther = await client.pair(code, device, "mine", other)
   const forThis = await client.pair(code, device, "mine", fingerprint)
-  expect([forOther, forThis.kind]).toEqual([{ kind: "denied", why: "the pairing was not signed for this daemon" }, "admitted"])
+  expect([forOther, forThis.kind]).toEqual([{ kind: "denied", why: "the pairing's signature does not match this line" }, "admitted"])
   side.owner.stop()
 })
 
@@ -233,7 +233,7 @@ test("a paired phone proves itself on a new line; a key never paired is refused"
   const proved = await again.prove(device, fingerprint)
   const listed = await again.request("POST", "/v1/rpc/tendies.list", {})
   const stranger = await (await side.phone(fingerprint)).prove(await side.device(), fingerprint)
-  expect([proved.kind, listed.status, stranger]).toEqual(["admitted", 200, { kind: "denied", why: "this phone is not paired with this daemon: pair it in the daemon's settings" }])
+  expect([proved.kind, listed.status, stranger]).toEqual(["admitted", 200, { kind: "denied", why: "this pairing was revoked or never made" }])
   side.owner.stop()
 })
 

@@ -32,11 +32,11 @@ export type Devices = {
 
 type Live = { readonly code: string; readonly ends: number; tries: number; spent: boolean; usedBy: string | null }
 
-const NO_CODE = "there is no pairing code now: start pairing again in the daemon's settings"
+const NO_CODE = "there is no pairing code now"
 
-const SPENT = "that pairing code is spent: start pairing again in the daemon's settings"
+const SPENT = "this pairing code was already used"
 
-const WRONG = "that is not the pairing code shown in the daemon's settings"
+const WRONG = "that is not the current pairing code"
 
 const devicesAt = (folder: string): string => `${folder}/devices.json`
 

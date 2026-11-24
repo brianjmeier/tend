@@ -12,7 +12,7 @@ export const RELAY = "https://relay.test"
 export const ROUTE = "abcdefghijklmnopqrstuvwxyz"
 export const BUILD = "0.1.1+scene"
 export const CODE = "ABCD2345"
-export const SPENT = "that pairing code is spent: start pairing again in the daemon's settings"
+export const SPENT = "this pairing code was already used"
 
 export type Asked = { readonly method: string; readonly path: string; readonly body: string }
 
