@@ -1,6 +1,6 @@
 import type { Paired, PairStep } from "../../client/src/pairing"
 import type { RelayState } from "../../client/src/relay"
-import type { Differs, Down } from "../../client/src/sealed"
+import type { Differs, Down, Refusal } from "../../client/src/sealed"
 
 export const PAIRING_STEPS: readonly string[] = ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", "Point this phone's camera at the code the Mac shows, and open the link it finds."]
 
@@ -30,12 +30,26 @@ const AGAIN = "then open the link again."
 
 const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new link on this phone."
 
+export const REFUSAL_WORDS: Readonly<Record<Refusal, string>> = {
+  closed: "The line closed before the Mac sealed it.",
+  unsealed: "The Mac did not seal the line in time.",
+  unread: "The Mac did not say which version it speaks.",
+  unproved: "The Mac did not let this phone in in time.",
+  broken: "Something came over the line that its seal does not open.",
+  failed: "This phone could not open the line.",
+}
+
+const UNREACHED = "This phone cannot reach the relay."
+
+const DROPPED = "The line to the Mac closed. The garden shows what it last had until the line is back."
+
 const downWords = (down: Down): string => {
-  if (down.kind === "no-relay") return `The relay cannot be reached (${down.why}). Check this phone is online, ${AGAIN}`
+  if (down.kind === "no-relay") return `${UNREACHED} Check this phone is online, ${AGAIN}`
   if (down.kind === "away") return `The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, ${AGAIN}`
   if (down.kind === "outdated") return outdatedWords(down.met)
   if (down.kind === "unpaired") return sentence(`The Mac refused this phone: ${down.why}`)
-  return `The line to the Mac closed before pairing (${down.why}). On the Mac, press “Pair a phone” again, ${AGAIN}`
+  const why = down.kind === "refused" ? REFUSAL_WORDS[down.refusal] : "The line to the Mac closed before pairing."
+  return `${why} On the Mac, press “Pair a phone” again, ${AGAIN}`
 }
 
 const endedWords = (ended: Extract<Pairing, { readonly kind: "ended" }>["ended"]): string => {
@@ -88,10 +102,10 @@ type Waiting = Extract<RelayState, { readonly kind: "waiting" }>
 const waitingShown = (state: Waiting, now: number): LineShown => {
   const doing = secondsWords(state.again - now)
   const { down } = state
-  if (down.kind === "no-relay") return { title: "The relay cannot be reached", words: down.why, doing, press: "try" }
+  if (down.kind === "no-relay") return { title: "The relay cannot be reached", words: `${UNREACHED} Check it is online.`, doing, press: "try" }
   if (down.kind === "away") return { title: "The Mac is not on the relay", words: "The relay answers, but Tend on the Mac is not there: it may be asleep or stopped, or have the phone turned off.", doing, press: "try" }
-  if (down.kind === "dropped") return { title: "The line to the Mac dropped", words: down.why, doing, press: "try" }
-  return { title: "The line to the Mac was refused", words: down.why, doing, press: "try" }
+  if (down.kind === "dropped") return { title: "The line to the Mac dropped", words: DROPPED, doing, press: "try" }
+  return { title: "The line to the Mac was refused", words: REFUSAL_WORDS[down.refusal], doing, press: "try" }
 }
 
 export const lineShown = (state: RelayState, now: number): LineShown | null => {

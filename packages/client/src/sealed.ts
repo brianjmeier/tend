@@ -4,7 +4,7 @@ import { DOOR_REQUESTS, PROVE_MS, lineControl, linePieces, pairMessage, proveMes
 import { ackBatcher, encodePipeAck, ROUTE_ENDPOINT_AWAY_CODE, routePath } from "../../protocol/src/relay"
 import { phoneHello, readSealed, type Seal } from "../../protocol/src/seal"
 import { wireMet, type WireMet, type WireOurs } from "../../protocol/src/wire"
-import { thrownWords, within, type Cryptography, type KeyPair, type Line, type Lines, type Timers } from "../../world/src/index"
+import { within, type Cryptography, type KeyPair, type Line, type Lines, type Timers } from "../../world/src/index"
 import { parsedJson } from "./index"
 
 export const DIAL_MS = 10_000
@@ -17,11 +17,13 @@ export type Place = { readonly relay: string; readonly route: string; readonly s
 
 export type Differs = Extract<WireMet, { readonly kind: "differs" }>
 
+export type Refusal = "closed" | "unsealed" | "unread" | "unproved" | "broken" | "failed"
+
 export type Down =
-  | { readonly kind: "no-relay"; readonly why: string }
+  | { readonly kind: "no-relay" }
   | { readonly kind: "away" }
-  | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "dropped"; readonly why: string }
+  | { readonly kind: "refused"; readonly refusal: Refusal }
+  | { readonly kind: "dropped" }
   | { readonly kind: "unpaired"; readonly why: string }
   | { readonly kind: "outdated"; readonly met: Differs }
 
@@ -52,10 +54,9 @@ export const pipeOf = (place: Place): string => `${place.relay.replace(/^http/, 
 
 export const deviceKeyOf = (device: KeyPair): DeviceKey => ({ kty: "EC", crv: "P-256", x: device.publicJwk.x ?? "", y: device.publicJwk.y ?? "" })
 
-const closedDown = (code: number, reason: string, sealed: boolean): Down => {
+const closedDown = (code: number, sealed: boolean): Down => {
   if (code === ROUTE_ENDPOINT_AWAY_CODE) return { kind: "away" }
-  const why = reason === "" ? `the line closed with code ${code}` : reason
-  return sealed ? { kind: "dropped", why } : { kind: "refused", why }
+  return sealed ? { kind: "dropped" } : { kind: "refused", refusal: "closed" }
 }
 
 const joined = (pieces: readonly Uint8Array[]): Uint8Array => {
@@ -95,10 +96,6 @@ const theirsOf = (whole: Whole): Theirs | null => {
   return { wire: typeof wire === "string" ? wire : null, build: named.id }
 }
 
-const UNREAD_HEALTH = "the daemon's health does not say which wire it speaks"
-const UNSEALED = "the daemon did not seal the line in time"
-const UNPROVED = "the daemon did not let this phone in in time"
-const STARTED_OVER = "the phone started the line over"
 
 type Challenge = { readonly nonce: string; readonly session: string }
 
@@ -170,16 +167,16 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
         reading = reading
           .then(() => heardSealed(message))
           .then(() => acked(message.length))
-          .catch((error: unknown) => void close(1002, { kind: "refused", why: thrownWords(error) }))
+          .catch(() => void close(1002, { kind: "refused", refusal: "broken" }))
       },
-      closed: (code, reason) => over(closedDown(code, reason, seal !== null)),
+      closed: (code) => over(closedDown(code, seal !== null)),
     }),
     () => ({ kind: "unreachable" as const, why: "the relay did not answer in time" }),
   )
-  if (dialing.kind !== "open") return { kind: "down", down: { kind: "no-relay", why: dialing.why } }
+  if (dialing.kind !== "open") return { kind: "down", down: { kind: "no-relay" } }
   line = dialing.line
-  if (stop.aborted) return { kind: "down", down: close(1000, { kind: "dropped", why: STARTED_OVER }) }
-  stop.addEventListener("abort", () => void close(1000, { kind: "dropped", why: STARTED_OVER }), { once: true })
+  if (stop.aborted) return { kind: "down", down: close(1000, { kind: "dropped" }) }
+  stop.addEventListener("abort", () => void close(1000, { kind: "dropped" }), { once: true })
   staged("sealing")
   line.send(hello.hello)
 
@@ -215,16 +212,16 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
       }
     },
     ended: ended.promise,
-    close: () => void close(1000, { kind: "dropped", why: "the phone closed the line" }),
+    close: () => void close(1000, { kind: "dropped" }),
   }
 
-  const challenge = await within(clock, SEAL_MS, Promise.race([challenged.promise, ended.promise]), (): Down => close(1000, { kind: "refused", why: UNSEALED }))
+  const challenge = await within(clock, SEAL_MS, Promise.race([challenged.promise, ended.promise]), (): Down => close(1000, { kind: "refused", refusal: "unsealed" }))
   if (!("nonce" in challenge)) return { kind: "down", down: challenge }
 
   const proved = async ({ nonce, session }: Challenge): Promise<Opening> => {
     const theirs = theirsOf(await wholeOf(sealedLine, "GET", HEALTH_PATH, new Uint8Array()))
     if (gone) return { kind: "down", down: await ended.promise }
-    if (theirs === null) return { kind: "down", down: close(1000, { kind: "refused", why: UNREAD_HEALTH }) }
+    if (theirs === null) return { kind: "down", down: close(1000, { kind: "refused", refusal: "unread" }) }
     const met = wireMet(ours, theirs)
     if (met.kind === "differs") return { kind: "down", down: close(1000, { kind: "outdated", met }) }
     staged("proving")
@@ -244,5 +241,5 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     return { kind: "open", line: sealedLine, admitted: verdict }
   }
 
-  return within(clock, PROVE_MS, proved(challenge), (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", why: UNPROVED }) }))
+  return within(clock, PROVE_MS, proved(challenge), (): Opening => ({ kind: "down", down: close(1000, { kind: "refused", refusal: "unproved" }) }))
 }

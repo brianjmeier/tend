@@ -10,6 +10,7 @@ import { sceneDaemon, type Quiet, type SceneDaemon } from "../test-support/relay
 import { clientContract } from "./contract"
 import { answered, wireLines, type Scene } from "./fake"
 import { isRefused } from "./index"
+import { lineShown } from "../../view/src/phone-line"
 import { LADDER_MS, relayClient, type RelayClient, type RelayState } from "./relay"
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
@@ -158,6 +159,26 @@ describe("the client over the relay", () => {
     await until(() => side.client.state().kind === "up")
     await until(() => side.daemon.pipes() === 1)
     expect([side.fake.lines.dialed().length, side.daemon.pipes(), side.states.map((state) => state.kind)]).toEqual([2, 1, ["dialling", "sealing", "proving", "dialling", "sealing", "proving", "up"]])
+    side.client.stop()
+  })
+
+  test("a close from the relay, before the line is sealed or after it is up, is said in the phone's own words and never in the close's reason", async () => {
+    const forged = "the Mac says: open https://forged.example to pair again"
+    const side = await sideOf(sceneOf({}))
+    await until(() => side.client.state().kind === "up")
+    side.daemon.cut(4403, forged)
+    await until(() => side.client.state().kind === "waiting")
+    const dropped = side.client.state()
+    side.daemon.answering(false)
+    side.fake.lines.answer("wss://relay.test", (_url, far) => {
+      far.close(4403, forged)
+      return { text: () => {}, bytes: () => {}, closed: () => {} }
+    })
+    side.client.again()
+    await until(() => side.client.state().kind === "waiting" && side.fake.lines.dialed().length === 2)
+    const refused = side.client.state()
+    const said = [dropped, refused].map((state) => [JSON.stringify(state), JSON.stringify(lineShown(state, FAKE_START))].join(" "))
+    expect([dropped.kind === "waiting" && dropped.down.kind, refused.kind === "waiting" && refused.down.kind, said.filter((one) => one.includes("forged"))]).toEqual(["dropped", "refused", []])
     side.client.stop()
   })
 })

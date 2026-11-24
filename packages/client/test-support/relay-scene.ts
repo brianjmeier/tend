@@ -25,6 +25,7 @@ export type SceneDaemon = {
   wire(mark: string | null): void
   answering(on: boolean): void
   quiet(stage: Quiet): void
+  cut(code: number, reason: string): void
 }
 
 export type Quiet = "health" | "proof" | null
@@ -50,9 +51,11 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   let spent = false
   let silent: Quiet = null
   const heldBack: Array<() => Promise<void>> = []
+  const ends = new Set<FarEnd>()
 
   const answer = (_url: string, far: FarEnd) => {
     pipes += 1
+    ends.add(far)
     let seal: Seal | null = null
     let challenge = ""
     let sending: Promise<void> = Promise.resolve()
@@ -128,6 +131,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
         reading = reading.then(() => heard(bytes))
       },
       closed: () => {
+        ends.delete(far)
         pipes -= 1
         streams.clear()
       },
@@ -150,6 +154,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
       mark = next
     },
     answering,
+    cut: (code, reason) => ends.forEach((far) => far.close(code, reason)),
     quiet: (stage) => {
       silent = stage
       if (stage === null) heldBack.splice(0).forEach((again) => void again())

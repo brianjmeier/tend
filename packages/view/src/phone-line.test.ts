@@ -21,8 +21,10 @@ test("while pairing, each step is said; each way it can end is said with what to
     pairingShown({ kind: "ended", ended: { kind: "too-long", bytes: 5000 } }),
     pairingShown({ kind: "ended", ended: { kind: "name", why: "a phone's name holds no control characters" } }),
     pairingShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" } }),
-    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay", why: "nothing answers" } } }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay" } } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "away" } } }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "refused", refusal: "unproved" } } }),
+    pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "dropped" } } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "outdated", met } } }),
   ]).toEqual([
     { tone: "working", words: "Reaching the relay at relay.example:8443." },
@@ -32,8 +34,10 @@ test("while pairing, each step is said; each way it can end is said with what to
     { tone: "refused", words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone." },
     { tone: "refused", words: "This phone's name was refused: a phone's name holds no control characters." },
     { tone: "refused", words: "The Mac refused the pairing: that pairing code is spent: start pairing again in the daemon's settings." },
-    { tone: "refused", words: "The relay cannot be reached (nothing answers). Check this phone is online, then open the link again." },
+    { tone: "refused", words: "This phone cannot reach the relay. Check this phone is online, then open the link again." },
     { tone: "refused", words: "The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, then open the link again." },
+    { tone: "refused", words: "The Mac did not let this phone in in time. On the Mac, press “Pair a phone” again, then open the link again." },
+    { tone: "refused", words: "The line to the Mac closed before pairing. On the Mac, press “Pair a phone” again, then open the link again." },
     { tone: "refused", words: outdatedWords(met) },
   ])
 })
@@ -55,18 +59,18 @@ test("a line that is up shows nothing; one that is down says why, what the app i
   expect(lineShown({ kind: "up" }, AT)).toBeNull()
   expect(lineShown({ kind: "dialling", attempt: 1 }, AT)).toBeNull()
   expect([
-    waiting({ kind: "no-relay", why: "nothing answers wss://relay.example" }),
+    waiting({ kind: "no-relay" }),
     waiting({ kind: "away" }),
-    waiting({ kind: "dropped", why: "the line closed with code 1006" }),
-    waiting({ kind: "refused", why: "this phone's pairing was revoked" }),
+    waiting({ kind: "dropped" }),
+    waiting({ kind: "refused", refusal: "closed" }),
     lineShown({ kind: "sealing", attempt: 3 }, AT),
     lineShown({ kind: "unpaired", why: "this phone is not paired with this daemon: pair it in the daemon's settings" }, AT),
     lineShown({ kind: "outdated", met: { kind: "differs", behind: "daemon", ours: "0.1.4", theirs: "0.1.1" } }, AT),
   ]).toEqual([
-    { title: "The relay cannot be reached", words: "nothing answers wss://relay.example", doing: "Dialling again in 8 seconds.", press: "try" },
+    { title: "The relay cannot be reached", words: "This phone cannot reach the relay. Check it is online.", doing: "Dialling again in 8 seconds.", press: "try" },
     { title: "The Mac is not on the relay", words: "The relay answers, but Tend on the Mac is not there: it may be asleep or stopped, or have the phone turned off.", doing: "Dialling again in 8 seconds.", press: "try" },
-    { title: "The line to the Mac dropped", words: "the line closed with code 1006", doing: "Dialling again in 8 seconds.", press: "try" },
-    { title: "The line to the Mac was refused", words: "this phone's pairing was revoked", doing: "Dialling again in 8 seconds.", press: "try" },
+    { title: "The line to the Mac dropped", words: "The line to the Mac closed. The garden shows what it last had until the line is back.", doing: "Dialling again in 8 seconds.", press: "try" },
+    { title: "The line to the Mac was refused", words: "The line closed before the Mac sealed it.", doing: "Dialling again in 8 seconds.", press: "try" },
     { title: "Reaching the Mac again", words: "The line to the Mac is being opened again.", doing: "Try 3.", press: null },
     { title: "This phone is not paired any more", words: "this phone is not paired with this daemon: pair it in the daemon's settings", doing: null, press: "pair" },
     { title: "This phone and the Mac speak different versions", words: "Tend on the Mac (0.1.1) is older than this phone's app (0.1.4): update Tend on the Mac, then try again.", doing: null, press: "try" },

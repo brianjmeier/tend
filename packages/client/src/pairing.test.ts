@@ -44,7 +44,7 @@ test("a relay that is not there is said as down", async () => {
   const fake = fakeWorld(FAKE_START)
   const link = pairingLinkOf({ relay: RELAY, route: ROUTE, code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" })
   const outcome = await pairFrom(link, "iPhone", { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, () => {}, STAYS)
-  expect(outcome).toEqual({ kind: "down", down: { kind: "no-relay", why: "nothing answers wss://relay.test/r/abcdefghijklmnopqrstuvwxyz/pipe" } })
+  expect(outcome).toEqual({ kind: "down", down: { kind: "no-relay" } })
 })
 
 test("a link longer than any pairing link is refused before it is read, and nothing is dialled", async () => {
