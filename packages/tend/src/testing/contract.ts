@@ -2816,6 +2816,7 @@ export const HOLDING_ROWS: readonly HoldingRow[] = [
   { fixer: "loaded", sequence: "a garden inside whose head holds pr · a Tendy in it opens · its parent ends it · look (owes) · look: the Fixer stands in that garden", steps: [openedInside, endedBy("its parent"), looked("owes", 1), looked("not asked", 1)] },
   { fixer: "loaded", sequence: "open · the person ends the opener · take · a second take, refused · the person ends the taker · look (owes): one Fixer, not two", steps: [opened, endedBy("the person"), taken("it", true), taken("another", false), endedBy("the person"), looked("owes", 1)] },
   { fixer: "loaded", sequence: "one Tendy takes two pull requests at once · the person ends it · look (owes): one take kept, one Fixer", steps: [takenAtOnce(1), endedBy("the person"), looked("owes", 1)] },
+  { fixer: "loaded", sequence: "open · the person ends the opener · take · the person ends the taker · look (owes) · the taker restored · its take of it, refused: the Fixer holds it · its take of another, refused: its one take is spent · look", steps: [opened, endedBy("the person"), taken("it", true), endedBy("the person"), looked("owes", 1), restored, taken("it", false), taken("another", false), looked("not asked", 1)] },
   { fixer: "not loaded", sequence: "no Fixer role · open · the person ends the opener · look (owes) · look (owes): the start is refused, and said once", steps: [opened, endedBy("the person"), looked("owes", 0), looked("owes", 0)] },
 ]
 
