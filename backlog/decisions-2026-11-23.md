@@ -194,6 +194,18 @@ card, a list and a red word all as the same lines of words.
 | V6 | A note says "Note · who · time" in one muted line. | The bold author line a comment of yours has. | Who wrote a note is whatever the drawer says, so it must not look like you. | One component. |
 | V7 | A progress whose value is past its max, or whose max is 0, is refused when drawn. | Drawing a full bar. | A full bar for "7 of 5" says something false. | One function, `progressRefusal`. |
 
+## Kept UI is a tool that draws (DRAW-2)
+
+Built, reviewed by an agent that did not build it, and on `main`.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| U1 | Kept UI is a `.ts` file beside the tool that draws it. The SDK has no registry of kept views. | A `views:` field on a toolkit, or a page read from disk when the tool is called. | A tool that imports a view from its own folder already is "a file in a toolkit", and it reaches every garden and machine as the toolkit does. A tool cannot find its own folder at call time, and a string needs no file access. | A new SDK field, when something needs to list kept views. |
+| U2 | A tool says when what it draws is its caller's own words (`drawAsCaller`, `pageAsCaller`); otherwise its toolkit is the maker. | Core naming the board toolkit by id as the exception. | `board.draw` is itself a tool, and the agent wrote the view it draws. Your contract keeps toolkit-specific behaviour out of core. The cost: a toolkit's tool or listener can put its Tendy's name on what the toolkit drew, which changes only the line above it. A handed part cannot name the Tendy that handed it. Telling a role's listener from a toolkit's needs a field on what made a call. | Two methods on the SDK. |
+| U3 | The line above a drawing names its maker, and says nothing when the maker is unknown. | "drawn by" the board's own Tendy, whatever made it, as before. | It was untrue for every drawing a toolkit made, and a guess for one kept before makers were recorded. | One field of the view model. |
+| U4 | A value's card is "drawn by the Values toolkit". | Naming the Tendy that made the value. | The toolkit's code draws the card; the Tendy chose the label, which the card shows. | Follows from U2. |
+| U5 | The automated security review of the values push flagged that on a press the toolkit whose tool ran is kept as the maker, so a tool that relays its input could label a Tendy's content as the toolkit's. Left as built, with a test: `board.draw` and `board.page` refuse a press, and so do the two new methods. | An opt-in for tools that may draw on a press. | Nothing that ships relays. A toolkit of your own that does is its author's choice, and Tend still writes the tool and the input under every press. | A field on a tool, if you want the opt-in. |
+
 ## A test that hung in bursts (the terminal's stop)
 
 Found while the board lane landed, diagnosed and fixed on 24 November.

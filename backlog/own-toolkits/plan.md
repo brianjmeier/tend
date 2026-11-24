@@ -5,7 +5,7 @@ what gets built: sixteen modules, fifty-five blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
 CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
-letter of PR-6, PRESS-1, DRAW-1, DRAW-3, BOARD-1, BOARD-2 and VAL-1. Rewritten on 22 November around handing, after Brian's rulings of
+letter of PR-6, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2 and VAL-1. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -1601,6 +1601,53 @@ OWN-17.
   and not to describe it. This block's proof then also checks that a tool
   that draws passes that answer on to the agent that called it.
 - **Check:** a test in `tests/own`; `apps/daemon/src/draws/index.test.ts`.
+- **Built on 24 November,** reviewed by an agent that did not build it.
+  - **Kept UI is a file beside the tool.** A tool imports a view, or a
+    page's markdown, from a file in its toolkit's folder and draws it
+    with `tend.draw` or `tend.page`. The SDK gained no registry and no
+    `views:` field. The region comes from the tool's input, so one kept
+    card goes wherever the caller's board leaves room.
+  - **Whose board:** a tool a Tendy calls draws on that Tendy's own
+    board. A toolkit's own code draws on its garden's board, as before.
+  - **Who made it has one owner,** `drawerOf` in
+    `packages/tend/src/press.ts`, used by the daemon and the fake
+    garden. A toolkit's code that draws is named as that toolkit. What
+    a Tendy wrote itself is named as the Tendy: `board.draw` and
+    `board.page` say so with two new SDK methods, `tend.drawAsCaller`
+    and `tend.pageAsCaller`, so core never singles out the board
+    toolkit by id.
+  - **On your press** only the toolkit whose tool the press ran draws,
+    and only a view. The two new methods refuse a press, so a press
+    never draws a Tendy's content in anyone's name.
+  - **A handed part never names the Tendy that handed it:** the two new
+    methods are refused to a call made with a handed part, which draws
+    as its toolkit. The review asked for more: that a toolkit's listener
+    be refused too. I built that, and the whole suite showed it refused
+    a role's listener that puts up a page through `board.page`. What
+    made a call does not say whether a role or a toolkit declared the
+    listener, so the rule keeps to what it can tell.
+  - **Two smaller review points, fixed:** a page's frame and its "words
+    have not arrived" line name what put the page up, and a pressed
+    tool that puts up a page is proven refused on both benches.
+  - **The line above a drawing says who made it:** "drawn by {name}"
+    for a Tendy, "drawn by the Presses toolkit" for a toolkit, and no
+    line when the maker is unknown. A value's card reads "drawn by the
+    Values toolkit".
+  - **To see it with nothing real:** `tests/own/toolkits/presses/kept.ts`
+    keeps a card and a page beside the tools `presses.card` and
+    `presses.handoff`.
+  - **Another machine:** proved on two real daemons that a drawing a
+    devbox Tendy's tool makes reaches Home naming that tool's toolkit.
+    A devbox running an older Tend lists no holds, so the line there
+    shows the toolkit's id where its name is not known.
+  - **Left:** telling the agent that the person sees what it drew
+    waits for STATUS-2 of [a board, not a chat](../board-not-chat/plan.md).
+    A toolkit's tool a Tendy calls, and a toolkit's listener, may put
+    that Tendy's name on what the toolkit drew by calling
+    `drawAsCaller`; only the line above is affected. A handed part's own `tend.draw` lands on the board of the
+    Tendy that handed it, as the toolkit, which nothing uses yet. A press
+    on a toolkit's drawing on a devbox board, pressed through Home, is
+    not tested. **Demo owed.**
 - **Needs:** PRESS-2, LOAD-3.
 
 ### DRAW-3. A drawn view keeps its shape
@@ -1648,9 +1695,7 @@ bar all read the same.
     layout was checked by tests only.
   - **Left:** a grid's column labels and its rows' cells do not line up
     in columns, as before this block. A press beside a grid's column
-    takes a whole press frame. The line above a drawing says "drawn by"
-    the board's own Tendy whatever made it, which DRAW-2 changes.
-    **Demo owed.**
+    takes a whole press frame. **Demo owed.**
 - **Needs:** PRESS-2.
 
 ## Values
