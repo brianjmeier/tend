@@ -12,7 +12,7 @@ import { answered, wireLines, type Scene } from "./fake"
 import { isRefused } from "./index"
 import { lineShown } from "../../view/src/phone-line"
 import type { Lines } from "../../world/src/index"
-import { LADDER_MS, relayClient, type RelayClient, type RelayState } from "./relay"
+import { LADDER_MS, relayClient, STEADY_MS, type RelayClient, type RelayState } from "./relay"
 import { DIAL_MS } from "./sealed"
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
@@ -208,5 +208,31 @@ describe("the client over the relay", () => {
     for (let at = 0; at < 50; at += 1) await turn()
     expect([client.state(), fake.lines.open()]).toEqual([expect.objectContaining({ kind: "waiting", down: { kind: "no-relay" } }), 0])
     client.stop()
+  })
+
+  test("a line that comes up and drops at once climbs the ladder; one that stays up a while, or answers a call, starts it over", async () => {
+    const side = await sideOf(sceneOf({ script: { "tendies.list": () => answered([]) } }))
+    const dropped = async (): Promise<RelayState> => {
+      side.fake.lines.drop()
+      await until(() => side.client.state().kind === "waiting")
+      return side.client.state()
+    }
+    const backUp = async (): Promise<void> => {
+      const state = side.client.state()
+      side.fake.clock.advance(state.kind === "waiting" ? state.again - side.fake.clock.now() : 0)
+      await until(() => side.client.state().kind === "up")
+    }
+    await until(() => side.client.state().kind === "up")
+    const first = await dropped()
+    await backUp()
+    const quick = await dropped()
+    await backUp()
+    side.fake.clock.advance(STEADY_MS)
+    const steady = await dropped()
+    await backUp()
+    await side.client.call("tendies.list", {})
+    const answering = await dropped()
+    expect([first, quick, steady, answering].map((state) => (state.kind === "waiting" ? state.attempt : 0))).toEqual([1, 2, 1, 1])
+    side.client.stop()
   })
 })

@@ -7,6 +7,7 @@ import { LINE_DOWN, openLine, TOO_BIG, wholeOf, type Down, type Opening, type Pl
 
 export const LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 export const CHECK_MS = 5_000
+export const STEADY_MS = 10_000
 
 export type Sealed = Place & { readonly key: KeyPair }
 
@@ -51,6 +52,18 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
   let failures = 0
   let timer: unknown = null
   let opening = new AbortController()
+  let steadying: unknown = null
+
+  const steady = (): void => {
+    if (steadying !== null) clock.clearTimeout(steadying)
+    steadying = null
+    failures = 0
+  }
+
+  const unsteady = (): void => {
+    if (steadying !== null) clock.clearTimeout(steadying)
+    steadying = null
+  }
 
   const become = (next: RelayState): void => {
     state = next
@@ -70,6 +83,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
 
   const fall = (down: Down): void => {
     current = null
+    unsteady()
     if (state.kind === "stopped") return
     if (down.kind === "unpaired" || down.kind === "outdated") return become(down)
     failures += 1
@@ -96,7 +110,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
       if (opened.kind === "down") return fall(opened.down)
       if (state.kind === "stopped") return opened.line.close()
       current = opened.line
-      failures = 0
+      steadying = clock.setTimeout(steady, STEADY_MS)
       become({ kind: "up" })
       void opened.line.ended.then((down) => {
         if (current === opened.line) fall(down)
@@ -173,6 +187,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
       if (body.length > LINE_REQUEST_BYTES_BOUND) return refusal("invalid", TOO_BIG)
       const answered = await wholeOf(line, "POST", `/v1/rpc/${name}`, body)
       if (answered.kind === "lost") return refusal("unreachable", answered.why)
+      if (line === current) steady()
       const parsed = parsedJson(new TextDecoder().decode(answered.body))
       if (parsed.kind === "broken") return refusal("undecodable", `${name}: ${parsed.why}`)
       return answerOf(name, answered.status, parsed.value)
@@ -208,6 +223,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs): 
     },
     stop: () => {
       opening.abort()
+      unsteady()
       if (timer !== null) clock.clearTimeout(timer)
       timer = null
       become({ kind: "stopped" })
