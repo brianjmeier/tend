@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, done, isRecord, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { RegionId, startedBy } from "../../../../packages/protocol/src/index"
@@ -41,22 +41,30 @@ describe("holds, a toolkit of your own that reads a value its garden's Tendy mad
     expect([held, await fixer.call("holds.merge", { pr: 7 })]).toEqual([refused("denied", `holds refused holds.merge: ${HELD}`), done("merged", 7)])
   })
 
-  test("a value the Fixer made off itself does not let a merge through: only the person's setting does", async () => {
-    const g = garden({ toolkits: [values, holds], roles: [role("fixer", ["holds.merge"])] })
-    const fixer = g.wear("fixer")
+  test("a Tendy below that makes its own value off does not lift the hold above it, and no value of the name at all is not held", async () => {
+    const { g, lead, fixer } = await planted()
     await fixer.call("values.make", { name: HOLD, label: "Hold merges", control: "toggle", options: [], setting: "off", setBy: "person", region: CANVAS })
-    const madeOff = await fixer.call("holds.merge", { pr: 7 })
-    await g.pressOn(tendyOf(fixer), { region: CANVAS, at: 0, label: "Turn on", tool: "values.set", input: { name: HOLD, to: "on" } })
-    await g.pressOn(tendyOf(fixer), { region: CANVAS, at: 0, label: "Turn off", tool: "values.set", input: { name: HOLD, to: "off" } })
-    expect([madeOff, await fixer.call("holds.merge", { pr: 7 })]).toEqual([refused("denied", `holds refused holds.merge: ${HELD}`), done("merged", 7)])
+    const ownOff = await fixer.call("holds.merge", { pr: 7 })
+    const bare = garden({ toolkits: [values, holds], roles: [role("fixer", ["holds.merge"])] })
+    expect([ownOff, await bare.wear("fixer").call("holds.merge", { pr: 8 })]).toEqual([refused("denied", `holds refused holds.merge: ${HELD}`), done("merged", 8)])
+    expect(whyOf(await turnOff(g, lead))).toBe("done")
+    expect(await fixer.call("holds.merge", { pr: 9 })).toEqual(done("merged", 9))
+  })
+
+  test("a garden above hosted on another machine is not read, so merges stay held even with every value here off", async () => {
+    const { g, lead, fixer } = await planted()
+    expect(whyOf(await turnOff(g, lead))).toBe("done")
+    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === tendyOf(lead))!, machine: "devbox" as never })
+    expect(await fixer.call("holds.merge", { pr: 7 })).toEqual(refused("denied", `holds refused holds.merge: a garden above is hosted on another machine and was not read, so a ${HOLD} there may be on: merges stay held`))
   })
 
   test("a listener the Fixer wrote reads the same value, by calling values.read", async () => {
     const { g, lead, fixer } = await planted()
-    const source = `async (tend) => (await tend.call("values.read", { name: "${HOLD}" })).done.setting`
+    const source = `async (tend) => (await tend.call("values.read", { name: "${HOLD}" })).done.values[0].setting`
     g.isolate.teach(source, async (tend) => {
       const read = await tend.call("values.read", { name: HOLD })
-      return read.kind === "done" ? (read.done["setting"] ?? null) : null
+      const first = read.kind === "done" && Array.isArray(read.done["values"]) ? read.done["values"][0] : null
+      return isRecord(first) ? ((first["setting"] as Json | undefined) ?? null) : null
     })
     const kept = `async (tend, setting) => (await tend.store.put("hold", setting)).kind`
     g.isolate.teach(kept, async (tend, args) => (await tend.store.put("hold", args[0] as Json)).kind)

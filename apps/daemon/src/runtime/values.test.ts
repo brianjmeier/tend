@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RegionId, startedBy, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, RegionId, startedBy, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { defineRole } from "../../../../packages/tend/src/role"
 import { type Tend } from "../../../../packages/tend/src/tend"
 import values from "../../../../toolkits/values/index"
@@ -21,10 +21,13 @@ const tendyOf = (tend: Tend): TendyId => {
   return tend.caller.who.tendy
 }
 
-const settingOf = async (tend: Tend): Promise<Json> => {
-  const read = await tend.call("values.read", { name: "merge-hold" })
-  return read.kind === "done" ? (read.done["setting"] ?? null) : whyOf(read)
+const nearestOf = (answer: Answer, field: string): Json => {
+  const values = answer.kind === "done" ? answer.done["values"] : null
+  const first = Array.isArray(values) ? values[0] : null
+  return isRecord(first) ? ((first[field] as Json | undefined) ?? null) : whyOf(answer)
 }
+
+const settingOf = async (tend: Tend): Promise<Json> => nearestOf(await tend.call("values.read", { name: "merge-hold" }), "setting")
 
 type Planted = { readonly b: KeepingBench; readonly lead: Tend; readonly fixer: TendyId }
 
@@ -62,6 +65,6 @@ describe("values on the daemon", () => {
     const remade = await lead.call("values.make", { ...HOLD, label: "Hold every merge", region: "nowhere" })
     const read = await lead.call("values.read", { name: "merge-hold" })
     const again = await lead.call("values.make", HOLD)
-    expect([remade.kind, read.kind === "done" ? read.done["label"] : whyOf(read), again]).toEqual(["refused", "Hold merges", { kind: "done", done: { remade: "merge-hold", setting: "on" } }])
+    expect([remade.kind, nearestOf(read, "label"), again]).toEqual(["refused", "Hold merges", { kind: "done", done: { remade: "merge-hold", setting: "on" } }])
   })
 })

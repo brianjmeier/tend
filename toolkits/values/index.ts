@@ -1,4 +1,4 @@
-import { actsFor, closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Json, type RosterEntry, type Tend, type TendyId, type View } from "tend"
+import { actsFor, closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
 
 export const NAME_AT_MOST = 40
 export const LABEL_AT_MOST = 60
@@ -22,15 +22,11 @@ const NAME = /^[a-z][a-z0-9-]*$/
 
 const SET = "values.set"
 
-const LAST_SETTERS = ["person", "maker"] as const
+type Kept = { readonly name: string; readonly label: string; readonly control: Control; readonly options: readonly string[]; readonly setting: string; readonly setBy: SetBy; readonly maker: string; readonly region: string }
 
-type LastSetBy = (typeof LAST_SETTERS)[number]
+type Made = Omit<Kept, "maker">
 
-type Kept = { readonly name: string; readonly label: string; readonly control: Control; readonly options: readonly string[]; readonly setting: string; readonly setBy: SetBy; readonly lastSetBy: LastSetBy; readonly maker: string; readonly region: string }
-
-type Made = Omit<Kept, "maker" | "lastSetBy">
-
-const keptShape = struct<Kept>({ name: text, label: text, control: words(CONTROLS), options: list(text), setting: text, setBy: words(SETTERS), lastSetBy: words(LAST_SETTERS), maker: text, region: text })
+const keptShape = struct<Kept>({ name: text, label: text, control: words(CONTROLS), options: list(text), setting: text, setBy: words(SETTERS), maker: text, region: text })
 
 export const MADE_BY_A_TENDY = "a value is made by a Tendy, in its own garden: the person sets one from the board, and a supervisor and a toolkit's own hand make none"
 
@@ -107,29 +103,21 @@ const change = async <T>(tend: Tend, garden: string, step: (values: readonly Kep
 
 const ENDED = "this call ended before its value was kept"
 
-type Reach = { readonly here: readonly TendyId[]; readonly elsewhere: RosterEntry | null }
+type Unread = { readonly garden: TendyId; readonly name: string; readonly machine: string }
+
+type Reach = { readonly here: readonly TendyId[]; readonly unread: readonly Unread[] }
 
 const reachOf = (tend: Tend): Reach => {
   const roster = tend.roster()
   const own = actsFor(tend.caller)
   const host = getTendy(roster, own)?.machine ?? null
   const gardens = [own, ...gardensAbove(roster, own)]
-  const far = gardens.findIndex((garden) => host !== null && getTendy(roster, garden)?.machine !== host)
-  if (far === -1) return { here: gardens, elsewhere: null }
-  return { here: gardens.slice(0, far), elsewhere: getTendy(roster, gardens[far]!) }
-}
-
-const farthest = async (tend: Tend, gardens: readonly TendyId[], name: string): Promise<Kept | null> => {
-  const kept = await Promise.all(gardens.map((garden) => valueIn(tend, garden, name)))
-  return kept.filter((one): one is Kept => one !== null).at(-1) ?? null
-}
-
-const notFound = async (tend: Tend, name: string): Promise<Answer> => {
-  const reach = reachOf(tend)
-  if (reach.elsewhere !== null) return refused("unreachable", `no value is called ${name} in this garden or the gardens above it on this machine, and the next garden above, ${reach.elsewhere.name}, is hosted on ${reach.elsewhere.machine}: a value kept there is not read from here`)
-  const reached = await Promise.all(reach.here.map((garden) => heldIn(tend, garden)))
-  const named = reached.flat().map((one) => one.name)
-  return refused({ kind: "unknown", closest: closest(name, named) }, `no value is called ${name} in this garden or a garden above it`)
+  const elsewhere = (garden: TendyId): boolean => host !== null && getTendy(roster, garden)?.machine !== host
+  const unread = gardens.filter(elsewhere).map((garden): Unread => {
+    const entry = getTendy(roster, garden)
+    return { garden, name: entry?.name ?? garden, machine: entry?.machine ?? "a machine this one does not know" }
+  })
+  return { here: gardens.filter((garden) => !elsewhere(garden)), unread }
 }
 
 const word = (words: string): View => ({ kind: "word", words, tone: "calm" })
@@ -164,7 +152,7 @@ const making =
     if (was !== undefined && !sameShape(was, made)) return { values, outcome: { kind: "other", was } }
     if (was !== undefined) return { values: values.map((one) => (one.name === made.name ? { ...one, label: made.label, region: made.region } : one)), outcome: { kind: "remade", was } }
     if (values.length >= VALUES_AT_MOST) return { values, outcome: { kind: "full" } }
-    return { values: [...values, { ...made, lastSetBy: "maker", maker }], outcome: { kind: "made" } }
+    return { values: [...values, { ...made, maker }], outcome: { kind: "made" } }
   }
 
 const unmade =
@@ -191,8 +179,6 @@ const make = async (tend: Tend, made: Made): Promise<Answer> => {
   const wrong = madeRefusal(made)
   if (wrong !== null) return refused("invalid", `${wrong}: ${NOTHING_MADE}`)
   const garden = caller.who.tendy
-  const above = await farthest(tend, reachOf(tend).here.slice(1), made.name)
-  if (above !== null) return refused("denied", `the garden of ${makerName(tend, above)}, above yours, already holds ${made.name}, made by ${makerName(tend, above)}, and a value above is never made again below: ${NOTHING_MADE}`)
   const outcome = await change(tend, garden, making(made, garden))
   if (outcome === null) return refused("gone", `${ENDED}: ${NOTHING_MADE}`)
   if (outcome.kind === "other") return refused("invalid", `your garden already holds ${made.name}, ${CONTROL_WORDS[outcome.was.control]} ${whoSets(outcome.was.setBy)}: make it again with the same control and the same who sets it to change its label, or name another value`)
@@ -215,11 +201,11 @@ const setterRefusal = (tend: Tend, value: Kept): string | null => {
 }
 
 const setting =
-  (name: string, to: string, by: LastSetBy) =>
+  (name: string, to: string) =>
   (values: readonly Kept[]): Changed<Kept | null> => {
     const found = values.find((one) => one.name === name)
     if (found === undefined) return { values, outcome: null }
-    const value: Kept = { ...found, setting: to, lastSetBy: by }
+    const value: Kept = { ...found, setting: to }
     return { values: values.map((one) => (one.name === name ? value : one)), outcome: value }
   }
 
@@ -238,15 +224,22 @@ const set = async (tend: Tend, name: string, to: string): Promise<Answer> => {
   if (who !== null) return refused("denied", `${who}, so ${NOTHING_SET}`)
   const wrong = settingRefusal(found, to)
   if (wrong !== null) return refused("invalid", `${wrong}: ${NOTHING_SET}`)
-  const value = await change(tend, garden, setting(name, to, tend.caller.kind === "person" ? "person" : "maker"))
+  const value = await change(tend, garden, setting(name, to))
   if (value === null) return missing
   return doneAll({ set: name, setting: to, board: await redrawn(tend, value) })
 }
 
+type Found = { readonly garden: TendyId; readonly value: Kept }
+
 const read = async (tend: Tend, name: string): Promise<Answer> => {
-  const found = await farthest(tend, reachOf(tend).here, name)
-  if (found === null) return notFound(tend, name)
-  return doneAll({ value: found.name, label: found.label, control: found.control, options: [...found.options], setting: found.setting, setBy: found.setBy, lastSetBy: found.lastSetBy, madeBy: found.maker })
+  const reach = reachOf(tend)
+  const held = await Promise.all(reach.here.map(async (garden) => ({ garden, values: await heldIn(tend, garden) })))
+  const found = held.flatMap(({ garden, values }) => values.filter((one) => one.name === name).map((value): Found => ({ garden, value })))
+  if (found.length === 0 && reach.unread.length === 0) return refused({ kind: "unknown", closest: closest(name, held.flatMap(({ values }) => values.map((one) => one.name))) }, `no value is called ${name} in this garden or a garden above it`)
+  return doneAll({
+    values: found.map(({ garden, value }): Json => ({ garden, maker: value.maker, label: value.label, control: value.control, options: [...value.options], setting: value.setting, setBy: value.setBy })),
+    unread: reach.unread.map((one): Json => ({ garden: one.garden, name: one.name, machine: one.machine })),
+  })
 }
 
 export default defineToolkit({
@@ -256,7 +249,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     make: {
-      says: `Makes a named value in your own garden that the person sets on your board: its name (lowercase letters, digits and dashes, at most ${NAME_AT_MOST}), the label the person reads (at most ${LABEL_AT_MOST} characters), its control (a toggle, set to on or off; a choice of ${OPTIONS_AT_LEAST} to ${OPTIONS_AT_MOST} options you state, each at most ${OPTION_AT_MOST} characters; or words, at most ${WORDS_AT_MOST} characters, with options []), its first setting, who sets it (the person alone, or the person and you) and the region of your board it is drawn in. Your garden reads it with values.read, and so do the gardens below it; a name a garden above yours already holds is refused. Making the same name again with the same control and the same who sets it changes its label and leaves its setting.`,
+      says: `Makes a named value in your own garden that the person sets on your board: its name (lowercase letters, digits and dashes, at most ${NAME_AT_MOST}), the label the person reads (at most ${LABEL_AT_MOST} characters), its control (a toggle, set to on or off; a choice of ${OPTIONS_AT_LEAST} to ${OPTIONS_AT_MOST} options you state, each at most ${OPTION_AT_MOST} characters; or words, at most ${WORDS_AT_MOST} characters, with options []), its first setting, who sets it (the person alone, or the person and you) and the region of your board it is drawn in. Your garden reads it with values.read, and so do the gardens below it. Making the same name again with the same control and the same who sets it changes its label and leaves its setting.`,
       input: { name: "string", label: "string", control: { type: "string", enum: [...CONTROLS] }, options: { type: "array", items: "string" }, setting: "string", setBy: { type: "string", enum: [...SETTERS] }, region: "string" },
       onlyReads: false,
       call: async (tend, input) => make(tend, { name: input.name, label: input.label, control: input.control as Control, options: input.options, setting: input.setting, setBy: input.setBy as SetBy, region: input.region }),
@@ -268,7 +261,7 @@ export default defineToolkit({
       call: async (tend, input) => set(tend, input.name, input.to),
     },
     read: {
-      says: "Reads the value of a name made farthest up, of your own garden and the gardens above it. It answers its label, control, options, setting, who sets it and the Tendy that made it. Who set it last, the person or its maker, is in the answer as lastSetBy, and a refusal is never a setting: never take a value that could not be read as off.",
+      says: "Reads every value of a name in your own garden and each garden above it, nearest first: each with the garden that holds it, its maker, label, control, options, setting and who sets it; and, as unread, each garden above hosted on another machine, which is not read from here. There may be more than one: code that holds something while a value is on holds while any is on and while anything is unread, and a refusal is never a setting.",
       input: { name: "string" },
       onlyReads: true,
       call: async (tend, input) => read(tend, input.name),
