@@ -34,6 +34,7 @@ import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
+import type { FakeHttp } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
@@ -2729,6 +2730,193 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       const lead = await b.wear("lead")
       const worker = field(await lead.call("post.start", {}), "started") as TendyId
       expect([await (await b.tendOf(worker)).call("post.note", {}), await b.drawnOn(tendyOf(lead))]).toEqual([refused("denied", DRAWN_IN_ITS_OWN_NAME), []])
+    })
+  })
+}
+
+export type HoldingBench = {
+  readonly home: TendyId
+  readonly http: FakeHttp
+  wear(role: string): Tend | Promise<Tend>
+  tendOf(tendy: TendyId): Tend | Promise<Tend>
+  press(call: string, input: Json): Promise<Answer>
+  advance(ms: number): Promise<readonly Looked[]>
+  acted(): Promise<readonly Acted[]>
+  letters(tendy: TendyId): Promise<readonly string[]>
+  carry(garden: TendyId, role: string, toolkit: string): Promise<Answer>
+  choose(id: string, value: Json): void
+  endByPerson(tendy: TendyId): Promise<Answer>
+  restore(tendy: TendyId): Promise<Answer>
+  started(role: string): Promise<number>
+  restart(): Promise<void>
+}
+
+export type MakeHoldingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<HoldingBench>
+
+export type GitHubSays = "owes" | "owes nothing" | "merged" | "fault"
+
+type Looking = { readonly do: "look"; readonly github: GitHubSays | "not asked"; readonly fixers: number }
+
+export type HoldingStep =
+  | { readonly do: "open"; readonly by: "a Tendy" | "the person" }
+  | { readonly do: "take"; readonly held: boolean }
+  | { readonly do: "end the holder"; readonly by: "the person" | "its parent" }
+  | { readonly do: "restore the ended" }
+  | { readonly do: "restart" }
+  | Looking
+
+export type HoldingRow = { readonly sequence: string; readonly steps: readonly HoldingStep[] }
+
+export type HoldingGiven = {
+  readonly toolkits: readonly Toolkit[]
+  readonly roles: readonly Role[]
+  readonly carried: string
+  readonly token: { readonly id: string; readonly value: string }
+  readonly every: number
+  readonly opener: string
+  readonly taker: string
+  readonly fixer: string
+  readonly open: { readonly call: string; readonly input: Json; readonly script: (http: FakeHttp) => void }
+  readonly take: { readonly call: string; readonly input: Json }
+  readonly held: string
+  readonly holds: (held: Answer) => boolean
+  readonly github: (http: FakeHttp, says: GitHubSays) => void
+  readonly unstarted: string
+}
+
+const opened: HoldingStep = { do: "open", by: "a Tendy" }
+const openedByPerson: HoldingStep = { do: "open", by: "the person" }
+const taken = (held: boolean): HoldingStep => ({ do: "take", held })
+const endedBy = (by: "the person" | "its parent"): HoldingStep => ({ do: "end the holder", by })
+const restored: HoldingStep = { do: "restore the ended" }
+const restarted: HoldingStep = { do: "restart" }
+const looked = (github: GitHubSays | "not asked", fixers: number): HoldingStep => ({ do: "look", github, fixers })
+
+export const HOLDING_ROWS: readonly HoldingRow[] = [
+  { sequence: "open · look · look: the opener holds it, and no Fixer starts", steps: [opened, looked("not asked", 0), looked("not asked", 0)] },
+  { sequence: "open · the person ends the opener · look (owes) · look", steps: [opened, endedBy("the person"), looked("owes", 1), looked("not asked", 1)] },
+  { sequence: "open · its parent ends the opener · look (owes)", steps: [opened, endedBy("its parent"), looked("owes", 1)] },
+  { sequence: "the person opens · look (owes) · look: never held is an orphaning", steps: [openedByPerson, looked("owes", 1), looked("not asked", 1)] },
+  { sequence: "open · take, refused while the opener lives · the person ends the opener · take · look", steps: [opened, taken(false), endedBy("the person"), taken(true), looked("not asked", 0)] },
+  { sequence: "open · the person ends the opener · look (owes nothing) · look (owes)", steps: [opened, endedBy("the person"), looked("owes nothing", 0), looked("owes", 1)] },
+  { sequence: "open · the person ends the opener · look (GitHub fails) · look (owes)", steps: [opened, endedBy("the person"), looked("fault", 0), looked("owes", 1)] },
+  { sequence: "open · the person ends the opener · look (merged) · look", steps: [opened, endedBy("the person"), looked("merged", 0), looked("not asked", 0)] },
+  { sequence: "open · the person ends the opener · look (owes) · its parent ends the Fixer · look (owes) · look", steps: [opened, endedBy("the person"), looked("owes", 1), endedBy("its parent"), looked("owes", 2), looked("not asked", 2)] },
+  { sequence: "open · its parent ends the opener · look (owes) · the person ends the Fixer · restart · look (owes)", steps: [opened, endedBy("its parent"), looked("owes", 1), endedBy("the person"), restarted, looked("owes", 2)] },
+  { sequence: "open · the person ends the opener · restart · look (owes) · look", steps: [opened, endedBy("the person"), restarted, looked("owes", 1), looked("not asked", 1)] },
+  { sequence: "open · the person ends the opener · look (owes) · restart · look", steps: [opened, endedBy("the person"), looked("owes", 1), restarted, looked("not asked", 1)] },
+  { sequence: "open · the person ends the opener · the opener restored · look (owes): the restored opener holds nothing", steps: [opened, endedBy("the person"), restored, looked("owes", 1)] },
+  { sequence: "open · the person ends the opener · look (owes) · the opener restored · look", steps: [opened, endedBy("the person"), looked("owes", 1), restored, looked("not asked", 1)] },
+]
+
+const ALL_HELD = { "one live holder at most": true, "what owes is held, or said once": true, "said at most once": true, "Fixers within orphanings": true }
+
+const expectedOf = (step: HoldingStep, at: number): Json => {
+  switch (step.do) {
+    case "open":
+      return { step: at, opened: "done" }
+    case "take":
+      return { step: at, took: step.held }
+    case "end the holder":
+      return { step: at, ended: "done" }
+    case "restore the ended":
+      return { step: at, restored: "done" }
+    case "restart":
+      return { step: at, restarted: true }
+    case "look":
+      return { step: at, asked: step.github === "not asked" ? null : 1, fixers: step.fixers, invariant: step.github === "fault" ? null : ALL_HELD }
+  }
+}
+
+export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
+  describe("after a look with GitHub reachable, an open pull request that owes something has one live holder, or the garden says once why not; Fixers never outnumber orphanings", () => {
+    const play = async (row: HoldingRow): Promise<readonly Json[]> => {
+      const b = await make(given.toolkits, given.roles)
+      b.choose(given.token.id, given.token.value)
+      const gardener = getTendy((await b.tendOf(b.home)).roster(), b.home)?.role ?? null
+      if (gardener === null) throw new Error("the bench has no Home")
+      const carried = await b.carry(b.home, gardener, given.carried)
+      if (carried.kind !== "done") throw new Error(`Home could not carry ${given.carried}: ${JSON.stringify(carried)}`)
+      let opener: TendyId | null = null
+      let taker: TendyId | null = null
+      let ended: TendyId | null = null
+      let orphanings = 0
+      let owing = false
+      const home = async (): Promise<Tend> => b.tendOf(b.home)
+      const worn = async (role: string, kept: TendyId | null): Promise<TendyId> => kept ?? tendyOf(await b.wear(role))
+      const holdersNow = async (): Promise<readonly TendyId[]> => {
+        const live = (await home()).roster().entries.map((entry) => entry.id)
+        const holding = await Promise.all(live.map(async (tendy) => given.holds(await (await b.tendOf(tendy)).call(given.held, {}))))
+        return live.filter((_, at) => holding[at])
+      }
+      const saidWhyNot = async (): Promise<number> => (await b.letters(b.home)).filter((words) => words.startsWith(given.unstarted)).length
+      const invariant = async (fixers: number): Promise<Json> => {
+        const held = (await holdersNow()).length
+        const said = await saidWhyNot()
+        return { "one live holder at most": held <= 1, "what owes is held, or said once": !owing || held === 1 || said === 1, "said at most once": said <= 1, "Fixers within orphanings": fixers <= orphanings }
+      }
+      const endAs = async (by: "the person" | "its parent", holder: TendyId): Promise<Answer> => {
+        if (by === "the person") return b.endByPerson(holder)
+        const parent = getTendy((await home()).roster(), holder)?.parent ?? null
+        if (parent === null) return refused("invalid", "the holder has no parent")
+        return (await b.tendOf(parent)).end(holder, "ended in the table")
+      }
+      const endHolder = async (by: "the person" | "its parent"): Promise<string> => {
+        const now = await holdersNow()
+        const holder = now[0]
+        if (now.length !== 1 || holder === undefined) return `no one holder to end: ${now.length}`
+        const answer = await endAs(by, holder)
+        if (answer.kind === "done") {
+          ended = holder
+          orphanings += 1
+        }
+        return kindOf(answer)
+      }
+      const look = async (step: Looking, at: number): Promise<Json> => {
+        if (step.github !== "not asked") given.github(b.http, step.github)
+        const before = b.http.sent().length
+        await b.advance(given.every)
+        await b.acted()
+        if (step.github === "owes") owing = true
+        if (step.github === "owes nothing" || step.github === "merged") owing = false
+        const fixers = await b.started(given.fixer)
+        return { step: at, asked: step.github === "not asked" ? null : b.http.sent().length - before, fixers, invariant: step.github === "fault" ? null : await invariant(fixers) }
+      }
+      const act = async (step: HoldingStep, at: number): Promise<Json> => {
+        switch (step.do) {
+          case "open": {
+            given.open.script(b.http)
+            if (step.by === "the person") {
+              orphanings += 1
+              return { step: at, opened: kindOf(await b.press(given.open.call, given.open.input)) }
+            }
+            opener = await worn(given.opener, opener)
+            return { step: at, opened: kindOf(await (await b.tendOf(opener)).call(given.open.call, given.open.input)) }
+          }
+          case "take": {
+            taker = await worn(given.taker, taker)
+            return { step: at, took: (await (await b.tendOf(taker)).call(given.take.call, given.take.input)).kind === "done" }
+          }
+          case "end the holder":
+            return { step: at, ended: await endHolder(step.by) }
+          case "restore the ended":
+            return { step: at, restored: ended === null ? "nothing ended" : kindOf(await b.restore(ended)) }
+          case "restart":
+            await b.restart()
+            return { step: at, restarted: true }
+          case "look":
+            return look(step, at)
+        }
+      }
+      const seen: Json[] = []
+      for (const [at, step] of row.steps.entries()) seen.push(await act(step, at))
+      return seen
+    }
+
+    HOLDING_ROWS.forEach((row) => {
+      test(row.sequence, async () => {
+        expect(await play(row)).toEqual(row.steps.map(expectedOf))
+      })
     })
   })
 }

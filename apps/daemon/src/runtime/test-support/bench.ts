@@ -20,7 +20,7 @@ import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
-import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
+import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeMakersBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen, ValuesBench } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
@@ -157,7 +157,7 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench
+type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench
 
 const stops: (() => Promise<void>)[] = []
 
@@ -187,6 +187,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const notes: { readonly tendy: TendyId; readonly words: string }[] = []
   const ownPairs = new Map<TendyId, readonly Json[]>()
   const ownStarts = new Map<TendyId, readonly Json[]>()
+  const chosen = new Map<string, Json>()
   const boot = async () => {
   const held = codeHolding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
@@ -298,7 +299,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     resultOf: async (tendy) => roster.resultOf(tendy),
     proposeName: (tendy, name) => roster.proposeName(tendy, name),
-    setting: () => null,
+    setting: (garden, id) => {
+      const read = settings.read(garden, id)
+      return chosen.has(id) ? { chosen: chosen.get(id) ?? null, default: read?.default ?? null } : read
+    },
     mail: (from, to, body) => send(from, to, body, null),
     told: (tendy) => roster.told(tendy),
     ask: (by, ask) => asks.raise(by, ask),
@@ -408,6 +412,12 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   }
   return {
     home: up.home,
+    http: fake.http,
+    choose: (id, value) => {
+      chosen.set(id, value)
+    },
+    endByPerson: (tendy) => up.roster.end(tendy, PERSON, "ended by the person"),
+    started: async (role) => [...up.roster.roster().entries, ...up.roster.archivedEntries()].filter((one) => one.role === role).length,
     wear: async (role) => {
       const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)
       await seated()
@@ -494,3 +504,5 @@ export const makersDaemon: MakeMakersBench = (toolkits, roles) => daemon(toolkit
 export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<KeepingBench> => daemon(toolkits, roles)
+
+export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles)

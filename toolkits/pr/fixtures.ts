@@ -1,9 +1,10 @@
 import { defineRole, defineToolkit, done, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Toolkit } from "tend"
-import { garden, type Garden } from "tend/testing"
+import { garden, type contract, type Garden } from "tend/testing"
 
 import github from "../github/index"
-import { answer, GRAPHQL, ok, status, TEND, type Answered } from "../github/fixtures"
+import { answer, detailOf, GRAPHQL, ok, pull, status, TEND, type Answered, type Http } from "../github/fixtures"
 import pr from "./index"
+import { ORPHAN_LOOK_MS } from "./orphans"
 
 export const REST = "https://api.github.com/repos/o/r"
 
@@ -89,9 +90,41 @@ export const bodies = (g: Garden): readonly string[] => writesSent(g).map((sent)
 
 export const openedHead = (n: number): string => String(n).padStart(40, "d")
 
-export const scriptOpen = (g: Garden, n: number): void => {
-  answer(g.world.http, ok({ data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, repository: { head: { name: `robin/pr-${n}` }, base: { name: "main" }, pullRequests: { nodes: [] } } } }))
-  g.world.http.respond("POST", `${REST}/pulls`, ok({ number: n, html_url: `https://github.com/o/r/pull/${n}`, head: { sha: openedHead(n) } }))
+const scriptOpenOn = (http: Http, n: number): void => {
+  answer(http, ok({ data: { rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" }, repository: { head: { name: `robin/pr-${n}` }, base: { name: "main" }, pullRequests: { nodes: [] } } } }))
+  http.respond("POST", `${REST}/pulls`, ok({ number: n, html_url: `https://github.com/o/r/pull/${n}`, head: { sha: openedHead(n) } }))
 }
 
+export const scriptOpen = (g: Garden, n: number): void => scriptOpenOn(g.world.http, n)
+
 export const opening = (n: number): Json => ({ owner: "o", repo: "r", head: `robin/pr-${n}`, base: "main", title: `PR ${n}`, body: "" })
+
+const ONE_LINK = "https://github.com/o/r/pull/1"
+
+const FAILING = { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }
+
+const SAYS: Readonly<Record<contract.GitHubSays, Answered>> = {
+  owes: detailOf({ ...pull(1, 1), commits: FAILING }, { login: TEND }),
+  "owes nothing": detailOf(pull(1, 1), { login: TEND }),
+  merged: detailOf({ ...pull(1, 1), state: "MERGED" }, { login: TEND }),
+  fault: status(502, [], ""),
+}
+
+const listsOne = (held: Answer): boolean => held.kind === "done" && Array.isArray(held.done.held) && held.done.held.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && one.link === ONE_LINK)
+
+export const HOLDING: contract.HoldingGiven = {
+  toolkits: [github, pr],
+  roles: [role("builder"), role("reviewer"), role("fixer")],
+  carried: "pr",
+  token: { id: "github.token", value: "t0ken" },
+  every: ORPHAN_LOOK_MS,
+  opener: "builder",
+  taker: "reviewer",
+  fixer: "fixer",
+  open: { call: "pr.open", input: opening(1), script: (http) => scriptOpenOn(http, 1) },
+  take: { call: "pr.take", input: ONE },
+  held: "pr.held",
+  holds: listsOne,
+  github: (http, says) => answer(http, SAYS[says]),
+  unstarted: `No Fixer was started for ${ONE_LINK}`,
+}
