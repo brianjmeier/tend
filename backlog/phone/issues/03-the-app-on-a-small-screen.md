@@ -17,3 +17,4 @@ Spec: [The phone and the iPad reach Tend Gardens](../spec.md), built by [the pla
 ## Comments
 
 - 2026-11-23: the layout half of PHONE-7 is built, reviewed twice by an agent that did not build it, and on `main`: one pane on a phone, the list beside the conversation on a wide tablet, asks answered in place. Left: the pairing, unreachable and outdated screens (after PHONE-6), settings on a phone, and the device's own back. Demo owed.
+- 2026-11-24: PHONE-6 and the rest of PHONE-7 are built, reviewed by agents that did not build them, fixed, and on `main`. The page on a phone pairs from a link, opens the garden over a sealed line through the relay, comes back whole when the line drops, and says which side is older when the wires differ. The first version reads, sends a message and answers asks; what needs more is not drawn. Left: a phone cannot remove itself from the Mac's list; the simulator (PHONE-9); the demo.

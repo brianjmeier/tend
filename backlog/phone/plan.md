@@ -2,8 +2,7 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-PHONE-1 to PHONE-5, RELAY-1 to RELAY-3, the layout half of PHONE-7, and
-PHONE-8 for iOS.
+PHONE-1 to PHONE-7, RELAY-1 to RELAY-3, and PHONE-8 for iOS.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps, and the check
@@ -370,6 +369,51 @@ Brian's ruling of 24 November: "this is worth it, let's add it."
   lost and nothing twice. A daemon on another wire gives one sentence that
   says which side is behind.
 - **Check:** a test beside the adapter, with the relay in process.
+- **Built on 24 November,** reviewed twice by agents that did not build
+  it (the line and pairing; then what the page offers), and fixed.
+  - **The adapter** is `relayClient` in `packages/client/src/relay.ts`,
+    and pairing is `pairFrom` in `pairing.ts`. The page chooses its
+    client once, in `apps/app/src/main.tsx`: the window's on the Mac,
+    this one in the phone app.
+  - **The wire's mark** is worked out by code from the protocol itself
+    (`WIRE_MARK` in `packages/protocol/src/wire.ts`): every shape, the
+    calls a phone may make, the seal's cases and the line's bounds. A
+    daemon says its mark with its health, and a phone reads it through
+    the sealed line before it proves its key. When they differ the phone
+    says which side is older and what to install; it does not try.
+  - **A line that drops is dialled again** after 1, 2, 4, 8, 16, then
+    every 30 seconds, and "Try now" starts it at once. The ladder starts
+    over only once a line has stayed up a while or answered a call. A
+    call in flight at the cut answers "unreachable" and is never sent
+    twice; a stream is read again from the start, so nothing is lost and
+    nothing comes twice.
+  - **A relay cannot unpair a phone or put words on its screen.** A
+    close that a relay carries is not sealed, so it is only ever a
+    reason to dial again, said in the phone's own words. Only the
+    daemon's sealed answer says a phone is no longer paired.
+  - **A pairing link is not trusted** (decision F34). One over 4096
+    bytes, or one that does not read, is refused before anything is
+    dialled. With a pairing kept, a link never replaces it by itself.
+  - **What the phone keeps** is one record in the web view's storage:
+    its own signing key, the daemon's key and route, and the relay. Not
+    in the Keychain: the phone app asks its shell two things only (F30).
+    "Forget this pairing" removes it.
+  - **A request is at most 7 MiB.** A larger one is refused on the phone
+    in words, and the line stays up.
+  - **Proved through a relay that records everything,** from both ends:
+    `apps/daemon/src/phone/relay-reads-nothing.test.ts` with a test
+    phone, and `tests/phone/through-the-relay.test.ts` with the real
+    client. Both use one recording relay,
+    `apps/relay/test-support/recording.ts`.
+  - **Run by hand,** in a browser set to a phone, through the real relay
+    program (`bun run relay --port 8787`) and a daemon under a scratch
+    folder: paired from a link, the garden opened, the page reopened
+    with its pairing kept, the relay stopped ("The relay cannot be
+    reached … Try now") and started again (the garden came back).
+  - **Left:** a phone cannot remove itself from the Mac's list. After
+    "Forget this pairing" the screen says "This phone stays listed on
+    the Mac until you remove it there." Not yet in the simulator
+    (PHONE-9), and not on a device.
 - **Needs:** PHONE-4. **Ticket:** PHN-03.
 
 ### PHONE-7. The page fits a phone
@@ -418,6 +462,51 @@ Brian's ruling of 24 November: "this is worth it, let's add it."
     that belongs with the shell in PHONE-8. On a phone the "Grows in"
     list covers the menu it opened from, for lack of room beside it. The
     composer's own pop-ups are not bounded to the room they have.
+- **The rest was built on 24 November,** with PHONE-6.
+  - **With no pairing kept** the phone app opens on the pairing screen:
+    what to do on the Mac, a field to paste a link, each step of pairing
+    with the relay's host named, and each way it can end with what to do
+    next.
+  - **When the line is down** a sheet over what was on screen says why,
+    when it dials again, and the one press that fits. The garden keeps
+    showing what it last had.
+  - **When the wires differ** one sentence says which side is older and
+    what to install.
+  - **The first version reads, sends a message and answers asks**
+    (decision F36). What a phone may not call is not drawn there and not
+    asked for: starting, renaming and ending Tendies, the terminal, the
+    program picker and Attach, Stop, going back and compacting,
+    arranging a board, a board's page and its presses, comments on a
+    page, the archive, downloads, reconnecting a machine, and the Mac's
+    settings. A refusal that happens anyway reads "This is done on the
+    Mac."
+  - **A region a phone may not read leaves no hole:** the other regions
+    close up. A drawing keeps its words and loses its presses. A slash
+    command that is not offered is not suggested and, typed anyway, is
+    sent to the Tendy as words, as any unknown command is. A tab whose
+    Tendy was archived says "‹name› has ended." and offers nothing.
+  - **The review found the first build still asked** for calls a phone
+    may not make (an archived Tendy's tab, a board's page, a drawn
+    press, `/compact`, the R key, "Retry", kept tabs). The proof
+    now counts calls at the client: through the relay, no call outside
+    the phone's list is sent, whatever the page draws.
+  - **One owner:** the client the page chose says what may be called,
+    and that is resolved once into what the page offers (`OFFERS` and
+    `offeredBy` in `packages/view/src/offered.ts`), handed down from the
+    app's root. No part of the page asks whether it is on a phone, and a
+    part drawn with nothing handed down fails instead of offering
+    everything. **A new call the page makes goes into that table,** or
+    its test fails.
+  - **Safe areas** are on the app's own column, so the out-of-reach
+    banner and the refusal strip clear the status bar and the home bar.
+  - **A Mac with no Home** shows "Home is not started on the Mac yet"
+    and how to start it there, and opens the garden by itself once Home
+    exists.
+  - **Settings on a phone** is "This phone" alone: the name it paired
+    under, the relay it goes through, and "Forget this pairing".
+  - **Proved:** the app's own tests, with every HTTP request refused, as
+    the phone app's own rules refuse them; and my look at 390 by 844 and
+    820 by 1180, light and dark. Demo owed with PHONE-9.
 - **Needs:** PHONE-6. **Ticket:** PHN-03.
 
 ### PHONE-8. The phone shell builds for the simulator
