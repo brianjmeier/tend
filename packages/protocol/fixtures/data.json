@@ -106,7 +106,8 @@
         },
         "name": "juniper",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-moss",
@@ -193,7 +194,8 @@
         },
         "name": "moss",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-tidal-wren",
@@ -264,7 +266,8 @@
         },
         "name": "tidal wren",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-quiet-heron",
@@ -334,7 +337,8 @@
         },
         "name": "quiet heron",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-calm-moth",
@@ -405,7 +409,8 @@
         },
         "name": "calm moth",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-dusk-otter",
@@ -474,7 +479,8 @@
         },
         "name": "dusk otter",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-fern",
@@ -557,7 +563,8 @@
         },
         "name": "fern",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-ember",
@@ -626,7 +633,8 @@
         },
         "name": "ember",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-reed",
@@ -688,6 +696,17 @@
                   "name": "garden.conversation",
                   "params": {}
                 }
+              },
+              {
+                "id": "note",
+                "title": "Asked of you",
+                "area": {
+                  "column": 1,
+                  "row": 3,
+                  "columns": 12,
+                  "rows": 1
+                },
+                "component": "greeting.note"
               }
             ]
           },
@@ -695,7 +714,30 @@
         },
         "name": "reed",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": [
+          {
+            "id": "greeting.note",
+            "regions": [
+              {
+                "id": "asks",
+                "title": "Needs you",
+                "area": {
+                  "column": 1,
+                  "row": 1,
+                  "columns": 12,
+                  "rows": 1
+                },
+                "component": "needs-you",
+                "source": {
+                  "name": "garden.asks",
+                  "params": {}
+                }
+              }
+            ],
+            "troubles": []
+          }
+        ]
       },
       {
         "id": "t-still-sedge",
@@ -765,7 +807,8 @@
         },
         "name": "still sedge",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       },
       {
         "id": "t-pale-rush",
@@ -834,7 +877,8 @@
         },
         "name": "pale rush",
         "startedAt": "2026-11-11T09:00:00.000Z",
-        "troubles": []
+        "troubles": [],
+        "components": []
       }
     ],
     "asks": [
