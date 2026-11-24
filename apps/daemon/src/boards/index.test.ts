@@ -26,6 +26,7 @@ const STOCKED: SourceCatalogue = { ...CORE_SOURCES, "pantry.stocked": { shape: "
 
 const running: Region = { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
 const pantry: Region = { id: "pantry", title: "Pantry", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pantry.stocked", params: {} } }
+const queue: Region = { id: "queue", title: "Queue", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "pr-queue", source: { name: "garden.tendies", params: {} } }
 const overlapping: Region = { ...running, id: "over", area: { column: 1, row: 1, columns: 2, rows: 1 } }
 
 type Bench = {
@@ -260,9 +261,18 @@ describe("a kept board", () => {
     expect(await on.boards.propose(HOME_BOARD, { kind: "add", region: running }, PERSON)).toEqual({ kind: "refused", reasons: ["home's board is kept in a shape this version cannot read, so it is left as it is."] })
   })
 
-  test("a board kept in the shape main writes, with a region naming a component this version does not draw, reads as it was: that one region is in trouble in words, and the rest of the board still changes", async () => {
+  test("a board kept in the shape main writes, its template named home, reads as it was, and still changes", async () => {
     const on = await bench()
-    const queue = { id: "queue", title: "Queue", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "pr-queue", source: { name: "garden.tendies", params: {} } }
+    const kept = { template: { id: "home", regions: startingBoard("home").template.regions }, proposals: [] }
+    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
+    expect([on.board(HOME), troublesOf(on.board(HOME), CORE_SOURCES)]).toEqual([kept as never, []])
+    await proposalOf(on, HOME_BOARD, running, PERSON)
+    expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
+    expect([on.board(HOME).template.id, ids(on.board(HOME).template.regions)]).toEqual(["home", ["gardens", "asks", "running"]])
+  })
+
+  test("a kept board with a region naming a component this version does not draw reads as it was: that one region is in trouble in words, and the rest of the board still changes", async () => {
+    const on = await bench()
     const kept = { template: { id: "home", regions: [...startingBoard("home").template.regions, queue] }, proposals: [] }
     await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
     expect(on.board(HOME)).toEqual(kept as never)
@@ -270,6 +280,17 @@ describe("a kept board", () => {
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
     expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "queue", "running"])
+  })
+
+  test("a kept proposal to add a region naming a component this version does not draw reads with its board: that region is in trouble, the board is not its starter, and once the proposal is dropped the board changes", async () => {
+    const on = await bench()
+    const kept = { template: { id: "home", regions: startingBoard("home").template.regions }, proposals: [{ id: "p-queue", edit: { kind: "add", region: queue }, by: { kind: "person" }, at: new Date(FAKE_START).toISOString() }] }
+    await on.writer.commit(() => new Map<ReturnType<typeof boardKey>, Json | null>([[boardKey(HOME), kept as unknown as Json]]))
+    expect([on.board(HOME), troublesOf(on.board(HOME), CORE_SOURCES)]).toEqual([kept as never, [{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }]])
+    expect(await on.boards.drop(HOME_BOARD, "p-queue")).toEqual({ kind: "changed" })
+    await proposalOf(on, HOME_BOARD, running, PERSON)
+    expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running"])
   })
 
   test("a region whose source no loaded toolkit publishes is the one region in trouble, saying so", async () => {

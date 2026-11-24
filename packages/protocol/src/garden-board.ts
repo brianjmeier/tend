@@ -138,14 +138,18 @@ export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): T
 
 const EDIT_KINDS = Object.keys(EDIT_KEYS) as (keyof typeof EDIT_KEYS)[]
 
-export const decodeEdit = (value: unknown, where: string, refuse: Refuse): BoardEdit => {
+const editWith = (added: (value: unknown, where: string, refuse: Refuse) => Region) => (value: unknown, where: string, refuse: Refuse): BoardEdit => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, EDIT_KINDS, `${where}.kind`, refuse)
   const record = expectExactRecord(value, EDIT_KEYS[kind], where, refuse)
-  if (kind === "add") return { kind, region: decodeDrawnRegion(record.region, `${where}.region`, refuse) }
+  if (kind === "add") return { kind, region: added(record.region, `${where}.region`, refuse) }
   const region = expectNonEmptyString(record.region, `${where}.region`, refuse)
   if (kind === "move") return { kind, region, area: decodeArea(record.area, `${where}.area`, refuse) }
   return { kind, region }
 }
+
+export const decodeEdit = editWith(decodeDrawnRegion)
+
+const decodeKeptEdit = editWith(decodeRegion)
 
 const decodeProposer = (value: unknown, where: string, refuse: Refuse): Proposer => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["person", "tendy", "role"] as const, `${where}.kind`, refuse)
@@ -167,7 +171,7 @@ const decodeProposal = (value: unknown, where: string, refuse: Refuse): Proposal
   if (!isIsoStamp(at)) refuse(`${where}.at must be a date`)
   return {
     id: expectNonEmptyString(record.id, `${where}.id`, refuse),
-    edit: decodeEdit(record.edit, `${where}.edit`, refuse),
+    edit: decodeKeptEdit(record.edit, `${where}.edit`, refuse),
     by: decodeProposer(record.by, `${where}.by`, refuse),
     at,
   }
