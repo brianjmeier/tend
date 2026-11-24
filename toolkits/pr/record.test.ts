@@ -56,7 +56,17 @@ describe("the record pr keeps per pull request", () => {
 
   test("a record as the build before verdicts wrote it, with no verdicts, refused nudge or bar, reads as one with none of them", () => {
     const earlier = { claim: { tendy: "t-x", until: 9 }, progress: [], rules: null, gates: [{ name: "preview", check: "deploy", by: "person", at: 3 }], held: null, nudged: "abc1234" }
-    expect(decodeRecord(KEY, earlier)).toEqual({ kind: "kept", record: { ...earlier, nudgeRefused: null, verdicts: [], bar: null, waits: [] } })
+    expect(decodeRecord(KEY, earlier)).toEqual({ kind: "kept", record: { ...earlier, nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null } })
+  })
+
+  test("a record as main kept it before holders, with every field but holding, reads as held by nobody and in no garden", () => {
+    const { holding: _holding, ...kept } = { ...EMPTY, nudged: "abc1234", bar: { head: "abc1234", title: "Kettle" } }
+    expect(decodeRecord(KEY, kept)).toEqual({ kind: "kept", record: { ...kept, holding: null } })
+  })
+
+  test("a holding is kept with the pull request, the garden, who holds it and who held it last", () => {
+    const holding = { pull: { owner: "Acme", repo: "Kettle", number: 7 }, garden: "t-home", tendy: null, was: "t-x" }
+    expect(decodeRecord(KEY, { ...EMPTY, holding })).toEqual({ kind: "kept", record: { ...EMPTY, holding } })
   })
 
   test("a record with a rule of a kind this version does not know reads as refused", () => {
