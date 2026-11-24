@@ -573,8 +573,11 @@ length of time still a number, so no kept setting is rewritten.
   - **The wire changed.** A linked machine on a build from before this
     block cannot read the settings of one after it, and says so, until
     both are updated.
-  - **Left:** the ladders keep their own editor. The demo is recorded
-    after this lands, since one lane at a time can show the page.
+  - **Left:** the ladders keep their own editor.
+  - **Demo:** `~/OWN-18-work/video/out/a-role-here-is-picked.mp4`, 77
+    seconds, recorded on 24 November on a throwaway daemon: a toolkit is
+    added to a role, a board is chosen for a role, and a program's
+    machine and kind are picked in a list.
 - **Needs:** PICK-1.
 
 **Still typed after this module, on purpose.** Words that are yours: a
@@ -662,7 +665,7 @@ not a block yet: how a checkout is pointed at its database
   - **A file that declares the toolkit control anywhere but `roles.carry`
     is refused at load:** the control is drawn only there for now.
   - **Left:** two windows writing the list at once can overwrite each
-    other, as with every list setting. Demo owed, with PICK-4's.
+    other, as with every list setting. The demo is PICK-4's.
 - **Needs:** CARRY-2, PICK-1. **Ticket for CARRY-1 to CARRY-3:** OWN-02.
 
 ## Handing
