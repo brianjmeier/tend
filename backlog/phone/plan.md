@@ -652,6 +652,37 @@ Brian's ruling of 24 November: "this is worth it, let's add it."
   - **To run again** after the follow-ups land: pairing by a link now
     needs a press in the page ("Pair with this Mac"), which the
     scenario can make.
+  - **What it found is built (24 November),** and seen again in the
+    simulator where a script can reach it.
+    - **A refused pairing is said in words true for whoever reads
+      them.** A code that is wrong, too old, or refused after five
+      wrong guesses "no longer works"; none is said to be used. The
+      phone adds one sentence of what to do, owned in one place: "On
+      your Mac, open Settings, then This machine, then The phone, and
+      make a new pairing code."
+    - **A phone whose Mac never answers can forget its pairing.** The
+      screen shown before the line has ever been up offers "Forget this
+      pairing" beside "Try now". A simulator that still held a pairing
+      with a daemon long gone had no way out but removing the app.
+    - **A conversation that followed its newest row follows again when
+      shown,** so words that arrived while the app was away are read at
+      the bottom, on the Mac's window too.
+    - **The ground under the home bar is the screen's own,** so no
+      lighter strip shows in light mode.
+    - **An iPad says iPad** wherever the app names the device it runs
+      on, and Settings on a phone is headed once, one column the width
+      of the screen.
+    - **No sentence a person reads on a phone says "daemon" or
+      "line".** The Mac "could not answer that"; a phone "has not been
+      paired with this Mac"; the line to the Mac "is down".
+    - **The sentences both ends compare as text are part of the wire's
+      mark,** so a phone and a Mac that disagree on one meet as two
+      versions, not as a refusal nobody can read.
+    - **Seen in the simulator:** the words for a wrong code; a Tendy's
+      page following after the app was away; no strip at the home bar;
+      "Pair this iPad with Tend"; Settings with one title. **By tests
+      only:** the words for a used code and for no code, and "Forget
+      this pairing" on the screen of a Mac that never answers.
   - **Demo owed.**
 - **Needs:** PHONE-5, PHONE-8. **Ticket:** PHN-04.
 
