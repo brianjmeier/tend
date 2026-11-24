@@ -149,6 +149,14 @@ describe("garden.peers", () => {
       ]),
     )
   })
+
+  test("the person's call from a Tendy's board answers what that Tendy's own call answers, and not the whole roster", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const other = g.wear("bare")
+    g.roster.put({ ...g.roster.roster().entries[0]!, id: "t-elsewhere" as TendyId, name: "elsewhere", role: "bare" as RoleId, parent: tendyOf(other) })
+    expect(await g.press(tendyOf(builder)).call("garden.peers", {})).toEqual(await builder.call("garden.peers", {}))
+  })
 })
 
 type Grown = { readonly g: ReturnType<typeof planted>; readonly lead: Tend; readonly child: Tend; readonly grandchild: TendyId; readonly peer: Tend }
