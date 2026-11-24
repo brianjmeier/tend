@@ -109,13 +109,18 @@ const unwordedIn = (control: unknown, at: string): string | null => {
   return control.fields.map((one: unknown, index: number) => (isRecord(one) ? unwordedIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
 }
 
-const UNDRAWN_TOOLKIT = 'is the toolkit kind, which the settings page draws only in what a role carries, for now: name a toolkit as text, like control: { kind: "text", trims: true }'
+const UNDRAWN: Readonly<Record<string, string>> = {
+  toolkit: 'is the toolkit kind, which the settings page draws only in what a role carries, for now: name a toolkit as text, like control: { kind: "text", trims: true }',
+  component: 'is the component kind, which the settings page draws only in the board each role starts from, for now: name a component as text, like control: { kind: "text", trims: true }',
+}
 
-const toolkitKindIn = (control: unknown, at: string): string | null => {
+type Undrawn = { readonly at: string; readonly words: string }
+
+const undrawnIn = (control: unknown, at: string): Undrawn | null => {
   if (!isRecord(control)) return null
-  if (control.kind === "toolkit") return at
+  if (typeof control.kind === "string" && Object.hasOwn(UNDRAWN, control.kind)) return { at, words: UNDRAWN[control.kind]! }
   if (control.kind !== "list" || !Array.isArray(control.fields)) return null
-  return control.fields.map((one: unknown, index: number) => (isRecord(one) ? toolkitKindIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
+  return control.fields.map((one: unknown, index: number) => (isRecord(one) ? undrawnIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
 }
 
 const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly SettingDecl[] =>
@@ -130,8 +135,8 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     if (untrimmed !== null) fault(untrimmed, UNTRIMMED)
     const unworded = unwordedIn(setting.control, `${field}.control`)
     if (unworded !== null) fault(unworded, UNWORDED)
-    const toolkitKind = toolkitKindIn(setting.control, `${field}.control`)
-    if (toolkitKind !== null) fault(toolkitKind, UNDRAWN_TOOLKIT)
+    const pageless = undrawnIn(setting.control, `${field}.control`)
+    if (pageless !== null) fault(pageless.at, pageless.words)
     const drawn = decodeWith(control, setting.control)
     if (drawn.kind === "refused") fault(`${field}.control`, drawn.why)
     const undrawn = setting.control.kind === "list" ? fieldsRefusal(setting.control) : null

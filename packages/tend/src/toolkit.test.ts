@@ -139,6 +139,15 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ settings: [kits] }))).toThrow(`toolkit "hours": settings[0].control.fields[0].control ${UNDRAWN}`)
   })
 
+  test("a setting or a list's field of the component kind is refused when declared, since the page draws that kind only in the board each role starts from", () => {
+    const UNDRAWN = "is the component kind, which the settings page draws only in the board each role starts from, for now: name a component as text, like control: { kind: \"text\", trims: true }"
+    const start = { id: "hours.start", label: "Start", default: "", control: { kind: "component" }, refuses: refusesNothing } as const
+    const fields = [{ path: ["start"], label: "Start", control: { kind: "component" }, when: null }] as const
+    const starts = { id: "hours.starts", label: "Starts", default: [], control: { kind: "list", titledBy: "start", starts: { start: "" }, fields }, refuses: refusesNothing } as const
+    expect(() => defineToolkit(toolkit({ settings: [start] }))).toThrow(`toolkit "hours": settings[0].control ${UNDRAWN}`)
+    expect(() => defineToolkit(toolkit({ settings: [starts] }))).toThrow(`toolkit "hours": settings[0].control.fields[0].control ${UNDRAWN}`)
+  })
+
   test("a list written before its fields were declared is refused when declared, in words that say what to write", () => {
     const notes = { id: "hours.notes", label: "Notes", default: [], control: { kind: "list", titledBy: "says", starts: { says: "" } }, refuses: refusesNothing } as const
     expect(() => defineToolkit(toolkit({ settings: [notes as never] }))).toThrow(

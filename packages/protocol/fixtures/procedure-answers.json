@@ -828,6 +828,37 @@
       }
     ]
   },
+  "tendies.starts": {
+    "roles": [
+      { "id": "builder", "name": "Builder" },
+      { "id": "fixer", "name": "Fixer" }
+    ],
+    "kits": [
+      { "id": "board", "name": "Board", "from": "tend", "components": ["board.home", "board.garden", "board.blank"] },
+      { "id": "greeting", "name": "Greeting", "from": "yours", "components": ["greeting.hello"] }
+    ],
+    "started": [
+      {
+        "role": "builder",
+        "component": "board.garden",
+        "from": { "kind": "garden", "at": "t-home" },
+        "skipped": [
+          { "component": "greeting.wave", "at": "t-quiet-heron", "why": "no loaded toolkit declares greeting.wave: its toolkit is gone, or the folder that holds it was refused" }
+        ],
+        "kept": [
+          { "component": "greeting.wave", "at": "t-quiet-heron" },
+          { "component": "board.garden", "at": "t-home" }
+        ]
+      },
+      {
+        "role": "night-owl",
+        "component": null,
+        "from": { "kind": "role" },
+        "skipped": [],
+        "kept": [{ "component": "board.blank", "at": "t-quiet-heron" }]
+      }
+    ]
+  },
   "tendies.storage": [
     {
       "kind": "unread",

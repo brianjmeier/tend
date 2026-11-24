@@ -1,11 +1,11 @@
-import { ComponentId, isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type ListItem, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
+import { ComponentId, isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type ListItem, type RolesCarried, type RolesStarted, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { carriable, carriedRefusal, carriedWhy, type Carried, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { ToolkitId } from "../../../../packages/tend/src/ids"
-import { startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
+import { declaredComponents, startOf, startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
 import { laddersIn, unlistedRefusal } from "../models/index"
@@ -134,7 +134,7 @@ const ROLES_BOARD_LIST: ListControl = {
   starts: { role: "", component: "" },
   fields: [
     { path: ["role"], label: "Role", control: { kind: "role", none: null }, when: null },
-    { path: ["component"], label: "Board starts from", control: { kind: "text", trims: true }, when: null },
+    { path: ["component"], label: "Board starts from", control: { kind: "component" }, when: null },
   ],
 }
 
@@ -143,6 +143,22 @@ export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: "The b
 export const startsIn = (value: SettingValue | null): readonly Starts[] => pairsIn(STARTS, valueOf(value))
 
 export const keptStarts = (items: readonly ListItem[]): readonly KeptStart[] => keptPairs(STARTS, items)
+
+export const rolesStartedOf = (registry: Registry, yours: readonly ToolkitId[], listed: readonly ListedSetting[]): RolesStarted => {
+  const kept = keptStarts(listed.find((one) => one.setting.id === ROLES_BOARD)?.items ?? [])
+  return {
+    roles: registry.roles().map((info) => ({ id: info.id, name: info.name })),
+    kits: registry
+      .toolkits()
+      .filter((toolkit) => Object.keys(toolkit.components).length > 0)
+      .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: yours.includes(toolkit.id) ? "yours" : "tend", components: declaredComponents([toolkit]) })),
+    started: [...new Set(kept.map((pair) => pair.role))].map((role) => ({
+      role,
+      ...startOf(registry, role, kept),
+      kept: kept.filter((pair) => pair.role === role).map((pair) => ({ component: pair.component, at: pair.at })),
+    })),
+  }
+}
 
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 

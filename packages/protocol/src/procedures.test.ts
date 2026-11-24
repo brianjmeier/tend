@@ -369,6 +369,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.holdings": tendy("t-quiet-heron"),
   "tendies.settings": tendy("t-quiet-heron"),
   "tendies.carried": tendy("t-quiet-heron"),
+  "tendies.starts": tendy("t-quiet-heron"),
   "tendies.storage": DAEMON,
   "reports.kept": DAEMON,
   "asks.list": DAEMON,

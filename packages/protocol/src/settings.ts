@@ -1,5 +1,5 @@
 import { flag, isRecord, json, list, nullable, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
-import { ONE_WORD, RoleId, SettingId, TendyId, ToolkitId } from "./ids"
+import { ComponentId, ONE_WORD, RoleId, SettingId, TendyId, ToolkitId } from "./ids"
 
 export type SelectOption = { readonly value: string; readonly words: string }
 
@@ -16,6 +16,7 @@ type Drawn =
   | { readonly kind: "machine" }
   | { readonly kind: "role"; readonly none: string | null }
   | { readonly kind: "toolkit" }
+  | { readonly kind: "component" }
   | { readonly kind: "moment" }
 
 export type FieldControl =
@@ -45,6 +46,7 @@ const DRAWN = {
   machine: {},
   role: { none: nullable(text) },
   toolkit: {},
+  component: {},
   moment: {},
 } as const
 
@@ -106,6 +108,8 @@ const roleRefusal = (none: string | null, value: Json): string | null => {
 
 const toolkitRefusal = (value: Json): string | null => (typeof value === "string" && (value === "" || ToolkitId.parse(value).kind === "id") ? null : `a toolkit's id is ${ONE_WORD}, and ${JSON.stringify(value)} is not one`)
 
+const componentRefusal = (value: Json): string | null => (typeof value === "string" && (value === "" || ComponentId.parse(value).kind === "id") ? null : `a component is a toolkit's id, a dot and one of its components, like board.garden, and ${JSON.stringify(value)} is not one`)
+
 const ZONED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/
 
 export const isZonedMoment = (value: Json): value is string => typeof value === "string" && ZONED.test(value) && !Number.isNaN(Date.parse(value))
@@ -137,6 +141,7 @@ const EMPTY_WORDS: Readonly<Record<FieldControl["kind"], string | null>> = {
   executable: "type its path, or use one found",
   role: "choose a role",
   toolkit: "choose a toolkit",
+  component: "choose a component",
   moment: "choose a date and a time",
   toggle: null,
   json: null,
@@ -185,6 +190,7 @@ export const kindRefusal = (field: Control | FieldControl, value: Json): string 
   if (field.kind === "programKind") return oneName(value) ? null : `a program's kind is one of the programs Tend can run, like pi, and ${JSON.stringify(value)} is not one`
   if (field.kind === "role") return roleRefusal(field.none, value)
   if (field.kind === "toolkit") return toolkitRefusal(value)
+  if (field.kind === "component") return componentRefusal(value)
   if (field.kind === "moment") return isMoment(value) ? null : `a moment is a date and a time with its zone, like 2027-01-31T17:00:00Z, and ${JSON.stringify(value)} is not one`
   if (field.kind === "executable") return fromRoot(value) ? null : `a program's path is named from the root, like /usr/local/bin/pi, and ${said(value)} does not start at /`
   if (field.kind === "mcpTools") return isNames(value) ? null : `pinned tools are a list of the names a server lists, and ${JSON.stringify(value)} is not a list`
@@ -315,3 +321,25 @@ const carriable = struct<Carriable>({ id: ToolkitId, name: text, from: words<Too
 const carryRole = struct<CarryRole>({ id: RoleId, name: text })
 
 export const rolesCarried = struct<RolesCarried>({ roles: list(carryRole), carriable: list(carriable), carried: list(carrying) })
+
+export type StartedFrom = { readonly kind: "garden"; readonly at: TendyId } | { readonly kind: "role" }
+
+export type KeptBoard = { readonly component: ComponentId; readonly at: TendyId }
+
+export type PassedOver = KeptBoard & { readonly why: string }
+
+export type RoleBoard = { readonly role: RoleId; readonly component: ComponentId | null; readonly from: StartedFrom; readonly skipped: readonly PassedOver[]; readonly kept: readonly KeptBoard[] }
+
+export type BoardKit = { readonly id: ToolkitId; readonly name: string; readonly from: ToolkitFrom; readonly components: readonly ComponentId[] }
+
+export type RolesStarted = { readonly roles: readonly CarryRole[]; readonly kits: readonly BoardKit[]; readonly started: readonly RoleBoard[] }
+
+const keptBoard = struct<KeptBoard>({ component: ComponentId, at: TendyId })
+
+const passedOver = struct<PassedOver>({ component: ComponentId, at: TendyId, why: text })
+
+const roleBoard = struct<RoleBoard>({ role: RoleId, component: nullable(ComponentId), from: union<StartedFrom>({ garden: { at: TendyId }, role: {} }), skipped: list(passedOver), kept: list(keptBoard) })
+
+const boardKit = struct<BoardKit>({ id: ToolkitId, name: text, from: words<ToolkitFrom>(["tend", "yours"]), components: list(ComponentId) })
+
+export const rolesStarted = struct<RolesStarted>({ roles: list(carryRole), kits: list(boardKit), started: list(roleBoard) })

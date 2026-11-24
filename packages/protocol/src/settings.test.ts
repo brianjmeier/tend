@@ -99,6 +99,14 @@ describe("a setting", () => {
     expect([decodeWith(control, toolkit).kind, decodeWith(fieldControl, toolkit).kind, emptyWords(toolkit)]).toEqual(["decoded", "decoded", "choose a toolkit"])
   })
 
+  test("a component is a toolkit's id, a dot and one of its components, or left empty while none is chosen, and its refusal says what one looks like and claims no more", () => {
+    const component = { kind: "component" } as const
+    expect([canWrite(component, ""), canWrite(component, "board.garden"), canWrite(component, "pr.pull-request"), canWrite(component, "garden"), canWrite(component, "Board garden"), canWrite(component, null), canWrite(component, 7)]).toEqual([true, true, true, false, false, false, false])
+    expect(kindRefusal(component, "garden")).toBe('a component is a toolkit\'s id, a dot and one of its components, like board.garden, and "garden" is not one')
+    expect(kindRefusal(component, "garden")?.includes("loaded")).toBe(false)
+    expect([decodeWith(control, component).kind, decodeWith(fieldControl, component).kind, emptyWords(component)]).toEqual(["decoded", "decoded", "choose a component"])
+  })
+
   test("a moment is a date and time, or left empty while none is chosen", () => {
     const until = { kind: "moment" } as const
     expect([canWrite(until, ""), canWrite(until, "2027-01-31T17:00:00.000Z"), canWrite(until, "next week"), canWrite(until, 1)]).toEqual([true, true, false, false])

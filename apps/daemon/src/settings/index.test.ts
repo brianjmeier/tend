@@ -1,17 +1,19 @@
 import { describe, expect, test } from "bun:test"
+import { resolve } from "node:path"
 
-import { GARDENER, RoleId, SettingId, TendyId, ToolkitId, type Answer, type Json, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { GARDENER, RoleId, SettingId, TendyId, ToolkitId, type Answer, type Json, type RoleInfo, type RolesStarted } from "../../../../packages/protocol/src/index"
 import { done } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl, type SettingDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { toolOf, toolkitOf } from "../../../../packages/tend/src/ids"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import type { Registry } from "../registry/index"
+import { realWorld } from "../../../../packages/world/src/real"
+import { loadRegistry, type Registry } from "../registry/index"
 import { openWriter, type Writer } from "../state/index"
 import { fakeSecretStore } from "./fake"
 import { startedFrom, startOf } from "../../../../packages/tend/src/starts"
-import { carriedIn, gardenWrite, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf } from "./tend"
+import { carriedIn, gardenWrite, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf, rolesStartedOf } from "./tend"
 import { declarationsOf, settingsOn, type Declarations, type GardenValue, type SecretStore, type Settings, type SettingsOptions } from "./index"
 
 const DIR = "/bench/state"
@@ -880,7 +882,7 @@ describe("which component a garden's boards start from", () => {
     expect(answers.map(why)).toEqual([
       'roles.board cannot take that value: no role is called "fixer" to start its board from board.garden: the closest are gardener, builder',
       UNDECLARED,
-      'roles.board cannot take that value: pair 1 is not one: each pair names a role and the component its board starts from, with its toolkit, as { role, component: "board.garden" }',
+      'roles.board cannot take that value: item 1\'s Board starts from: a component is a toolkit\'s id, a dot and one of its components, like board.garden, and "garden" is not one',
     ])
     expect(settings.read(OUTER, ROLES_BOARD)?.chosen ?? null).toBeNull()
   })
@@ -920,6 +922,66 @@ describe("which component a garden's boards start from", () => {
       { component: "board.blank", from: { kind: "role" }, skipped: [] },
     ] as never)
   })
+})
+
+describe("the board each role starts from, as the page picks it", () => {
+  const ROOT = resolve(import.meta.dir, "../../../..")
+  const OWN = resolve(ROOT, "tests/own")
+  const GREETING = ToolkitId.spelled("greeting")
+  const loadedFrom = async (folders: readonly string[]): Promise<Registry> => {
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), folders, [])
+    if (loaded.kind === "refused") throw new Error(loaded.why)
+    return loaded.registry
+  }
+  const kitsOf = (answer: RolesStarted) => [...answer.kits].sort((one, other) => one.id.localeCompare(other.id)).map((kit): readonly (string | readonly string[])[] => [kit.id, kit.name, kit.from, kit.components])
+
+  test("its component is picked, not typed, and every component each loaded toolkit declares is offered by its toolkit, with the toolkit's name and whose folder it is in", async () => {
+    const shipped = await loadedFrom([ROOT])
+    const both = await loadedFrom([ROOT, OWN])
+    expect(ROLES_BOARD_SETTING.control.kind === "list" ? ROLES_BOARD_SETTING.control.fields.map((field) => [field.path.join("."), field.control.kind]) : []).toEqual([
+      ["role", "role"],
+      ["component", "component"],
+    ])
+    const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy"]]
+    const pr = ["pr", "Pull requests", "tend", ["pr.pull-request"]]
+    expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, pr])
+    expect(kitsOf(rolesStartedOf(both, [GREETING], []))).toEqual([board, ["greeting", "Greeting", "yours", ["greeting.desk"]], pr])
+    expect(rolesStartedOf(both, [GREETING], []).roles.map((one) => one.id)).toEqual(both.roles().map((info) => info.id))
+  }, 30_000)
+
+  test("a kept pair whose toolkit is not loaded now is still listed where it was kept, and passed over in the words startOf gives; a pair kept for a role not loaded now is still listed, and roles says which are loaded", async () => {
+    let loaded = await loadedFrom([ROOT, OWN])
+    const shipped = await loadedFrom([ROOT])
+    const found = declarationsOf(loaded, [ROLES_BOARD_SETTING])
+    if (found.kind !== "declared") throw new Error(found.why)
+    const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
+    const write = gardenWrite({ settings, registry: () => loaded, programsIn: () => [], root: () => HOME })
+    const written = [
+      await write(OUTER, ROLES_BOARD, [], [{ role: "builder", component: "greeting.desk" }, { role: "greeter", component: "board.blank" }]),
+      await write(HOME, ROLES_BOARD, [], [{ role: "builder", component: "board.home" }]),
+    ]
+    loaded = shipped
+    const answer = rolesStartedOf(shipped, [], settings.listed(INNER))
+    expect(written.map(kindOf)).toEqual(["done", "done"])
+    expect([kitsOf(answer).map(([kit]) => kit), answer.roles.some((one) => one.id === "greeter")]).toEqual([["board", "pr"], false])
+    expect(answer.started).toEqual([
+      {
+        role: "builder",
+        component: "board.home",
+        from: { kind: "garden", at: HOME },
+        skipped: [{ component: "greeting.desk", at: OUTER, why: "no loaded toolkit declares greeting.desk: its toolkit is gone, or the folder that holds it was refused" }],
+        kept: [
+          { component: "greeting.desk", at: OUTER },
+          { component: "board.home", at: HOME },
+        ],
+      },
+      { role: "greeter", component: "board.blank", from: { kind: "garden", at: OUTER }, skipped: [], kept: [{ component: "board.blank", at: OUTER }] },
+    ] as never)
+    expect(kindOf(await write(OUTER, ROLES_BOARD, [], [{ role: "builder", component: "greeting.desk" }, { role: "greeter", component: "board.blank" }, { role: GARDENER, component: "board.garden" }]))).toBe("done")
+    expect(why(await write(INNER, ROLES_BOARD, [], [{ role: "builder", component: "greeting.desk" }]))).toStartWith('roles.board cannot take that value: no loaded toolkit declares the component "greeting.desk"')
+  }, 30_000)
+
+  const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 })
 
 describe("what each role carries in a garden, and where each comes from", () => {
