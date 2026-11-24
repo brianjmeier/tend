@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
+import type { IconName } from "../kit/icons"
 import type { Layout } from "../screen/screen"
 import { closedEverywhere, focusedLeaf, HOME, opened, pruned, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
 import { startedIn } from "./shown"
@@ -47,7 +48,9 @@ export type HeldTabs = {
 
 const NONE_SEEN: ReadonlyMap<TendyId, string> = new Map()
 
-const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive", health: "Health" } as const
+export const TAB_LABEL = { home: HOME_NAME, settings: "Settings", archive: "Archive", health: "Health" } as const
+
+export const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive", health: "health", terminal: "terminal" }
 
 type Kept = { readonly workspace: Workspace; readonly read: boolean; readonly left: TendyId | null }
 

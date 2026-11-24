@@ -1,14 +1,15 @@
 import { useContext } from "react"
 
-import type { Subject, Tone, WorkState } from "../../../../packages/protocol/src/index"
+import type { Subject, TendyId, Tone, WorkState } from "../../../../packages/protocol/src/index"
 import { faceOf, undrawnWords, type Act, type Leaf, type Piece } from "../../../../packages/view/src/index"
 import { actOffered } from "../../../../packages/view/src/offered"
 import { useCommenting } from "../comments/context"
 import { timeOf } from "../comments/thread"
 import { cx, Icon } from "../kit/icons"
 import { useOffered } from "../kit/offered"
-import { pressClass, StateDot } from "../kit/primitives"
+import { LABELLED_PRESS, StateDot } from "../kit/primitives"
 import { TimeLeft } from "../kit/time-left"
+import { TAB_ICON, TAB_LABEL } from "../shell/tabs"
 import { Markdown, pageHeadingLook } from "../transcript/markdown"
 import { Acting } from "./acting"
 import { ROW_STATE } from "./lines"
@@ -74,15 +75,28 @@ function Progress({ value, max }: { readonly value: number; readonly max: number
   )
 }
 
+const destinationOf = (subject: Subject, nameOf: (tendy: TendyId) => string): string => {
+  if (subject.kind === "tendy") return nameOf(subject.tendy)
+  if (subject.kind === "terminal") return `the terminal of ${nameOf(subject.tendy)}`
+  return TAB_LABEL[subject.kind]
+}
+
 function Opens({ label, subject }: { readonly label: string; readonly subject: Subject }) {
   const act = useContext(Acting)
+  const { whoOf } = useCommenting()
   const opening: Act = { kind: "open", subject }
   if (!actOffered(opening, useOffered())) return <span className={cx(WORDS, "text-ui text-ink")}>{label}</span>
   return (
-    <button type="button" className={cx(pressClass("quiet"), "self-start")} onClick={() => void act(opening)}>
-      <Icon name="window" size={14} />
-      {label}
-    </button>
+    <div data-opens="" className="flex min-w-0 max-w-full flex-col items-start gap-1 self-start rounded-card border border-line bg-surface p-2">
+      <button type="button" className={LABELLED_PRESS} onClick={() => void act(opening)}>
+        <Icon name="window" size={14} />
+        <bdi>{label}</bdi>
+      </button>
+      <p data-goes="" className="m-0 inline-flex min-w-0 items-center gap-1 text-fact text-muted">
+        <Icon name={TAB_ICON[subject.kind]} size={12} />
+        {`Opens ${destinationOf(subject, (tendy) => whoOf({ kind: "tendy", tendy }))}`}
+      </p>
+    </div>
   )
 }
 

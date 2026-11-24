@@ -4,7 +4,7 @@ import { isRefused, isWaits, type Call, type Called } from "../../../../packages
 import type { InputField, PressGlyph } from "../../../../packages/protocol/src/index"
 import { openFieldsOf, sentOf, type GridLine, type OpenFields, type Piece, type PressedOn, type PressShown, type Typed } from "../../../../packages/view/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
-import { FOCUS_RING, IconButton, pressClass } from "../kit/primitives"
+import { FOCUS_RING, IconButton, LABELLED_PRESS, pressClass } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { DrawnLeaf } from "./drawn"
 
@@ -26,7 +26,6 @@ const usePressCall = (): Call => {
   return call
 }
 
-const LABELLED = pressClass("quiet").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
 
 const outcomeOf = (called: Called<"boards.press">): Outcome => {
   if (isRefused(called)) return { kind: "refused", words: called.why }
@@ -140,7 +139,7 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
   return (
     <div data-press={press.at} className="flex min-w-0 max-w-full flex-col items-start gap-1 self-start rounded-card border border-line bg-surface p-2">
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-        <button type="button" aria-busy={outcome.kind === "pressing" || undefined} disabled={outcome.kind === "pressing" || fields.kind === "reading"} className={LABELLED} onClick={() => void send()}>
+        <button type="button" aria-busy={outcome.kind === "pressing" || undefined} disabled={outcome.kind === "pressing" || fields.kind === "reading"} className={LABELLED_PRESS} onClick={() => void send()}>
           <Icon name={press.glyph === null ? "send" : GLYPH[press.glyph]} size={14} />
           <bdi>{press.label}</bdi>
         </button>

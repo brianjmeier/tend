@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { AskId, PageId, RegionId, TendyId, type Json, type PageBody, type View } from "../../../../packages/protocol/src/index"
+import { AskId, PageId, RegionId, TendyId, type Json, type PageBody, type Subject, type View } from "../../../../packages/protocol/src/index"
 import { piecesOf, type Act, type Drawing, type DrawingView } from "../../../../packages/view/src/index"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
@@ -337,11 +337,27 @@ describe("a drawn view keeps its shape", () => {
     expect([bar.getAttribute("aria-label"), bar.getAttribute("aria-valuetext")]).toEqual(["Time left", "90 seconds left"])
   })
 
-  test("an opens is a press that opens its subject, and is its words alone where the client may not open it", () => {
+  test("an opens shows its drawer's label on the press and under it Tend's own line naming where it goes, so a label over another subject shows both, and pressing it opens that", () => {
     const acts: Act[] = []
-    const drawn = drawnOnTheBoard({ kind: "row", items: [{ kind: "opens", label: "Settings", subject: { kind: "settings" } }, { kind: "opens", label: "Archive", subject: { kind: "archive" } }] }, acts, WINDOW_REACH)
-    fireEvent.click(buttonNamed(drawn as HTMLElement, "Settings"))
-    expect(acts).toEqual([{ kind: "open", subject: { kind: "settings" } }])
+    const drawn = drawnOnTheBoard({ kind: "opens", label: "Open Settings", subject: { kind: "terminal", tendy: OTTER } }, acts, WINDOW_REACH)
+    const opens = drawn.querySelector("[data-opens]")!
+    expect([opens.querySelector("button bdi")?.textContent, opens.querySelector("[data-goes]")?.textContent, opens.querySelector("[data-goes] svg") !== null]).toEqual(["Open Settings", "Opens the terminal of dusk otter", true])
+    fireEvent.click(opens.querySelector("button")!)
+    expect(acts).toEqual([{ kind: "open", subject: { kind: "terminal", tendy: OTTER } }])
+  })
+
+  test("an opens names each place in the tab's own words", () => {
+    const goes = (subject: Subject) => onTheMac({ kind: "opens", label: "Go", subject }).querySelector("[data-goes]")?.textContent
+    expect([goes({ kind: "settings" }), goes({ kind: "archive" }), goes({ kind: "health" }), goes({ kind: "home" }), goes({ kind: "tendy", tendy: OTTER })]).toEqual(["Opens Settings", "Opens Archive", "Opens Health", "Opens Home", "Opens dusk otter"])
+  })
+
+  test("an opens's long label wraps whole inside its frame on a narrow screen", () => {
+    const button = onTheMac({ kind: "opens", label: "Open the settings of this garden to change how often it checks", subject: { kind: "settings" } }).querySelector("[data-opens] button")!
+    const look = button.className.split(" ")
+    expect([look.includes("whitespace-normal"), look.includes("whitespace-nowrap"), look.includes("break-words"), button.closest("[data-opens]")!.className.split(" ").includes("max-w-full")]).toEqual([true, false, true, true])
+  })
+
+  test("an opens is its words alone where the client may not open it", () => {
     const phone = drawnOnTheBoard({ kind: "opens", label: "Archive", subject: { kind: "archive" } }, [], relayReach({ name: "phone", relay: "relay", words: phoneWordsFor("phone"), forget: async () => {} }))
     expect([phone.querySelector("button"), phone.textContent]).toEqual([null, "Archive"])
   })

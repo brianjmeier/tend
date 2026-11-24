@@ -38,7 +38,7 @@ import {
   type Room,
   type Workspace,
 } from "./layout"
-import type { HeldTabs } from "./tabs"
+import { TAB_ICON, type HeldTabs } from "./tabs"
 import { backHome, shownIn } from "./shown"
 import { withoutTree } from "./tree"
 import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
@@ -47,8 +47,6 @@ import { GROUND_UNDER_HOME_BAR, SAFE_BOTTOM } from "../screen/ground"
 const SETTINGS: Subject = { kind: "settings" }
 
 const ARCHIVE: Subject = { kind: "archive" }
-
-const TAB_ICON: Readonly<Record<Subject["kind"], IconName>> = { home: "home", tendy: "users", settings: "settings", archive: "archive", health: "health", terminal: "terminal" }
 
 export const roomOf = (pane: PaneId): Room => {
   const box = document.querySelector(`[data-pane="${pane}"]`)?.getBoundingClientRect()
