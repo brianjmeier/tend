@@ -88,7 +88,7 @@ import { loadedCatalogue, type Registry } from "../registry/index"
 import type { History, RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
-import type { Doc, PartKey, Writer } from "../state/index"
+import type { Claim, Doc, PartKey, Writer } from "../state/index"
 import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Offers } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
@@ -122,7 +122,7 @@ export type Tendies = {
   homeOn(): string | null
   startHome(machine: string, by: Hand): Promise<Answer>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
-  startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null): Promise<Answer>
+  startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer>
   hand(tendy: TendyId, handed: Handed): Promise<Answer>
   takeBack(tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer>
   handedTo(tendy: TendyId): readonly Handed[]
@@ -259,7 +259,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly handed: readonly Handed[]; readonly pressed: Pressed | null }
+type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly handed: readonly Handed[]; readonly pressed: Pressed | null; readonly claim: Claim | null }
 
 type Index = { readonly ids: readonly TendyId[] }
 
@@ -622,7 +622,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const written = launching.get(entry.id)!
     try {
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], ...(asked.handed.length === 0 ? [] : [[handedKey(entry.id), asked.handed] as const])]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], ...(asked.handed.length === 0 ? [] : [[handedKey(entry.id), asked.handed] as const]), ...(asked.claim === null ? [] : [asked.claim(entry.id)])]))
     } catch (error) {
       await runs.end(entry.id, { kind: "tend" })
       await releasing(placed)
@@ -655,10 +655,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
 
-  const startWith = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null): Promise<Answer> =>
-    started(start, by, { helping, handed, pressed, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
+  const startWith = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer> =>
+    started(start, by, { helping, handed, pressed, claim, beside: by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent) })
 
-  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer> => startWith(start, by, helping, handed, null)
+  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer> => startWith(start, by, helping, handed, null, null)
 
   const hand = async (tendy: TendyId, handed: Handed): Promise<Answer> => {
     const entry = live(tendy)

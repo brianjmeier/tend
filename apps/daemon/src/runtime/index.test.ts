@@ -7,7 +7,7 @@ import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
 import { admission } from "../../../../packages/tend/src/admission"
-import { openTend } from "../../../../packages/tend/src/tend"
+import { openTend, withTend, type Tend } from "../../../../packages/tend/src/tend"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
@@ -31,6 +31,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const starts: string[] = []
   const held: string[] = []
+  const stopsAfterKeeping = new Set<string>()
   const world = fakeWorld(FAKE_START).world
   const roster = fakeRoster([entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME), ...more])
   const opened = await openWriter(world, "/state", "the runtime test")
@@ -50,9 +51,12 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     hand: async () => refused("unreachable", "no part is handed in this test"),
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
-    start: async (by, parent, role, brief) => {
+    start: async (by, parent, role, brief, _helping, _handed, _pressed, claim) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
-      return done("started", "t-new")
+      const started = TendyId.spelled(`t-new-${starts.length}`)
+      await opened.writer.commit(() => new Map(claim === null ? [] : [claim(started)]))
+      if (stopsAfterKeeping.has(brief)) throw new Error("the daemon stopped once the start was kept")
+      return done("started", started)
     },
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
@@ -87,7 +91,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     owing: { made: () => {}, trouble: async () => refused("unreachable", "no trouble is shown in this test") },
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
-  return { calls, starts, runner, held }
+  return { calls, starts, runner, held, stopsAfterKeeping }
 }
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
@@ -147,5 +151,17 @@ describe("what a supervisor's hand covers", () => {
     const covered = (covers: "owner" | "garden") => openTend(runner.supervisorHand({ toolkit: SAFETY, owner: BUILDER, covers }, { kind: "caller" })).tend.covered().map((one) => one.id)
     const builder = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend
     expect([covered("owner"), covered("garden"), builder.covered()]).toEqual([[BUILDER], [BUILDER, BELOW], []])
+  })
+})
+
+describe("a start under a key", () => {
+  test("its claim under the key is kept in the one commit that keeps the Tendy, so a start whose answer was lost once it was kept answers that Tendy when the key is asked again", async () => {
+    const { runner, starts, stopsAfterKeeping } = await composed("yolo", [])
+    const asBuilder = <T>(work: (tend: Tend) => Promise<T>): Promise<T> => withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), work)
+    stopsAfterKeeping.add("Look it over.")
+    const lost = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside")).catch((error: unknown) => String(error))
+    stopsAfterKeeping.clear()
+    const again = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside"))
+    expect([lost, again, starts]).toEqual(["Error: the daemon stopped once the start was kept", done("started", "t-new-1"), ["t-builder started reviewer under t-builder: Look it over."]] as never)
   })
 })

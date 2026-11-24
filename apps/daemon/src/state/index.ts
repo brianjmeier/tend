@@ -1,4 +1,4 @@
-import { newerBuild, type BuildId, type Json } from "../../../../packages/protocol/src/index"
+import { newerBuild, type BuildId, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Files, Lock, World } from "../../../../packages/world/src/index"
 import {
   KEPT,
@@ -29,6 +29,8 @@ export type Doc = {
 }
 
 export type Change = ReadonlyMap<PartKey, Json | null>
+
+export type Claim = (tendy: TendyId) => readonly [PartKey, Json]
 
 export type Writer = {
   doc(): Doc

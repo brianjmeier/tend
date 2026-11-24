@@ -318,10 +318,11 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     hand: async () => refused("unreachable", "no part is handed in this test"),
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
-    start: async (by, parent, role, brief, helping) => {
+    start: async (by, parent, role, brief, helping, _handed, _pressed, claim) => {
       starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)
       const id = TendyId.spelled(`t-started-${starts.length}`)
       roster.put({ ...entry(id, role, parent, null, localMachine()), helping })
+      await opened.writer.commit(() => new Map(claim === null ? [] : [claim(id)]))
       return done("started", id)
     },
     end: async (by, tendy, why) => {
