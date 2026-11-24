@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { decodeView, pressesOf, unreadIn, VIEW_DEPTH, type View } from "./view"
+import { decodeView, pressesOf, pressKept, unreadIn, VIEW_DEPTH, type PressKept, type View } from "./view"
+import { decodeWith, type At } from "./decode"
+import type { RegionId } from "./ids"
 import type { Json } from "./decode"
 import type { TendyId } from "./ids"
 
@@ -99,5 +101,12 @@ describe("how deep a view may be", () => {
     const inGrid = (cell: Json): Json => ({ kind: "grid", columns: [], rows: [{ header: "a", beside: [], cells: [cell], press: null, menu: [] }] })
     const besideColumn = (view: Json): Json => ({ kind: "grid", columns: [{ label: "c", beside: [view] }], rows: [] })
     expect([decodeView(inGrid(nested(15))).kind, decodeView(inGrid(nested(16))).kind, decodeView(besideColumn(nested(16))).kind]).toEqual(["grid", "unknown", "unknown"])
+  })
+})
+
+describe("a press kept with how it ended", () => {
+  test("a press that waits is kept as waiting, with what it waits for, and reads back the same", () => {
+    const kept: PressKept = { pressed: { label: "Merge", tool: "pr.merge", input: { pr: 42 }, region: "plan" as RegionId, drawnBy: { kind: "unknown" }, at: "2026-01-05T09:00:00.000Z" as At }, ended: { kind: "waits", waitsFor: "the devbox" } }
+    expect(decodeWith(pressKept, kept)).toEqual({ kind: "decoded", value: kept })
   })
 })

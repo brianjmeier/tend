@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { RegionId, TendyId, type Json, type Maker, type Press, type View } from "../../protocol/src/index"
-import { fieldsTaken, heldPress, type PressHeld, type Sent } from "./press"
+import { done, queued, refused } from "./answers"
+import { fieldsTaken, heldPress, pressEndedOf, type PressHeld, type Sent } from "./press"
 import type { ToolInputSchema } from "./tool-schema"
 
 const PLAN = RegionId.spelled("plan")
@@ -82,6 +83,16 @@ describe("what each field of a tool takes, as the board reads it", () => {
       { name: "draft", required: true, says: "Leave it a draft.", takes: { kind: "toggle" } },
       { name: "labels", required: false, says: null, takes: { kind: "json" } },
       { name: "size", required: true, says: null, takes: { kind: "choice", of: [1, 2] } },
+    ])
+  })
+})
+
+describe("how a press ended", () => {
+  test("a press that waits is kept as waiting, with what it waits for, apart from one that ran or was refused", () => {
+    expect([pressEndedOf(done("merged", 42)), pressEndedOf(refused("denied", "held")), pressEndedOf(queued("the devbox", "gate"))]).toEqual([
+      { kind: "ran" },
+      { kind: "refused", words: "held" },
+      { kind: "waits", waitsFor: "the devbox" },
     ])
   })
 })

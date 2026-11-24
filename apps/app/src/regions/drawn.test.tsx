@@ -190,6 +190,13 @@ describe("a press drawn in a region", () => {
     await waitFor(() => expect(shownOn.querySelector("[data-press='1'] [data-ran]")!.className).not.toContain("invisible"))
   })
 
+  test("a press that waits says what it waits for and that it has not run, as no refusal and no ran", async () => {
+    const shownOn = await pressing(press("Merge", "pr.merge", { pr: 42 }, []), { "boards.press": () => answered({ kind: "queued", condition: { waitsFor: "the devbox", on: { kind: "gate" } } }) })
+    fireEvent.click(buttonNamed(shownOn, "Merge"))
+    await waitFor(() => expect(shownOn.querySelector("[data-press] [data-press-waits]")?.textContent).toBe("It waits for the devbox, and has not run yet."))
+    expect([shownOn.querySelector("[data-press] [role=alert]"), shownOn.querySelector("[data-ran]")!.className.includes("invisible")]).toEqual([null, true])
+  })
+
   test("a refused press shows the refusal's words in place, by the press, until it is pressed again", async () => {
     const answers = [answered({ kind: "refused", refusal: { kind: { kind: "denied" }, why: "merges are held in this garden" } }), answered({ kind: "done", done: { merged: 42 } })]
     const shownOn = await pressing(press("Merge", "pr.merge", { pr: 42 }, []), { "boards.press": () => answers.shift()! })

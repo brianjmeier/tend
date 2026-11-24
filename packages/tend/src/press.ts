@@ -73,7 +73,11 @@ export const notLoadedWords = (label: string, tool: string): string => `"${label
 
 export const pressElsewhereWords = (to: string): string => `${to} is not hosted on the machine that hosts this board, and a press hands words only to a Tendy hosted beside its board: nothing was said`
 
-export const pressEndedOf = (answer: Answer): PressEnded => (answer.kind === "refused" ? { kind: "refused", words: answer.refusal.why } : { kind: "ran" })
+export const pressEndedOf = (answer: Answer): PressEnded => {
+  if (answer.kind === "refused") return { kind: "refused", words: answer.refusal.why }
+  if (answer.kind === "queued") return { kind: "waits", waitsFor: answer.condition.waitsFor }
+  return { kind: "ran" }
+}
 
 const shapeOf = (node: SchemaNode): Exclude<SchemaNode, string> => (typeof node === "string" ? { type: node } : node)
 

@@ -16,7 +16,7 @@ const FIELD = cx("h-7 min-w-0 rounded-press border border-line-strong bg-card px
 
 const RUNS = "m-0 min-w-0 break-all font-mono text-fact text-muted"
 
-type Outcome = { readonly kind: "idle" } | { readonly kind: "pressing" } | { readonly kind: "ran" } | { readonly kind: "refused"; readonly words: string }
+type Outcome = { readonly kind: "idle" } | { readonly kind: "pressing" } | { readonly kind: "ran" } | { readonly kind: "waits"; readonly waitsFor: string } | { readonly kind: "refused"; readonly words: string }
 
 const usePressCall = (): Call => {
   const commenting = useContext(CommentsContext)
@@ -28,7 +28,7 @@ const outcomeOf = (called: Called<"boards.press">): Outcome => {
   if (isRefused(called)) return { kind: "refused", words: called.why }
   if (isWaits(called)) return { kind: "refused", words: `It waits until ${called.machine} can be reached, and did not run.` }
   if (called.kind === "refused") return { kind: "refused", words: called.refusal.why }
-  if (called.kind === "queued") return { kind: "refused", words: `It waits for ${called.condition.waitsFor}, and has not run.` }
+  if (called.kind === "queued") return { kind: "waits", waitsFor: called.condition.waitsFor }
   return { kind: "ran" }
 }
 
@@ -140,6 +140,7 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
       </div>
       <Runs press={press} />
       <OpenInputs fields={fields} typed={typed} onType={(name, value) => setTyped({ ...typed, [name]: value })} />
+      {outcome.kind === "waits" ? <p data-press-waits="" className="m-0 text-meta text-amber">{`It waits for ${outcome.waitsFor}, and has not run yet.`}</p> : null}
       {outcome.kind === "refused" ? (
         <p role="alert" data-press-refused="" className="m-0 text-meta text-red">
           {outcome.words}

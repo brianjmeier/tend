@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, ListenerId, refused, type Answer, type GatedCall, type Json, type Ruling, type Tend, type RoleId, type TendyId, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, ListenerId, queued, refused, type Answer, type GatedCall, type Json, type Ruling, type Tend, type RoleId, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import safetyRulesToolkit, { safetyRules } from "./index"
@@ -37,7 +37,11 @@ const shelf = defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => (input.item === "glass" ? refused("invalid", "glass breaks on the shelf") : done("shelved", input.item)) },
+    put: { says: "Puts a thing on the shelf.", input: { item: "string" }, onlyReads: false, call: async (_tend, input) => {
+        if (input.item === "glass") return refused("invalid", "glass breaks on the shelf")
+        return input.item === "later" ? queued("the shelf to be put up", "gate") : done("shelved", input.item)
+      },
+    },
     approve: { says: "Approves a plan for the shelf.", input: { plan: "string" }, onlyReads: false, call: async (_tend, input) => done("approved", input.plan) },
     sweep: { says: "Sweeps the shelf, judged as the command it runs.", input: {}, onlyReads: false, call: async () => done("swept", "shelf") },
     jam: { says: "Refuses every plan: the shelf is jammed.", input: { plan: "string" }, onlyReads: false, call: async () => refused("invalid", "the shelf is jammed") },
@@ -372,6 +376,14 @@ describe("an allow that rests on a press the person made", () => {
     expect(kindOf(await pressed(g, id, "shelf.put", { item: "glass" }))).toBe("invalid")
     const { body, check, reviewer } = await checking(g, planner, "glass")
     expect([body.includes("A press the person made"), why(await verdict(g, reviewer, citing(check, [{ tendy: id, tool: "shelf.put", input: '{"item":"glass"}' }])))]).toEqual([false, NONE_MADE(id, "shelf.put", '{"item":"glass"}')])
+  })
+
+  test("a press that waits is shown as waiting and not run, and is not the person's word until it runs", async () => {
+    const { g, planner, id } = bench()
+    expect((await pressed(g, id, "shelf.put", { item: "later" })).kind).toBe("queued")
+    const { body, check, reviewer } = await checking(g, planner, "later")
+    expect(body).toContain("A press the person made on its board of this very call that waits for the shelf to be put up and has not run, which no allow may cite:")
+    expect(why(await verdict(g, reviewer, citing(check, [{ tendy: id, tool: "shelf.put", input: '{"item":"later"}' }])))).toBe(NONE_MADE(id, "shelf.put", '{"item":"later"}'))
   })
 
   test("a press cited from a Tendy neither checked nor above, an input that is not JSON, or a press cited beside typed words, is refused in words", async () => {
