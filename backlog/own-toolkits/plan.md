@@ -1470,6 +1470,10 @@ OWN-17.
 - **Ruled:** the board keeps one keeping gesture, "Lock layout", which is
   this garden's. Keeping a piece of UI or a component for reuse is "save
   this" (SAVE-1), which writes into a toolkit in your folder. Brian: "yes".
+- **With [a board, not a chat](../board-not-chat/plan.md):** once its
+  STATUS-2 is built, a drawing's answer tells the agent the person sees it
+  and not to describe it. This block's proof then also checks that a tool
+  that draws passes that answer on to the agent that called it.
 - **Check:** a test in `tests/own`; `apps/daemon/src/draws/index.test.ts`.
 - **Needs:** PRESS-2, LOAD-3.
 
@@ -1652,7 +1656,10 @@ OWN-17.
   how work moves say what was ruled since: a parent changes the role of a
   Tendy one level down (it says "never another Tendy's"), and a way of
   working ships as a toolkit that hands (it says "as a role's code").
-  `AGENTS.md` says what a toolkit holds.
+  `AGENTS.md` says what a toolkit holds. If
+  [a board, not a chat](../board-not-chat/plan.md) is built, it also gains
+  that plan's words: an ask's key, changing an ask, what it holds up, and
+  where a Tendy stands.
 - **Check:** read by Brian.
 - **Needs:** the blocks it describes.
 
