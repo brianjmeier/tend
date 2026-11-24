@@ -143,7 +143,9 @@ function Paired({ client, pairing, clock, every, garden, onForget, onLeave }: { 
   )
 }
 
-type ArrivedLink = { readonly link: string; readonly offer: Offer }
+type ArrivedLink = { readonly link: string; readonly offer: Offer; readonly arrival: symbol }
+
+const sheetOf = (link: string, shown: Progress | null, arrival: symbol): ArrivedLink | null => (shown === null ? null : { link, offer: shown, arrival })
 
 const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
   pair: { label: "Pair with this Mac", icon: "machine", kind: "primary" },
@@ -224,9 +226,9 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   const linkArrived = useCallback(
     (link: string): void => {
       const read = linkRead(link)
-      if (read.kind === "link") return setArrived({ link, offer: { kind: "offered", link: read.link } })
+      if (read.kind === "link") return setArrived({ link, offer: { kind: "offered", link: read.link }, arrival: Symbol(link) })
       if (!paired && flight.current === null) return setProgress({ kind: "ended", ended: read })
-      setArrived({ link, offer: { kind: "ended", ended: read } })
+      setArrived({ link, offer: { kind: "ended", ended: read }, arrival: Symbol(link) })
     },
     [paired],
   )
@@ -267,12 +269,13 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
 
   const pressed = (press: OfferPress): void => {
     if (arrived === null || press === "keep" || press === "close") return setArrived(null)
-    const { link } = arrived
+    const { link, arrival } = arrived
     if (pairing === null) {
       setArrived(null)
       return pairWith(link, setProgress, false)
     }
-    pairWith(link, (shown) => setArrived(shown === null ? null : { link, offer: shown }), true)
+    const shownIfShowing = (shown: Progress | null): void => setArrived((now) => (now?.arrival === arrival ? sheetOf(link, shown, arrival) : now))
+    pairWith(link, shownIfShowing, true)
   }
 
   const offerSheet = arrived === null ? null : <OfferSheet shown={offerShown(arrived.offer, heldOf(pairing, progress))} onPress={pressed} />
