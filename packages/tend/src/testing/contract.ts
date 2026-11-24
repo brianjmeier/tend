@@ -91,6 +91,16 @@ export type CommentingBench = {
 
 export type MakeCommentingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<CommentingBench>
 
+export type ValuesBench = {
+  readonly home: TendyId
+  wear(role: string): Tend | Promise<Tend>
+  tendOf(tendy: TendyId): Tend | Promise<Tend>
+  pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
+  drawnOn(tendy: TendyId): Promise<readonly DrawnOn[]>
+}
+
+export type MakeValuesBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<ValuesBench>
+
 export type MakeProposingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<ProposingBench>
 
 export type MakeBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Bench | Promise<Bench>
@@ -2158,6 +2168,32 @@ export const pressing = (make: MakePressingBench): void => {
       const told = tendy === null ? null : await writer.told(tendy)
       const typed = told !== null && told.kind === "told" ? [told.told.brief, told.told.said.filter((line) => line.how.kind === "typed").map((line) => line.line)] : told
       expect([kindOf(started), typed]).toEqual(["done", ["ship it on Friday", []]])
+    })
+  })
+}
+
+export const values = (make: MakeValuesBench, kit: Toolkit): void => {
+  describe("a value a Tendy makes in its garden, and the person sets from its board", () => {
+    const HOLDS = RegionId.spelled("canvas")
+    const hold = { name: "merge-hold", label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", region: HOLDS }
+    const turnOff = { region: HOLDS, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } }
+
+    test("a Tendy makes a value, it is drawn on its board as a press on values.set, a Tendy below reads it, its maker may not set it, and the person's press sets it for all of them", async () => {
+      const b = await make([kit], [plain("lead", []), plain("fixer", [])])
+      const lead = await b.wear("lead")
+      const own = tendyOf(lead)
+      const started = startedBy(await lead.start("fixer", "fix what the lead asks", "inside"))
+      if (started === null) throw new Error("the lead started no fixer")
+      const fixer = await b.tendOf(started)
+      const settingOf = async (tend: Tend) => field(await tend.call("values.read", { name: "merge-hold" }), "setting")
+      expect(kindOf(await lead.call("values.make", hold))).toBe("done")
+      const drawn = await b.drawnOn(own)
+      expect(drawn.map((one) => [one.region, one.made, JSON.stringify(one.view).includes('"label":"Turn off","tool":"values.set"')])).toEqual([[HOLDS, { kind: "tendy", tendy: own }, true]])
+      expect([await settingOf(fixer), await settingOf(lead)]).toEqual(["on", "on"])
+      expect(kindOf(await lead.call("values.set", { name: "merge-hold", to: "off" }))).toBe("denied")
+      const pressed = await b.pressOn(own, turnOff)
+      expect([kindOf(pressed), field(pressed, "set"), field(pressed, "setting")]).toEqual(["done", "merge-hold", "off"])
+      expect([await settingOf(fixer), await settingOf(lead)]).toEqual(["off", "off"])
     })
   })
 }

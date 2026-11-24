@@ -12,7 +12,7 @@ import { type Listener } from "../../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../../packages/tend/src/role"
 import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
-import { startersOf } from "../../../../../packages/tend/src/helpers"
+import { baseCalls, holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"
 import { openPicksOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
@@ -20,7 +20,7 @@ import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
-import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakePressingBench, MakeProposingBench, NamingBench, PressingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
+import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakePressingBench, MakeProposingBench, MakeValuesBench, NamingBench, PressingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
@@ -60,7 +60,8 @@ const PERSON: Hand = { kind: "person" }
 const registryOf = (given: readonly Toolkit[], roles: readonly Role[]): Registry => {
   const toolkits = withBoards(given)
   const byToolkit = new Map(toolkits.map((toolkit) => [toolkit.id, toolkit]))
-  const byRole = new Map(roles.map((role) => [role.id, role]))
+  const base = baseCalls(toolkits)
+  const byRole = new Map(roles.map((role) => [role.id, holdingBase(role, base)]))
   return {
     role: (id) => byRole.get(id) ?? null,
     roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0 })),
@@ -467,3 +468,5 @@ export const proposingDaemon: MakeProposingBench = (toolkits, roles) => daemon(t
 export const commentingDaemon: MakeCommentingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const pressingDaemon: MakePressingBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkits, roles)

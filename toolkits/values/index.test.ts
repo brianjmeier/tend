@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { defineRole, doneAll, getTendy, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
-import { garden, type Garden } from "tend/testing"
+import { contract, garden, type Garden, type MakeValuesBench } from "tend/testing"
 
 import { startedBy } from "../../packages/protocol/src/index"
 
@@ -276,3 +276,10 @@ describe("a value ends with its garden", () => {
     expect(await g.keys("values")).toEqual([`${tendyOf(other)}/merge-hold`])
   })
 })
+
+const fakeValues: MakeValuesBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return { home: g.home, wear: g.wear, tendOf: g.tendOf, pressOn: g.pressOn, drawnOn: async (tendy) => g.record().draws.filter((one) => one.on === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })) }
+}
+
+contract.values(fakeValues, values)
