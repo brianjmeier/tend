@@ -307,7 +307,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const listed = new Map<ComponentId, ListedComponent>(owner.components.map((one) => [one.id, one]))
 
-  const shownComponents: ComponentCatalogue = Object.fromEntries(owner.components.map((one) => [one.id, one.regions]))
+  const shownComponents: ComponentCatalogue = Object.fromEntries(owner.components.map((one) => [one.id, { params: one.params, regions: one.regions }]))
 
   const innerOf = (troubles: readonly RegionTrouble[]) => (region: Region): BoardRegion => {
     const trouble = insideTrouble(region, troubles, listed)

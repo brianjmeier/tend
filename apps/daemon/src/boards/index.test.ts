@@ -314,7 +314,7 @@ describe("a kept board", () => {
 
   test("the person adds a component a toolkit declared to a live board as one region, kept by its name alone; a name nothing declares is refused naming the loaded ones", async () => {
     const on = await bench()
-    on.catalogue = { ...STOCKED, components: { "shelf.small": [pantry], "shelf.wide": [] } }
+    on.catalogue = { ...STOCKED, components: { "shelf.small": { params: [], regions: [pantry] }, "shelf.wide": { params: [], regions: [] } } }
     const shows: Region = { id: "small", title: "Small", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: ComponentId.spelled("shelf.small") }
     expect(await on.boards.propose(FERN_BOARD, { kind: "add", region: { ...shows, component: ComponentId.spelled("shelf.smal") } }, PERSON)).toEqual({
       kind: "refused",

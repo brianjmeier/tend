@@ -1,4 +1,4 @@
-import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, expandedBoard, goneWords, isComponent, GRID_COLUMNS, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
+import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, expandedBoard, givenIn, goneWords, isComponent, GRID_COLUMNS, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
 import { ComponentId } from "./ids"
 
@@ -77,14 +77,17 @@ export type RegionTrouble = { readonly region: string; readonly why: string }
 export const regionTrouble = struct<RegionTrouble>({ region: text, why: text })
 
 const troubleOf = (region: Region, catalogue: Catalogue): string | null => {
-  if (!bindsSource(region)) return declaredComponentOf(catalogue, region.component) === null ? `${goneWords(region.component)}.` : null
+  if (!bindsSource(region)) {
+    const component = declaredComponentOf(catalogue, region.component)
+    return component === null ? `${goneWords(region.component)}.` : (paramWords(region.component, component.params, givenIn(region))[0] ?? null)
+  }
   if (!isComponent(region.component)) return `${region.component} is a component this version of Tend does not draw.`
   if (!Object.hasOwn(catalogue.sources, region.source.name)) return `${region.source.name} is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.`
-  return null
+  return paramWords(region.source.name, catalogue.sources[region.source.name]!.params, region.source.params)[0] ?? null
 }
 
 const innerTrouble = (id: ComponentId, catalogue: Catalogue): string | null => {
-  const found = (declaredComponentOf(catalogue, id) ?? [])
+  const found = (declaredComponentOf(catalogue, id)?.regions ?? [])
     .map((region) => ({ region: region.id, why: troubleOf(region, catalogue) ?? (bindsSource(region) ? null : innerTrouble(region.component, catalogue)) }))
     .find((one) => one.why !== null)
   return found === undefined ? null : `${id}'s region "${found.region}": ${found.why}`
@@ -96,12 +99,12 @@ export const troublesOf = (board: GardenBoard, catalogue: Catalogue): readonly R
     return trouble === null ? [] : [{ region: region.id, why: trouble }]
   })
 
-export type ListedComponent = { readonly id: ComponentId; readonly regions: readonly Region[]; readonly troubles: readonly RegionTrouble[] }
+export type ListedComponent = { readonly id: ComponentId; readonly params: readonly string[]; readonly regions: readonly Region[]; readonly troubles: readonly RegionTrouble[] }
 
 const reached = (regions: readonly Region[], catalogue: Catalogue, seen: readonly ComponentId[]): readonly ComponentId[] =>
   regions.reduce<readonly ComponentId[]>((found, region) => {
     if (bindsSource(region) || found.includes(region.component)) return found
-    return reached(declaredComponentOf(catalogue, region.component) ?? [], catalogue, [...found, region.component])
+    return reached(declaredComponentOf(catalogue, region.component)?.regions ?? [], catalogue, [...found, region.component])
   }, seen)
 
 const ownTroubles = (regions: readonly Region[], catalogue: Catalogue): readonly RegionTrouble[] =>
@@ -112,8 +115,8 @@ const ownTroubles = (regions: readonly Region[], catalogue: Catalogue): readonly
 
 export const componentsShown = (board: GardenBoard, catalogue: Catalogue): readonly ListedComponent[] =>
   reached(shownRegions(board), catalogue, []).flatMap((id) => {
-    const regions = declaredComponentOf(catalogue, id)
-    return regions === null ? [] : [{ id, regions, troubles: ownTroubles(regions, catalogue) }]
+    const component = declaredComponentOf(catalogue, id)
+    return component === null ? [] : [{ id, params: component.params, regions: component.regions, troubles: ownTroubles(component.regions, catalogue) }]
   })
 
 export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
@@ -148,11 +151,19 @@ const decodeDrawnRegion = (value: unknown, where: string, refuse: Refuse): Regio
   return region
 }
 
+const keysOf = (shows: Record<string, unknown>): readonly string[] => {
+  if (Object.hasOwn(shows, "source")) return REGION_KEYS
+  return Object.hasOwn(shows, "params") ? DECLARED_REGION_KEYS : DECLARED_REGION_KEYS.filter((key) => key !== "params")
+}
+
 const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => {
   const shows = expectRecord(value, where, refuse)
-  const record = expectExactRecord(value, Object.hasOwn(shows, "source") ? REGION_KEYS : DECLARED_REGION_KEYS, where, refuse)
+  const record = expectExactRecord(value, keysOf(shows), where, refuse)
   const placed = { id: expectNonEmptyString(record.id, `${where}.id`, refuse), title: expectNullableString(record.title, `${where}.title`, refuse), area: decodeArea(record.area, `${where}.area`, refuse) }
-  if (!Object.hasOwn(record, "source")) return { ...placed, component: ComponentId.decode(record.component, `${where}.component`, refuse) }
+  if (!Object.hasOwn(record, "source")) {
+    const component = ComponentId.decode(record.component, `${where}.component`, refuse)
+    return Object.hasOwn(record, "params") ? { ...placed, component, params: decodeParams(record.params, `${where}.params`, refuse) } : { ...placed, component }
+  }
   const source = expectExactRecord(record.source, SOURCE_KEYS, `${where}.source`, refuse)
   return {
     ...placed,
@@ -161,7 +172,7 @@ const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => 
   }
 }
 
-export const listedComponent = struct<ListedComponent>({ id: ComponentId, regions: list({ decode: decodeRegion } as Decoder<Region>), troubles: list(regionTrouble) })
+export const listedComponent = struct<ListedComponent>({ id: ComponentId, params: list(text), regions: list({ decode: decodeRegion } as Decoder<Region>), troubles: list(regionTrouble) })
 
 export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): Template => {
   const record = expectExactRecord(value, TEMPLATE_KEYS, where, refuse)

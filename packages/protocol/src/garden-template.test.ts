@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { addedOneByOne, CATALOGUE, HOME_TEMPLATE, SOURCES, sourcesOnly, taken } from "../test-support/garden-boards"
+import { addedOneByOne, CATALOGUE, declaring, HOME_TEMPLATE, SOURCES, sourcesOnly, taken } from "../test-support/garden-boards"
 import type { ComponentId } from "./ids"
-import { addRegion, bindsSource, componentRefusal, COMPONENTS, editTemplate, expandedBoard, expansionOf, moveRegion, parseTemplate, sourceKey, type Catalogue, type ComponentCatalogue, type Region, type Template } from "./garden-template"
+import { addRegion, bindsSource, componentRefusal, COMPONENTS, editTemplate, expandedBoard, expansionOf, givenTo, moveRegion, paramsRefusal, parseTemplate, sourceKey, type Catalogue, type ComponentCatalogue, type Region, type Template } from "./garden-template"
 
 type Built = { readonly id: string; readonly regions: readonly unknown[] }
 
@@ -334,7 +334,7 @@ describe("a whole template parsed at once", () => {
 describe("a region that shows a component a toolkit declared", () => {
   const small: readonly Region[] = [{ id: "pulls", title: "Pulls", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }]
   const shows = (id: string, component: string, column: number): Region => ({ id, title: null, area: { column, row: 1, columns: 6, rows: 1 }, component: component as ComponentId })
-  const DECLARED: Catalogue = { sources: SOURCES, components: { "pr.small": small, "pr.desk": [shows("left", "pr.small", 1)], "review.wall": [shows("right", "pr.small", 7)] } }
+  const DECLARED: Catalogue = { sources: SOURCES, components: declaring({ "pr.small": small, "pr.desk": [shows("left", "pr.small", 1)], "review.wall": [shows("right", "pr.small", 7)] }) }
 
   test("is named <toolkit>.<name>, carries no source, and is kept as that name and nothing more", () => {
     const template = taken(addedOneByOne(lone(shows("pulls", "pr.small", 1)), DECLARED))
@@ -384,31 +384,31 @@ const named = (id: string): ComponentId => id as ComponentId
 
 describe("how deep components show one another", () => {
   test("two components may show the same small one, and three deep is the most", () => {
-    const components = { "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": [], "b.other": showing("a.three") }
+    const components = declaring({ "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": [], "b.other": showing("a.three") })
     expect(["a.one", "a.two", "b.other"].map((id) => componentRefusal(components, named(id)))).toEqual([null, null, null])
   })
 
   test("a component that shows itself, straight or through another, is named with the chain that closes", () => {
-    expect([componentRefusal({ "a.loop": showing("a.loop") }, named("a.loop")), componentRefusal({ "a.one": showing("b.two"), "b.two": showing("a.one") }, named("a.one"))]).toEqual([
+    expect([componentRefusal(declaring({ "a.loop": showing("a.loop") }), named("a.loop")), componentRefusal(declaring({ "a.one": showing("b.two"), "b.two": showing("a.one") }), named("a.one"))]).toEqual([
       "the component a.loop shows itself: a.loop shows a.loop",
       "the component a.one shows itself: a.one shows b.two shows a.one",
     ])
   })
 
   test("a fourth component deep is refused, naming the chain and the most", () => {
-    const deep = { "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": showing("a.four"), "a.four": [] }
+    const deep = declaring({ "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": showing("a.four"), "a.four": [] })
     expect(componentRefusal(deep, named("a.one"))).toBe("the component a.one nests 4 components deep: a.one shows a.two shows a.three shows a.four, and a component shows others at most 3 deep, counting itself")
   })
 
   test("the walk reads every region a component shows, not only its first", () => {
-    const components = { "a.one": [...bound(1), ...showing("a.fine", "a.loop").map((region, index) => ({ ...region, id: `s${index}`, area: at(index + 2) }))], "a.fine": [], "a.loop": showing("a.loop") }
+    const components = declaring({ "a.one": [...bound(1), ...showing("a.fine", "a.loop").map((region, index) => ({ ...region, id: `s${index}`, area: at(index + 2) }))], "a.fine": [], "a.loop": showing("a.loop") })
     expect(componentRefusal(components, named("a.one"))).toBe("the component a.one shows itself: a.one shows a.loop shows a.loop")
   })
 })
 
 describe("how many regions a component and a board draw", () => {
-  const seven: ComponentCatalogue = { "a.seven": bound(7) }
-  const wide = (extra: number): ComponentCatalogue => ({ ...seven, "a.wide": [...showing(...Array.from({ length: 6 }, () => "a.seven")), ...bound(extra).map((region, index) => ({ ...region, area: at(index + 7) }))] })
+  const seven: ComponentCatalogue = declaring({ "a.seven": bound(7) })
+  const wide = (extra: number): ComponentCatalogue => ({ ...seven, ...declaring({ "a.wide": [...showing(...Array.from({ length: 6 }, () => "a.seven")), ...bound(extra).map((region, index) => ({ ...region, area: at(index + 7) }))] }) })
 
   test("a component counts each of its regions and every region inside the components they show, at every depth", () => {
     expect(expansionOf(wide(1), named("a.wide"))).toEqual({ kind: "expands", regions: 49, deepest: [named("a.wide"), named("a.seven")] })
@@ -422,7 +422,7 @@ describe("how many regions a component and a board draw", () => {
   })
 
   test("a board draws at most 96 regions in all: an add past that is refused with the count it would reach", () => {
-    const catalogue: Catalogue = { sources: SOURCES, components: { "a.big": bound(47) } }
+    const catalogue: Catalogue = { sources: SOURCES, components: declaring({ "a.big": bound(47) }) }
     const big = (id: string, row: number): Region => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: named("a.big") })
     const full = taken(addedOneByOne({ id: "full", regions: [big("one", 1), big("two", 2)] }, catalogue))
     expect(addRegion(full, { ...sidebar, area: { column: 1, row: 3, columns: 3, rows: 1 } }, catalogue)).toEqual({
@@ -432,7 +432,7 @@ describe("how many regions a component and a board draw", () => {
   })
 
   test("on a board drawn in reading order, the region that passes 96 is in trouble in words, and the ones after it that still fit are drawn", () => {
-    const components: ComponentCatalogue = { "a.big": bound(40), "a.loop": showing("a.loop") }
+    const components: ComponentCatalogue = declaring({ "a.big": bound(40), "a.loop": showing("a.loop") })
     const row = (id: string, at: number, component: string): Region => ({ id, title: null, area: { column: 1, row: at, columns: 12, rows: 1 }, component: named(component) })
     const regions = [row("three", 3, "a.big"), { ...sidebar, area: { column: 1, row: 4, columns: 3, rows: 1 } }, row("one", 1, "a.big"), row("two", 2, "a.big"), row("loop", 5, "a.loop")]
     const drawn = expandedBoard(regions, components)
@@ -446,5 +446,62 @@ describe("how many regions a component and a board draw", () => {
         ["loop", "the component a.loop shows itself: a.loop shows a.loop."],
       ],
     ])
+  })
+})
+
+describe("the parameters a component takes", () => {
+  const listed: Region = { id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "github.pulls", params: { repo: "acme/billing", which: "{which}" } } }
+  const giving = (id: string, component: string, column: number, params: Record<string, string> | null): Region => {
+    const placed = { id, title: null, area: { column, row: 1, columns: 6, rows: 1 }, component: component as ComponentId }
+    return (params === null ? placed : { ...placed, params }) as Region
+  }
+  const TAKING: Catalogue = {
+    sources: SOURCES,
+    components: {
+      "pr.pulls": { params: ["which"], regions: [listed] },
+      "pr.plain": { params: [], regions: [{ ...listed, source: { name: "github.pulls", params: { repo: "acme/billing", which: "open" } } }] },
+      "pr.pair": { params: ["which"], regions: [giving("left", "pr.pulls", 1, { which: "{which}" }), giving("right", "pr.pulls", 7, { which: "closed" })] },
+    },
+  }
+
+  test("a region that shows one gives each parameter, kept in the order the component names them; one that takes none is written as today", () => {
+    const template = taken(addedOneByOne({ id: "two", regions: [giving("open", "pr.pulls", 1, { which: "open" }), giving("plain", "pr.plain", 7, null)] }, TAKING))
+    expect(template.regions).toEqual([giving("open", "pr.pulls", 1, { which: "open" }), giving("plain", "pr.plain", 7, null)])
+    expect(parseTemplate(JSON.parse(JSON.stringify(template)), TAKING)).toEqual({ kind: "template", template })
+  })
+
+  test("a parameter not given, or one the component does not take, is refused in the words a source's parameters get", () => {
+    expect(refusalsIn(lone(giving("open", "pr.pulls", 1, null)), TAKING)).toEqual(['Region "open": pr.pulls needs which. Missing: which.'])
+    expect(refusalsIn(lone(giving("open", "pr.pulls", 1, { which: "open", colour: "red" })), TAKING)).toEqual(['Region "open": pr.pulls needs which. Not taken: colour.'])
+    expect(refusalsIn(lone(giving("plain", "pr.plain", 1, { which: "open" })), TAKING)).toEqual(['Region "plain": pr.plain takes no parameters. Not taken: which.'])
+    expect(refusalsIn(lone({ ...giving("open", "pr.pulls", 1, null), params: "open" }), TAKING)).toEqual(['Region "open": pr.pulls needs which. Missing: which.'])
+  })
+
+  test("a component is given 8 parameters and no more, each name and value 256 characters at most, from the same bounds a source's take", () => {
+    const names = Array.from({ length: 9 }, (_, index) => `p${index}`)
+    const wide: Catalogue = { ...TAKING, components: { "pr.wide": { params: names, regions: [] } } }
+    expect(refusalsIn(lone(giving("wide", "pr.wide", 1, Object.fromEntries(names.map((name) => [name, "x"])))), wide)).toEqual(['Region "wide": a component takes at most 8 parameters, not 9. Remove some.'])
+    expect(refusalsIn(lone(giving("open", "pr.pulls", 1, { which: "v".repeat(257) })), TAKING)).toEqual(['Region "open": the value of "which" is at most 256 characters, not 257. Use a shorter one.'])
+  })
+
+  test("inside a component, a value written {name} takes the component's parameter, and one naming a parameter it does not declare is refused, naming the component and the region", () => {
+    expect(["pr.pulls", "pr.plain", "pr.pair"].map((id) => componentRefusal(TAKING.components, id as ComponentId))).toEqual([null, null, null])
+    const strays = { ...TAKING.components, "pr.stray": { params: ["state"], regions: [listed] }, "pr.bare": { params: [], regions: [giving("inner", "pr.pulls", 1, { which: "{which}" })] } }
+    expect([componentRefusal(strays, "pr.stray" as ComponentId), componentRefusal(strays, "pr.bare" as ComponentId)]).toEqual([
+      'the component pr.stray\'s region "list" takes the parameter which with "{which}", and pr.stray declares only state',
+      'the component pr.bare\'s region "inner" takes the parameter which with "{which}", and pr.bare declares none',
+    ])
+  })
+
+  test("a component declares at most 8 parameters, each named in at most 256 characters, once each", () => {
+    expect(paramsRefusal(["which", "state"])).toBeNull()
+    expect(paramsRefusal(Array.from({ length: 9 }, (_, index) => `p${index}`))).toBe("takes at most 8 parameters, not 9: remove some")
+    expect(paramsRefusal(["k".repeat(257)])).toBe("names a parameter in at most 256 characters, not 257: use a shorter one")
+    expect(paramsRefusal(["which", "which"])).toBe('names the parameter "which" twice')
+    expect(paramsRefusal(["", "{which}"])).toBe('names a parameter with "", and a parameter is a word with no braces')
+  })
+
+  test("what a region gives is what the regions inside take, a value of its own staying as it is", () => {
+    expect(givenTo({ repo: "acme/billing", which: "{which}", state: "{state}" }, { which: "open" })).toEqual({ repo: "acme/billing", which: "open", state: "{state}" })
   })
 })

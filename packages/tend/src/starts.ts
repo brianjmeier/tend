@@ -14,13 +14,13 @@ export type Started = { readonly component: ComponentId | null; readonly from: {
 const NO_ROLE = "none"
 
 export const componentCatalogue = (toolkits: Iterable<Toolkit>): ComponentCatalogue =>
-  Object.fromEntries([...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => [componentId(toolkit.id, name), toolkit.components[name]!] as const)))
+  Object.fromEntries([...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => [componentId(toolkit.id, name), { params: [], regions: toolkit.components[name]! }] as const)))
 
 export const declaredComponents = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => Object.keys(componentCatalogue(toolkits)) as ComponentId[]
 
 export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): readonly Region[] | null => {
   const toolkit = code.toolkit(toolkitOfComponent(id))
-  return toolkit === null ? null : declaredIn(componentCatalogue([toolkit]), id)
+  return toolkit === null ? null : (declaredIn(componentCatalogue([toolkit]), id)?.regions ?? null)
 }
 
 export const startRefusal = (roles: readonly RoleId[], toolkits: readonly Toolkit[], pair: Starts): string | null => {

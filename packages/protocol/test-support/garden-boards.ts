@@ -1,6 +1,6 @@
 import { own, shippedBoard } from "../src/garden-starter-boards"
 import { lockedBoard, type GardenBoard } from "../src/garden-board"
-import { editTemplate, type Catalogue, type Edited, type Parsed, type Region, type SourceCatalogue, type Template } from "../src/garden-template"
+import { editTemplate, type Catalogue, type ComponentCatalogue, type Edited, type Parsed, type Region, type SourceCatalogue, type Template } from "../src/garden-template"
 
 export const SOURCES: SourceCatalogue = {
   "garden.tendy": { shape: "tendy", params: ["garden"] },
@@ -10,6 +10,9 @@ export const SOURCES: SourceCatalogue = {
   "tendy.drawing": { shape: "drawing", params: ["tendy", "drawing"] },
   "github.pulls": { shape: "list", params: ["repo", "which"] },
 }
+
+export const declaring = (components: Readonly<Record<string, readonly Region[]>>): ComponentCatalogue =>
+  Object.fromEntries(Object.keys(components).map((id) => [id, { params: [], regions: components[id]! }]))
 
 export const sourcesOnly = (sources: SourceCatalogue): Catalogue => ({ sources, components: {} })
 

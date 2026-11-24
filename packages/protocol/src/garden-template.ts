@@ -42,7 +42,9 @@ export const shapeOfComponent = (name: string): Shape | null => (isComponent(nam
 
 export type GridArea = { readonly column: number; readonly row: number; readonly columns: number; readonly rows: number }
 
-export type SourceBinding = { readonly name: string; readonly params: Readonly<Record<string, string>> }
+export type Params = Readonly<Record<string, string>>
+
+export type SourceBinding = { readonly name: string; readonly params: Params }
 
 export type BoundRegion = {
   readonly id: string
@@ -52,24 +54,66 @@ export type BoundRegion = {
   readonly source: SourceBinding
 }
 
-export type DeclaredRegion = {
-  readonly id: string
-  readonly title: string | null
-  readonly area: GridArea
-  readonly component: ComponentId
-}
+type ShowsDeclared = { readonly id: string; readonly title: string | null; readonly area: GridArea; readonly component: ComponentId }
+
+export type DeclaredRegion = ShowsDeclared | (ShowsDeclared & { readonly params: Params })
+
+export const givenIn = (region: DeclaredRegion): Params => ("params" in region ? region.params : {})
 
 export type Region = BoundRegion | DeclaredRegion
 
 export const bindsSource = (region: Region): region is BoundRegion => Object.hasOwn(region, "source")
 
-export type ComponentCatalogue = Readonly<Record<string, readonly Region[]>>
+export type DeclaredComponent = { readonly params: readonly string[]; readonly regions: readonly Region[] }
+
+export type ComponentCatalogue = Readonly<Record<string, DeclaredComponent>>
 
 export type Catalogue = { readonly sources: SourceCatalogue; readonly components: ComponentCatalogue }
 
 export const COMPONENT_DEPTH = 3
 
-export const declaredComponentOf = (catalogue: Catalogue, id: ComponentId): readonly Region[] | null => declaredIn(catalogue.components, id)
+export const declaredComponentOf = (catalogue: Catalogue, id: ComponentId): DeclaredComponent | null => declaredIn(catalogue.components, id)
+
+const TAKES = /^\{([^{}]+)\}$/
+
+const takenParam = (value: string): string | null => TAKES.exec(value)?.[1] ?? null
+
+export const givenTo = (written: Params, given: Params): Params =>
+  Object.fromEntries(
+    Object.keys(written).map((param) => {
+      const taken = takenParam(written[param]!)
+      return [param, taken !== null && Object.hasOwn(given, taken) ? given[taken]! : written[param]!]
+    }),
+  )
+
+const writtenIn = (region: Region): Params => (bindsSource(region) ? region.source.params : givenIn(region))
+
+const takenOutside = (region: Region, takes: readonly string[]): string | null =>
+  Object.values(writtenIn(region)).map(takenParam).find((taken) => taken !== null && !takes.includes(taken)) ?? null
+
+const strayParamWords = (id: ComponentId, component: DeclaredComponent): string | null => {
+  const stray = component.regions.map((region) => ({ region, taken: takenOutside(region, component.params) })).find((one) => one.taken !== null)
+  if (stray === undefined) return null
+  const declares = component.params.length === 0 ? "none" : `only ${component.params.join(", ")}`
+  return `the component ${id}'s region "${stray.region.id}" takes the parameter ${stray.taken} with "{${stray.taken}}", and ${id} declares ${declares}`
+}
+
+export const paramsRefusal = (params: readonly string[]): string | null => {
+  if (params.length > PARAMS_PER_SOURCE) return `takes at most ${PARAMS_PER_SOURCE} parameters, not ${params.length}: remove some`
+  const long = params.find((param) => param.length > PARAM_LENGTH)
+  if (long !== undefined) return `names a parameter in at most ${PARAM_LENGTH} characters, not ${long.length}: use a shorter one`
+  const unworded = params.find((param) => param === "" || /[{}]/.test(param))
+  if (unworded !== undefined) return `names a parameter with ${JSON.stringify(unworded)}, and a parameter is a word with no braces`
+  const twice = params.find((param, index) => params.indexOf(param) !== index)
+  return twice === undefined ? null : `names the parameter ${JSON.stringify(twice)} twice`
+}
+
+export const paramWords = (named: string, takes: readonly string[], given: Readonly<Record<string, unknown>>): readonly string[] => {
+  const missing = takes.filter((param) => typeof given[param] !== "string" || given[param] === "")
+  const unknown = Object.keys(given).filter((param) => !takes.includes(param))
+  const needs = takes.length === 0 ? `${named} takes no parameters.` : `${named} needs ${takes.join(", ")}.`
+  return kept([missing.length === 0 ? null : `${needs} Missing: ${missing.join(", ")}.`, unknown.length === 0 ? null : `${needs} Not taken: ${unknown.join(", ")}.`])
+}
 
 export const undeclaredWords = (id: string, declared: Iterable<string>): string => `no loaded toolkit declares the component ${JSON.stringify(id)}: the closest are ${closest(id, declared).join(", ")}`
 
@@ -109,7 +153,7 @@ const expansionFrom = (components: ComponentCatalogue, path: readonly ComponentI
   const id = path.at(-1)!
   const known = walked.get(id)
   if (known !== undefined) return known
-  const found = (declaredIn(components, id) ?? []).reduce<Expansion>((sum, region) => {
+  const found = (declaredIn(components, id)?.regions ?? []).reduce<Expansion>((sum, region) => {
     if (sum.kind === "shows itself") return sum
     if (bindsSource(region)) return { ...sum, regions: sum.regions + 1 }
     if (path.includes(region.component)) return { kind: "shows itself", chain: [...path, region.component] }
@@ -130,7 +174,10 @@ const nestingWords = (expansion: Expansion): string | null => {
 export const componentRefusal = (components: ComponentCatalogue, id: ComponentId): string | null => {
   const expansion = expansionOf(components, id)
   const nesting = nestingWords(expansion)
-  if (nesting !== null || expansion.kind !== "expands" || expansion.regions <= REGIONS_PER_COMPONENT) return nesting
+  if (nesting !== null || expansion.kind !== "expands") return nesting
+  const component = declaredIn(components, id)
+  const stray = component === null ? null : strayParamWords(id, component)
+  if (stray !== null || expansion.regions <= REGIONS_PER_COMPONENT) return stray
   return `the component ${id} draws ${expansion.regions} regions, counting those inside the components it shows, and a component draws at most ${REGIONS_PER_COMPONENT}`
 }
 
@@ -173,7 +220,7 @@ export type Parsed = { readonly kind: "template"; readonly template: Template } 
 
 export const TEMPLATE_KEYS = ["id", "regions"]
 export const REGION_KEYS = ["id", "title", "area", "component", "source"]
-export const DECLARED_REGION_KEYS = ["id", "title", "area", "component"]
+export const DECLARED_REGION_KEYS = ["id", "title", "area", "component", "params"]
 export const AREA_KEYS = ["column", "row", "columns", "rows"]
 export const SOURCE_KEYS = ["name", "params"]
 
@@ -215,7 +262,7 @@ const fitReasons = (where: string, component: string, name: string, catalogue: S
 const notSourceReason = (where: string, name: string, catalogue: SourceCatalogue): string => `${where}: "${name}" is not a source. The sources are: ${names(catalogue)}.`
 
 const innerSourceReasons = (where: string, id: ComponentId, catalogue: Catalogue, path: readonly ComponentId[]): string[] =>
-  (declaredComponentOf(catalogue, id) ?? []).flatMap((region) => {
+  (declaredComponentOf(catalogue, id)?.regions ?? []).flatMap((region) => {
     const inner = `${where}: ${id}'s region "${region.id}"`
     if (!bindsSource(region)) return path.includes(region.component) ? [] : innerSourceReasons(inner, region.component, catalogue, [...path, region.component])
     return Object.hasOwn(catalogue.sources, region.source.name) ? [] : [notSourceReason(inner, region.source.name, catalogue.sources)]
@@ -228,24 +275,15 @@ const sourceReasons = (where: string, component: string, source: unknown, catalo
   if (entry === undefined || !Object.hasOwn(catalogue, source.name)) return [...extra, notSourceReason(where, source.name, catalogue)]
   const fit = fitReasons(where, component, source.name, catalogue)
   if (!isRecord(source.params)) return [...extra, ...fit, `${where}: ${source.name} needs its parameters: ${entry.params.join(", ")}.`]
-  const given = source.params
-  const missing = entry.params.filter((param) => typeof given[param] !== "string" || given[param] === "")
-  const unknown = Object.keys(given).filter((param) => !entry.params.includes(param))
-  const needs = entry.params.length === 0 ? `${where}: ${source.name} takes no parameters.` : `${where}: ${source.name} needs ${entry.params.join(", ")}.`
-  return kept([
-    ...extra,
-    ...fit,
-    missing.length === 0 ? null : `${needs} Missing: ${missing.join(", ")}.`,
-    unknown.length === 0 ? null : `${needs} Not taken: ${unknown.join(", ")}.`,
-  ])
+  return [...extra, ...fit, ...paramWords(source.name, entry.params, source.params).map((words) => `${where}: ${words}`)]
 }
 
 const tooLong = (what: string, value: unknown, most: number): string | null =>
   typeof value === "string" && value.length > most ? `${what} is at most ${most} characters, not ${value.length}. Use a shorter one.` : null
 
-const paramSizeReasons = (where: string, params: Record<string, unknown>): string[] => {
+const paramSizeReasons = (where: string, taker: string, params: Record<string, unknown>): string[] => {
   const keys = Object.keys(params)
-  if (keys.length > PARAMS_PER_SOURCE) return [`${where}: a source takes at most ${PARAMS_PER_SOURCE} parameters, not ${keys.length}. Remove some.`]
+  if (keys.length > PARAMS_PER_SOURCE) return [`${where}: ${taker} takes at most ${PARAMS_PER_SOURCE} parameters, not ${keys.length}. Remove some.`]
   return kept(keys.flatMap((key) => {
     const name = tooLong(`${where}: a parameter's name`, key, PARAM_LENGTH)
     return name === null ? [tooLong(`${where}: the value of "${key}"`, params[key], PARAM_LENGTH)] : [name]
@@ -257,7 +295,8 @@ const sizeReasons = (where: string, input: Record<string, unknown>): string[] =>
   return kept([
     tooLong(`${where}: a title`, input.title, TITLE_LENGTH),
     tooLong(`${where}: a source's name`, source.name, SOURCE_NAME_LENGTH),
-    ...(isRecord(source.params) ? paramSizeReasons(where, source.params) : []),
+    ...(isRecord(source.params) ? paramSizeReasons(where, "a source", source.params) : []),
+    ...(isRecord(input.params) ? paramSizeReasons(where, "a component", input.params) : []),
   ])
 }
 
@@ -266,6 +305,11 @@ const regionsReason = (count: number): string | null =>
 
 const titleReason = (where: string, title: unknown): string | null => (typeof title === "string" || title === null ? null : `${where}: title must be words or null.`)
 
+const givenReasons = (where: string, input: Record<string, unknown>, id: ComponentId, component: DeclaredComponent | null): readonly string[] => {
+  if (component === null) return []
+  return paramWords(id, component.params, isRecord(input.params) ? input.params : {}).map((words) => `${where}: ${words}`)
+}
+
 const declaredReasons = (where: string, input: Record<string, unknown>, id: ComponentId, catalogue: Catalogue): string[] =>
   kept([
     ...strangers(input, DECLARED_REGION_KEYS, (key) =>
@@ -273,6 +317,7 @@ const declaredReasons = (where: string, input: Record<string, unknown>, id: Comp
     ),
     titleReason(where, input.title),
     declaredComponentOf(catalogue, id) === null ? `${where}: ${unknownComponentWords(id, Object.keys(catalogue.components))}.` : null,
+    ...givenReasons(where, input, id, declaredComponentOf(catalogue, id)),
     ...areaReasons(where, input.area),
     ...innerSourceReasons(where, id, catalogue, [id]),
   ])
@@ -312,11 +357,14 @@ const overlapReasons = (regions: readonly Region[]): string[] =>
     regions.slice(index + 1).filter((second) => covers(first.area, second.area)).map((second) => `Regions "${first.id}" and "${second.id}" overlap.`),
   )
 
+const shown = (placed: Omit<ShowsDeclared, "component">, component: ComponentId, takes: readonly string[], given: Record<string, unknown>): DeclaredRegion =>
+  takes.length === 0 ? { ...placed, component } : { ...placed, component, params: Object.fromEntries(takes.map((param) => [param, given[param] as string])) }
+
 const regionOf = (input: Record<string, unknown>, catalogue: Catalogue): Region => {
   const area = input.area as GridArea
   const placed = { id: input.id as string, title: input.title as string | null, area: { column: area.column, row: area.row, columns: area.columns, rows: area.rows } }
   const declared = declaredIdOf(input.component)
-  if (declared !== null) return { ...placed, component: declared }
+  if (declared !== null) return shown(placed, declared, declaredComponentOf(catalogue, declared)!.params, isRecord(input.params) ? input.params : {})
   const source = input.source as SourceBinding
   return { ...placed, component: input.component as string, source: { name: source.name, params: Object.fromEntries(catalogue.sources[source.name]!.params.map((param) => [param, source.params[param]!])) } }
 }

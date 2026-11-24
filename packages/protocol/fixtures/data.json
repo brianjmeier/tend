@@ -855,6 +855,7 @@
         "components": [
           {
             "id": "greeting.note",
+            "params": [],
             "regions": [
               {
                 "id": "asks",
