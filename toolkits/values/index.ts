@@ -140,10 +140,15 @@ const alsoSets = (tend: Tend, value: Kept): readonly View[] => (value.setBy === 
 
 const cardOf = (tend: Tend, value: Kept): View => ({ kind: "card", items: [{ kind: "heading", text: value.label, level: 3 }, ...alsoSets(tend, value), { kind: "row", items: controlOf(value) }] })
 
-const drawRegion = async (tend: Tend, garden: string, region: string): Promise<Answer> => {
-  const shown = (await heldIn(tend, garden)).filter((one) => one.region === region).sort((one, other) => one.name.localeCompare(other.name))
-  return tend.draw(region, { kind: "stack", items: shown.map((value) => cardOf(tend, value)) })
-}
+const regionView = (tend: Tend, values: readonly Kept[], region: string): View => ({
+  kind: "stack",
+  items: values
+    .filter((one) => one.region === region)
+    .sort((one, other) => one.name.localeCompare(other.name))
+    .map((value) => cardOf(tend, value)),
+})
+
+const drawRegion = async (tend: Tend, garden: string, region: string): Promise<Answer> => tend.draw(region, regionView(tend, await heldIn(tend, garden), region))
 
 const whoSets = (setBy: SetBy): string => (setBy === "person" ? "set by the person alone" : "set by the person and the Tendy that made it")
 
@@ -163,22 +168,16 @@ const making =
     return { values: [...values, { ...made, maker }], outcome: { kind: "made" } }
   }
 
-const unmade =
-  (name: string) =>
-  (values: readonly Kept[]): Changed<null> => ({ values: values.filter((one) => one.name !== name), outcome: null })
+const wouldBe = (held: readonly Kept[], made: Made, maker: TendyId): readonly Kept[] => {
+  const was = held.find((one) => one.name === made.name)
+  const next: Kept = was === undefined ? { ...made, maker } : { ...was, label: made.label, region: made.region }
+  return [...held.filter((one) => one.name !== made.name), next]
+}
 
-const putBack =
-  (was: Kept) =>
-  (values: readonly Kept[]): Changed<null> => ({ values: values.map((one) => (one.name === was.name ? { ...one, label: was.label, region: was.region } : one)), outcome: null })
-
-const remade = async (tend: Tend, garden: TendyId, was: Kept, made: Made): Promise<Answer> => {
-  const drawn = await drawRegion(tend, garden, made.region)
-  if (drawn.kind === "refused") {
-    await change(tend, garden, putBack(was))
-    return drawn
-  }
-  if (was.region !== made.region) await drawRegion(tend, garden, was.region)
-  return doneAll({ remade: was.name, setting: was.setting })
+const redrawnIn = async (tend: Tend, garden: TendyId, name: string, regions: readonly string[]): Promise<string> => {
+  const drawn = await Promise.all([...new Set(regions)].map((region) => drawRegion(tend, garden, region)))
+  const failed = drawn.find((one) => one.kind === "refused")
+  return failed?.kind === "refused" ? `what is drawn for ${name} shows it as it was before: ${failed.refusal.why}` : "drawn"
 }
 
 const make = async (tend: Tend, made: Made): Promise<Answer> => {
@@ -187,15 +186,15 @@ const make = async (tend: Tend, made: Made): Promise<Answer> => {
   const wrong = madeRefusal(made)
   if (wrong !== null) return refused("invalid", `${wrong}: ${NOTHING_MADE}`)
   const garden = caller.who.tendy
+  const tried = await tend.draw(made.region, regionView(tend, wouldBe(await heldIn(tend, garden), made, garden), made.region))
+  if (tried.kind === "refused") return tried
   const outcome = await change(tend, garden, making(made, garden))
+  const board = await redrawnIn(tend, garden, made.name, outcome !== null && outcome.kind === "remade" ? [made.region, outcome.was.region] : [made.region])
   if (outcome === null) return refused("gone", `${ENDED}: ${NOTHING_MADE}`)
   if (outcome.kind === "other") return refused("invalid", `your garden already holds ${made.name}, ${CONTROL_WORDS[outcome.was.control]} ${whoSets(outcome.was.setBy)}: make it again with the same control and the same who sets it to change its label, or name another value`)
   if (outcome.kind === "full") return refused("invalid", `your garden holds ${VALUES_AT_MOST} values, as many as a garden holds: ${NOTHING_MADE}`)
-  if (outcome.kind === "remade") return remade(tend, garden, outcome.was, made)
-  const drawn = await drawRegion(tend, garden, made.region)
-  if (drawn.kind !== "refused") return doneAll({ made: made.name, setting: made.setting })
-  await change(tend, garden, unmade(made.name))
-  return drawn
+  if (outcome.kind === "remade") return doneAll({ remade: made.name, setting: outcome.was.setting, board })
+  return doneAll({ made: made.name, setting: made.setting, board })
 }
 
 const makerName = (tend: Tend, value: Kept): string => getTendy(tend.roster(), value.maker as TendyId)?.name ?? value.maker

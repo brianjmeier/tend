@@ -59,12 +59,23 @@ describe("values on the daemon", () => {
     expect([before, await b.keys("values")]).toEqual([[fixer, tendyOf(lead)].sort(), [tendyOf(lead)]])
   })
 
+  for (const first of ["the refused make", "the drawn make"])
+    test(`a make that cannot be drawn, at once with one that can, ${first} called first, leaves the values as if it were never called, and the other's answer is true`, async () => {
+      const { b, lead } = await planted()
+      const nowhere = () => lead.call("values.make", { ...HOLD, region: "nowhere" })
+      const canvas = () => lead.call("values.make", HOLD)
+      const [failed, kept] = first === "the refused make" ? await Promise.all([nowhere(), canvas()]) : await Promise.all([canvas(), nowhere()]).then(([drawn, refusedOne]) => [refusedOne, drawn])
+      const read = await lead.call("values.read", { name: "merge-hold" })
+      const shown = JSON.stringify((await b.drawnOn(tendyOf(lead))).filter((one) => one.region === CANVAS).at(-1)?.view ?? null)
+      expect([failed!.kind, kept, nearestOf(read, "setting"), shown.includes('"label":"Turn off"')]).toEqual(["refused", { kind: "done", done: { made: "merge-hold", setting: "on", board: "drawn" } }, "on", true])
+    })
+
   test("a remake into a region the board does not leave open is refused and changes nothing: the value keeps its label and region", async () => {
     const { lead } = await planted()
     await lead.call("values.make", HOLD)
     const remade = await lead.call("values.make", { ...HOLD, label: "Hold every merge", region: "nowhere" })
     const read = await lead.call("values.read", { name: "merge-hold" })
     const again = await lead.call("values.make", HOLD)
-    expect([remade.kind, nearestOf(read, "label"), again]).toEqual(["refused", "Hold merges", { kind: "done", done: { remade: "merge-hold", setting: "on" } }])
+    expect([remade.kind, nearestOf(read, "label"), again]).toEqual(["refused", "Hold merges", { kind: "done", done: { remade: "merge-hold", setting: "on", board: "drawn" } }])
   })
 })

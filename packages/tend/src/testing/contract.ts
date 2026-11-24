@@ -2228,7 +2228,8 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       const fixer = await b.tendOf(started)
       expect(kindOf(await lead.call("values.make", hold))).toBe("done")
       const drawn = await b.drawnOn(own)
-      expect(drawn.map((one) => [one.region, one.made, JSON.stringify(one.view).includes('"label":"Turn off","tool":"values.set"')])).toEqual([[HOLDS, { kind: "tendy", tendy: own }, true]])
+      const last = drawn.at(-1) ?? null
+      expect([drawn.every((one) => one.region === HOLDS), last === null ? null : [last.made, JSON.stringify(last.view).includes('"label":"Turn off","tool":"values.set"')]]).toEqual([true, [{ kind: "tendy", tendy: own }, true]])
       expect([await settingsOf(fixer), await settingsOf(lead)]).toEqual([["on"], ["on"]])
       expect(kindOf(await lead.call("values.set", { name: "merge-hold", to: "off" }))).toBe("denied")
       const pressed = await b.pressOn(own, turnOff)

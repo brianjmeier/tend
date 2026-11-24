@@ -54,7 +54,7 @@ describe("values.make", () => {
   test("a Tendy makes a toggle in its own garden: it is drawn where the maker says, as its label, its setting and a press on values.set, and it reads back", async () => {
     const g = planted()
     const lead = g.wear("lead")
-    expect(await lead.call("values.make", HOLD)).toEqual(doneAll({ made: "merge-hold", setting: "on" }))
+    expect(await lead.call("values.make", HOLD)).toEqual(doneAll({ made: "merge-hold", setting: "on", board: "drawn" }))
     expect(drawnOn(g, tendyOf(lead), "holds")).toEqual({
       kind: "stack",
       items: [
@@ -179,7 +179,7 @@ describe("values.make", () => {
     const lead = g.wear("lead")
     await lead.call("values.make", HOLD)
     await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
-    expect(await lead.call("values.make", { ...HOLD, label: "Hold every merge" })).toEqual(doneAll({ remade: "merge-hold", setting: "off" }))
+    expect(await lead.call("values.make", { ...HOLD, label: "Hold every merge" })).toEqual(doneAll({ remade: "merge-hold", setting: "off", board: "drawn" }))
     const read = await lead.call("values.read", { name: "merge-hold" })
     expect([nearestOf(read, "label"), nearestOf(read, "setting")]).toEqual(["Hold every merge", "off"])
     expect(whyOf(await lead.call("values.make", { ...HOLD, control: "words" }))).toBe("your garden already holds merge-hold, a toggle set by the person alone: make it again with the same control and the same who sets it to change its label, or name another value")
@@ -286,7 +286,7 @@ describe("values.read", () => {
     const fixer = await below(g, lead)
     const deeper = await below(g, fixer)
     await fixer.call("values.make", { ...HOLD, setting: "off" })
-    expect(await lead.call("values.make", HOLD)).toEqual(doneAll({ made: "merge-hold", setting: "on" }))
+    expect(await lead.call("values.make", HOLD)).toEqual(doneAll({ made: "merge-hold", setting: "on", board: "drawn" }))
     const entry = (tendy: TendyId, setting: string): Json => ({ garden: tendy, maker: tendy, label: "Hold merges", control: "toggle", options: [], setting, setBy: "person" })
     expect(await deeper.call("values.read", { name: "merge-hold" })).toEqual(doneAll({ values: [entry(tendyOf(fixer), "off"), entry(tendyOf(lead), "on")], unread: [], closest: [] }))
     expect(settingsOf(await lead.call("values.read", { name: "merge-hold" }))).toEqual(["on"])
