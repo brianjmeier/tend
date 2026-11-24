@@ -203,7 +203,7 @@ test("a real child ignoring TERM and hangup is killed with its leader after five
   }
 }, 20_000)
 
-test("a login shell in a terminal is ended at once by a stop, and none of its processes are left", async () => {
+test("a login shell in a terminal is ended by a stop's hangup with no time passing, and the stop returns after at most one look for its group", async () => {
   const home = await scratch()
   let output = ""
   const shown = Promise.withResolvers<void>()
@@ -219,9 +219,21 @@ test("a login shell in a terminal is ended at once by a stop, and none of its pr
   await shown.promise
   const pid = Number(/SHELL:(\d+)/.exec(output)![1])
   expect(alive(pid)).toBe(true)
-  await terminal.stop()
-  expect(clock.now()).toBe(FAKE_START)
+  let stopped = false
+  void terminal.stop().then(() => { stopped = true })
   while (alive(pid)) await turn()
+  expect(clock.now()).toBe(FAKE_START)
+  let looks = 0
+  while (!stopped) {
+    const armed = clock.pending()
+    if (armed.length > 1) {
+      looks += 1
+      clock.advance(armed[0]!)
+    }
+    await turn()
+  }
+  expect(looks).toBeLessThanOrEqual(1)
+  expect(clock.now() - FAKE_START).toBeLessThan(TERMINAL_STOP_GRACE_MS)
 }, 20_000)
 
 test("when the daemon dies, its terminal's command gets the terminal's hangup and dies with it", async () => {
