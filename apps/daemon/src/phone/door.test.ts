@@ -6,10 +6,11 @@ import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { Serve } from "../../../../packages/world/src/index"
 import type { Device } from "./devices"
 import { DOOR_REQUESTS } from "../../../../packages/protocol/src/phone"
-import { REVOKED, sealedDoor, type DoorDevices } from "./door"
+import { DONE_CODE, REFUSED_CODE, REVOKED, sealedDoor, type DoorDevices } from "./door"
+import { TOLD } from "./told"
 import { relayLink } from "./link"
 import { relayInProcess } from "../../../relay/test-support/recording"
-import { sealedClient } from "./test-support/phone"
+import { sealedClient, type SealedClient } from "./test-support/phone"
 import { turn } from "./test-support/waits"
 
 const RELAY = "http://relay.test"
@@ -91,4 +92,110 @@ test("an ask refused because the door is busy has its body dropped, and the line
   const after = await client.request("POST", "/v1/rpc/tendies.list", {})
   link.stop()
   expect([busy.status, answered.every((one) => one.status === 200), after.status]).toEqual([503, true, 200])
+})
+
+type Unpairing = { readonly client: SealedClient; readonly calls: () => number; readonly asked: () => boolean; readonly settle: (removed: boolean) => void; readonly revoke: () => void; readonly stream: () => AbortSignal | null; readonly stop: () => void }
+
+const unpairing = async (): Promise<Unpairing> => {
+  const fake = fakeWorld(FAKE_START)
+  const { crypto, random } = fake.world
+  relayInProcess(fake.lines, RELAY, { clock: fake.clock, random, crypto })
+  const signing = await crypto.mint("sign")
+  const agreement = await crypto.mint("agree")
+  const fingerprint = (await sealFingerprint(crypto, agreement.publicJwk))!
+  const phoneKey = await crypto.mint("sign")
+  const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: { kty: "EC", crv: "P-256", x: phoneKey.publicJwk.x!, y: phoneKey.publicJwk.y! } }
+  const ends = new Set<() => void>()
+  const removal = Promise.withResolvers<boolean>()
+  let holding = true
+  let calls = 0
+  let streaming: AbortSignal | null = null
+  const kept: DoorDevices = {
+    pair: async () => ({ kind: "paired", device }),
+    known: async () => device,
+    holds: () => holding,
+    seen: async () => {},
+    opened: (_id, end) => {
+      ends.add(end)
+      return () => ends.delete(end)
+    },
+    unpair: () => {
+      calls += 1
+      return removal.promise
+    },
+  }
+  const serve: Serve = async (asked) => {
+    if (asked.path !== "/v1/data/stream") return { kind: "whole", status: 200, headers: [], body: new TextEncoder().encode("[]") }
+    streaming = asked.signal
+    return {
+      kind: "lines",
+      status: 200,
+      headers: [],
+      lines: (async function* () {
+        for (let at = 0; !asked.signal.aborted; at += 1) {
+          yield new TextEncoder().encode(`{"n":${at}}\n`)
+          await turn()
+        }
+      })(),
+    }
+  }
+  const link = relayLink({
+    relay: RELAY,
+    key: signing,
+    route: (await routeIdOf(crypto, signing.publicJwk))!,
+    lines: fake.lines,
+    clock: fake.clock,
+    crypto,
+    door: (carrier) => sealedDoor({ crypto, random, key: agreement, fingerprint, clock: fake.clock, serve, app: "the-app-credential", devices: kept, carrier, report: () => {} }),
+    changed: () => {},
+    report: () => {},
+  })
+  for (let at = 0; at < 2_000 && link.state().kind !== "up"; at += 1) await turn()
+  const state = link.state()
+  if (state.kind !== "up") throw new Error("the link is not up")
+  const client = await sealedClient(fake.lines, crypto, state.pipes, fingerprint)
+  await client.pair("ABCD2345", phoneKey, "the phone", fingerprint)
+  return {
+    client,
+    calls: () => calls,
+    asked: () => calls > 0,
+    settle: (removed) => removal.resolve(removed),
+    revoke: () => {
+      holding = false
+      for (const end of [...ends]) end()
+    },
+    stream: () => streaming,
+    stop: () => link.stop(),
+  }
+}
+
+const until = async (read: () => boolean): Promise<void> => {
+  for (let at = 0; at < 2_000 && !read(); at += 1) await turn()
+  expect(read()).toBe(true)
+}
+
+test("a revoke that lands while a phone's own unpairing waits ends that line too, with the revoked words, and an open stream on it stops", async () => {
+  const side = await unpairing()
+  await side.client.firstLines("GET", "/v1/data/stream", null, 1)
+  const unpaired = side.client.request("POST", "/v1/rpc/phone.unpair", {})
+  await until(side.asked)
+  side.revoke()
+  side.settle(false)
+  const answered = await unpaired
+  const ended = await side.client.closed
+  side.stop()
+  expect([answered.status, JSON.parse(new TextDecoder().decode(answered.body)), ended, side.stream()?.aborted]).toEqual([401, { error: { kind: "unauthorized", why: REVOKED } }, { code: REFUSED_CODE, reason: TOLD.revoked }, true])
+})
+
+test("two unpairings on one line remove the phone once, and the line ends as done", async () => {
+  const side = await unpairing()
+  const first = side.client.request("POST", "/v1/rpc/phone.unpair", {})
+  const second = side.client.request("POST", "/v1/rpc/phone.unpair", {})
+  await until(side.asked)
+  side.settle(true)
+  const answered = await first
+  await second
+  const ended = await side.client.closed
+  side.stop()
+  expect([answered.status, side.calls(), ended]).toEqual([200, 1, { code: DONE_CODE, reason: TOLD.lineDone }])
 })

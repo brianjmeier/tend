@@ -59,6 +59,10 @@ const UNPAIR = `${RPC}phone.unpair`
 
 type Way = { readonly kind: "open"; readonly asApp: boolean } | { readonly kind: "refused"; readonly served: Served }
 
+type Answered = { readonly served: Served; readonly then: { readonly code: ToldCode; readonly reason: ToldRelay } | null }
+
+const staying = (served: Served): Answered => ({ served, then: null })
+
 export const phoneWay = (method: string, path: string): { readonly kind: "health" } | { readonly kind: "app" } | { readonly kind: "refused"; readonly served: Served } => {
   if (method === "GET" && path === HEALTH_PATH) return { kind: "health" }
   if (PHONE_STREAMS.some(([one, at]) => one === method && at === path)) return { kind: "app" }
@@ -93,7 +97,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const dropping = new Map<number, number>()
   let held = 0
   let proving: unknown = null
-  let leaving = false
+  let removal: Promise<boolean> | null = null
 
   const end = (): void => {
     if (gone) return
@@ -156,31 +160,32 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     return way.kind === "refused" ? way : { kind: "open", asApp: true }
   }
 
-  const unpaired = async (device: Device): Promise<Served> => {
+  const unpaired = async (device: Device): Promise<Answered> => {
     letGo()
     letGo = () => {}
-    if (!(await devices.unpair(device.id))) return refusalServed(401, "unauthorized", REVOKED)
-    leaving = true
-    return { kind: "whole", status: 200, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify(done("unpaired", device.id))) }
+    removal ??= devices.unpair(device.id)
+    if (!(await removal)) return { served: refusalServed(401, "unauthorized", REVOKED), then: { code: REFUSED_CODE, reason: TOLD.revoked } }
+    return { served: { kind: "whole", status: 200, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify(done("unpaired", device.id))) }, then: { code: DONE_CODE, reason: TOLD.lineDone } }
   }
 
-  const servedFor = (asked: Request, body: Uint8Array, signal: AbortSignal): Promise<Served> => {
+  const servedFor = (asked: Request, body: Uint8Array, signal: AbortSignal): Promise<Answered> => {
     const way = wayOf(asked)
-    if (way.kind === "refused") return Promise.resolve(way.served)
+    if (way.kind === "refused") return Promise.resolve(staying(way.served))
     if (who.kind === "device" && asked.method === "POST" && asked.path === UNPAIR) return unpaired(who.device)
     if (who.kind === "device") {
       devices.seen(who.device.id).catch((error: unknown) => report("writing when a phone was last seen", error))
     }
     const headers: readonly (readonly [string, string])[] = way.asApp ? [["authorization", `Bearer ${options.app}`]] : []
-    return options.serve({ method: asked.method, path: asked.path, headers, body, signal })
+    return options.serve({ method: asked.method, path: asked.path, headers, body, signal }).then(staying)
   }
 
   const answer = async (asked: Request, body: Uint8Array): Promise<void> => {
     const flight = new AbortController()
     flights.set(asked.id, flight)
     try {
-      await sendServed(asked.id, await servedFor(asked, body, flight.signal), flight.signal)
-      if (leaving) finish(DONE_CODE, TOLD.lineDone)
+      const answered = await servedFor(asked, body, flight.signal)
+      await sendServed(asked.id, answered.served, flight.signal)
+      if (answered.then !== null) finish(answered.then.code, answered.then.reason)
     } catch (error) {
       if (flight.signal.aborted) return
       report(`answering ${asked.method} ${asked.path} for a phone`, error)
