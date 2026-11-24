@@ -2650,8 +2650,8 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
 })
 
 const keptListingOf = async (daemon: Daemon): Promise<string | null> => {
-  const document = await readFile(join(daemon.under, "state/state.json"), "utf8")
-  return (JSON.parse(document) as { readonly parts: Readonly<Record<string, string>> }).parts["machines/listed/devbox"] ?? null
+  const document = await until(() => readFile(join(daemon.under, "state/state.json"), "utf8").catch(() => null), (read) => read !== null)
+  return (JSON.parse(document ?? "{\"parts\":{}}") as { readonly parts: Readonly<Record<string, string>> }).parts["machines/listed/devbox"] ?? null
 }
 
 const partsOf = async (daemon: Daemon): Promise<readonly string[]> => {
@@ -7433,11 +7433,15 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const owedLetters = (daemon: Daemon): readonly string[] => delivered(daemon, OWES)
 
+  const TAKEN = { owner: "acme", repo: "shelf", number: 7 }
+
   const approvedFixer = async (shown: Json): Promise<Loop & { readonly head: TendyId; readonly builder: TendyId }> => {
     const daemon = await looping("yolo")
     daemon.github.shown = shown
     const builder = await startLoop(daemon, act)
     await stepped(daemon.clock, async () => daemon.program.launches().filter((plan) => plan.skills.some((one) => String(one.name) === "pull-requests")).length, (seen) => seen >= 2, LOOK_MS / STEP_MS)
+    const opened = await act(daemon, "handing-in", "pr.open", OPENING)
+    if (opened.kind !== "done") throw new Error(JSON.stringify(opened))
     await act(daemon, "handing-in", "tendy.leaveResult", { outcome: "done", words: `${PR_LINK} at abc1234: the shelf holds jars.` })
     await act(daemon, "handing-in", "review-loop.handIn", { words: `${PR_LINK} at abc1234: the shelf holds jars.`, pullRequest: PR_LINK })
     await reviewerStarted(daemon)
@@ -7461,9 +7465,9 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined, daemon.github.asked.every((asked) => JSON.stringify(asked) === JSON.stringify({ owner: "acme", name: "shelf", number: 7 }) || JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" }))]).toEqual([["fixing", "delegating"], "continue", true])
   }, 60_000)
 
-  test("a Fixer the person started, which leaves a result naming its pull request, is woken once when a review thread waits on its author", async () => {
+  test("a Fixer the person started, which takes its pull request, is woken once when a review thread waits on its author", async () => {
     const daemon = await fixing()
-    const left = await act(daemon, "fixing", "tendy.leaveResult", { outcome: "fixed", words: `${PR_LINK} at abc1234: the loop is gone.` })
+    const left = await act(daemon, "fixing", "pr.take", TAKEN)
     daemon.github.shown = shownPull("SUCCESS", [], [THREAD])
     const woken = await stepped(daemon.clock, async () => owedLetters(daemon), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
     const later = await stepped(daemon.clock, async () => owedLetters(daemon), () => false, 2 * OWED_LOOK_MS / STEP_MS)
@@ -7474,7 +7478,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   test("the debts told are not told again after the daemon restarts", async () => {
     const first = await fixing()
-    await act(first, "fixing", "tendy.leaveResult", { outcome: "fixed", words: `${PR_LINK} at abc1234: the loop is gone.` })
+    await act(first, "fixing", "pr.take", TAKEN)
     first.github.shown = shownPull("FAILURE", [APPROVAL], [])
     const told = await stepped(first.clock, async () => owedLetters(first), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
     await first.stop()
@@ -7528,7 +7532,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   test("a Fixer the person started, with no review behind it, is never marked ready", async () => {
     const daemon = await fixing()
     daemon.github.shown = draftPull("SUCCESS", "main")
-    await act(daemon, "fixing", "tendy.leaveResult", { outcome: "fixed", words: `${PR_LINK} at abc1234: the loop is gone.` })
+    await act(daemon, "fixing", "pr.take", TAKEN)
     const askedBefore = daemon.github.asked.length
     await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 3, 4 * OWED_LOOK_MS / STEP_MS)
     await stepped(daemon.clock, async () => readiesSent(daemon.github), () => false, OWED_LOOK_MS / STEP_MS)
