@@ -2,7 +2,7 @@ import type { Json, Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
 import { landBlocks } from "./gates"
-import { pullIn } from "./holder"
+import { heldIn } from "./holder"
 import { short } from "./landing"
 import type { PrRef } from "./reads"
 import { change, decodeRecord, keyOf, RECORD_PREFIX, type PrRecord } from "./record"
@@ -32,7 +32,7 @@ const lineOf = async (tend: Tend, key: string): Promise<readonly Json[]> => {
 
 const heldKeys = (tend: Tend): ReadonlySet<string> =>
   new Set(tend.roster().entries.flatMap((entry) => {
-    const held = entry.result === null ? null : pullIn(entry.result.words)
+    const held = entry.result === null ? null : heldIn(entry.result.words)
     return held === null ? [] : [keyOf(held)]
   }))
 

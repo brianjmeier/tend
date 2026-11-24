@@ -2,7 +2,7 @@ import { decodeWith, doneAll, getTendy, isRecord, list, nullable, refused, struc
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
-import { heldBy, pullIn, type Held } from "./holder"
+import { heldBy, heldIn, type Held } from "./holder"
 import { findings, lapsedOf, READ_WITHIN_MS, type Finding } from "./owes"
 import { fresh, type PrRef, type Refused } from "./reads"
 import { change, FINDING_VERDICTS, readRecord, type Wait } from "./record"
@@ -89,7 +89,7 @@ const sameRef = (one: PrRef, other: PrRef): boolean => one.owner.toLowerCase() =
 
 const holding = (tend: Tend, tendy: string, ref: PrRef): boolean => {
   const result = getTendy(tend.roster(), tendy as TendyId)?.result ?? null
-  const held = result === null ? null : pullIn(result.words)
+  const held = result === null ? null : heldIn(result.words)
   return held !== null && sameRef(held, ref)
 }
 
