@@ -1,7 +1,8 @@
 import "../../test-support/dom"
 
+import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
 import { MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
@@ -73,7 +74,7 @@ const MANY = Array.from({ length: 20 }, (_, at) => ({ name: `shelf_${String(at).
 const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
 
 const opened = async (client: ReturnType<typeof daemon>["client"]) => {
-  const view = await act(async () => render(
+  const view = await act(async () => renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
         <SettingsPage first="machine" client={client} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
       </TimersContext.Provider>,

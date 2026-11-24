@@ -1,4 +1,5 @@
 import type { Shell } from "../shell-bridge"
+import { WINDOW_REACH, type GardenReach } from "../kit/offered"
 import type { Links } from "./phone-app"
 
 export const PHONE_SHELL = "phone"
@@ -22,18 +23,29 @@ export const startOf = async (shell: Shell | null, shown: Links["shown"]): Promi
   return { kind: "phone", links: { take, shown } }
 }
 
-const SHOWN_EVENTS = ["focus", "pageshow"] as const
+type ShownEvent = "focus" | "pageshow"
+
+export const WINDOW_SHOWN: readonly ShownEvent[] = ["focus"]
+
+export const PHONE_SHOWN: readonly ShownEvent[] = ["focus", "pageshow"]
 
 export const shownIn =
-  (page: Window): Links["shown"] =>
+  (page: Window, events: readonly ShownEvent[]): Links["shown"] =>
   (shown) => {
     const visible = (): void => {
       if (page.document.visibilityState === "visible") shown()
     }
-    SHOWN_EVENTS.forEach((event) => page.addEventListener(event, shown))
+    events.forEach((event) => page.addEventListener(event, shown))
     page.document.addEventListener("visibilitychange", visible)
     return () => {
-      SHOWN_EVENTS.forEach((event) => page.removeEventListener(event, shown))
+      events.forEach((event) => page.removeEventListener(event, shown))
       page.document.removeEventListener("visibilitychange", visible)
     }
   }
+
+export type Pages<P> = { readonly phone: (links: Links) => P; readonly window: (shell: Shell | null, reach: GardenReach) => P }
+
+export const pageFor = <P>(start: Start, pages: Pages<P>): P => {
+  if (start.kind === "phone") return pages.phone(start.links)
+  return pages.window(start.kind === "window" ? start.shell : null, WINDOW_REACH)
+}

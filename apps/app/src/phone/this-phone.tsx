@@ -1,12 +1,8 @@
-import { createContext } from "react"
-
 import { STAYS_LISTED } from "../../../../packages/view/src/phone-line"
 import { Press } from "../kit/primitives"
 import { ROW, SECTION_BODY } from "../settings/row"
 
-export type ThisPhone = { readonly name: string; readonly relay: string; readonly forget: () => void }
-
-export const ThisPhoneContext = createContext<ThisPhone | null>(null)
+import type { ThisPhone } from "../kit/offered"
 
 export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
   return (

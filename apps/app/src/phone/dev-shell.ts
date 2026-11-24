@@ -3,11 +3,9 @@ import { PHONE_SHELL } from "./start"
 
 export const DEV_PHONE_QUERY = "phone"
 
-const isDevServer = (): boolean => (import.meta as ImportMeta & { readonly env?: { readonly DEV?: boolean } }).env?.DEV === true
-
-export const devPhoneShell = (search: string): Shell | null => {
+export const devPhoneShell = (search: string, devServer: boolean): Shell | null => {
   const asked = new URLSearchParams(search)
-  if (!isDevServer() || !asked.has(DEV_PHONE_QUERY)) return null
+  if (!devServer || !asked.has(DEV_PHONE_QUERY)) return null
   let link = asked.get("link")
   return {
     invoke: async (command) => {

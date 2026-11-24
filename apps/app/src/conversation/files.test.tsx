@@ -1,5 +1,6 @@
 import "../../test-support/dom"
 
+import { OnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
@@ -100,7 +101,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={fakeScroll()}>
-          <Talk
+          <OnTheMac><Talk
             client={client}
             ids={ids}
             data={data}
@@ -118,7 +119,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
             boxes={NO_BOXES}
             files={files}
             onAct={() => {}}
-          tellsTheLine />
+          /></OnTheMac>
         </ScrollContext.Provider>
       </TimersContext.Provider>
     )

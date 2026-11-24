@@ -1,5 +1,6 @@
 import "../../test-support/dom"
 
+import { OnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
@@ -116,7 +117,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}>
-          <Talk
+          <OnTheMac><Talk
             client={client}
             ids={seqIds()}
             data={data}
@@ -134,7 +135,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             boxes={given.boxes ?? NO_BOXES}
             onAct={() => {}}
             files={pickingNothing}
-          tellsTheLine />
+          /></OnTheMac>
         </ScrollContext.Provider>
       </TimersContext.Provider>
     )

@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
-import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
-import { offeredBy, type Offered } from "../../../../packages/view/src/offered"
 import { lineShown, offerShown, PAIRING_STEPS, pairingShown, type Held, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress } from "../../../../packages/view/src/phone-line"
 import type { Clock } from "../../../../packages/world/src/index"
 import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FOCUS_RING, Press, pressClass, type PressKind } from "../kit/primitives"
-import { ThisPhoneContext } from "./this-phone"
+import { relayReach, type GardenReach } from "../kit/offered"
 
 export type Links = {
   readonly take: () => Promise<string | null>
@@ -28,10 +26,6 @@ export type PhoneAppProps = {
   readonly every: Every
   readonly garden: (client: Client, reach: GardenReach) => ReactNode
 }
-
-export type GardenReach = { readonly offered: Offered; readonly tellsTheLine: boolean }
-
-export const RELAY_REACH: GardenReach = { offered: offeredBy((name) => PHONE_CALLS.has(name)), tellsTheLine: false }
 
 const TICK_MS = 1_000
 
@@ -129,7 +123,7 @@ function Paired({ client, pairing, clock, every, garden, onForget }: { readonly 
   const [seen, setSeen] = useState(false)
   if (state.kind === "up" && !seen) setSeen(true)
   const shown = lineShown(state, now)
-  const phone = { name: pairing.name, relay: pairing.relay, forget: onForget }
+  const reach = useMemo(() => relayReach({ name: pairing.name, relay: pairing.relay, forget: onForget }), [pairing, onForget])
   if (!seen && shown !== null)
     return (
       <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
@@ -137,14 +131,14 @@ function Paired({ client, pairing, clock, every, garden, onForget }: { readonly 
       </main>
     )
   return (
-    <ThisPhoneContext.Provider value={phone}>
-      {garden(client, RELAY_REACH)}
+    <>
+      {garden(client, reach)}
       {shown === null ? null : (
         <section data-phone-line="" aria-label={shown.title} className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(env(safe-area-inset-bottom),16px)] text-ink">
           <LineWords shown={shown} heading="h2" onTry={client.again} onPair={onForget} />
         </section>
       )}
-    </ThisPhoneContext.Provider>
+    </>
   )
 }
 

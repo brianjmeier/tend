@@ -50,7 +50,7 @@ import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdow
 import { tendyRefsOf } from "../transcript/tendy-refs"
 import type { Carried, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
-import { TranscriptView, type Back, type Mine } from "../transcript/transcript"
+import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
 import { WholesContext, type Wholes } from "../transcript/wholes"
 import { NotesContext, type DiffNote, type Notes } from "../transcript/diff"
 import { PlacesContext } from "../transcript/places"
@@ -59,7 +59,8 @@ import { ANSWER_FIRST, noted, notesIntoDraft, ReviewNotes, withoutNote } from ".
 import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
 import { useHosting, type Hosting } from "./hosting"
-import { useOffered } from "../kit/offered"
+import { useReach } from "../kit/offered"
+import { commandOffered, type Offered } from "../../../../packages/view/src/offered"
 import { DropTarget, useFileDrop } from "./file-drop"
 import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, released, retried, sameSends, sent, sentWithout, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
 import { useStop } from "./stop"
@@ -116,12 +117,12 @@ const steersOf = (hosting: Hosting): boolean => hosting.kind !== "read" || hosti
 
 const NOTHING_KNOWN: ProgramCan = { steer: false, compact: false }
 
-const commandsOf = (hosting: Hosting): Commands => {
+const commandsOf = (hosting: Hosting, offered: Offered): Commands => {
   const can = hosting.kind === "read" ? hosting.hosting.can : NOTHING_KNOWN
   const listed: readonly ProgramCommand[] = hosting.kind === "read" ? hosting.hosting.commands : []
   const on = runsOnOf(hosting)
   const foot = on === null ? null : skillsLineOf(on.program, listed)
-  return { tend: tendCommandsFor(can), program: listed.map((command) => ({ id: command.name, description: command.description })), foot }
+  return { tend: tendCommandsFor(can).filter((row) => commandOffered(row.id, offered)), program: listed.map((command) => ({ id: command.name, description: command.description })), foot }
 }
 
 const widgetsOf = (hosting: Hosting): readonly ProgramWidget[] => (hosting.kind === "read" ? hosting.hosting.widgets : [])
@@ -242,10 +243,9 @@ export type TalkProps = {
   readonly boxes: Boxes
   readonly onAct: Acts
   readonly files: FilePorts
-  readonly tellsTheLine: boolean
 }
 
-export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files, tellsTheLine }: TalkProps) {
+export function Talk({ client, ids, data, tendy, started, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, boxes, onAct, files }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -253,7 +253,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
       return outcome.kind === "answer" ? { kind: "read", segment: outcome.answer } : { kind: "refused", why: outcome.why }
     },
   }), [client, tendy.id])
-  const offers = useOffered()
+  const { offered: offers, tellsTheLine } = useReach()
   const { hosting, again: hostAgain } = useHosting(client, tendy.id, data, offers.readHosting)
   const timers = useTimers()
   const rows = transcript.kind === "read" ? transcript.rows : []
@@ -446,7 +446,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
     setBackRefusal(restored.why)
   }
 
-  const back: Back = { points: new Set(pointed.map((one) => one.n)), press: (row, words) => void goBack(row, words) }
+  const back: Back = offers.editSent ? { points: new Set(pointed.map((one) => one.n)), press: (row, words) => void goBack(row, words) } : NO_BACK
 
   const forkRows = (points: readonly Point[]) =>
     [...points].reverse().map((one) => ({
@@ -494,7 +494,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const steers = steersOf(hosting)
 
   const queuedCaption = (one: QueuedSay): Caption =>
-    one.waits === "steering" ? { kind: "steering" } : { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: () => void takeBack(one.id) }
+    one.waits === "steering" ? { kind: "steering" } : { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
 
   const queuedMine = (one: QueuedSay): Mine =>
     one.from.kind === "person"
@@ -583,7 +583,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
 
   const ranHere = (words: string): boolean => {
     const run = local[words]
-    if (run === undefined) return false
+    if (run === undefined || !commandOffered(words.slice(1), offers)) return false
     browse.current = null
     onHeld((was) => ({ ...was, draft: "" }))
     run()
@@ -592,7 +592,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
 
   const onBox = (command: BoxCommand): boolean => {
     if (command.kind === "effort") {
-      void stepEffort(command.delta)
+      if (offers.pickPrograms) void stepEffort(command.delta)
       return true
     }
     if (command.kind === "stash") {
@@ -664,7 +664,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   }
   const interruptedTurn = hosting.kind === "read" && hosting.hosting.interrupted
   const nothingOnTheWay = sends.length === 0 && queued.length === 0 && unheld.length === 0 && !pending(going)
-  const offered = interruptedTurn && tendy.state.kind === "idle" && asks.length === 0 && boxAnswer === null && nothingOnTheWay
+  const offered = offers.continueTurns && interruptedTurn && tendy.state.kind === "idle" && asks.length === 0 && boxAnswer === null && nothingOnTheWay
 
   useBoxCommands(boxes, tendy.id, (command) => {
     if (command.kind === "send") return send("now")
@@ -676,10 +676,11 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
   const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
   const here = data.machines.some((one) => one.kind === "here" && one.machine === tendy.machine)
   const away = useMachineAway(data.machines, tendy.machine)
-  const machine = useMemo(() => fileMachineOf(tendy.machine, here, async () => {
+  const opensFiles = offers.openFiles
+  const machine = useMemo(() => (opensFiles ? fileMachineOf(tendy.machine, here, async () => {
     const outcome = outcomeOf(await client.call("machines.links", {}))
     return outcome.kind === "answer" ? outcome.answer : []
-  }), [client, tendy.machine, here])
+  }) : null), [client, tendy.machine, here, opensFiles])
   return (
     <WordsContext.Provider value={{ ...outside, notice, tendies: tendyRefs, machine }}>
       <section
@@ -694,8 +695,8 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
           stopper.press()
         }}
       >
-        {isDraggingFiles ? <DropTarget /> : null}
-        {away === null ? null : <MachineAwayBanner away={away} name={machineWords(data, tendy.machine)} retry={retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" }))} />}
+        {isDraggingFiles && offers.attachFiles ? <DropTarget /> : null}
+        {away === null ? null : <MachineAwayBanner away={away} name={machineWords(data, tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} />}
         {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
         <WholesContext.Provider value={wholes}>
           <NotesContext.Provider value={notes}>
@@ -778,7 +779,7 @@ export function Talk({ client, ids, data, tendy, started, now, viewer, outside, 
               routeRefusal={routeRefusal}
               stop={stopper.stop}
               carryOn={carryOnOf({ going: goingOn, offered, press: () => void carryOn() })}
-              commands={commandsOf(hosting)}
+              commands={commandsOf(hosting, offers)}
               tendies={data.tendies}
               own={tendy.id}
               onSend={send}

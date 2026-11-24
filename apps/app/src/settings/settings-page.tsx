@@ -30,8 +30,8 @@ import { foldersOfGarden, foldersOnMachine, FOLDERS_NOWHERE, type FolderPlace } 
 import type { LinkingPlace } from "./linked-machines"
 import { useEvery } from "../kit/timers"
 import { useMachineLinks, type MachineLinks } from "../use-machine-links"
-import { ThisPhoneContext, ThisPhoneSection, type ThisPhone } from "../phone/this-phone"
-import { useOffered } from "../kit/offered"
+import { ThisPhoneSection } from "../phone/this-phone"
+import { useReach, type ThisPhone } from "../kit/offered"
 
 export type FirstSection = "appearance" | "keyboard" | "machine" | "home" | TendyId
 
@@ -150,9 +150,8 @@ function LinkedMachine({ client, links, machine, place, facts }: { readonly clie
 type SettingsProps = Parameters<typeof EverySetting>[0]
 
 export function SettingsPage(props: SettingsProps) {
-  const offers = useOffered()
-  const thisPhone = useContext(ThisPhoneContext)
-  return offers.readSettings ? <EverySetting {...props} /> : <OwnSettings phone={thisPhone} />
+  const held = useReach().settings
+  return held.kind === "every" ? <EverySetting {...props} /> : <OwnSettings phone={held.phone} />
 }
 
 function SettingsHeader({ shown }: { readonly shown: string }) {
@@ -171,12 +170,12 @@ function SettingsHeader({ shown }: { readonly shown: string }) {
   )
 }
 
-function OwnSettings({ phone }: { readonly phone: ThisPhone | null }) {
+function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
   return (
     <>
-      <SettingsHeader shown={phone === null ? "" : THIS_PHONE} />
+      <SettingsHeader shown={THIS_PHONE} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3" data-settings-section="phone">
-        {phone === null ? null : <ThisPhoneSection phone={phone} />}
+        <ThisPhoneSection phone={phone} />
       </div>
     </>
   )

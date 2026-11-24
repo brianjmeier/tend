@@ -1,6 +1,6 @@
 import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
 import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
-import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, pairMessage, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
+import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal } from "../../../../packages/protocol/src/seal"
 import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
@@ -60,7 +60,7 @@ export const phoneWay = (method: string, path: string): { readonly kind: "health
   if (PHONE_STREAMS.some(([one, at]) => one === method && at === path)) return { kind: "app" }
   if (method === "POST" && path.startsWith(RPC)) {
     const name = path.slice(RPC.length)
-    return (PHONE_CALLS as ReadonlySet<string>).has(name) ? { kind: "app" } : { kind: "refused", served: refusalServed(403, "unauthorized", `${name} is not one a phone may call`) }
+    return (PHONE_CALLS as ReadonlySet<string>).has(name) ? { kind: "app" } : { kind: "refused", served: refusalServed(403, "unauthorized", mayNotCall(name)) }
   }
   return { kind: "refused", served: refusalServed(404, "unknown", `nothing a phone may call is served at ${method} ${path}`) }
 }

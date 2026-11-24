@@ -23,15 +23,15 @@ export const outOfReachSentence = (one: Alerting, naming: Naming): string => `${
 
 export const fullTimeWords = (at: At, viewer: ViewerClock): string => new Intl.DateTimeFormat(viewer.locale, { timeZone: viewer.timeZone, dateStyle: "full", timeStyle: "medium" }).format(Date.parse(at))
 
-export function OutOfReachBanners({ machines, naming, redial, onRefuse }: { readonly machines: readonly MachineEntry[]; readonly naming: Naming; readonly redial: Redial; readonly onRefuse: (why: string) => void }) {
+export function OutOfReachBanners({ machines, naming, redial, onRefuse }: { readonly machines: readonly MachineEntry[]; readonly naming: Naming; readonly redial: Redial | null; readonly onRefuse: (why: string) => void }) {
   const running = useRef(new Set<string>())
   const [busy, setBusy] = useState<ReadonlySet<string>>(running.current)
   const shown = (): void => setBusy(new Set(running.current))
-  const tryAgain = (machine: string): void => {
+  const tryAgain = (machine: string, again: Redial): void => {
     if (running.current.has(machine)) return
     running.current.add(machine)
     shown()
-    void redial(machine)
+    void again(machine)
       .then(
         (refusal) => {
           if (refusal !== null) onRefuse(refusal)
@@ -47,7 +47,7 @@ export function OutOfReachBanners({ machines, naming, redial, onRefuse }: { read
     <>
       {alertingOf(machines).map((one) => (
         <div key={one.machine} data-out-of-reach={one.machine}>
-          <StandingBanner tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} press={one.redials ? { label: "Try again now", icon: "retry", onPress: () => tryAgain(one.machine) } : null}>
+          <StandingBanner tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} press={one.redials && redial !== null ? { label: "Try again now", icon: "retry", onPress: () => tryAgain(one.machine, redial) } : null}>
             {outOfReachSentence(one, naming)}
           </StandingBanner>
         </div>

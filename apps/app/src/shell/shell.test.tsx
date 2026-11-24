@@ -1,5 +1,7 @@
 import "../../test-support/dom"
 
+import { OnTheMac } from "../../test-support/reach"
+import { WINDOW_REACH } from "../kit/offered"
 import { afterEach, describe, expect, test } from "bun:test"
 import type { ReactNode } from "react"
 import { cleanup, fireEvent, within } from "@testing-library/react"
@@ -28,13 +30,14 @@ const boardFor = (world: World, tab: Subject): Board | null => {
 }
 
 function Shell({ opening, world, acts, settings }: { readonly opening: Opening; readonly world: World; readonly acts: Act[]; readonly settings: ReactNode }) {
-  const held = useTabs(opening, world.names, HOME, true, "panes")
+  const held = useTabs(opening, world.names, HOME, true, "panes", WINDOW_REACH.offered)
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
     if (act.kind === "close") return held.close(act.subject)
     acts.push(act)
   }
   return (
+    <OnTheMac>
     <GardenShell
       layout="panes"
       held={held}
@@ -50,6 +53,7 @@ function Shell({ opening, world, acts, settings }: { readonly opening: Opening; 
       onWindow={() => {}}
       onNotice={() => {}}
     />
+    </OnTheMac>
   )
 }
 

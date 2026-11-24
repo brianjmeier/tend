@@ -1,7 +1,8 @@
 import "../../test-support/dom"
 
+import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import { frame, openMenu } from "../../test-support/dom"
 
 import { answered, fakeClient, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
@@ -96,7 +97,7 @@ const ROLES = [
 
 const opened = async (client: FakeClient) => {
   const view = await act(async () =>
-    render(<TimersContext.Provider value={manualClock(0)}><SettingsPage first="home" client={client} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} /></TimersContext.Provider>),
+    renderOnTheMac(<TimersContext.Provider value={manualClock(0)}><SettingsPage first="home" client={client} here="local" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={MACHINES} daemons={new Map()} roles={ROLES} now={NOW} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} /></TimersContext.Provider>),
   )
   await waitFor(() => expect(document.querySelector('[data-setting="programs"]')).not.toBeNull())
   return view

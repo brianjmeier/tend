@@ -23,15 +23,17 @@ import { pickingNothing } from "../../test-support/files"
 import { answersBodies } from "../../test-support/pages"
 import { heldScreens } from "../../test-support/screens"
 import { fakeScroll } from "../../test-support/scroll"
-import { PhoneApp, RELAY_REACH, type GardenReach, type Links } from "./phone-app"
-import { EVERY_OFFER, OfferedContext } from "../kit/offered"
-import { ThisPhoneContext, ThisPhoneSection, type ThisPhone } from "./this-phone"
+import { PhoneApp, type Links } from "./phone-app"
+import { relayReach, WINDOW_REACH, type GardenReach, type ThisPhone } from "../kit/offered"
+import { Reached } from "../../test-support/reach"
+import { ThisPhoneSection } from "./this-phone"
 import { SettingsPage } from "../settings/settings-page"
 import { TimersContext } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { fakeClient } from "../../../../packages/client/src/fake"
 import { TendyId } from "../../../../packages/protocol/src/index"
-import { shownIn, startOf } from "./start"
+import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./start"
+import { devPhoneShell } from "./dev-shell"
 import type { Shell } from "../shell-bridge"
 
 afterEach(cleanup)
@@ -67,6 +69,8 @@ const fakeLinks = (): FakeLinks => {
   }
 }
 
+const PHONE_LINKS: Links = { take: async () => null, shown: () => () => {} }
+
 const garden = (client: Client, reach: GardenReach) => (
   <GardenApp
     stashes={() => NOWHERE}
@@ -85,8 +89,7 @@ const garden = (client: Client, reach: GardenReach) => (
     alerts={NO_ALERTS}
     updates={null}
     screens={heldScreens("phone", "one")}
-    offered={reach.offered}
-    tellsTheLine={reach.tellsTheLine}
+    reach={reach}
   />
 )
 
@@ -410,7 +413,7 @@ describe("the page in the phone app's shell", () => {
 
   test("the shell is asked for a link when the window gains focus, when the page is shown again and when it is seen again, and no more once let go", () => {
     const seen: string[] = []
-    const stop = shownIn(window)(() => seen.push("asked"))
+    const stop = shownIn(window, PHONE_SHOWN)(() => seen.push("asked"))
     window.dispatchEvent(new window.Event("focus"))
     window.dispatchEvent(new window.Event("pageshow"))
     document.dispatchEvent(new window.Event("visibilitychange"))
@@ -419,6 +422,32 @@ describe("the page in the phone app's shell", () => {
     window.dispatchEvent(new window.Event("pageshow"))
     document.dispatchEvent(new window.Event("visibilitychange"))
     expect(seen).toEqual(["asked", "asked", "asked"])
+  })
+
+  test("on the Mac what is shown is read again when the window gains focus or is seen again, and not when the page is shown again", () => {
+    const seen: string[] = []
+    const stop = shownIn(window, WINDOW_SHOWN)(() => seen.push("read"))
+    window.dispatchEvent(new window.Event("focus"))
+    window.dispatchEvent(new window.Event("pageshow"))
+    document.dispatchEvent(new window.Event("visibilitychange"))
+    stop()
+    expect(seen).toEqual(["read", "read"])
+  })
+
+  test("the phone's page gets no reach to hand on, and the Mac's window and a plain browser get the window's", () => {
+    const handed: string[] = []
+    const pages = {
+      phone: (links: Links) => handed.push(links === PHONE_LINKS ? "phone" : "other links"),
+      window: (shell: Shell | null, reach: GardenReach) => handed.push(`${shell === null ? "browser" : "window"} ${reach === WINDOW_REACH ? "window's reach" : "other reach"}`),
+    }
+    pageFor({ kind: "phone", links: PHONE_LINKS }, pages)
+    pageFor({ kind: "window", shell: { invoke: async () => null, lines: () => ({ id: 0, channel: null }) } }, pages)
+    pageFor({ kind: "browser" }, pages)
+    expect(handed).toEqual(["phone", "window window's reach", "browser window's reach"])
+  })
+
+  test("the phone shell for trying it out is made only when the build says it is the dev server", () => {
+    expect([devPhoneShell("?phone", false), devPhoneShell("?phone", true) === null, devPhoneShell("", true)]).toEqual([null, false, null])
   })
 
   test("a refused opened link is no link, not words on the screen", async () => {
@@ -431,30 +460,30 @@ describe("the page in the phone app's shell", () => {
 })
 
 describe("settings on the phone", () => {
-  const settingsAs = (phone: ThisPhone | null, reach: GardenReach) => {
+  const settingsAs = (reach: GardenReach) => {
     const client = fakeClient({ reachable: true, script: {}, stream: [], live: [] })
     render(
-      <OfferedContext.Provider value={reach.offered}>
+      <Reached reach={reach}>
         <TimersContext.Provider value={manualClock(0)}>
-          <ThisPhoneContext.Provider value={phone}>
+          <>
             <SettingsPage first="appearance" client={client} here="local" home={TendyId.spelled("t-juniper")} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} updates={null} />
-          </ThisPhoneContext.Provider>
+          </>
         </TimersContext.Provider>
-      </OfferedContext.Provider>,
+      </Reached>,
     )
     return client
   }
 
   test("through the relay, settings is this phone alone: its pairing is forgotten there, and nothing of the Mac's is drawn or read", () => {
     const forgot: string[] = []
-    const client = settingsAs({ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") }, RELAY_REACH)
+    const client = settingsAs(relayReach({ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") }))
     expect([body().queryByRole("navigation", { name: "Settings sections" }), body().queryByText("Appearance"), body().getByRole("region", { name: "This phone" }).textContent?.includes("iPhone")]).toEqual([null, null, true])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     expect([forgot, client.calls]).toEqual([["forgot"], []])
   })
 
   test("on the Mac there is no section for this phone", () => {
-    settingsAs(null, { offered: EVERY_OFFER, tellsTheLine: true })
+    settingsAs(WINDOW_REACH)
     expect(within(body().getByRole("navigation", { name: "Settings sections" })).queryByRole("button", { name: "This phone" })).toBeNull()
   })
 })

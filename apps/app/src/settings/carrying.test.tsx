@@ -1,7 +1,8 @@
 import "../../test-support/dom"
 
+import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import { isRecord, RoleId, SettingId, TendyId, ToolkitId, type Carrying, type Json, type ListedSetting, type ListItem, type RolesCarried, type SettingChoice } from "../../../../packages/protocol/src/index"
@@ -92,7 +93,7 @@ const gardenWith = (home: readonly Json[], outer: readonly Json[], answers: Writ
 
 const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
   act(async () =>
-    render(
+    renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
         <SettingsPage
           first={OUTER}

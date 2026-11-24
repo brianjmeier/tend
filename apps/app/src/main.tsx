@@ -21,9 +21,10 @@ import { GardenApp } from "./garden-app"
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge"
 import { devPhoneShell } from "./phone/dev-shell"
 import { PAIRING_KEY, storageKeep } from "./phone/keep"
-import { PhoneApp, type GardenReach, type Links } from "./phone/phone-app"
-import { EVERY_OFFER } from "./kit/offered"
-import { shownIn, startOf } from "./phone/start"
+import { PhoneApp, type Links } from "./phone/phone-app"
+import type { GardenReach } from "./kit/offered"
+import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./phone/start"
+import type { Opening } from "./shell/tabs"
 import type { Appearances } from "./settings/appearance"
 import type { UpdatesPort } from "./updates/updates"
 import { appearanceKept, keptAppearance } from "./settings/appearance"
@@ -175,28 +176,26 @@ const files: FilePorts = {
   read: async (file) => new Uint8Array(await file.arrayBuffer()),
 }
 
-const shownAgain = shownIn(window)
-
-const painted = {
+const paintedOn = (shownAgain: Links["shown"]) => ({
   machineDark: () => dark.matches,
   onMachine: (changed: () => void) => dark.addEventListener("change", changed),
   onShown: (shown: () => void) => void shownAgain(shown),
   paint: (face: string) => {
     document.documentElement.dataset.appearance = face
   },
-}
+})
 
-const WINDOW_REACH: GardenReach = { offered: EVERY_OFFER, tellsTheLine: true }
+const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
 const PHONE_APPEARANCE = "On a phone, Tend follows the phone's own light and dark."
 
-const garden = (bindings: Bindings, appearance: Appearances, updates: UpdatesPort | null, reach: GardenReach) => (
+const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, reach: GardenReach) => (
   <GardenApp
     stashes={stashes}
     client={bindings.client}
     clock={clock}
     every={every}
-    opening={ownWindowOpening(window.location.search, { keptAt, windows: bindings.windows, reload: () => window.location.reload() })}
+    opening={opening}
     viewer={viewer}
     outside={bindings.outside}
     leaves={leaves}
@@ -208,23 +207,23 @@ const garden = (bindings: Bindings, appearance: Appearances, updates: UpdatesPor
     alerts={alertsOf(bindings.notifier)}
     updates={updates}
     screens={screens}
-    offered={reach.offered}
-    tellsTheLine={reach.tellsTheLine}
+    reach={reach}
   />
 )
 
 const drawn = (page: ReturnType<typeof garden>): void => createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>)
 
-const startWindow = async (shell: Shell | null): Promise<void> => {
+const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<void> => {
   const bindings = bindingsOf(shell, browserBindings(realClient(window.location.origin)), (why) => console.error(why))
   const commands = shell === null ? null : shellCommandsIn(window)
   const updates = commands === null || boardOfQuery(window.location.search) !== null ? null : updatesPortOf(commands)
-  const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...painted })
-  drawn(garden(bindings, appearance, updates, WINDOW_REACH))
+  const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn(shownIn(window, WINDOW_SHOWN)) })
+  drawn(garden(bindings, openingFor(bindings.windows), appearance, updates, reach))
 }
 
 const startPhone = async (links: Links): Promise<void> => {
-  const appearance = await keptAppearance({ read: async () => null, write: async () => PHONE_APPEARANCE, ...painted })
+  const appearance = await keptAppearance({ read: async () => null, write: async () => PHONE_APPEARANCE, ...paintedOn(links.shown) })
+  const opening = openingFor(browserWindows)
   drawn(
     <PhoneApp
       keep={storageKeep(window.localStorage, PAIRING_KEY)}
@@ -234,9 +233,11 @@ const startPhone = async (links: Links): Promise<void> => {
       links={links}
       clock={clock}
       every={every}
-      garden={(client, reach) => garden(browserBindings(client), appearance, null, reach)}
+      garden={(client, reach) => garden(browserBindings(client), opening, appearance, null, reach)}
     />,
   )
 }
 
-void startOf(shellIn(window) ?? devPhoneShell(window.location.search), shownAgain).then((start) => (start.kind === "phone" ? startPhone(start.links) : startWindow(start.kind === "window" ? start.shell : null)))
+const devServer = (import.meta as ImportMeta & { readonly env?: { readonly DEV?: boolean } }).env?.DEV === true
+
+void startOf(shellIn(window) ?? devPhoneShell(window.location.search, devServer), shownIn(window, PHONE_SHOWN)).then((start) => pageFor(start, { phone: startPhone, window: startWindow }))

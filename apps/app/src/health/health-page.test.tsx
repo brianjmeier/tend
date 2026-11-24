@@ -1,5 +1,5 @@
 import "../../test-support/dom"
-import { EVERY_OFFER } from "../kit/offered"
+import { WINDOW_REACH } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -79,8 +79,7 @@ const mountedOn = (data: Data, script: Script, opening: Opening) => {
       alerts={NO_ALERTS}
       updates={null}
       screens={DESK_SCREENS}
-      offered={EVERY_OFFER}
-      tellsTheLine
+      reach={WINDOW_REACH}
     />,
   )
   const tick = (ms: number) => act(async () => [...ticks].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()))

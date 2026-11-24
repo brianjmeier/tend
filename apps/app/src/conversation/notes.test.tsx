@@ -1,5 +1,6 @@
 import "../../test-support/dom"
 
+import { OnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { useEffect, useState } from "react"
@@ -68,7 +69,7 @@ const noting = (first: Data, seeded: Held) => {
     return (
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}>
-          <Talk
+          <OnTheMac><Talk
             key={tendy}
             client={client}
             ids={seqIds()}
@@ -87,7 +88,7 @@ const noting = (first: Data, seeded: Held) => {
             boxes={NO_BOXES}
             onAct={async () => {}}
             files={pickingNothing}
-          tellsTheLine />
+          /></OnTheMac>
         </ScrollContext.Provider>
       </TimersContext.Provider>
     )

@@ -89,8 +89,26 @@ type PanelProps = ShellProps & {
   readonly onSeat: (key: string, seat: Seat) => void
 }
 
+function Gone({ label, archived, onAct }: { readonly label: string; readonly archived: boolean; readonly onAct: Acts }) {
+  if (!archived)
+    return (
+      <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
+        <EmptyState icon="leaf">{label} has ended.</EmptyState>
+      </div>
+    )
+  return (
+    <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
+      <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
+      <Press kind="quiet" icon="archive" onClick={() => void onAct({ kind: "open", subject: ARCHIVE })}>
+        Open the Archive
+      </Press>
+    </div>
+  )
+}
+
 function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, archive, ended, health, terminal, seats, onSeat }: PanelProps) {
   const { tabs } = held
+  const offers = useOffered()
   const label = tabs.labelOf(shownTab)
   const key = tabKey(shownTab)
   if (shownTab.kind === "settings") {
@@ -134,18 +152,13 @@ function Panel({ shownTab, arranged, held, boardOf, onAct, surfaces, settings, a
   }
   const gone =
     shownTab.kind === "tendy" && tabs.seen.has(shownTab.tendy) ? (
-      <div role="tabpanel" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
-        <EmptyState icon="leaf">{label} is no longer here. It may have been archived.</EmptyState>
-        <Press kind="quiet" icon="archive" onClick={() => void onAct({ kind: "open", subject: ARCHIVE })}>
-          Open the Archive
-        </Press>
-      </div>
+      <Gone label={label} archived={offers.readArchive} onAct={onAct} />
     ) : (
       <div role="tabpanel" className="flex min-h-0 flex-1 items-center justify-center">
         <EmptyState icon="leaf">{label} has no board yet.</EmptyState>
       </div>
     )
-  return shownTab.kind === "tendy" ? ended(shownTab.tendy, gone) : gone
+  return shownTab.kind === "tendy" && offers.readArchive ? ended(shownTab.tendy, gone) : gone
 }
 
 const tabMenu = (workspace: Workspace, leaf: Leaf, tab: Subject, change: HeldTabs["change"]): readonly MenuEntry[] => {

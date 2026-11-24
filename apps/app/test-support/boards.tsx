@@ -5,10 +5,15 @@ import { own, RoleId, TendyId, type Region, type Template } from "../../../packa
 import type { Board, BoardRegion, Choice, FaceState, FloatingTendy, Palette, SourceView, TendyRowView } from "../../../packages/view/src/index"
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { TimersContext } from "../src/kit/timers"
+import { OnTheMac } from "./reach"
 
 export const drawnWith = (ui: ReactNode) => {
   const clock = manualClock(FAKE_START)
-  const wrapper = ({ children }: { readonly children: ReactNode }) => <TimersContext.Provider value={clock}>{children}</TimersContext.Provider>
+  const wrapper = ({ children }: { readonly children: ReactNode }) => (
+    <OnTheMac>
+      <TimersContext.Provider value={clock}>{children}</TimersContext.Provider>
+    </OnTheMac>
+  )
   return { clock, view: render(ui, { wrapper }) }
 }
 

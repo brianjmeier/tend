@@ -5,7 +5,7 @@ import { startedBy, type Answer, type Picked, type Answered, type BoardChanged, 
 import { fillBoard } from "../../../packages/view/src/fill"
 import { homeSettingsWords, machineChoices, machineWords, secretWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
-import { actOffered, DONE_ON_THE_MAC, type Offered } from "../../../packages/view/src/offered"
+import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, type Acts, type Board, type Choice, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords } from "../../../packages/view/src/waiting"
 import { paletteView, type PaletteRow } from "../../../packages/view/src/palette"
@@ -33,7 +33,7 @@ import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/timers"
-import { OfferedContext } from "./kit/offered"
+import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
 import { gardensOf } from "./settings/gardens"
 import { JumpPalette, type Opens } from "./palette/palette"
@@ -106,8 +106,7 @@ export type GardenAppProps = {
   readonly alerts: Alerts
   readonly updates: UpdatesPort | null
   readonly screens: Screens
-  readonly offered: Offered
-  readonly tellsTheLine: boolean
+  readonly reach: GardenReach
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -168,7 +167,8 @@ const ended = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done"
 }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, drafting, data, home, tabs, holds, holding, lost, archiving, layout, offered, tellsTheLine }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, files, reveal, alerts, updates, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
+  const { offered, tellsTheLine } = useReach()
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
   const now = useNow(clock, every)
@@ -188,7 +188,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const known = filled.get(key)
     if (known !== undefined) return known
     const garden = boardOf(data, subject)
-    const board = garden === null ? null : fillBoard(subject, garden, data, now)
+    const board = garden === null ? null : boardOffered(fillBoard(subject, garden, data, now), offered)
     filled.set(key, board)
     return board
   }
@@ -299,7 +299,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (order.kind === "composer") return tendy === null ? undefined : runInBox(tendy, order.command)
     if (order.kind === "beside") return tendy === null ? undefined : openBeside({ kind: "tendy", tendy })
     if (tendy === null) return
-    if (order.kind === "rename") return setRenaming(tendy)
+    if (order.kind === "rename") return void onAct({ kind: "rename", tendy })
     if (tendy !== home.id) void onAct({ kind: "archive", tendy })
   }
   useShellCommands(command)
@@ -390,7 +390,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         boxes={boxes}
         onAct={onAct}
         files={files}
-        tellsTheLine={tellsTheLine}
       />
     )
   }
@@ -398,7 +397,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   return (
     <div className="relative flex h-dvh flex-col" data-app="">
       {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
-      {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={redial} onRefuse={setRefusal} /> : null}
+      {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>
         <CommentsContext.Provider value={{ drafting, threads: data.threads, waiting: data.waiting, whoOf: whoIn(data), call: client.call, now, viewer, aim, aimAt: setAim, spend: (spent) => setAim((held) => (held === spent ? null : held)) }}>
           <PressCallContext.Provider value={client.call}>
@@ -520,7 +519,7 @@ export function GardenApp(props: GardenAppProps) {
   const { shown: data, archiving } = useLeaving(listed)
   const tendies = listed === null ? NO_TENDIES : listed.tendies
   const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
-  const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, screen === null ? null : screen.layout)
+  const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, screen === null ? null : screen.layout, props.reach.offered)
   const [holds, setHolds] = useState<Holds>(new Map())
   const drafting = useDrafting(props.client.call, props.ids, data === null ? NO_WAITING : data.waiting)
   const pages = usePageBook(props.client.call, data === null ? NO_PAGES : data.pages)
@@ -557,7 +556,7 @@ export function GardenApp(props: GardenAppProps) {
           <EmptyState icon="leaf">Connecting to Tend.</EmptyState>
         </div>
       )
-    const elsewhere = props.offered.setUpHome ? null : homeElsewhereShown(data)
+    const elsewhere = props.reach.offered.setUpHome ? null : homeElsewhereShown(data)
     if (elsewhere !== null) return <HomeElsewhere shown={elsewhere} />
     const known = homeKnownOf(data)
     if (known.kind === "place" && setUp === "unseen") setSetUp("shown")
@@ -572,7 +571,7 @@ export function GardenApp(props: GardenAppProps) {
     return <Shell {...props} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} />
   }
   return (
-    <OfferedContext.Provider value={props.offered}>
+    <ReachContext.Provider value={props.reach}>
     <TimersContext.Provider value={props.clock}>
       <ScrollContext.Provider value={props.scroll}>
         <PagesContext.Provider value={pages}>
@@ -586,6 +585,6 @@ export function GardenApp(props: GardenAppProps) {
         </PagesContext.Provider>
       </ScrollContext.Provider>
     </TimersContext.Provider>
-    </OfferedContext.Provider>
+    </ReachContext.Provider>
   )
 }

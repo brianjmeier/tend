@@ -1,5 +1,7 @@
 import { frame, openMenu } from "../../test-support/dom"
 
+import { OnTheMac } from "../../test-support/reach"
+import { WINDOW_REACH } from "../kit/offered"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
@@ -30,13 +32,14 @@ const boardsIn =
 type Drawn = { readonly layout: Layout; readonly open: readonly OpenTab[]; readonly active: Subject; readonly acts: Act[]; readonly talked: TendyId[]; readonly again: number; readonly scroll: FakeScroll; readonly scene: Scene }
 
 function Shell({ layout, open, active, acts, talked, again, scroll, scene }: Drawn) {
-  const held = useTabs(openingOf(open, active), names, HOME, true, layout)
+  const held = useTabs(openingOf(open, active), names, HOME, true, layout, WINDOW_REACH.offered)
   const onAct = (act: Act) => {
     if (act.kind === "open") return held.open(act.subject)
     if (act.kind === "close") return held.close(act.subject)
     acts.push(act)
   }
   return (
+    <OnTheMac>
     <ScrollContext.Provider value={scroll}>
       <GardenShell
         key={again}
@@ -60,6 +63,7 @@ function Shell({ layout, open, active, acts, talked, again, scroll, scene }: Dra
         onNotice={() => {}}
       />
     </ScrollContext.Provider>
+    </OnTheMac>
   )
 }
 

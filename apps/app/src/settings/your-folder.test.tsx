@@ -1,7 +1,8 @@
 import "../../test-support/dom"
 
+import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
 import { SettingId, TendyId, type Control, type ListedSetting } from "../../../../packages/protocol/src/index"
@@ -89,7 +90,7 @@ const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: s
       />
     </TimersContext.Provider>
   )
-  const view = await act(async () => render(page(0)))
+  const view = await act(async () => renderOnTheMac(page(0)))
   const ticked = (now: number) => act(async () => void view.rerender(page(now)))
   return { view, clock, ticked }
 }

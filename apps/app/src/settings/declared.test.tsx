@@ -1,7 +1,8 @@
 import "../../test-support/dom"
 
+import { renderOnTheMac } from "../../test-support/reach"
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Frame } from "../../../../packages/client/src/fake"
 import { RoleId, SettingId, TendyId, type Control, type Json, type ListedSetting } from "../../../../packages/protocol/src/index"
@@ -58,7 +59,7 @@ const home = (kept: readonly Kept[], hosts: Frame) => {
 
 const opened = async (client: ReturnType<typeof home>["client"]) =>
   act(async () =>
-    render(
+    renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
         <SettingsPage
           first="home"

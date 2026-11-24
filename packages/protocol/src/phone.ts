@@ -19,6 +19,12 @@ export const DEVICE_NAME_WORDS = "a phone's name holds no control or direction c
 
 export type LineMethod = "GET" | "POST"
 
+const MAY_NOT_CALL = " is not one a phone may call"
+
+export const mayNotCall = (name: string): string => `${name}${MAY_NOT_CALL}`
+
+export const refusedAtTheDoor = (why: string): boolean => why.length > MAY_NOT_CALL.length && why === mayNotCall(why.slice(0, why.length - MAY_NOT_CALL.length))
+
 export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "tendies.list",
   "tendies.state",

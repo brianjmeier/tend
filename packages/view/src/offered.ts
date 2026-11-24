@@ -1,23 +1,60 @@
-import type { ProcedureName } from "../../protocol/src/index"
-import type { Act } from "./index"
+import type { ProcedureName, Subject } from "../../protocol/src/index"
+import { refusedAtTheDoor } from "../../protocol/src/phone"
+import type { Act, Board, BoardRegion, Drawing, DrawingView, SourceView } from "./index"
+import type { GridLine, Piece } from "./press"
 
 export const OFFERS = {
-  startTendies: ["tendies.start"],
+  startTendies: ["tendies.start", "tendies.picks", "models.recents", "models.recent"],
   tendTendies: ["tendies.rename", "tendies.end", "tendies.forget", "tendies.takeRole", "tendies.adopt", "tendies.startOver", "tendies.keepName", "tendies.dropName", "tendies.dropDeletion"],
-  pickPrograms: ["tendies.picks", "models.recents", "models.recent"],
+  pickPrograms: ["tendies.picks", "models.recents", "models.recent", "tendies.pin", "tendies.unpin"],
   readHosting: ["tendies.hosting"],
   stopTurns: ["tendies.stop"],
+  continueTurns: ["tendies.continue"],
+  compactTurns: ["tendies.compact"],
+  editSent: ["tendies.goBack", "tendies.withdraw"],
   attachFiles: ["files.begin", "files.append", "files.complete", "files.discard"],
   readDownloads: ["downloads.list", "downloads.again", "downloads.retry"],
   rememberJumps: ["palette.history", "palette.record"],
   readArchive: ["tendies.archived", "tendies.restore"],
-  readSettings: ["settings.list", "settings.listHere", "settings.write", "settings.writeHere"],
-  linkMachines: ["machines.links", "machines.press"],
-  openTerminals: ["terminals.open"],
-  setUpHome: ["tendies.startHome", "machines.hosts", "machines.programs"],
+  readSettings: [
+    "settings.list",
+    "settings.listHere",
+    "settings.listOn",
+    "settings.write",
+    "settings.writeHere",
+    "settings.writeOn",
+    "settings.secret",
+    "tendies.settings",
+    "tendies.carried",
+    "tendies.picks",
+    "machines.links",
+    "machines.press",
+    "accounts.list",
+    "accounts.add",
+    "accounts.remove",
+    "accounts.schedule",
+    "code.yours",
+    "folders.list",
+    "mcpProxy.list",
+    "mcpProxy.tools",
+    "mcpProxy.signIn.begin",
+    "mcpProxy.signIn.complete",
+    "mcpProxy.signOut",
+    "phone.state",
+    "phone.pair",
+    "phone.rekey",
+    "phone.revoke",
+  ],
+  openFiles: ["machines.links"],
+  reconnectMachines: ["machines.press"],
+  openTerminals: ["terminals.open", "terminals.read", "terminals.write", "terminals.resize", "terminals.close"],
+  setUpHome: ["tendies.startHome", "machines.hosts", "machines.programs", "machines.links", "machines.press", "settings.list", "settings.listHere", "settings.write", "settings.writeHere"],
   readHealth: ["daemon.report", "machines.links"],
   dropWaiting: ["waiting.drop"],
   arrangeBoards: ["boards.drop", "boards.discard", "boards.lock"],
+  readPages: ["boards.page"],
+  pressBoards: ["boards.fields", "boards.press"],
+  commentPages: ["comments.send", "comments.reply", "comments.resolve"],
 } as const satisfies Readonly<Record<string, readonly ProcedureName[]>>
 
 export type Offer = keyof typeof OFFERS
@@ -30,8 +67,21 @@ export const EVERY_CALL: MayCall = () => true
 
 export const offeredBy = (may: MayCall): Offered => Object.fromEntries(Object.entries(OFFERS).map(([offer, needs]) => [offer, needs.every(may)])) as Offered
 
-const ACT_NEEDS: Readonly<Record<Act["kind"], Offer | null>> = {
-  open: null,
+const TAB_NEEDS: Readonly<Record<Subject["kind"], Offer | null>> = {
+  home: null,
+  tendy: null,
+  settings: null,
+  archive: "readArchive",
+  health: "readHealth",
+  terminal: "openTerminals",
+}
+
+export const tabOffered = (tab: Pick<Subject, "kind">, offered: Offered): boolean => {
+  const needs = TAB_NEEDS[tab.kind]
+  return needs === null || offered[needs]
+}
+
+const ACT_NEEDS: Readonly<Record<Exclude<Act["kind"], "open">, Offer | null>> = {
   close: null,
   answer: null,
   dismiss: null,
@@ -53,13 +103,63 @@ const ACT_NEEDS: Readonly<Record<Act["kind"], Offer | null>> = {
   dropWaiting: "dropWaiting",
 }
 
-export const actOffered = (act: Pick<Act, "kind">, offered: Offered): boolean => {
+export const actOffered = (act: Act, offered: Offered): boolean => {
+  if (act.kind === "open") return tabOffered(act.subject, offered)
   const needs = ACT_NEEDS[act.kind]
   return needs === null || offered[needs]
 }
 
+const COMMAND_NEEDS: ReadonlyMap<string, Offer> = new Map<string, Offer>([
+  ["compact", "compactTurns"],
+  ["model", "pickPrograms"],
+  ["effort", "pickPrograms"],
+  ["fork", "editSent"],
+])
+
+export const commandOffered = (command: string, offered: Offered): boolean => {
+  const needs = COMMAND_NEEDS.get(command)
+  return needs === undefined || offered[needs]
+}
+
+const NO_PRESSES = { presses: [], press: null, menu: [] } as const
+
+const piecesOffered = (pieces: readonly Piece[]): readonly Piece[] =>
+  pieces.flatMap((piece): readonly Piece[] => {
+    if (piece.kind === "press") return []
+    if (piece.kind === "words") return [piece]
+    return [{ kind: "grid", heads: piece.heads.map((head) => ({ ...head, presses: [] })), lines: piece.lines.map((line): GridLine => ({ ...line, ...NO_PRESSES })) }]
+  })
+
+const drawingOffered = (drawing: Drawing, offered: Offered): Drawing | null => {
+  if (drawing.kind !== "view") return offered.readPages ? drawing : null
+  if (offered.pressBoards) return drawing
+  const pieces = piecesOffered(drawing.pieces)
+  return pieces.length === 0 ? null : { ...drawing, pieces }
+}
+
+const drawnOffered = (drawn: DrawingView, offered: Offered): DrawingView | null => {
+  const drawing = drawingOffered(drawn.drawing, offered)
+  return drawing === null ? null : { ...drawn, drawing }
+}
+
+const viewOffered = (source: SourceView, offered: Offered): SourceView | null => {
+  if (source.shape === "drawing") {
+    const drawn = drawnOffered(source.view, offered)
+    return drawn === null ? null : { shape: "drawing", view: drawn }
+  }
+  if (source.shape !== "canvas" || source.view.drawn === null) return source
+  const drawn = drawnOffered(source.view.drawn, offered)
+  return drawn === null ? null : { shape: "canvas", view: { ...source.view, drawn } }
+}
+
+const regionOffered = (region: BoardRegion, offered: Offered): readonly BoardRegion[] => {
+  if (region.view === null) return [region]
+  const view = viewOffered(region.view, offered)
+  return view === null ? [] : [{ ...region, view }]
+}
+
+export const boardOffered = (board: Board, offered: Offered): Board => ({ ...board, regions: board.regions.flatMap((region) => regionOffered(region, offered)) })
+
 export const DONE_ON_THE_MAC = "This is done on the Mac."
 
-const REFUSED_AT_THE_DOOR = / is not one a phone may call$/
-
-export const refusalShown = (kind: string, why: string): string => (kind === "unauthorized" && REFUSED_AT_THE_DOOR.test(why) ? DONE_ON_THE_MAC : why)
+export const refusalShown = (kind: string, why: string): string => (kind === "unauthorized" && refusedAtTheDoor(why) ? DONE_ON_THE_MAC : why)

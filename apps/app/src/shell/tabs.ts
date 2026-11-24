@@ -4,6 +4,7 @@ import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import type { Layout } from "../screen/screen"
 import { closedEverywhere, focusedLeaf, HOME, opened, pruned, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
 import { startedIn } from "./shown"
+import { tabOffered, type Offered } from "../../../../packages/view/src/offered"
 
 export { tabKey } from "./layout"
 
@@ -55,15 +56,16 @@ const leftIn = (workspace: Workspace): TendyId | null => {
   return active.kind === "tendy" ? active.tendy : null
 }
 
-const keptOf = (opening: Opening): Kept => {
+const keptOf = (opening: Opening, offered: Offered): Kept => {
   const text = opening.place.read()
-  const read = text === null ? null : workspaceRead(text)
+  const whole = text === null ? null : workspaceRead(text)
+  const read = whole === null ? null : pruned(whole, (tab) => tabOffered(tab, offered))
   const workspace = read ?? opening.start
   return { workspace, read: read !== null, left: leftIn(workspace) }
 }
 
-export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, home: TendyId | null, known: boolean, layout: Layout | null): HeldTabs => {
-  const [kept] = useState(() => keptOf(opening))
+export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | null, home: TendyId | null, known: boolean, layout: Layout | null, offered: Offered): HeldTabs => {
+  const [kept] = useState(() => keptOf(opening, offered))
   const [workspace, setWorkspace] = useState<Workspace>(() => (layout === null ? kept.workspace : startedIn(kept.workspace, layout)))
   const [started, setStarted] = useState(layout !== null)
   if (!started && layout !== null) {
@@ -73,7 +75,7 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
   const [seen, setSeen] = useState(NONE_SEEN)
   const [given, setGiven] = useState(NONE_SEEN)
   const prune = useRef(kept.read)
-  const { place } = opening
+  const [place] = useState(() => opening.place)
   useEffect(() => {
     if (!known || !prune.current) return
     prune.current = false

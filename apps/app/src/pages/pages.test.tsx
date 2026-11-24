@@ -1,5 +1,5 @@
 import "../../test-support/dom"
-import { EVERY_OFFER } from "../kit/offered"
+import { WINDOW_REACH } from "../kit/offered"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -341,8 +341,7 @@ describe("the words held, across the app", () => {
         alerts={NO_ALERTS}
         updates={null}
         screens={DESK_SCREENS}
-        offered={EVERY_OFFER}
-        tellsTheLine
+        reach={WINDOW_REACH}
       />,
     )
 
