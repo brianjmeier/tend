@@ -17,3 +17,4 @@ Spec: [The phone and the iPad reach Tend Gardens](../spec.md), built by [the pla
 ## Comments
 
 - 2026-11-23: PHONE-8 is built for iOS, reviewed by an agent that did not build it, fixed, and on `main`: one command builds the phone app, another starts it in an iPhone or iPad simulator of Tend Gardens' own, and no dependency was added. Left: the page's pairing screen (PHONE-7), the run end to end (PHONE-9), and Android.
+- 2026-11-24: the scenario is written (`tests/by-hand/phone-in-the-simulator.md`) and was run on the iPhone and the iPad upright: pairing, Home, words and an answer, an ask answered, put away, ended, the relay dropped and back, forget, light and dark. Not seen: the link past iOS's own prompt, a second link while paired, the iPad on its side; each needs a person at the Simulator. Five defects found go into the follow-ups.

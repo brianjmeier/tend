@@ -2,7 +2,8 @@
 
 Written 23 November 2026. The why, what comes over from the old app, and the
 decisions that are Brian's are in [`spec.md`](spec.md). Built so far:
-PHONE-1 to PHONE-7, RELAY-1 to RELAY-3, and PHONE-8 for iOS.
+PHONE-1 to PHONE-7, RELAY-1 to RELAY-3, and PHONE-8 for iOS. PHONE-9 is
+written and was run in part: what it could not see is under it.
 
 A block is one piece that can be built, checked and merged alone. Each says
 what it proves (true after it, and not before), what it keeps, and the check
@@ -578,6 +579,41 @@ Brian's ruling of 24 November: "this is worth it, let's add it."
   on a stand-in program and reads its answer, and answers an ask. Put away
   and brought back, it reads on.
 - **Check:** the scenario under `tests/by-hand`, with screenshots. Demo.
+- **Written and run on 24 November,** from `main` at `39d8090e97`, by an
+  agent that built none of the app; I looked at its screenshots.
+  - **The scenario** is `tests/by-hand/phone-in-the-simulator.md`. One
+    script beside it sets up the Mac's side under a scratch folder (a
+    daemon, the relay program, Home, a Builder on the stand-in program,
+    the phone turned on) and prints a pairing link. A second runs
+    script in the app's page through Web Inspector, which is how the
+    page is read, typed into and pressed.
+  - **Seen on the iPhone:** the pairing screen at a cold start; each
+    step of pairing said with the relay's host, then Home; Home as the
+    Mac lists it; words sent and the stand-in's answer read, the words
+    arriving as typed; an ask shown and answered with "Yes", and the
+    answer arriving; put away and brought back with no second pairing;
+    ended and started again with the pairing kept; the relay stopped
+    ("The relay cannot be reached", when it dials again, "Try now") and
+    back by itself about 12 seconds after the relay returned; "Forget
+    this pairing". The iPad upright. Light and dark on both.
+  - **Not seen, and why:** nothing here can tap outside the page or
+    turn a device. So the link handed over by the shell has never been
+    seen past iOS's own "Open in Tend Gardens?" prompt (pairing went
+    through the page's paste field), a second link while paired was
+    not reached, and the iPad on its side was not looked at. Each needs
+    a person at the Simulator app. Presses were made by script, not by
+    touch, so a press covered by something else would not have shown;
+    the keyboard never opened.
+  - **Found, and taken into the follow-ups:** an old code is refused in
+    the daemon's words ("start pairing again in the daemon's
+    settings"); the conversation does not follow words that arrive
+    while the app is away; a lighter strip sits at the home bar in
+    light mode; the iPad says "Pair this phone"; Settings is headed
+    twice.
+  - **To run again** after the follow-ups land: pairing by a link now
+    needs a press in the page ("Pair with this Mac"), which the
+    scenario can make.
+  - **Demo owed.**
 - **Needs:** PHONE-5, PHONE-8. **Ticket:** PHN-04.
 
 ## Real services, each on Brian's word
