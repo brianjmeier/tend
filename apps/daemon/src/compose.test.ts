@@ -3012,6 +3012,18 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     expect(pair.reports).toEqual([])
   })
 
+  test("the board each role starts from, asked of a garden that has ended on devbox, is refused as ended in words naming where", async () => {
+    const pair = await linkedPair("yolo")
+    const { far } = await farBuilder(pair, "yolo")
+    const name = await nameOn(pair.home, far)
+    const ended = await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
+    await until(() => linesOf(pair.home), (seen) => !seen.some((one) => one.id === far))
+    const read = await rpc(pair.home, "tendies.starts", pair.home.app, { tendy: far })
+    await pair.stop()
+    const error = (read.body as { readonly error?: { readonly kind: string; readonly why: string } }).error ?? null
+    expect([kindOfBody(ended.body), error]).toEqual(["done", { kind: "gone", why: `${name} has ended on devbox` }])
+  })
+
   test("a Tendy at Home reads through its tool what a Tendy on devbox was told: its brief, and a line the person said to it from Home with what it was answering", async () => {
     const pair = await linkedPairOn(await reachCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const home = await homeOf(pair.home)

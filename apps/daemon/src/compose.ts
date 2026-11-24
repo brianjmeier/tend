@@ -622,6 +622,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("tendies.dropDeletion", "app", (input) => roster.dropDeletion(input.tendy, PERSON)),
   ]
 
+  const yoursNow = () => loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.toolkits : []))
   const gardenSettings: readonly Handler[] = [
     reading("tendies.settings", "app", async (input) => {
       const at = showing.host(input.tendy)
@@ -631,14 +632,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     reading("tendies.carried", "app", async (input) => {
       const at = showing.host(input.tendy)
       if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
-      const yours = loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.toolkits : []))
-      return answered(rolesCarriedOf(registry(), yours, getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)))
+      return answered(rolesCarriedOf(registry(), yoursNow(), getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)))
     }),
     reading("tendies.starts", "app", async (input) => {
       const at = showing.host(input.tendy)
       if (at.kind === "ended") return unread(endedRefusal(at.name, at.machine))
-      const yours = loaded.code.state().folders.flatMap((line) => (line.folder.kind === "yours" ? line.toolkits : []))
-      return answered(rolesStartedOf(registry(), yours, getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)))
+      return answered(rolesStartedOf(registry(), yoursNow(), getTendy(showing.roster(), input.tendy) === null ? [] : settings.listed(input.tendy)))
     }),
     reading("settings.write", "app", async (input) => {
       const at = showing.host(input.tendy)

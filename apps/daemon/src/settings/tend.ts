@@ -1,4 +1,4 @@
-import { ComponentId, isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type ListItem, type RolesCarried, type RolesStarted, type TendyId } from "../../../../packages/protocol/src/index"
+import { ComponentId, isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
@@ -102,12 +102,16 @@ const carriedWritten = (registry: Registry, settings: Pick<Settings, "items">, g
 
 export const keptIn = (items: readonly ListItem[]): readonly KeptCarry[] => keptPairs(CARRIED, items)
 
+const rolesNamed = (registry: Registry): readonly CarryRole[] => registry.roles().map((info) => ({ id: info.id, name: info.name }))
+
+const toolkitFrom = (yours: readonly ToolkitId[], toolkit: ToolkitId): ToolkitFrom => (yours.includes(toolkit) ? "yours" : "tend")
+
 export const rolesCarriedOf = (registry: Registry, yours: readonly ToolkitId[], listed: readonly ListedSetting[]): RolesCarried => ({
-  roles: registry.roles().map((info) => ({ id: info.id, name: info.name })),
+  roles: rolesNamed(registry),
   carriable: registry
     .toolkits()
     .filter(carriable)
-    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: yours.includes(toolkit.id) ? "yours" : "tend" })),
+    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: toolkitFrom(yours, toolkit.id) })),
   carried: carriedWhy(
     registry,
     registry.roles().map((info) => info.id),
@@ -147,11 +151,11 @@ export const keptStarts = (items: readonly ListItem[]): readonly KeptStart[] => 
 export const rolesStartedOf = (registry: Registry, yours: readonly ToolkitId[], listed: readonly ListedSetting[]): RolesStarted => {
   const kept = keptStarts(listed.find((one) => one.setting.id === ROLES_BOARD)?.items ?? [])
   return {
-    roles: registry.roles().map((info) => ({ id: info.id, name: info.name })),
+    roles: rolesNamed(registry),
     kits: registry
       .toolkits()
       .filter((toolkit) => Object.keys(toolkit.components).length > 0)
-      .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: yours.includes(toolkit.id) ? "yours" : "tend", components: declaredComponents([toolkit]) })),
+      .map((toolkit) => ({ id: toolkit.id, name: toolkit.name, from: toolkitFrom(yours, toolkit.id), components: declaredComponents([toolkit]) })),
     started: [...new Set(kept.map((pair) => pair.role))].map((role) => ({
       role,
       ...startOf(registry, role, kept),
