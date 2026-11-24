@@ -31,7 +31,7 @@ import {
   type Telling,
   voiceOf,
 } from "../../../../packages/tend/src/ports"
-import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -552,8 +552,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return
     }
     runningEnds.add(key)
+    const opened = openTend(toolkitHand(one.garden, one.tool, { kind: "caller" }))
+    const over = new AbortController()
+    const late = sleep(world.clock, TOOL_DEADLINE_MS, over.signal).then(
+      () => Promise.reject(new Error(`${one.tool}.ended did not return within ${TOOL_DEADLINE_MS / 1000} s`)),
+      () => new Promise<never>(() => {}),
+    )
     try {
-      await withTend(toolkitHand(one.garden, one.tool, { kind: "caller" }), (tend) => toolkit.ended(tend, one.tendy))
+      await Promise.race([toolkit.ended(opened.tend, one.tendy), late])
       saidOfEnds.delete(key)
       await finished(one)
     } catch (error) {
@@ -562,6 +568,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       saidOfEnds.set(key, why)
       await unfinishedAgain(one)
     } finally {
+      over.abort()
+      opened.end()
       runningEnds.delete(key)
     }
   }

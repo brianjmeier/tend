@@ -1152,6 +1152,17 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     expect([ran, b.reports, keptIn(b)]).toEqual([[`ended in ${HOME}`], [FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME }]])
   })
 
+  test("one that has not returned by the deadline counts as not finished: it is reported, kept to run again, and holds nothing back when the daemon stops", async () => {
+    const b = await bench(asIs)
+    b.c.byTool = () => new Promise<void>(() => {})
+    b.roster.remove(BUILDER)
+    await flush()
+    b.fake.clock.advance(TOOL_DEADLINE_MS)
+    await flush()
+    await b.calls.stop()
+    expect([b.reports, keptIn(b)]).toEqual([[FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME }]])
+  })
+
   test("a kept one runs again when a link connects, and is dropped once it returns", async () => {
     const b = await bench(asIs)
     failing(b, "the link to local is down")
