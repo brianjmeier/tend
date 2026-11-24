@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { addRegion, AskId, ComponentId, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES } from "./fake"
-import { piecesOf } from "./press"
+import { piecesOf, type Piece } from "./press"
 import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
@@ -353,14 +353,16 @@ describe("what a Tendy drew on its board", () => {
     const grid: View = { kind: "grid", columns: [{ label: "PR", beside: [] }, { label: "Checks", beside: [press("Rerun all", "ci.rerunAll", {}, [])] }], rows: [row("a"), row("b")] }
     const drawn: View = { kind: "stack", items: [press("First", "t.first", {}, []), grid] }
     const pieces = drawnHere(drawn).pieces
+    const pressed = (among: readonly Piece[]) => among.flatMap((piece) => (piece.kind === "press" ? [piece.press] : []))
     const numbered = pieces.flatMap((piece) => {
       if (piece.kind === "press") return [[piece.press.at, piece.press.label]]
       if (piece.kind !== "grid") return []
-      return [...piece.heads.flatMap((head) => head.presses), ...piece.lines.flatMap((line) => [...line.presses, ...(line.press === null ? [] : [line.press]), ...line.menu])].map((one) => [one.at, one.label])
+      return [...piece.heads.flatMap((head) => pressed(head.beside)), ...piece.lines.flatMap((line) => [...pressed(line.beside), ...line.cells.flatMap(pressed), ...(line.press === null ? [] : [line.press]), ...line.menu])].map((one) => [one.at, one.label])
     })
     expect(numbered).toEqual(pressesOf(drawn).map((one, at) => [at, one.label]))
     const shownGrid = pieces[1]!
-    expect(shownGrid.kind === "grid" ? [shownGrid.heads.map((head) => head.label), shownGrid.lines.map((line) => [line.header, line.cells])] : shownGrid).toEqual([["PR", "Checks"], [["a", ["a is green", ""]], ["b", ["b is green", ""]]]])
+    const cellsOf = (cell: readonly Piece[]) => cell.map((piece) => (piece.kind === "word" ? piece.words : piece.kind))
+    expect(shownGrid.kind === "grid" ? [shownGrid.heads.map((head) => head.label), shownGrid.lines.map((line) => [line.header, line.cells.map(cellsOf)])] : shownGrid).toEqual([["PR", "Checks"], [["a", [["a is green"], ["press"]]], ["b", [["b is green"], ["press"]]]]])
   })
 
   test("a row of a list may carry a press, numbered among the view's presses", () => {

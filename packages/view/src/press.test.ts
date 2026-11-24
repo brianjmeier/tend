@@ -32,7 +32,7 @@ const placesIn = (pieces: readonly Piece[]): readonly (readonly [number, string]
     if (piece.kind === "press") return [[piece.press.at, piece.press.label]]
     if (piece.kind === "card") return placesIn(piece.pieces)
     if (piece.kind === "row" || piece.kind === "list") return piece.items.flatMap(placesIn)
-    if (piece.kind === "grid") return [...piece.heads.flatMap((head) => head.presses), ...piece.lines.flatMap((line) => [...line.presses, ...(line.press === null ? [] : [line.press]), ...line.menu])].map((one) => [one.at, one.label] as const)
+    if (piece.kind === "grid") return [...piece.heads.flatMap((head) => placesIn(head.beside)), ...piece.lines.flatMap((line) => [...placesIn(line.beside), ...line.cells.flatMap(placesIn), ...[...(line.press === null ? [] : [line.press]), ...line.menu].map((one) => [one.at, one.label] as const)])]
     return []
   })
 
@@ -55,15 +55,20 @@ describe("the pieces a drawn view is shown as", () => {
     ])
   })
 
-  test("a kind the board does not draw inside a view is kept in its place as one it does not draw, in a grid's cell in words", () => {
+  test("a kind the board does not draw inside a view is kept in its place as one it does not draw, in a grid's cell too", () => {
     const face: View = { kind: "face", tendy: "t-fern" as TendyId }
     const grid: View = { kind: "grid", columns: [], rows: [{ header: "fern", beside: [], cells: [face], press: null, menu: [] }] }
     const pieces = piecesOf({ kind: "card", items: [face, grid] })
-    expect(pieces[0]!.kind === "card" ? pieces[0]!.pieces.map((piece) => (piece.kind === "grid" ? piece.lines.map((line) => line.cells) : piece)) : pieces).toEqual([{ kind: "undrawn", undrawn: "face" }, [["This drawing holds a face, which the board does not draw."]]])
+    expect(pieces[0]!.kind === "card" ? pieces[0]!.pieces.map((piece) => (piece.kind === "grid" ? piece.lines.map((line) => line.cells) : piece)) : pieces).toEqual([{ kind: "undrawn", undrawn: "face" }, [[[{ kind: "undrawn", undrawn: "face" }]]]])
     expect([undrawnWords("unknown"), undrawnWords("ask")]).toEqual(["This drawing holds a view the board does not read.", "This drawing holds an ask, which the board does not draw."])
   })
 
-  test("number a nested view's presses at the places the protocol reads them, however deep they sit", () => {
+  test("number a nested view's presses at the places the protocol reads them, however deep they sit, a grid inside a grid's cell or beside included", () => {
+    const inner = (name: string): View => ({
+      kind: "grid",
+      columns: [{ label: "c", beside: [pressOf(`${name}-head`)] }],
+      rows: [{ header: name, beside: [], cells: [], press: { label: `${name}-row`, tool: `t.${name}-row`, input: {}, open: [], glyph: null }, menu: [{ label: `${name}-menu`, tool: `t.${name}-menu`, input: {}, open: [], glyph: null }] }],
+    })
     const row = (name: string) => ({ header: name, beside: [pressOf(`${name}-beside`)], cells: [{ kind: "card", items: [pressOf(`${name}-cell`)] } as View], press: { label: `${name}-row`, tool: `t.${name}-row`, input: {}, open: [], glyph: null }, menu: [{ label: `${name}-menu`, tool: `t.${name}-menu`, input: {}, open: [], glyph: null }] })
     const drawn: View = {
       kind: "stack",
@@ -72,11 +77,12 @@ describe("the pieces a drawn view is shown as", () => {
         { kind: "card", items: [{ kind: "row", items: [pressOf("in-row"), { kind: "list", items: [pressOf("in-list"), { kind: "card", items: [pressOf("deepest")] }] }] }] },
         { kind: "grid", columns: [{ label: "c", beside: [{ kind: "row", items: [pressOf("column")] }] }], rows: [row("a"), row("b")] },
         { kind: "list", items: [{ kind: "stack", items: [pressOf("listed")] }] },
+        { kind: "grid", columns: [{ label: "inner", beside: [inner("in-column")] }], rows: [{ header: "z", beside: [inner("in-beside")], cells: [inner("in-cell")], press: null, menu: [] }] },
         pressOf("last"),
       ],
     }
     expect(placesIn(piecesOf(drawn))).toEqual(pressesOf(drawn).map((one, at) => [at, one.label] as const))
-    expect(placesIn(piecesOf(drawn)).map(([, label]) => label)).toEqual(["first", "in-row", "in-list", "deepest", "column", "a-beside", "a-cell", "a-row", "a-menu", "b-beside", "b-cell", "b-row", "b-menu", "listed", "last"])
+    expect(placesIn(piecesOf(drawn)).map(([, label]) => label)).toEqual(["first", "in-row", "in-list", "deepest", "column", "a-beside", "a-cell", "a-row", "a-menu", "b-beside", "b-cell", "b-row", "b-menu", "listed", "in-column-head", "in-column-row", "in-column-menu", "in-beside-head", "in-beside-row", "in-beside-menu", "in-cell-head", "in-cell-row", "in-cell-menu", "last"])
   })
 })
 
@@ -107,6 +113,24 @@ describe("what a press sends", () => {
     expect([sentOf(ghost, openFieldsOf(ghost, TAKEN), {}), sentOf(ghost, openFieldsOf(ghost, null), {})]).toEqual([
       { kind: "unready", words: "pr.merge takes no field colour, so this press cannot be sent." },
       { kind: "unready", words: "No tool pr.merge is loaded where this board runs, so this press cannot be filled in." },
+    ])
+  })
+})
+
+describe("a grid's pieces", () => {
+  test("its cells and the views beside its rows and columns are pieces drawn like any other, keeping a word's tone, a chip, a note and markdown", () => {
+    const red: View = { kind: "word", words: "failed", tone: "red" }
+    const grid: View = {
+      kind: "grid",
+      columns: [{ label: "Checks", beside: [{ kind: "heading", text: "Latest", level: 3 }] }],
+      rows: [{ header: "#41", beside: [{ kind: "word", words: "draft", tone: "amber" }], cells: [red, { kind: "stack", items: [{ kind: "chip", state: { kind: "idle" } }, { kind: "prose", markdown: "**late**" }] }], press: null, menu: [] }],
+    }
+    expect(piecesOf(grid)).toEqual([
+      {
+        kind: "grid",
+        heads: [{ label: "Checks", beside: [{ kind: "heading", text: "Latest", level: 3 }] }],
+        lines: [{ header: "#41", beside: [{ kind: "word", words: "draft", tone: "amber" }], cells: [[red], [{ kind: "chip", state: { kind: "idle" } }, { kind: "prose", markdown: "**late**" }]], press: null, menu: [] }],
+      },
     ])
   })
 })

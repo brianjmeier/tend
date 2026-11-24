@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 
 import { AskId, PageId, RegionId, TendyId, type Json, type PageBody, type View } from "../../../../packages/protocol/src/index"
 import { piecesOf, type Act, type Drawing, type DrawingView } from "../../../../packages/view/src/index"
+import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { answered, failed, fakeClient, type Script } from "../../../../packages/client/src/fake"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import { FAKE_START, seqIds } from "../../../../packages/world/src/fake"
@@ -341,7 +342,7 @@ describe("a drawn view keeps its shape", () => {
     const drawn = drawnOnTheBoard({ kind: "row", items: [{ kind: "opens", label: "Settings", subject: { kind: "settings" } }, { kind: "opens", label: "Archive", subject: { kind: "archive" } }] }, acts, WINDOW_REACH)
     fireEvent.click(buttonNamed(drawn as HTMLElement, "Settings"))
     expect(acts).toEqual([{ kind: "open", subject: { kind: "settings" } }])
-    const phone = drawnOnTheBoard({ kind: "opens", label: "Archive", subject: { kind: "archive" } }, [], relayReach({ name: "phone", relay: "relay", forget: async () => {} }))
+    const phone = drawnOnTheBoard({ kind: "opens", label: "Archive", subject: { kind: "archive" } }, [], relayReach({ name: "phone", relay: "relay", words: phoneWordsFor("phone"), forget: async () => {} }))
     expect([phone.querySelector("button"), phone.textContent]).toEqual([null, "Archive"])
   })
 
@@ -349,5 +350,61 @@ describe("a drawn view keeps its shape", () => {
     const drawn = onTheMac({ kind: "card", items: [prose("Who is on it"), { kind: "face", tendy: OTTER }, { kind: "unknown", value: { kind: "carousel" } }] })
     expect([...drawn.querySelectorAll("[data-undrawn]")].map((line) => line.textContent)).toEqual(["This drawing holds a face, which the board does not draw.", "This drawing holds a view the board does not read."])
     expect(drawn.querySelector("[data-prose]")!.textContent).toBe("Who is on it")
+  })
+})
+
+describe("a drawn grid", () => {
+  const merge = (label: string) => ({ label, tool: "pr.merge", input: {}, open: [], glyph: null })
+  const checks: View = {
+    kind: "grid",
+    columns: [
+      { label: "PR", beside: [] },
+      { label: "Checks", beside: [{ kind: "heading", text: "Latest run", level: 3 }] },
+    ],
+    rows: [
+      {
+        header: "#41",
+        beside: [{ kind: "word", words: "draft", tone: "amber" }],
+        cells: [
+          { kind: "word", words: "failed", tone: "red" },
+          { kind: "stack", items: [{ kind: "chip", state: { kind: "working", verb: "reading" } }, { kind: "progress", value: 3, max: 5 }, { kind: "timeLeft", startedAt: new Date(FAKE_START).toISOString(), ms: 60_000 }] },
+          { kind: "note", by: "fern", at: STAMP, text: "Seen." },
+          prose("It **ships**."),
+          { kind: "grid", columns: [], rows: [{ header: "lint", beside: [], cells: [], press: merge("Rerun lint"), menu: [] }] },
+        ],
+        press: merge("Merge #41"),
+        menu: [],
+      },
+    ],
+  }
+
+  test("draws its cells as pieces, so a red word in a cell reads red and is said so, and a chip, a progress, a time left, a note and markdown are drawn", () => {
+    const line = onTheMac(checks).querySelector("[data-line='#41']")!
+    expect([line.querySelector("[data-tone=red]")?.textContent, line.querySelector("[data-chip]")?.textContent, line.querySelector("[data-progress]")?.textContent, line.querySelector("[aria-label='Time left']") !== null, line.querySelector("[data-note] time") !== null, line.querySelector("strong")?.textContent]).toEqual([
+      "Trouble: failed",
+      "working",
+      "3 of 5",
+      true,
+      true,
+      "ships",
+    ])
+  })
+
+  test("draws the views beside a column and a row", () => {
+    const drawn = onTheMac(checks)
+    expect([drawn.querySelector("[data-grid] h4")?.textContent, drawn.querySelector("[data-line='#41'] [data-tone=amber]")?.textContent]).toEqual(["Latest run", "Heads up: draft"])
+  })
+
+  test("a grid inside a cell keeps its presses, numbered where the board reads them", () => {
+    const drawn = onTheMac(checks)
+    expect([...drawn.querySelectorAll("[data-press]")].map((one) => [one.getAttribute("data-press"), one.querySelector("bdi")?.textContent])).toEqual([
+      ["0", "Rerun lint"],
+      ["1", "Merge #41"],
+    ])
+  })
+
+  test("a row's header and cells wrap whole on a narrow screen", () => {
+    const line = onTheMac(checks).querySelector("[data-line='#41'] [data-cells]")!
+    expect([line.className.split(" ").includes("flex-wrap"), [...line.children].every((cell) => cell.className.split(" ").includes("max-w-full"))]).toEqual([true, true])
   })
 })

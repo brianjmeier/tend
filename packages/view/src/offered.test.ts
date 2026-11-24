@@ -116,7 +116,7 @@ const UNPRESSED = offeredBy((name) => name !== "boards.press")
 
 const piecesShown = (board: Board): unknown => board.regions.map((region) => (region.view?.shape === "drawing" && region.view.view.drawing.kind === "view" ? region.view.view.drawing.pieces : region.view))
 
-test("a client that may not press is shown a drawing with every press taken out, at every depth, and a card, a row's item or a list's item left empty by that goes too", () => {
+test("a client that may not press is shown a drawing with every press taken out, at every depth, and a card, a row's item or a list's item left empty by that goes too, in a grid's cells, its beside and a grid inside it as well", () => {
   const drawn: View = {
     kind: "stack",
     items: [
@@ -124,7 +124,19 @@ test("a client that may not press is shown a drawing with every press taken out,
       { kind: "card", items: [pressOf("lonely")] },
       { kind: "card", items: [{ kind: "prose", markdown: "Ready." }, { kind: "row", items: [pressOf("in-row"), { kind: "word", words: "late", tone: "amber" }] }] },
       { kind: "list", items: [{ kind: "card", items: [pressOf("deep")] }, { kind: "note", by: "fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }] },
-      { kind: "grid", columns: [{ label: "PR", beside: [pressOf("column")] }], rows: [{ header: "#42", beside: [], cells: [], press: { label: "Merge", tool: "pr.merge", input: {}, open: [], glyph: null }, menu: [] }] },
+      {
+        kind: "grid",
+        columns: [{ label: "PR", beside: [pressOf("column")] }],
+        rows: [
+          {
+            header: "#42",
+            beside: [pressOf("beside"), { kind: "word", words: "draft", tone: "amber" }],
+            cells: [{ kind: "grid", columns: [{ label: "Check", beside: [pressOf("inner-column")] }], rows: [{ header: "lint", beside: [], cells: [pressOf("inner-cell")], press: { label: "Rerun", tool: "ci.rerun", input: {}, open: [], glyph: null }, menu: [] }] }],
+            press: { label: "Merge", tool: "pr.merge", input: {}, open: [], glyph: null },
+            menu: [{ label: "Close", tool: "pr.close", input: {}, open: [], glyph: null }],
+          },
+        ],
+      },
     ],
   }
   expect(piecesShown(drawnFor(drawn, UNPRESSED))).toEqual([
@@ -132,7 +144,11 @@ test("a client that may not press is shown a drawing with every press taken out,
       { kind: "heading", text: "Landing", level: 2 },
       { kind: "card", pieces: [{ kind: "prose", markdown: "Ready." }, { kind: "row", items: [[{ kind: "word", words: "late", tone: "amber" }]] }] },
       { kind: "list", items: [[{ kind: "note", by: "fern", at: "2026-11-24T09:30:00.000Z", text: "seen" }]] },
-      { kind: "grid", heads: [{ label: "PR", presses: [] }], lines: [{ header: "#42", cells: [], presses: [], press: null, menu: [] }] },
+      {
+        kind: "grid",
+        heads: [{ label: "PR", beside: [] }],
+        lines: [{ header: "#42", beside: [{ kind: "word", words: "draft", tone: "amber" }], cells: [[{ kind: "grid", heads: [{ label: "Check", beside: [] }], lines: [{ header: "lint", beside: [], cells: [[]], press: null, menu: [] }] }]], press: null, menu: [] }],
+      },
     ],
   ])
 })

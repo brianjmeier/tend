@@ -122,8 +122,6 @@ export const commandOffered = (command: string, offered: Offered): boolean => {
   return needs === undefined || offered[needs]
 }
 
-const NO_PRESSES = { presses: [], press: null, menu: [] } as const
-
 const itemsOffered = (items: readonly (readonly Piece[])[]): readonly (readonly Piece[])[] => items.map(piecesOffered).filter((item) => item.length > 0)
 
 const pieceOffered = (piece: Piece): readonly Piece[] => {
@@ -140,7 +138,13 @@ const pieceOffered = (piece: Piece): readonly Piece[] => {
       return items.length === 0 ? [] : [{ kind: piece.kind, items }]
     }
     case "grid":
-      return [{ kind: "grid", heads: piece.heads.map((head) => ({ ...head, presses: [] })), lines: piece.lines.map((line): GridLine => ({ ...line, ...NO_PRESSES })) }]
+      return [
+        {
+          kind: "grid",
+          heads: piece.heads.map((head) => ({ label: head.label, beside: piecesOffered(head.beside) })),
+          lines: piece.lines.map((line): GridLine => ({ header: line.header, beside: piecesOffered(line.beside), cells: line.cells.map(piecesOffered), press: null, menu: [] })),
+        },
+      ]
     default:
       return [piece]
   }

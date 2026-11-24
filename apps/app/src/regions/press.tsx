@@ -161,36 +161,43 @@ export function PressCard({ press, on }: { readonly press: PressShown; readonly 
   )
 }
 
-function Line({ line, on }: { readonly line: GridLine; readonly on: PressedOn }) {
+function Line({ line, on, depth }: { readonly line: GridLine; readonly on: PressedOn; readonly depth: number }) {
   const [menu, setMenu] = useState(false)
   return (
     <div data-line={line.header} className="flex min-w-0 flex-col gap-2 border-t border-line py-2">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-ui">
-        <b className="font-medium text-ink">{line.header}</b>
-        {line.cells.map((cell, index) => (cell === "" ? null : <span key={index} className="text-muted">{cell}</span>))}
-        <span className="flex-1" />
+      <div className="flex min-w-0 items-start gap-2">
+        <div data-cells="" className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-1 text-ui">
+          <b className="max-w-full font-medium text-ink [overflow-wrap:anywhere]">{line.header}</b>
+          {[line.beside, ...line.cells]
+            .filter((cell) => cell.length > 0)
+            .map((cell, index) => (
+              <div key={index} className={FLOW}>
+                <Pieces pieces={cell} on={on} depth={depth} />
+              </div>
+            ))}
+        </div>
         {line.menu.length === 0 ? null : <IconButton name="dots" label={menu ? `Hide what else ${line.header} can do` : `What else ${line.header} can do`} size={14} box={24} className="" onClick={() => setMenu(!menu)} />}
       </div>
-      {[...line.presses, ...(line.press === null ? [] : [line.press]), ...(menu ? line.menu : [])].map((press) => (
+      {[...(line.press === null ? [] : [line.press]), ...(menu ? line.menu : [])].map((press) => (
         <PressCard key={press.at} press={press} on={on} />
       ))}
     </div>
   )
 }
 
-function Grid({ piece, on }: { readonly piece: Extract<Piece, { readonly kind: "grid" }>; readonly on: PressedOn }) {
+function Grid({ piece, on, depth }: { readonly piece: Extract<Piece, { readonly kind: "grid" }>; readonly on: PressedOn; readonly depth: number }) {
   return (
     <div data-grid="" className="flex min-w-0 flex-col">
-      <div className="flex flex-wrap gap-x-4 text-meta font-semibold text-muted">
-        {piece.heads.map((head) => (
-          <span key={head.label}>{head.label}</span>
+      <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-1">
+        {piece.heads.map((head, index) => (
+          <div key={index} className={FLOW}>
+            <span className="text-meta font-semibold text-muted">{head.label}</span>
+            <Pieces pieces={head.beside} on={on} depth={depth} />
+          </div>
         ))}
       </div>
-      {piece.heads.flatMap((head) => head.presses).map((press) => (
-        <PressCard key={press.at} press={press} on={on} />
-      ))}
       {piece.lines.map((line, at) => (
-        <Line key={at} line={line} on={on} />
+        <Line key={at} line={line} on={on} depth={depth} />
       ))}
     </div>
   )
@@ -215,7 +222,7 @@ function PieceShown({ piece, on, depth }: { readonly piece: Piece; readonly on: 
     case "press":
       return <PressCard press={piece.press} on={on} />
     case "grid":
-      return <Grid piece={piece} on={on} />
+      return <Grid piece={piece} on={on} depth={depth} />
     case "card":
       return (
         <div data-card="" className={cx(FLOW, "rounded-card border border-line p-3", CARD_GROUNDS[depth % CARD_GROUNDS.length])}>
