@@ -39,6 +39,8 @@ const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new li
 
 export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
 
+export const REPLACES = "The pairing it has now is then removed from its Mac."
+
 const MAY_LIST = "did not confirm, so it may still list this phone: revoke it there if it does."
 
 export const UNCONFIRMED = `This phone forgot its pairing. The Mac ${MAY_LIST}`
@@ -100,7 +102,7 @@ const offeredWords = (relay: string, held: Held): string => {
   if (held.kind === "none") return `It pairs this phone ${THE_MAC}, through ${host}. ${NOT_SHOWN}`
   const heldHost = hostOf(held.relay)
   const pairs = host === heldHost ? `It would pair this phone again, ${THE_MAC}, through ${host}.` : `It would pair this phone ${THE_MAC}, through ${host} instead of ${heldHost}.`
-  return held.kind === "kept" ? `${pairs} ${STAYS_LISTED} ${NOT_SHOWN}` : `${pairs} ${NOT_SHOWN}`
+  return held.kind === "kept" ? `${pairs} ${REPLACES} ${NOT_SHOWN}` : `${pairs} ${NOT_SHOWN}`
 }
 
 const OFFERED_PRESSES: Readonly<Record<Held["kind"], readonly OfferPress[]>> = { none: ["pair", "close"], pairing: ["replace", "close"], kept: ["replace", "keep"] }

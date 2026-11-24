@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { RelayState } from "../../client/src/relay"
-import { deviceNameOf, UNCONFIRMED, lineShown, offerShown, outdatedWords, pairingShown, PAIRING_STEPS, STAYS_LISTED, type Held } from "./phone-line"
+import { deviceNameOf, UNCONFIRMED, lineShown, offerShown, outdatedWords, pairingShown, PAIRING_STEPS, REPLACES, type Held } from "./phone-line"
 
 const RELAY = "https://relay.example:8443"
 
@@ -113,7 +113,7 @@ test("a pairing link that arrives with no pairing kept pairs nothing by itself: 
   })
 })
 
-test("a pairing link that arrives over a kept pairing shows its code, names both relays, says the Mac keeps listing this phone, and waits for a press; pairing with it, and how that ends, are said over the kept one", () => {
+test("a pairing link that arrives over a kept pairing shows its code, names both relays, says the pairing it has now is then removed from its Mac, and waits for a press; pairing with it, and how that ends, are said over the kept one", () => {
   const kept: Held = { kind: "kept", relay: "https://relay.tend.dev" }
   expect([
     offerShown({ kind: "offered", link: LINK }, kept),
@@ -122,8 +122,8 @@ test("a pairing link that arrives over a kept pairing shows its code, names both
     offerShown({ kind: "ended", ended: { kind: "too-long" } }, kept),
     offerShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent" } }, kept),
   ]).toEqual([
-    { title: "A pairing link arrived", code: CODE, words: `It would pair this phone with the Mac that shows this code, through relay.example:8443 instead of relay.tend.dev. ${STAYS_LISTED} If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
-    { title: "A pairing link arrived", code: CODE, words: `It would pair this phone again, with the Mac that shows this code, through relay.tend.dev. ${STAYS_LISTED} If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
+    { title: "A pairing link arrived", code: CODE, words: `It would pair this phone with the Mac that shows this code, through relay.example:8443 instead of relay.tend.dev. The pairing it has now is then removed from its Mac. If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
+    { title: "A pairing link arrived", code: CODE, words: `It would pair this phone again, with the Mac that shows this code, through relay.tend.dev. ${REPLACES} If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
     { title: "Pairing with the new link", code: null, words: "Opening a sealed line to the Mac through relay.example:8443.", tone: "working", presses: [] },
     { title: "This phone stays paired as it was", code: null, words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone.", tone: "refused", presses: ["close"] },
     { title: "This phone stays paired as it was", code: null, words: "The Mac refused the pairing: that pairing code is spent.", tone: "refused", presses: ["close"] },

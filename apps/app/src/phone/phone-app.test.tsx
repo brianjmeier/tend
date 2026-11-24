@@ -10,7 +10,7 @@ import { rungOf } from "../../../../packages/client/src/relay"
 import { CODE, sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
-import { STAYS_LISTED, UNCONFIRMED } from "../../../../packages/view/src/phone-line"
+import { REPLACES, STAYS_LISTED, UNCONFIRMED } from "../../../../packages/view/src/phone-line"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { FAKE_START, fakeWorld, manualClock, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Lines } from "../../../../packages/world/src/index"
@@ -347,7 +347,7 @@ describe("the phone with a pairing", () => {
     links.hand(daemon.link)
     act(() => links.front())
     await waitFor(() => expect(offer()).not.toBeNull())
-    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", `It would pair this phone again, with the Mac that shows this code, through relay.test. ${STAYS_LISTED} If your Mac is not showing this code, close this.`, true, true, dialled])
+    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", `It would pair this phone again, with the Mac that shows this code, through relay.test. ${REPLACES} If your Mac is not showing this code, close this.`, true, true, dialled])
     expect(offer()?.getByText(CODE)).toBeDefined()
     fireEvent.click(offer()!.getByRole("button", { name: "Keep this pairing" }))
     expect([offer(), keep.text() === kept, fake.lines.dialed().length]).toEqual([null, true, dialled])
