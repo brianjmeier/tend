@@ -25,6 +25,7 @@ export const TOLD = {
   tooShort: "The seal is broken: a frame too short to be sealed.",
   tooLarge: "The seal is broken: a frame larger than the seal carries.",
   notNext: "The seal is broken: a frame that is not the next one from the other end.",
+  noEndMark: "The seal is broken: a frame with no end mark.",
   notAFrame: "a frame that is not one",
 } as const
 

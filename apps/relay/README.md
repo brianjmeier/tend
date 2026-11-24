@@ -27,16 +27,22 @@ A relay sees all of this, and nothing more:
   public key, a one-time public key and a 16-byte proof. With the claim's key
   and the welcome's key, a relay can tie a route to a fingerprint, and so to
   every phone that pairs with that daemon.
-- **The sealed frames' outside:** how long each one is (what was said plus 16
-  bytes), when it passed, which way, and on which phone's line. Each new phone
-  line is a `pipe-open`, and how many bytes each end has read is a `pipe-ack`
-  from the daemon and an `ack` from the phone.
-- **A good guess at what was said, from size and timing.** Frames are not
-  padded. A request's first frame holds its path, and the calls a phone makes
-  are a short public list whose frames differ in length. A relay cannot read
-  which call was made, or its path, but it can often guess them from a frame's
-  size and when it passed, and the same goes for pairing, proving, and how
-  large an answer is.
+- **The sealed frames' outside:** how long each one is, when it passed, which
+  way, and on which phone's line. Each new phone line is a `pipe-open`, and
+  how many bytes each end has read is a `pipe-ack` from the daemon and an
+  `ack` from the phone.
+- **A size, and not a length.** Before a frame is sealed it is filled out to
+  the next of a few sizes: 256 bytes, 1 KiB, 4 KiB, and above that the next
+  multiple of 16 KiB. The relay carries that size plus 16 bytes. Anything
+  under 256 bytes is one size, so every call's first frame and every short
+  answer look the same: 272 bytes.
+- **What size and timing still give away.** A relay can count the frames, see
+  when each passed and which way, and tell a long message, a large answer or
+  a busy stream from a small one, to the nearest size. So it knows that a
+  phone is in use and roughly how much moved, and from that it can sometimes
+  guess what kind of call was made. It cannot tell one short call from
+  another. Pairing a new phone is a longer frame than proving a paired one,
+  so a relay can tell those two apart.
 - **Whether a phone on a line has proved itself:** the daemon sends
   `pipe-admitted` when it has, so the relay stops holding that line to a
   stranger's bound.
@@ -65,7 +71,9 @@ The tests that hold this:
   checks that none of the things above that a relay cannot read is in any of
   them, that each address is the route's address and nothing more, and the
   value of every field of every control a daemon or a phone sends. It also
-  checks the four ways of meddling. The relay in it is `core.ts` with test
+  checks the four ways of meddling, and that three calls by other paths, with
+  other inputs and answers, are frames of one length. The relay in it is
+  `core.ts` with test
   glue standing in for `program.ts` and `worker.ts`, on the fake lines of
   `packages/world`.
 - `apps/daemon/src/phone/told.test.ts` makes each close happen and checks its

@@ -3,9 +3,12 @@ import { isRecord } from "./decode"
 import { base32Of, base64UrlOf, fromBase32 } from "./keys"
 import { ROUTE_FRAME_BOUND } from "./relay"
 
-export const SEAL_VERSION = 1
+export const SEAL_VERSION = 2
 export const SEAL_TAG_BYTES = 16
-export const SEAL_FRAME_BOUND = ROUTE_FRAME_BOUND - SEAL_TAG_BYTES
+export const SEAL_STEPS = [256, 1024, 4096] as const
+export const SEAL_STEP_ABOVE = 16 * 1024
+const PADDED_BOUND = ROUTE_FRAME_BOUND - SEAL_TAG_BYTES
+export const SEAL_FRAME_BOUND = PADDED_BOUND - 1
 export const SEAL_FINGERPRINT_BYTES = 20
 export const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
 
@@ -14,7 +17,8 @@ const HELLO_BYTES = 1 + POINT_BYTES + SEAL_FINGERPRINT_BYTES
 const WELCOME_BYTES = 1 + POINT_BYTES + POINT_BYTES + SEAL_TAG_BYTES
 const NONCE_BYTES = 12
 const KEY_BYTES = 32
-const INFO = new TextEncoder().encode("tend seal v1")
+const INFO = new TextEncoder().encode(`tend seal v${SEAL_VERSION}`)
+const END_MARK = 0x80
 const KIND_CONTROL = 0
 const KIND_CHUNK = 1
 const CHUNK_HEADER_BYTES = 1 + 4
@@ -25,7 +29,11 @@ export type Seal = {
   open(sealed: Uint8Array): Promise<Uint8Array>
 }
 
-type SealOpenBreak = "a frame larger than the seal carries" | "a frame too short to be sealed" | "a frame that is not the next one from the other end"
+type SealOpenBreak =
+  | "a frame larger than the seal carries"
+  | "a frame too short to be sealed"
+  | "a frame that is not the next one from the other end"
+  | "a frame with no end mark"
 
 export type SealBreak =
   | SealOpenBreak
@@ -107,20 +115,35 @@ const sealersFor = async (crypto: Cryptography, side: Side, agreements: readonly
   return side === "daemon" ? { send: daemonToPhone, hear: phoneToDaemon, session } : { send: phoneToDaemon, hear: daemonToPhone, session }
 }
 
-const sealOf = (sealers: Sealers): Seal => {
+const paddedBytes = (plain: number): number => SEAL_STEPS.find((step) => plain < step) ?? Math.min(Math.ceil((plain + 1) / SEAL_STEP_ABOVE) * SEAL_STEP_ABOVE, PADDED_BOUND)
+
+const padded = (plain: Uint8Array): Uint8Array => {
+  const out = new Uint8Array(paddedBytes(plain.length))
+  out.set(plain)
+  out[plain.length] = END_MARK
+  return out
+}
+
+const unpadded = (bytes: Uint8Array): Uint8Array | null => {
+  let mark = bytes.length - 1
+  while (mark >= 0 && bytes[mark] === 0) mark -= 1
+  return mark >= 0 && bytes[mark] === END_MARK ? bytes.subarray(0, mark) : null
+}
+
+type Counted = Pick<Seal, "seal" | "open">
+
+const countedOf = (sealers: Sealers): Counted => {
   let sent = 0n
   let heard = 0n
   return {
-    session: sealers.session,
     seal: async (plain) => {
-      if (plain.length > SEAL_FRAME_BOUND) throw new SealBroken("a frame larger than the seal carries")
       const nonce = nonceFor(sent)
       sent += 1n
       return sealers.send.seal(nonce, plain)
     },
     open: async (sealed) => {
       if (sealed.length < SEAL_TAG_BYTES) throw new SealOpenBroken("a frame too short to be sealed")
-      if (sealed.length > SEAL_FRAME_BOUND + SEAL_TAG_BYTES) throw new SealOpenBroken("a frame larger than the seal carries")
+      if (sealed.length > ROUTE_FRAME_BOUND) throw new SealOpenBroken("a frame larger than the seal carries")
       const plain = await sealers.hear.open(nonceFor(heard), sealed)
       if (plain === null) throw new SealOpenBroken("a frame that is not the next one from the other end")
       heard += 1n
@@ -128,6 +151,19 @@ const sealOf = (sealers: Sealers): Seal => {
     },
   }
 }
+
+const sealOf = (session: string, counted: Counted): Seal => ({
+  session,
+  seal: async (plain) => {
+    if (plain.length > SEAL_FRAME_BOUND) throw new SealBroken("a frame larger than the seal carries")
+    return counted.seal(padded(plain))
+  },
+  open: async (sealed) => {
+    const plain = unpadded(await counted.open(sealed))
+    if (plain === null) throw new SealOpenBroken("a frame with no end mark")
+    return plain
+  },
+})
 
 export type DaemonSealOutcome =
   | { readonly kind: "opened"; readonly welcome: Uint8Array; readonly seal: Seal }
@@ -144,9 +180,10 @@ export const daemonSeal = async (crypto: Cryptography, key: KeyPair, hello: Uint
   const ephemeralPoint = await ownPoint(crypto, ephemeral.publicJwk)
   const fromEphemeral = await crypto.agree(ephemeral.privateJwk, phonePoint)
   if (fromEphemeral === null) return { kind: "refused", why: "the hello's point is not on the curve" }
-  const seal = sealOf(await sealersFor(crypto, "daemon", [fromStatic, fromEphemeral], concat(hello, staticPoint, ephemeralPoint)))
-  const proof = await seal.seal(new Uint8Array(0))
-  return { kind: "opened", welcome: concat(Uint8Array.of(SEAL_VERSION), staticPoint, ephemeralPoint, proof), seal }
+  const sealers = await sealersFor(crypto, "daemon", [fromStatic, fromEphemeral], concat(hello, staticPoint, ephemeralPoint))
+  const counted = countedOf(sealers)
+  const proof = await counted.seal(new Uint8Array(0))
+  return { kind: "opened", welcome: concat(Uint8Array.of(SEAL_VERSION), staticPoint, ephemeralPoint, proof), seal: sealOf(sealers.session, counted) }
 }
 
 export type PhoneHello = {
@@ -172,9 +209,10 @@ export const phoneHello = async (crypto: Cryptography, fingerprint: string): Pro
       const fromStatic = await crypto.agree(ephemeral.privateJwk, staticPoint)
       const fromEphemeral = await crypto.agree(ephemeral.privateJwk, ephemeralPoint)
       if (fromStatic === null || fromEphemeral === null) throw new SealBroken("the welcome's points are not on the curve")
-      const seal = sealOf(await sealersFor(crypto, "phone", [fromStatic, fromEphemeral], concat(hello, staticPoint, ephemeralPoint)))
-      if ((await seal.open(welcome.subarray(1 + 2 * POINT_BYTES))).length !== 0) throw new SealBroken("the welcome's proof is not empty")
-      return seal
+      const sealers = await sealersFor(crypto, "phone", [fromStatic, fromEphemeral], concat(hello, staticPoint, ephemeralPoint))
+      const counted = countedOf(sealers)
+      if ((await counted.open(welcome.subarray(1 + 2 * POINT_BYTES))).length !== 0) throw new SealBroken("the welcome's proof is not empty")
+      return sealOf(sealers.session, counted)
     },
   }
 }

@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test"
 
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
 import type { Cryptography } from "../../world/src/index"
+import { unmarking } from "../test-support/unmarking"
 import { decodeKeyPair } from "./keys"
 import { ROUTE_FRAME_BOUND } from "./relay"
 import {
   SEAL_FINGERPRINT,
   SEAL_FRAME_BOUND,
+  SEAL_STEP_ABOVE,
+  SEAL_STEPS,
   SEAL_TAG_BYTES,
   SealBroken,
   daemonSeal,
@@ -36,6 +39,13 @@ const mirrored = (bytes: Uint8Array, point: number): Uint8Array => {
   const negated = (P256_PRIME - BigInt(`0x${[...y].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`)).toString(16).padStart(64, "0")
   y.set(Uint8Array.from(negated.match(/../g) ?? [], (pair) => parseInt(pair, 16)))
   return out
+}
+
+const sealedLengths = async (lengths: readonly number[]): Promise<number[]> => {
+  const { phone } = await opened(cryptoOf())
+  const sealed: number[] = []
+  for (const length of lengths) sealed.push((await phone.seal(new Uint8Array(length).fill(7))).length - SEAL_TAG_BYTES)
+  return sealed
 }
 
 const opened = async (crypto: Cryptography) => {
@@ -91,17 +101,55 @@ describe("the handshake", () => {
     expect([again.hello, again.welcome, await again.phone.seal(text("same"))]).toEqual([first.hello, first.welcome, await first.phone.seal(text("same"))])
   })
 
-  test("what the relay carries is not what was said, and is the words and a tag", async () => {
+  test("what the relay carries is not what was said, and is as long as the seal's smallest size and a tag", async () => {
     const { phone } = await opened(cryptoOf())
     const sealed = await phone.seal(text("the board stream, in the clear"))
     expect(read(sealed)).not.toContain("board")
-    expect(sealed.length).toBe(text("the board stream, in the clear").length + SEAL_TAG_BYTES)
+    expect(sealed.length).toBe(256 + SEAL_TAG_BYTES)
+  })
+
+  test("the seal's sizes are 256 bytes, 1 KiB, 4 KiB, and then every 16 KiB", () => {
+    expect([[...SEAL_STEPS], SEAL_STEP_ABOVE]).toEqual([[256, 1024, 4096], 16384])
+  })
+
+  test("frames of any length inside one size are one length to a relay", async () => {
+    expect(await sealedLengths([0, 1, 30, 143, 187, 255])).toEqual([256, 256, 256, 256, 256, 256])
+    expect(await sealedLengths([256, 600, 1023])).toEqual([1024, 1024, 1024])
+    expect(await sealedLengths([1024, 4095])).toEqual([4096, 4096])
+    expect(await sealedLengths([4096, 16383])).toEqual([16384, 16384])
+    expect(await sealedLengths([16384, 20000, 32767, 32768])).toEqual([32768, 32768, 32768, 49152])
+  })
+
+  test("what was sealed opens as it was, whatever bytes it ends in", async () => {
+    const { phone, daemon } = await opened(cryptoOf())
+    const said = [new Uint8Array(0), Uint8Array.of(0x80), Uint8Array.of(1, 0x80, 0, 0), new Uint8Array(12), new Uint8Array(255).fill(0x80), new Uint8Array(256), new Uint8Array(70_000).fill(9)]
+    const heard: Uint8Array[] = []
+    for (const plain of said) heard.push(await daemon.open(await phone.seal(plain)))
+    expect(heard.map((plain) => [...plain])).toEqual(said.map((plain) => [...plain]))
   })
 
   test("a sealed frame of the most the seal carries still fits a route's pipe, and one byte more is refused", async () => {
-    const { phone } = await opened(cryptoOf())
-    expect((await phone.seal(new Uint8Array(SEAL_FRAME_BOUND))).length).toBe(ROUTE_FRAME_BOUND)
+    const { phone, daemon } = await opened(cryptoOf())
+    const most = await phone.seal(new Uint8Array(SEAL_FRAME_BOUND).fill(3))
+    expect(most.length).toBe(ROUTE_FRAME_BOUND)
+    expect((await daemon.open(most)).length).toBe(SEAL_FRAME_BOUND)
     await expect(phone.seal(new Uint8Array(SEAL_FRAME_BOUND + 1))).rejects.toThrow("a frame larger than the seal carries")
+  })
+
+  test("the hello and the welcome keep their lengths, and say the seal is the padded one", async () => {
+    const { hello, welcome } = await opened(cryptoOf())
+    expect([hello.length, hello[0], welcome.length, welcome[0]]).toEqual([86, 2, 147, 2])
+  })
+
+  test("a hello or a welcome of the seal from before padding is refused", async () => {
+    const crypto = cryptoOf()
+    const key = await crypto.mint("agree")
+    const phone = await phoneHello(crypto, await fingerprintOf(crypto, key.publicJwk))
+    const daemon = await daemonSeal(crypto, key, phone.hello)
+    if (daemon.kind !== "opened") throw new Error("refused")
+    const before = (bytes: Uint8Array): Uint8Array => Uint8Array.of(1, ...bytes.subarray(1))
+    expect(await daemonSeal(crypto, key, before(phone.hello))).toEqual({ kind: "refused", why: "not a hello this seal knows" })
+    await expect(phone.finish(before(daemon.welcome))).rejects.toThrow("not a welcome this seal knows")
   })
 
   test("a phone expecting another daemon is refused before any agreement", async () => {
@@ -208,6 +256,17 @@ describe("a line under attack", () => {
     const { daemon } = await opened(cryptoOf())
     await expect(daemon.open(new Uint8Array(3))).rejects.toThrow("a frame too short to be sealed")
     await expect(daemon.open(new Uint8Array(ROUTE_FRAME_BOUND + 1))).rejects.toThrow("a frame larger than the seal carries")
+  })
+
+  test("a frame the other end sealed with no end mark breaks the seal, in words", async () => {
+    const crypto = cryptoOf()
+    const key = await crypto.mint("agree")
+    const hello = await phoneHello(unmarking(crypto), await fingerprintOf(crypto, key.publicJwk))
+    const daemon = await daemonSeal(crypto, key, hello.hello)
+    if (daemon.kind !== "opened") throw new Error("refused")
+    const phone = await hello.finish(daemon.welcome)
+    await expect(daemon.seal.open(await phone.seal(text("one")))).rejects.toThrow("a frame with no end mark")
+    expect(await readSealed(daemon.seal, await phone.seal(text("two")))).toEqual({ kind: "broken", why: "The seal is broken: a frame with no end mark." })
   })
 
   test("a sealed read is a frame, or a sentence saying why the seal broke", async () => {

@@ -3,13 +3,14 @@ import { expect, test } from "bun:test"
 import { LINE_REQUEST_BYTES_BOUND } from "../../../../packages/protocol/src/phone"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPE_BACKLOG_CODE, ROUTE_PIPES_FULL_CODE, ROUTE_PIPES_PER_ROUTE, ROUTE_REFUSED_CODE } from "../../../../packages/protocol/src/relay"
 import { encodePlainControl, phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
+import { unmarking } from "../../../../packages/protocol/test-support/unmarking"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { BROKEN_CODE, BUSY_CODE, PROVE_MS, REFUSED_CODE, SEAL_OPEN_MS, SILENT_CODE } from "./door"
 import { LINK_DIAL_MS, LINK_HELLO_MS, LINK_LADDER_MS, LINK_PING_MS } from "./link"
 import { answering, NO_DATA, type Answering } from "./test-support/answering"
 import { toldRelay, type Told } from "./test-support/carried"
 import { dialledBy, greeted, HOSTILE_RELAY, NONCE, sealedOn, type Hostile } from "./test-support/hostile-relay"
-import { pipeAddressOf, type SealedClient } from "./test-support/phone"
+import { pipeAddressOf, sealedClient, type SealedClient } from "./test-support/phone"
 import { passThrough } from "./test-support/relay"
 import { stalledLink, stallingLines } from "./test-support/stalling"
 import { settle, waitFor } from "./test-support/waits"
@@ -121,6 +122,16 @@ const byPhone: readonly (readonly [Reason, number, (side: Answering) => Promise<
   ["notAControl", BROKEN_CODE, (side) => strangerSays(side, (client) => client.sendPlain(encodePlainControl(JSON.stringify({ t: "x" }))))],
   ["notAFrame", BROKEN_CODE, (side) => strangerSays(side, (client) => client.sendPlain(Uint8Array.of(9)))],
   ["tooShort", BROKEN_CODE, (side) => strangerSays(side, (client) => client.sendRaw(new Uint8Array(3)))],
+  [
+    "noEndMark",
+    BROKEN_CODE,
+    async (side) => {
+      const client = await sealedClient(side.fake.lines, unmarking(side.fake.world.crypto), side.pipes(), side.fingerprint)
+      await client.challenge()
+      client.sendPlain(encodePlainControl(JSON.stringify({ t: "x" })))
+      await client.closed
+    },
+  ],
   [
     "notNext",
     BROKEN_CODE,

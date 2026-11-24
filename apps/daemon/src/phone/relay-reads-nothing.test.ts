@@ -40,6 +40,7 @@ const STREAMED = "marker-stream-role-Hx4"
 const REFUSAL = "roles.list is not one a phone may call"
 const PAST_ONE_ACK = 70_000
 const TAG_BYTES = 16
+const SMALLEST = 256 + TAG_BYTES
 const TENDY = TendyId.spelled("t-1")
 
 const DATA: Data = {
@@ -62,6 +63,8 @@ const proofDoor = (drafts: string[]): FrontDoor => ({
     procedure("roles.list", "app", async () => []),
   ],
 })
+
+const carriedBytes = (plain: number): number => ([256, 1024, 4096].find((size) => plain < size) ?? Math.ceil((plain + 1) / 16384) * 16384) + TAG_BYTES
 
 const jsonOf = (body: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(body))
 
@@ -276,20 +279,45 @@ test("a relay that records every dial and every frame it carries, on both doors,
       read: [...fromPhone.slice(1), ...toPhone.slice(1)].filter((frame) => readable(frame, ids)).length,
     }
   })
-  const hello: Shown = { bytes: 86, version: 1, parts: [["a one-time public key", 65], ["the daemon's fingerprint", 20]] }
-  const welcome: Shown = { bytes: 147, version: 1, parts: [["the daemon's static public key", 65], ["the daemon's one-time public key", 65], ["a proof", TAG_BYTES]] }
+  const hello: Shown = { bytes: 86, version: 2, parts: [["a one-time public key", 65], ["the daemon's fingerprint", 20]] }
+  const welcome: Shown = { bytes: 147, version: 2, parts: [["the daemon's static public key", 65], ["the daemon's one-time public key", 65], ["a proof", TAG_BYTES]] }
   expect(pipes).toEqual(
     [0, 1].map((at) => ({
       hello,
       welcome,
-      fromPhone: (sentPlain[at] ?? []).map((length) => length + TAG_BYTES),
-      toPhone: (heardPlain[at] ?? []).map((length) => length + TAG_BYTES),
+      fromPhone: (sentPlain[at] ?? []).map(carriedBytes),
+      toPhone: (heardPlain[at] ?? []).map(carriedBytes),
       toDaemonIsWhatThePhoneSent: true,
       fromDaemonIsWhatThePhoneHeard: true,
       read: 0,
     })),
   )
   expect(pipes.map((one) => one.fromPhone.length > 0 && one.toPhone.length > 0)).toEqual([true, true])
+})
+
+test("three calls a phone makes, by other paths and with other inputs and answers, are frames of one length to a relay", async () => {
+  const side = await answering(passThrough, proofDoor([]))
+  const client = await side.phone()
+  await client.challenge()
+  await client.pair(await side.code(), await side.fake.world.crypto.mint("sign"), NAME, side.fingerprint)
+  await settle()
+  const line = pipeLines(side.relay.carried())[0] ?? -1
+  const passed = (): readonly number[] => (["heard", "sent"] as const).flatMap((way) => pipeBytes(side.relay.carried(), line, way).map((frame) => frame.length))
+  const calls = [
+    () => client.request("POST", "/v1/rpc/tendies.keepDraft", { tendy: TENDY, draft: INPUT }),
+    () => client.request("POST", "/v1/rpc/tendies.draft", { tendy: TENDY }),
+    () => client.request("POST", "/v1/rpc/roles.list", {}),
+  ]
+  const seen: { readonly carried: readonly number[]; readonly said: readonly number[] }[] = []
+  for (const call of calls) {
+    const before = [passed().length, client.plainSent().length, client.plainHeard().length] as const
+    await call()
+    await settle()
+    seen.push({ carried: passed().slice(before[0]), said: [...client.plainSent().slice(before[1]), ...client.plainHeard().slice(before[2])] })
+  }
+  side.owner.stop()
+  expect(seen.map((one) => [...new Set(one.carried)])).toEqual([[SMALLEST], [SMALLEST], [SMALLEST]])
+  expect(new Set(seen.map((one) => one.said.join(" "))).size).toBe(3)
 })
 
 const flipped = (frame: Uint8Array): Uint8Array => {

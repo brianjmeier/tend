@@ -3,6 +3,7 @@ import { existsSync } from "node:fs"
 import { resolve } from "node:path"
 
 import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
+import { SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES } from "../../../packages/protocol/src/seal"
 import { realWorld } from "../../../packages/world/src/real"
 import { phoneView } from "../../../packages/view/src/phone"
 import type { PhoneLine } from "../../../packages/protocol/src/phone"
@@ -34,12 +35,15 @@ test("every file the README names is in the repository", async () => {
 
 test("what the README says a relay sees names every control a relay carries, and its numbers are the code's", async () => {
   const sees = sectionOf(await readme(), "What a relay can see")
+  const flat = sees.replace(/\s+/g, " ")
   expect([
     CONTROLS.filter((control) => !sees.includes(`\`${control}\``)),
     sees.includes("an `ack` from the phone"),
     sees.includes(`a \`ping\` every ${LINK_PING_MS / 1000} seconds`),
-    sees.includes("86 bytes") && sees.includes("147 bytes") && sees.includes("plus 16 bytes"),
-  ]).toEqual([[], true, true, true])
+    sees.includes("86 bytes") && sees.includes("147 bytes") && sees.includes(`plus ${SEAL_TAG_BYTES} bytes`),
+    flat.includes(`${SEAL_STEPS[0]} bytes, ${SEAL_STEPS[1] / 1024} KiB, ${SEAL_STEPS[2] / 1024} KiB, and above that the next multiple of ${SEAL_STEP_ABOVE / 1024} KiB`),
+    flat.includes(`Anything under ${SEAL_STEPS[0]} bytes is one size`) && flat.includes(`${SEAL_STEPS[0] + SEAL_TAG_BYTES} bytes`),
+  ]).toEqual([[], true, true, true, true, true])
 })
 
 test("the words the README quotes as a daemon's are on the daemon's closed list, the relay's are the relay's, and the tests it names are there by those names", async () => {
