@@ -192,9 +192,15 @@ export const listeners = (options: ListenersOptions): Listeners => {
   let stopped = false
 
   const noted = (unit: Listening, change: (ran: Ran) => Ran): void => {
+    const kept = { now: false }
     void writer
-      .commit((doc) => new Map([[unit.ran, ranJson(change(ranIn(doc.part(unit.ran))))]]))
-      .then(touched)
+      .commit((doc) => {
+        kept.now = units.has(unit.key)
+        return kept.now ? new Map([[unit.ran, ranJson(change(ranIn(doc.part(unit.ran))))]]) : new Map()
+      })
+      .then(() => {
+        if (kept.now) touched()
+      })
       .catch((error: unknown) => report(`the listener ${titleOf(unit)} could not keep what it last did`, error))
   }
 

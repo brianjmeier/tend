@@ -366,6 +366,23 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await d.stop()
   })
 
+  test("a Tendy that takes another role while its listener's when still runs keeps no record of that listener once the when answers", async () => {
+    const t = tallied()
+    const answered = { now: (seen: Json): void => {} }
+    t.answer = () => new Promise<Json>((resolve) => {
+      answered.now = resolve
+    })
+    const d = await daemonOf(registryOf([tally("v1", t, "look")], [picking(GARDENER, []), picking("stocker", ["tally.count"]), picking("idler", [])]))
+    await stepped(d, MINUTE)
+    expect(t.looks).toHaveLength(1)
+    d.roster.put({ ...stocker, role: RoleId.spelled("idler") })
+    await settle()
+    answered.now(true)
+    await settle()
+    expect(partsOn(d, STOCKER)).toEqual([])
+    await d.stop()
+  })
+
   test("a last look kept under the old key, one per toolkit, goes in the write that first keeps the Tendy's own", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([entry(HOME, GARDENER, null), stocker])
