@@ -1,5 +1,5 @@
 import { hand, type Hand } from "./answer"
-import { at, flag, nullable, struct, text, union, whole, type At } from "./decode"
+import { at, flag, list, nullable, struct, text, union, whole, type At } from "./decode"
 import { ResultId, RoleId, SkillName, TendyId, ToolkitId } from "./ids"
 import { workState, type WorkState } from "./state"
 
@@ -105,3 +105,25 @@ export const archivedLine = struct<ArchivedLine>({
   deletion: nullable(deletion),
   leaves,
 })
+
+export type HeldFrom = { readonly kind: "role" } | { readonly kind: "base" } | { readonly kind: "garden"; readonly at: TendyId } | { readonly kind: "handed"; readonly part: string; readonly by: TendyId }
+
+export type HeldToolkit = { readonly toolkit: ToolkitId; readonly name: string; readonly from: readonly HeldFrom[] }
+
+export type ListenerFailed = { readonly at: At; readonly what: string; readonly why: string }
+
+export type ListenerRan = { readonly listener: string; readonly looked: At | null; readonly acted: At | null; readonly failed: ListenerFailed | null }
+
+export type TendyHolds = { readonly toolkits: readonly HeldToolkit[]; readonly listeners: readonly ListenerRan[] }
+
+export const HOLDS_NOTHING: TendyHolds = { toolkits: [], listeners: [] }
+
+const heldFrom = union<HeldFrom>({ role: {}, base: {}, garden: { at: TendyId }, handed: { part: text, by: TendyId } })
+
+const heldToolkit = struct<HeldToolkit>({ toolkit: ToolkitId, name: text, from: list(heldFrom) })
+
+const listenerFailed = struct<ListenerFailed>({ at, what: text, why: text })
+
+export const listenerRan = struct<ListenerRan>({ listener: text, looked: nullable(at), acted: nullable(at), failed: nullable(listenerFailed) })
+
+export const tendyHolds = struct<TendyHolds>({ toolkits: list(heldToolkit), listeners: list(listenerRan) })
