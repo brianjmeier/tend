@@ -7,6 +7,7 @@ import { defineRole, defineToolkit, done, fill } from "../../../../packages/tend
 import { boardOfRole, componentOf } from "../../../../packages/tend/src/starts"
 import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
+import { MAIN_REGIONS } from "../../../../packages/protocol/test-support/garden-boards"
 import { entries, foldersOf, loadRegistry, toolkitsPicked, type Folder, type Loaded, type Registry } from "./index"
 
 const REVIEW = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
@@ -279,24 +280,16 @@ describe("the registry", () => {
 
   test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components", async () => {
     const shipped = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../../..")], []))
-    const garden = [
-      { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
-      { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-      { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
-    ]
     const before: Readonly<Record<string, readonly Region[]>> = {
-      builder: garden,
-      fixer: [...garden, { id: "landable", title: "May merge", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("pr.landable") }],
-      gardener: [
-        { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
-        { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-      ],
-      reviewer: garden,
-      "safety-reviewer": garden,
+      builder: MAIN_REGIONS.garden,
+      fixer: MAIN_REGIONS["pull-request"],
+      gardener: MAIN_REGIONS.home,
+      reviewer: MAIN_REGIONS.garden,
+      "safety-reviewer": MAIN_REGIONS.garden,
     }
     const after = Object.fromEntries(shipped.roles().map((info) => [info.id, componentOf(shipped, boardOfRole(shipped.role(info.id)!)!)]))
     expect(after).toEqual(before as never)
-    expect(["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy", "pr.pull-request"].map((id) => componentOf(shipped, ComponentId.spelled(id))?.length ?? null)).toEqual([2, 3, 0, 5, 3, 4])
+    expect(["home", "garden", "blank", "agent", "code-tendy", "pull-request"].map((name) => componentOf(shipped, ComponentId.spelled(name === "pull-request" ? "pr.pull-request" : `board.${name}`)))).toEqual([MAIN_REGIONS.home, MAIN_REGIONS.garden, MAIN_REGIONS.blank, MAIN_REGIONS.agent, MAIN_REGIONS["code-tendy"], MAIN_REGIONS["pull-request"]] as never)
   })
 
   test("refuses a component that binds a source no loaded toolkit publishes, and a role that names a component nothing declares, naming each file", async () => {

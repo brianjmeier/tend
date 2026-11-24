@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, doneAll, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { garden } from "tend/testing"
 
-import { STARTING } from "../../packages/protocol/test-support/garden-boards"
+import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
 import board, { DRAWN_BY_A_TENDY } from "./index"
 
@@ -276,8 +276,9 @@ describe("admission", () => {
 })
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, and the sample the app's tests draw is the same as the three it shows", () => {
-    expect(Object.keys(board.components)).toEqual(["home", "garden", "blank", "agent", "code-tendy"])
-    expect([board.components.home, board.components.garden, board.components.blank]).toEqual([STARTING.home.regions, STARTING.garden.regions, STARTING.blank.regions] as never)
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from", () => {
+    const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
+    expect(Object.keys(board.components)).toEqual([...names])
+    names.forEach((name) => expect([name, board.components[name]]).toEqual([name, MAIN_REGIONS[name]] as never))
   })
 })

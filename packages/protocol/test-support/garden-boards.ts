@@ -1,6 +1,6 @@
-import { own } from "../src/garden-starter-boards"
+import { own, shippedBoard } from "../src/garden-starter-boards"
 import { lockedBoard, type GardenBoard } from "../src/garden-board"
-import { editTemplate, type Edited, type Parsed, type SourceCatalogue, type Template } from "../src/garden-template"
+import { editTemplate, type Edited, type Parsed, type Region, type SourceCatalogue, type Template } from "../src/garden-template"
 
 export const CATALOGUE: SourceCatalogue = {
   "garden.tendy": { shape: "tendy", params: ["garden"] },
@@ -54,23 +54,35 @@ export const addedOneByOne = (template: { readonly id: string; readonly regions:
     return outcome.kind === "refused" ? outcome : { kind: "template", template: outcome.template }
   }, { kind: "template", template: { id: template.id, regions: [] } })
 
-export const STARTING = {
-  home: {
-    id: "board.home",
-    regions: [
-      { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
-      { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-    ],
-  },
-  garden: {
-    id: "board.garden",
-    regions: [
-      { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
-      { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-      { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
-    ],
-  },
-  blank: { id: "board.blank", regions: [] },
-} as const satisfies Readonly<Record<string, Template>>
+export const MAIN_REGIONS = {
+  home: [
+    { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
+    { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+  ],
+  garden: [
+    { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
+    { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+  ],
+  "pull-request": [
+    { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
+    { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+    { id: "landable", title: "May merge", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("pr.landable") },
+  ],
+  blank: [],
+  agent: [
+    { id: "header", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
+    { id: "asks", title: "Needs you", area: { column: 1, row: 2, columns: 6, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    { id: "chat", title: null, area: { column: 7, row: 2, columns: 6, rows: 3 }, component: "conversation", source: own("garden.conversation") },
+    { id: "card", title: null, area: { column: 1, row: 3, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "card" } } },
+    { id: "helpers", title: "Helpers", area: { column: 1, row: 4, columns: 6, rows: 1 }, component: "tendies-started", source: own("garden.tendies") },
+  ],
+  "code-tendy": [
+    { id: "state", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "tendy-header", source: own("garden.tendy") },
+    { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: own("garden.running") },
+    { id: "decisions", title: "Decisions", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "decisions" } } },
+  ],
+} as const satisfies Readonly<Record<string, readonly Region[]>>
 
-export const startingBoard = (name: keyof typeof STARTING): GardenBoard => lockedBoard(structuredClone(STARTING[name]) as Template)
+export const startingBoard = shippedBoard
