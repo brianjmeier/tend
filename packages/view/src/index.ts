@@ -42,7 +42,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly board: GardenBoard
   readonly troubles: readonly RegionTrouble[]
   readonly components: readonly ListedComponent[]
-  readonly holds: TendyHolds
+  readonly holds: TendyHolds | null
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }

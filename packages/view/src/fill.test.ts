@@ -841,7 +841,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
     looking: { kind: "looks" },
   }
   const fern: TendyHolds = { toolkits: [kit("garden", "Garden", [{ kind: "base" }]), kit("crew", "Crew", [{ kind: "role" }])], listeners: [], looking: { kind: "stopped", garden: JUNIPER } }
-  const holding = (data: Data, tendy: TendyId, holds: TendyHolds): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === tendy ? { ...each, holds } : each)) })
+  const holding = (data: Data, tendy: TendyId, holds: TendyHolds | null): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === tendy ? { ...each, holds } : each)) })
   const withHolds = (data: Data): Data => holding(holding(onBoard(data, FERN, withRegions(boardOf(data, opened(FERN))!, [HOLDS])), FERN, fern), EMBER, ember)
 
   test("each Tendy of the garden is a group: the garden's own Tendy first; a toolkit held beyond the role says why in words, and listeners say when they looked and acted, a failure since their last look in the trouble voice", () => {
@@ -863,7 +863,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
           { key: "lamp", name: "Lamp", why: "a Tendy that has ended handed it the keeper part" },
         ],
       },
-      { kind: "only", words: "Holds no toolkit." },
+      { kind: "only", words: "Holds only what every Safety reviewer holds." },
     ])
     expect(view.tendies[1]!.listeners).toEqual([
       { key: "pr.watch", says: "pr.watch looks every 5s and last acted 1h ago.", failed: null, trouble: false },
@@ -885,6 +885,11 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       [null, null, "Automations are off in a garden not listed here, so ember's listeners do not look.", null],
     ])
     expect(viewOf(filled(holding(data, EMBER, { ...ember, listeners: [] }), opened(FERN)), "holds", "holds").says).toBe("Nothing here runs on the clock.")
+  })
+
+  test("a Tendy whose daemon is older than this listing is said to run an older Tend, not to hold nothing", () => {
+    const view = viewOf(filled(holding(withHolds(fixture()), EMBER, null), opened(FERN)), "holds", "holds")
+    expect(view.tendies[1]).toMatchObject({ name: "ember", held: { kind: "only", words: "devbox runs an older Tend, so what ember holds is not shown." }, stopped: null, listeners: [] })
   })
 
   test("on Home's board it is Home's own Tendy and the Tendies standing in Home, named Home", () => {

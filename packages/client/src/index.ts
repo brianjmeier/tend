@@ -112,7 +112,7 @@ export const tendy = struct<Tendy>({
   board: gardenBoard,
   troubles: list(regionTrouble),
   components: list(listedComponent),
-  holds: tendyHolds,
+  holds: nullable(tendyHolds),
 })
 
 export const drawn = madeOrUnknown(struct<Drawn>({ by: TendyId, region: RegionId, view, made: maker }))

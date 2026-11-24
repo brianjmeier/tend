@@ -1,9 +1,10 @@
-import type { HeldFrom, HeldToolkit, ListenerRan, TendyId } from "../../protocol/src/index"
+import type { HeldFrom, HeldToolkit, ListenerRan, TendyHolds, TendyId } from "../../protocol/src/index"
 import { ageOf, spanWords } from "./age"
 import type { HeldLine, HeldView, HoldingView, HoldsView, ListenerLine, Palette, Tendy } from "./index"
 
 export type HoldsWords = {
   readonly garden: string
+  readonly machineOf: (tendy: Tendy) => string
   readonly nameOf: (tendy: TendyId) => string | null
   readonly roleName: (tendy: Tendy) => string
   readonly paletteOf: (tendy: Tendy) => Palette
@@ -22,7 +23,7 @@ const whyWords = (words: HoldsWords, role: string, from: HeldFrom): string => {
 const isOwn = (from: HeldFrom): boolean => from.kind === "role" || from.kind === "base"
 
 const heldOf = (words: HoldsWords, role: string, toolkits: readonly HeldToolkit[]): HeldView => {
-  if (toolkits.length === 0) return { kind: "only", words: "Holds no toolkit." }
+  if (toolkits.length === 0) return { kind: "only", words: `Holds only what every ${role} holds.` }
   if (toolkits.every((one) => one.from.every(isOwn))) return { kind: "only", words: `Holds only what every ${role} holds: ${toolkits.map((one) => one.name).join(", ")}.` }
   return { kind: "each", toolkits: toolkits.map((one): HeldLine => ({ key: one.toolkit, name: one.name, why: one.from.map((from) => whyWords(words, role, from)).join(", and ") })) }
 }
@@ -47,15 +48,17 @@ const listenerOf = (ran: ListenerRan, now: number): ListenerLine => ({
 
 const UNLISTED_GARDEN = "a garden not listed here"
 
-const stoppedOf = (words: HoldsWords, tendy: Tendy, name: string): string | null => {
-  const looking = tendy.holds.looking
-  if (tendy.holds.listeners.length === 0 || looking.kind === "looks") return null
+const stoppedOf = (words: HoldsWords, holds: TendyHolds, name: string): string | null => {
+  const looking = holds.looking
+  if (holds.listeners.length === 0 || looking.kind === "looks") return null
   return `Automations are off in ${words.nameOf(looking.garden) ?? UNLISTED_GARDEN}, so ${name}'s listeners do not look.`
 }
 
 const holdingOf = (words: HoldsWords, tendy: Tendy, name: string): HoldingView => {
   const role = words.roleName(tendy)
-  return { tendy: tendy.id, name, role, palette: words.paletteOf(tendy), held: heldOf(words, role, tendy.holds.toolkits), stopped: stoppedOf(words, tendy, name), listeners: tendy.holds.listeners.map((ran) => listenerOf(ran, words.now)) }
+  const shown = { tendy: tendy.id, name, role, palette: words.paletteOf(tendy) }
+  if (tendy.holds === null) return { ...shown, held: { kind: "only", words: `${words.machineOf(tendy)} runs an older Tend, so what ${name} holds is not shown.` }, stopped: null, listeners: [] }
+  return { ...shown, held: heldOf(words, role, tendy.holds.toolkits), stopped: stoppedOf(words, tendy.holds, name), listeners: tendy.holds.listeners.map((ran) => listenerOf(ran, words.now)) }
 }
 
 const saidOf = (listening: boolean): string | null => (listening ? null : "Nothing here runs on the clock.")

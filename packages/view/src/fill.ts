@@ -238,7 +238,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     said: lineOf(owner),
   }
   const holds = holdsViewOf(
-    { garden: header.name, nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleName: (tendy) => roleName(tendy.role), paletteOf: (tendy) => paletteFor(tendy.role), now },
+    { garden: header.name, machineOf: (tendy) => machineWords(data, tendy.machine), nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleName: (tendy) => roleName(tendy.role), paletteOf: (tendy) => paletteFor(tendy.role), now },
     owner,
     childrenOf(owner.id),
   )
