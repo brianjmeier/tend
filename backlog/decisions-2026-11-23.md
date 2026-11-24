@@ -164,6 +164,20 @@ Nothing changes for you until you turn `pr.readFirst` on.
 | D6 | One reader per pull request, ended by code when nothing waits, and started again when something does. | One reader per finding; or one that lives as long as the pull request. | Per finding pays for a fresh start each time. One that lives on holds a seat and a conversation for nothing. | The claim in `toolkits/pr/reading.ts`. |
 | D7 | The reader keeps its program's own tools, behind Safety, for now. | Holding the block until a role can be started with none. | Taking a program's own tools away is a change to how every program is launched, and a block of its own. Until it lands the setting is off (D1) and not recommended. | The next block: "a role with none of its program's own tools". |
 
+## What a garden's Tendies hold (BOARD-1, BOARD-2)
+
+Built, reviewed by an agent that did not build it, fixed, and on `main`.
+It shows on a board only where a role's board has the component `holds`.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| B1 | A listener's look moves nothing on the page; its first look, an act and a failure do. | Sending the listing again on every look, as first built. | The databases listener looks every five seconds, so every open board, and every linked machine, was sent again every five seconds for a time nobody reads. | One line in `noted` in `apps/daemon/src/listeners/index.ts`. |
+| B2 | The page says how often a listener looks, and never how long ago it last looked or that it is overdue. | "Looked 12s ago", or an "overdue" mark the page works out. | With B1 the page's copy of the last look goes stale after one interval, so either sentence would turn false by itself. | Needs a look to move the page again, which B1 took away. |
+| B3 | The daemon says whether each Tendy's listeners look, with the garden that stops them. | The page reading the automations setting of each garden above. | The page's rule and the daemon's rule could disagree, and the daemon's is the one that stops a look. | None needed. |
+| B4 | A failure's words are kept cut at 300 characters. | Keeping them whole. | A crash can carry thousands of characters into the state document and across the link on every listing. | One bound in the listeners module. |
+| B5 | A Tendy on a machine that runs an older Tend shows a sentence, not an empty list. | Reading a missing answer as "holds nothing". | "Holds nothing" would be a false statement about a Tendy that holds things. | None needed. |
+| B6 | A listener is named on the page by its toolkit's or role's name and its own id ("Databases · build"). | The dotted id (`databases.build`). | No raw id on a surface a person reads. | The record carries where the listener is from; the view resolves the name. |
+
 ## The phone and the iPad
 
 You were asked these eight on 23 November and answered "continue until you

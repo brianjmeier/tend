@@ -1077,6 +1077,28 @@ review-loop                       started by a call; belongs to the Tendy that c
   machine is answered by the daemon that hosts it, through the listing.
 - **Check:** `apps/daemon/src/boards/index.test.ts`,
   `apps/daemon/src/listeners/index.test.ts`.
+- **Built on 24 November,** reviewed by an agent that did not build it,
+  and fixed.
+  - **The source is `garden.holds`.** Each Tendy's line carries what it
+    holds: every toolkit with why (every role holds it, its role holds
+    it, a garden's setting adds it, or a Tendy handed it a part), and
+    every listener with how often it looks, when it last acted and its
+    last failure.
+  - **A listener's record is kept per Tendy** under `listeners/ran`:
+    looked, acted, and the last failure with its time, what failed and
+    why, cut at 300 characters. A record ends with its listener: a late
+    answer does not bring one back.
+  - **A look moves nothing on the page.** A listener that looks every
+    five seconds would otherwise send every board again every five
+    seconds. Only its first look, an act and a failure do. So the page
+    says how often a listener looks and never how long ago it looked.
+  - **A look skipped because the last one still runs is not a look.**
+  - **The daemon says whether a Tendy's listeners look,** by the same
+    function that stops them when automations are off in its garden or
+    one above it; the page does not work it out.
+  - **Another machine:** the daemon that hosts a garden answers what its
+    Tendies hold, through the listing. One that runs an older Tend
+    answers nothing for it, and the page says so.
 - **Needs:** CARRY-2, HAND-1.
 
 ### BOARD-2. The region
@@ -1084,6 +1106,25 @@ review-loop                       started by a call; belongs to the Tendy that c
 - **Changes:** one catalogue component that draws the source.
 - **Check:** `packages/view/src/fill.test.ts`; a test beside
   `apps/app/src/regions/regions.tsx`. Demo.
+- **Built on 24 November.** The component is `holds`.
+  - **Each Tendy is a heading and its lines:** what it holds beyond its
+    role, each with why ("the setting of Shelf adds it to the Builders
+    inside it", "Home handed it the reviewer part"), or "Holds only
+    what every Builder holds."
+  - **Each listener is named by its toolkit or role, never by an id,**
+    and says "looks every 5s and last acted 3m ago", "has not acted
+    yet" or "has not looked yet". Its last failure sits under it in the
+    words that were kept.
+  - **Automations off is said once per Tendy with listeners:**
+    "Automations are off in Shelf, so Builder's listeners do not look."
+  - **A garden with no listener** says "No Tendy here has a listener."
+  - **To see it with nothing real:** the board `greeting.desk` in
+    `tests/own` has the region "Held here". Seen on a scratch daemon
+    with four Tendies and three listeners, wide, narrow and dark; a
+    failure line and another machine's Tendies by tests only.
+  - **Left:** a failure's kept words still name the listener by its
+    dotted id ("follow-ups.due crashed: …") under a row that names it
+    in words; a role's plural adds an "s". **Demo owed.**
 - **Ticket for BOARD-1 and BOARD-2:** OWN-05.
 
 ## Components
