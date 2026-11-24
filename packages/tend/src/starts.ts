@@ -1,6 +1,7 @@
-import { closest, lockedBoard, nameOfComponent, toolkitOfComponent, type ComponentId, type GardenBoard, type Region, type RoleId, type TendyId } from "../../protocol/src/index"
+import { closest, componentId, lockedBoard, nameOfComponent, toolkitOfComponent, type ComponentId, type GardenBoard, type Region, type RoleId, type TendyId } from "../../protocol/src/index"
 import type { Code } from "./holding"
 import type { Role, UnplacedBoard } from "./role"
+import type { Toolkit } from "./toolkit"
 
 export type Starts = { readonly role: RoleId; readonly component: ComponentId }
 
@@ -17,6 +18,14 @@ export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): reado
 }
 
 const NO_ROLE = "none"
+
+export const declaredComponents = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => [...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => componentId(toolkit.id, name)))
+
+export const startRefusal = (roles: readonly RoleId[], toolkits: readonly Toolkit[], pair: Starts): string | null => {
+  if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to start its board from ${pair.component}: the closest are ${closest(pair.role, roles).join(", ")}`
+  const declared = declaredComponents(toolkits)
+  return declared.includes(pair.component) ? null : `no loaded toolkit declares the component ${JSON.stringify(pair.component)}: the closest are ${closest(pair.component, declared).join(", ")}`
+}
 
 export const boardOfRole = (role: Pick<Role, "board">): ComponentId | null => (typeof role.board === "string" ? role.board : null)
 

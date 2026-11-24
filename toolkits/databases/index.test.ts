@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, type Answer, type Json, type Role, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, type Answer, type Json, type Role, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import builder from "../../roles/builder/index"
 import fixer from "../../roles/fixer/index"
+import pr from "../pr/index"
 import databases, { BUILD_LOOK_MS, IDLE_LOOK_MS } from "./index"
 import { BLOCK_BEGIN, BLOCK_END } from "./checkout"
 import { ANSWER_LIMIT_MS, excludedFor, SEED_LIMIT_MS, START_LIMIT_MS, STOP_LIMIT_MS } from "./supabase"
@@ -95,8 +96,10 @@ const scriptUp = (g: Planted): void => {
 
 const notUpOnce = (g: Planted, tendy: string): void => g.world.processes.scriptOnce("supabase", ["status", "-o", "json", "--workdir", workdirOf(tendy)], ends(1, "", "supabase start is not running.\n"))
 
+const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { "pull-request": pr.components["pull-request"]! }, ended: async () => {} })
+
 const planted = (roles: readonly Role[]) => {
-  const g = garden({ toolkits: [databases], roles })
+  const g = garden({ toolkits: [databases, PR_BOARD], roles })
   g.choose("databases.folder", FOLDER)
   scriptUp(g)
   return g

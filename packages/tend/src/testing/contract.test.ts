@@ -45,10 +45,11 @@ contract.naming(naming)
 
 const proposing: MakeProposingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
-  return { home: g.home, wear: g.wear, press: (call, input) => g.press(g.home).call(call, input), board: g.board }
+  return { home: g.home, wear: g.wear, press: (call, input) => g.press(g.home).call(call, input), board: g.board, startFrom: async (garden, role, component) => g.startFrom(garden, role, component) }
 }
 
 contract.proposals(proposing)
+contract.boardStarts(proposing)
 
 const commenting: MakeCommentingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })

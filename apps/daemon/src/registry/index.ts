@@ -1,11 +1,11 @@
-import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, parseTemplate, type ComponentId, type FolderNames, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
+import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, parseTemplate, type FolderNames, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { openPicksOf, roleHeld, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
-import { boardRefusal } from "../../../../packages/tend/src/starts"
+import { boardRefusal, declaredComponents } from "../../../../packages/tend/src/starts"
 import { callName, sourceName, toolOf, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, type Files } from "../../../../packages/world/src/index"
@@ -192,7 +192,6 @@ export const loadedSources = (toolkits: Iterable<Toolkit>): SourceCatalogue => (
   ...CORE_SOURCES,
 })
 
-const componentsOf = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => [...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => componentId(toolkit.id, name)))
 
 const componentRefusals = (toolkit: Toolkit, sources: SourceCatalogue): readonly string[] =>
   Object.keys(toolkit.components).flatMap((name) => {
@@ -229,7 +228,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     if (held.length > 0) throw new Refused(held.join("; "))
     const carried = [...found.values()].flatMap(({ path, value }) => value.carries.flatMap((id) => carryRefusal(toolkits, value.id, id).map((why) => `${path}: ${why}`)))
     if (carried.length > 0) throw new Refused(carried.join("; "))
-    const declared = componentsOf(toolkits.values())
+    const declared = declaredComponents(toolkits.values())
     const unstarted = [...found.values()].flatMap(({ path, value }) => {
       const why = boardRefusal(value, declared)
       return why === null ? [] : [`${path}: ${why}`]

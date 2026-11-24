@@ -1,11 +1,11 @@
-import { closest, ComponentId, componentId, isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type ListItem, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
+import { ComponentId, isRecord, RoleId, SettingId, writeAt, type Answer, type Automations, type Json, type ListControl, type ListedSetting, type ListItem, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { carriable, carriedRefusal, carriedWhy, type Carried, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { ToolkitId } from "../../../../packages/tend/src/ids"
-import { componentOf, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
+import { startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
 import { laddersIn, unlistedRefusal } from "../models/index"
@@ -144,14 +144,6 @@ export const startsIn = (value: SettingValue | null): readonly Starts[] => pairs
 
 export const keptStarts = (items: readonly ListItem[]): readonly KeptStart[] => keptPairs(STARTS, items)
 
-const startRefusal = (registry: Registry, pair: Starts): string | null => {
-  const roles = registry.roles().map((info) => info.id)
-  if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to start its board from ${pair.component}: the closest are ${closest(pair.role, roles).join(", ")}`
-  if (componentOf(registry, pair.component) !== null) return null
-  const declared = registry.toolkits().flatMap((toolkit) => Object.keys(toolkit.components).map((name) => componentId(toolkit.id, name)))
-  return `no loaded toolkit declares the component ${JSON.stringify(pair.component)}: the closest are ${closest(pair.component, declared).join(", ")}`
-}
-
 export const safetyOf = (value: SettingValue | null): Safety => ((value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing")
 
 export const automationsOf = (value: SettingValue | null): Automations => ((value?.chosen ?? value?.default) === "on" ? "on" : "off")
@@ -195,7 +187,7 @@ export const gardenWrite =
       if (refusing !== null) return refused("invalid", `${id} cannot take that value: ${refusing}`)
     }
     if (id === ROLES_BOARD) {
-      const refusing = newPairRefusal(STARTS, settings, garden, writtenValue(settings.read(garden, id), path, value), (pair) => startRefusal(registry(), pair))
+      const refusing = newPairRefusal(STARTS, settings, garden, writtenValue(settings.read(garden, id), path, value), (pair) => startRefusal(registry().roles().map((info) => info.id), registry().toolkits(), pair))
       if (refusing !== null) return refused("invalid", `${id} cannot take that value: ${refusing}`)
     }
     if (id === MODELS_LADDERS) {

@@ -1,5 +1,6 @@
 import {
   AUTOMATIONS_OPTIONS,
+  BOARD_COMPONENTS,
   askerOf,
   closest,
   CORE_SOURCES,
@@ -20,6 +21,7 @@ import {
   type Ask,
   type AskId,
   type CheckId,
+  type ComponentId,
   type Control,
   type GardenBoard,
   type Hand,
@@ -49,7 +51,7 @@ import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
-import { type Toolkit } from "../toolkit"
+import { defineToolkit, type Toolkit } from "../toolkit"
 import { toolOf, callName, sourceName, toolkitOf, CallName, type ToolName, type ListenerId, type PartName, type ToolkitId } from "../ids"
 import {
   coveredFor,
@@ -77,7 +79,7 @@ import {
 } from "../ports"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
-import { startedBoard } from "../starts"
+import { boardRefusal, declaredComponents, startedBoard, startRefusal, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -146,6 +148,7 @@ export type Garden = RoleBook & Holding & {
   restart(): void
   breakOnce(what: Breakable, after: number): void
   carry(garden: TendyId, role: string, toolkit: string): Answer
+  startFrom(garden: TendyId, role: string, component: string): Answer
   swap(declaration: { readonly kind: "toolkit"; readonly toolkit: Toolkit } | { readonly kind: "role"; readonly role: Role }): void
   record(): Recorded
   keys(toolkit: string): Promise<readonly string[]>
@@ -157,6 +160,10 @@ export type Planted = { readonly toolkits: readonly Toolkit[]; readonly roles: r
 const HOST: MachineId = parseMachineId("mac") as MachineId
 
 const HOME = TendyId.spelled("t-home")
+
+const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: BOARD_COMPONENTS, ended: async () => {} })
+
+export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_TOOLKIT.id) ? toolkits : [...toolkits, BOARD_TOOLKIT])
 
 const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
@@ -250,7 +257,7 @@ const makerOf = (caller: Caller, toolkit: ToolkitId | null): Maker => {
 
 export const garden = (planted: Planted): Garden => {
   const fake = fakeWorld(FAKE_START)
-  const toolkits = unique("toolkit", planted.toolkits) as Map<ToolkitId, Toolkit>
+  const toolkits = unique("toolkit", withBoards(planted.toolkits)) as Map<ToolkitId, Toolkit>
   const base = baseCalls(toolkits.values())
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
@@ -259,6 +266,10 @@ export const garden = (planted: Planted): Garden => {
       throw new Error(basePickWords(role.id, call))
     }),
   )
+  given.forEach((role) => {
+    const unstarted = boardRefusal(role, declaredComponents(toolkits.values()))
+    if (unstarted !== null) throw new Error(unstarted)
+  })
   const roles = new Map([...given].map(([id, role]) => [id, holdingBase(role, base)]))
   const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses }> =>
     new Map([
@@ -342,6 +353,8 @@ export const garden = (planted: Planted): Garden => {
   const code: Code = { role: (id) => roles.get(id) ?? null, toolkit: (id) => toolkits.get(id) ?? null }
   const carried = new Map<TendyId, readonly Carried[]>()
   const carriedOver = (entry: RosterEntry): readonly KeptCarry[] => [entry.id, ...gardensAbove(roster.roster(), entry.id)].flatMap((at) => (carried.get(at) ?? []).map((pair) => ({ ...pair, at })))
+  const started = new Map<TendyId, readonly Starts[]>()
+  const startsOver = (tendy: TendyId): readonly KeptStart[] => [tendy, ...gardensAbove(roster.roster(), tendy)].flatMap((at) => (started.get(at) ?? []).map((pair) => ({ ...pair, at })))
   const handed = new Map<TendyId, readonly Handed[]>()
   const handedTo = (tendy: TendyId): readonly Handed[] => handed.get(tendy) ?? []
   const held = holding(() => code, carriedOver, (entry) => handedTo(entry.id))
@@ -373,6 +386,14 @@ export const garden = (planted: Planted): Garden => {
     if (refusing !== null) return refused("invalid", `roles.carry cannot take that value: ${refusing}`)
     carried.set(garden, [...(carried.get(garden) ?? []), pair])
     return done("written", "roles.carry")
+  }
+  const startFromNow = (garden: TendyId, role: string, component: string): Answer => {
+    entryOf(garden)
+    const pair = { role: role as RoleId, component: component as ComponentId }
+    const refusing = startRefusal([...roles.keys()], [...toolkits.values()], pair)
+    if (refusing !== null) return refused("invalid", `roles.board cannot take that value: ${refusing}`)
+    started.set(garden, [...(started.get(garden) ?? []), pair])
+    return done("written", "roles.board")
   }
   const briefFor = (to: RoleId, brief: string, under: TendyId, handing: readonly Handed[]): Answer | null =>
     briefRefusal(
@@ -620,7 +641,7 @@ export const garden = (planted: Planted): Garden => {
 
   const toolSources = (): SourceCatalogue =>
     Object.fromEntries([...toolkits.values()].flatMap((toolkit) => toolkit.publishes.map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: [] }] as const)))
-  const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, [])
+  const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOver(tendy))
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
     roles: () => [...roles.keys()].sort(),
@@ -1069,5 +1090,6 @@ export const garden = (planted: Planted): Garden => {
     holds: held.holds,
     starting: held.starting,
     carry: carryNow,
+    startFrom: startFromNow,
   }
 }

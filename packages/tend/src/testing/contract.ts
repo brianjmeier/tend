@@ -67,6 +67,7 @@ export type ProposingBench = {
   wear(role: string): Tend | Promise<Tend>
   press(call: string, input: Json): Promise<Answer>
   board(tendy: TendyId): GardenBoard
+  startFrom(garden: TendyId, role: string, component: string): Promise<Answer>
 }
 
 export type PressingBench = {
@@ -1218,6 +1219,45 @@ export const proposals = (make: MakeProposingBench): void => {
       const answer = await planner.call("plan.torn", {})
       expect(kindOf(answer)).toBe("invalid")
       expect(b.board(tendyOf(planner)).proposals).toEqual([])
+    })
+  })
+}
+
+export const boardStarts = (make: MakeProposingBench): void => {
+  describe("the component a board starts from", () => {
+    const desks = defineToolkit({
+      id: "desks",
+      name: "Desks",
+      settings: [],
+      secrets: [],
+      tools: {},
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: {},
+      components: {
+        plain: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }],
+        wide: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 2 }, component: "canvas", source: { name: "garden.canvas", params: {} } }],
+      },
+      ended: async () => {},
+    })
+    const desked = (id: string, board: string): Role => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" } })
+
+    test("a role's board starts from the component it names, a pair a garden keeps starts the board of every Tendy of that role there that nobody locked, and a pair naming what no toolkit declares is refused in words", async () => {
+      const b = await make([desks], [desked("planner", "desks.plain"), desked("writer", "board.garden")])
+      const planner = await b.wear("planner")
+      const writer = await b.wear("writer")
+      const before = [b.board(tendyOf(planner)).template, b.board(tendyOf(writer)).template.id]
+      const written = await b.startFrom(b.home, "planner", "desks.wide")
+      const gone = await b.startFrom(b.home, "planner", "desks.gone")
+      expect([before, kindOf(written), b.board(tendyOf(planner)).template, b.board(tendyOf(writer)).template.id, gone]).toEqual([
+        [{ id: "desks.plain", regions: desks.components.plain }, "board.garden"],
+        "done",
+        { id: "desks.wide", regions: desks.components.wide },
+        "board.garden",
+        refused("invalid", 'roles.board cannot take that value: no loaded toolkit declares the component "desks.gone": the closest are desks.plain, desks.wide, board.home'),
+      ] as never)
     })
   })
 }

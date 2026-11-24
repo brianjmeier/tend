@@ -10,13 +10,13 @@ import { done, refused } from "../../../../../packages/tend/src/answers"
 import { type Listener } from "../../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../../packages/tend/src/role"
 import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
-import board from "../../../../../toolkits/board/index"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { startersOf } from "../../../../../packages/tend/src/helpers"
 import { toolOf, ListenerId, toolkitOf } from "../../../../../packages/tend/src/ids"
 import { openPicksOf, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
+import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { writtenBy } from "../written"
 import { openTend, wordsOf, type Tend } from "../../../../../packages/tend/src/tend"
 import type { Acted, CommentingBench, Looked, MakeBench, MakeCommentingBench, MakeNamingBench, MakePressingBench, MakeProposingBench, NamingBench, PressingBench, ProposingBench, Seen } from "../../../../../packages/tend/src/testing/index"
@@ -55,9 +55,6 @@ const UNDER = "/bench"
 
 const PERSON: Hand = { kind: "person" }
 
-const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: board.components, ended: async () => {} })
-
-const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_KIT.id) ? toolkits : [...toolkits, BOARD_KIT])
 
 const registryOf = (given: readonly Toolkit[], roles: readonly Role[]): Registry => {
   const toolkits = withBoards(given)
@@ -180,6 +177,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const sent: Letter[] = []
   const notes: { readonly tendy: TendyId; readonly words: string }[] = []
   const ownPairs = new Map<TendyId, readonly Json[]>()
+  const ownStarts = new Map<TendyId, readonly Json[]>()
   const boot = async () => {
   const held = codeHolding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
@@ -342,6 +340,13 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await seated()
     return written
   }
+  const startFrom = async (garden: TendyId, role: string, component: string): Promise<Answer> => {
+    const pairs = [...(ownStarts.get(garden) ?? []), { role, component }]
+    const written = await up.writeSetting(garden, ROLES_BOARD, [], pairs)
+    if (written.kind === "done") ownStarts.set(garden, pairs)
+    await seated()
+    return written
+  }
   const starter = (tendy: TendyId) => startedBoard(registry, getTendy(up.roster.roster(), tendy)?.role ?? GARDENER_ROLE.id, keptStarts(up.settings.items(tendy, ROLES_BOARD)))
   const tendOf = (tendy: TendyId): Tend => {
     const entry = getTendy(up.roster.roster(), tendy)
@@ -413,6 +418,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),
     senders: async (tendy) => sent.filter((one) => one.to === tendy).map((one) => one.from),
     carry,
+    startFrom,
     restart: async () => {
       await up.stop()
       up = await boot()
