@@ -20,8 +20,8 @@ type Own = Exclude<Gated, { readonly kind: "tool" }>
 const own = async (_tend: Tend, call: GatedCall): Promise<Own | null> => (call.gated.kind === "tool" ? null : call.gated)
 
 const judge = async (_tend: Tend, _call: GatedCall, gated: Own): Promise<Ruling> => {
-  if (gated.kind === "program") return { kind: "refuse", reason: \`the hook judged \${gated.tool}, which Tend judges already\` }
-  if (gated.line.includes("kept-out")) return { kind: "refuse", reason: "the gatekeeper keeps kept-out out" }
+  if (gated.kind === "program") return { kind: "refuse", reason: \`the hook judged \${gated.tool}, which Tend judges already\`, stands: "until the person speaks" }
+  if (gated.line.includes("kept-out")) return { kind: "refuse", reason: "the gatekeeper keeps kept-out out", stands: "until the person speaks" }
   return { kind: "allow", reason: "the gatekeeper lets it in", words: null }
 }
 
