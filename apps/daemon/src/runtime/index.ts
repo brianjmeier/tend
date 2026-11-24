@@ -30,6 +30,7 @@ import {
   type TendyLookup,
   type Telling,
   voiceOf,
+  actsFor,
 } from "../../../../packages/tend/src/ports"
 import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
@@ -433,7 +434,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     rename: (tend, tendy, name) => rename(tend.caller.who, tendy, name),
     proposeDeletion: (tend, tendy, why) => proposeDeletion(tend.caller.who, tendy, why),
     archived: (tend) => {
-      const own = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden
+      const own = actsFor(tend.caller)
       return archived().filter((one) => one.parent === own)
     },
     takeRole: async (tend, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (tendy) => takeRole(tendy, role, tend.caller.who, tend.madeBy)),

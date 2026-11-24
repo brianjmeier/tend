@@ -34,7 +34,7 @@ const planted = async (): Promise<Planted> => {
 const turnOff = (g: Garden, lead: Tend): Promise<Answer> => g.pressOn(tendyOf(lead), { region: CANVAS, at: 0, label: "Turn off", tool: "values.set", input: { name: HOLD, to: "off" } })
 
 describe("holds, a toolkit of your own that reads a value its garden's Tendy made", () => {
-  test.todo("its supervisor refuses a merge while the value is on, and lets it through once the person sets it off", async () => {
+  test("its supervisor refuses a merge while the value is on, and lets it through once the person sets it off", async () => {
     const { g, lead, fixer } = await planted()
     const held = await fixer.call("holds.merge", { pr: 7 })
     expect(whyOf(await turnOff(g, lead))).toBe("done")

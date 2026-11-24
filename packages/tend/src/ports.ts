@@ -44,6 +44,12 @@ export const getTendy = (roster: Roster, id: TendyId): RosterEntry | null => ros
 
 export const standsIn = (entry: RosterEntry): TendyId => entry.parent ?? entry.id
 
+export const actsFor = (caller: Caller): TendyId => {
+  if (caller.kind === "tendy") return caller.who.tendy
+  if (caller.kind === "supervisor") return caller.owner
+  return caller.garden
+}
+
 export const tendyCaller = (entry: RosterEntry): Caller => ({ kind: "tendy", who: { kind: "tendy", tendy: entry.id }, role: entry.role, garden: standsIn(entry) })
 
 export const toolkitCaller = (garden: TendyId): Caller => ({ kind: "toolkit", who: { kind: "tend" }, role: null, garden })

@@ -1,4 +1,4 @@
-import { closest, defineToolkit, done, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Tend, type TendyId } from "tend"
+import { closest, defineToolkit, done, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Caller, type Hand, type Json, type Place, type Tend, type TendyId } from "tend"
 
 type Own = { readonly id: TendyId; readonly name: string }
 
@@ -11,6 +11,8 @@ const placedOf = (place: string, brief: string): Place | Answer => {
 }
 
 const mine = (tend: Tend): TendyId => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : tend.caller.garden)
+
+const seerOf = (caller: Caller): Hand => (caller.kind === "supervisor" ? { kind: "tendy", tendy: caller.owner } : caller.who)
 
 const ownLive = (tend: Tend): readonly Own[] => tend.roster().entries.filter((entry) => entry.parent === mine(tend) && entry.helping === null)
 
@@ -67,7 +69,7 @@ export default defineToolkit({
       call: async (tend) =>
         done(
           "peers",
-          inReach(tend.roster(), tend.caller.who).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, state: entry.state as Json, result: entry.result })),
+          inReach(tend.roster(), seerOf(tend.caller)).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, state: entry.state as Json, result: entry.result })),
         ),
     },
     end: {

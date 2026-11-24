@@ -2211,5 +2211,87 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       const shown = JSON.stringify((await b.drawnOn(own)).at(-1)?.view ?? null)
       expect([shown.includes('"words":"Off"'), shown.includes('"label":"Turn on","tool":"values.set"')]).toEqual([true, true])
     })
+
+    test("a supervisor reads the value by calling values.read: it refuses a call while the value is on, and lets it through once the person presses it off", async () => {
+      const held = "merges are held while merge-hold is on"
+      const holding: SupervisorDeclaration<unknown> = {
+        id: "hold",
+        when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "holds.merge" ? true : null),
+        then: async (tend): Promise<Ruling> => {
+          const read = await tend.call("values.read", { name: "merge-hold" })
+          if (read.kind !== "done") return { kind: "refuse", reason: `merge-hold could not be read: ${ownWords(read)}` }
+          return read.done["setting"] === "off" ? { kind: "allow", reason: "merge-hold is off", words: null } : { kind: "refuse", reason: held }
+        },
+      }
+      const holds = defineToolkit({
+        id: "holds",
+        name: "Holds",
+        settings: [],
+        secrets: [],
+        tools: { merge: { says: "Merges.", input: {}, onlyReads: false, call: async () => done("merged", true) } },
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: { covers: "owner", supervisors: [holding], helpers: [] },
+        parts: {},
+        components: {},
+        ended: async () => {},
+      })
+      const b = await make([kit, holds], [plain("lead", ["holds.merge"])])
+      const lead = await b.wear("lead")
+      await lead.call("values.make", hold)
+      const whileOn = await lead.call("holds.merge", {})
+      await b.pressOn(tendyOf(lead), turnOff)
+      expect([kindOf(whileOn), ownWords(whileOn), await lead.call("holds.merge", {})]).toEqual(["denied", `holds refused holds.merge: ${held}`, done("merged", true)])
+    })
+  })
+}
+
+export type MakeReadingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => { readonly home: TendyId; wear(role: string): Tend | Promise<Tend> } | Promise<{ readonly home: TendyId; wear(role: string): Tend | Promise<Tend> }>
+
+export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
+  describe("a supervisor reads what every role reads, for the Tendy it covers", () => {
+    test("garden.peers and garden.archived answer a supervisor what they answer the Tendy it covers, and not the whole roster or the garden that Tendy stands in", async () => {
+      const read: Json[] = []
+      const watch = defineToolkit({
+        id: "watch",
+        name: "Watch",
+        settings: [],
+        secrets: [],
+        tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", true) } },
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: {
+          covers: "owner",
+          supervisors: [
+            {
+              id: "read",
+              when: async (_tend, call) => (call.gated.kind === "tool" && call.gated.call === "watch.look" ? true : null),
+              then: async (tend): Promise<Ruling> => {
+                read.push(field(await tend.call("garden.peers", {}), "peers"), field(await tend.call("garden.archived", {}), "archived"))
+                return { kind: "allow", reason: "read", words: null }
+              },
+            },
+          ],
+          helpers: [],
+        },
+        parts: {},
+        components: {},
+        ended: async () => {},
+      })
+      const b = await make([garden, watch], [plain("lead", ["watch.look"]), plain("planner", [])])
+      const lead = await b.wear("lead")
+      await b.wear("lead")
+      const kept = startedBy(await lead.start("planner", "plan the week", "inside"))
+      const ended = startedBy(await lead.start("planner", "plan the month", "inside"))
+      if (kept === null || ended === null) throw new Error("the lead started no planner")
+      await lead.end(ended, "planned")
+      const own = [field(await lead.call("garden.peers", {}), "peers"), field(await lead.call("garden.archived", {}), "archived")]
+      expect(kindOf(await lead.call("watch.look", {}))).toBe("done")
+      expect(read).toEqual(own)
+      const ids = (listed: Json): readonly Json[] => (Array.isArray(listed) ? listed.map((one) => (one !== null && typeof one === "object" && !Array.isArray(one) ? (one["id"] ?? null) : null)) : [])
+      expect([ids(read[0] ?? null).includes(b.home), ids(read[1] ?? null)]).toEqual([false, [ended]])
+    })
   })
 }

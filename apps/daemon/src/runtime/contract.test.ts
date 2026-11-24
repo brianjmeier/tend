@@ -1,4 +1,5 @@
 import { contract } from "../../../../packages/tend/src/testing/index"
+import gardenToolkit from "../../../../toolkits/garden/index"
 import valuesToolkit from "../../../../toolkits/values/index"
 import { commentingDaemon, daemonBench, namingDaemon, pressingDaemon, proposingDaemon, valuesDaemon } from "./test-support/bench"
 
@@ -22,3 +23,4 @@ contract.boardStarts(proposingDaemon)
 contract.comments(commentingDaemon)
 contract.pressing(pressingDaemon)
 contract.values(valuesDaemon, valuesToolkit)
+contract.baseReads(daemonBench, gardenToolkit)

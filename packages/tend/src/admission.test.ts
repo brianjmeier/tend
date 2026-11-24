@@ -23,7 +23,7 @@ const carrying = (id: string, tools: readonly string[], carries: readonly string
 
 const role = (id: string, tools: readonly string[]): Role => carrying(id, tools, [])
 
-const INPUTS: { readonly [call: string]: Json } = { "shelf.put": { item: "jam" }, "shelf.peek": {}, "shelf.count": {}, "watch.seen": {} }
+const INPUTS: { readonly [call: string]: Json } = { "shelf.put": { item: "jam" }, "shelf.peek": {}, "shelf.count": {}, "watch.seen": {}, "ledger.look": {}, "ledger.write": {}, "notes.read": {} }
 
 const callAll = async (tend: Tend, calls: readonly string[]): Promise<Made> => {
   const answers: { [call: string]: Answer } = {}
@@ -170,7 +170,44 @@ describe("admit, beside the fake garden", () => {
     expect(made.caller.kind).toBe("supervisor")
     const verdicts = ["watch.seen", "shelf.put"].map((call) => ask(port, made.caller, call))
     expect(verdicts).toEqual(["watch.seen", "shelf.put"].map((call) => fromGarden(made.answers[call]!)))
-    expect(verdicts).toEqual(["admitted", { kind: { kind: "denied" }, why: "a supervisor of watch calls only watch's own tools, and shelf.put is not one" }])
+    expect(verdicts).toEqual(["admitted", { kind: { kind: "denied" }, why: "a supervisor of watch calls only watch's own tools and the reads every role holds, and shelf.put is neither" }])
+  })
+
+  test("a supervisor is admitted to a read of a toolkit every role holds, and refused that toolkit's write and another toolkit's read, as the garden admits it", async () => {
+    const heard: Made[] = []
+    const toolkitOf = (id: string, tools: Parameters<typeof defineToolkit>[0]["tools"], base: boolean, supervises: Parameters<typeof defineToolkit>[0]["supervises"]) =>
+      defineToolkit({ id, name: id, settings: [], secrets: [], tools, listens: [], publishes: {}, base, supervises, parts: {}, components: {}, ended: async () => {} })
+    const ledger = toolkitOf(
+      "ledger",
+      {
+        look: { says: "Reads the ledger.", input: {}, onlyReads: true, call: async () => done("lines", []) },
+        write: { says: "Writes the ledger.", input: {}, onlyReads: false, call: async () => done("written", true) },
+      },
+      true,
+      null,
+    )
+    const notes = toolkitOf("notes", { read: { says: "Reads the notes.", input: {}, onlyReads: true, call: async () => done("notes", []) } }, false, null)
+    const hearing: SupervisorDeclaration<unknown> = {
+      id: "hear",
+      when: async () => true,
+      then: async (tend) => {
+        heard.push(await callAll(tend, ["ledger.look", "ledger.write", "notes.read"]))
+        return { kind: "allow", reason: "heard", words: null }
+      },
+    }
+    const watch = toolkitOf("watch", { seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async () => done("seen", []) } }, false, { covers: "owner", supervisors: [hearing], helpers: [] })
+    const g = garden({ toolkits: [ledger, notes, watch], roles: [role("builder", ["notes.read"])] })
+    const port = admission(() => g.roster.roster(), () => g)
+    await g.wear("builder").call("notes.read", {})
+    const made = heard[0]!
+    const calls = ["ledger.look", "ledger.write", "notes.read"]
+    const verdicts = calls.map((call) => ask(port, made.caller, call))
+    expect(verdicts).toEqual(calls.map((call) => fromGarden(made.answers[call]!)))
+    expect(verdicts).toEqual([
+      "admitted",
+      { kind: { kind: "denied" }, why: "a supervisor of watch calls only watch's own tools and the reads every role holds, and ledger.write is neither" },
+      { kind: { kind: "denied" }, why: "a supervisor of watch calls only watch's own tools and the reads every role holds, and notes.read is neither" },
+    ])
   })
 
   test("a toolkit, wearing no role, is admitted to every call, as the garden admits it", async () => {

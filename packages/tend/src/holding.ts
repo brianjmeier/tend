@@ -23,6 +23,7 @@ export type Held = { readonly toolkits: readonly ToolkitId[]; readonly why: read
 export type Holding = {
   holds(entry: RosterEntry): Held
   starting(role: RoleId, under: RosterEntry | null, handed: readonly Handed[]): Held
+  everyRoleReads(call: CallName): boolean
 }
 
 type Source = (entry: RosterEntry) => Held
@@ -179,6 +180,10 @@ export const holding = (code: () => Code, carried: (entry: RosterEntry) => reado
     starting: (role, under, handed) => {
       const now = code()
       return joined([wornHeld(now, role, under === null ? [] : carried({ ...under, role })), ...handed.map((one) => partHeld(now, one, role))])
+    },
+    everyRoleReads: (call) => {
+      const now = code()
+      return now.toolkit(toolkitOf(call))?.base === true && toolOfCall(now, call)?.onlyReads === true
     },
   }
 }

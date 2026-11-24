@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { defineRole, done, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolkitId } from "tend"
-import { garden as planting } from "tend/testing"
+import { contract, garden as planting } from "tend/testing"
 
 import gardenToolkit from "./index"
 
@@ -283,3 +283,5 @@ describe("garden.archived and garden.proposeDeletion", () => {
     expect(["deleted for good", "deletes nothing", "the person deletes it or keeps it", "you are not told which", "garden.archived", "replaces"].filter((words) => !says.includes(words))).toEqual([])
   })
 })
+
+contract.baseReads((toolkits, roles) => planting({ toolkits, roles }), gardenToolkit)

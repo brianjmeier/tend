@@ -1,4 +1,4 @@
-import { closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Caller, type Json, type Tend, type TendyId, type View } from "tend"
+import { actsFor, closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
 
 export const NAME_AT_MOST = 40
 export const LABEL_AT_MOST = 60
@@ -91,14 +91,8 @@ const keptIn = async (tend: Tend, garden: string): Promise<readonly Kept[]> => {
   return kept.filter((one): one is Kept => one !== null)
 }
 
-const gardenOf = (caller: Caller): TendyId => {
-  if (caller.kind === "tendy") return caller.who.tendy
-  if (caller.kind === "supervisor") return caller.owner
-  return caller.garden
-}
-
 const reachOf = (tend: Tend): readonly TendyId[] => {
-  const own = gardenOf(tend.caller)
+  const own = actsFor(tend.caller)
   return [own, ...gardensAbove(tend.roster(), own)]
 }
 
@@ -176,7 +170,7 @@ const setterRefusal = (tend: Tend, value: Kept): string | null => {
 }
 
 const redrawn = async (tend: Tend, value: Kept): Promise<string> => {
-  if (gardenOf(tend.caller) !== value.maker) return `${value.name} is drawn on the board of ${makerName(tend, value)}, which made it, and was set from another, so what is drawn there shows the setting before`
+  if (actsFor(tend.caller) !== value.maker) return `${value.name} is drawn on the board of ${makerName(tend, value)}, which made it, and was set from another, so what is drawn there shows the setting before`
   const drawn = await drawRegion(tend, value.maker, value.region)
   return drawn.kind === "refused" ? `what is drawn for ${value.name} shows the setting before: ${drawn.refusal.why}` : "drawn again"
 }

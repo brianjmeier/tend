@@ -59,6 +59,7 @@ import {
   gardensAbove,
   getTendy,
   judgedAs,
+  actsFor,
   personCaller,
   seenBy,
   standsIn,
@@ -549,8 +550,7 @@ export const garden = (planted: Planted): Garden => {
   }
 
   const archivedFor = (tend: Tend): readonly ArchivedEntry[] => {
-    const who = tend.caller.who
-    const own = who.kind === "tendy" ? who.tendy : tend.caller.garden
+    const own = actsFor(tend.caller)
     return [...archive.values()].filter((one) => one.helping === null && one.entry.parent === own).map((one) => one.entry)
   }
 
@@ -1090,6 +1090,7 @@ export const garden = (planted: Planted): Garden => {
     ...book,
     holds: held.holds,
     starting: held.starting,
+    everyRoleReads: held.everyRoleReads,
     carry: carryNow,
     startFrom: startFromNow,
   }
