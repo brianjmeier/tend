@@ -29,7 +29,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type Letter, type Maker, type PressKept, type View } from "../../../protocol/src/index"
+import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type Letter, type Maker, type Params, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY } from "../tend"
@@ -52,6 +52,7 @@ export type Bench = {
   acted(): Promise<readonly Acted[]>
   answer(ask: AskId, label: string): Promise<Answer>
   published(name: string): Json | null
+  reading(garden: TendyId, source: string, params: Params): SourceRead | null
   teach(source: string, runs: Taught): void
   asks(): readonly Ask[]
   endTurn(tendy: TendyId): void | Promise<void>
@@ -568,6 +569,43 @@ export const published = (make: MakeBench): void => {
       await b.advance(MINUTE)
       expect(b.published("shelf.items")).toEqual({ from: "shelf", items: ["jam"] })
       expect(b.published("shelf.other")).toBeNull()
+    })
+
+    test("a source that takes parameters is read as each garden whose board shows it, with what each region there gave, and not for a binding no board shows", async () => {
+      const row = (id: string, row: number) => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 } })
+      const notes = defineToolkit({
+        id: "notes",
+        name: "Notes",
+        settings: [],
+        secrets: [],
+        tools: {},
+        listens: [],
+        publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: async (tend, params) => ({ from: `${tend.caller.garden}:${params.kind}`, items: [] }) } },
+        base: false,
+        supervises: null,
+        parts: {},
+        components: {
+          kind: { params: ["kind"], regions: [{ ...row("list", 1), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
+          desk: [
+            { ...row("todo", 1), component: "notes.kind", params: { kind: "todo" } },
+            { ...row("done", 2), component: "notes.kind", params: { kind: "done" } },
+          ],
+        },
+        ended: async () => {},
+      })
+      const stocker = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })
+      const b = await make([notes], [stocker])
+      const one = tendyOf(await b.wear("stocker"))
+      const two = tendyOf(await b.wear("stocker"))
+      await b.advance(MINUTE)
+      const read = (garden: TendyId, kind: string) => b.reading(garden, "notes.kept", { kind })
+      expect([read(one, "todo"), read(one, "done"), read(two, "todo"), read(one, "later"), read(b.home, "todo")]).toEqual([
+        { kind: "read", value: { from: `${one}:todo`, items: [] } },
+        { kind: "read", value: { from: `${one}:done`, items: [] } },
+        { kind: "read", value: { from: `${two}:todo`, items: [] } },
+        null,
+        null,
+      ])
     })
   })
 }

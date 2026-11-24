@@ -10,8 +10,10 @@ import {
   letterRefusal,
   letterWords,
   nameRefusal,
+  readsOf,
   replyRefusal,
   replyWords,
+  sourceKey,
   ThreadId,
   tidiedName,
   withProposal,
@@ -32,6 +34,7 @@ import {
   type Maker,
   type PageBody,
   type PageId,
+  type Params,
   type Pressed,
   type PressKept,
   type RegionId,
@@ -39,6 +42,7 @@ import {
   type Setting,
   SettingId,
   type SourceCatalogue,
+  type SourceRead,
   type TendyResult,
   type Thread,
   type View,
@@ -79,7 +83,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -142,6 +146,7 @@ export type Garden = RoleBook & Holding & {
   answer(ask: AskId, label: string): Promise<Answer>
   comment(letter: Letter, key: string): Promise<Answer>
   published(name: string): Json | null
+  reading(garden: TendyId, source: string, params: Params): SourceRead | null
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
   automate(garden: TendyId, automations: Automations): void
@@ -230,6 +235,7 @@ const unique = <T extends { readonly id: string }>(what: string, declared: reado
 type Unit =
   | { readonly kind: "listener"; readonly key: string; readonly since: number; readonly every: number; readonly listener: ListenerId; readonly named: string; readonly opening: Opening; readonly when: (tend: Tend) => Promise<unknown>; readonly then: (tend: Tend, seen: unknown) => Promise<Outcome> }
   | { readonly kind: "publish"; readonly key: string; readonly since: number; readonly every: number; readonly name: string; readonly opening: Opening; readonly read: (tend: Tend) => Promise<Json> }
+  | { readonly kind: "reading"; readonly key: string; readonly since: number; readonly every: number; readonly name: string; readonly opening: Opening; readonly read: (tend: Tend) => Promise<Json> }
 
 type ToolFound = { readonly tool: Tool; readonly toolkit: ToolkitId }
 
@@ -296,6 +302,7 @@ export const garden = (planted: Planted): Garden => {
   const lastLook = new Map<string, number>()
   const running = new Map<string, Promise<void>>()
   const published = new Map<string, Json>()
+  const readings = new Map<string, SourceRead>()
   const kept = emptyRecord()
   const boards = new Map<TendyId, GardenBoard>()
   const keyed = new Map<string, Started>()
@@ -929,6 +936,26 @@ export const garden = (planted: Planted): Garden => {
         }),
       ),
     )
+    const catalogue = { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) }
+    const ofReadings = entries.flatMap((entry) =>
+      readsOf(boardOf(entry.id), catalogue).flatMap((source) =>
+        [...toolkits.values()].flatMap((toolkit) =>
+          toolkit.publishes
+            .filter((one) => one.readsFor.kind === "garden" && sourceName(toolkit.id, one.name) === source.name)
+            .map(
+              (one): Unit => ({
+                kind: "reading",
+                key: `read:${entry.id}:${sourceKey(source)}`,
+                since: FAKE_START,
+                every: one.every,
+                name: source.name,
+                opening: opening(toolkitCaller(entry.id), { kind: "caller" }, toolkitStore(toolkit.id), [], toolkit.id),
+                read: (tend) => one.read(tend, source.params),
+              }),
+            ),
+        ),
+      ),
+    )
     const ofWearers = entries.flatMap((entry) =>
       (roles.get(entry.role)?.listens ?? []).map((listener) =>
         listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${entry.role}.${listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, tendyStore(entry.id), [], null)),
@@ -943,7 +970,7 @@ export const garden = (planted: Planted): Garden => {
       const unit = sourceUnit(key, source)
       return unit === null ? [] : [unit]
     })
-    return [...ofToolkits, ...ofWearers, ...ofPicked, ...ofSources]
+    return [...ofToolkits, ...ofReadings, ...ofWearers, ...ofPicked, ...ofSources]
   }
 
   const dueAt = (unit: Unit): number => (lastLook.get(unit.key) ?? unit.since) + unit.every
@@ -951,6 +978,16 @@ export const garden = (planted: Planted): Garden => {
   const lookAt = async (unit: Unit): Promise<Looked | null> => {
     if (unit.kind === "publish") {
       published.set(unit.name, await withTend(unit.opening, unit.read))
+      return null
+    }
+    if (unit.kind === "reading") {
+      readings.set(
+        unit.key,
+        await withTend(unit.opening, unit.read).then(
+          (value): SourceRead => ({ kind: "read", value }),
+          (error: unknown): SourceRead => ({ kind: "failed", why: `${unit.name} could not be read: ${wordsOf(error)}` }),
+        ),
+      )
       return null
     }
     const by = unit.opening.caller.who
@@ -1040,6 +1077,10 @@ export const garden = (planted: Planted): Garden => {
     answer,
     comment,
     published: (name) => published.get(name) ?? null,
+    reading: (garden, source, params) => {
+      const key = `read:${garden}:${sourceKey({ name: source, params })}`
+      return units().some((unit) => unit.key === key) ? (readings.get(key) ?? null) : null
+    },
     sources: toolSources,
     choose,
     automate: (garden, automations) => {

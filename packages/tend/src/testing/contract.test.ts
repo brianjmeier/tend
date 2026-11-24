@@ -9,6 +9,7 @@ const benchOf = (g: Garden): Bench => ({
   acted: g.acted,
   answer: g.answer,
   published: g.published,
+  reading: g.reading,
   teach: g.isolate.teach,
   asks: () => g.record().asks,
   endTurn: g.endTurn,

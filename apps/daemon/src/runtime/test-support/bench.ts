@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, RoleId, SayId, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, readsOf, RoleId, SayId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { sourcesOnly } from "../../../../../packages/protocol/test-support/garden-boards"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
@@ -28,10 +28,10 @@ import { answerOf, boards, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
 import { draws } from "../../draws/index"
-import { listeners } from "../../listeners/index"
+import { listeners, type Shown } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, LadderName, models, REST, type Ladder } from "../../models/index"
-import type { Registry } from "../../registry/index"
+import { loadedCatalogue, type Registry } from "../../registry/index"
 import { runs } from "../../runs/index"
 import { createDaemonRuntime } from "../../scope/daemon-runtime"
 import { pulse } from "../../serve/pulse"
@@ -319,8 +319,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: owed,
   })
+  const shownHere = (): readonly Shown[] =>
+    roster.roster().entries.map((entry) => ({ garden: entry.id, sources: readsOf(shownBoard(writer.doc(), entry.id, startedBoard(registry, entry.role, keptStarts(settings.items(entry.id, ROLES_BOARD)))), loadedCatalogue(registry.toolkits())) }))
   const looking = listeners({
-    shows: () => [],
+    shows: shownHere,
     world,
     root: roster.root,
     registry: () => registry,
@@ -373,6 +375,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   let seats = new Map<string, Seat>()
   const seated = async (): Promise<void> => {
     await settle()
+    up.looking.boardsChanged()
+    await settle()
     const since = fake.clock.now()
     seats = new Map(seatsOf(registry, up.held, up.roster.roster().entries, (tendy) => writtenBy(up.writer.doc(), tendy)).map((seat) => [seat.key, { ...seat, since: seats.get(seat.key)?.since ?? since }]))
   }
@@ -423,6 +427,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       return read.kind === "answered" ? done("answered", ask) : { kind: "refused", refusal: read.refusal }
     },
     published: (name): Json | null => up.looking.published().find((one) => one.name === name)?.value ?? null,
+    reading: (garden, source, params): SourceRead | null => up.looking.readings(garden, [{ name: source, params }]).find((one) => sourceKey(one.source) === sourceKey({ name: source, params }))?.read ?? null,
     teach: taught.teach,
     asks: () => up.asks.open(),
     press: (call, input) => up.calls.press(up.home, call, input, null),
