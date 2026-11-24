@@ -76,6 +76,7 @@ const NOT_PICKED = [
   "pr.claim",
   "pr.release",
   "board.add",
+  "board.show",
   "board.move",
   "board.remove",
 ]
