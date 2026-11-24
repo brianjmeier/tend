@@ -234,11 +234,11 @@ describe("defineToolkit checks the declaration when the file loads", () => {
 
   test("a region whose parameters are written as anything but a record of words is refused where the component is written, naming the component and the region, for a component it shows and a source it binds", () => {
     const area = { column: 1, row: 1, columns: 12, rows: 1 }
-    const odd: readonly (readonly [unknown, string])[] = [
-      [null, "not null"],
-      ["kind", "not a string"],
-      [["kind"], "not a list"],
-      [{ kind: 3 }, 'and "kind" is a number'],
+    const odd: readonly (readonly [unknown, (params: string) => string])[] = [
+      [null, (params) => `${params} is written as a record of words, as { name: "value" }, not null`],
+      ["kind", (params) => `${params} is written as a record of words, as { name: "value" }, not a string`],
+      [["kind"], (params) => `${params} is written as a record of words, as { name: "value" }, not a list`],
+      [{ kind: 3 }, (params) => `the value of "kind" in ${params} is written as words, not 3`],
     ]
     const thrown = (components: object): string => {
       try {
@@ -252,10 +252,35 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const binds = (params: unknown) => thrown({ kind: [{ id: "list", title: null, area, component: "bound-list", source: { name: "hours.kept", params } }] })
     expect(odd.map(([params]) => [shows(params), binds(params)])).toEqual(
       odd.map(([, words]) => [
-        `toolkit "hours": components.desk holds the region "todo", where hours.kind is given its parameters as a record of words, as { name: "value" }, ${words}`,
-        `toolkit "hours": components.kind holds the region "list", where hours.kept is given its parameters as a record of words, as { name: "value" }, ${words}`,
+        `toolkit "hours": components.desk holds the region "todo", where ${words("its params")}`,
+        `toolkit "hours": components.kind holds the region "list", where ${words("its source's params")}`,
       ]),
     )
+  })
+
+  test("a region is checked whole where the component is written, every field the board reads named at once, the region named by its id or else its place", () => {
+    const listed = { id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "hours.kept", params: {} } }
+    const defined = (regions: readonly unknown[]): string => {
+      try {
+        defineToolkit(toolkit({ components: { desk: regions as never } }))
+        return "defined"
+      } catch (error) {
+        return error instanceof TypeError ? `a TypeError: ${error.message}` : (error as Error).message
+      }
+    }
+    expect([
+      defined([listed, null]),
+      defined([{ ...listed, source: null }]),
+      defined([{ id: 3, title: 5, area: { column: 1, row: "1", columns: 12 }, component: "", source: {} }]),
+      defined([{ ...listed, component: "hours.kind", params: {} }]),
+      defined([{ ...listed, title: "Hours" }]),
+    ]).toEqual([
+      'toolkit "hours": components.desk holds region 2, where it is written as a record of id, title, area, component, and a source or params, not null',
+      'toolkit "hours": components.desk holds the region "list", where its source is written as a record of name and params, as { name: "toolkit.source", params: {} }, not null',
+      'toolkit "hours": components.desk holds region 1, where its id is written as words, not 3, and its title is written as words or null, not 5, and its component is written as the name of a component, not empty words, and its area\'s row is written as a number, not a string, and its area\'s rows is written as a number, not nothing, and its source\'s name is written as the name of a source, not nothing',
+      'toolkit "hours": components.desk holds the region "list", where hours.kind is a component a toolkit declares, and its regions bind their own sources: give it no source',
+      "defined",
+    ])
   })
 
   test("a toolkit declares parts, each with tools, listeners and skills for one Tendy to hold, and a toolkit of one part alone loads", () => {

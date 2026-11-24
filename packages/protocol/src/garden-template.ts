@@ -108,25 +108,55 @@ export const paramsRefusal = (params: readonly string[]): string | null => {
   return twice === undefined ? null : `names the parameter ${JSON.stringify(twice)} twice`
 }
 
-const SORTS: Readonly<Record<string, string>> = { string: "a string", number: "a number", bigint: "a number", boolean: "true or false", undefined: "nothing", function: "a function", symbol: "a symbol" }
+const SORTS: Readonly<Record<string, string>> = { string: "a string", bigint: "a number", boolean: "true or false", undefined: "nothing", function: "a function", symbol: "a symbol" }
 
 const sortOf = (value: unknown): string => {
   if (value === null) return "null"
+  if (value === "") return "empty words"
+  if (typeof value === "number") return String(value)
   if (Array.isArray(value)) return "a list"
   return isRecord(value) ? "a record" : (SORTS[typeof value] ?? typeof value)
 }
 
-export const paramsShapeWords = (named: string, params: unknown): string | null => {
-  const shape = `${named} is given its parameters as a record of words, as { name: "value" }`
-  if (!isRecord(params)) return `${shape}, not ${sortOf(params)}`
+const writtenAs = (field: string, shape: string, value: unknown): string => `${field} is written as ${shape}, not ${sortOf(value)}`
+
+const isWords = (value: unknown): value is string => typeof value === "string" && value !== ""
+
+const PARAMS_SHAPE = 'a record of words, as { name: "value" }'
+
+const writtenParams = (field: string, params: unknown): string | null => {
+  if (!isRecord(params)) return writtenAs(field, PARAMS_SHAPE, params)
   const odd = Object.keys(params).find((key) => typeof params[key] !== "string")
-  return odd === undefined ? null : `${shape}, and "${odd}" is ${sortOf(params[odd])}`
+  return odd === undefined ? null : writtenAs(`the value of "${odd}" in ${field}`, "words", params[odd])
 }
 
-export const writtenParamsWords = (region: Record<string, unknown>): string | null => {
-  const given = Object.hasOwn(region, "params") ? paramsShapeWords(typeof region.component === "string" ? region.component : "its component", region.params) : null
-  if (given !== null || !isRecord(region.source) || !Object.hasOwn(region.source, "params")) return given
-  return paramsShapeWords(typeof region.source.name === "string" ? region.source.name : "its source", region.source.params)
+const writtenArea = (area: unknown): readonly string[] => {
+  if (!isRecord(area)) return [writtenAs("its area", "a record of column, row, columns and rows", area)]
+  return AREA_KEYS.filter((key) => typeof area[key] !== "number").map((key) => writtenAs(`its area's ${key}`, "a number", area[key]))
+}
+
+const writtenSource = (source: unknown): string | null => {
+  if (!isRecord(source)) return writtenAs("its source", 'a record of name and params, as { name: "toolkit.source", params: {} }', source)
+  if (!isWords(source.name)) return writtenAs("its source's name", "the name of a source", source.name)
+  return writtenParams("its source's params", source.params)
+}
+
+const writtenBinding = (region: Record<string, unknown>): string | null => {
+  const declared = declaredIdOf(region.component)
+  if (declared === null) return writtenSource(region.source)
+  if (Object.hasOwn(region, "source")) return `${declared} is a component a toolkit declares, and its regions bind their own sources: give it no source`
+  return Object.hasOwn(region, "params") ? writtenParams("its params", region.params) : null
+}
+
+export const writtenRegionFaults = (region: unknown): readonly string[] => {
+  if (!isRecord(region)) return [writtenAs("it", "a record of id, title, area, component, and a source or params", region)]
+  return kept([
+    isWords(region.id) ? null : writtenAs("its id", "words", region.id),
+    typeof region.title === "string" || region.title === null ? null : writtenAs("its title", "words or null", region.title),
+    isWords(region.component) ? null : writtenAs("its component", "the name of a component", region.component),
+    ...writtenArea(region.area),
+    writtenBinding(region),
+  ])
 }
 
 export const paramWords = (named: string, takes: readonly string[], given: Readonly<Record<string, unknown>>): readonly string[] => {
@@ -289,16 +319,12 @@ const innerSourceReasons = (where: string, id: ComponentId, catalogue: Catalogue
     return Object.hasOwn(catalogue.sources, region.source.name) ? [] : [notSourceReason(inner, region.source.name, catalogue.sources)]
   })
 
-const sourceReasons = (where: string, component: string, source: unknown, catalogue: SourceCatalogue): string[] => {
-  if (!isRecord(source) || typeof source.name !== "string") return [`${where}: source must name a source.`]
+const sourceReasons = (where: string, component: string, source: SourceBinding, catalogue: SourceCatalogue): string[] => {
   const extra = strangers(source, SOURCE_KEYS, (key) => `${where}: the source has "${key}", which it does not take. It takes: ${SOURCE_KEYS.join(", ")}.`)
   const entry = catalogue[source.name]
   if (entry === undefined || !Object.hasOwn(catalogue, source.name)) return [...extra, notSourceReason(where, source.name, catalogue)]
   const fit = fitReasons(where, component, source.name, catalogue)
-  if (!Object.hasOwn(source, "params")) return [...extra, ...fit, `${where}: ${source.name} needs its parameters: ${entry.params.join(", ")}.`]
-  const shape = paramsShapeWords(source.name, source.params)
-  if (shape !== null) return [...extra, ...fit, `${where}: ${shape}.`]
-  return [...extra, ...fit, ...paramWords(source.name, entry.params, source.params as Record<string, unknown>).map((words) => `${where}: ${words}`)]
+  return [...extra, ...fit, ...paramWords(source.name, entry.params, source.params).map((words) => `${where}: ${words}`)]
 }
 
 const tooLong = (what: string, value: unknown, most: number): string | null =>
@@ -326,21 +352,14 @@ const sizeReasons = (where: string, input: Record<string, unknown>): string[] =>
 const regionsReason = (count: number): string | null =>
   count > REGIONS_PER_TEMPLATE ? `A template holds at most ${REGIONS_PER_TEMPLATE} regions, not ${count}. Remove one first.` : null
 
-const titleReason = (where: string, title: unknown): string | null => (typeof title === "string" || title === null ? null : `${where}: title must be words or null.`)
-
 const givenReasons = (where: string, input: Record<string, unknown>, id: ComponentId, component: DeclaredComponent | null): readonly string[] => {
-  const shape = Object.hasOwn(input, "params") ? paramsShapeWords(id, input.params) : null
-  if (shape !== null) return [`${where}: ${shape}.`]
   if (component === null) return []
   return paramWords(id, component.params, isRecord(input.params) ? input.params : {}).map((words) => `${where}: ${words}`)
 }
 
 const declaredReasons = (where: string, input: Record<string, unknown>, id: ComponentId, catalogue: Catalogue): string[] =>
   kept([
-    ...strangers(input, DECLARED_REGION_KEYS, (key) =>
-      key === "source" ? `${where}: ${id} is a component a toolkit declares, and its regions bind their own sources: give it no source.` : `${where} has "${key}", which a region showing a declared component does not take. It takes: ${DECLARED_REGION_KEYS.join(", ")}.`,
-    ),
-    titleReason(where, input.title),
+    ...strangers(input, DECLARED_REGION_KEYS, (key) => `${where} has "${key}", which a region showing a declared component does not take. It takes: ${DECLARED_REGION_KEYS.join(", ")}.`),
     declaredComponentOf(catalogue, id) === null ? `${where}: ${unknownComponentWords(id, Object.keys(catalogue.components))}.` : null,
     ...givenReasons(where, input, id, declaredComponentOf(catalogue, id)),
     ...areaReasons(where, input.area),
@@ -353,9 +372,12 @@ const declaredIdOf = (component: unknown): ComponentId | null => {
   return parsed.kind === "id" ? parsed.id : null
 }
 
-const regionReasons = (input: unknown, index: number, catalogue: Catalogue): string[] => {
-  if (!isRecord(input)) return [`Region ${index + 1} is not a region.`]
-  if (typeof input.id !== "string" || input.id === "") return [`Region ${index + 1} needs an id.`]
+const regionWhere = (input: unknown, index: number): string => (isRecord(input) && isWords(input.id) ? `Region "${input.id}"` : `Region ${index + 1}`)
+
+const regionReasons = (written: unknown, index: number, catalogue: Catalogue): string[] => {
+  const faults = writtenRegionFaults(written)
+  if (faults.length > 0) return faults.map((fault) => `${regionWhere(written, index)}: ${fault}.`)
+  const input = written as Record<string, unknown> & { readonly id: string }
   const longId = tooLong(`Region ${index + 1}: an id`, input.id, REGION_ID_LENGTH)
   if (longId !== null) return [longId]
   const where = `Region "${input.id}"`
@@ -363,14 +385,12 @@ const regionReasons = (input: unknown, index: number, catalogue: Catalogue): str
   if (sizes.length > 0) return sizes
   const declared = declaredIdOf(input.component)
   if (declared !== null) return declaredReasons(where, input, declared, catalogue)
-  const component = typeof input.component === "string" ? input.component : ""
+  const component = input.component as string
   return kept([
     ...strangers(input, REGION_KEYS, (key) => `${where} has "${key}", which a region does not take. It takes: ${REGION_KEYS.join(", ")}.`),
-    titleReason(where, input.title),
-    typeof input.component !== "string" ? `${where}: component must name a component.` : null,
-    component !== "" && !isComponent(component) ? `${where}: "${component}" is not a component. The components are: ${names(COMPONENTS)}.` : null,
+    isComponent(component) ? null : `${where}: "${component}" is not a component. The components are: ${names(COMPONENTS)}.`,
     ...areaReasons(where, input.area),
-    ...sourceReasons(where, component, input.source, catalogue.sources),
+    ...sourceReasons(where, component, input.source as SourceBinding, catalogue.sources),
   ])
 }
 

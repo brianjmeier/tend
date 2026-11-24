@@ -1,4 +1,4 @@
-import { ComponentId, declaredIn, isRecord, paramsRefusal, writtenParamsWords, RoleId, SHAPES, type Answer, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, declaredIn, isRecord, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Answer, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
@@ -179,12 +179,13 @@ const paramsOf = (declared: unknown, field: string, words: string, fault: Fault)
   return refusal === null ? declared : fault(field, refusal)
 }
 
-const regionNamed = (region: Record<string, unknown>): string => (typeof region.id === "string" ? `the region ${JSON.stringify(region.id)}` : "a region with no id")
+const regionNamed = (region: unknown, index: number): string =>
+  isRecord(region) && typeof region.id === "string" && region.id !== "" ? `the region ${JSON.stringify(region.id)}` : `region ${index + 1}`
 
 const regionsOf = (declared: unknown, field: string, fault: Fault): readonly Region[] => {
-  if (!Array.isArray(declared) || !declared.every(isRecord)) return fault(field, REGIONS_WORDS)
-  const odd = declared.map((region) => ({ region, words: writtenParamsWords(region) })).find((one) => one.words !== null)
-  return odd === undefined ? (declared as unknown as readonly Region[]) : fault(field, `holds ${regionNamed(odd.region)}, where ${odd.words}`)
+  if (!Array.isArray(declared)) return fault(field, REGIONS_WORDS)
+  const odd = declared.map((region, index) => ({ region, index, faults: writtenRegionFaults(region) })).find((one) => one.faults.length > 0)
+  return odd === undefined ? (declared as readonly Region[]) : fault(field, `holds ${regionNamed(odd.region, odd.index)}, where ${odd.faults.join(", and ")}`)
 }
 
 const componentOf = (declared: unknown, field: string, fault: Fault): DeclaredComponent => {

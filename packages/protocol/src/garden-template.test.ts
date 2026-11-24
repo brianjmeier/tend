@@ -92,7 +92,7 @@ describe("a template built one added region at a time", () => {
 
   test("a missing field is refused by name, never filled in", () => {
     const { title: _title, ...untitled } = sidebar
-    expect(refusals(lone(untitled))).toEqual(['Region "sidebar": title must be words or null.'])
+    expect(refusals(lone(untitled))).toEqual(['Region "sidebar": its title is written as words or null, not nothing.'])
   })
 
   test("two regions with one id are refused", () => {
@@ -357,10 +357,10 @@ describe("a region that shows a component a toolkit declared", () => {
   })
 
   test("its title and its place on the grid are held as any region's, both named in one pass", () => {
-    const off = { ...shows("pulls", "pr.small", 13), title: 5 }
+    const off = { ...shows("pulls", "pr.small", 1), title: 5, area: { column: "1", row: 1, columns: 6, rows: 1 } }
     expect(parseTemplate(lone(off) as unknown as Template, DECLARED)).toEqual({
       kind: "refused",
-      reasons: ['Region "pulls": title must be words or null.', 'Region "pulls": column must be a whole number from 1 to 12.'],
+      reasons: ['Region "pulls": its title is written as words or null, not 5.', 'Region "pulls": its area\'s column is written as a number, not a string.'],
     })
   })
 
@@ -474,20 +474,20 @@ describe("the parameters a component takes", () => {
     expect(refusalsIn(lone(giving("open", "pr.pulls", 1, null)), TAKING)).toEqual(['Region "open": pr.pulls needs which. Missing: which.'])
     expect(refusalsIn(lone(giving("open", "pr.pulls", 1, { which: "open", colour: "red" })), TAKING)).toEqual(['Region "open": pr.pulls needs which. Not taken: colour.'])
     expect(refusalsIn(lone(giving("plain", "pr.plain", 1, { which: "open" })), TAKING)).toEqual(['Region "plain": pr.plain takes no parameters. Not taken: which.'])
-    expect(refusalsIn(lone({ ...giving("open", "pr.pulls", 1, null), params: "open" }), TAKING)).toEqual(['Region "open": pr.pulls is given its parameters as a record of words, as { name: "value" }, not a string.'])
+    expect(refusalsIn(lone({ ...giving("open", "pr.pulls", 1, null), params: "open" }), TAKING)).toEqual(['Region "open": its params is written as a record of words, as { name: "value" }, not a string.'])
   })
 
   test("parameters written as anything but a record of words are refused, in one set of words for a component's and a source's, and never read as none", () => {
-    const odd: readonly (readonly [unknown, string])[] = [
-      [null, "not null"],
-      ["open", "not a string"],
-      [["open"], "not a list"],
-      [{ which: 3 }, 'and "which" is a number'],
+    const odd: readonly (readonly [unknown, (params: string) => string])[] = [
+      [null, (params) => `${params} is written as a record of words, as { name: "value" }, not null`],
+      ["open", (params) => `${params} is written as a record of words, as { name: "value" }, not a string`],
+      [["open"], (params) => `${params} is written as a record of words, as { name: "value" }, not a list`],
+      [{ which: 3 }, (params) => `the value of "which" in ${params} is written as words, not 3`],
     ]
     const plainOdd = (params: unknown) => refusalsIn(lone({ ...giving("plain", "pr.plain", 1, null), params }), TAKING)
     const sourceOdd = (params: unknown) => refusalsIn(lone({ ...listed, source: { name: "github.pulls", params } }), TAKING)
     expect(odd.map(([params]) => [plainOdd(params), sourceOdd(params)])).toEqual(
-      odd.map(([, words]) => [[`Region "plain": pr.plain is given its parameters as a record of words, as { name: "value" }, ${words}.`], [`Region "list": github.pulls is given its parameters as a record of words, as { name: "value" }, ${words}.`]]),
+      odd.map(([, words]) => [[`Region "plain": ${words("its params")}.`], [`Region "list": ${words("its source's params")}.`]]),
     )
   })
 
