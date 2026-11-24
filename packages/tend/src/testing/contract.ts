@@ -691,6 +691,16 @@ export const supervisors = (make: MakeBench): void => {
       ])
     })
 
+    test("a ruling Tend cannot read leaves the call refused, in words naming the supervisor: one that is neither allow nor refuse, and a refusal that does not say how it stands", async () => {
+      const answers: string[] = []
+      for (const ruling of [{ kind: "maybe", reason: "later" }, { kind: "refuse", reason: "not now", stands: "for a while" }, { kind: "refuse", reason: "not now" }, null]) {
+        const garbled: SupervisorDeclaration<unknown> = { id: "garbled", when: async () => true, then: async () => ruling as never }
+        const builder = await (await bench(garbled)).wear("builder")
+        answers.push(ownWords(await builder.call("count.add", {})))
+      }
+      expect(answers).toEqual(Array(4).fill("safety refused count.add: safety.garbled gave a ruling that is neither an allow nor a refusal that says how it stands, so the call stays refused"))
+    })
+
     test("with two supervising toolkits, one refusal refuses the call, and a call both allow runs under both", async () => {
       const allowing: SupervisorDeclaration<unknown> = { id: "allow-all", when: async () => true, then: async (): Promise<Ruling> => ({ kind: "allow", reason: "always", words: null }) }
       const b = await make([counting(), supervising("safety", "owner", [allowReads], []), supervising("lenient", "owner", [allowing], [])], roles())

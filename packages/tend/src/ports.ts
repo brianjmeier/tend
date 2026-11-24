@@ -238,6 +238,12 @@ export type Stands = "until the person speaks" | "while what it read is so"
 
 export type Ruling = Extract<Settle, { readonly kind: "allow" }> | { readonly kind: "refuse"; readonly reason: string; readonly stands: Stands }
 
+export const isRuling = (made: unknown): made is Ruling => {
+  if (typeof made !== "object" || made === null || !("kind" in made)) return false
+  if (made.kind === "allow") return true
+  return made.kind === "refuse" && "stands" in made && (made.stands === "until the person speaks" || made.stands === "while what it read is so")
+}
+
 export type Allowed = { readonly reason: string; readonly by: ToolkitId; readonly words: Cited | null }
 
 export type Ruled = { readonly by: ToolkitId; readonly ruling: Ruling }
@@ -248,8 +254,9 @@ export const standsOf = (refusals: readonly Stands[]): Stands => (refusals.every
 
 export const weigh = (heard: readonly Ruled[]): Weighed => {
   const refusing = heard.flatMap(({ by, ruling }) => (ruling.kind === "refuse" ? [{ by, reason: ruling.reason, stands: ruling.stands }] : []))
-  const first = refusing[0]
-  if (first !== undefined) return { kind: "refused", reason: first.reason, by: first.by, stands: standsOf(refusing.map(({ stands }) => stands)) }
+  const stands = standsOf(refusing.map((one) => one.stands))
+  const shown = refusing.find((one) => one.stands === stands) ?? refusing[0]
+  if (shown !== undefined) return { kind: "refused", reason: shown.reason, by: shown.by, stands }
   return { kind: "allowed", allowed: heard.flatMap(({ by, ruling }): Allowed[] => (ruling.kind === "allow" ? [{ reason: ruling.reason, by, words: ruling.words }] : [])) }
 }
 

@@ -241,6 +241,22 @@ describe("gate", () => {
     expect([judged.at(-1), stops(), checker.asked()]).toEqual(["This turn is stopped.", 1, STOP_AFTER])
   })
 
+  test("a Tendy the count stopped is stopped again in each later turn that is refused before the person speaks: a held call retried turn after turn is asked once a turn, and each turn is told truly that it is stopped", async () => {
+    const checker = counting({ check: async () => HELD })
+    const { kept, stops, turns } = setup(checker)
+    for (let n = 1; n <= STOP_AFTER; n += 1) await kept.judge(by(FIXER, merge), null)
+    await flush()
+    const later: (string | undefined)[] = []
+    for (let turn = 1; turn <= 3; turn += 1) {
+      turns.send(FIXER, { kind: "ended", of: "work", how: "stopped" })
+      await flush()
+      const one = await kept.judge(by(FIXER, merge), null)
+      await flush()
+      later.push(one.kind === "refused" ? one.reason.split("\n\n").at(-1) : one.kind)
+    }
+    expect([later, stops(), checker.asked()]).toEqual([Array(3).fill("This turn is stopped."), 4, STOP_AFTER + 3])
+  })
+
   test("a refusal that rests on what it read and comes late is weighed again on the exact retry", async () => {
     const checker = fakeChecker.held()
     const { kept, clock } = setup(checker)

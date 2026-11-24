@@ -168,8 +168,16 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     h.standing.clear()
   }
 
+  const turnEnded = (tendy: TendyId): void => {
+    const h = held.get(tendy)
+    if (h !== undefined) h.stopped = false
+  }
+
   const hearing = async (): Promise<void> => {
-    for await (const { tendy, event } of turns.subscribe(life)) if (event.kind === "person-said") spoke(tendy)
+    for await (const { tendy, event } of turns.subscribe(life)) {
+      if (event.kind === "person-said") spoke(tendy)
+      if (event.kind === "ended") turnEnded(tendy)
+    }
   }
   void hearing().catch((error: unknown) => {
     heardFailure = wordsOf(error)
@@ -282,7 +290,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       put(call, pass.decided)
       return { kind: "allowed", allowed: pass.allowed }
     }
-    if (h.refused.some((one) => one.key === key && one.stands !== "while what it read is so")) {
+    if (h.refused.some((one) => one.key === key && one.stands === "until the person speaks")) {
       put(call, { kind: "refused", reason: REPEATED, by: null })
       return { kind: "refused", reason: await counted(tendy, call.gated, h.stretch, REPEATED, "until the person speaks"), by: null }
     }
