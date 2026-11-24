@@ -3,8 +3,13 @@ import { describe, expect, test } from "bun:test"
 import { defineRole } from "tend"
 import { garden } from "tend/testing"
 
+import github from "../../toolkits/github/index"
+import { answer, detailOf, pull, TEND } from "../../toolkits/github/fixtures"
 import gardenToolkit from "../../toolkits/garden/index"
 import messagesToolkit from "../../toolkits/messages/index"
+import pr from "../../toolkits/pr/index"
+import { opening, scriptOpen } from "../../toolkits/pr/fixtures"
+import { ORPHAN_LOOK_MS } from "../../toolkits/pr/orphans"
 import gardener from "./index"
 
 const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
@@ -13,7 +18,7 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, keeps the home starter board in any garden, and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.home", ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.home", ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held"], false, [], []] as never)
   })
 
   test("its skill opens on what the Tendy at the head of any garden is for, the person feeling in control of what runs in it, and to keep everything tidied up, and never says Home", () => {
@@ -60,5 +65,47 @@ describe("a Gardener inside another garden", () => {
     const ended = await head.call("garden.end", { of: ownId, why: "the shelf is built" })
     const proposed = await head.call("garden.proposeDeletion", { of: ownId, why: "nothing in it is needed again" })
     expect([started.kind, head.caller.role, own.kind, ended.kind, proposed.kind]).toEqual(["done", "gardener", "done", "done", "done"] as never)
+  })
+})
+
+describe("the Gardener looks for a pull request nobody holds in its garden", () => {
+  const PR_CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
+  const picksPr = (id: string) => defineRole({ id, tools: PR_CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  const planted = () => garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr], roles: [gardener, picksPr("builder"), picksPr("fixer")] })
+  const ONE = { owner: "o", repo: "r", number: 1 }
+  const failing = { ...pull(1, 1), commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } }
+
+  test("of pr it picks one call, pr.held, and carries no toolkit: the pull request tools that write are not its own", async () => {
+    const g = planted()
+    const home = g.tendOf(g.home)
+    const [take, open, held] = [await home.call("pr.take", ONE), await home.call("pr.open", opening(1)), await home.call("pr.held", {})]
+    expect([gardener.tools.filter((call) => call.startsWith("pr.")), gardener.carries, take.kind === "refused" ? take.refusal.why : take.kind, open.kind === "refused" ? open.refusal.why : open.kind, held]).toEqual([
+      ["pr.held"],
+      [],
+      "gardener does not pick pr.take",
+      "gardener does not pick pr.open",
+      { kind: "done", done: { held: [] } },
+    ] as never)
+  })
+
+  test("a Builder opens a pull request in Home and the person ends it: Home's look starts one Fixer inside Home for it", async () => {
+    const g = planted()
+    g.choose("github.token", "t0ken")
+    const builder = g.wear("builder")
+    scriptOpen(g, 1)
+    await builder.call("pr.open", opening(1))
+    if (builder.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+    await g.leave(builder.caller.who.tendy)
+    answer(g.world.http, detailOf(failing, { login: TEND }))
+    await g.advance(ORPHAN_LOOK_MS)
+    await g.acted()
+    const started = g.record().starts.filter((one) => one.role === "fixer")
+    expect([started.length, g.roster.roster().entries.find((entry) => entry.id === started[0]?.tendy)?.parent]).toEqual([1, g.home])
+  })
+
+  test("in a garden with no GitHub set up and no pull request recorded, an hour of Home's looks asks GitHub nothing and says nothing", async () => {
+    const g = planted()
+    const looks = (await g.advance(60 * 60_000)).filter((one) => one.for.kind === "tendy" && one.for.tendy === g.home && (one.listener === "orphans" || one.listener === "watch"))
+    expect([looks.filter((one) => one.listener === "orphans").length, looks.filter((one) => one.listener === "watch").length, [...new Set(looks.map((one) => one.seen))], g.world.http.sent(), g.record().mails]).toEqual([12, 4, ["nothing"], [], []] as never)
   })
 })
