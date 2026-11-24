@@ -6,7 +6,8 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 import { AskId, TendyId } from "../../../../packages/protocol/src/index"
 import type { Act, AskQuestionView, AsksView, AskView, DeletionView, NameView, WaitingLine } from "../../../../packages/view/src/index"
 import { drawnWith } from "../../test-support/boards"
-import { Acting, RENDERS } from "./regions"
+import { Acting } from "./acting"
+import { RENDERS } from "./regions"
 
 afterEach(cleanup)
 

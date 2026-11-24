@@ -17,7 +17,8 @@ import { Reached } from "../../test-support/reach"
 import { voicesOf } from "../../test-support/voices"
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered"
 import { PressCallContext } from "./press"
-import { Acting, RENDERS } from "./regions"
+import { Acting } from "./acting"
+import { RENDERS } from "./regions"
 
 afterEach(cleanup)
 

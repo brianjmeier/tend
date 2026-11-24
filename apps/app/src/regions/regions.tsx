@@ -47,8 +47,6 @@ import { Acting } from "./acting"
 import { DrawnPieces } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
 
-export { Acting }
-
 const useAct = () => useContext(Acting)
 
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-green", warn: "text-amber" }
