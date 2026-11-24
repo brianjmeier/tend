@@ -29,7 +29,9 @@ const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${w
 
 const AGAIN = "then open the link again."
 
-const NEW_CODE = "On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code."
+const THE_PHONE_ON_THE_MAC = "On your Mac, open Settings, then This machine, then The phone"
+
+const NEW_CODE = `${THE_PHONE_ON_THE_MAC}, and make a new pairing code.`
 
 export const REPLACES = "The pairing it has now is then removed from its Mac."
 
@@ -77,7 +79,7 @@ export type PhoneWords = {
 export const phoneWordsFor = (device: Device): PhoneWords => {
   const it = `this ${device}`
   const It = `This ${device}`
-  const NEW_LINK = `On the Mac, press “Pair a phone” again and open the new link on ${it}.`
+  const NEW_LINK = `${THE_PHONE_ON_THE_MAC}, make a new pairing code, and open its link on ${it}.`
   const STAYS_LISTED = `${It} stays listed on the Mac until you remove it there.`
   const MAY_LIST = `did not confirm, so it may still list ${it}: revoke it there if it does.`
   const UNREACHED = `${It} cannot reach the relay.`
@@ -100,9 +102,9 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     if (down.kind === "no-relay") return `${UNREACHED} Check ${it} is online, ${AGAIN}`
     if (down.kind === "away") return `The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, ${AGAIN}`
     if (down.kind === "outdated") return outdated(down.met)
-    if (down.kind === "unpaired") return sentence(`The Mac refused ${it}: ${down.why}`)
+    if (down.kind === "unpaired") return `${sentence(`The Mac refused ${it}: ${down.why}`)} ${NEW_LINK}`
     const why = down.kind === "refused" ? REFUSAL_WORDS[down.refusal] : "The line to the Mac closed before pairing."
-    return `${why} On the Mac, press “Pair a phone” again, ${AGAIN}`
+    return `${why} ${NEW_LINK}`
   }
 
   const endedWords = (ended: PairingEnded): string => {
@@ -160,7 +162,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
   return {
     title: It,
     heading: `Pair ${it} with Tend`,
-    steps: ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", `Point ${it}'s camera at the code the Mac shows, and open the link it finds.`],
+    steps: [NEW_CODE, `Point ${it}'s camera at the code the Mac shows, and open the link it finds.`],
     staysListed: STAYS_LISTED,
     unconfirmed,
     leaving: `Asking the Mac to remove ${it} from its list.`,
