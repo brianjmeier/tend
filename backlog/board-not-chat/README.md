@@ -26,5 +26,11 @@ one) are listed in it as planned. The frames are from a work chat.
 
 ## The work
 
-The spec, the plan and the tickets that would make the thesis hold are
-written into this folder next.
+- [`spec.md`](spec.md): the thesis, what the recording showed, and what
+  would have to be true, as eleven outcomes and a finish line.
+- [`claims.md`](claims.md): every claim of the review, checked against the
+  code on 24 November.
+- [`plan.md`](plan.md): the blocks, in lanes, with the first slice.
+- [`rulings.md`](rulings.md): what is Brian's to rule, each with a lean.
+- `issues/`: one ticket per block, indexed in
+  [`backlog/README.md`](../README.md).

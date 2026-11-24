@@ -9,6 +9,21 @@
 [Full sweep: delivery constraints, decisions and execution plan](sweep.md)
 
 [A board, not a chat](board-not-chat/README.md): the review of a recording where an agent restated two decisions fifteen times ([`fifteen-asks.html`](board-not-chat/fifteen-asks.html)), and the work that would make a stateful board hold in a conversation's place.
+What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks, in lanes: [board-not-chat/plan.md](board-not-chat/plan.md). What waits on Brian: [board-not-chat/rulings.md](board-not-chat/rulings.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [BNC-01 — The test of a board in a chat's place, run on what is built](board-not-chat/issues/01-the-test-run-on-what-is-built.md) | task | ready-for-human |
+| [BNC-02 — Needs you shows what a Tendy went ahead on apart from what blocks it](board-not-chat/issues/02-what-a-tendy-went-ahead-on-stands-apart.md) | task | ready-for-agent |
+| [BNC-03 — A question changes in place, says why, and says what it holds up](board-not-chat/issues/03-a-question-changes-in-place.md) | task | ready-for-human |
+| [BNC-04 — A question opens the page that holds its argument](board-not-chat/issues/04-a-question-opens-its-argument.md) | task | ready-for-human |
+| [BNC-05 — Words you write on a question reach the Tendy as your typed line](board-not-chat/issues/05-words-on-a-question-are-your-typed-line.md) | task | ready-for-human |
+| [BNC-06 — A question past its time tells you again, once](board-not-chat/issues/06-a-question-past-its-time-tells-you-again.md) | task | ready-for-human |
+| [BNC-07 — A Tendy says where it stands in one line that replaces the last](board-not-chat/issues/07-a-tendy-says-where-it-stands.md) | task | ready-for-human |
+| [BNC-08 — A drawing says who drew it and how long ago, and tells its agent it is shown](board-not-chat/issues/08-a-drawing-says-it-is-shown-and-how-old.md) | task | ready-for-agent |
+| [BNC-09 — The Builder, the Fixer and the Gardener ask once and keep their standing](board-not-chat/issues/09-the-roles-that-report-ask-once-and-keep-their-standing.md) | task | ready-for-human |
+| [BNC-10 — "Say…" on a Tendy's line sends your typed line without opening its transcript](board-not-chat/issues/10-say-on-a-tendys-line-sends-your-typed-line.md) | task | ready-for-human |
+| [BNC-11 — The finish line: 45 minutes away, every question answered from the board](board-not-chat/issues/11-the-finish-line.md) | task | ready-for-human |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
