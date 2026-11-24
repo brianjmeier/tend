@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover"
-import { Component, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { Component, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 
 import { bindsSource, COMPONENTS, declaredIn, GRID_COLUMNS, isComponent, type ComponentName, type Region, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Acts, Board, BoardRegion, FloatingTendy, ProposalView, SourceView, Talk } from "../../../../packages/view/src/index"
@@ -45,6 +45,14 @@ function RegionTrouble({ words }: { readonly words: string }) {
 function RegionBody({ region, view, trouble }: { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null }) {
   const name = region.title ?? region.id
   if (trouble !== null) return <RegionTrouble words={`${name} cannot be drawn: ${trouble}`} />
+  if (view?.shape === "component") {
+    return (
+      <>
+        <RegionHeading title={region.title} count={null} voice="quiet" end={null} />
+        <ComponentRegions regions={view.view.regions} />
+      </>
+    )
+  }
   const component = region.component
   if (view === null || !bindsSource(region) || !isComponent(component)) {
     return (
@@ -326,13 +334,21 @@ function Floating({
 
 const FILLS: ReadonlySet<string> = new Set<ComponentName>(["canvas", "conversation", "gardens", "drawn"])
 
+const fills = (region: Region): boolean => !bindsSource(region) || FILLS.has(region.component)
+
 const PADDING: Readonly<Partial<Record<string, string>>> = { "tendy-header": "px-4 py-1", conversation: "px-2 py-2" }
 
-const paddingOf = (component: string): string => declaredIn(PADDING, component) ?? "px-4 py-3"
+const paddingOf = (region: Region, view: SourceView | null): string => {
+  if (region.component === "canvas" && view !== null) return ""
+  if (!bindsSource(region)) return "px-2 pb-2 pt-1"
+  return declaredIn(PADDING, region.component) ?? "px-4 py-3"
+}
 
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
 export type Arranged = "grid" | "list"
+
+const Arranging = createContext<Arranged>("grid")
 
 type Placing = { readonly scroller: string; readonly content: string; readonly contentStyle: CSSProperties | undefined; readonly region: (region: Region) => { readonly className: string; readonly style: CSSProperties | undefined } }
 
@@ -340,20 +356,45 @@ const placingOf = (arranged: Arranged, regions: readonly BoardRegion[]): Placing
   if (arranged === "list")
     return {
       scroller: "min-h-0 flex-1 overflow-auto p-2 [container-type:size]",
-      content: "flex min-h-full flex-col gap-2",
+      content: "flex flex-col gap-2",
       contentStyle: undefined,
       region: (region) => ({ className: region.component === "conversation" ? "h-[100cqh] flex-none" : "flex-none", style: undefined }),
     }
   const lastStart = Math.max(1, ...regions.map(({ region }) => region.area.row))
   return {
     scroller: "min-h-0 flex-1 overflow-auto p-2",
-    content: "grid min-h-full grid-cols-12 gap-2",
+    content: "grid grid-cols-12 gap-2",
     contentStyle: { gridTemplateRows: rowsOf(lastStart) },
     region: (region) => ({
-      className: FILLS.has(region.component) ? "" : "self-start",
+      className: fills(region) ? "" : "self-start",
       style: { gridColumn: `${region.area.column} / span ${region.area.columns}`, gridRow: `${region.area.row} / span ${region.area.rows}` },
     }),
   }
+}
+
+function RegionSection({ shown, placed, top, leaving, foot }: { readonly shown: BoardRegion; readonly placed: ReturnType<Placing["region"]>; readonly top: ReactNode; readonly leaving: boolean; readonly foot: number }) {
+  const { region, view, trouble } = shown
+  return (
+    <section data-region={region.id} data-component={region.component} className={cx("flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card", placed.className)} style={placed.style}>
+      {top}
+      <div data-leaving={leaving ? "" : undefined} className={cx("flex min-h-0 min-w-0 flex-1 flex-col", paddingOf(region, view), leaving && "opacity-60")}>
+        <FootRoom.Provider value={foot}>
+          <RegionBody region={region} view={view} trouble={trouble} />
+        </FootRoom.Provider>
+      </div>
+    </section>
+  )
+}
+
+function ComponentRegions({ regions }: { readonly regions: readonly BoardRegion[] }) {
+  const placing = placingOf(useContext(Arranging), regions)
+  return (
+    <div className={cx(placing.content, "min-w-0 flex-1")} style={placing.contentStyle} data-component-regions="">
+      {regions.map((shown) => (
+        <RegionSection key={shown.region.id} shown={shown} placed={placing.region(shown.region)} top={null} leaving={false} foot={0} />
+      ))}
+    </div>
+  )
 }
 
 function OwnLine({ tendy, onTalk }: { readonly tendy: FloatingTendy; readonly onTalk: () => void }) {
@@ -420,24 +461,18 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
   const offers = useOffered()
   return (
     <Acting.Provider value={onAct}>
-      <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
-        {board.layout.kind === "changes" && offers.arrangeBoards ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
-        {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={offers.readSettings ? onAct : null} overTalk={talksHere} />}
-        <div ref={setScroller} className={placing.scroller} data-board-scroller="">
-          <div ref={setContent} className={placing.content} style={placing.contentStyle}>
-            {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}
-            {board.regions.map(({ region, view, trouble, proposals }) => {
-              const leaving = proposals.at(-1)?.change === "remove" && proposals.every((proposal) => kept.has(proposal.id))
-              const placed = placing.region(region)
-              return (
-                <section
-                  key={region.id}
-                  data-region={region.id}
-                  data-component={region.component}
-                  className={cx("flex min-w-0 flex-col overflow-hidden rounded-pane border border-line bg-card", placed.className)}
-                  style={placed.style}
-                >
-                  {proposals.length === 0 || !offers.arrangeBoards ? null : (
+      <Arranging.Provider value={arranged}>
+        <div ref={setRoot} className={cx("flex min-h-0 flex-1 flex-col bg-paper-deep", arranged === "grid" && "relative")} data-board={board.id} data-arranged={arranged}>
+          {board.layout.kind === "changes" && offers.arrangeBoards ? <LayoutChanges of={board.of} count={board.layout.count} act={onAct} /> : null}
+          {board.tendy.automations === "on" ? null : <AutomationsOff of={board.of} act={offers.readSettings ? onAct : null} overTalk={talksHere} />}
+          <div ref={setScroller} className={placing.scroller} data-board-scroller="">
+            <div ref={setContent} className={cx(placing.content, "min-h-full")} style={placing.contentStyle}>
+              {arranged === "list" && talk !== null ? <OwnLine tendy={board.tendy} onTalk={() => setTalking(true)} /> : null}
+              {board.regions.map((shown) => {
+                const { region, proposals } = shown
+                const leaving = proposals.at(-1)?.change === "remove" && proposals.every((proposal) => kept.has(proposal.id))
+                const top =
+                  proposals.length === 0 || !offers.arrangeBoards ? null : (
                     <div className="flex flex-none flex-col gap-1 border-b border-line bg-accent-wash py-[6px] pl-4 pr-[6px]" data-proposals="">
                       {proposals.map((proposal) => (
                         <Proposed
@@ -449,24 +484,16 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
                         />
                       ))}
                     </div>
-                  )}
-                  <div
-                    data-leaving={leaving ? "" : undefined}
-                    className={cx("flex min-h-0 min-w-0 flex-1 flex-col", region.component === "canvas" && view !== null ? "" : paddingOf(region.component), leaving && "opacity-60")}
-                  >
-                    <FootRoom.Provider value={region.id === under ? footRoom(rests) : 0}>
-                      <RegionBody region={region} view={view} trouble={trouble} />
-                    </FootRoom.Provider>
-                  </div>
-                </section>
-              )
-            })}
+                  )
+                return <RegionSection key={region.id} shown={shown} placed={placing.region(region)} top={top} leaving={leaving} foot={region.id === under ? footRoom(rests) : 0} />
+              })}
+            </div>
           </div>
+          {talksHere && scroller !== null && content !== null ? <KeptAtBottom scroller={scroller} content={content} /> : null}
+          {arranged === "grid" ? <Floating key={board.id} tendy={board.tendy} of={board.of} act={onAct} within={root} seat={rests} onSeat={onSeat} /> : null}
+          {arranged === "list" && talk !== null && talking ? <TalkSheet tendy={board.tendy} talk={talk} act={onAct} onBack={() => setTalking(false)} /> : null}
         </div>
-        {talksHere && scroller !== null && content !== null ? <KeptAtBottom scroller={scroller} content={content} /> : null}
-        {arranged === "grid" ? <Floating key={board.id} tendy={board.tendy} of={board.of} act={onAct} within={root} seat={rests} onSeat={onSeat} /> : null}
-        {arranged === "list" && talk !== null && talking ? <TalkSheet tendy={board.tendy} talk={talk} act={onAct} onBack={() => setTalking(false)} /> : null}
-      </div>
+      </Arranging.Provider>
     </Acting.Provider>
   )
 }

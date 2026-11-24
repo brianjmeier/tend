@@ -1,5 +1,6 @@
 import {
   bindsSource,
+  COMPONENT_DEPTH,
   coreSourceOf,
   shapeOfComponent,
   decodeWith,
@@ -16,6 +17,7 @@ import {
   type AskId,
   type Decoder,
   type BoundRegion,
+  type ComponentId,
   type GardenBoard,
   type Proposal,
   type Proposer,
@@ -97,7 +99,12 @@ const inOrder = (regions: readonly Region[]): readonly Region[] => [...regions].
 
 const layoutOf = (board: GardenBoard): Board["layout"] => (board.proposals.length === 0 ? { kind: "locked" } : { kind: "changes", count: board.proposals.length })
 
-const talkOn = (regions: readonly BoardRegion[], talk: Talk): Talk | null => (regions.some(({ view }) => view?.shape === "conversation") ? null : talk)
+const talks = ({ view }: BoardRegion): boolean => {
+  if (view?.shape === "component") return view.view.regions.some(talks)
+  return view?.shape === "conversation"
+}
+
+const talkOn = (regions: readonly BoardRegion[], talk: Talk): Talk | null => (regions.some(talks) ? null : talk)
 
 const tendyOf = (data: Data, subject: Subject): Tendy => {
   const tendy = subject.kind === "tendy" ? data.tendies.find((each) => each.id === subject.tendy) : homeOf(data)
@@ -223,7 +230,9 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return drawn === undefined ? null : { by: owner.name, drawing: drawingOf(drawn.view, region) }
   }
 
-  const core = (region: BoundRegion): SourceView | null => {
+  type DrawnOn = (region: Region) => DrawingView | null
+
+  const core = (region: BoundRegion, drawnFor: DrawnOn): SourceView | null => {
     switch (coreSourceOf(region.source.name)?.shape) {
       case "tendy":
         return { shape: "tendy", view: header }
@@ -234,13 +243,13 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       case "running":
         return { shape: "running", view: { items: running } }
       case "drawing": {
-        const drawn = drawnOn(region)
+        const drawn = drawnFor(region)
         return drawn === null ? null : { shape: "drawing", view: drawn }
       }
       case "conversation":
         return { shape: "conversation", view: { tendy: owner.id, started: startedOf(owner.id).map(rowOf) } }
       case "canvas":
-        return { shape: "canvas", view: { tendy: owner.id, drawn: drawnOn(region) } }
+        return { shape: "canvas", view: { tendy: owner.id, drawn: drawnFor(region) } }
       case "list":
       case undefined:
         return null
@@ -264,14 +273,24 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const troubleIn = (region: Region): string | null => owner.troubles.find((one) => one.region === region.id)?.why ?? null
 
-  const viewIn = (region: Region): SourceView | null => {
-    if (!bindsSource(region)) return null
-    return coreSourceOf(region.source.name) === null ? publishedIn(region) : core(region)
+  const undrawn: DrawnOn = () => null
+
+  const innerOf = (depth: number) => (region: Region): BoardRegion => ({ region, view: viewIn(region, undrawn, depth), trouble: null, proposals: [] })
+
+  const shownIn = (component: ComponentId, depth: number): SourceView | null => {
+    const listed = owner.components.find((one) => one.id === component)
+    if (listed === undefined || depth > COMPONENT_DEPTH) return null
+    return { shape: "component", view: { id: component, regions: inOrder(listed.regions).map(innerOf(depth)) } }
+  }
+
+  const viewIn = (region: Region, drawnFor: DrawnOn, depth: number): SourceView | null => {
+    if (!bindsSource(region)) return shownIn(region.component, depth + 1)
+    return coreSourceOf(region.source.name) === null ? publishedIn(region) : core(region, drawnFor)
   }
 
   const regions: readonly BoardRegion[] = inOrder(shownRegions(board)).map((region) => {
     const trouble = troubleIn(region)
-    return { region, view: trouble === null ? viewIn(region) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
+    return { region, view: trouble === null ? viewIn(region, drawnOn, 0) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
   })
 
   const tendy: FloatingTendy = {

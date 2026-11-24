@@ -13,6 +13,7 @@ import {
   type PageId,
   type Published,
   type Region,
+  type ComponentId,
   type ListedComponent,
   type RegionTrouble,
   type RegionId,
@@ -216,7 +217,9 @@ export type ShapeViews = {
   readonly canvas: CanvasView
 }
 
-export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape]
+export type ComponentView = { readonly id: ComponentId; readonly regions: readonly BoardRegion[] }
+
+export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape] | { readonly shape: "component"; readonly view: ComponentView }
 
 export type Talk = { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "choose"; readonly tendies: readonly Choice<TendyId>[] }
 

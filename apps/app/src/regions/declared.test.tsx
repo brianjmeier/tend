@@ -1,0 +1,93 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, within } from "@testing-library/react"
+
+import { ComponentId, own, type Region } from "../../../../packages/protocol/src/index"
+import type { Board, BoardRegion, SourceView } from "../../../../packages/view/src/index"
+import { BILLING, drawnWith, gardenBoard, SAMPLE_GARDEN, SAMPLE_SCENE } from "../../test-support/boards"
+import { GardenBoard, type Arranged } from "../board/board"
+
+afterEach(cleanup)
+
+const NOTE = ComponentId.spelled("greeting.note")
+const at = (column: number, row: number, columns: number) => ({ column, row, columns, rows: 1 })
+
+const asks: BoardRegion = {
+  region: { id: "asks", title: "Needs you", area: at(1, 1, 6), component: "needs-you", source: own("garden.asks") },
+  view: { shape: "asks", view: { asks: [], troubles: [], names: [], deletions: [], waiting: [] } },
+  trouble: null,
+  proposals: [],
+}
+const leases: BoardRegion = {
+  region: { id: "leases", title: "Leases", area: at(7, 1, 6), component: "bound-list", source: own("databases.leases") },
+  view: { shape: "list", view: { from: "databases", items: [{ id: "l1", title: "billing-db", end: "2 h", word: null, tone: "plain" }] } },
+  trouble: null,
+  proposals: [],
+}
+const plan: BoardRegion = { region: { id: "plan", title: null, area: at(1, 2, 12), component: "drawn", source: { name: "garden.drawing", params: { drawing: "plan" } } }, view: null, trouble: null, proposals: [] }
+
+const showing = (id: string, row: number, view: SourceView | null, trouble: string | null): BoardRegion => ({ region: { id, title: "Asked of you", area: at(1, row, 12), component: NOTE } as Region, view, trouble, proposals: [] })
+
+const NOTE_VIEW: SourceView = { shape: "component", view: { id: NOTE, regions: [asks, leases, plan] } }
+
+const boardWith = (...added: readonly BoardRegion[]): Board => {
+  const board = gardenBoard(SAMPLE_SCENE, BILLING, SAMPLE_GARDEN)
+  return { ...board, regions: [...board.regions.map((each) => ({ ...each, region: { ...each.region, area: { ...each.region.area, row: each.region.area.row + 2 } } })), ...added] }
+}
+
+const drawn = (board: Board, arranged: Arranged) => drawnWith(<GardenBoard board={board} onAct={() => {}} seat={null} onSeat={() => {}} arranged={arranged} />).view
+
+const region = (id: string): HTMLElement => document.querySelector(`[data-region="${id}"]`) as HTMLElement
+
+const innerOf = (outer: string): readonly HTMLElement[] => [...region(outer).querySelectorAll<HTMLElement>("[data-component-regions] > [data-region]")]
+
+describe("a region that shows a component a toolkit declared", () => {
+  test("draws the component's regions inside it, under its title, each where the component's own grid puts it", () => {
+    drawn(boardWith(showing("note", 1, NOTE_VIEW, null)), "grid")
+    const inner = innerOf("note")
+    expect(region("note").getAttribute("data-component")).toBe("greeting.note")
+    expect(within(region("note")).getByRole("heading", { name: "Asked of you" })).toBeTruthy()
+    expect(inner.map((one) => [one.getAttribute("data-region"), one.style.gridColumn, one.style.gridRow])).toEqual([
+      ["asks", "1 / span 6", "1 / span 1"],
+      ["leases", "7 / span 6", "1 / span 1"],
+      ["plan", "1 / span 12", "2 / span 1"],
+    ])
+    expect(within(inner[1]!).getByText("billing-db")).toBeTruthy()
+  })
+
+  test("in a list, as on a phone, its regions stack in its cell as the board's do, with no grid", () => {
+    drawn({ ...boardWith(), regions: [showing("note", 1, NOTE_VIEW, null)] }, "list")
+    expect(innerOf("note").map((one) => [one.getAttribute("data-region"), one.style.gridColumn])).toEqual([
+      ["asks", ""],
+      ["leases", ""],
+      ["plan", ""],
+    ])
+    expect(region("note").querySelector("[data-component-regions]")!.className).toContain("flex-col")
+  })
+
+  test("a drawing inside it has nothing to press: it says nothing came yet", () => {
+    drawn(boardWith(showing("note", 1, NOTE_VIEW, null)), "grid")
+    const inside = innerOf("note").find((one) => one.getAttribute("data-region") === "plan")!
+    expect([inside.textContent, inside.querySelectorAll("button").length]).toEqual(["Nothing from garden.drawing yet.", 0])
+  })
+
+  test("the same small component shown in two places, one inside another, draws its regions in both", () => {
+    const wide: SourceView = { shape: "component", view: { id: ComponentId.spelled("greeting.wide"), regions: [{ ...showing("inner", 1, NOTE_VIEW, null), region: { id: "inner", title: null, area: at(1, 1, 12), component: NOTE } as Region }] } }
+    drawn(boardWith(showing("note", 1, NOTE_VIEW, null), showing("wide", 2, wide, null)), "grid")
+    const nested = innerOf("wide")[0]!
+    expect([innerOf("note").map((one) => one.getAttribute("data-region")), [...nested.querySelectorAll("[data-component-regions] > [data-region]")].map((one) => one.getAttribute("data-region"))]).toEqual([
+      ["asks", "leases", "plan"],
+      ["asks", "leases", "plan"],
+    ])
+  })
+
+  test("one in trouble says why in words in that one region, and the rest of the board draws", () => {
+    const why = "greeting.note is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused."
+    drawn(boardWith(showing("note", 1, null, why)), "grid")
+    expect(within(region("note")).getByRole("alert").textContent).toBe(`Asked of you cannot be drawn: ${why}`)
+    expect(region("note").querySelector("[data-component-regions]")).toBeNull()
+    expect(document.querySelectorAll("[data-region-failed]").length).toBe(1)
+    expect(region("conversation")).toBeTruthy()
+  })
+})
