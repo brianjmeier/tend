@@ -128,7 +128,7 @@ type Known = { readonly entry: RosterEntry; readonly held: readonly ToolkitId[] 
 
 export const UNFINISHED = partKey(["endings", "unfinished"])
 
-export const START_KEY_TOO_LONG = `the key is too long to keep: a start is kept under its key, the hand that started it and its garden, in at most ${PART_KEY_LONGEST} characters of the state document, and a key holding anything but a-z, 0-9, '.', '-' and '_' takes two characters a byte; give a shorter key`
+export const START_KEY_TOO_LONG = `the key is too long to keep: a start is kept under its key and who started it, in at most ${PART_KEY_LONGEST} characters of the state document, and a key can take more than two characters a byte there; give a shorter key`
 
 export const UNFINISHED_AT_MOST = 256
 

@@ -1,6 +1,6 @@
 import { decodeWith, flag, list, text, whole, type Decoder, type Json, type Tend } from "tend"
 
-import { client, faultWords, isTokenFault, standingOf, type Client, type Fault, type Read } from "../github/client"
+import { client, faultWords, isGone, isTokenFault, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, shape, type PrFacts, type PullState } from "../github/facts"
 import { pull } from "../github/pulls"
 
@@ -29,7 +29,7 @@ export const notOpen = (ref: PrRef, state: PullState, so: string): Refused | nul
 type Missing = "repository" | "pull request" | "neither"
 
 const missingOf = (fault: Fault): Missing => {
-  if (standingOf(fault) !== "gone") return "neither"
+  if (!isGone(fault)) return "neither"
   if (fault.kind !== "graphql") return "pull request"
   const at = fault.path.join(".")
   if (at === "repository") return "repository"

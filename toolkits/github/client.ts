@@ -78,15 +78,9 @@ export const faultWords = (fault: Fault): string => {
 
 export const isTokenFault = (fault: Fault): boolean => fault.kind === "no-token" || fault.kind === "token-refused"
 
-export type Standing = "passing" | "gone" | "final"
-
-export const standingOf = (fault: Fault): Standing => {
-  if (fault.kind === "tried") return standingOf(fault.last)
-  if (fault.kind === "timeout" || fault.kind === "unreachable" || fault.kind === "resting" || fault.kind === "cancelled") return "passing"
-  if (fault.kind === "status" && fault.status >= 500) return "passing"
-  if (fault.kind === "status" && fault.status === 404) return "gone"
-  if (fault.kind === "graphql" && fault.type === "NOT_FOUND") return "gone"
-  return "final"
+export const isGone = (fault: Fault): boolean => {
+  if (fault.kind === "tried") return isGone(fault.last)
+  return (fault.kind === "status" && fault.status === 404) || (fault.kind === "graphql" && fault.type === "NOT_FOUND")
 }
 
 const writeSentAgainAfter = (fault: Fault): boolean => fault.kind === "timeout" || fault.kind === "unreachable" || (fault.kind === "status" && fault.status >= 502 && fault.status <= 504)
