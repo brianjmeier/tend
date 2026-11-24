@@ -858,9 +858,9 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
         toolkits: [
           { key: "garden", name: "Garden", why: "every role holds it" },
           { key: "pr", name: "Pull requests", why: "every Fixer holds it" },
-          { key: "follow-ups", name: "Follow-ups", why: "fern adds it to every Fixer" },
+          { key: "follow-ups", name: "Follow-ups", why: "the setting of fern adds it to the Fixers inside it" },
           { key: "review", name: "Review", why: "every Fixer holds it, and fern handed it the author part" },
-          { key: "lamp", name: "Lamp", why: "a Tendy that has ended handed it the keeper part" },
+          { key: "lamp", name: "Lamp", why: "a Tendy not listed here handed it the keeper part" },
         ],
       },
       { kind: "only", words: "Holds only what every Safety reviewer holds." },
@@ -885,6 +885,12 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       [null, null, "Automations are off in a garden not listed here, so ember's listeners do not look.", null],
     ])
     expect(viewOf(filled(holding(data, EMBER, { ...ember, listeners: [] }), opened(FERN)), "holds", "holds").says).toBe("Nothing here runs on the clock.")
+  })
+
+  test("a garden whose name is not known is said to be not listed here, never by its id", () => {
+    const far = TendyId.spelled("t-far-garden")
+    const view = viewOf(filled(holding(withHolds(fixture()), EMBER, { ...ember, toolkits: [kit("bell", "Bell", [{ kind: "garden", at: far }])] }), opened(FERN)), "holds", "holds")
+    expect(view.tendies[1]!.held).toEqual({ kind: "each", toolkits: [{ key: "bell", name: "Bell", why: "the setting of a garden not listed here adds it to the Fixers inside it" }] })
   })
 
   test("a Tendy whose daemon is older than this listing is said to run an older Tend, not to hold nothing", () => {

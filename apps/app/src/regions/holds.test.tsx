@@ -22,7 +22,7 @@ const VIEW: HoldsView = {
       name: "ember",
       role: "Fixer",
       palette: "role-2",
-      held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: "every Fixer holds it" }, { key: "follow-ups", name: "Follow-ups", why: "fern adds it to every Fixer" }] },
+      held: { kind: "each", toolkits: [{ key: "pr", name: "Pull requests", why: "every Fixer holds it" }, { key: "follow-ups", name: "Follow-ups", why: "the setting of fern adds it to the Fixers inside it" }] },
       stopped: "Automations are off in fern, so ember's listeners do not look.",
       listeners: [
         { key: "pr.watch", says: "pr.watch looks every 5s and last acted 1h ago.", failed: "30m ago it crashed: no pull request is held", trouble: false },
@@ -44,7 +44,7 @@ describe("the region of what a garden's Tendies hold", () => {
     const ember = groupOf(getByRole, "ember")
     expect(getByRole("heading", { name: "What runs here" })).toBeTruthy()
     expect(groupOf(getByRole, "fern").getByText("Holds only what every Builder holds: Garden, Crew.")).toBeTruthy()
-    expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("fern adds it to every Fixer"), ember.getByText("pr.watch looks every 5s and last acted 1h ago.")].every(Boolean)).toBe(true)
+    expect([ember.getByText("Fixer"), ember.getByText("Follow-ups"), ember.getByText("the setting of fern adds it to the Fixers inside it"), ember.getByText("pr.watch looks every 5s and last acted 1h ago.")].every(Boolean)).toBe(true)
     expect(container.querySelectorAll("button, a, input").length).toBe(0)
   })
 

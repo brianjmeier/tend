@@ -11,13 +11,15 @@ export type HoldsWords = {
   readonly now: number
 }
 
-const ENDED_HANDER = "a Tendy that has ended"
+const UNLISTED_GARDEN = "a garden not listed here"
+
+const UNLISTED_TENDY = "a Tendy not listed here"
 
 const whyWords = (words: HoldsWords, role: string, from: HeldFrom): string => {
   if (from.kind === "role") return `every ${role} holds it`
   if (from.kind === "base") return "every role holds it"
-  if (from.kind === "garden") return `${words.nameOf(from.at) ?? from.at} adds it to every ${role}`
-  return `${words.nameOf(from.by) ?? ENDED_HANDER} handed it the ${from.part} part`
+  if (from.kind === "garden") return `the setting of ${words.nameOf(from.at) ?? UNLISTED_GARDEN} adds it to the ${role}s inside it`
+  return `${words.nameOf(from.by) ?? UNLISTED_TENDY} handed it the ${from.part} part`
 }
 
 const isOwn = (from: HeldFrom): boolean => from.kind === "role" || from.kind === "base"
@@ -47,8 +49,6 @@ const listenerOf = (ran: ListenerRan, now: number): ListenerLine => ({
   failed: ran.failed === null ? null : failedWords(ran.failed, now),
   trouble: failedSinceLook(ran),
 })
-
-const UNLISTED_GARDEN = "a garden not listed here"
 
 const stoppedOf = (words: HoldsWords, holds: TendyHolds, name: string): string | null => {
   const looking = holds.looking
