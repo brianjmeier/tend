@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, GARDENER, PageId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, PageId, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
+import { heldPress } from "../../../../packages/tend/src/press"
 import { defineRole, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { toolOf, CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
@@ -44,6 +45,7 @@ type Control = {
   bySupervisor: (tend: Tend) => Promise<void>
   byTool: (tend: Tend) => Promise<void>
   root: TendyId | null
+  drawn: View | null
 }
 
 const control = (): Control => ({
@@ -55,6 +57,7 @@ const control = (): Control => ({
   bySupervisor: async () => {},
   byTool: async () => {},
   root: HOME,
+  drawn: null,
 })
 
 const kept = <T extends string>(found: T | NameRefusal): T => {
@@ -85,6 +88,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
           return done("items", items)
         },
       },
+      jam: { says: "Refuses: the shelf is jammed.", input: {}, onlyReads: false, call: async () => refused("invalid", "the shelf is jammed") },
       peek: { says: "What is on the shelf.", input: {}, onlyReads: true, call: async (tend) => done("items", (await tend.store.get("items")) ?? []) },
       count: {
         says: "How many items.",
@@ -348,7 +352,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`draw ${tendy} ${region} ${view.kind} by ${makerWords(made)}`)
       return done("drawn", region)
     },
-    pressHeld: () => ({ kind: "refused", answer: refused("unreachable", "no board is pressed in this test") }),
+    pressHeld: (tendy, sent, inputOf) => heldPress(tendy, c.drawn === null ? null : { view: c.drawn, drawnBy: { kind: "unknown" } }, sent, inputOf),
     keepPressed: async () => undefined,
     say: async (to, words, pressed) => {
       c.events.push(`said ${to} ${words} pressed as ${pressed.label}`)
@@ -958,6 +962,24 @@ describe("the person's press", () => {
     const before = b.calls.journal().length
     const own = await press(b, HOME, "shelf.put", { item: "jam" })
     expect([kindOf(theirs), own, b.c.events, b.calls.journal().length]).toEqual(["denied", done("items", ["jam"]), ["admit shelf.put", "gate shelf.put", "admit shelf.put", "tool shelf.put"], before])
+  })
+
+  test("a press that ran clears the refusals counted against the Tendy whose board it is on, and a refused one clears none", async () => {
+    const b = await bench(asIs)
+    const counted = async (line: string): Promise<string> => {
+      const answer = await b.calls.judge(BUILDER, { kind: "command", line, cwd: "/repo" }, null)
+      return answer.kind === "refuse" ? (/refusal (\d+) since/.exec(answer.reason)?.[1] ?? answer.reason) : "allowed"
+    }
+    const pressing = (tool: string): Promise<Answer> => {
+      b.c.drawn = { kind: "press", label: "Try it", tool, input: {}, open: [], glyph: null }
+      return b.calls.pressOn({ kind: "tendy", tendy: BUILDER }, { region: RegionId.spelled("canvas"), at: 0, label: "Try it", tool, input: {} }, null)
+    }
+    const first = await counted("touch a")
+    const jammed = await pressing("shelf.jam")
+    const afterRefused = await counted("touch b")
+    const peeked = await pressing("shelf.peek")
+    const afterRan = await counted("touch c")
+    expect([first, jammed.kind, afterRefused, peeked.kind, afterRan]).toEqual(["1", "refused", "2", "done", "1"])
   })
 
   test("a press in a garden not on the roster is refused unknown and admits nothing", async () => {

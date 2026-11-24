@@ -490,8 +490,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const input = held.input
     const pressed: Pressed = { label, tool, input, region: sent.region, drawnBy: held.drawnBy, at: nowAt(world.clock) }
     const answer = await called(personCaller(tendy), tool, input, { kind: "pressed", pressed }, from)
-    await keepPressed(tendy, { pressed, ended: pressEndedOf(answer) })
-    judged.pressed(tendy)
+    const ended = pressEndedOf(answer)
+    await keepPressed(tendy, { pressed, ended })
+    if (ended.kind === "ran") judged.pressed(tendy)
     return answer
   }
 
