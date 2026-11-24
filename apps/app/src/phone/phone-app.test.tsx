@@ -190,17 +190,27 @@ describe("the phone with no pairing", () => {
     await waitFor(() => expect(gardenShown()).toBe(true))
   })
 
-  test("a link pasted into the field pairs at once, with no offer to press", async () => {
-    const { daemon, keep } = await mounted(false)
+  test("a link pasted into the field is offered like any other, with its code and its relay's host, nothing is dialled before the press, and it pairs on the press", async () => {
+    const { fake, daemon, keep } = await mounted(false)
     pasted(daemon.link)
+    await waitFor(() => expect(offer()).not.toBeNull())
+    expect([offer()?.getByRole("heading").textContent, offer()?.getByText(CODE) !== undefined, offer()?.getByRole("status").textContent, fake.lines.dialed(), keep.text()]).toEqual([
+      "A pairing link arrived",
+      true,
+      "It pairs this phone with the Mac that shows this code, through relay.test. If your Mac is not showing this code, close this.",
+      [],
+      null,
+    ])
+    await pairPressed()
     await waitFor(() => expect(gardenShown()).toBe(true))
-    expect([offer(), keptOf(keep)?.name]).toEqual([null, "iPhone"])
+    expect(keptOf(keep)?.name).toBe("iPhone")
   })
 
   test("a second link while a pairing is on its way is offered, never dialled by itself, and the first pairing is the one kept", async () => {
     const { fake, daemon, keep, links } = await mounted(false)
     daemon.quiet("proof")
     pasted(daemon.link)
+    await pairPressed()
     await waitFor(() => expect(body().getByText("Pairing with the Mac through relay.test.")).toBeDefined())
     await waitFor(() => expect(daemon.held()).toBe(1))
     links.hand(daemon.link)
@@ -216,6 +226,7 @@ describe("the phone with no pairing", () => {
     const { fake, daemon, keep, links } = await mounted(false)
     daemon.quiet("proof")
     pasted(daemon.link)
+    await pairPressed()
     await waitFor(() => expect(body().getByText("Pairing with the Mac through relay.test.")).toBeDefined())
     await waitFor(() => expect(daemon.held()).toBe(1))
     links.hand(daemon.link)

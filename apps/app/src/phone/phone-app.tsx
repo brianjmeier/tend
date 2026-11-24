@@ -221,8 +221,6 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
 
   useEffect(() => () => flight.current?.abort(), [])
 
-  const linkPasted = useCallback((link: string): void => pairWith(link, setProgress, false), [pairWith])
-
   const linkArrived = useCallback(
     (link: string): void => {
       const read = linkRead(link)
@@ -282,7 +280,7 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   if (pairing === null)
     return (
       <>
-        <PairingScreen progress={progress} onLink={linkPasted} />
+        <PairingScreen progress={progress} onLink={linkArrived} />
         {offerSheet}
       </>
     )
