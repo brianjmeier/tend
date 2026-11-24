@@ -1,7 +1,7 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: sixteen modules, fifty-one blocks. Built so far: NAME-1,
+what gets built: sixteen modules, fifty-three blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
 CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
@@ -139,7 +139,7 @@ NAME-1 → NAME-2 → NAME-3
    ├─ CARRY-1 → CARRY-2 → HAND-1 → HAND-2 → HAND-3 → HAND-4
    │               │                                    └─ LOOP-1 → LOOP-2 → LOOP-3
    │               └─ CARRY-3,  BOARD-1 → BOARD-2 (BOARD-1 also needs HAND-1)
-   ├─ PR-1,  PR-3,  PR-4,  PR-5,  PR-6        (PR-2 needs PR-1 and HAND-1)
+   ├─ PR-1,  PR-3,  PR-4,  PR-5,  PR-6, PR-7, PR-8   (PR-2 needs PR-1 and HAND-1; PR-8 needs PR-7)
    ├─ COMP-1 ─┬─ COMP-2 (also needs CARRY-2)
    │           └─ COMP-3 → COMP-4
    └─ PRESS-1 → DRAW-1 → PRESS-2 ─┬─ PRESS-3
@@ -1063,6 +1063,90 @@ review-loop                       started by a call; belongs to the Tendy that c
 - **The letter is built (22 November):** at most 20 of the lines `pr.logs`
   gives, up to the last error, and where the whole log is. The start of a
   Fixer for a holder that ended is the other half, still to build.
+- **The start was built, reviewed twice, and not landed (24 November).**
+  It ran from the toolkit's `ended` hook: read the ended Tendy's result
+  for a pull request link, ask GitHub whether it is open, start one Fixer
+  once by a key. Two reviews each found more cases of the same two kinds:
+  a failure retried for good, and a hand-on decided from words an agent
+  wrote. A read-only advisor was asked why, on Brian's pointer to the
+  step-back skill. Its answer:
+  - **The hook acts on an edge where the need is a state.** "A Tendy
+    ended" happens once, so it needs a delivery guarantee, a key that
+    never clears and guesses at intent: who ended it, who started it,
+    whose pull request. "An open pull request owes something and no
+    live Tendy holds it" can be read again at any time.
+  - **Holding is read from words.** The same toolkit binds a Reviewer
+    and a reader to a pull request by a record, and `pr.open` knows the
+    caller and the number and keeps nothing.
+  - **What a third review would have found** after the patches then on
+    their way: the trigger nearly dead (nobody ends itself, and a Tendy
+    you end was to be skipped), once meaning once ever, a hand-on lost
+    if the daemon died in between, and no Fixer for any ended Builder,
+    since a Builder's repository is another setting.
+  So the start is PR-7 and PR-8 below. Tend's core gains no toolkit
+  that starts a Tendy from an `ended` hook.
+- **What landed from that work:** an `ended` hook runs under the tool
+  deadline; stopping the daemon does not wait on one that never returns;
+  one cut at the deadline is not run again beside itself; a claim under
+  a key is kept in the one commit that keeps the Tendy it started; a key
+  too long to keep is refused in words; the pr tools refuse a missing
+  pull request or repository as gone, from the answer GitHub really
+  sends; the fake garden reads automations per garden for its
+  listeners, as the daemon does. Reviewed by an agent that did not build
+  it: nothing to fix before it landed.
+  - **Left:** the fake garden accepts a start's key of any length where
+    the daemon refuses a long one. On the fake and on the daemon's test
+    bench, asking to listen in a garden whose automations are off
+    answers "listening", where the daemon answers that it is kept and
+    its looks are off. A toolkit's store still throws on a key too long
+    to keep.
+
+### PR-7. A pull request has a recorded holder
+
+- **Changes:** the `pr` toolkit keeps, for each pull request it knows in
+  a garden, which Tendy holds it. `pr.open` records the caller. A new
+  `pr.take` records a Tendy you briefed on a pull request it did not
+  open. Code records a Fixer it starts for one. When a holder ends, its
+  `ended` hook clears the record: a write to the toolkit's store, with no
+  read of GitHub and no start. The watch, the reader, the bar and the
+  Fixer's owed look read the record. A result's words go back to being a
+  report.
+- **Proves:** a Tendy that opens a pull request holds it with no result
+  left; one that only mentions a link in its result holds nothing; a
+  second take of a held pull request is refused, naming the holder; an
+  ended holder's pull request reads as held by nobody.
+- **Keeps:** a Tendy that holds a pull request by the words of its result
+  today is still watched until it ends. Say how in the block: read the
+  words only where no record exists, for Tendies started before this
+  block, and delete that reading in the block after.
+- **Check:** `toolkits/pr/holder.test.ts`; the contract suites;
+  `roles/fixer/index.test.ts`.
+- **Needs:** PR-1.
+
+### PR-8. An open pull request nobody holds gets a Fixer, on the clock
+
+- **Changes:** a listener of the `pr` toolkit, run as the garden's own
+  Tendy, looks for recorded open pull requests with no live holder that
+  owe something (PR-1's debts), and starts one Fixer inside the garden
+  for each, recorded as its holder, once per orphaning: the key holds the
+  holder that ended. A Tendy may already start one once by a key, so core
+  does not change. A read of GitHub that fails is the listener's failure:
+  told once, looked at again on its schedule.
+- **Proves, as one table of sequences** over open, take, end by you, end
+  by a parent, restore, a GitHub fault, a restart and a look, on the fake
+  garden and on the daemon: after a look with GitHub reachable, every
+  recorded open pull request that owes something has exactly one live
+  holder, or the garden's conversation says once why not; and starts
+  never exceed orphanings.
+- **Costs:** up to one look of delay. A garden where no live Tendy
+  carries `pr` has nobody to look, and the board says so (BOARD-2 shows
+  listeners). A pull request opened outside `pr.open` is held by nobody
+  until taken.
+- **For Brian:** a Fixer starts only when something is owed, so who
+  ended the holder does not matter. Say if a holder you end yourself
+  should leave its pull request alone even when it owes something.
+- **Check:** `toolkits/pr/orphans.test.ts`; the contract suites.
+- **Needs:** PR-7.
 
 ## The board
 

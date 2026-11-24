@@ -271,6 +271,24 @@ is named, so you know how late it can still change cheaply.
 | F49 | A phone removes itself from the Mac's list with one call, `phone.unpair`, which takes no input and acts only on the device that proved that line. "Forget this pairing" asks the Mac for at most five seconds and forgets either way. First built without it. | Leaving it to Revoke on the Mac. | A phone you forgot should not stay a working key on a list you have to remember to clean. The call cannot name another phone, so one phone can never remove another. | One call on `PHONE_CALLS`. |
 | F50 | The proof that needs both the daemon and the relay lives under `tests/phone`, and the recording relay under `apps/relay/test-support`. | A package's test importing an app. | The tree's rule: shared packages import no application. | None needed. |
 
+## A holder that ended (PR-6): stepped back, not patched
+
+On 24 November you pointed me at the step-back skill. Two reviews of this
+block had each found more cases of the same kinds, and my third list of
+fixes was one rule per finding. A read-only advisor on Fable read the
+branch; its findings are under PR-6 in the plan. I asked you which way
+(land the safe parts and rebuild; land it as patched; or go wider) and
+said I would take the first if you did not answer.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| K1 | The start of a Fixer from the `ended` hook is not landed. Who holds a pull request becomes a record (PR-7), and the orphan is found by a listener on the clock (PR-8). | Landing the hand-on with its twelve patches. | The advisor predicted four more findings on the patched branch, among them that the block's own case, a finished Builder you tidy away, would start nothing. Each patch defended the moment a Tendy ended; the need is a state that can be read again. | The built hand-on is kept on the branch `t3/reader-lane-pr2-pr6`. |
+| K2 | Tend's core gains no way for a toolkit to start a Tendy from an `ended` hook, and no ceiling, sentence or caller field for it. | Keeping them for a later use. | Nothing else needs them, and a listener run as the garden's Tendy starts one with what core has. | They are on the same branch. |
+| K3 | The fixes that protect every `ended` hook land now: the deadline, the stop, no second run beside a stalled one, the claim in one commit, a long key refused in words. | Holding them with the rest. | They were found by the same reviews and are true whatever starts the Fixer. | None needed. |
+| K4 | A Fixer is started only for a pull request that owes something. | Starting one whenever a holder ends. | With nothing owed there is nothing to fix, and it removes the question of who ended the holder. | One condition in PR-8's look. Yours to overrule: see PR-8. |
+| K5 | "Should this write be sent again" stays its own rule (a timeout, no connection, or 502 to 504), and a fault is otherwise asked only whether the thing is gone. | One function sorting every fault into passing, gone and final, as the stopped work had. | Its "passing" also counted a rate-limit rest, a cancelled call and a 500, so sharing it would send writes again on those. Nothing on `main` read the rest of it. | One function, `isGone`, in `toolkits/github/client.ts`. |
+| K6 | The refusal of a start whose key is too long says only what is true of every start: it is kept under its key and who started it, in at most 512 characters, and a key can take more than two characters a byte there. | The exact encoding rule, as first written. | The review found the exact rule wrong in three cases. An agent needs "give a shorter key", not the encoding. | One sentence in `apps/daemon/src/runtime/index.ts`. |
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when
