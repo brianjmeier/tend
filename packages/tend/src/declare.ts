@@ -1,4 +1,4 @@
-import { canWrite, control, decodeWith, fieldsRefusal, idRefusalWords, isRecord, SettingId, type Control, type IdKind, type Json } from "../../protocol/src/index"
+import { canWrite, control, declaredIn, decodeWith, fieldsRefusal, idRefusalWords, isRecord, SettingId, type Control, type FieldControl, type IdKind, type Json } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { ListenerId } from "./ids"
 import type { Tend } from "./tend"
@@ -109,7 +109,7 @@ const unwordedIn = (control: unknown, at: string): string | null => {
   return control.fields.map((one: unknown, index: number) => (isRecord(one) ? unwordedIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
 }
 
-const UNDRAWN: Readonly<Record<string, string>> = {
+const UNDRAWN: Readonly<Partial<Record<FieldControl["kind"], string>>> = {
   toolkit: 'is the toolkit kind, which the settings page draws only in what a role carries, for now: name a toolkit as text, like control: { kind: "text", trims: true }',
   component: 'is the component kind, which the settings page draws only in the board each role starts from, for now: name a component as text, like control: { kind: "text", trims: true }',
 }
@@ -118,7 +118,8 @@ type Undrawn = { readonly at: string; readonly words: string }
 
 const undrawnIn = (control: unknown, at: string): Undrawn | null => {
   if (!isRecord(control)) return null
-  if (typeof control.kind === "string" && Object.hasOwn(UNDRAWN, control.kind)) return { at, words: UNDRAWN[control.kind]! }
+  const words = typeof control.kind === "string" ? declaredIn<string | undefined>(UNDRAWN, control.kind) : null
+  if (typeof words === "string") return { at, words }
   if (control.kind !== "list" || !Array.isArray(control.fields)) return null
   return control.fields.map((one: unknown, index: number) => (isRecord(one) ? undrawnIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
 }
