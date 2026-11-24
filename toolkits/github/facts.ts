@@ -25,7 +25,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       comments(last: 100) { nodes { id author { __typename login } body createdAt } }
-      reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 1) { nodes { author { __typename login } } } } }
+      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 1) { nodes { author { __typename login } } } } }
     }
   }
 }`
@@ -74,7 +74,17 @@ export type Comment = { readonly id: string; readonly by: Author; readonly body:
 
 export type Severity = "P1" | "P2" | "P3"
 
-export type Thread = { readonly id: string; readonly resolved: boolean; readonly openedBy: Author; readonly openedIn: ReviewState; readonly severity: Severity | null; readonly lastBy: Author }
+export type Thread = {
+  readonly id: string
+  readonly resolved: boolean
+  readonly openedBy: Author
+  readonly openedIn: ReviewState
+  readonly severity: Severity | null
+  readonly lastBy: Author
+  readonly words: string
+  readonly path: string | null
+  readonly line: number | null
+}
 
 export type PrFacts = {
   readonly id: string
@@ -287,9 +297,11 @@ type Opening = { readonly author: Author; readonly body: string; readonly pullRe
 
 const thread: Decoder<Thread> = {
   decode: (value, where, refuse) => {
-    const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly comments: readonly Opening[]; readonly latest: readonly { readonly author: Author }[] }>({
+    const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly path: string | null; readonly line: number | null; readonly comments: readonly Opening[]; readonly latest: readonly { readonly author: Author }[] }>({
       id: text,
       isResolved: flag,
+      path: absentOr(text, null),
+      line: absentOr(whole, null),
       comments: nodes(shape<Opening>({ author, body: absentOr(text, ""), pullRequestReview: absentOr(shape<{ readonly state: ReviewState }>({ state: reviewState }), null) })),
       latest: absentOr(nodes(shape<{ readonly author: Author }>({ author })), []),
     }).decode(value, where, refuse)
@@ -302,6 +314,9 @@ const thread: Decoder<Thread> = {
       openedIn: opening?.pullRequestReview?.state ?? "COMMENTED",
       severity: severityOf(opening?.body ?? ""),
       lastBy: raw.latest[0]?.author ?? openedBy,
+      words: opening?.body ?? "",
+      path: raw.path,
+      line: raw.line,
     }
   },
 }
@@ -439,6 +454,14 @@ const keptReview = struct<Review>({
 
 const severity = words<Severity>(["P1", "P2", "P3"])
 
+const keptThreadWhole = struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor, words: text, path: nullable(text), line: nullable(whole) })
+
+const THREAD_ADDED_SINCE_FIRST: Pick<Thread, "words" | "path" | "line"> = { words: "", path: null, line: null }
+
+const keptThread: Decoder<Thread> = {
+  decode: (value, where, refuse) => keptThreadWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...THREAD_ADDED_SINCE_FIRST, ...value } : value, where, refuse),
+}
+
 const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   id: text,
   number: whole,
@@ -468,7 +491,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   tend: nullable(text),
   whole: flag,
   comments: list(struct<Comment>({ id: text, by: keptAuthor, body: text, at: nullable(text) })),
-  threads: list(struct<Thread>({ id: text, resolved: flag, openedBy: keptAuthor, openedIn: reviewState, severity: nullable(severity), lastBy: keptAuthor })),
+  threads: list(keptThread),
 })
 
 const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase"> = { behindBase: null }

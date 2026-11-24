@@ -143,7 +143,7 @@ export const OLD_HEAD = "b".repeat(40)
 
 export const reviewed = (id: string, by: Author, state: Review["state"], at: string | null): Review => ({ id, by, association: "MEMBER", state, head: at, body: "" })
 
-export const threadOf = (id: string, by: Author, changes: Partial<Thread>): Thread => ({ id, resolved: false, openedBy: by, openedIn: "COMMENTED", severity: null, lastBy: by, ...changes })
+export const threadOf = (id: string, by: Author, changes: Partial<Thread>): Thread => ({ id, resolved: false, openedBy: by, openedIn: "COMMENTED", severity: null, lastBy: by, words: "", path: null, line: null, ...changes })
 
 export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   id: "PR_1",

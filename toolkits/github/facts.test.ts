@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { decodeWith, type Json } from "tend"
 
-import { answer, compareUrl, compared, detail, detailOf, handFacts, head, itemsOf, listPage, ok, older, pageBefore, planted, pull, pulls, startOf, status, TEND, type Answered, type Pull } from "./fixtures"
+import { answer, compareUrl, compared, detail, detailOf, handFacts, head, itemsOf, listPage, ok, older, pageBefore, person, planted, pull, pulls, startOf, status, TEND, threadOf, type Answered, type Pull } from "./fixtures"
 import { dismissalOf, dismissedByPerson, keptFacts, type PrFacts } from "./facts"
 
 
@@ -199,16 +199,16 @@ describe("the head and the base", () => {
     expect([facts.headAt, facts.defaultBranch, facts.comments[0]?.at]).toEqual(["2026-01-04T08:00:00Z", "main", "2026-01-04T09:00:00Z"])
   })
 
-  test("a thread carries who opened it, the review state it was opened in, its severity badge and who spoke last", async () => {
+  test("a thread carries who opened it, the review state it was opened in, its severity badge, who spoke last, its opening words and the file and line it is on", async () => {
     const opening = (login: string, typename: string, body: string, state: string | null): Json => ({ author: { __typename: typename, login }, body, pullRequestReview: state === null ? null : { state } })
     const threads = [
-      { id: "T1", isResolved: false, comments: { nodes: [opening("review-bot", "Bot", "![P1 Badge] the lock leaks", "CHANGES_REQUESTED")] }, latest: { nodes: [{ author: { __typename: "User", login: "robin" } }] } },
-      { id: "T2", isResolved: true, comments: { nodes: [opening("kim", "User", "nit: P3- spacing", null)] }, latest: { nodes: [] } },
+      { id: "T1", isResolved: false, path: "src/lock.ts", line: 12, comments: { nodes: [opening("review-bot", "Bot", "![P1 Badge] the lock leaks", "CHANGES_REQUESTED")] }, latest: { nodes: [{ author: { __typename: "User", login: "robin" } }] } },
+      { id: "T2", isResolved: true, path: "README.md", line: null, comments: { nodes: [opening("kim", "User", "nit: P3- spacing", null)] }, latest: { nodes: [] } },
     ]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
     expect(facts.threads).toEqual([
-      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false } },
-      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false } },
+      { id: "T1", resolved: false, openedBy: { login: "review-bot", bot: true }, openedIn: "CHANGES_REQUESTED", severity: "P1", lastBy: { login: "robin", bot: false }, words: "![P1 Badge] the lock leaks", path: "src/lock.ts", line: 12 },
+      { id: "T2", resolved: true, openedBy: { login: "kim", bot: false }, openedIn: "COMMENTED", severity: "P3", lastBy: { login: "kim", bot: false }, words: "nit: P3- spacing", path: "README.md", line: null },
     ])
   })
 
@@ -230,6 +230,12 @@ describe("facts kept as github.pulls answers them", () => {
     const { draft: _dropped, ...missing } = facts
     expect(decodeWith(keptFacts, missing).kind).toBe("refused")
     expect(decodeWith(keptFacts, { ...facts, approved: true }).kind).toBe("refused")
+  })
+
+  test("threads as the build before their words kept them read with no words and no place", () => {
+    const facts = handFacts({ threads: [threadOf("T1", person("kim"), { words: "why?", path: "a.ts", line: 3 })] })
+    const earlier = { ...facts, threads: facts.threads.map(({ words: _words, path: _path, line: _line, ...thread }) => thread) }
+    expect(decodeWith(keptFacts, earlier)).toEqual({ kind: "decoded", value: { ...facts, threads: [threadOf("T1", person("kim"), {})] } })
   })
 
   test("facts as the build before behindBase kept them read with how far behind unknown", () => {
