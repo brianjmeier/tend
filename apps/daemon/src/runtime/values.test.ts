@@ -16,6 +16,11 @@ const TURN_OFF = { region: CANVAS, at: 0, label: "Turn off", tool: "values.set",
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? (answer.refusal.why.split("\n\nNote: ")[0] ?? "") : answer.kind)
 
+const tendyOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
+  return tend.caller.who.tendy
+}
+
 const settingOf = async (tend: Tend): Promise<Json> => {
   const read = await tend.call("values.read", { name: "merge-hold" })
   return read.kind === "done" ? (read.done["setting"] ?? null) : whyOf(read)
@@ -40,6 +45,15 @@ describe("values on the daemon", () => {
     expect(whyOf(await b.restore(fixer))).toBe("done")
     const pressed = await b.pressOn(fixer, TURN_OFF)
     expect([whyOf(pressed), await settingOf(lead)]).toEqual(["no value is called merge-hold in this garden, so nothing was set", "on"])
+  })
+
+  test("when a Tendy ends, the values of its garden end with it, and the values of the garden above stay", async () => {
+    const { b, lead, fixer } = await planted()
+    await (await b.tendOf(fixer)).call("values.make", HOLD)
+    await lead.call("values.make", { ...HOLD, name: "release-hold", label: "Hold releases" })
+    const before = await b.keys("values")
+    await lead.end(fixer, "fixed")
+    expect([before, await b.keys("values")]).toEqual([[fixer, tendyOf(lead)].sort(), [tendyOf(lead)]])
   })
 
   test("a remake into a region the board does not leave open is refused and changes nothing: the value keeps its label and region", async () => {
