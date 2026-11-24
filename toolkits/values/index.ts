@@ -1,4 +1,4 @@
-import { closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Caller, type Tend, type TendyId, type View } from "tend"
+import { closest, decodeWith, defineToolkit, doneAll, gardensAbove, getTendy, list, refused, struct, text, words, type Answer, type Caller, type Json, type Tend, type TendyId, type View } from "tend"
 
 export const NAME_AT_MOST = 40
 export const LABEL_AT_MOST = 60
@@ -74,8 +74,8 @@ const madeRefusal = (made: Made): string | null => nameRefusal(made.name) ?? lab
 
 const keyOf = (garden: string, name: string): string => `${garden}/${name}`
 
-const readKept = (key: string, kept: unknown): Kept => {
-  const read = decodeWith(keptShape, kept as never)
+const readKept = (key: string, kept: Json): Kept => {
+  const read = decodeWith(keptShape, kept)
   if (read.kind === "refused") throw new Error(`the value kept at ${key} does not read: ${read.why}`)
   return read.value
 }
