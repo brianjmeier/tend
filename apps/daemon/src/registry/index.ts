@@ -5,7 +5,7 @@ import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { openOfCall, openPicksOf, roleHeld, toolOfCall, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
-import { boardRefusal, componentCatalogue, declaredComponents } from "../../../../packages/tend/src/starts"
+import { boardRefusal, componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
 import { callName, sourceName, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { FileError, type Files } from "../../../../packages/world/src/index"
@@ -194,10 +194,7 @@ export const loadedCatalogue = (toolkits: Iterable<Toolkit>): Catalogue => {
   return { sources: loadedSources(all), components: componentCatalogue(all) }
 }
 
-const loadedSources = (toolkits: Iterable<Toolkit>): SourceCatalogue => ({
-  ...Object.fromEntries([...toolkits].flatMap((toolkit) => toolkit.publishes.map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: [] }] as const))),
-  ...CORE_SOURCES,
-})
+const loadedSources = (toolkits: Iterable<Toolkit>): SourceCatalogue => ({ ...toolkitSources(toolkits), ...CORE_SOURCES })
 
 
 const boundName = (region: Region): string | null => {
@@ -208,7 +205,7 @@ const boundName = (region: Region): string | null => {
 const componentRefusals = (toolkit: Toolkit, catalogue: Catalogue): readonly string[] =>
   Object.keys(toolkit.components).flatMap((name) => {
     const id = componentId(toolkit.id, name)
-    const regions = toolkit.components[name]!
+    const regions = toolkit.components[name]!.regions
     const unbound = regions.flatMap((region) => {
       const bound = boundName(region)
       return bound === null || Object.hasOwn(catalogue.sources, bound) ? [] : [`the component ${id} binds ${bound} in its region "${region.id}", which no loaded toolkit publishes: the closest are ${closest(bound, Object.keys(catalogue.sources)).join(", ")}`]
@@ -242,7 +239,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     if (held.length > 0) throw new Refused(held.join("; "))
     const carried = [...found.values()].flatMap(({ path, value }) => value.carries.flatMap((id) => carryRefusal(toolkits, value.id, id).map((why) => `${path}: ${why}`)))
     if (carried.length > 0) throw new Refused(carried.join("; "))
-    const declared = declaredComponents(toolkits.values())
+    const declared = componentCatalogue(toolkits.values())
     const unstarted = [...found.values()].flatMap(({ path, value }) => {
       const why = boardRefusal(value, declared)
       return why === null ? [] : [`${path}: ${why}`]

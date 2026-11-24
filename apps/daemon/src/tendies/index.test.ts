@@ -492,7 +492,7 @@ describe("the roster", () => {
     const kept = () => shelved.map((tendy) => JSON.stringify(b.writer.doc().part(partKey(["boards", tendy]))))
     const listedOf = () => shelved.map((tendy) => b.roster.data().tendies.find((one) => one.id === tendy)!).map((one) => [one.board.template.regions.at(-1), one.components, one.troubles])
     const before = kept()
-    const desk = { id: ComponentId.spelled("shelf.desk"), params: [], regions: shelfWith([]).components.desk! }
+    const desk = { id: ComponentId.spelled("shelf.desk"), params: [], regions: shelfWith([]).components.desk!.regions }
     expect(listedOf()).toEqual([0, 1].map(() => [shows, [{ ...desk, troubles: [] }, { id: ComponentId.spelled("shelf.small"), params: [], regions: [asksAt(1)], troubles: [] }], []]))
     live.registry = withShelf([asksAt(1), asksAt(2)])
     expect(listedOf()).toEqual([0, 1].map(() => [shows, [{ ...desk, troubles: [] }, { id: ComponentId.spelled("shelf.small"), params: [], regions: [asksAt(1), asksAt(2)], troubles: [] }], []]))

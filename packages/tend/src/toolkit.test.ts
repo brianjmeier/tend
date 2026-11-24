@@ -215,12 +215,21 @@ describe("defineToolkit checks the declaration when the file loads", () => {
   test("a toolkit declares components, each a list of regions; a toolkit of one component alone loads; a name that is no word, a component that is no list, or a toolkit written before components is told what to write", () => {
     const canvas = { id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
     const loaded = defineToolkit(toolkit({ tools: {}, settings: [], components: { desk: [canvas], empty: [] } }))
-    expect([Object.keys(loaded.components), loaded.components.desk, loaded.components.empty]).toEqual([["desk", "empty"], [canvas], []] as never)
+    expect([Object.keys(loaded.components), loaded.components.desk, loaded.components.empty]).toEqual([["desk", "empty"], { params: [], regions: [canvas] }, { params: [], regions: [] }] as never)
     expect(() => defineToolkit(toolkit({ components: { "two.words": [canvas] } }))).toThrow("toolkit \"hours\": components.two.words names no component: a component's name is one word, with no '.'")
     expect(() => defineToolkit(toolkit({ components: { desk: canvas as never } }))).toThrow('toolkit "hours": components.desk must be a list of regions, each { id, title, area, component, source }, or { id, title, area, component } where component names a declared one as <toolkit>.<name>')
     const { components: _components, ...before } = toolkit({})
     // @ts-expect-error
     expect(() => defineToolkit(before)).toThrow('toolkit "hours": components must be a record of components, each a list of regions: {} when the toolkit declares none')
+  })
+
+  test("a component that takes parameters names them beside its regions, and one that takes none is still a list of regions; parameters past the bounds, twice or with braces are refused", () => {
+    const listed = { id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "hours.kept", params: { kind: "{kind}" } } }
+    const loaded = defineToolkit(toolkit({ components: { kind: { params: ["kind"], regions: [listed] } } }))
+    expect(loaded.components.kind).toEqual({ params: ["kind"], regions: [listed] } as never)
+    expect(() => defineToolkit(toolkit({ components: { kind: { params: Array.from({ length: 9 }, (_, index) => `p${index}`), regions: [listed] } } }))).toThrow('toolkit "hours": components.kind.params takes at most 8 parameters, not 9: remove some')
+    expect(() => defineToolkit(toolkit({ components: { kind: { params: ["kind", "kind"], regions: [listed] } } }))).toThrow('toolkit "hours": components.kind.params names the parameter "kind" twice')
+    expect(() => defineToolkit(toolkit({ components: { kind: { params: "kind" as never, regions: [listed] } } }))).toThrow('toolkit "hours": components.kind.params must be a list of the parameters the component takes, each a word')
   })
 
   test("a toolkit declares parts, each with tools, listeners and skills for one Tendy to hold, and a toolkit of one part alone loads", () => {
@@ -342,6 +351,13 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ publishes: { leases: { shape: "chart", every: 60_000, read } } }))).toThrow('toolkit "hours": publishes.leases.shape "chart" is none of tendy, asks')
     expect(() => defineToolkit(toolkit({ publishes: { "lea.ses": { shape: "list", every: 60_000, read } } }))).toThrow('toolkit "hours": publishes.lea.ses not a PublishedName')
     expect(() => defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: -1, read } } }))).toThrow("publishes.leases.every")
+  })
+
+  test("a published value that names parameters is read for each garden whose board shows it, with what the region gave; one that names none is read once for everyone, as before", async () => {
+    const kept = defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: 60_000, read: async () => ["once"] }, kept: { shape: "list", every: 60_000, params: ["kind"], read: async (_tend, params) => [params.kind ?? "none"] } } }))
+    const [leases, byKind] = kept.publishes
+    expect([leases?.readsFor, byKind?.readsFor, await byKind?.read({} as never, { kind: "todo" })]).toEqual([{ kind: "everyone" }, { kind: "garden", params: ["kind"] }, ["todo"]])
+    expect(() => defineToolkit(toolkit({ publishes: { kept: { shape: "list", every: 60_000, params: ["kind", "kind"], read: async () => [] } } }))).toThrow('toolkit "hours": publishes.kept.params names the parameter "kind" twice')
   })
 
   test("the declaration comes back deeply frozen", () => {

@@ -26,7 +26,7 @@ import {
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { Code, Held as Holds } from "../../../../packages/tend/src/holding"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
-import { componentCatalogue } from "../../../../packages/tend/src/starts"
+import { componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
 import { type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
@@ -86,7 +86,7 @@ export const forgetSavedTemplates = async (writer: Writer, report: Report): Prom
 
 export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): Catalogue => ({
   sources: {
-    ...Object.fromEntries(inUse.flatMap((id) => (registry.toolkit(id)?.publishes ?? []).map((one) => [sourceName(id, one.name), { shape: one.shape, params: [] }] as const))),
+    ...toolkitSources(inUse.flatMap((id) => registry.toolkit(id) ?? [])),
     ...CORE_SOURCES,
   },
   components: componentCatalogue(registry.toolkits()),

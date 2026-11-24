@@ -343,7 +343,7 @@ describe("the board toolkit's components", () => {
   test("holds the five boards a Tendy starts from, each region for region the board main started it from", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const
     expect(Object.keys(board.components)).toEqual([...names])
-    names.forEach((name) => expect([name, board.components[name]]).toEqual([name, MAIN_REGIONS[name]] as never))
+    names.forEach((name) => expect([name, board.components[name]?.regions]).toEqual([name, MAIN_REGIONS[name]] as never))
   })
 })
 

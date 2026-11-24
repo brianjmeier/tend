@@ -462,8 +462,8 @@ describe("the catalogue a region may bind to", () => {
   test("a component a toolkit declared whose regions bind a toolkit no role carries is refused at propose, in the words a region of the board gets; one whose toolkit is carried is proposed", async () => {
     const shelfOf = (id: string, source: string): Region => ({ id, title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: source, params: {} } })
     const registry = await registryOf({
-      "/code/toolkits/pantry.ts": { default: { ...toolkitWith("pantry", { stocked: "list" }), components: { shelf: [shelfOf("stocked", "pantry.stocked")] } } },
-      "/code/toolkits/attic.ts": { default: { ...toolkitWith("attic", { boxes: "list" }), components: { shelf: [shelfOf("boxes", "attic.boxes")] } } },
+      "/code/toolkits/pantry.ts": { default: { ...toolkitWith("pantry", { stocked: "list" }), components: { shelf: { params: [], regions: [shelfOf("stocked", "pantry.stocked")] } } } },
+      "/code/toolkits/attic.ts": { default: { ...toolkitWith("attic", { boxes: "list" }), components: { shelf: { params: [], regions: [shelfOf("boxes", "attic.boxes")] } } } },
       "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["pantry.look"]) },
     })
     const catalogue = catalogueOf(registry, toolkitsPicked(registry))

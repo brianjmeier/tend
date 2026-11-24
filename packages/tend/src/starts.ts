@@ -1,5 +1,6 @@
-import { componentId, declaredIn, goneWords, lockedBoard, nameOfComponent, toolkitOfComponent, undeclaredWords, closest, type ComponentCatalogue, type ComponentId, type GardenBoard, type Region, type RoleId, type TendyId } from "../../protocol/src/index"
+import { componentId, declaredIn, goneWords, lockedBoard, nameOfComponent, toolkitOfComponent, undeclaredWords, closest, type ComponentCatalogue, type ComponentId, type GardenBoard, type Region, type RoleId, type SourceCatalogue, type TendyId } from "../../protocol/src/index"
 import type { Code } from "./holding"
+import { sourceName } from "./ids"
 import type { Role, UnplacedBoard } from "./role"
 import type { Toolkit } from "./toolkit"
 
@@ -14,7 +15,10 @@ export type Started = { readonly component: ComponentId | null; readonly from: {
 const NO_ROLE = "none"
 
 export const componentCatalogue = (toolkits: Iterable<Toolkit>): ComponentCatalogue =>
-  Object.fromEntries([...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => [componentId(toolkit.id, name), { params: [], regions: toolkit.components[name]! }] as const)))
+  Object.fromEntries([...toolkits].flatMap((toolkit) => Object.keys(toolkit.components).map((name) => [componentId(toolkit.id, name), toolkit.components[name]!] as const)))
+
+export const toolkitSources = (toolkits: Iterable<Toolkit>): SourceCatalogue =>
+  Object.fromEntries([...toolkits].flatMap((toolkit) => toolkit.publishes.map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: one.readsFor.kind === "garden" ? one.readsFor.params : [] }] as const)))
 
 export const declaredComponents = (toolkits: Iterable<Toolkit>): readonly ComponentId[] => Object.keys(componentCatalogue(toolkits)) as ComponentId[]
 
@@ -23,10 +27,19 @@ export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): reado
   return toolkit === null ? null : (declaredIn(componentCatalogue([toolkit]), id)?.regions ?? null)
 }
 
+const takesWords = (params: readonly string[]): string => (params.length === 1 ? `the parameter ${params[0]}` : `the parameters ${params.join(", ")}`)
+
+const takingWords = (id: ComponentId, catalogue: ComponentCatalogue): string | null => {
+  const params = declaredIn(catalogue, id)?.params ?? []
+  return params.length === 0 ? null : `${id}, which takes ${takesWords(params)}, and a role's board is given none: start it from a component that takes none`
+}
+
 export const startRefusal = (roles: readonly RoleId[], toolkits: readonly Toolkit[], pair: Starts): string | null => {
   if (!roles.includes(pair.role)) return `no role is called ${JSON.stringify(pair.role)} to start its board from ${pair.component}: the closest are ${closest(pair.role, roles).join(", ")}`
   const declared = declaredComponents(toolkits)
-  return declared.includes(pair.component) ? null : undeclaredWords(pair.component, declared)
+  if (!declared.includes(pair.component)) return undeclaredWords(pair.component, declared)
+  const taking = takingWords(pair.component, componentCatalogue(toolkits))
+  return taking === null ? null : `${pair.role} cannot start its board from ${taking}`
 }
 
 export const boardOfRole = (role: Pick<Role, "board">): ComponentId | null => (typeof role.board === "string" ? role.board : null)
@@ -41,9 +54,14 @@ const toWrite = (board: UnplacedBoard, named: readonly ComponentId[]): string =>
   return `, and no loaded toolkit declares one called ${board.written}: write board: "<toolkit>.${board.written}"${wrote}, naming the toolkit that declares it`
 }
 
-export const boardRefusal = (role: Role, declared: readonly ComponentId[]): string | null => {
+export const boardRefusal = (role: Role, catalogue: ComponentCatalogue): string | null => {
   const board = role.board
-  if (typeof board === "string") return declared.includes(board) ? null : `${role.id} starts its board from ${board}, which no toolkit declares: the closest are ${closest(board, declared).join(", ")}`
+  const declared = Object.keys(catalogue) as ComponentId[]
+  if (typeof board === "string" && !declared.includes(board)) return `${role.id} starts its board from ${board}, which no toolkit declares: the closest are ${closest(board, declared).join(", ")}`
+  if (typeof board === "string") {
+    const taking = takingWords(board, catalogue)
+    return taking === null ? null : `${role.id} starts its board from ${taking}`
+  }
   const named = declared.filter((id) => id === board.written || nameOfComponent(id) === board.written)
   return `role "${role.id}": ${unplacedWords(board)}${toWrite(board, named)}`
 }

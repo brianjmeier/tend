@@ -1,4 +1,4 @@
-import { ComponentId, declaredIn, isRecord, RoleId, SHAPES, type Answer, type Json, type BoundRegion, type DeclaredRegion, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, declaredIn, isRecord, paramsRefusal, RoleId, SHAPES, type Answer, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
@@ -75,18 +75,23 @@ export type Covers = (typeof COVERS)[number]
 
 export type Supervising = { readonly covers: Covers; readonly supervisors: readonly Supervisor[]; readonly helpers: readonly RoleId[] }
 
+export type ReadsFor = { readonly kind: "everyone" } | { readonly kind: "garden"; readonly params: readonly string[] }
+
 export type Published = {
   readonly name: PublishedName
   readonly shape: Shape
   readonly every: number
-  read(tend: Tend): Promise<Json>
+  readonly readsFor: ReadsFor
+  read(tend: Tend, params: Params): Promise<Json>
 }
 
-export type Components = { readonly [name: string]: readonly Region[] }
+export type Components = { readonly [name: string]: DeclaredComponent }
 
-export type WrittenRegion = BoundRegion | (Omit<DeclaredRegion, "component"> & { readonly component: string })
+export type WrittenRegion = BoundRegion | { readonly id: string; readonly title: string | null; readonly area: DeclaredRegion["area"]; readonly component: string } | { readonly id: string; readonly title: string | null; readonly area: DeclaredRegion["area"]; readonly component: string; readonly params: Params }
 
-export type ComponentsDeclaration = { readonly [name: string]: readonly WrittenRegion[] }
+export type ComponentDeclaration = readonly WrittenRegion[] | { readonly params: readonly string[]; readonly regions: readonly WrittenRegion[] }
+
+export type ComponentsDeclaration = { readonly [name: string]: ComponentDeclaration }
 
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
@@ -110,7 +115,9 @@ export type SupervisorDeclaration<T> = {
   readonly then: (tend: Tend, call: GatedCall, seen: T) => Promise<Ruling>
 }
 
-export type PublishDeclaration = { readonly shape: string; readonly every: number; readonly read: (tend: Tend) => Promise<Json> }
+type PublishRead = (tend: Tend, params: Params) => Promise<Json>
+
+export type PublishDeclaration = { readonly shape: string; readonly every: number; readonly read: PublishRead } | { readonly shape: string; readonly every: number; readonly params: readonly string[]; readonly read: PublishRead }
 
 type Supervisors<Ss extends readonly unknown[]> = { readonly [K in keyof Ss]: SupervisorDeclaration<Ss[K]> }
 
@@ -162,15 +169,31 @@ const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hol
 
 const COMPONENTS_WORDS = "must be a record of components, each a list of regions: {} when the toolkit declares none"
 
+const REGIONS_WORDS = "must be a list of regions, each { id, title, area, component, source }, or { id, title, area, component } where component names a declared one as <toolkit>.<name>"
+
+const PARAMS_WORDS = "must be a list of the parameters the component takes, each a word"
+
+const paramsOf = (declared: unknown, field: string, words: string, fault: Fault): readonly string[] => {
+  if (!Array.isArray(declared) || !declared.every((param) => typeof param === "string")) return fault(field, words)
+  const refusal = paramsRefusal(declared)
+  return refusal === null ? declared : fault(field, refusal)
+}
+
+const regionsOf = (declared: unknown, field: string, fault: Fault): readonly Region[] =>
+  Array.isArray(declared) && declared.every(isRecord) ? (declared as unknown as readonly Region[]) : fault(field, REGIONS_WORDS)
+
+const componentOf = (declared: unknown, field: string, fault: Fault): DeclaredComponent => {
+  if (!isRecord(declared) || !Object.hasOwn(declared, "regions")) return { params: [], regions: regionsOf(declared, field, fault) }
+  return { params: paramsOf(declared.params, `${field}.params`, PARAMS_WORDS, fault), regions: regionsOf(declared.regions, `${field}.regions`, fault) }
+}
+
 const componentsOf = (declared: unknown, toolkit: ToolkitId, fault: Fault): Components => {
   if (!isRecord(declared)) return fault("components", COMPONENTS_WORDS)
   return Object.fromEntries(
     Object.keys(declared).map((name) => {
       const field = `components.${name}`
       if (ComponentId.parse(`${toolkit}.${name}`).kind === "refused") return fault(field, "names no component: a component's name is one word, with no '.'")
-      const regions = declared[name]
-      if (!Array.isArray(regions) || !regions.every(isRecord)) return fault(field, "must be a list of regions, each { id, title, area, component, source }, or { id, title, area, component } where component names a declared one as <toolkit>.<name>")
-      return [name, regions as unknown as readonly Region[]]
+      return [name, componentOf(declared[name], field, fault)]
     }),
   )
 }
@@ -275,15 +298,22 @@ const supervisingOf = (declared: unknown, fault: Fault): Supervising | null => {
 
 const isShape = (shape: string): shape is Shape => (SHAPES as readonly string[]).includes(shape)
 
+const SOURCE_PARAMS_WORDS = "must be a list of the parameters a region gives the source, each a word: leave params out for a source read once for everyone"
+
+const readsForOf = (published: PublishDeclaration, field: string, fault: Fault): ReadsFor =>
+  "params" in published ? { kind: "garden", params: paramsOf(published.params, `${field}.params`, SOURCE_PARAMS_WORDS, fault) } : { kind: "everyone" }
+
 const publishesOf = (declared: { readonly [name: string]: PublishDeclaration }, fault: Fault): readonly Published[] =>
   Object.keys(declared).map((name) => {
     const field = `publishes.${name}`
     const published = declared[name]!
     const shape = isShape(published.shape) ? published.shape : fault(`${field}.shape`, `${JSON.stringify(published.shape)} is none of ${SHAPES.join(", ")}`)
+    const read = fn(published.read, `${field}.read`, fault)
     return {
       name: spelledAs(PublishedName, name, field, fault),
       shape,
       every: often(published.every, `${field}.every`, fault),
-      read: fn(published.read, `${field}.read`, fault),
+      readsFor: readsForOf(published, field, fault),
+      read,
     }
   })

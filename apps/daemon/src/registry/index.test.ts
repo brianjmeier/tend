@@ -321,7 +321,7 @@ describe("the registry", () => {
     const { board: _board, ...before } = bare("keeper", [])
     const keeper = (written: { readonly board: string } | { readonly template: string }) => ({ ...before, ...written }) as never
     const answer = async (written: { readonly board: string } | { readonly template: string }): Promise<string> => {
-      const { files, load } = await planted({ "/code/toolkits/pr.ts": { default: desk("pr") }, "/code/toolkits/shop.ts": { default: { ...desk("shop"), components: { desk: [] } } }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole(keeper(written)) } })
+      const { files, load } = await planted({ "/code/toolkits/pr.ts": { default: desk("pr") }, "/code/toolkits/shop.ts": { default: { ...desk("shop"), components: { desk: { params: [], regions: [] } } } }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole(keeper(written)) } })
       const read = await loadRegistry(files, load, ["/code"], [])
       return read.kind === "refused" ? read.why : read.kind
     }
@@ -357,7 +357,7 @@ describe("the registry", () => {
     const shows = (component: string, column: number): Region => ({ id: `shows-${column}`, title: null, area: at(column), component: ComponentId.spelled(component) })
     const kits = (garden: readonly Region[]) => ({
       "/code/toolkits/board.ts": { default: boardKit({ garden, small: [{ id: "asks", title: null, area: at(1), component: "needs-you", source: own("garden.asks") }], wide: [shows("board.small", 7)] }) },
-      "/code/toolkits/shelf.ts": { default: { ...shelf, components: { desk: [shows("board.small", 1)] } } },
+      "/code/toolkits/shelf.ts": { default: { ...shelf, components: { desk: { params: [], regions: [shows("board.small", 1)] } } } },
       "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
     })
     const fine = await planted(kits([shows("board.wide", 1), shows("shelf.desk", 7)]))
@@ -372,7 +372,7 @@ describe("the registry", () => {
   test("refuses a component that shows itself, straight or through another toolkit's, and one nested more than three deep, naming the file and the chain", async () => {
     const shows = (component: string): readonly Region[] => [{ id: "inner", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: ComponentId.spelled(component) }]
     const refusedWith = async (board: Readonly<Record<string, readonly Region[]>>, shelfs: Readonly<Record<string, readonly Region[]>>): Promise<string> => {
-      const { files, load } = await planted({ "/code/toolkits/board.ts": { default: boardKit({ garden: [], ...board }) }, "/code/toolkits/shelf.ts": { default: { ...shelf, components: shelfs } }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+      const { files, load } = await planted({ "/code/toolkits/board.ts": { default: boardKit({ garden: [], ...board }) }, "/code/toolkits/shelf.ts": { default: { ...shelf, components: Object.fromEntries(Object.keys(shelfs).map((name) => [name, { params: [], regions: shelfs[name]! }])) } }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
       const answer = await loadRegistry(files, load, ["/code"], [])
       return answer.kind === "refused" ? answer.why : "loaded"
     }
@@ -403,6 +403,36 @@ describe("the registry", () => {
     }
     expect((await loading(0)).kind).toBe("loaded")
     expect(await loading(1)).toEqual({ kind: "refused", why: `${BOARD_FILE}: the component board.wide draws 49 regions, counting those inside the components it shows, and a component draws at most 48` })
+  })
+
+  test("a component and a source take parameters: what a region does not give, a parameter a component does not declare, and a role starting from a component that takes some are refused at load, naming the file, the component and the region", async () => {
+    const at = (column: number) => ({ column, row: 1, columns: 6, rows: 1 })
+    const listed = (kind: string): Region => ({ id: "list", title: null, area: at(1), component: "bound-list", source: { name: "notes.kept", params: { kind } } })
+    const shows = (id: string, column: number, params: Readonly<Record<string, string>> | null): Region => {
+      const placed = { id, title: null, area: at(column), component: ComponentId.spelled("notes.kind") }
+      return params === null ? placed : { ...placed, params }
+    }
+    const notes = (components: object) =>
+      defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60_000, params: ["kind"], read: async () => [] } }, base: false, supervises: null, parts: {}, components: components as never, ended: async () => {} })
+    const kind = { params: ["kind"], regions: [listed("{kind}")] }
+    const loading = async (components: object, keeper: string): Promise<string> => {
+      const { files, load } = await planted({ "/code/toolkits/notes.ts": { default: notes(components) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: keeper, helpers: [], carries: [], worksIn: { kind: "folder" } }) } })
+      const answer = await loadRegistry(files, load, ["/code"], [])
+      return answer.kind === "refused" ? answer.why : answer.kind
+    }
+    expect(await Promise.all([
+      loading({ kind, desk: [shows("todo", 1, { kind: "todo" }), shows("done", 7, { kind: "done" })] }, "notes.desk"),
+      loading({ kind: { params: ["kind"], regions: [listed("{shelf}")] } }, "board.garden"),
+      loading({ bare: [{ ...listed(""), source: { name: "notes.kept", params: {} } }] }, "board.garden"),
+      loading({ kind, desk: [shows("todo", 1, null)] }, "board.garden"),
+      loading({ kind }, "notes.kind"),
+    ])).toEqual([
+      "loaded",
+      '/code/toolkits/notes.ts: the component notes.kind\'s region "list" takes the parameter shelf with "{shelf}", and notes.kind declares only kind',
+      '/code/toolkits/notes.ts: the component notes.bare is no board: Region "list": notes.kept needs kind. Missing: kind.',
+      '/code/toolkits/notes.ts: the component notes.desk is no board: Region "todo": notes.kind needs kind. Missing: kind.',
+      "/code/roles/keeper.ts: keeper starts its board from notes.kind, which takes the parameter kind, and a role's board is given none: start it from a component that takes none",
+    ])
   })
 
   test("holds the toolkits the daemon provides to the same components rules as the ones in a folder", async () => {

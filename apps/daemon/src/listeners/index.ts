@@ -152,7 +152,7 @@ const retiring = (units: readonly Listening[]): readonly (readonly [PartKey, nul
 
 const publishUnits = (code: Registry, inUse: readonly ToolkitId[]): readonly Publishing[] =>
   inUse.flatMap((id) =>
-    (code.toolkit(id)?.publishes ?? []).map((published): Publishing => ({ kind: "publish", key: `publish:${id}:${published.name}`, toolkit: id, named: sourceName(id, published.name), every: published.every, published })),
+    (code.toolkit(id)?.publishes ?? []).filter((published) => published.readsFor.kind === "everyone").map((published): Publishing => ({ kind: "publish", key: `publish:${id}:${published.name}`, toolkit: id, named: sourceName(id, published.name), every: published.every, published })),
   )
 
 const wearingUnits = (code: Registry, holding: Holding, handedHand: Hands["handed"], entries: readonly RosterEntry[]): readonly Listening[] =>
@@ -342,7 +342,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       unheard.add(unit.key)
       return
     }
-    const reading = withTend(hands.toolkit(garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend)).then(
+    const reading = withTend(hands.toolkit(garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, {})).then(
       (value): Read => ({ kind: "read", value }),
       (error: unknown): Read => ({ kind: "failed", error }),
     )

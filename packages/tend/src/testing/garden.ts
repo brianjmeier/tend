@@ -81,7 +81,7 @@ import {
 } from "../ports"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
-import { boardRefusal, componentCatalogue, declaredComponents, startedBoard, startRefusal, type KeptStart, type Starts } from "../starts"
+import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
@@ -262,7 +262,7 @@ export const garden = (planted: Planted): Garden => {
     }),
   )
   given.forEach((role) => {
-    const unstarted = boardRefusal(role, declaredComponents(toolkits.values()))
+    const unstarted = boardRefusal(role, componentCatalogue(toolkits.values()))
     if (unstarted !== null) throw new Error(unstarted)
   })
   const roles = new Map([...given].map(([id, role]) => [id, holdingBase(role, base)]))
@@ -635,8 +635,7 @@ export const garden = (planted: Planted): Garden => {
     return supervisorsOver(roster.roster(), supervising(), to).some((one) => one.toolkit === toolkit) ? toolkit : null
   }
 
-  const toolSources = (): SourceCatalogue =>
-    Object.fromEntries([...toolkits.values()].flatMap((toolkit) => toolkit.publishes.map((one) => [sourceName(toolkit.id, one.name), { shape: one.shape, params: [] }] as const)))
+  const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values())
   const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOver(tendy))
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
@@ -918,7 +917,7 @@ export const garden = (planted: Planted): Garden => {
   const units = (): Unit[] => {
     const entries = roster.roster().entries
     const ofToolkits = [...toolkits.values()].flatMap((toolkit) =>
-      toolkit.publishes.map(
+      toolkit.publishes.filter((one) => one.readsFor.kind === "everyone").map(
         (one): Unit => ({
           kind: "publish",
           key: `publish:${toolkit.id}:${one.name}`,
@@ -926,7 +925,7 @@ export const garden = (planted: Planted): Garden => {
           every: one.every,
           name: sourceName(toolkit.id, one.name),
           opening: opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkit.id), [], toolkit.id),
-          read: (tend) => one.read(tend),
+          read: (tend) => one.read(tend, {}),
         }),
       ),
     )

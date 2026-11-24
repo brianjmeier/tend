@@ -1297,10 +1297,16 @@ export const boardStarts = (make: MakeProposingBench): void => {
       components: {
         plain: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }],
         wide: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 2 }, component: "canvas", source: { name: "garden.canvas", params: {} } }],
+        drawn: { params: ["drawing"], regions: [{ id: "drawn", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "{drawing}" } } }] },
       },
       ended: async () => {},
     })
     const desked = (id: string, board: string): Role => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" } })
+
+    test("a pair naming a component that takes parameters is refused when written, since a board a role starts from is given none", async () => {
+      const b = await make([desks], [desked("planner", "desks.plain")])
+      expect(await b.startFrom(b.home, "planner", "desks.drawn")).toEqual(refused("invalid", "roles.board cannot take that value: planner cannot start its board from desks.drawn, which takes the parameter drawing, and a role's board is given none: start it from a component that takes none"))
+    })
 
     test("a role's board starts from the component it names, a pair a garden keeps starts the board of every Tendy of that role there that nobody locked, and a pair naming what no toolkit declares is refused in words", async () => {
       const b = await make([desks], [desked("planner", "desks.plain"), desked("writer", "board.garden")])
@@ -1310,11 +1316,11 @@ export const boardStarts = (make: MakeProposingBench): void => {
       const written = await b.startFrom(b.home, "planner", "desks.wide")
       const gone = await b.startFrom(b.home, "planner", "desks.gone")
       expect([before, kindOf(written), b.board(tendyOf(planner)).template, b.board(tendyOf(writer)).template.id, gone]).toEqual([
-        [{ id: "desks.plain", regions: desks.components.plain }, "board.garden"],
+        [{ id: "desks.plain", regions: desks.components.plain!.regions }, "board.garden"],
         "done",
-        { id: "desks.wide", regions: desks.components.wide },
+        { id: "desks.wide", regions: desks.components.wide!.regions },
         "board.garden",
-        refused("invalid", 'roles.board cannot take that value: no loaded toolkit declares the component "desks.gone": the closest are desks.plain, desks.wide, board.home'),
+        refused("invalid", 'roles.board cannot take that value: no loaded toolkit declares the component "desks.gone": the closest are desks.plain, desks.wide, desks.drawn'),
       ] as never)
     })
   })
