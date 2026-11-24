@@ -5,9 +5,12 @@ import {
   inReadingOrder,
   shapeOfComponent,
   decodeWith,
+  givenIn,
+  givenTo,
   growsFrom,
   list,
   nullable,
+  readingOf,
   regionOf,
   RegionId,
   shownRegions,
@@ -22,6 +25,7 @@ import {
   type ComponentCatalogue,
   type ComponentId,
   type ListedComponent,
+  type Params,
   type RegionTrouble,
   type GardenBoard,
   type Proposal,
@@ -44,7 +48,6 @@ import {
   HOME_NAME,
   homeOf,
   paletteOf,
-  publishedAs,
   type AskView,
   type AsksView,
   type DeletionView,
@@ -288,11 +291,20 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     }
   }
 
-  const publishedIn = (region: BoundRegion): SourceView | null => {
-    const value = publishedAs(data, region.source.name)
-    if (value === null || shapeOfComponent(region.component) !== "list") return null
-    const read = decodeWith(listView, value.value)
-    return read.kind === "decoded" ? { shape: "list", view: read.value } : null
+  const readIn = (region: BoundRegion, given: Params) => (owner.readings === null ? null : readingOf(owner.readings, { name: region.source.name, params: givenTo(region.source.params, given) }))
+
+  const publishedIn = (region: BoundRegion, given: Params): SourceView | null => {
+    const read = readIn(region, given)
+    if (read === null || read.kind === "failed" || shapeOfComponent(region.component) !== "list") return null
+    const decoded = decodeWith(listView, read.value)
+    return decoded.kind === "decoded" ? { shape: "list", view: decoded.value } : null
+  }
+
+  const readTrouble = (region: Region, given: Params): string | null => {
+    if (!bindsSource(region) || coreSourceOf(region.source.name) !== null) return null
+    if (owner.readings === null) return `${machineWords(data, owner.machine)} runs an older Tend, so it does not read ${region.source.name} for this board: update Tend there.`
+    const read = readIn(region, given)
+    return read?.kind === "failed" ? read.why : null
   }
 
   const proposerOf = (by: Proposer): string => {
@@ -309,31 +321,31 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const shownComponents: ComponentCatalogue = Object.fromEntries(owner.components.map((one) => [one.id, { params: one.params, regions: one.regions }]))
 
-  const innerOf = (troubles: readonly RegionTrouble[]) => (region: Region): BoardRegion => {
-    const trouble = insideTrouble(region, troubles, listed)
-    return { region, view: trouble === null ? viewIn(region) : null, trouble, proposals: [] }
+  const innerOf = (troubles: readonly RegionTrouble[], given: Params) => (region: Region): BoardRegion => {
+    const trouble = insideTrouble(region, troubles, listed) ?? readTrouble(region, given)
+    return { region, view: trouble === null ? viewIn(region, given) : null, trouble, proposals: [] }
   }
 
-  const shownIn = (id: ComponentId): SourceView | null => {
+  const shownIn = (id: ComponentId, given: Params): SourceView | null => {
     const component = listed.get(id)
     if (component === undefined) return null
-    return { shape: "component", view: { id, regions: inReadingOrder(component.regions).map(innerOf(component.troubles)) } }
+    return { shape: "component", view: { id, regions: inReadingOrder(component.regions).map(innerOf(component.troubles, given)) } }
   }
 
-  const viewIn = (region: Region): SourceView | null => {
-    if (!bindsSource(region)) return shownIn(region.component)
-    return coreSourceOf(region.source.name) === null ? publishedIn(region) : core(region)
+  const viewIn = (region: Region, given: Params): SourceView | null => {
+    if (!bindsSource(region)) return shownIn(region.component, givenTo(givenIn(region), given))
+    return coreSourceOf(region.source.name) === null ? publishedIn(region, given) : core(region)
   }
 
   const boardTrouble = (region: Region, why: string | null): string | null => {
-    if (bindsSource(region)) return troubleIn(region) ?? why
+    if (bindsSource(region)) return troubleIn(region) ?? why ?? readTrouble(region, {})
     if (!listed.has(region.component)) return troubleIn(region) ?? cameWithout(region.component)
     return why
   }
 
   const regions: readonly BoardRegion[] = expandedBoard(shownRegions(board), shownComponents).regions.map(({ region, why }) => {
     const trouble = boardTrouble(region, why)
-    return { region, view: trouble === null ? viewIn(region) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
+    return { region, view: trouble === null ? viewIn(region, {}) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
   })
 
   const holdsConversation = regions.some(talks)

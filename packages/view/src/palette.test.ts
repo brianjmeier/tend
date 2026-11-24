@@ -31,6 +31,7 @@ const tendy = (id: string, name: string, parent: TendyId | null, role: RoleId): 
   troubles: [],
   components: [],
   holds: HOLDS_NOTHING,
+  readings: [],
 })
 
 const home = tendy("t-juniper", "juniper", null, GARDENER)

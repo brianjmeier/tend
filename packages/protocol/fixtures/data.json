@@ -114,7 +114,37 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": [
+          {
+            "source": {
+              "name": "databases.leases",
+              "params": {}
+            },
+            "read": {
+              "kind": "read",
+              "value": {
+                "from": "databases",
+                "items": [
+                  {
+                    "id": "db-1",
+                    "title": "db-1",
+                    "end": "t-moss",
+                    "word": null,
+                    "tone": "plain"
+                  },
+                  {
+                    "id": "db-2",
+                    "title": "db-2",
+                    "end": "t-fern",
+                    "word": "idle 20 h",
+                    "tone": "warn"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       {
         "id": "t-moss",
@@ -209,7 +239,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-tidal-wren",
@@ -288,7 +319,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-quiet-heron",
@@ -366,7 +398,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-calm-moth",
@@ -445,7 +478,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-dusk-otter",
@@ -522,7 +556,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-fern",
@@ -613,7 +648,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-ember",
@@ -771,7 +807,8 @@
             "kind": "stopped",
             "garden": "t-fern"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-reed",
@@ -882,7 +919,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-still-sedge",
@@ -960,7 +998,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       },
       {
         "id": "t-pale-rush",
@@ -1037,7 +1076,8 @@
           "looking": {
             "kind": "looks"
           }
-        }
+        },
+        "readings": []
       }
     ],
     "asks": [

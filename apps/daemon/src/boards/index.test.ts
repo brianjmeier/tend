@@ -477,6 +477,43 @@ describe("the catalogue a region may bind to", () => {
   })
 })
 
+describe("a region of a source or a component that takes parameters", () => {
+  const notes = defineToolkit({
+    id: "notes",
+    name: "Notes",
+    settings: [],
+    secrets: [],
+    tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", 0) } },
+    listens: [],
+    publishes: { kept: { shape: "list", every: 60_000, params: ["kind"], read: async () => null } },
+    base: false,
+    supervises: null,
+    parts: {},
+    components: { kind: { params: ["kind"], regions: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] } },
+    ended: async () => {},
+  })
+  const at = { column: 1, row: 9, columns: 12, rows: 1 }
+  const proposing = async (region: Json) => {
+    const registry = await registryOf({ "/code/toolkits/notes.ts": { default: notes }, "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["notes.look"]) } })
+    return withProposal(startingBoard("garden"), { kind: "add", region }, { id: "p1", by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" }, catalogueOf(registry, toolkitsPicked(registry)))
+  }
+
+  test("is the source's parameters in the catalogue, and a proposal that gives each is taken", async () => {
+    const registry = await registryOf({ "/code/toolkits/notes.ts": { default: notes }, "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["notes.look"]) } })
+    expect(catalogueOf(registry, toolkitsPicked(registry)).sources["notes.kept"]).toEqual({ shape: "list", params: ["kind"] })
+    expect((await proposing({ id: "todo", title: null, area: at, component: "notes.kind", params: { kind: "todo" } })).kind).toBe("board")
+    expect((await proposing({ id: "todo", title: null, area: at, component: "bound-list", source: { name: "notes.kept", params: { kind: "todo" } } })).kind).toBe("board")
+  })
+
+  test("a proposal that does not give one, or gives one not taken, is refused in words naming what is needed", async () => {
+    expect(await proposing({ id: "todo", title: null, area: at, component: "notes.kind" })).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Region "todo": notes.kind needs kind. Missing: kind.'] })
+    expect(await proposing({ id: "todo", title: null, area: at, component: "bound-list", source: { name: "notes.kept", params: { shelf: "top" } } })).toEqual({
+      kind: "refused",
+      reasons: ['The proposal does not apply: Region "todo": notes.kept needs kind. Missing: kind. Region "todo": notes.kept needs kind. Not taken: shelf.'],
+    })
+  })
+})
+
 describe("the stock board a Fixer gets", () => {
   const ROOT = resolve(import.meta.dir, "../../../..")
   const MAY_MERGE = { from: "pr", items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "every gate and merge rule holds at this head: it may merge", tone: "ok" as const }] }
@@ -489,7 +526,7 @@ describe("the stock board a Fixer gets", () => {
     expect([region?.title, region?.component, parseTemplate(board.template, catalogueOf(loaded.registry, toolkitsPicked(loaded.registry))).kind]).toEqual(["May merge", "bound-list", "template"])
     const data = fixture()
     const owner = data.tendies[1]!
-    const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, published: [...data.published, { name: "pr.landable", value: MAY_MERGE, at: "2026-11-11T11:29:00.000Z" }] }, FIXTURE_NOW)
+    const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, tendies: data.tendies.map((each) => (each.id === owner.id ? { ...each, readings: [{ source: { name: "pr.landable", params: {} }, read: { kind: "read" as const, value: MAY_MERGE } }] } : each)) }, FIXTURE_NOW)
     expect(shown.regions.find((one) => one.region.id === "landable")?.view).toEqual({ shape: "list", view: MAY_MERGE })
   })
 })

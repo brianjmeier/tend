@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { AskId, RoleId, TendyId, type RoleInfo, type WorkState } from "../../protocol/src/index"
 import { fixture } from "./fake"
-import { boardOf, faceOf, paletteOf, publishedAs, type Face } from "./index"
+import { boardOf, faceOf, paletteOf, type Face } from "./index"
 
 const SINCE = "2026-11-11T11:00:00Z"
 
@@ -48,13 +48,5 @@ describe("the board a subject opens", () => {
   test("a Tendy the data does not hold, and Settings, open nothing", () => {
     expect(boardOf(data, { kind: "tendy", tendy: TendyId.spelled("t-gone") })).toBeNull()
     expect(boardOf(data, { kind: "settings" })).toBeNull()
-  })
-})
-
-describe("a published value", () => {
-  test("is read by its name, and a name nothing publishes reads nothing", () => {
-    const data = fixture()
-    expect(publishedAs(data, "databases.leases")?.value).toMatchObject({ from: "databases" })
-    expect(publishedAs(data, "databases.nothing")).toBeNull()
   })
 })

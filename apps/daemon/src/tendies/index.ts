@@ -2,6 +2,9 @@ import {
   at as atCodec,
   closest,
   troublesOf,
+  readsOf,
+  type Reading,
+  type SourceBinding,
   componentsShown,
   type ListedComponent,
   lockedBoard,
@@ -114,6 +117,7 @@ export type TendiesOptions = {
   readonly held: (tendy: TendyId) => Until | null
   readonly dismissAsks: (tendy: TendyId) => Promise<void>
   readonly holds: (entry: RosterEntry) => TendyHolds
+  readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly report: Report
 }
 
@@ -1519,14 +1523,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
 
-  const boardShown = (entry: Live): { readonly board: GardenBoard; readonly troubles: readonly RegionTrouble[]; readonly components: readonly ListedComponent[] } => {
+  const boardShown = (entry: Live): { readonly board: GardenBoard; readonly troubles: readonly RegionTrouble[]; readonly components: readonly ListedComponent[]; readonly readings: readonly Reading[] } => {
     try {
       const code = registry()
       const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, starts(entry.id)))
       const catalogue = loadedCatalogue(code.toolkits())
-      return { board, troubles: troublesOf(board, catalogue), components: componentsShown(board, catalogue) }
+      return { board, troubles: troublesOf(board, catalogue), components: componentsShown(board, catalogue), readings: options.readings(entry.id, readsOf(board, catalogue)) }
     } catch (error) {
-      return { board: lockedBoard({ id: UNREAD_BOARD.id, regions: [UNREAD_BOARD] }), troubles: [{ region: UNREAD_BOARD.id, why: `${entry.name}'s board could not be read: ${thrownWords(error)}` }], components: [] }
+      return { board: lockedBoard({ id: UNREAD_BOARD.id, regions: [UNREAD_BOARD] }), troubles: [{ region: UNREAD_BOARD.id, why: `${entry.name}'s board could not be read: ${thrownWords(error)}` }], components: [], readings: [] }
     }
   }
 

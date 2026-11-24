@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type Catalogue, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
@@ -24,6 +24,8 @@ const EMBER = TendyId.spelled("t-ember")
 const REED = TendyId.spelled("t-reed")
 const STILL_SEDGE = TendyId.spelled("t-still-sedge")
 const PALE_RUSH = TendyId.spelled("t-pale-rush")
+
+export const LEASES_VALUE: Json = { from: "databases", items: [{ id: "db-1", title: "db-1", end: MOSS, word: null, tone: "plain" }, { id: "db-2", title: "db-2", end: FERN, word: "idle 20 h", tone: "warn" }] }
 
 const SAFETY_RULES = ToolkitId.spelled("safety-rules")
 
@@ -113,11 +115,12 @@ const plant = (id: TendyId, role: RoleId, parent: TendyId | null, state: WorkSta
   troubles: [],
   components: [],
   holds: HOLDS_NOTHING,
+  readings: [],
 })
 
 const tendies = (): readonly Tendy[] =>
   [
-    { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), board: homeBoard() },
+    { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), board: homeBoard(), readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read" as const, value: LEASES_VALUE } }] },
     { ...plant(MOSS, BUILDER, JUNIPER, { kind: "working", verb: "shipping slice 3" }), line: "Slice 3 is up; the rounding cap waits on you.", board: withPlan() },
     plant(TIDAL_WREN, FIXER, MOSS, { kind: "waitingOnYou", ask: ASK_CAP, since: "2026-11-11T10:49:00Z" }),
     plant(QUIET_HERON, FIXER, MOSS, { kind: "waits", forStep: "spec" }),
@@ -212,11 +215,7 @@ export const fixture = (): Data => ({
     },
   ],
   published: [
-    {
-      name: LEASES,
-      value: { from: "databases", items: [{ id: "db-1", title: "db-1", end: MOSS, word: null, tone: "plain" }, { id: "db-2", title: "db-2", end: FERN, word: "idle 20 h", tone: "warn" }] },
-      at: "2026-11-11T11:29:00.000Z",
-    },
+    { name: LEASES, value: LEASES_VALUE, at: "2026-11-11T11:29:00.000Z" },
   ],
   waiting: [
     { id: "call-1", procedure: "tendies.say", about: { kind: "tendy", tendy: REED }, machine: "devbox", at: "2026-11-11T11:25:00.000Z", hand: { kind: "person" }, refused: null },

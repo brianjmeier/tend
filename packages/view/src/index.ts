@@ -16,6 +16,7 @@ import {
   type ComponentId,
   type ListedComponent,
   type RegionTrouble,
+  type Reading,
   type RegionId,
   type RoleId,
   type RoleInfo,
@@ -43,6 +44,7 @@ export type Tendy = Omit<TendyLine, "result" | "turns"> & {
   readonly troubles: readonly RegionTrouble[]
   readonly components: readonly ListedComponent[]
   readonly holds: TendyHolds | null
+  readonly readings: readonly Reading[] | null
 }
 
 export type Drawn = { readonly by: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -72,8 +74,6 @@ export const boardOf = (data: Data, subject: Subject): GardenBoard | null => {
   if (subject.kind === "tendy") return data.tendies.find((tendy) => tendy.id === subject.tendy)?.board ?? null
   return null
 }
-
-export const publishedAs = (data: Data, name: string): Published | null => data.published.find((one) => one.name === name) ?? null
 
 export type FaceState = "needs" | "working" | "idle"
 

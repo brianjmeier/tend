@@ -65,6 +65,7 @@ const sprout: Tendy = {
   troubles: [],
   components: [],
   holds: HOLDS_NOTHING,
+  readings: [],
 }
 
 const HOME_PROPOSAL = "p-home-1"

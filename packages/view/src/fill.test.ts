@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { addRegion, AskId, ComponentId, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
-import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES } from "./fake"
+import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
@@ -165,8 +165,8 @@ describe("the board filled for Home", () => {
     ])
   })
 
-  test("a region bound to a value a toolkit publishes draws what is published under that name", () => {
-    expect(pairedOf(home, "databases").view).toEqual({ shape: "list", view: data.published.find((one) => one.name === LEASES)!.value as ShapeViews["list"] })
+  test("a region bound to a value a toolkit publishes draws what its Tendy's daemon lists it reads of that source", () => {
+    expect(pairedOf(home, "databases").view).toEqual({ shape: "list", view: LEASES_VALUE as ShapeViews["list"] })
   })
 
   test("its Tendy is named Home on the board and by its own name when it floats, counts every Tendy, and offers to talk where the board draws no conversation", () => {
@@ -247,7 +247,7 @@ describe("the board filled for a Tendy", () => {
       { ...regionAt("sketch", 3, "drawn", "garden.drawing"), source: { name: "garden.drawing", params: { drawing: "sketch" } } },
       regionAt("unpublished", 4, "bound-list", LEASES),
     ])
-    const reed = filled({ ...onBoard(data, REED, unfed), published: [] }, opened(REED))
+    const reed = filled(onBoard(data, REED, unfed), opened(REED))
     expect(pairedOf(reed, "sketch").view).toBeNull()
     expect(pairedOf(reed, "unpublished").view).toBeNull()
   })
@@ -260,7 +260,7 @@ describe("the board filled for a Tendy", () => {
   })
 
   test("a published value that is not a list stays empty in a list region", () => {
-    const odd = { ...data, published: [{ name: LEASES, value: { rows: 3 }, at: "2026-11-11T11:29:00.000Z" }] }
+    const odd = { ...data, tendies: data.tendies.map((each) => (each.id === JUNIPER ? { ...each, readings: [{ source: own(LEASES), read: { kind: "read" as const, value: { rows: 3 } } }] } : each)) }
     expect(pairedOf(filled(odd, HOME), "databases").view).toBeNull()
   })
 })
@@ -408,7 +408,7 @@ describe("a region that shows a component a toolkit declared", () => {
   const DRAWING_INSIDE = "A drawing shows on a board's own regions, not inside a component."
 
   test("is filled with the component's own regions, each read for the garden whose board shows it, with nothing proposed on them", () => {
-    const moss = filled(showing(MOSS, [shows("note", NOTE, 1)]), opened(MOSS))
+    const moss = filled(withTendy(showing(MOSS, [shows("note", NOTE, 1)]), MOSS, { readings: [{ source: own(LEASES), read: { kind: "read", value: LEASES_VALUE } }] }), opened(MOSS))
     const inner = componentOf(moss, "note")
     expect([inner.id, inner.regions.map(({ region, trouble, proposals }) => [region.id, trouble, proposals])]).toEqual([NOTE, [["asks", null, []], ["leases", null, []], ["plan", DRAWING_INSIDE, []]]])
     expect(inner.regions[0]!.view).toEqual(pairedOf(filled(data, opened(MOSS)), "asks").view)
@@ -916,5 +916,57 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
     const home = onBoard(data, JUNIPER, withRegions(boardOf(data, HOME)!, [HOLDS]))
     const view = viewOf(filled(home, HOME), "holds", "holds")
     expect([view.tendies.map((one) => one.name), view.says]).toEqual([["Home", "moss", "fern"], "No Tendy here has a listener."])
+  })
+})
+
+describe("a region of a source or a component that takes parameters", () => {
+  const data = fixture()
+  const KIND = ComponentId.spelled("notes.kind")
+  const DESK = ComponentId.spelled("notes.desk")
+  const at = (column: number, row: number, columns: number) => ({ column, row, columns, rows: 1 })
+  const kindRegions: readonly Region[] = [{ id: "list", title: null, area: at(1, 1, 12), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }]
+  const deskRegions: readonly Region[] = [{ id: "later", title: null, area: at(1, 1, 12), component: KIND, params: { kind: "{first}" } } as Region]
+  const shows = (id: string, component: ComponentId, row: number, params: Readonly<Record<string, string>>): Region => ({ id, title: null, area: at(1, row, 12), component, params }) as Region
+  const rows = (from: string): Json => ({ from, items: [{ id: from, title: from, end: "", word: null, tone: "plain" }] })
+  const readOf = (kind: string, read: { readonly kind: "read"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }) => ({ source: { name: "notes.kept", params: { kind } }, read })
+  const mossWith = (regions: readonly Region[], readings: Data["tendies"][number]["readings"], machine: string): Data => ({
+    ...data,
+    tendies: data.tendies.map((each) =>
+      each.id === MOSS
+        ? { ...each, machine, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, ...regions] }), components: [{ id: KIND, params: ["kind"], regions: kindRegions, troubles: [] }, { id: DESK, params: ["first"], regions: deskRegions, troubles: [] }], readings }
+        : each,
+    ),
+  })
+  const listIn = (board: Board, region: string, inner: readonly string[]): unknown => {
+    const found = pairedOf(board, region)
+    return inner.reduce<unknown>((view, id) => {
+      const shown = view as { readonly shape: string; readonly view: { readonly regions: readonly { readonly region: Region; readonly view: unknown; readonly trouble: string | null }[] } } | null
+      const next = shown?.view.regions.find((one) => one.region.id === id)
+      return next === undefined ? null : (next.trouble ?? next.view)
+    }, found.trouble ?? found.view)
+  }
+
+  test("one component shown by two regions with different parameters shows each its own rows, and a component inside another reads what the outer region gave", () => {
+    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" }), shows("desk", DESK, 5, { first: "later" })], [readOf("todo", { kind: "read", value: rows("todo") }), readOf("done", { kind: "read", value: rows("done") }), readOf("later", { kind: "read", value: rows("later") })], "local"), opened(MOSS))
+    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"]), listIn(moss, "desk", ["later", "list"])]).toEqual([
+      { shape: "list", view: rows("todo") },
+      { shape: "list", view: rows("done") },
+      { shape: "list", view: rows("later") },
+    ])
+  })
+
+  test("a reading that failed is that one region in trouble in the words the daemon kept, and the region beside it draws", () => {
+    const why = "notes.kept could not be read: the shelf is locked"
+    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" })], [readOf("todo", { kind: "failed", why }), readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
+    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([why, { shape: "list", view: rows("done") }])
+  })
+
+  test("a garden whose daemon runs an older Tend, which lists no readings, says so in each region of a toolkit's source, and the rest of the board draws", () => {
+    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), regionAt("leases", 4, "bound-list", LEASES), regionAt("asks", 5, "needs-you", "garden.asks")], null, "devbox"), opened(MOSS))
+    expect([listIn(moss, "todo", ["list"]), pairedOf(moss, "leases").trouble, pairedOf(moss, "asks").view?.shape]).toEqual([
+      "devbox runs an older Tend, so it does not read notes.kept for this board: update Tend there.",
+      `devbox runs an older Tend, so it does not read ${LEASES} for this board: update Tend there.`,
+      "asks",
+    ])
   })
 })

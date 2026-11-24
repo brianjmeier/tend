@@ -247,6 +247,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       dismissed.push(tendy)
     },
     holds: () => HOLDS_NOTHING,
+    readings: () => [],
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`)
       setup.reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)

@@ -47,6 +47,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   troubles: [],
   components: [],
   holds: HOLDS_NOTHING,
+  readings: [],
 })
 
 const ENDED_AT = new Date(FAKE_START + 60_000).toISOString()
@@ -208,6 +209,26 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     b.life.abort()
     expect([b.listings.tendies().map((one) => one.holds), reported.splice(0)]).toEqual([[null], []])
+  })
+
+  test("a line carries what its garden reads of each toolkit source its board shows, read by the daemon that hosts it, kept as listed", async () => {
+    const b = await bench()
+    const read = { ...tendy("t-a"), readings: [{ source: { name: "notes.kept", params: { kind: "todo" } }, read: { kind: "read", value: { from: "devbox", items: [] } } }, { source: { name: "notes.kept", params: { kind: "done" } }, read: { kind: "failed", why: "notes.kept could not be read: the shelf is locked" } }] } as FarTendy
+    b.far.listed = liveLines([read as unknown as Json])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect(b.listings.tendies().map((one) => one.readings)).toEqual([read.readings])
+  })
+
+  test("a line from a daemon built before it read its gardens' sources reads as readings not known, and nothing is reported", async () => {
+    const b = await bench()
+    const older = (id: string): Json => Object.fromEntries(Object.entries(tendy(id)).filter(([key]) => key !== "readings"))
+    b.far.listed = liveLines([older("t-a")])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect([b.listings.tendies().map((one) => one.readings), reported.splice(0)]).toEqual([[null], []])
   })
 
   test("a listing kept in the shape main writes today, its lines without troubles or components, reads after a reopen as lines in no trouble", async () => {

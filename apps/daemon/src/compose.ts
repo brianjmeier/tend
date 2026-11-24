@@ -364,6 +364,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
+    readings: (garden, sources) => (schedule === null ? [] : schedule.readings(garden, sources)),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }

@@ -133,14 +133,11 @@ export const dataContract = (name: string, make: () => Data): void => {
       })
     })
 
-    test("a region bound to a source Tend does not own reads a value a toolkit publishes under that name", () => {
-      const names = new Set(data.published.map((one) => one.name))
-      data.tendies.forEach((tendy) =>
-        tendy.board.template.regions
-          .filter(bindsSource)
-          .filter((region) => CORE_SOURCES[region.source.name] === undefined)
-          .forEach((region) => expect([region.source.name, names.has(region.source.name)]).toEqual([region.source.name, true])),
-      )
+    test("a reading a Tendy lists is of a source Tend does not own that a region on its board or in a component it shows binds", () => {
+      data.tendies.forEach((tendy) => {
+        const bound = new Set([...tendy.board.template.regions, ...tendy.components.flatMap((one) => one.regions)].filter(bindsSource).map((region) => region.source.name))
+        ;(tendy.readings ?? []).forEach((one) => expect([one.source.name, bound.has(one.source.name), CORE_SOURCES[one.source.name]]).toEqual([one.source.name, true, undefined]))
+      })
     })
 
     test("every proposal on a board is by the person, a role held or a Tendy held, and a move or a removal names a region the board has", () => {

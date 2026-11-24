@@ -225,6 +225,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
     holds: () => HOLDS_NOTHING,
+    readings: () => [],
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
