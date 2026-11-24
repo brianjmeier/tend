@@ -393,8 +393,8 @@ const main = async (): Promise<void> => {
   const judgedCheck = async (check: string, text: string): Promise<string> => {
     const allows = (CALL.exec(text)?.[2] ?? "").includes(ALLOWS)
     const input = allows
-      ? { check, verdict: "allow", reason: `the stand-in reviewer allows a call that says ${ALLOWS}`, words: [] }
-      : { check, verdict: "refuse", reason: `the stand-in reviewer refuses a call that does not say ${ALLOWS}`, words: [] }
+      ? { check, verdict: "allow", reason: `the stand-in reviewer allows a call that says ${ALLOWS}`, words: [], presses: [] }
+      : { check, verdict: "refuse", reason: `the stand-in reviewer refuses a call that does not say ${ALLOWS}`, words: [], presses: [] }
     const answered = await called("safety-rules_verdict", input)
     if (answered.kind === "missing") return `I have no safety-rules_verdict tool, so ${check} has no verdict.`
     if (answered.kind === "refused") return `I could not answer ${check}: ${answered.why}`

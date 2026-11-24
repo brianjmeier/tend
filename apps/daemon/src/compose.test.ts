@@ -7166,7 +7166,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
       for (const check of asked) {
         answered.add(check)
         for (const token of reviewerTokens()) {
-          const verdict = await rpc(daemon, "tools.call", token, { call: "safety-rules.verdict", input: { check, verdict: "allow", reason: "The test's own call.", words: [] } })
+          const verdict = await rpc(daemon, "tools.call", token, { call: "safety-rules.verdict", input: { check, verdict: "allow", reason: "The test's own call.", words: [], presses: [] } })
           if (kindOfBody(verdict.body) === "done") break
         }
       }
