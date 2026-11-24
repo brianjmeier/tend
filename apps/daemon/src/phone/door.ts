@@ -1,6 +1,6 @@
 import { HEALTH_PATH } from "../../../../packages/protocol/src/health"
 import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/keys"
-import { LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, pairMessage, proveMessage, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
+import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, pairMessage, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal } from "../../../../packages/protocol/src/seal"
 import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
@@ -11,8 +11,6 @@ import type { PipeCarrier, PipeDoor } from "./link"
 import { TOLD, type ToldCode, type ToldRelay } from "./told"
 
 export const SEAL_OPEN_MS = 10_000
-export const PROVE_MS = 30_000
-export const DOOR_REQUESTS = 16
 
 export const REFUSED_CODE = 4403
 export const BROKEN_CODE = 4400
@@ -88,6 +86,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   let outbound: Promise<boolean> = Promise.resolve(true)
   const flights = new Map<number, AbortController>()
   const filling = new Map<number, Filling>()
+  const dropping = new Map<number, number>()
   let held = 0
   let proving: unknown = null
 
@@ -100,6 +99,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     for (const flight of flights.values()) flight.abort()
     flights.clear()
     filling.clear()
+    dropping.clear()
   }
 
   const finish = (code: ToldCode, reason: ToldRelay): void => {
@@ -184,11 +184,12 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       finish(REFUSED_CODE, TOLD.strangerBody)
       return
     }
-    if (flights.has(asked.id) || filling.has(asked.id)) {
+    if (flights.has(asked.id) || filling.has(asked.id) || dropping.has(asked.id)) {
       finish(BROKEN_CODE, TOLD.idInUse)
       return
     }
     if (flights.size + filling.size >= DOOR_REQUESTS) {
+      if (asked.bytes > 0 && dropping.size < DOOR_REQUESTS) dropping.set(asked.id, asked.bytes)
       sendServed(asked.id, refusalServed(503, "machine", `a phone asks at most ${DOOR_REQUESTS} things at once`), new AbortController().signal).catch((error: unknown) => report("telling a phone the door is busy", error))
       return
     }
@@ -196,7 +197,16 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     else filling.set(asked.id, { asked, pieces: [], have: 0 })
   }
 
+  const dropped = (id: number, data: Uint8Array): boolean => {
+    const left = dropping.get(id)
+    if (left === undefined || data.length > left) return false
+    if (data.length === left) dropping.delete(id)
+    else dropping.set(id, left - data.length)
+    return true
+  }
+
   const piece = (id: number, data: Uint8Array): void => {
+    if (dropped(id, data)) return
     const waiting = filling.get(id)
     if (waiting === undefined || waiting.have + data.length > waiting.asked.bytes) {
       finish(BROKEN_CODE, TOLD.strayBytes)
@@ -270,6 +280,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
       flights.get(asked.id)?.abort()
       held -= filling.get(asked.id)?.have ?? 0
       filling.delete(asked.id)
+      dropping.delete(asked.id)
     }
   }
 

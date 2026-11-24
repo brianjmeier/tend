@@ -1,6 +1,6 @@
 import { BuildId, HEALTH_PATH } from "../../protocol/src/index"
 import { base64UrlOf } from "../../protocol/src/keys"
-import { lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineMethod, type LineTold } from "../../protocol/src/phone"
+import { DOOR_REQUESTS, lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineMethod, type LineTold } from "../../protocol/src/phone"
 import { ackBatcher, encodePipeAck, ROUTE_ENDPOINT_AWAY_CODE, routePath } from "../../protocol/src/relay"
 import { phoneHello, readSealed, type Seal } from "../../protocol/src/seal"
 import { wireMet, type WireMet, type WireOurs } from "../../protocol/src/wire"
@@ -105,6 +105,7 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
   const challenged = Promise.withResolvers<string>()
   const verdicts: Array<(verdict: Verdict) => void> = []
   const asked = new Map<number, Heard>()
+  const queued: Array<{ readonly start: () => void; readonly heard: Heard }> = []
   let seal: Seal | null = null
   let line: Line | null = null
   let reading: Promise<void> = Promise.resolve()
@@ -117,9 +118,12 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     if (gone) return
     gone = true
     ended.resolve(down)
-    for (const heard of asked.values()) heard.lost(LINE_DOWN)
+    for (const heard of [...asked.values(), ...queued.map((one) => one.heard)]) heard.lost(LINE_DOWN)
     asked.clear()
+    queued.length = 0
   }
+
+  const freed = (): void => queued.shift()?.start()
 
   const close = (code: number, down: Down): Down => {
     over(down)
@@ -136,6 +140,7 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
     asked.delete(said.id)
     if (said.kind === "end") heard.end()
     else heard.lost(said.why)
+    freed()
   }
 
   const heardSealed = async (bytes: Uint8Array): Promise<void> => {
@@ -184,13 +189,22 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
         heard.lost(LINE_DOWN)
         return () => {}
       }
-      const id = next
-      next += 1
-      asked.set(id, heard)
-      plain(lineControl({ kind: "request", id, method, path, bytes: body.length }))
-      for (const piece of linePieces(id, body)) plain(piece)
+      let id: number | null = null
+      const start = (): void => {
+        id = next
+        next += 1
+        asked.set(id, heard)
+        plain(lineControl({ kind: "request", id, method, path, bytes: body.length }))
+        for (const piece of linePieces(id, body)) plain(piece)
+      }
+      const waiting = { start, heard }
+      if (asked.size < DOOR_REQUESTS) start()
+      else queued.push(waiting)
       return () => {
-        if (asked.delete(id)) plain(lineControl({ kind: "abort", id }))
+        if (id === null) return void queued.splice(queued.indexOf(waiting), 1)
+        if (!asked.delete(id)) return
+        plain(lineControl({ kind: "abort", id }))
+        freed()
       }
     },
     ended: ended.promise,

@@ -8,6 +8,8 @@ export const LINE_PIECE_BYTES = 1024 * 1024
 export const LINE_REQUEST_BYTES_BOUND = ROUTE_PIPE_BACKLOG_BOUND - LINE_PIECE_BYTES
 export const LINE_ID_LIMIT = 2 ** 32
 export const LINE_PATH_BOUND = 2048
+export const DOOR_REQUESTS = 16
+export const PROVE_MS = 30_000
 
 export const DEVICE_NAME_BOUND = 64
 export const PAIRING_CODE_LETTERS = 8

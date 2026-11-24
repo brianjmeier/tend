@@ -4,7 +4,7 @@ import { forgetPairing, memoryKeep, pairFrom, type Pairing } from "../../../../p
 import { LADDER_MS, relayClient, type RelayClient } from "../../../../packages/client/src/relay"
 import { isRefused } from "../../../../packages/client/src/index"
 import { BuildId, TendyId, type DaemonHealth, type LiveLine } from "../../../../packages/protocol/src/index"
-import { readPairingLink, pairingLinkOf } from "../../../../packages/protocol/src/phone"
+import { DOOR_REQUESTS, readPairingLink, pairingLinkOf } from "../../../../packages/protocol/src/phone"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -245,4 +245,41 @@ test("the relay there and the daemon not is said as the daemon away", async () =
   await until(() => client.state().kind === "waiting")
   expect(client.state()).toMatchObject({ kind: "waiting", down: { kind: "away" } })
   client.stop()
+})
+
+test("with two streams open the phone asks more at once than the door takes, and every ask is answered in turn on the same line", async () => {
+  const side = await sideOf()
+  const client = side.client(await paired(side))
+  await until(() => client.state().kind === "up")
+  const stop = new AbortController()
+  const streams = [client.data(stop.signal, () => {}), client.data(stop.signal, () => {})]
+  const held = Array.from({ length: DOOR_REQUESTS - 1 }, () => client.call("asks.list", {}))
+  const beyond = client.call("tendies.list", {})
+  await until(() => side.calls.filter((name) => name === "asks.list").length === DOOR_REQUESTS - 2)
+  side.release()
+  const answers = await Promise.all([...held, beyond])
+  stop.abort()
+  await Promise.all(streams)
+  expect([answers.filter((answer) => isRefused(answer)), client.state().kind, side.fake.lines.dialed().length]).toEqual([[], "up", 3])
+  client.stop()
+  side.owner.stop()
+})
+
+test("a stream the phone stops gives its place at the door back at once, while nothing new is said on it", async () => {
+  const side = await sideOf()
+  const client = side.client(await paired(side))
+  await until(() => client.state().kind === "up")
+  const stop = new AbortController()
+  const seen: Data[] = []
+  const streams = [client.data(stop.signal, (data) => seen.push(data)), client.data(stop.signal, (data) => seen.push(data))]
+  await until(() => seen.length === 2)
+  stop.abort()
+  await Promise.all(streams)
+  const held = Array.from({ length: DOOR_REQUESTS }, () => client.call("asks.list", {}))
+  await until(() => side.calls.filter((name) => name === "asks.list").length === DOOR_REQUESTS)
+  side.release()
+  const answers = await Promise.all(held)
+  expect(answers.filter((answer) => isRefused(answer))).toEqual([])
+  client.stop()
+  side.owner.stop()
 })
