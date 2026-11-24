@@ -25,9 +25,39 @@ export type Seal = {
   open(sealed: Uint8Array): Promise<Uint8Array>
 }
 
+export const SEAL_BREAKS = [
+  "a key of this end's own has no point",
+  "a frame larger than the seal carries",
+  "a frame too short to be sealed",
+  "a frame that is not the next one from the other end",
+  "that is not a daemon's fingerprint",
+  "this hello was already finished",
+  "not a welcome this seal knows",
+  "the welcome is another daemon's",
+  "the welcome's points are not on the curve",
+  "the welcome's proof is not empty",
+] as const
+
+export type SealBreak = (typeof SEAL_BREAKS)[number]
+
+const NOT_A_FRAME = "a frame that is not one"
+
+export type SealBrokenWords = `The seal is broken: ${SealBreak}.` | typeof NOT_A_FRAME
+
+const brokenWords = (why: SealBreak): SealBrokenWords => `The seal is broken: ${why}.`
+
+export const SEAL_BROKEN_WORDS: readonly SealBrokenWords[] = [...SEAL_BREAKS.map(brokenWords), NOT_A_FRAME]
+
+export const SEAL_REFUSALS = ["not a hello this seal knows", "the phone expects another daemon", "the hello's point is not on the curve"] as const
+
+export type SealRefusal = (typeof SEAL_REFUSALS)[number]
+
 export class SealBroken extends Error {
-  constructor(why: string) {
-    super(`The seal is broken: ${why}.`)
+  readonly words: SealBrokenWords
+  constructor(why: SealBreak) {
+    const words = brokenWords(why)
+    super(words)
+    this.words = words
     this.name = "SealBroken"
   }
 }
@@ -105,7 +135,7 @@ const sealOf = (sealers: Sealers): Seal => {
 
 export type DaemonSealOutcome =
   | { readonly kind: "opened"; readonly welcome: Uint8Array; readonly seal: Seal }
-  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "refused"; readonly why: SealRefusal }
 
 export const daemonSeal = async (crypto: Cryptography, key: KeyPair, hello: Uint8Array): Promise<DaemonSealOutcome> => {
   if (hello.length !== HELLO_BYTES || hello[0] !== SEAL_VERSION) return { kind: "refused", why: "not a hello this seal knows" }
@@ -197,14 +227,14 @@ export const controlHeadOf = (text: string): ControlHead | null => {
   }
 }
 
-export type SealedRead = { readonly kind: "frame"; readonly frame: PlainFrame } | { readonly kind: "broken"; readonly why: string }
+export type SealedRead = { readonly kind: "frame"; readonly frame: PlainFrame } | { readonly kind: "broken"; readonly why: SealBrokenWords }
 
 export const readSealed = async (seal: Seal, sealed: Uint8Array): Promise<SealedRead> => {
   try {
     const frame = decodePlain(await seal.open(sealed))
-    return frame === null ? { kind: "broken", why: "a frame that is not one" } : { kind: "frame", frame }
+    return frame === null ? { kind: "broken", why: NOT_A_FRAME } : { kind: "frame", frame }
   } catch (error) {
-    if (error instanceof SealBroken) return { kind: "broken", why: error.message }
+    if (error instanceof SealBroken) return { kind: "broken", why: error.words }
     throw error
   }
 }

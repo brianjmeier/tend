@@ -17,6 +17,7 @@ import {
 } from "../../../../packages/protocol/src/relay"
 import { thrownWords, type Clock, type Cryptography, type KeyPair, type Line, type Lines } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
+import { TOLD, type ToldRelay } from "./told"
 
 export const LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const LINK_PING_MS = 25_000
@@ -27,7 +28,6 @@ export const LINK_WORDS_KEPT = 300
 const STOPPING_CODE = 1001
 const SILENT_CODE = 4408
 const BROKEN_CODE = 4400
-const ANOTHER_LINE = "another line to the relay is open"
 
 export type LinkState =
   | { readonly kind: "dialling"; readonly attempt: number; readonly why: string | null }
@@ -40,7 +40,7 @@ export type PipeCarrier = {
   send(sealed: Uint8Array): Promise<boolean>
   read(bytes: number): void
   admit(): void
-  close(code: number, reason: string): void
+  close(code: number, reason: ToldRelay): void
 }
 
 export type PipeDoor = {
@@ -79,12 +79,6 @@ type Pipe = {
 type Current = { readonly line: Line; readonly pipes: Map<number, Pipe>; greeted: boolean; claimed: boolean }
 
 export const keptWords = (words: string): string => (words.length > LINK_WORDS_KEPT ? `${words.slice(0, LINK_WORDS_KEPT)}…` : words)
-
-const CHALLENGED_TWICE = "the relay challenged this daemon twice on one line"
-
-const UNCLAIMED = "the route is not claimed on this line yet"
-const PIPES_FULL = "this daemon holds no more pipes on its route now"
-const UNREAD = "more was sent on this pipe than the daemon holds unread"
 
 const UNOPENED: PipeDoor = { heard: () => {}, ended: () => {} }
 
@@ -152,12 +146,18 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     scheduleRedial()
   }
 
-  const tell = (line: Line, control: RouteControl): boolean => line.send(encodeRouteControl(control))
+  const tell = (line: Line, control: Exclude<RouteControl, { readonly t: "pipe-close" }>): boolean => line.send(encodeRouteControl(control))
 
-  const closePipe = (here: Current, id: number, pipe: Pipe, code: number, reason: string): void => {
+  const refusePipe = (line: Line, id: number, code: number, reason: ToldRelay): void => {
+    line.send(encodeRouteControl({ t: "pipe-close", id, code, reason }))
+  }
+
+  const hangUp = (line: Line, code: number, reason: ToldRelay): void => line.close(code, reason)
+
+  const closePipe = (here: Current, id: number, pipe: Pipe, code: number, reason: ToldRelay): void => {
     if (pipe.ended || here.pipes.get(id) !== pipe) return
     here.pipes.delete(id)
-    tell(here.line, { t: "pipe-close", id, code, reason })
+    refusePipe(here.line, id, code, reason)
     endPipe(pipe)
   }
 
@@ -204,11 +204,11 @@ export const relayLink = (options: LinkOptions): RelayLink => {
       endPipe(was)
     }
     if (!here.greeted) {
-      tell(line, { t: "pipe-close", id, code: ROUTE_REFUSED_CODE, reason: UNCLAIMED })
+      refusePipe(line, id, ROUTE_REFUSED_CODE, TOLD.unclaimed)
       return
     }
     if (!roomForPipe(pipes)) {
-      tell(line, { t: "pipe-close", id, code: ROUTE_PIPES_FULL_CODE, reason: PIPES_FULL })
+      refusePipe(line, id, ROUTE_PIPES_FULL_CODE, TOLD.pipesFull)
       return
     }
     const pipe: Pipe = { door: UNOPENED, toPhone: 0, fromPhone: 0, admitted: false, ended: false, waiting: [] }
@@ -222,8 +222,8 @@ export const relayLink = (options: LinkOptions): RelayLink => {
       if (current?.line !== line) return
       failures = 0
       if (pinged !== null) {
-        line.close(SILENT_CODE, "the relay stopped answering")
-        lose("the relay stopped answering")
+        hangUp(line, SILENT_CODE, TOLD.relaySilent)
+        lose(TOLD.relaySilent)
         return
       }
       nonce += 1
@@ -240,7 +240,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
       },
       (error: unknown) => {
         options.report("signing the claim of the phone's route", error)
-        line.close(STOPPING_CODE, "the claim could not be signed")
+        hangUp(line, STOPPING_CODE, TOLD.claimUnsigned)
       },
     )
   }
@@ -250,8 +250,8 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     const control = parseRouteControl(message)
     if (control === null) return
     if (control.t === "challenge" && here.claimed) {
-      line.close(BROKEN_CODE, CHALLENGED_TWICE)
-      lose(CHALLENGED_TWICE)
+      hangUp(line, BROKEN_CODE, TOLD.challengedTwice)
+      lose(TOLD.challengedTwice)
     } else if (control.t === "challenge") {
       here.claimed = true
       claim(line, control.nonce)
@@ -279,7 +279,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     const pipe = chunk === null ? undefined : here.pipes.get(chunk.id)
     if (chunk === null || pipe === undefined) return
     pipe.fromPhone += chunk.data.length
-    if (pipe.fromPhone > ROUTE_PIPE_BACKLOG_BOUND) closePipe(here, chunk.id, pipe, ROUTE_PIPE_BACKLOG_CODE, UNREAD)
+    if (pipe.fromPhone > ROUTE_PIPE_BACKLOG_BOUND) closePipe(here, chunk.id, pipe, ROUTE_PIPE_BACKLOG_CODE, TOLD.unread)
     else pipe.door.heard(chunk.data)
   }
 
@@ -319,11 +319,11 @@ export const relayLink = (options: LinkOptions): RelayLink => {
       return
     }
     if (stopped) {
-      dialing.line.close(STOPPING_CODE, "the phone is off")
+      hangUp(dialing.line, STOPPING_CODE, TOLD.phoneOff)
       return
     }
     if (mine !== attempt || current !== null) {
-      dialing.line.close(STOPPING_CODE, ANOTHER_LINE)
+      hangUp(dialing.line, STOPPING_CODE, TOLD.anotherLine)
       return
     }
     const now: Current = { line: dialing.line, pipes: new Map<number, Pipe>(), greeted: false, claimed: false }
@@ -332,8 +332,8 @@ export const relayLink = (options: LinkOptions): RelayLink => {
     hello = clock.setTimeout(() => {
       hello = null
       if (current !== now) return
-      now.line.close(SILENT_CODE, "the relay did not greet in time")
-      lose("the relay did not greet in time")
+      hangUp(now.line, SILENT_CODE, TOLD.greetLate)
+      lose(TOLD.greetLate)
     }, LINK_HELLO_MS)
     early.splice(0).forEach((hear) => hear(now))
   }
@@ -363,7 +363,7 @@ export const relayLink = (options: LinkOptions): RelayLink => {
       redial = clear(redial)
       const line = current?.line ?? null
       retire()
-      line?.close(STOPPING_CODE, "the phone is off")
+      if (line !== null) hangUp(line, STOPPING_CODE, TOLD.phoneOff)
       become({ kind: "stopped" })
     },
   }

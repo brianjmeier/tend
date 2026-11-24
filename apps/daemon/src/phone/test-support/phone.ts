@@ -1,7 +1,7 @@
 import { base64UrlOf } from "../../../../../packages/protocol/src/keys"
 import { lineControl, linePieces, pairMessage, proveMessage, readLineTold, type DeviceKey, type LineAsk, type LineTold } from "../../../../../packages/protocol/src/phone"
 import { ackBatcher, encodePipeAck } from "../../../../../packages/protocol/src/relay"
-import { phoneHello, readSealed, type Seal } from "../../../../../packages/protocol/src/seal"
+import { encodePlainChunk, encodePlainControl, phoneHello, readSealed, type PlainFrame, type Seal } from "../../../../../packages/protocol/src/seal"
 import type { Cryptography, KeyPair, Line, Lines } from "../../../../../packages/world/src/index"
 
 export type Answered = { readonly status: number; readonly body: Uint8Array; readonly ended: "end" | "cut" | "open" }
@@ -14,6 +14,9 @@ export type SealedClient = {
   request(method: "GET" | "POST", path: string, body: unknown): Promise<Answered>
   firstLines(method: "GET" | "POST", path: string, body: unknown, count: number): Promise<readonly string[]>
   sendRaw(sealed: Uint8Array): void
+  sendPlain(plain: Uint8Array): void
+  plainSent(): readonly number[]
+  plainHeard(): readonly number[]
   sendAsk(ask: LineAsk): void
   ask(ask: LineAsk): Promise<Verdict>
   challenge(): Promise<string>
@@ -35,6 +38,8 @@ const joined = (pieces: readonly Uint8Array[]): Uint8Array => {
   return whole
 }
 
+const plainLengthOf = (frame: PlainFrame): number => (frame.kind === "control" ? encodePlainControl(frame.text).length : encodePlainChunk(frame.id, frame.data).length)
+
 const encoded = (body: unknown): Uint8Array => (body === null ? new Uint8Array() : new TextEncoder().encode(JSON.stringify(body)))
 
 export const pipeAddressOf = (pipes: string): string => `${pipes.replace(/^http/, "ws")}/pipe`
@@ -45,6 +50,8 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   const closed = Promise.withResolvers<{ readonly code: number; readonly reason: string }>()
   const waiting = new Map<number, Waiting>()
   const frames: Uint8Array[] = []
+  const sentLengths: number[] = []
+  const heardLengths: number[] = []
   const challenged = Promise.withResolvers<string>()
   const verdicts: Array<(verdict: Verdict) => void> = []
   let seal: Seal | null = null
@@ -63,6 +70,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     }
     const read = await readSealed(seal, bytes)
     if (read.kind === "broken") throw new Error(read.why)
+    heardLengths.push(plainLengthOf(read.frame))
     if (read.frame.kind === "chunk") {
       const one = waiting.get(read.frame.id)
       one?.pieces.push(read.frame.data.slice())
@@ -105,6 +113,7 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
   const sendSealed = (plain: Uint8Array): void => {
     sending = sending.then(async () => {
       if (opened === null) return
+      sentLengths.push(plain.length)
       const sealed = await opened.seal(plain)
       frames.push(sealed)
       line?.send(sealed)
@@ -158,6 +167,9 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
     sendRaw: (sealed) => {
       line?.send(sealed)
     },
+    sendPlain: sendSealed,
+    plainSent: () => [...sentLengths],
+    plainHeard: () => [...heardLengths],
     sendAsk: (ask) => sendSealed(lineControl(ask)),
     ask: (ask) => {
       const heard = verdict()

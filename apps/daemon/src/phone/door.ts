@@ -8,6 +8,7 @@ import type { Report } from "../scope/task"
 import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
 import type { Device, Devices } from "./devices"
 import type { PipeCarrier, PipeDoor } from "./link"
+import { TOLD, type ToldRelay } from "./told"
 
 export const SEAL_OPEN_MS = 10_000
 export const PROVE_MS = 30_000
@@ -52,7 +53,6 @@ export const REVOKED = "this phone's pairing was revoked: pair it again in the d
 const NOT_PAIRED = "this phone is not paired with this daemon: pair it in the daemon's settings"
 const NOT_SIGNED = "the pairing was not signed for this daemon"
 const PROVED_ALREADY = "this line has proved its phone already"
-const STRANGER_BODY = "a phone that has not proved itself sends no body"
 const RPC = "/v1/rpc/"
 
 type Way = { readonly kind: "open"; readonly asApp: boolean } | { readonly kind: "refused"; readonly served: Served }
@@ -102,21 +102,21 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     filling.clear()
   }
 
-  const finish = (code: number, reason: string): void => {
+  const finish = (code: number, reason: ToldRelay): void => {
     if (gone) return
     end()
     carrier.close(code, reason)
   }
 
   const opening = clock.setTimeout(() => {
-    if (seal === null) finish(SILENT_CODE, "the pipe did not seal in time")
+    if (seal === null) finish(SILENT_CODE, TOLD.sealLate)
   }, SEAL_OPEN_MS)
 
   const queued = (send: () => Promise<boolean>): Promise<boolean> => {
     const sent = outbound.then(async () => (gone ? false : send()))
     outbound = sent.catch((error: unknown) => {
       report("sealing a frame for the phone", error)
-      finish(BROKEN_CODE, "the seal is broken")
+      finish(BROKEN_CODE, TOLD.sealBroken)
       return false
     })
     return outbound
@@ -181,11 +181,11 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
 
   const request = (asked: Request): void => {
     if (who.kind === "stranger" && asked.bytes > 0) {
-      finish(REFUSED_CODE, STRANGER_BODY)
+      finish(REFUSED_CODE, TOLD.strangerBody)
       return
     }
     if (flights.has(asked.id) || filling.has(asked.id)) {
-      finish(BROKEN_CODE, "a request reused an id still in use")
+      finish(BROKEN_CODE, TOLD.idInUse)
       return
     }
     if (flights.size + filling.size >= DOOR_REQUESTS) {
@@ -199,11 +199,11 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const piece = (id: number, data: Uint8Array): void => {
     const waiting = filling.get(id)
     if (waiting === undefined || waiting.have + data.length > waiting.asked.bytes) {
-      finish(BROKEN_CODE, "bytes for no request that waits for them")
+      finish(BROKEN_CODE, TOLD.strayBytes)
       return
     }
     if (held + data.length > LINE_REQUEST_BYTES_BOUND) {
-      finish(BUSY_CODE, "the phone sent more at once than the door holds")
+      finish(BUSY_CODE, TOLD.tooMuchAtOnce)
       return
     }
     held += data.length
@@ -227,7 +227,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     who = { kind: "device", device }
     if (proving !== null) clock.clearTimeout(proving)
     proving = null
-    letGo = devices.opened(device.id, () => finish(REFUSED_CODE, "this phone's pairing was revoked"))
+    letGo = devices.opened(device.id, () => finish(REFUSED_CODE, TOLD.revoked))
     carrier.admit()
     await tell({ kind: "admitted", device: device.id, name: device.name })
   }
@@ -262,7 +262,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
 
   const control = async (text: string): Promise<void> => {
     const asked = readLineAsk(text)
-    if (asked === null) finish(BROKEN_CODE, "a control that is not one")
+    if (asked === null) finish(BROKEN_CODE, TOLD.notAControl)
     else if (asked.kind === "request") request(asked)
     else if (asked.kind === "pair") await pair(asked)
     else if (asked.kind === "prove") await prove(asked)
@@ -284,7 +284,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     clock.clearTimeout(opening)
     proving = clock.setTimeout(() => {
       proving = null
-      if (who.kind === "stranger") finish(SILENT_CODE, "the phone did not prove itself in time")
+      if (who.kind === "stranger") finish(SILENT_CODE, TOLD.proveLate)
     }, PROVE_MS)
     const drawn = new Uint8Array(ROUTE_NONCE_BYTES)
     options.random.fill(drawn)
@@ -313,7 +313,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
         .then(() => carrier.read(bytes.length))
         .catch((error: unknown) => {
           report("reading a frame from a phone", error)
-          finish(BROKEN_CODE, "the seal is broken")
+          finish(BROKEN_CODE, TOLD.sealBroken)
         })
     },
     ended: end,
