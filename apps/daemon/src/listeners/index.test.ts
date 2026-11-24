@@ -674,6 +674,19 @@ describe("what a listener last did, kept beside its last look", () => {
     await d.stop()
   })
 
+  test("a failure's words are kept to 300 characters and an ellipsis, however long the error", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    t.then = async () => {
+      throw new Error("x".repeat(5_000))
+    }
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    const kept = d.schedule.ran(STOCKER)[0]?.failed?.why ?? ""
+    expect([kept.length, kept.startsWith("tally.look crashed: xxx"), kept.endsWith("x…")]).toEqual([301, true, true])
+    await d.stop()
+  })
+
   test("its first look moves the pulse; ten looks after it that find nothing move it zero times; an act and a failure each move it once", async () => {
     const t = tallied()
     t.read = async () => ({ n: 0 })

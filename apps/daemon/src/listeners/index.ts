@@ -74,6 +74,10 @@ type Ran = { readonly looked: number | null; readonly acted: number | null; read
 
 const NOTHING_RAN: Ran = { looked: null, acted: null, failed: null }
 
+const FAILURE_WORDS_KEPT = 300
+
+const keptWords = (words: string): string => (words.length > FAILURE_WORDS_KEPT ? `${words.slice(0, FAILURE_WORDS_KEPT)}…` : words)
+
 const instantIn = (value: Json | undefined): number | null => (typeof value === "number" ? value : null)
 
 const failedIn = (value: Json | undefined): Failed | null => {
@@ -199,7 +203,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const looker = unit.looker
     if (!units.has(unit.key)) return
     const at = clock.now()
-    noted(unit, (ran) => ({ ...ran, failed: { at, what, why: wordsOf(error) } }))
+    noted(unit, (ran) => ({ ...ran, failed: { at, what, why: keptWords(wordsOf(error)) } }))
     if (failing.has(unit.key)) return
     failing.add(unit.key)
     void tell(looker.entry.id, toldWords(looker.from, unit.named, what, error))
