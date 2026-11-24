@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { ComponentId, componentsShown, decodeView, lockedBoard, pressesOf, RoleId, troublesOf } from "../../packages/protocol/src/index"
+import { ComponentId, componentsShown, decodeView, DRAWN_KINDS, lockedBoard, pressesOf, RoleId, troublesOf, undrawnIn } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import * as sdk from "../../packages/tend/src/index"
 import { componentOf, startedBoard } from "../../packages/tend/src/starts"
@@ -59,6 +59,11 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
       ["Close #41", "presses.close", []],
     ])
   }, 30_000)
+
+  test("what its presses toolkit draws holds every kind the board draws inside a view, and none it does not", () => {
+    const written = JSON.stringify(DRAWN)
+    expect([DRAWN_KINDS.filter((kind) => !written.includes(`"kind":"${kind}"`)), undrawnIn(decodeView(DRAWN))]).toEqual([[], []])
+  })
 
   test("two of its roles start their boards from one component its own toolkit declares, and a shipped role still starts from the board toolkit's", async () => {
     const registry = (await loaded()).now()

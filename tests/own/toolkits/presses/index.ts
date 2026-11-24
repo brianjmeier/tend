@@ -2,6 +2,34 @@ import { defineToolkit, done, outcomeOf, queued, refused, type Tend, type View }
 
 const BODY = "Checks are green on every platform, the review asked for one rename which landed in the second commit, and the migration was tried on a copy of last week's data without a change in row counts."
 
+const SEEN_AT = "2026-11-24T09:30:00.000Z"
+
+const EVERY_KIND: View = {
+  kind: "card",
+  items: [
+    { kind: "heading", text: "Every kind a drawing holds", level: 3 },
+    { kind: "prose", markdown: "Prose is **markdown**: `code`, a [link](https://example.com), and <b>html stays words</b>." },
+    {
+      kind: "row",
+      items: [
+        { kind: "chip", state: { kind: "working", verb: "reading" } },
+        { kind: "word", words: "on time", tone: "calm" },
+        { kind: "word", words: "one review left", tone: "amber" },
+        { kind: "word", words: "a check failed", tone: "red" },
+      ],
+    },
+    {
+      kind: "list",
+      items: [
+        { kind: "note", by: "fern", at: SEEN_AT, text: "Tried the migration on last week's copy." },
+        { kind: "progress", value: 3, max: 5 },
+        { kind: "timeLeft", startedAt: SEEN_AT, ms: 600_000 },
+      ],
+    },
+    { kind: "card", items: [{ kind: "heading", text: "A card inside a card", level: 4 }, { kind: "opens", label: "Open Settings", subject: { kind: "settings" } }] },
+  ],
+}
+
 export const DRAWN: View = {
   kind: "stack",
   items: [
@@ -26,6 +54,7 @@ export const DRAWN: View = {
         },
       ],
     },
+    EVERY_KIND,
   ],
 }
 
