@@ -28,7 +28,7 @@ import type { Stashes } from "./composer/stash"
 import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation/conversation"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
-import { Icon } from "./kit/icons"
+import { cx, Icon } from "./kit/icons"
 import { EmptyState, pressClass } from "./kit/primitives"
 import { RefusalStrip, type Notice } from "./kit/refusal"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
@@ -48,7 +48,7 @@ import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabKey, tabsOf, tabStepped, treeToggled, walked, type PaneId } from "./shell/layout"
-import { GardenShell, NARROW_WORDS, roomOf } from "./shell/shell"
+import { GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
@@ -395,7 +395,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
 
   return (
-    <div className="relative flex h-dvh flex-col" data-app="">
+    <div className={cx("relative flex h-dvh flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
       {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
       <WordsContext.Provider value={{ ...outside, notice: setNotice, tendies: NO_TENDY_REFS, machine: null }}>

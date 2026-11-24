@@ -1,5 +1,17 @@
 import { frame, openMenu } from "../../test-support/dom"
 
+import { renderOnTheMac } from "../../test-support/reach"
+import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
+import type { Data } from "../../../../packages/view/src/index"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { manualClock, seqIds } from "../../../../packages/world/src/fake"
+import { NO_ALERTS } from "../asks/alerts"
+import { revealInBrowser } from "../files/downloads"
+import { GardenApp, HOME_OPENING } from "../garden-app"
+import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { pickingNothing } from "../../test-support/files"
+import { heldScreens } from "../../test-support/screens"
+import { NOWHERE } from "./tabs"
 import { OnTheMac } from "../../test-support/reach"
 import { WINDOW_REACH } from "../kit/offered"
 import { afterEach, describe, expect, test } from "bun:test"
@@ -272,23 +284,67 @@ describe("at the desktop's layout", () => {
   })
 })
 
-describe("the shell's edges on a touch screen", () => {
-  const EDGES = ["env(safe-area-inset-top)", "env(safe-area-inset-right)", "env(safe-area-inset-left)", "env(safe-area-inset-bottom)"]
-  const edgesOf = (layout: string): readonly boolean[] => EDGES.map((edge) => (document.querySelector(`[data-layout="${layout}"]`) as HTMLElement).className.includes(edge))
+describe("the app's edges on a touch screen", () => {
+  const EDGES = ["safe-area-inset-top", "safe-area-inset-right", "safe-area-inset-bottom", "safe-area-inset-left"]
+  const padded = (element: Element): boolean => EDGES.every((edge) => element.className.includes(edge))
 
-  test("one pane and the list beside keep clear of the status bar, the island, the home bar and the rounded sides; the Mac's panes do not change", () => {
-    shell("one")
-    const one = edgesOf("one")
-    cleanup()
-    shell("beside")
-    const beside = edgesOf("beside")
-    cleanup()
-    shell("panes")
-    expect([one, beside, document.querySelector('[data-layout="one"], [data-layout="beside"]'), document.body.innerHTML.includes("safe-area")]).toEqual([[true, true, true, true], [true, true, true, true], null, false])
+  const DEVBOX_AWAY: Data = {
+    ...fixture(),
+    machines: [
+      { kind: "here", machine: "local" },
+      { kind: "notConnected", machine: "devbox", lastConnected: "2026-11-11T11:00:00.000Z", reach: { kind: "down", since: "2026-11-11T11:00:00.000Z", cause: "no connection could be opened", alerting: true }, redials: true },
+    ],
+  }
+
+  const app = async (layout: Layout) => {
+    const client = fakeClient({ live: [], reachable: true, stream: [DEVBOX_AWAY], script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "machines.press": () => failed(503, "unreachable", "devbox did not answer") } })
+    renderOnTheMac(
+      <GardenApp
+        stashes={() => NOWHERE}
+        client={client}
+        clock={manualClock(FIXTURE_NOW)}
+        every={() => () => {}}
+        opening={HOME_OPENING}
+        viewer={{ timeZone: "UTC", locale: "en-US" }}
+        outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+        leaves={{ random: () => 0, still: () => false }}
+        appearance={RESTING_APPEARANCE}
+        ids={seqIds()}
+        scroll={fakeScroll()}
+        files={pickingNothing}
+        reveal={revealInBrowser}
+        alerts={NO_ALERTS}
+        updates={null}
+        screens={heldScreens(layout === "panes" ? "desktop" : "phone", layout)}
+        reach={WINDOW_REACH}
+      />,
+    )
+    await act(async () => frame())
+    await act(async () => frame())
+    await act(async () => {
+      fireEvent.click(within(document.querySelector("[data-out-of-reach]") as HTMLElement).getByRole("button", { name: "Try again now" }))
+      await frame()
+    })
+    await act(async () => frame())
+    const box = [...document.querySelectorAll("[class]")].filter(padded)
+    return { box, banner: document.querySelector("[data-out-of-reach]"), strip: document.querySelector("[data-board-refusal]") }
+  }
+
+  test("on a phone and beside, the banner over the shell and the refusal strip under it sit inside the one box kept clear of the status bar, the island, the home bar and the rounded sides", async () => {
+    const seen = []
+    for (const layout of ["one", "beside"] as const) {
+      const { box, banner, strip } = await app(layout)
+      seen.push([layout, box.length, box[0]?.hasAttribute("data-app"), banner !== null && box[0]?.contains(banner), strip !== null && box[0]?.contains(strip)])
+      cleanup()
+    }
+    expect(seen).toEqual([
+      ["one", 1, true, true, true],
+      ["beside", 1, true, true, true],
+    ])
   })
 
-  test("the page's own sheet no longer pads every page, so the shell's edges are not padded twice", async () => {
-    const sheet = await Bun.file(new URL("../design-system.css", import.meta.url)).text()
-    expect(sheet.includes("safe-area")).toBe(false)
+  test("the Mac's panes keep no clear edges at all", async () => {
+    const { box } = await app("panes")
+    expect([box.length, document.body.innerHTML.includes("safe-area")]).toEqual([0, false])
   })
 })
