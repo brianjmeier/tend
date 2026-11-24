@@ -1,23 +1,25 @@
 import { expect, test } from "bun:test"
 
-import { phone, phoneTurnOf } from "../../../apps/daemon/src/phone/index"
+import { phone, phoneKeys, phoneTurnOf } from "../../../apps/daemon/src/phone/index"
 import { procedure, serve } from "../../../apps/daemon/src/serve/index"
 import { pulse } from "../../../apps/daemon/src/serve/pulse"
 import { fromBase64Url } from "../../protocol/src/keys"
-import { BuildId, TendyId, type DaemonHealth, type LiveLine } from "../../protocol/src/index"
+import { BuildId, RoleId, TendyId, type DaemonHealth, type LiveLine } from "../../protocol/src/index"
 import { readPairingLink } from "../../protocol/src/phone"
-import { parsePipeAck, parseRouteControl } from "../../protocol/src/relay"
+import { ackBatcher, routeIdOf } from "../../protocol/src/relay"
 import { WIRE_MARK } from "../../protocol/src/wire"
+import { controlsCarried, dialsCarried, markersCarried, phoneAcks, pipeBytes, pipeLines, textMarker, type Marker } from "../../protocol/test-support/carried"
+import { relayInProcess } from "../../protocol/test-support/relay"
 import type { Data } from "../../view/src/index"
 import { fixture } from "../../view/src/fake"
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
-import { recordingRelay, type Carried } from "../test-support/relay"
 import { isRefused } from "./index"
 import { pairFrom } from "./pairing"
 import { relayClient } from "./relay"
 
 const RELAY = "https://relay.test"
-const APP = "the-app-credential"
+const FOLDER = "/daemon/phone"
+const APP = "marker-app-credential-Wd6"
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
 const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("0.1.1+relay-proof"), startedAt: "2026-11-23T09:00:00.000Z" }
 const STAND: LiveLine = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }
@@ -29,6 +31,10 @@ const STREAMED = "streamed Fw2Nc7Qk4Pz"
 const CALLED = "tendies.draft"
 const REFUSED_CALL = "settings.list"
 const REFUSED_WORDS = "is not one a phone may call"
+const PAST_ONE_ACK = 70_000
+const TAG_BYTES = 16
+const HELLO_BYTES = 86
+const WELCOME_BYTES = 147
 
 const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
@@ -37,44 +43,48 @@ const until = async (read: () => boolean): Promise<void> => {
   expect(read()).toBe(true)
 }
 
-const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
-
-const base64Of = (bytes: Uint8Array, url: boolean): string => {
-  const plain = Buffer.from(bytes).toString("base64")
-  return url ? plain.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "") : plain
+const present = (name: string, value: string | undefined | null): string => {
+  if (value === undefined || value === null || value === "") throw new Error(`${name} is missing`)
+  return value
 }
 
-const shapesOf = (raw: Uint8Array): readonly Uint8Array[] => {
-  const encoded = [false, true].flatMap((url) =>
-    [0, 1, 2].map((shift) => {
-      const shifted = new Uint8Array(shift + raw.length)
-      shifted.set(raw, shift)
-      const text = base64Of(shifted, url)
-      return utf8(text.slice(shift === 0 ? 0 : 4, text.length - 4))
-    }),
-  )
-  return [raw, ...encoded]
+const keyMarkers = (name: string, value: string | undefined): readonly Marker[] => {
+  const text = present(name, value)
+  const bytes = fromBase64Url(text)
+  if (bytes === null) throw new Error(`${name} is not base64url`)
+  return [textMarker(name, text), { name: `${name}, as bytes`, bytes }]
 }
 
-const holds = (frame: Uint8Array, shape: Uint8Array): boolean => {
-  for (let at = 0; at + shape.length <= frame.length; at += 1) {
-    if (shape.every((byte, step) => frame[at + step] === byte)) return true
-  }
-  return false
+const batched = (lengths: readonly number[]): number[] => {
+  const acks: number[] = []
+  const ack = ackBatcher((bytes) => acks.push(bytes))
+  lengths.forEach(ack)
+  return acks
 }
 
-const bytesOf = (carried: Carried): Uint8Array => (typeof carried.frame === "string" ? utf8(carried.frame) : carried.frame)
+const isSealedSize = (bytes: number): boolean => {
+  const filled = bytes - TAG_BYTES
+  return [256, 1024, 4096].includes(filled) || (filled > 0 && filled % 16_384 === 0)
+}
 
-const seenIn = (carried: readonly Carried[], markers: Readonly<Record<string, Uint8Array>>): readonly string[] =>
-  Object.entries(markers)
-    .filter(([, raw]) => shapesOf(raw).some((shape) => carried.some((one) => holds(bytesOf(one), shape))))
-    .map(([name]) => name)
+type Sizes = { readonly opening: number; readonly unsized: readonly number[]; readonly frames: number }
 
-test("the relay carries nothing it can read: pairing, proving, a call, its answer, the data stream and a refusal ride sealed, and every text frame is the relay's own", async () => {
+const sizesOf = (frames: readonly Uint8Array[]): Sizes => ({
+  opening: frames[0]?.length ?? -1,
+  unsized: frames.slice(1).map((frame) => frame.length).filter((bytes) => !isSealedSize(bytes)),
+  frames: frames.length,
+})
+
+test("the relay the real phone talks through learns nothing: it is dialled only at the route's two doors, every control the phone sends holds the value it must, and every sealed frame is one of the seal's sizes", async () => {
   const fake = fakeWorld(FAKE_START)
-  const relay = recordingRelay(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto: fake.world.crypto })
+  const { crypto } = fake.world
+  const relay = relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto })
   const asked: unknown[] = []
-  const streamed: Data = { ...fixture(), tendies: fixture().tendies.map((tendy, at) => (at === 0 ? { ...tendy, name: STREAMED } : tendy)) }
+  const streamed: Data = {
+    ...fixture(),
+    tendies: fixture().tendies.map((tendy, at) => (at === 0 ? { ...tendy, name: STREAMED } : tendy)),
+    roles: [...fixture().roles, { id: RoleId.spelled("filler"), name: "f".repeat(PAST_ONE_ACK), slot: 9, pickable: true }],
+  }
   const front = serve({
     held: (_name, work) => work(),
     holds: async () => ({ kind: "whole", status: 403, headers: [], body: new Uint8Array() }),
@@ -98,14 +108,16 @@ test("the relay carries nothing it can read: pairing, proving, a call, its answe
     pulse: pulse(),
     closing: new AbortController().signal,
   })
-  const owner = phone({ world: fake.world, folder: "/daemon/phone", serve: front, app: APP, changed: () => {}, report: () => {} })
+  const owner = phone({ world: fake.world, folder: FOLDER, serve: front, app: APP, changed: () => {}, report: () => {} })
   await owner.turn(phoneTurnOf("on", RELAY))
   await until(() => owner.state().kind === "up")
+  const keys = await phoneKeys(fake.world, FOLDER)
+  const route = present("the route", await routeIdOf(crypto, keys.signing.publicJwk))
   const started = await owner.pair()
   if (started.kind !== "read") throw new Error("pairing did not start")
   const link = readPairingLink(started.answer.link)
   if (link === null) throw new Error("the daemon's link does not read")
-  const reach = { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }
+  const reach = { lines: fake.lines, crypto, clock: fake.clock }
 
   const paired = await pairFrom(started.answer.link, NAME, reach, OURS, () => {}, new AbortController().signal)
   if (paired.kind !== "paired") throw new Error(`the phone did not pair: ${JSON.stringify(paired)}`)
@@ -119,34 +131,44 @@ test("the relay carries nothing it can read: pairing, proving, a call, its answe
   stop.abort()
   await reading
   const refused = await client.call(REFUSED_CALL, {})
+  for (let at = 0; at < 50; at += 1) await turn()
   client.stop()
   owner.stop()
   relay.stop()
 
-  const { x, y } = paired.pairing.key.publicJwk
-  if (x === undefined || y === undefined) throw new Error("the phone's key has no point")
-  const carried = relay.carried()
-  const markers: Readonly<Record<string, Uint8Array>> = {
-    "the pairing code": utf8(link.code),
-    "the device's name": utf8(NAME),
-    "the key's x": utf8(x),
-    "the key's y": utf8(y),
-    "the key's x as bytes": fromBase64Url(x) ?? new Uint8Array(),
-    "the key's y as bytes": fromBase64Url(y) ?? new Uint8Array(),
-    "the call's name": utf8(CALLED),
-    "the call's path": utf8(`/v1/rpc/${CALLED}`),
-    "the stream's path": utf8("/v1/data/stream"),
-    "the input": utf8(ASKED),
-    "the answer": utf8(ANSWERED),
-    "the stream's content": utf8(STREAMED),
-    "the refused call": utf8(REFUSED_CALL),
-    "the refusal's words": utf8(REFUSED_WORDS),
-  }
-  const texts = carried.flatMap((one) => (typeof one.frame === "string" ? [one.frame] : []))
-
   expect([answer, asked, seen[0]?.tendies[0]?.name, isRefused(refused) ? refused.why : "answered"]).toEqual([ANSWERED, [{ tendy: ASKED }], STREAMED, `${REFUSED_CALL} ${REFUSED_WORDS}`])
-  expect([carried.filter((one) => one.door === "pipe").length > 20, carried.filter((one) => one.door === "endpoint").length > 20, Object.values(markers).every((raw) => raw.length >= 8)]).toEqual([true, true, true])
-  expect(seenIn(carried, markers)).toEqual([])
-  expect(texts.filter((text) => parseRouteControl(text) === null && parsePipeAck(text) === null)).toEqual([])
-  expect(seenIn([{ door: "pipe", way: "heard", frame: `{"name":"${NAME}"}` }, { door: "pipe", way: "heard", frame: utf8(`x${base64Of(utf8(ANSWERED), true)}x`) }], markers)).toEqual(["the device's name", "the answer"])
+
+  const carried = relay.carried()
+  const markers: readonly Marker[] = [
+    textMarker("the pairing code", link.code),
+    textMarker("the device's name", NAME),
+    textMarker("the paired device's id", paired.pairing.device),
+    ...keyMarkers("the device's public key, x", paired.pairing.key.publicJwk.x),
+    ...keyMarkers("the device's public key, y", paired.pairing.key.publicJwk.y),
+    ...keyMarkers("the device's private key", paired.pairing.key.privateJwk.d),
+    ...keyMarkers("the daemon's route key, private", keys.signing.privateJwk.d),
+    ...keyMarkers("the daemon's seal key, private", keys.agreement.privateJwk.d),
+    textMarker("the call's name", CALLED),
+    textMarker("a request's path", "/v1/rpc/"),
+    textMarker("the data stream's path", "/v1/data/stream"),
+    textMarker("the input", ASKED),
+    textMarker("the answer", ANSWERED),
+    textMarker("the stream's content", STREAMED),
+    textMarker("the refused call", REFUSED_CALL),
+    textMarker("the refusal's words", REFUSED_WORDS),
+    textMarker("the app's credential", APP),
+  ]
+  expect(markersCarried(carried, markers)).toEqual([])
+
+  expect(dialsCarried(carried)).toEqual([`wss://relay.test/r/${route}/endpoint`, `wss://relay.test/r/${route}/pipe`, `wss://relay.test/r/${route}/pipe`])
+  expect(controlsCarried(carried).filter((one) => one.startsWith("pipe "))).toEqual(["pipe heard ack"])
+
+  const lines = pipeLines(carried)
+  const acks = lines.map((line) => phoneAcks(carried, line))
+  expect(acks).toEqual(lines.map((line) => batched(pipeBytes(carried, line, "sent").map((frame) => frame.length))))
+  expect(acks.map((one) => one.length > 0)).toEqual([false, true])
+
+  const sizes = lines.map((line) => ({ fromPhone: sizesOf(pipeBytes(carried, line, "heard")), toPhone: sizesOf(pipeBytes(carried, line, "sent")) }))
+  expect(sizes.map((one) => ({ hello: one.fromPhone.opening, welcome: one.toPhone.opening, unsized: [...one.fromPhone.unsized, ...one.toPhone.unsized] }))).toEqual(lines.map(() => ({ hello: HELLO_BYTES, welcome: WELCOME_BYTES, unsized: [] })))
+  expect(sizes.map((one) => one.fromPhone.frames > 1 && one.toPhone.frames > 1)).toEqual([true, true])
 })

@@ -1,4 +1,4 @@
-import { BuildId, type Health } from "../../../../../packages/protocol/src/index"
+import { BuildId, type DaemonHealth } from "../../../../../packages/protocol/src/index"
 import { refused } from "../../../../../packages/tend/src/answers"
 import type { Data } from "../../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../../packages/world/src/fake"
@@ -7,12 +7,12 @@ import { serve, type Handler } from "../../serve/index"
 import { pulse } from "../../serve/pulse"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone, type PhoneKeys } from "../index"
 import { sealedClient, type SealedClient } from "./phone"
-import { meddlingRelay, type InProcessRelay, type Meddle } from "./relay"
+import { meddlingRelay, type InProcessRelay, type Meddle } from "../../../../../packages/protocol/test-support/relay"
 import { eventually } from "./waits"
 
 export const RELAY = "https://relay.test"
 export const FOLDER = "/daemon/phone"
-export const HEALTH: Health = { status: "ready", instance: "instance-1", build: BuildId.spelled("relay-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
+export const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("relay-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
 export const NO_DATA: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [], automations: [], deletions: [] }
 
 export type FrontDoor = { readonly app: string; readonly data: Data; readonly procedures: readonly Handler[] }

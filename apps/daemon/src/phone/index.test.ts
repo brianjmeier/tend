@@ -5,7 +5,7 @@ import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/worl
 import { FileError, type Files, type Serve } from "../../../../packages/world/src/index"
 import { RELAY_IN_THE_CLEAR, RELAY_WORDS } from "../../../../packages/protocol/src/phone"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, relayRefusal, type Phone } from "./index"
-import { relayInProcess } from "./test-support/relay"
+import { relayInProcess } from "../../../../packages/protocol/test-support/relay"
 import { sealedClient } from "./test-support/phone"
 import { eventually } from "./test-support/waits"
 

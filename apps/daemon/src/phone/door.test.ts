@@ -8,7 +8,7 @@ import type { Device } from "./devices"
 import { DOOR_REQUESTS } from "../../../../packages/protocol/src/phone"
 import { REVOKED, sealedDoor, type DoorDevices } from "./door"
 import { relayLink } from "./link"
-import { relayInProcess } from "./test-support/relay"
+import { relayInProcess } from "../../../../packages/protocol/test-support/relay"
 import { sealedClient } from "./test-support/phone"
 import { turn } from "./test-support/waits"
 

@@ -13,7 +13,7 @@ import { pulse } from "../serve/pulse"
 import { PAIRING_MS, PAIRING_TRIES, SEEN_EVERY_MS } from "./devices"
 import { BROKEN_CODE, REFUSED_CODE, REVOKED, UNPAIRED } from "./door"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone } from "./index"
-import { relayInProcess } from "./test-support/relay"
+import { relayInProcess } from "../../../../packages/protocol/test-support/relay"
 import { sealedClient, type SealedClient } from "./test-support/phone"
 import { eventually } from "./test-support/waits"
 

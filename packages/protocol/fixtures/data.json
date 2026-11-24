@@ -105,7 +105,8 @@
           "proposals": []
         },
         "name": "juniper",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-moss",
@@ -191,7 +192,8 @@
           "proposals": []
         },
         "name": "moss",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-tidal-wren",
@@ -261,7 +263,8 @@
           "proposals": []
         },
         "name": "tidal wren",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-quiet-heron",
@@ -330,7 +333,8 @@
           "proposals": []
         },
         "name": "quiet heron",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-calm-moth",
@@ -400,7 +404,8 @@
           "proposals": []
         },
         "name": "calm moth",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-dusk-otter",
@@ -468,7 +473,8 @@
           "proposals": []
         },
         "name": "dusk otter",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-fern",
@@ -550,7 +556,8 @@
           ]
         },
         "name": "fern",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-ember",
@@ -618,7 +625,8 @@
           "proposals": []
         },
         "name": "ember",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-reed",
@@ -686,7 +694,8 @@
           "proposals": []
         },
         "name": "reed",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-still-sedge",
@@ -755,7 +764,8 @@
           "proposals": []
         },
         "name": "still sedge",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       },
       {
         "id": "t-pale-rush",
@@ -823,7 +833,8 @@
           "proposals": []
         },
         "name": "pale rush",
-        "startedAt": "2026-11-11T09:00:00.000Z"
+        "startedAt": "2026-11-11T09:00:00.000Z",
+        "troubles": []
       }
     ],
     "asks": [

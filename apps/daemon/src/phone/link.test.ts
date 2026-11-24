@@ -8,7 +8,7 @@ import type { KeyPair } from "../../../../packages/world/src/index"
 import { LINK_DIAL_MS, LINK_LADDER_MS, LINK_PING_MS, LINK_WORDS_KEPT, relayLink, type LinkState, type PipeDoor, type RelayLink } from "./link"
 import { TOLD } from "./told"
 import { hostileRelay, NONCE, type HostileRelay } from "./test-support/hostile-relay"
-import { relayInProcess, type InProcessRelay } from "./test-support/relay"
+import { relayInProcess, type InProcessRelay } from "../../../../packages/protocol/test-support/relay"
 import { stalledLink, stallingLines } from "./test-support/stalling"
 import { turn, eventually } from "./test-support/waits"
 
