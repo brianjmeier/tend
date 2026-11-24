@@ -2,6 +2,9 @@ import {
   at as atCodec,
   closest,
   troublesOf,
+  lockedBoard,
+  type GardenBoard,
+  type RegionTrouble,
   decodeWith,
   deletion as deletionCodec,
   flag,
@@ -192,6 +195,8 @@ export const BACK_ASKED = "Answer what is asked of you before going back to an e
 export const CONTINUE_PERSON = "Only the person carries a Tendy's interrupted turn on."
 
 export const CONTINUE_ASKED = "Answer what is asked of you before carrying the interrupted turn on."
+
+const UNREAD_BOARD = { id: "board", title: "Board", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
 
 export const nothingInterrupted = (name: string): string => `No turn of ${name} was interrupted, so there is nothing to continue.`
 
@@ -1510,11 +1515,19 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
 
+  const boardShown = (entry: Live): { readonly board: GardenBoard; readonly troubles: readonly RegionTrouble[] } => {
+    try {
+      const code = registry()
+      const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, starts(entry.id)))
+      return { board, troubles: troublesOf(board, loadedSources(code.toolkits())) }
+    } catch (error) {
+      return { board: lockedBoard({ id: UNREAD_BOARD.id, regions: [UNREAD_BOARD] }), troubles: [{ region: UNREAD_BOARD.id, why: `${entry.name}'s board could not be read: ${thrownWords(error)}` }] }
+    }
+  }
+
   const tendyOf = (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    const code = registry()
-    const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, starts(entry.id)))
-    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, board, troubles: troublesOf(board, loadedSources(code.toolkits())) }
+    return { ...shown, line: conversations.said(entry.id), startedAt: entry.startedAt, activeAt: entry.startedAt, ...boardShown(entry) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

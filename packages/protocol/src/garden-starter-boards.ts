@@ -11,3 +11,5 @@ export const CORE_SOURCES: SourceCatalogue = {
   "garden.conversation": { shape: "conversation", params: [] },
   "garden.canvas": { shape: "canvas", params: [] },
 }
+
+export const coreSourceOf = (name: string): SourceCatalogue[string] | null => (Object.hasOwn(CORE_SOURCES, name) ? CORE_SOURCES[name]! : null)

@@ -308,6 +308,17 @@ describe("the registry", () => {
     ])
   })
 
+  test("a role whose board names what every object answers to but no toolkit declares, as board.constructor, is refused at load like any name nothing declares", async () => {
+    const keeper = (board: string) => planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" } }) } })
+    const names = ["board.constructor", "board.toString", "board.hasOwnProperty"]
+    const read = await Promise.all(names.map(async (board) => {
+      const { files, load } = await keeper(board)
+      const answer = await loadRegistry(files, load, ["/code"], [])
+      return answer.kind === "refused" ? answer.why.split(",")[0] : answer.kind
+    }))
+    expect(read).toEqual(names.map((board) => `/code/roles/keeper.ts: keeper starts its board from ${board}`))
+  })
+
   test("refuses a component the board cannot lay out, naming the file and the region", async () => {
     const crowded = boardKit({ garden: [{ id: "asks", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "needs-you", source: own("garden.asks") }, { id: "again", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "needs-you", source: own("garden.asks") }] })
     const { files, load } = await planted({ "/code/toolkits/board.ts": { default: crowded }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })

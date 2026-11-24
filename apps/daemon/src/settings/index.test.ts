@@ -885,6 +885,15 @@ describe("which component a garden's boards start from", () => {
     expect(settings.read(OUTER, ROLES_BOARD)?.chosen ?? null).toBeNull()
   })
 
+  test("a pair naming what every object answers to, as board.constructor, is refused when written like any component nothing declares, and nothing is written", async () => {
+    const { write, settings } = await opening(() => now)
+    const answers = await Promise.all(["board.constructor", "board.toString"].map((component) => write(OUTER, ROLES_BOARD, [], [{ role: "builder", component }])))
+    expect([answers.map((answer) => why(answer).split(": the closest")[0]), settings.read(OUTER, ROLES_BOARD)?.chosen ?? null]).toEqual([
+      ['roles.board cannot take that value: no loaded toolkit declares the component "board.constructor"', 'roles.board cannot take that value: no loaded toolkit declares the component "board.toString"'],
+      null,
+    ])
+  })
+
   test("a pair this garden already keeps stays when its component is no longer loaded, so the rest of its list is still written, and boards start from the next pair or the role's own; a new pair naming it is still refused", async () => {
     let loaded = then
     const { write, settings } = await opening(() => loaded)

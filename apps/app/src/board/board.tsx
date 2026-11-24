@@ -325,6 +325,8 @@ const FILLS: ReadonlySet<string> = new Set<ComponentName>(["canvas", "conversati
 
 const PADDING: Readonly<Partial<Record<string, string>>> = { "tendy-header": "px-4 py-1", conversation: "px-2 py-2" }
 
+const paddingOf = (component: string): string => (Object.hasOwn(PADDING, component) ? PADDING[component]! : "px-4 py-3")
+
 const rowsOf = (lastStart: number): string => (lastStart === 1 ? "1fr" : `repeat(${lastStart - 1}, auto) 1fr`)
 
 export type Arranged = "grid" | "list"
@@ -446,7 +448,7 @@ export function GardenBoard({ board, onAct, seat, onSeat, arranged }: { readonly
                   )}
                   <div
                     data-leaving={leaving ? "" : undefined}
-                    className={cx("flex min-h-0 min-w-0 flex-1 flex-col", region.component === "canvas" && view !== null ? "" : (PADDING[region.component] ?? "px-4 py-3"), leaving && "opacity-60")}
+                    className={cx("flex min-h-0 min-w-0 flex-1 flex-col", region.component === "canvas" && view !== null ? "" : paddingOf(region.component), leaving && "opacity-60")}
                   >
                     <FootRoom.Provider value={region.id === under ? footRoom(rests) : 0}>
                       <RegionBody region={region} view={view} trouble={trouble} />

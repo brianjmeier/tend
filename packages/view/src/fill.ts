@@ -1,5 +1,5 @@
 import {
-  CORE_SOURCES,
+  coreSourceOf,
   shapeOfComponent,
   decodeWith,
   growsFrom,
@@ -222,7 +222,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   }
 
   const core = (region: Region): SourceView | null => {
-    switch (CORE_SOURCES[region.source.name]?.shape) {
+    switch (coreSourceOf(region.source.name)?.shape) {
       case "tendy":
         return { shape: "tendy", view: header }
       case "tendies":
@@ -262,7 +262,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const troubleIn = (region: Region): string | null => owner.troubles.find((one) => one.region === region.id)?.why ?? null
 
-  const viewIn = (region: Region): SourceView | null => (CORE_SOURCES[region.source.name] === undefined ? publishedIn(region) : core(region))
+  const viewIn = (region: Region): SourceView | null => (coreSourceOf(region.source.name) === null ? publishedIn(region) : core(region))
 
   const regions: readonly BoardRegion[] = inOrder(shownRegions(board)).map((region) => {
     const trouble = troubleIn(region)

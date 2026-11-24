@@ -431,6 +431,13 @@ describe("a garden's board", () => {
     expect(within(region("running")).queryByRole("alert")).toBeNull()
   })
 
+  test("a region naming what every object answers to, as constructor, is padded as any region is", () => {
+    const odd: Region = { id: "odd", title: "Odd", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "constructor", source: { name: "garden.tendies", params: {} } }
+    drawn({ ...HOME_BOARD, regions: [...HOME_BOARD.regions, { region: odd, view: null, trouble: "constructor is a component this version of Tend does not draw.", proposals: [] }] })
+
+    expect([region("odd").querySelector(".px-4.py-3") !== null, region("odd").innerHTML.includes("native code")]).toEqual([true, false])
+  })
+
   test("Tendies stand side by side with no names, one level only, each in its role's colour and holding the pose of its state; a press opens that Tendy and hovering says its role, what it is doing and how many it started", async () => {
     const { view, acts } = drawn(BILLING_BOARD)
     const tendies = region("tendies")

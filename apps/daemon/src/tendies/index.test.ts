@@ -469,6 +469,22 @@ describe("the roster", () => {
     await b.stop()
   })
 
+  test("a Tendy whose board cannot be read is listed with its board in trouble, saying why, and every other Tendy is listed as it is", async () => {
+    const broken = defineToolkit({ id: "broken", name: "Broken", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: [{ id: "desk", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: { read: (() => "not a value") as never } } }] }, ended: async () => {} })
+    const registry: Registry = { ...REGISTRY, toolkit: (id) => (id === broken.id ? broken : REGISTRY.toolkit(id)), role: (id) => (id === BUILDER ? { ...REGISTRY.role(BUILDER)!, board: ComponentId.spelled("broken.desk") } : REGISTRY.role(id)) }
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
+    const tendy = await builderUnder(b, b.roster.root()!)
+    const listed = b.roster.data().tendies
+    const shown = listed.find((one) => one.id === tendy)!
+    expect([listed.map((one) => one.id), listed[0]!.board, shown.board.template.regions.map((region) => region.id), shown.troubles.map((one) => [one.region, one.why.split(":")[0]])]).toEqual([
+      [b.roster.root()!, tendy],
+      startingBoard("home"),
+      ["board"],
+      [["board", `${nameIn(b, tendy)}'s board could not be read`]],
+    ])
+    await b.stop()
+  })
+
   test("a start runs on the route models resolves for its role, and one models refuses is refused in models' words, launching nothing and writing nothing", async () => {
     const open = await bench(fakeWorld(FAKE_START))
     await builderUnder(open, open.roster.root()!)

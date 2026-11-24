@@ -3,7 +3,11 @@ import type { Code } from "./holding"
 
 export type Starts = { readonly role: RoleId; readonly component: ComponentId }
 
-export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): readonly Region[] | null => code.toolkit(toolkitOfComponent(id))?.components[nameOfComponent(id)] ?? null
+export const componentOf = (code: Pick<Code, "toolkit">, id: ComponentId): readonly Region[] | null => {
+  const components = code.toolkit(toolkitOfComponent(id))?.components ?? {}
+  const name = nameOfComponent(id)
+  return Object.hasOwn(components, name) ? components[name]! : null
+}
 
 const NO_ROLE = "none"
 
