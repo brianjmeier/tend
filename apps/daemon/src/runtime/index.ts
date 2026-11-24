@@ -45,7 +45,7 @@ import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src
 import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
-import { fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
+import { drawnRefusal, fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { partKey, storeOver } from "./stores"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -448,6 +448,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(voiceOf(tend.caller.who, tend.madeBy), to, body))),
     draw: async (tend, toolkit, region, view) => {
       const caller = tend.caller
+      const wrong = drawnRefusal(view, inputOf)
+      if (wrong !== null) return refused("invalid", wrong)
       if (caller.kind === "toolkit" && toolkit !== null) return draw(caller.garden, region, view, { kind: "toolkit", toolkit })
       return asTendy(caller, NOT_ITS_TENDY, (tendy) => draw(tendy, region, view, { kind: "tendy", tendy }))
     },

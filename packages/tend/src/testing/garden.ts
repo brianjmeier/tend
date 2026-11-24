@@ -81,7 +81,7 @@ import { briefRefusal, type ListenerSource } from "../work"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { heldPress, pressEndedOf, type InputOf, type Sent, type Shown } from "../press"
+import { drawnRefusal, heldPress, pressEndedOf, type InputOf, type Sent, type Shown } from "../press"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -710,6 +710,8 @@ export const garden = (planted: Planted): Garden => {
       return done("mailed", to)
     },
     draw: async (tend, toolkit, region, view) => {
+      const wrong = drawnRefusal(view, inputAt)
+      if (wrong !== null) return refused("invalid", wrong)
       kept.draws.push({ by: tend.caller.who, on: drawnOnBoardOf(tend.caller), region, view, made: makerOf(tend.caller, toolkit) })
       return done("drawn", region)
     },

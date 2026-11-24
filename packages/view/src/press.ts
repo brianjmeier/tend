@@ -1,4 +1,4 @@
-import type { GridRow, InputField, Json, Press, PressGlyph, RegionId, Subject, View } from "../../protocol/src/index"
+import { filledInput, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type View } from "../../protocol/src/index"
 
 export const SHORT_INPUT = 80
 
@@ -119,8 +119,6 @@ const readOf = (field: InputField, typed: string | boolean | undefined): Read =>
   return { kind: "unready", words: field.takes.kind === "choice" ? `Pick one for ${field.name}.` : `Fill in ${field.name}.` }
 }
 
-const fixedOf = (input: Json): { readonly [field: string]: Json } => (typeof input === "object" && input !== null && !Array.isArray(input) ? (input as { readonly [field: string]: Json }) : {})
-
 export const sentOf = (press: PressShown, fields: OpenFields, typed: Typed): Sendable => {
   if (press.open.length === 0) return { kind: "ready", input: press.input }
   if (fields.kind === "unloaded") return { kind: "unready", words: fields.words }
@@ -130,5 +128,5 @@ export const sentOf = (press: PressShown, fields: OpenFields, typed: Typed): Sen
   const unready = reads.find(([, read]) => read.kind === "unready")
   if (unready !== undefined && unready[1].kind === "unready") return { kind: "unready", words: unready[1].words }
   const filled = Object.fromEntries(reads.flatMap(([name, read]) => (read.kind === "value" ? [[name, read.value]] : [])))
-  return { kind: "ready", input: { ...fixedOf(press.input), ...filled } }
+  return { kind: "ready", input: filledInput(press, filled) }
 }

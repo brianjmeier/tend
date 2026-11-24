@@ -1948,6 +1948,22 @@ export const pressing = (make: MakePressingBench): void => {
       expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open a door", tool: "vault.open", input: { door: "back" }, region: CANVAS, drawnBy: { kind: "tendy", tendy: own }, ended: { kind: "ran" } }])
     })
 
+    test("a press is refused when drawn, in words, when its label is longer than a label holds, it fixes a field it also leaves open, it leaves open a field its tool does not take, or it leaves fields open over an input that is not a set of fields, and nothing is drawn", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      const drawing = (label: string, input: Json, open: readonly string[]) => keeper.draw(CANVAS, { kind: "stack", items: [{ kind: "press", label, tool: "vault.open", input, open, glyph: null }] })
+      const long = "Open the door ".repeat(5)
+      const answers = [await drawing(long, { door: "front" }, []), await drawing("Open a door", { door: "front" }, ["door"]), await drawing("Open a door", {}, ["key"]), await drawing("Open a door", ["front"], ["door"])]
+      expect(answers.map((answer) => (answer.kind === "refused" ? answer.refusal.why : answer.kind))).toEqual([
+        `a press's label holds at most 60 characters, and "${long}" has 70: say what it does in fewer words: nothing was drawn`,
+        '"Open a door" fixes door and leaves it open too: a field is fixed or left open, never both: nothing was drawn',
+        '"Open a door" leaves key open, and vault.open takes no field key: nothing was drawn',
+        '"Open a door" leaves fields open over an input that is not a set of fields: nothing was drawn',
+      ])
+      expect(await b.drawnOn(own)).toEqual([])
+    })
+
     test("a press on a tool that is not loaded is refused in words, and is not kept", async () => {
       const b = await vaulted()
       const keeper = await b.wear("keeper")

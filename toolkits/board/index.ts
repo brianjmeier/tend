@@ -1,4 +1,4 @@
-import { COMPONENTS, decodeView, defineToolkit, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Roster, type ThreadId, type View } from "tend"
+import { COMPONENTS, decodeView, defineToolkit, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Roster, type ThreadId, type View } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -67,7 +67,7 @@ export default defineToolkit({
       },
     },
     draw: {
-      says: `Draws a view into a region of your own board, written as one JSON view: prose, a heading, a stack, row, card, list or grid of views, or a press that calls a tool with the input you fix when the person presses it. ${RULE}`,
+      says: `Draws a view into a region of your own board, written as one JSON view: prose, a heading, a stack, row, card, list or grid of views, or a press that calls a tool with the input you fix when the person presses it, and may leave named fields of that input open, as open: ["field"], for the person to fill in; a field is fixed or left open, never both, and a press's label holds at most ${PRESS_LABEL_CHARS} characters. ${RULE}`,
       input: { region: "string", view: "string" },
       onlyReads: false,
       call: async (tend, input) => {
