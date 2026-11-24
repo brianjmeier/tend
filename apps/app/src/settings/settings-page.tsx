@@ -171,12 +171,10 @@ function SettingsHeader({ shown }: { readonly shown: string }) {
 
 function OwnSettings({ phone }: { readonly phone: ThisPhone }) {
   return (
-    <>
-      <SettingsHeader shown={phone.words.title} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3" data-settings-section="phone">
-        <ThisPhoneSection phone={phone} />
-      </div>
-    </>
+    <div className="min-h-0 w-full flex-1 overflow-y-auto px-2 py-3" data-settings-section="phone">
+      <h2 className="m-0 flex h-7 items-center px-[10px] text-meta font-medium text-muted">{phone.words.title}</h2>
+      <ThisPhoneSection phone={phone} />
+    </div>
   )
 }
 

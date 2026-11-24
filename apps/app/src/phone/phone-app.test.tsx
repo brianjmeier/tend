@@ -744,6 +744,17 @@ describe("settings on the phone", () => {
     expect([forgot, client.calls]).toEqual([["forgot"], []])
   })
 
+  test("on a phone, settings is headed once, and its one section is a single column as wide as the screen", async () => {
+    await mounted(true)
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    fireEvent.click(within(document.querySelector("header") as HTMLElement).getByRole("button", { name: "Settings" }))
+    await waitFor(() => expect(body().getByRole("region", { name: "This phone" })).toBeDefined())
+    const panel = document.querySelector('[role="tabpanel"][aria-label="Settings"]') as HTMLElement
+    const sized = [panel, ...panel.querySelectorAll<HTMLElement>("*")].filter((one) => /(^|\s)(min-|max-)?w-\[/.test(one.className) || one.style.maxWidth !== "" || one.style.width !== "")
+    const headings = [...document.querySelectorAll("h1, h2, h3, [data-page-title]")].map((one) => one.textContent)
+    expect([headings.filter((said) => said === "Settings").length, headings.includes("This phone"), sized.length]).toEqual([1, true, 0])
+  })
+
   test("on the Mac there is no section for this phone", () => {
     settingsAs(WINDOW_REACH)
     expect(within(body().getByRole("navigation", { name: "Settings sections" })).queryByRole("button", { name: "This phone" })).toBeNull()
