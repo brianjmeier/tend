@@ -350,11 +350,11 @@ describe("what a Tendy drew on its board", () => {
     ])
   })
 
-  test("a long input shows every field's name, whatever order it was drawn in, with only long values cut, and the whole input kept to show on asking", () => {
+  test("a long input shows every field's name, whatever order it was drawn in, with only long values cut and how much of each is not shown, and the whole input kept to show on asking", () => {
     const body = "x".repeat(200)
     const input = { body, pr: 42, merge: true }
     const runs = drawnHere(press("Say", "pr.comment", input, [])).pieces.flatMap((piece) => (piece.kind === "press" ? [piece.press.runs] : []))
-    expect(runs).toEqual([{ line: `Runs pr.comment with {"body":${JSON.stringify(body).slice(0, 23)}…,"pr":42,"merge":true}`, whole: `Runs pr.comment with\n${JSON.stringify(input, null, 2)}` }])
+    expect(runs).toEqual([{ line: `Runs pr.comment with {"body":${JSON.stringify(body).slice(0, 23)}…(179 more characters),"pr":42,"merge":true}`, whole: `Runs pr.comment with\n${JSON.stringify(input, null, 2)}` }])
   })
 
   test("Tend's line writes every bidi control and invisible character in a press's tool and input as its \\u code, so a drawer cannot make it read as another call", () => {

@@ -107,6 +107,14 @@ const callParts = (gated: Gated): readonly (readonly [string, string])[] => {
   return [["The call is one its program makes by itself. The program's tool:", gated.tool], ["Its input:", JSON.stringify(gated.input, null, 2)]]
 }
 
+type Drawer = Exclude<Telling, { readonly kind: "refused" }>["told"]["pressed"][number]["pressed"]["drawnBy"]
+
+const drawerWords = (drawer: Drawer): string => {
+  if (drawer.kind === "tendy") return `the Tendy ${drawer.tendy}`
+  if (drawer.kind === "toolkit") return `the toolkit ${drawer.toolkit}`
+  return "a drawer Tend has no record of"
+}
+
 const toldParts = (chain: Chain, pressable: string | null): readonly (readonly [string, string])[] =>
   chain.flatMap(({ tendy, telling }, at): (readonly [string, string])[] => {
     const whose: readonly [string, string] = [at === 0 ? "The Tendy that made the call. Its id:" : "A Tendy above it. Its id:", tendy]
@@ -120,7 +128,7 @@ const toldParts = (chain: Chain, pressable: string | null): readonly (readonly [
       if (ended.kind === "refused" || callHash(pressed.tool as CallName, pressed.input) !== pressable) return []
       const call = `${pressed.tool} with ${JSON.stringify(pressed.input)}`
       if (ended.kind === "waits") return [["A press the person made on its board of this very call that has not run yet, which no allow may cite. The press, then what it waits for:", `${call}\nwaits for: ${ended.waitsFor}`]]
-      return [["A press the person made on its board that ran this very call, which an allow may cite as presses: [{ tendy, tool, input }]:", call]]
+      return [["A press the person made on its board that ran this very call once, when it was pressed, which an allow may cite as presses: [{ tendy, tool, input }]. The press, when, and who drew it:", `${call}\npressed at: ${pressed.at}\ndrawn by: ${drawerWords(pressed.drawnBy)}`]]
     })
     return [whose, brief, ...said, ...presses]
   })

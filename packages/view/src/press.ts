@@ -31,7 +31,7 @@ const isEmpty = (input: Json): boolean => {
   return input === null || (fields !== null && Object.keys(fields).length === 0)
 }
 
-const cut = (words: string, chars: number): string => (words.length <= chars ? words : `${words.slice(0, chars - 1)}…`)
+const cut = (words: string, chars: number): string => (words.length <= chars ? words : `${words.slice(0, chars - 1)}…(${words.length - chars + 1} more characters)`)
 
 const startOf = (input: Json): string => {
   const fields = inputFieldsOf(input)
