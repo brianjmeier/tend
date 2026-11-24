@@ -1,37 +1,22 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
-import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type ListedSetting, type RoleId, type RolesCarried, type TendyId } from "../../../../packages/protocol/src/index"
 import { carryAdded, carryOf, carryRemoved, type CarriedReading, type CarryAdds, type CarryLine, type CarryRow, type CarryView, type Pair } from "../../../../packages/view/src/carrying"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu, type MenuItem } from "../kit/menu"
-import type { Notice } from "../kit/refusal"
 import { pressClass } from "../kit/primitives"
-import { outcomeOf } from "../outcome"
 import type { Place } from "./declared"
 import { isHere, shownItems } from "./edits"
+import { readingKey, useGardenReading, usePendingFocus, type GardenReading, type ReadGarden } from "./garden-reading"
 import { Note } from "./note"
 import { ROW } from "./row"
 import type { DeclaredState } from "./use-declared"
 
 export const ROLES_CARRY = SettingId.spelled("roles.carry")
 
-export type ReadCarried = (garden: TendyId) => Promise<RolesCarried | Refused | Waits>
+export type ReadCarried = ReadGarden<RolesCarried>
 
-const useCarried = (read: ReadCarried, garden: TendyId, kept: string): CarriedReading => {
-  const [reading, setReading] = useState<CarriedReading>({ kind: "reading" })
-  useEffect(() => {
-    let live = true
-    void read(garden).then((answer) => {
-      const outcome = outcomeOf(answer)
-      if (live) setReading(outcome.kind === "answer" ? { kind: "read", carried: outcome.answer } : { kind: "refused", why: outcome.why })
-    })
-    return () => {
-      live = false
-    }
-  }, [read, garden, kept])
-  return reading
-}
+const carriedOf = (reading: GardenReading<RolesCarried>): CarriedReading => (reading.kind === "read" ? { kind: "read", carried: reading.answer } : reading)
 
 const addItems = (adds: CarryAdds, onAdd: (toolkit: CarryLine["toolkit"]) => void): readonly MenuItem[] => {
   if (adds.kind === "offers") return adds.offers.map((offer): MenuItem => ({ kind: "item", label: offer.label, onSelect: () => onAdd(offer.toolkit) }))
@@ -76,7 +61,7 @@ function Row({ row, onAdd, onRemove }: { readonly row: CarryRow; readonly onAdd:
   )
 }
 
-type Pending = { readonly kind: "added" | "removed"; readonly pair: Pair; readonly before: Notice | null }
+type Pending = { readonly kind: "added" | "removed"; readonly pair: Pair }
 
 const ADD_TO_A_ROLE = "Add a toolkit to a role"
 
@@ -95,33 +80,22 @@ const focusAfter = (box: HTMLElement, pending: Pending): void => {
 export function CarryRows({ listed, state, place, garden }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly garden: TendyId }) {
   const { setting } = listed
   const [adding, setAdding] = useState<RoleId | null>(null)
-  const [pending, setPending] = useState<Pending | null>(null)
-  const box = useRef<HTMLDivElement>(null)
   const note = state.notes.get(setting.id) ?? null
-  const reading = useCarried(place.readCarried, garden, JSON.stringify(setting.value))
+  const reading = carriedOf(useGardenReading(place.readCarried, garden, readingKey(setting.value, place.roles)))
   const view = carryOf(reading, garden, place.nameOf, adding)
+  const { box, mark } = usePendingFocus<Pending>(note, (pending) => view.kind === "read" && holds(view, pending.pair) === (pending.kind === "added"), focusAfter)
   const own = shownItems(listed, state.edits.get(setting.id), place.here)
     .filter((item) => isHere(item.from, place.here))
     .map((item) => item.value)
   useEffect(() => {
     if (adding !== null && view.kind === "read" && view.rows.some((row) => row.role === adding && row.lines.length > 0)) setAdding(null)
   }, [adding, view])
-  useEffect(() => {
-    if (pending === null) return
-    if (note !== pending.before && note?.tone === "error") {
-      setPending(null)
-      return
-    }
-    if (view.kind !== "read" || holds(view, pending.pair) !== (pending.kind === "added") || box.current === null) return
-    focusAfter(box.current, pending)
-    setPending(null)
-  }, [pending, view, note])
   const add = (pair: Pair): void => {
-    setPending({ kind: "added", pair, before: note })
+    mark({ kind: "added", pair })
     state.write(setting, { kind: "value", value: [...carryAdded(own, pair)] })
   }
   const remove = (pair: Pair): void => {
-    setPending({ kind: "removed", pair, before: note })
+    mark({ kind: "removed", pair })
     state.write(setting, { kind: "value", value: [...carryRemoved(own, pair)] })
   }
   const roleItems: readonly MenuItem[] = view.kind === "read" ? view.roles.map((one): MenuItem => ({ kind: "item", label: one.label, onSelect: () => setAdding(one.role) })) : []
