@@ -176,8 +176,8 @@ describe("a board that shows components a toolkit declared", () => {
 
   test("lists each component it shows once, the ones inside others too, as their toolkits declare them now", () => {
     expect(componentsShown(board, LOADED)).toEqual([
-      { id: named("pr.desk"), regions: [showing("inside", "pr.small", 1)] },
-      { id: named("pr.small"), regions: [listed] },
+      { id: named("pr.desk"), regions: [showing("inside", "pr.small", 1)], troubles: [] },
+      { id: named("pr.small"), regions: [listed], troubles: [] },
     ])
   })
 
@@ -187,13 +187,41 @@ describe("a board that shows components a toolkit declared", () => {
       { region: "desk", why: 'pr.desk\'s region "inside": pr.small is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.' },
       { region: "small", why: "pr.small is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." },
     ])
-    expect(componentsShown(board, gone)).toEqual([{ id: named("pr.desk"), regions: [showing("inside", "pr.small", 1)] }])
+    expect(componentsShown(board, gone)).toEqual([
+      { id: named("pr.desk"), regions: [showing("inside", "pr.small", 1)], troubles: [{ region: "inside", why: "pr.small is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." }] },
+    ])
   })
 
   test("a region inside it whose source is gone puts the region that shows it in trouble, naming the inner one", () => {
     expect(troublesOf(board, { ...LOADED, sources: CORE_SOURCES })).toEqual([
       { region: "desk", why: 'pr.desk\'s region "inside": pr.small\'s region "pulls": pr.pulls is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.' },
       { region: "small", why: 'pr.small\'s region "pulls": pr.pulls is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.' },
+    ])
+  })
+
+  test("a region inside whose source is gone is listed with its component, so the component is drawn and only that region says so", () => {
+    expect(componentsShown(board, { ...LOADED, sources: CORE_SOURCES })).toEqual([
+      { id: named("pr.desk"), regions: [showing("inside", "pr.small", 1)], troubles: [] },
+      { id: named("pr.small"), regions: [listed], troubles: [{ region: "pulls", why: "pr.pulls is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused." }] },
+    ])
+  })
+
+  test("a component that has come to nest four deep since the board was kept is that region in trouble, naming the chain", () => {
+    const deep: Catalogue = { sources: CORE_SOURCES, components: { "a.one": [showing("r", "a.two", 1)], "a.two": [showing("r", "a.three", 1)], "a.three": [showing("r", "a.four", 1)], "a.four": [] } }
+    expect(troublesOf(lockedBoard({ id: "g", regions: [showing("deep", "a.one", 1)] }), deep)).toEqual([
+      { region: "deep", why: "the component a.one nests 4 components deep: a.one shows a.two shows a.three shows a.four, and a component shows others at most 3 deep, counting itself." },
+    ])
+  })
+
+  test("a board draws at most 96 regions: a proposal past it is refused, and a kept board past it has the region that passes it in trouble", () => {
+    const big: Catalogue = { sources: CORE_SOURCES, components: { "a.big": Array.from({ length: 47 }, (_, index) => ({ ...widget, id: `w${index}`, area: { column: 1, row: index + 1, columns: 1, rows: 1 } })) } }
+    const two = lockedBoard({ id: "g", regions: [showing("one", "a.big", 1), showing("two", "a.big", 2)] })
+    expect(withProposal(two, { kind: "add", region: showing("three", "a.big", 3) }, { id: "p1", by: PERSON, at: AT }, big)).toEqual({
+      kind: "refused",
+      reasons: ["The proposal does not apply: A board draws at most 96 regions, counting those inside the components it shows, not 144. Remove one first."],
+    })
+    expect(troublesOf(lockedBoard({ id: "g", regions: [...two.template.regions, showing("three", "a.big", 3)] }), big)).toEqual([
+      { region: "three", why: "the board draws 144 regions by this one, counting those inside the components it shows, and a board draws at most 96." },
     ])
   })
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { addedOneByOne, CATALOGUE, HOME_TEMPLATE, SOURCES, sourcesOnly, taken } from "../test-support/garden-boards"
 import type { ComponentId } from "./ids"
-import { addRegion, bindsSource, COMPONENTS, editTemplate, moveRegion, nestingOf, nestingWords, parseTemplate, sourceKey, type Catalogue, type Region, type Template } from "./garden-template"
+import { addRegion, bindsSource, componentRefusal, COMPONENTS, editTemplate, expandedBoard, expansionOf, moveRegion, parseTemplate, sourceKey, type Catalogue, type ComponentCatalogue, type Region, type Template } from "./garden-template"
 
 type Built = { readonly id: string; readonly regions: readonly unknown[] }
 
@@ -356,6 +356,20 @@ describe("a region that shows a component a toolkit declared", () => {
     expect(refusalsIn({ id: "two", regions: [shows("a", "pr.small", 1), shows("b", "pr.desk", 4)] }, DECLARED)).toEqual(['Regions "a" and "b" overlap.'])
   })
 
+  test("its title and its place on the grid are held as any region's, both named in one pass", () => {
+    const off = { ...shows("pulls", "pr.small", 13), title: 5 }
+    expect(parseTemplate(lone(off) as unknown as Template, DECLARED)).toEqual({
+      kind: "refused",
+      reasons: ['Region "pulls": title must be words or null.', 'Region "pulls": column must be a whole number from 1 to 12.'],
+    })
+  })
+
+  test("a source bound inside it, or inside a component it shows, that the board's toolkits do not publish is refused in the words a region of the board gets", () => {
+    const carried: Catalogue = { ...DECLARED, sources: { "garden.tendies": SOURCES["garden.tendies"]! } }
+    expect(refusalsIn(lone(shows("pulls", "pr.small", 1)), carried)).toEqual(['Region "pulls": pr.small\'s region "pulls": "github.pulls" is not a source. The sources are: garden.tendies.'])
+    expect(refusalsIn(lone(shows("desk", "pr.desk", 1)), carried)).toEqual(['Region "desk": pr.desk\'s region "left": pr.small\'s region "pulls": "github.pulls" is not a source. The sources are: garden.tendies.'])
+  })
+
   test("a component Tend draws reads and is refused exactly as before", () => {
     expect(addedOneByOne(lone(sidebar), DECLARED)).toEqual(addedOneByOne(lone(sidebar), CATALOGUE))
     const [reason] = refusalsIn(lone({ ...sidebar, component: "gardens-lst" }), DECLARED)
@@ -363,26 +377,74 @@ describe("a region that shows a component a toolkit declared", () => {
   })
 })
 
-describe("how deep components show one another", () => {
-  const at = (column: number) => ({ column, row: 1, columns: 1, rows: 1 })
-  const showing = (...ids: string[]): readonly Region[] => ids.map((id, index) => ({ id: `r${index}`, title: null, area: at(index + 1), component: id as ComponentId }))
+const at = (column: number) => ({ column, row: 1, columns: 1, rows: 1 })
+const bound = (count: number): readonly Region[] => Array.from({ length: count }, (_, index) => ({ ...sidebar, id: `b${index}`, area: at(index + 1) }))
+const showing = (...ids: string[]): readonly Region[] => ids.map((id, index) => ({ id: `r${index}`, title: null, area: at(index + 1), component: id as ComponentId }))
+const named = (id: string): ComponentId => id as ComponentId
 
+describe("how deep components show one another", () => {
   test("two components may show the same small one, and three deep is the most", () => {
     const components = { "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": [], "b.other": showing("a.three") }
-    expect(["a.one", "a.two", "b.other"].map((id) => nestingOf(components, id as ComponentId))).toEqual([null, null, null])
+    expect(["a.one", "a.two", "b.other"].map((id) => componentRefusal(components, named(id)))).toEqual([null, null, null])
   })
 
   test("a component that shows itself, straight or through another, is named with the chain that closes", () => {
-    const straight = nestingOf({ "a.loop": showing("a.loop") }, "a.loop" as ComponentId)
-    const through = nestingOf({ "a.one": showing("b.two"), "b.two": showing("a.one") }, "a.one" as ComponentId)
-    expect([straight, through].map((nesting) => (nesting === null ? null : nestingWords(nesting)))).toEqual([
+    expect([componentRefusal({ "a.loop": showing("a.loop") }, named("a.loop")), componentRefusal({ "a.one": showing("b.two"), "b.two": showing("a.one") }, named("a.one"))]).toEqual([
       "the component a.loop shows itself: a.loop shows a.loop",
       "the component a.one shows itself: a.one shows b.two shows a.one",
     ])
   })
 
   test("a fourth component deep is refused, naming the chain and the most", () => {
-    const deep = nestingOf({ "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": showing("a.four"), "a.four": [] }, "a.one" as ComponentId)
-    expect(deep === null ? null : nestingWords(deep)).toBe("the component a.one nests 4 components deep: a.one shows a.two shows a.three shows a.four, and a component shows others at most 3 deep, counting itself")
+    const deep = { "a.one": showing("a.two"), "a.two": showing("a.three"), "a.three": showing("a.four"), "a.four": [] }
+    expect(componentRefusal(deep, named("a.one"))).toBe("the component a.one nests 4 components deep: a.one shows a.two shows a.three shows a.four, and a component shows others at most 3 deep, counting itself")
+  })
+
+  test("the walk reads every region a component shows, not only its first", () => {
+    const components = { "a.one": [...bound(1), ...showing("a.fine", "a.loop").map((region, index) => ({ ...region, id: `s${index}`, area: at(index + 2) }))], "a.fine": [], "a.loop": showing("a.loop") }
+    expect(componentRefusal(components, named("a.one"))).toBe("the component a.one shows itself: a.one shows a.loop shows a.loop")
+  })
+})
+
+describe("how many regions a component and a board draw", () => {
+  const seven: ComponentCatalogue = { "a.seven": bound(7) }
+  const wide = (extra: number): ComponentCatalogue => ({ ...seven, "a.wide": [...showing(...Array.from({ length: 6 }, () => "a.seven")), ...bound(extra).map((region, index) => ({ ...region, area: at(index + 7) }))] })
+
+  test("a component counts each of its regions and every region inside the components they show, at every depth", () => {
+    expect(expansionOf(wide(1), named("a.wide"))).toEqual({ kind: "expands", regions: 49, deepest: [named("a.wide"), named("a.seven")] })
+  })
+
+  test("a component that draws 48 regions loads, and one that draws 49 is refused, naming its count and the most", () => {
+    expect([componentRefusal(wide(0), named("a.wide")), componentRefusal(wide(1), named("a.wide"))]).toEqual([
+      null,
+      "the component a.wide draws 49 regions, counting those inside the components it shows, and a component draws at most 48",
+    ])
+  })
+
+  test("a board draws at most 96 regions in all: an add past that is refused with the count it would reach", () => {
+    const catalogue: Catalogue = { sources: SOURCES, components: { "a.big": bound(47) } }
+    const big = (id: string, row: number): Region => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: named("a.big") })
+    const full = taken(addedOneByOne({ id: "full", regions: [big("one", 1), big("two", 2)] }, catalogue))
+    expect(addRegion(full, { ...sidebar, area: { column: 1, row: 3, columns: 3, rows: 1 } }, catalogue)).toEqual({
+      kind: "refused",
+      reasons: ["A board draws at most 96 regions, counting those inside the components it shows, not 97. Remove one first."],
+    })
+  })
+
+  test("on a board drawn in reading order, the region that passes 96 is in trouble in words, and the ones after it that still fit are drawn", () => {
+    const components: ComponentCatalogue = { "a.big": bound(40), "a.loop": showing("a.loop") }
+    const row = (id: string, at: number, component: string): Region => ({ id, title: null, area: { column: 1, row: at, columns: 12, rows: 1 }, component: named(component) })
+    const regions = [row("three", 3, "a.big"), { ...sidebar, area: { column: 1, row: 4, columns: 3, rows: 1 } }, row("one", 1, "a.big"), row("two", 2, "a.big"), row("loop", 5, "a.loop")]
+    const drawn = expandedBoard(regions, components)
+    expect([drawn.count, drawn.regions.map(({ region, why }) => [region.id, why])]).toEqual([
+      125,
+      [
+        ["one", null],
+        ["two", null],
+        ["three", "the board draws 123 regions by this one, counting those inside the components it shows, and a board draws at most 96"],
+        ["sidebar", null],
+        ["loop", "the component a.loop shows itself: a.loop shows a.loop"],
+      ],
+    ])
   })
 })

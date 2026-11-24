@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { bindsSource, ComponentId, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, type GardenBoard, type Json, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { bindsSource, ComponentId, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, withProposal, type GardenBoard, type Json, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { FAKE_START, fakeWorld, memFiles, type FakeWorld } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
@@ -451,6 +451,23 @@ describe("the catalogue a region may bind to", () => {
     expect(Object.keys(catalogue.sources).sort()).toEqual([...Object.keys(CORE_SOURCES), "garden.beds", "pantry.stocked"].sort())
     expect(catalogue.sources["pantry.stocked"]).toEqual({ shape: "list", params: [] })
     expect(catalogue.sources["garden.tendy"]).toEqual(CORE_SOURCES["garden.tendy"]!)
+  })
+
+  test("a component a toolkit declared whose regions bind a toolkit no role carries is refused at propose, in the words a region of the board gets; one whose toolkit is carried is proposed", async () => {
+    const shelfOf = (id: string, source: string): Region => ({ id, title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: source, params: {} } })
+    const registry = await registryOf({
+      "/code/toolkits/pantry.ts": { default: { ...toolkitWith("pantry", { stocked: "list" }), components: { shelf: [shelfOf("stocked", "pantry.stocked")] } } },
+      "/code/toolkits/attic.ts": { default: { ...toolkitWith("attic", { boxes: "list" }), components: { shelf: [shelfOf("boxes", "attic.boxes")] } } },
+      "/code/roles/gardener.ts": { default: roleWith(GARDENER, ["pantry.look"]) },
+    })
+    const catalogue = catalogueOf(registry, toolkitsPicked(registry))
+    const showing = (component: string): Json => ({ kind: "add", region: { id: "shelf", title: null, area: { column: 1, row: 9, columns: 12, rows: 1 }, component } })
+    const proposed = (component: string) => withProposal(startingBoard("garden"), showing(component), { id: "p1", by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" }, catalogue)
+    const attic = proposed("attic.shelf")
+    expect([proposed("pantry.shelf").kind, attic.kind === "refused" ? attic.reasons : []]).toEqual([
+      "board",
+      [`The proposal does not apply: Region "shelf": attic.shelf's region "boxes": "attic.boxes" is not a source. The sources are: ${Object.keys(catalogue.sources).sort().join(", ")}.`],
+    ])
   })
 })
 

@@ -1,4 +1,4 @@
-import { AREA_KEYS, bindsSource, COMPONENT_DEPTH, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, isComponent, GRID_COLUMNS, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
+import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, expandedBoard, goneWords, isComponent, GRID_COLUMNS, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
 import { ComponentId } from "./ids"
 
@@ -76,28 +76,29 @@ export type RegionTrouble = { readonly region: string; readonly why: string }
 
 export const regionTrouble = struct<RegionTrouble>({ region: text, why: text })
 
-const troubleOf = (region: Region, catalogue: Catalogue, depth: number): string | null => {
-  if (!bindsSource(region)) return declaredTrouble(region.component, catalogue, depth + 1)
+const troubleOf = (region: Region, catalogue: Catalogue): string | null => {
+  if (!bindsSource(region)) return declaredComponentOf(catalogue, region.component) === null ? `${goneWords(region.component)}.` : null
   if (!isComponent(region.component)) return `${region.component} is a component this version of Tend does not draw.`
   if (!Object.hasOwn(catalogue.sources, region.source.name)) return `${region.source.name} is published by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.`
   return null
 }
 
-const declaredTrouble = (id: ComponentId, catalogue: Catalogue, depth: number): string | null => {
-  const regions = declaredComponentOf(catalogue, id)
-  if (regions === null) return `${id} is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused.`
-  if (depth > COMPONENT_DEPTH) return `${id} sits more than ${COMPONENT_DEPTH} components deep, and a component shows others at most ${COMPONENT_DEPTH} deep.`
-  const inner = regions.map((region) => ({ region: region.id, why: troubleOf(region, catalogue, depth) })).find((one) => one.why !== null)
-  return inner === undefined ? null : `${id}'s region "${inner.region}": ${inner.why}`
+const innerTrouble = (id: ComponentId, catalogue: Catalogue): string | null => {
+  const found = (declaredComponentOf(catalogue, id) ?? [])
+    .map((region) => ({ region: region.id, why: troubleOf(region, catalogue) ?? (bindsSource(region) ? null : innerTrouble(region.component, catalogue)) }))
+    .find((one) => one.why !== null)
+  return found === undefined ? null : `${id}'s region "${found.region}": ${found.why}`
 }
 
+const sentence = (words: string | null): string | null => (words === null ? null : `${words}.`)
+
 export const troublesOf = (board: GardenBoard, catalogue: Catalogue): readonly RegionTrouble[] =>
-  shownRegions(board).flatMap((region) => {
-    const why = troubleOf(region, catalogue, 0)
-    return why === null ? [] : [{ region: region.id, why }]
+  expandedBoard(shownRegions(board), catalogue.components).regions.flatMap(({ region, why }) => {
+    const trouble = troubleOf(region, catalogue) ?? sentence(why) ?? (bindsSource(region) ? null : innerTrouble(region.component, catalogue))
+    return trouble === null ? [] : [{ region: region.id, why: trouble }]
   })
 
-export type ListedComponent = { readonly id: ComponentId; readonly regions: readonly Region[] }
+export type ListedComponent = { readonly id: ComponentId; readonly regions: readonly Region[]; readonly troubles: readonly RegionTrouble[] }
 
 const reached = (regions: readonly Region[], catalogue: Catalogue, seen: readonly ComponentId[]): readonly ComponentId[] =>
   regions.reduce<readonly ComponentId[]>((found, region) => {
@@ -105,10 +106,16 @@ const reached = (regions: readonly Region[], catalogue: Catalogue, seen: readonl
     return reached(declaredComponentOf(catalogue, region.component) ?? [], catalogue, [...found, region.component])
   }, seen)
 
+const ownTroubles = (regions: readonly Region[], catalogue: Catalogue): readonly RegionTrouble[] =>
+  regions.flatMap((region) => {
+    const why = troubleOf(region, catalogue)
+    return why === null ? [] : [{ region: region.id, why }]
+  })
+
 export const componentsShown = (board: GardenBoard, catalogue: Catalogue): readonly ListedComponent[] =>
   reached(shownRegions(board), catalogue, []).flatMap((id) => {
     const regions = declaredComponentOf(catalogue, id)
-    return regions === null ? [] : [{ id, regions }]
+    return regions === null ? [] : [{ id, regions, troubles: ownTroubles(regions, catalogue) }]
   })
 
 export const discarded = (board: GardenBoard): GardenBoard => lockedBoard(board.template)
@@ -156,7 +163,7 @@ const decodeRegion = (value: unknown, where: string, refuse: Refuse): Region => 
   }
 }
 
-export const listedComponent = struct<ListedComponent>({ id: ComponentId, regions: list({ decode: decodeRegion } as Decoder<Region>) })
+export const listedComponent = struct<ListedComponent>({ id: ComponentId, regions: list({ decode: decodeRegion } as Decoder<Region>), troubles: list(regionTrouble) })
 
 export const decodeTemplate = (value: unknown, where: string, refuse: Refuse): Template => {
   const record = expectExactRecord(value, TEMPLATE_KEYS, where, refuse)

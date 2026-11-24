@@ -386,6 +386,31 @@ describe("the registry", () => {
     expect(await refusedWith({ one: shows("board.two"), two: shows("shelf.three") }, { three: [] })).toBe("loaded")
   })
 
+  test("reads every region a component shows: one whose second region shows itself is refused", async () => {
+    const at = (column: number) => ({ column, row: 1, columns: 6, rows: 1 })
+    const desk: readonly Region[] = [{ id: "fine", title: null, area: at(1), component: ComponentId.spelled("board.small") }, { id: "loop", title: null, area: at(7), component: ComponentId.spelled("board.desk") }]
+    const { files, load } = await planted({ "/code/toolkits/board.ts": { default: boardKit({ garden: [], small: [], desk }) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: `${BOARD_FILE}: the component board.desk shows itself: board.desk shows board.desk` })
+  })
+
+  test("refuses a component that draws more than 48 regions, counting those inside the components it shows, and loads one that draws 48", async () => {
+    const cell = (column: number) => ({ column, row: 1, columns: 1, rows: 1 })
+    const asks = (count: number, from: number): readonly Region[] => Array.from({ length: count }, (_, index) => ({ id: `asks-${from + index}`, title: null, area: cell(from + index), component: "needs-you", source: own("garden.asks") }))
+    const sevens: readonly Region[] = Array.from({ length: 6 }, (_, index) => ({ id: `seven-${index}`, title: null, area: cell(index + 1), component: ComponentId.spelled("board.seven") }))
+    const loading = async (extra: number) => {
+      const { files, load } = await planted({ "/code/toolkits/board.ts": { default: boardKit({ garden: [], seven: asks(7, 1), wide: [...sevens, ...asks(extra, 7)] }) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+      return loadRegistry(files, load, ["/code"], [])
+    }
+    expect((await loading(0)).kind).toBe("loaded")
+    expect(await loading(1)).toEqual({ kind: "refused", why: `${BOARD_FILE}: the component board.wide draws 49 regions, counting those inside the components it shows, and a component draws at most 48` })
+  })
+
+  test("holds the toolkits the daemon provides to the same components rules as the ones in a folder", async () => {
+    const given = defineToolkit({ id: "given", name: "Given", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { loop: [{ id: "inner", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "given.loop" }] }, ended: async () => {} })
+    const { files, load } = await planted({ "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+    expect(await loadRegistry(files, load, ["/code"], [given])).toEqual({ kind: "refused", why: "the toolkit given the daemon provides: the component given.loop shows itself: given.loop shows given.loop" })
+  })
+
   test("refuses a code folder that is not there", async () => {
     expect(await loadRegistry(memFiles(), async () => null, ["/nowhere"], [])).toEqual({ kind: "refused", why: "/nowhere/toolkits does not exist: the code folder holds toolkits/ and roles/" })
   })

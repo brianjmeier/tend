@@ -380,7 +380,7 @@ describe("a region that shows a component a toolkit declared", () => {
   ]
   const wide: readonly Region[] = [{ id: "inner", title: null, area: at(1, 1, 12), component: NOTE }]
   const shows = (id: string, component: ComponentId, row: number): Region => ({ id, title: "Shown", area: at(1, row, 12), component })
-  const listed = [{ id: NOTE, regions: note }, { id: WIDE, regions: wide }]
+  const listed = [{ id: NOTE, regions: note, troubles: [] }, { id: WIDE, regions: wide, troubles: [] }]
   const showing = (tendy: TendyId, regions: readonly Region[]): Data => ({
     ...data,
     tendies: data.tendies.map((each) => (each.id === tendy ? { ...each, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, ...regions] }), components: listed } : each)),
@@ -421,7 +421,7 @@ describe("a region that shows a component a toolkit declared", () => {
   })
 
   test("a listing that shows a component inside itself, as no daemon lists, stops three components deep", () => {
-    const loop = [{ id: NOTE, regions: [{ id: "again", title: null, area: at(1, 1, 12), component: NOTE }] as readonly Region[] }]
+    const loop = [{ id: NOTE, regions: [{ id: "again", title: null, area: at(1, 1, 12), component: NOTE }] as readonly Region[], troubles: [] }]
     const looped = showing(MOSS, [shows("note", NOTE, 1)])
     const moss = filled({ ...looped, tendies: looped.tendies.map((each) => (each.id === MOSS ? { ...each, components: loop } : each)) }, opened(MOSS))
     const depth = (view: Board["regions"][number]["view"]): number => (view?.shape === "component" ? 1 + depth(view.view.regions[0]!.view) : 0)
@@ -429,7 +429,7 @@ describe("a region that shows a component a toolkit declared", () => {
   })
 
   test("a conversation inside one is the board's conversation, so the floating Tendy offers no second one", () => {
-    const talk = [{ id: ComponentId.spelled("greeting.talk"), regions: [{ id: "chat", title: null, area: at(1, 1, 12), component: "conversation", source: own("garden.conversation") }] as readonly Region[] }]
+    const talk = [{ id: ComponentId.spelled("greeting.talk"), regions: [{ id: "chat", title: null, area: at(1, 1, 12), component: "conversation", source: own("garden.conversation") }] as readonly Region[], troubles: [] }]
     const blank = showing(REED, [shows("talk", ComponentId.spelled("greeting.talk"), 1)])
     const reed = filled({ ...blank, tendies: blank.tendies.map((each) => (each.id === REED ? { ...each, components: talk } : each)) }, opened(REED))
     expect(reed.tendy.talk).toBeNull()

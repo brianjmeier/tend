@@ -1,4 +1,4 @@
-import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, nestingOf, nestingWords, parseTemplate, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
+import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, componentRefusal, parseTemplate, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -216,8 +216,8 @@ const componentRefusals = (toolkit: Toolkit, catalogue: Catalogue): readonly str
     if (unbound.length > 0) return unbound
     const parsed = parseTemplate({ id, regions }, catalogue)
     if (parsed.kind === "refused") return [`the component ${id} is no board: ${parsed.reasons.join(" ")}`]
-    const nesting = nestingOf(catalogue.components, id)
-    return nesting === null ? [] : [nestingWords(nesting)]
+    const refusal = componentRefusal(catalogue.components, id)
+    return refusal === null ? [] : [refusal]
   })
 
 export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[]): Promise<Loaded> => {
@@ -229,7 +229,7 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     const misfilled = [...foundToolkits.values()].flatMap(({ path, value }) => fillRefusals(toolkits, value).map((why) => `${path}: ${why}`))
     if (misfilled.length > 0) throw new Refused(misfilled.join("; "))
     const catalogue = loadedCatalogue(toolkits.values())
-    const unbound = [...foundToolkits.values()].flatMap(({ path, value }) => componentRefusals(value, catalogue).map((why) => `${path}: ${why}`))
+    const unbound = [...toolkits.values()].flatMap((toolkit) => componentRefusals(toolkit, catalogue).map((why) => `${foundToolkits.get(toolkit.id)?.path ?? `the toolkit ${toolkit.id} the daemon provides`}: ${why}`))
     if (unbound.length > 0) throw new Refused(unbound.join("; "))
     const found = await loaded(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles })), ROLE)
     const base = baseCalls(toolkits.values())

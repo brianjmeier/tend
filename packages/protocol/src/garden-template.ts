@@ -72,22 +72,85 @@ export const declaredComponentOf = (catalogue: Catalogue, id: ComponentId): read
 
 export const undeclaredWords = (id: string, declared: Iterable<string>): string => `no loaded toolkit declares the component ${JSON.stringify(id)}: the closest are ${closest(id, declared).join(", ")}`
 
-export type Nesting = { readonly kind: "shows itself" | "too deep"; readonly chain: readonly ComponentId[] }
+export const goneWords = (id: ComponentId): string => `${id} is declared by no toolkit loaded now: its toolkit is gone, or the folder that holds it was refused`
 
-const nestingFrom = (components: ComponentCatalogue, chain: readonly ComponentId[]): Nesting | null => {
-  const last = chain.at(-1)!
-  if (chain.indexOf(last) !== chain.length - 1) return { kind: "shows itself", chain }
-  if (chain.length > COMPONENT_DEPTH) return { kind: "too deep", chain }
-  const shown = (declaredIn(components, last) ?? []).filter((region): region is DeclaredRegion => !bindsSource(region))
-  return shown.reduce<Nesting | null>((found, region) => found ?? nestingFrom(components, [...chain, region.component]), null)
+export const REGIONS_PER_COMPONENT = 48
+
+export const REGIONS_PER_BOARD = 96
+
+export type Expansion =
+  | { readonly kind: "expands"; readonly regions: number; readonly deepest: readonly ComponentId[] }
+  | { readonly kind: "shows itself"; readonly chain: readonly ComponentId[] }
+
+type Expanded = Extract<Expansion, { readonly kind: "expands" }>
+
+type Walked = Map<ComponentId, Expanded>
+
+const joined = (sum: Expanded, id: ComponentId, inner: Expansion): Expansion => {
+  if (inner.kind === "shows itself") return inner
+  const deepest = inner.deepest.length + 1 > sum.deepest.length ? [id, ...inner.deepest] : sum.deepest
+  return { kind: "expands", regions: sum.regions + 1 + inner.regions, deepest }
 }
 
-export const nestingOf = (components: ComponentCatalogue, id: ComponentId): Nesting | null => nestingFrom(components, [id])
+const expansionFrom = (components: ComponentCatalogue, path: readonly ComponentId[], walked: Walked): Expansion => {
+  const id = path.at(-1)!
+  const known = walked.get(id)
+  if (known !== undefined) return known
+  const found = (declaredIn(components, id) ?? []).reduce<Expansion>((sum, region) => {
+    if (sum.kind === "shows itself") return sum
+    if (bindsSource(region)) return { ...sum, regions: sum.regions + 1 }
+    if (path.includes(region.component)) return { kind: "shows itself", chain: [...path, region.component] }
+    return joined(sum, id, expansionFrom(components, [...path, region.component], walked))
+  }, { kind: "expands", regions: 0, deepest: [id] })
+  if (found.kind === "expands") walked.set(id, found)
+  return found
+}
 
-export const nestingWords = (nesting: Nesting): string => {
-  const chain = nesting.chain.join(" shows ")
-  if (nesting.kind === "shows itself") return `the component ${nesting.chain[0]} shows itself: ${chain}`
-  return `the component ${nesting.chain[0]} nests ${nesting.chain.length} components deep: ${chain}, and a component shows others at most ${COMPONENT_DEPTH} deep, counting itself`
+export const expansionOf = (components: ComponentCatalogue, id: ComponentId): Expansion => expansionFrom(components, [id], new Map())
+
+const nestingWords = (expansion: Expansion): string | null => {
+  if (expansion.kind === "shows itself") return `the component ${expansion.chain[0]} shows itself: ${expansion.chain.join(" shows ")}`
+  if (expansion.deepest.length <= COMPONENT_DEPTH) return null
+  return `the component ${expansion.deepest[0]} nests ${expansion.deepest.length} components deep: ${expansion.deepest.join(" shows ")}, and a component shows others at most ${COMPONENT_DEPTH} deep, counting itself`
+}
+
+export const componentRefusal = (components: ComponentCatalogue, id: ComponentId): string | null => {
+  const expansion = expansionOf(components, id)
+  const nesting = nestingWords(expansion)
+  if (nesting !== null || expansion.kind !== "expands" || expansion.regions <= REGIONS_PER_COMPONENT) return nesting
+  return `the component ${id} draws ${expansion.regions} regions, counting those inside the components it shows, and a component draws at most ${REGIONS_PER_COMPONENT}`
+}
+
+export type PlacedRegion = { readonly region: Region; readonly why: string | null }
+
+export type ExpandedBoard = { readonly count: number; readonly regions: readonly PlacedRegion[] }
+
+const inReadingOrder = (regions: readonly Region[]): readonly Region[] => [...regions].sort((left, right) => left.area.row - right.area.row || left.area.column - right.area.column)
+
+const costOf = (expansion: Expansion): number => (expansion.kind === "expands" ? 1 + expansion.regions : 1)
+
+const expansionIn = (region: Region, components: ComponentCatalogue, walked: Walked): Expansion =>
+  bindsSource(region) ? { kind: "expands", regions: 0, deepest: [] } : expansionFrom(components, [region.component], walked)
+
+type Budget = { readonly count: number; readonly drawn: number; readonly regions: readonly PlacedRegion[] }
+
+const placedIn = (budget: Budget, region: Region, expansion: Expansion): Budget => {
+  const cost = costOf(expansion)
+  const count = budget.count + cost
+  const nesting = nestingWords(expansion)
+  if (nesting !== null) return { count, drawn: budget.drawn, regions: [...budget.regions, { region, why: nesting }] }
+  const reached = budget.drawn + cost
+  if (reached > REGIONS_PER_BOARD) {
+    const why = `the board draws ${reached} regions by this one, counting those inside the components it shows, and a board draws at most ${REGIONS_PER_BOARD}`
+    return { count, drawn: budget.drawn, regions: [...budget.regions, { region, why }] }
+  }
+  return { count, drawn: reached, regions: [...budget.regions, { region, why: null }] }
+}
+
+export const expandedBoard = (regions: readonly Region[], components: ComponentCatalogue): ExpandedBoard => {
+  const walked: Walked = new Map()
+  const budget = inReadingOrder(regions).reduce<Budget>((sum, region) => placedIn(sum, region, expansionIn(region, components, walked)), { count: 0, drawn: 0, regions: [] })
+  return { count: budget.count, regions: budget.regions }
 }
 
 export type Template = { readonly id: string; readonly regions: readonly Region[] }
@@ -136,11 +199,20 @@ const fitReasons = (where: string, component: string, name: string, catalogue: S
   return fits.includes(name) ? [] : [`${where}: ${component} cannot show ${name}. Sources it can show: ${fits.join(", ")}.`]
 }
 
+const notSourceReason = (where: string, name: string, catalogue: SourceCatalogue): string => `${where}: "${name}" is not a source. The sources are: ${names(catalogue)}.`
+
+const innerSourceReasons = (where: string, id: ComponentId, catalogue: Catalogue, path: readonly ComponentId[]): string[] =>
+  (declaredComponentOf(catalogue, id) ?? []).flatMap((region) => {
+    const inner = `${where}: ${id}'s region "${region.id}"`
+    if (!bindsSource(region)) return path.includes(region.component) ? [] : innerSourceReasons(inner, region.component, catalogue, [...path, region.component])
+    return Object.hasOwn(catalogue.sources, region.source.name) ? [] : [notSourceReason(inner, region.source.name, catalogue.sources)]
+  })
+
 const sourceReasons = (where: string, component: string, source: unknown, catalogue: SourceCatalogue): string[] => {
   if (!isRecord(source) || typeof source.name !== "string") return [`${where}: source must name a source.`]
   const extra = strangers(source, SOURCE_KEYS, (key) => `${where}: the source has "${key}", which it does not take. It takes: ${SOURCE_KEYS.join(", ")}.`)
   const entry = catalogue[source.name]
-  if (entry === undefined || !Object.hasOwn(catalogue, source.name)) return [...extra, `${where}: "${source.name}" is not a source. The sources are: ${names(catalogue)}.`]
+  if (entry === undefined || !Object.hasOwn(catalogue, source.name)) return [...extra, notSourceReason(where, source.name, catalogue)]
   const fit = fitReasons(where, component, source.name, catalogue)
   if (!isRecord(source.params)) return [...extra, ...fit, `${where}: ${source.name} needs its parameters: ${entry.params.join(", ")}.`]
   const given = source.params
@@ -189,6 +261,7 @@ const declaredReasons = (where: string, input: Record<string, unknown>, id: Comp
     titleReason(where, input.title),
     declaredComponentOf(catalogue, id) === null ? `${where}: ${undeclaredWords(id, Object.keys(catalogue.components))}.` : null,
     ...areaReasons(where, input.area),
+    ...innerSourceReasons(where, id, catalogue, [id]),
   ])
 
 const declaredIdOf = (component: unknown): ComponentId | null => {
@@ -259,7 +332,10 @@ export const addRegion = (template: Template, region: Region, catalogue: Catalog
   if (reasons.length > 0) return { kind: "refused", reasons }
   const added = regionOf(region as unknown as Record<string, unknown>, catalogue)
   if (template.regions.some((each) => each.id === added.id)) return { kind: "refused", reasons: [`Two regions are called "${added.id}".`] }
-  return laidOut({ ...template, regions: [...template.regions, added] })
+  const regions = [...template.regions, added]
+  const count = expandedBoard(regions, catalogue.components).count
+  if (count > REGIONS_PER_BOARD) return { kind: "refused", reasons: [`A board draws at most ${REGIONS_PER_BOARD} regions, counting those inside the components it shows, not ${count}. Remove one first.`] }
+  return laidOut({ ...template, regions })
 }
 
 const twiceNamed = (regions: readonly Region[]): string[] => {
