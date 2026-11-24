@@ -80,8 +80,8 @@ describe("values.make", () => {
               kind: "row",
               items: [
                 { kind: "word", words: "squash", tone: "calm" },
-                { kind: "press", label: "rebase", tool: "values.set", input: { name: "method", to: "rebase" }, open: [], glyph: "on" },
-                { kind: "press", label: "merge", tool: "values.set", input: { name: "method", to: "merge" }, open: [], glyph: "on" },
+                { kind: "press", label: "Set to rebase", tool: "values.set", input: { name: "method", to: "rebase" }, open: [], glyph: "on" },
+                { kind: "press", label: "Set to merge", tool: "values.set", input: { name: "method", to: "merge" }, open: [], glyph: "on" },
               ],
             },
           ],

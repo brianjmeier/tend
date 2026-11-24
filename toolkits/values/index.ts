@@ -138,7 +138,7 @@ const pressTo = (value: Kept, label: string, to: string, glyph: "on" | "off"): V
 
 const controlOf = (value: Kept): readonly View[] => {
   if (value.control === "toggle") return value.setting === "on" ? [word("On"), pressTo(value, "Turn off", "off", "off")] : [word("Off"), pressTo(value, "Turn on", "on", "on")]
-  if (value.control === "choice") return [word(value.setting), ...value.options.filter((option) => option !== value.setting).map((option) => pressTo(value, option, option, "on"))]
+  if (value.control === "choice") return [word(value.setting), ...value.options.filter((option) => option !== value.setting).map((option) => pressTo(value, `Set to ${option}`, option, "on"))]
   return [word(value.setting === "" ? "Nothing written" : value.setting), { kind: "press", label: "Write it", tool: SET, input: { name: value.name }, open: ["to"], glyph: "play" }]
 }
 
