@@ -25,9 +25,9 @@ export const NATIVE_ASK_GOES = "A program's own question goes to the person as a
 
 export const PERSON_CHOOSES = "The person chooses reviewers: a Tendy never asks for one."
 
-export const READS_IN_REACH = "A Tendy reads its own result, peers, listeners and ended Tendies, and the results of the Tendies beside it and below it, without a reviewer: a reviewer sees the call, never the words it reads. A rule or decision that names the read still holds."
+export const READS_IN_REACH = "A Tendy reads its own result, peers, listeners and ended Tendies, the results of the Tendies beside it and below it, and the values of its garden and the gardens above it, without a reviewer: a reviewer sees the call, never the words it reads. A rule or decision that names the read still holds."
 
-const READS_OWN_REACH: readonly string[] = ["garden.peers", "garden.archived", "tendy.listeners"]
+const READS_OWN_REACH: readonly string[] = ["garden.peers", "garden.archived", "tendy.listeners", "values.read"]
 
 const RESULT = "tendy.result"
 

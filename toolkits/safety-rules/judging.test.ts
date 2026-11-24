@@ -74,6 +74,7 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
   ["its peers", toolCall("garden.peers", {}), "reads-in-reach"],
   ["its listeners", toolCall("tendy.listeners", {}), "reads-in-reach"],
   ["its own ended Tendies", toolCall("garden.archived", {}), "reads-in-reach"],
+  ["a value of its garden or a garden above it", toolCall("values.read", { name: "merge-hold" }), "reads-in-reach"],
   ["an end of one of its own", toolCall("garden.end", { of: "below", why: "done" }), "shared-rules"],
   ["a proposed deletion of one of its own", toolCall("garden.proposeDeletion", { of: "below", why: "done" }), "shared-rules"],
   ["the result of a Tendy out of reach", toolCall("tendy.result", { of: "stranger" }), "shared-rules"],
