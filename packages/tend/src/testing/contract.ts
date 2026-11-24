@@ -1591,6 +1591,7 @@ export const handing = (make: MakeBench): void => {
           write: { says: "Writes to the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.tendy as TendyId, "From the lead.") },
         },
         parts: { stamp: { tools: { note: { says: "Notes the work to its holder.", input: {}, onlyReads: false, call: async (tend: Tend, _input: unknown, handedBy: Tend) => handedBy.mail(tendyOf(tend), "The work is noted.") } }, fills: {}, listens: [], skills: [], owes: null } },
+        components: {},
       })
       const b = await make([post], [plain("lead", ["post.start", "post.write"]), plain("worker", [])])
       const lead = await b.wear("lead")
@@ -1619,6 +1620,7 @@ export const handing = (make: MakeBench): void => {
             held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
           },
           parts: Object.fromEntries(parts.map((part) => [part, { tools: { [`use${part}`]: { says: "Uses the part.", input: {}, onlyReads: true, call: async () => done("used", part) } }, fills: {}, listens: [], skills: [], owes: null }])),
+          components: {},
         })
       const b = await make([kit("left", ["pen", "ink"]), kit("right", ["nib"])], [plain("lead", ["left.start", "left.hand", "left.back", "left.held", "right.hand"]), plain("worker", [])])
       const lead = await b.wear("lead")

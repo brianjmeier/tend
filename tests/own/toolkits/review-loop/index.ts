@@ -379,5 +379,6 @@ export default defineToolkit({
       owes: null,
     },
   },
+  components: {},
   ended,
 })
