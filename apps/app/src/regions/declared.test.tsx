@@ -86,6 +86,13 @@ describe("a region that shows a component a toolkit declared", () => {
     expect([headings("note"), headings("lone")]).toEqual([["Asked of you", "Needs you", "Leases"], ["Asked of you"]])
   })
 
+  test("shown by a region with no title, a component of one region keeps that region's own title, so it is never left unnamed", () => {
+    const lone: SourceView = { shape: "component", view: { id: ComponentId.spelled("greeting.lone"), regions: [leases] } }
+    const untitled: BoardRegion = { ...showing("lone", 1, lone, null), region: { id: "lone", title: null, area: at(1, 1, 12), component: NOTE } as Region }
+    drawn(boardWith(untitled), "grid")
+    expect(within(region("lone")).queryAllByRole("heading").map((one) => one.textContent)).toEqual(["Leases"])
+  })
+
   test("its section is a container its regions are laid out by: a column while it is narrow, the component's grid once it is wide", () => {
     drawn(boardWith(showing("note", 1, NOTE_VIEW, null)), "grid")
     const inner = region("note").querySelector<HTMLElement>("[data-component-regions]")!

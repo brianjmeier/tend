@@ -378,7 +378,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
   })
 
   test("a refused mail marks nothing, and the next look sends", async () => {
-    const { g, tend, look, letters } = owedGarden("fixer")
+    const { tend, look, letters } = owedGarden("fixer")
     await tend.leaveResult("fixed", `${LINK} at abc1234.`)
     refusing.calls = ["messages.mail"]
     await look([failing(), failing()])

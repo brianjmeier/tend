@@ -55,8 +55,12 @@ function RegionBody({ region, view, trouble }: { readonly region: Region; readon
   if (view?.shape === "component") {
     return (
       <>
-        <RegionHeading title={region.title} count={null} voice="quiet" end={null} />
-        <ComponentRegions regions={view.view.regions} />
+        {region.title === null ? null : (
+          <div className="flex-none px-4 pt-3">
+            <RegionHeading title={region.title} count={null} voice="quiet" end={null} />
+          </div>
+        )}
+        <ComponentRegions regions={view.view.regions} titled={region.title !== null} />
       </>
     )
   }
@@ -347,7 +351,7 @@ const PADDING: Readonly<Partial<Record<string, string>>> = { "tendy-header": "px
 
 const paddingOf = (region: Region, view: SourceView | null): string => {
   if (region.component === "canvas" && view !== null) return ""
-  if (!bindsSource(region)) return "px-2 pb-2 pt-1"
+  if (view?.shape === "component") return ""
   return declaredIn(PADDING, region.component) ?? "px-4 py-3"
 }
 
@@ -412,15 +416,15 @@ function RegionSection({ shown, placed, top, leaving, foot, framed }: { readonly
   )
 }
 
-const untitledAlone = (regions: readonly BoardRegion[]): readonly BoardRegion[] => (regions.length === 1 ? regions.map((shown) => ({ ...shown, region: { ...shown.region, title: null } })) : regions)
+const titledOnce = (regions: readonly BoardRegion[], titled: boolean): readonly BoardRegion[] => (titled && regions.length === 1 ? regions.map((shown) => ({ ...shown, region: { ...shown.region, title: null } })) : regions)
 
-function ComponentRegions({ regions }: { readonly regions: readonly BoardRegion[] }) {
+function ComponentRegions({ regions, titled }: { readonly regions: readonly BoardRegion[]; readonly titled: boolean }) {
   const arranged = useContext(Arranging)
   const placing = arranged === "list" ? placingOf(arranged, regions) : nestedPlacing(regions)
   return (
     <InsideComponent.Provider value={true}>
       <div className={cx(placing.content, "min-w-0 flex-1")} style={placing.contentStyle} data-component-regions="">
-        {untitledAlone(regions).map((shown) => (
+        {titledOnce(regions, titled).map((shown) => (
           <RegionSection key={shown.region.id} shown={shown} placed={placing.region(shown.region)} top={null} leaving={false} foot={0} framed={false} />
         ))}
       </div>
