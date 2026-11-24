@@ -1,4 +1,4 @@
-import { ComponentId, declaredIn, isRecord, RoleId, SHAPES, type Answer, type Json, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, declaredIn, isRecord, RoleId, SHAPES, type Answer, type Json, type BoundRegion, type DeclaredRegion, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
@@ -84,6 +84,10 @@ export type Published = {
 
 export type Components = { readonly [name: string]: readonly Region[] }
 
+export type WrittenRegion = BoundRegion | (Omit<DeclaredRegion, "component"> & { readonly component: string })
+
+export type ComponentsDeclaration = { readonly [name: string]: readonly WrittenRegion[] }
+
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
   readonly name: string
@@ -123,7 +127,7 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly base: boolean
   readonly supervises: SupervisingDeclaration<Ss> | null
   readonly parts: { readonly [Part in keyof Ps]: PartDeclaration<Ps[Part]> }
-  readonly components: Components
+  readonly components: ComponentsDeclaration
   readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
 }
 
@@ -165,7 +169,7 @@ const componentsOf = (declared: unknown, toolkit: ToolkitId, fault: Fault): Comp
       const field = `components.${name}`
       if (ComponentId.parse(`${toolkit}.${name}`).kind === "refused") return fault(field, "names no component: a component's name is one word, with no '.'")
       const regions = declared[name]
-      if (!Array.isArray(regions) || !regions.every(isRecord)) return fault(field, "must be a list of regions, each { id, title, area, component, source }")
+      if (!Array.isArray(regions) || !regions.every(isRecord)) return fault(field, "must be a list of regions, each { id, title, area, component, source }, or { id, title, area, component } where component names a declared one as <toolkit>.<name>")
       return [name, regions as unknown as readonly Region[]]
     }),
   )

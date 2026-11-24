@@ -20,6 +20,15 @@ export default defineToolkit({
       { id: "asks", title: "Needs you", area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
       { id: "conversation", title: null, area: { column: 5, row: 1, columns: 8, rows: 2 }, component: "conversation", source: own("garden.conversation") },
     ],
+    note: [{ id: "asks", title: "Needs you", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "needs-you", source: own("garden.asks") }],
+    wide: [
+      { id: "note", title: null, area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "greeting.note" },
+      { id: "conversation", title: null, area: { column: 5, row: 1, columns: 8, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+    ],
+    tall: [
+      { id: "conversation", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+      { id: "note", title: "Asked of you", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "greeting.note" },
+    ],
   },
   ended: async () => {},
 })

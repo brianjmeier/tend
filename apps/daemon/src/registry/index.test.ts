@@ -352,6 +352,40 @@ describe("the registry", () => {
     expect(await loadRegistry(files, load, ["/code"], [])).toEqual({ kind: "refused", why: `${BOARD_FILE}: the component board.garden is no board: Regions "asks" and "again" overlap.` })
   })
 
+  test("a component may show components other toolkits declare, the same small one from two places, and is refused when it shows one nothing declares", async () => {
+    const at = (column: number) => ({ column, row: 1, columns: 6, rows: 1 })
+    const shows = (component: string, column: number): Region => ({ id: `shows-${column}`, title: null, area: at(column), component: ComponentId.spelled(component) })
+    const kits = (garden: readonly Region[]) => ({
+      "/code/toolkits/board.ts": { default: boardKit({ garden, small: [{ id: "asks", title: null, area: at(1), component: "needs-you", source: own("garden.asks") }], wide: [shows("board.small", 7)] }) },
+      "/code/toolkits/shelf.ts": { default: { ...shelf, components: { desk: [shows("board.small", 1)] } } },
+      "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+    })
+    const fine = await planted(kits([shows("board.wide", 1), shows("shelf.desk", 7)]))
+    expect((await loadRegistry(fine.files, fine.load, ["/code"], [])).kind).toBe("loaded")
+    const unknown = await planted(kits([shows("board.smal", 1)]))
+    expect(await loadRegistry(unknown.files, unknown.load, ["/code"], [])).toEqual({
+      kind: "refused",
+      why: `${BOARD_FILE}: the component board.garden is no board: Region "shows-1": no loaded toolkit declares the component "board.smal": the closest are board.small, board.garden, board.wide.`,
+    })
+  })
+
+  test("refuses a component that shows itself, straight or through another toolkit's, and one nested more than three deep, naming the file and the chain", async () => {
+    const shows = (component: string): readonly Region[] => [{ id: "inner", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: ComponentId.spelled(component) }]
+    const refusedWith = async (board: Readonly<Record<string, readonly Region[]>>, shelfs: Readonly<Record<string, readonly Region[]>>): Promise<string> => {
+      const { files, load } = await planted({ "/code/toolkits/board.ts": { default: boardKit({ garden: [], ...board }) }, "/code/toolkits/shelf.ts": { default: { ...shelf, components: shelfs } }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
+      const answer = await loadRegistry(files, load, ["/code"], [])
+      return answer.kind === "refused" ? answer.why : "loaded"
+    }
+    expect(await refusedWith({ loop: shows("board.loop") }, {})).toBe(`${BOARD_FILE}: the component board.loop shows itself: board.loop shows board.loop`)
+    expect(await refusedWith({ desk: shows("shelf.wall") }, { wall: shows("board.desk") })).toBe(
+      `${BOARD_FILE}: the component board.desk shows itself: board.desk shows shelf.wall shows board.desk; /code/toolkits/shelf.ts: the component shelf.wall shows itself: shelf.wall shows board.desk shows shelf.wall`,
+    )
+    expect(await refusedWith({ one: shows("board.two"), two: shows("board.three"), three: shows("shelf.four") }, { four: [] })).toBe(
+      `${BOARD_FILE}: the component board.one nests 4 components deep: board.one shows board.two shows board.three shows shelf.four, and a component shows others at most 3 deep, counting itself`,
+    )
+    expect(await refusedWith({ one: shows("board.two"), two: shows("shelf.three") }, { three: [] })).toBe("loaded")
+  })
+
   test("refuses a code folder that is not there", async () => {
     expect(await loadRegistry(memFiles(), async () => null, ["/nowhere"], [])).toEqual({ kind: "refused", why: "/nowhere/toolkits does not exist: the code folder holds toolkits/ and roles/" })
   })

@@ -1,4 +1,4 @@
-import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, parseTemplate, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
+import { closest, componentId, CORE_SOURCES, GARDENER, isRecord, nestingOf, nestingWords, parseTemplate, type Catalogue, type FolderNames, type Region, type RoleId, type RoleInfo, type SourceCatalogue } from "../../../../packages/protocol/src/index"
 import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -215,7 +215,9 @@ const componentRefusals = (toolkit: Toolkit, catalogue: Catalogue): readonly str
     })
     if (unbound.length > 0) return unbound
     const parsed = parseTemplate({ id, regions }, catalogue)
-    return parsed.kind === "refused" ? [`the component ${id} is no board: ${parsed.reasons.join(" ")}`] : []
+    if (parsed.kind === "refused") return [`the component ${id} is no board: ${parsed.reasons.join(" ")}`]
+    const nesting = nestingOf(catalogue.components, id)
+    return nesting === null ? [] : [nestingWords(nesting)]
   })
 
 export const loadRegistry = async (files: Files, load: Load, folders: readonly string[], provided: readonly Toolkit[]): Promise<Loaded> => {

@@ -3,14 +3,15 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { decodeView, pressesOf, RoleId } from "../../packages/protocol/src/index"
+import { ComponentId, componentsShown, decodeView, lockedBoard, pressesOf, RoleId, troublesOf } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import * as sdk from "../../packages/tend/src/index"
-import { startedBoard } from "../../packages/tend/src/starts"
+import { componentOf, startedBoard } from "../../packages/tend/src/starts"
 import { fakeWorld, FAKE_START } from "../../packages/world/src/fake"
 import { realWorld } from "../../packages/world/src/real"
 import { loadCode, type Code } from "../../apps/daemon/src/loader/index"
 import { realBuild } from "../../apps/daemon/src/loader/real"
+import { loadedCatalogue } from "../../apps/daemon/src/registry/index"
 import { DRAWN } from "./toolkits/presses/index"
 
 const SHIPPED = resolve(import.meta.dir, "../..")
@@ -63,5 +64,19 @@ describe("tests/own, a folder laid out as yours, loaded the way a daemon loads i
     const registry = (await loaded()).now()
     const regionsOf = (role: string): readonly string[] => startedBoard(registry, RoleId.spelled(role), []).template.regions.map((region) => region.id)
     expect([startedBoard(registry, RoleId.spelled("greeter"), []).template.id, regionsOf("greeter"), regionsOf("welcomer"), regionsOf("builder")]).toEqual(["greeting.desk", ["asks", "conversation"], ["asks", "conversation"], ["canvas", "asks", "conversation"]])
+  }, 30_000)
+})
+
+describe("tests/own's components that show one another", () => {
+  test("two of its components show the same small one in different places, each board listing it as the toolkit declares it, in no trouble", async () => {
+    const registry = (await loaded()).now()
+    const catalogue = loadedCatalogue(registry.toolkits())
+    const note = ComponentId.spelled("greeting.note")
+    const boardOf = (name: string) => lockedBoard({ id: name, regions: [...componentOf(registry, ComponentId.spelled(name))!] })
+    const placeOfNote = (name: string) => boardOf(name).template.regions.find((region) => region.component === note)?.area
+    expect(["greeting.wide", "greeting.tall"].map((name) => [placeOfNote(name), componentsShown(boardOf(name), catalogue), troublesOf(boardOf(name), catalogue)])).toEqual([
+      [{ column: 1, row: 1, columns: 4, rows: 1 }, [{ id: note, regions: componentOf(registry, note)! }], []],
+      [{ column: 1, row: 2, columns: 12, rows: 1 }, [{ id: note, regions: componentOf(registry, note)! }], []],
+    ])
   }, 30_000)
 })

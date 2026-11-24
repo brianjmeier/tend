@@ -217,7 +217,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     const loaded = defineToolkit(toolkit({ tools: {}, settings: [], components: { desk: [canvas], empty: [] } }))
     expect([Object.keys(loaded.components), loaded.components.desk, loaded.components.empty]).toEqual([["desk", "empty"], [canvas], []] as never)
     expect(() => defineToolkit(toolkit({ components: { "two.words": [canvas] } }))).toThrow("toolkit \"hours\": components.two.words names no component: a component's name is one word, with no '.'")
-    expect(() => defineToolkit(toolkit({ components: { desk: canvas as never } }))).toThrow('toolkit "hours": components.desk must be a list of regions, each { id, title, area, component, source }')
+    expect(() => defineToolkit(toolkit({ components: { desk: canvas as never } }))).toThrow('toolkit "hours": components.desk must be a list of regions, each { id, title, area, component, source }, or { id, title, area, component } where component names a declared one as <toolkit>.<name>')
     const { components: _components, ...before } = toolkit({})
     // @ts-expect-error
     expect(() => defineToolkit(before)).toThrow('toolkit "hours": components must be a record of components, each a list of regions: {} when the toolkit declares none')
