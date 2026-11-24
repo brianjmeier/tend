@@ -12,6 +12,8 @@ import { devices as openDevices, type Devices } from "./devices"
 import { sealedDoor } from "./door"
 import { relayLink, type LinkState, type RelayLink } from "./link"
 
+export const UNPAIRS_ITSELF = "a phone removes only itself, from its own sealed line: remove a phone here with Revoke in the phone's settings"
+
 export const PHONE_ON = SettingId.spelled(PHONE_ON_SETTING)
 export const PHONE_RELAY = SettingId.spelled(PHONE_RELAY_SETTING)
 
@@ -146,6 +148,14 @@ export const phone = (options: PhoneOptions): Phone => {
     }
   }
 
+  const remove = async (id: string): Promise<boolean> => {
+    const store = await deviceStore()
+    if (!(await store.revoke(id))) return false
+    endLines(id)
+    options.changed()
+    return true
+  }
+
   const halt = (): void => {
     running?.link.stop()
     running = null
@@ -155,7 +165,7 @@ export const phone = (options: PhoneOptions): Phone => {
     const store = await deviceStore()
     const route = await routeOf(world, keys)
     const fingerprint = await fingerprintOf(world, keys)
-    const doorDevices = { pair: store.pair, known: store.known, holds: store.holds, seen: store.seen, opened }
+    const doorDevices = { pair: store.pair, known: store.known, holds: store.holds, seen: store.seen, opened, unpair: remove }
     const link = relayLink({
       relay,
       key: keys.signing,
@@ -234,13 +244,7 @@ export const phone = (options: PhoneOptions): Phone => {
       return pairing === null ? { kind: "refused", error: "invalid", why: NOT_DIALLING } : { kind: "read", answer: pairing }
     },
     devices: async () => (await deviceStore()).list().map(shownDevice),
-    revoke: async (device) => {
-      const store = await deviceStore()
-      if (!(await store.revoke(device))) return refused({ kind: "unknown", closest: [] }, `no phone ${device} is paired with this daemon`)
-      endLines(device)
-      options.changed()
-      return done("revoked", device)
-    },
+    revoke: async (device) => ((await remove(device)) ? done("revoked", device) : refused({ kind: "unknown", closest: [] }, `no phone ${device} is paired with this daemon`)),
     rekey: () =>
       inTurn(async () => {
         const store = await deviceStore()

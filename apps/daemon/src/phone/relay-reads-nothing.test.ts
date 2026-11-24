@@ -9,7 +9,7 @@ import { decodePlain } from "../../../../packages/protocol/src/seal"
 import type { Data } from "../../../../packages/view/src/index"
 import type { KeyPair } from "../../../../packages/world/src/index"
 import { procedure } from "../serve/index"
-import { BROKEN_CODE } from "./door"
+import { BROKEN_CODE, DONE_CODE } from "./door"
 import { LINK_PING_MS } from "./link"
 import { TOLD } from "./told"
 import { answering, NO_DATA, RELAY, type FrontDoor } from "./test-support/answering"
@@ -318,6 +318,43 @@ test("three calls a phone makes, by other paths and with other inputs and answer
   side.owner.stop()
   expect(seen.map((one) => one.carried)).toEqual([0, 1, 2].map(() => Array.from({ length: 5 }, () => SMALLEST)))
   expect(new Set(seen.map((one) => one.said.join(" "))).size).toBe(3)
+})
+
+test("a phone that unpairs itself is, to a relay, one more short call of the same frames as any other and then a line ending: not the call, not its answer, not which phone left", async () => {
+  const side = await answering(passThrough, proofDoor([]))
+  const client = await side.phone()
+  await client.challenge()
+  const paired = await client.pair(await side.code(), await side.fake.world.crypto.mint("sign"), NAME, side.fingerprint)
+  await settle()
+  const line = pipeLines(side.relay.carried())[0] ?? -1
+  const counted = (): readonly number[] => (["heard", "sent"] as const).map((way) => pipeBytes(side.relay.carried(), line, way).length)
+  const since = (from: readonly number[]): readonly number[] => (["heard", "sent"] as const).flatMap((way, at) => pipeBytes(side.relay.carried(), line, way).slice(from[at]).map((frame) => frame.length))
+  const before = counted()
+  await client.request("POST", "/v1/rpc/tendies.draft", { tendy: TENDY })
+  await settle()
+  const draft = since(before)
+  const between = counted()
+  const unpaired = await client.request("POST", "/v1/rpc/phone.unpair", {})
+  const ended = await client.closed
+  await settle()
+  const carried = side.relay.carried()
+  const markers: readonly Marker[] = [
+    textMarker("the call that unpairs", "phone.unpair"),
+    textMarker("the daemon's answer to it", "unpaired"),
+    textMarker("the device's name", NAME),
+    textMarker("the paired device's id", present("the device's id", paired.kind === "admitted" ? paired.device : null)),
+  ]
+  const said = { draft, unpair: since(between), unpaired: unpaired.status, ended, markers: markersCarried(carried, markers), told: toldRelay(carried), listed: await side.owner.devices() }
+  side.owner.stop()
+  expect(said).toEqual({
+    draft: Array.from({ length: 5 }, () => SMALLEST),
+    unpair: Array.from({ length: 5 }, () => SMALLEST),
+    unpaired: 200,
+    ended: { code: DONE_CODE, reason: TOLD.lineDone },
+    markers: [],
+    told: [[DONE_CODE, TOLD.lineDone]],
+    listed: [],
+  })
 })
 
 const flipped = (frame: Uint8Array): Uint8Array => {

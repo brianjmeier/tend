@@ -318,6 +318,7 @@ export const PROCEDURES = {
   "phone.devices": procedure(phoneOn, list(phoneDevice), itsMachine, unkept),
   "phone.revoke": procedure(deviceOn, answer, itsMachine, unkept),
   "phone.rekey": procedure(phoneOn, answer, itsMachine, unkept),
+  "phone.unpair": procedure(noInput, answer, daemon, unkept),
   "folders.list": procedure(foldersAsked, folderListing, foldersAddress, unkept),
   "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
   "boards.saveFilter": procedure(boardFilter, doneCodec, itsBoard, unkept),

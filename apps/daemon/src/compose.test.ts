@@ -46,6 +46,7 @@ import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { relayInProcess } from "../../relay/test-support/recording"
 import { sealedClient } from "./phone/test-support/phone"
+import { UNPAIRS_ITSELF } from "./phone/index"
 import { startRelay } from "../../relay/src/program"
 import type { SecretStore } from "./settings/index"
 import { fakeOAuthMcpServer, type FakeOAuthMcpServer, type FakeTool } from "./mcp-proxy/fake-server"
@@ -381,17 +382,24 @@ describe("the composed daemon, over its socket", () => {
     expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401, 401])
   })
 
-  test("the phone's procedures are the app's alone: a Tendy's own credential is refused each, and the app reads the phone off", async () => {
+  test("the phone's procedures are the app's alone: a Tendy's own credential is refused each, the app reads the phone off, and a phone's own unpairing is refused off its sealed line", async () => {
     const daemon = await started("yolo")
     await startBuilder(daemon)
     const token = tendyToken(daemon, 0)
     const asked = await Promise.all([
       ...["phone.state", "phone.pair", "phone.devices", "phone.rekey"].map((name) => rpc(daemon, name, token, { machine: "local" })),
       rpc(daemon, "phone.revoke", token, { machine: "local", device: "a-device" }),
+      rpc(daemon, "phone.unpair", token, {}),
     ])
     const shown = await rpc(daemon, "phone.state", daemon.app, { machine: "local" })
+    const unpaired = await rpc(daemon, "phone.unpair", daemon.app, {})
     await daemon.stop()
-    expect([asked.map((answer) => answer.status), shown.status, shown.body]).toEqual([[401, 401, 401, 401, 401], 200, { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null }])
+    expect([asked.map((answer) => answer.status), shown.status, shown.body, unpaired.body]).toEqual([
+      [401, 401, 401, 401, 401, 401],
+      200,
+      { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: UNPAIRS_ITSELF } },
+    ])
   })
 
   test("off, a daemon dials no relay; turned on with a relay's address, it claims its route, and a phone paired from the app calls as the app on a sealed line", async () => {

@@ -8,6 +8,7 @@ export const TOLD = {
   strayBytes: "bytes for no request that waits for them",
   tooMuchAtOnce: "the phone sent more at once than the door holds",
   revoked: "this phone's pairing was revoked",
+  lineDone: "this line is done",
   notAControl: "a control that is not one",
   proveLate: "the phone did not prove itself in time",
   unclaimed: "the route is not claimed on this line yet",
@@ -31,7 +32,7 @@ export const TOLD = {
 
 export type ToldRelay = (typeof TOLD)[keyof typeof TOLD]
 
-export type ToldCode = 1001 | 1013 | 4400 | 4403 | 4408 | 4413 | 4429
+export type ToldCode = 1000 | 1001 | 1013 | 4400 | 4403 | 4408 | 4413 | 4429
 
 type Closed<Listed, Any> = [Any] extends [Listed] ? "what a daemon tells a relay is a closed list, and this one is open" : true
 

@@ -104,9 +104,11 @@ export const sealedClient = async (lines: Lines, crypto: Cryptography, pipes: st
         .catch((error: unknown) => line?.close(4400, `the phone could not read the daemon: ${error instanceof Error ? error.message : String(error)}`))
     },
     closed: (code, reason) => {
-      gone = true
-      closed.resolve({ code, reason })
-      for (const one of waiting.values()) one.heard()
+      reading = reading.then(() => {
+        gone = true
+        closed.resolve({ code, reason })
+        for (const one of waiting.values()) one.heard()
+      })
     },
   })
   if (dialing.kind !== "open") throw new Error(`the pipe did not open: ${dialing.why}`)

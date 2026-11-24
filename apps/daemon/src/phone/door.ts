@@ -3,6 +3,7 @@ import { base64UrlOf, fromBase64Url } from "../../../../packages/protocol/src/ke
 import { DOOR_REQUESTS, LINE_REQUEST_BYTES_BOUND, lineControl, linePieces, mayNotCall, pairMessage, proveMessage, PROVE_MS, readLineAsk, type LineAsk, type LineTold } from "../../../../packages/protocol/src/phone"
 import { ROUTE_NONCE_BYTES } from "../../../../packages/protocol/src/relay"
 import { daemonSeal, readSealed, type Seal } from "../../../../packages/protocol/src/seal"
+import { done } from "../../../../packages/tend/src/answers"
 import type { Cryptography, KeyPair, Random, Serve, Served, Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import { PHONE_CALLS, PHONE_STREAMS } from "../serve/index"
@@ -12,6 +13,7 @@ import { TOLD, type ToldCode, type ToldRelay } from "./told"
 
 export const SEAL_OPEN_MS = 10_000
 
+export const DONE_CODE = 1000
 export const REFUSED_CODE = 4403
 export const BROKEN_CODE = 4400
 export const SILENT_CODE = 4408
@@ -27,6 +29,7 @@ type Who = { readonly kind: "stranger" } | { readonly kind: "device"; readonly d
 
 export type DoorDevices = Pick<Devices, "pair" | "known" | "holds" | "seen"> & {
   opened(id: string, end: () => void): () => void
+  unpair(id: string): Promise<boolean>
 }
 
 export type DoorOptions = {
@@ -52,6 +55,7 @@ const NOT_PAIRED = "this phone is not paired with this daemon: pair it in the da
 const NOT_SIGNED = "the pairing was not signed for this daemon"
 const PROVED_ALREADY = "this line has proved its phone already"
 const RPC = "/v1/rpc/"
+const UNPAIR = `${RPC}phone.unpair`
 
 type Way = { readonly kind: "open"; readonly asApp: boolean } | { readonly kind: "refused"; readonly served: Served }
 
@@ -89,6 +93,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
   const dropping = new Map<number, number>()
   let held = 0
   let proving: unknown = null
+  let leaving = false
 
   const end = (): void => {
     if (gone) return
@@ -151,9 +156,18 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     return way.kind === "refused" ? way : { kind: "open", asApp: true }
   }
 
+  const unpaired = async (device: Device): Promise<Served> => {
+    letGo()
+    letGo = () => {}
+    if (!(await devices.unpair(device.id))) return refusalServed(401, "unauthorized", REVOKED)
+    leaving = true
+    return { kind: "whole", status: 200, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify(done("unpaired", device.id))) }
+  }
+
   const servedFor = (asked: Request, body: Uint8Array, signal: AbortSignal): Promise<Served> => {
     const way = wayOf(asked)
     if (way.kind === "refused") return Promise.resolve(way.served)
+    if (who.kind === "device" && asked.method === "POST" && asked.path === UNPAIR) return unpaired(who.device)
     if (who.kind === "device") {
       devices.seen(who.device.id).catch((error: unknown) => report("writing when a phone was last seen", error))
     }
@@ -166,6 +180,7 @@ export const sealedDoor = (options: DoorOptions): PipeDoor => {
     flights.set(asked.id, flight)
     try {
       await sendServed(asked.id, await servedFor(asked, body, flight.signal), flight.signal)
+      if (leaving) finish(DONE_CODE, TOLD.lineDone)
     } catch (error) {
       if (flight.signal.aborted) return
       report(`answering ${asked.method} ${asked.path} for a phone`, error)

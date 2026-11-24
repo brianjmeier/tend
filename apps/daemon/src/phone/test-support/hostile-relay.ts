@@ -121,7 +121,7 @@ export const dialledBy = async (door: "sealed" | "admitting"): Promise<Hostile> 
         carrier.admit()
         return { heard: () => {}, ended: () => {} }
       }
-      return sealedDoor({ crypto, random, key: agreement, fingerprint, clock: fake.clock, serve, app: "the-app-credential", devices: { ...store, opened: () => () => {} }, carrier, report: () => {} })
+      return sealedDoor({ crypto, random, key: agreement, fingerprint, clock: fake.clock, serve, app: "the-app-credential", devices: { ...store, opened: () => () => {}, unpair: store.revoke }, carrier, report: () => {} })
     },
     changed: () => {},
     report: () => {},

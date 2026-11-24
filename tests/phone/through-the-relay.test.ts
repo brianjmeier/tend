@@ -8,13 +8,15 @@ import { BuildId, RoleId, TendyId, type DaemonHealth, type LiveLine } from "../.
 import { readPairingLink } from "../../packages/protocol/src/phone"
 import { ackBatcher, routeIdOf } from "../../packages/protocol/src/relay"
 import { WIRE_MARK } from "../../packages/protocol/src/wire"
-import { controlsCarried, dialsCarried, markersCarried, phoneAcks, pipeBytes, pipeLines, textMarker, type Marker } from "../../apps/relay/test-support/carried"
+import { controlsCarried, dialsCarried, markersCarried, phoneAcks, pipeBytes, pipeLines, textMarker, toldRelay, type Marker } from "../../apps/relay/test-support/carried"
 import { relayInProcess } from "../../apps/relay/test-support/recording"
 import type { Data } from "../../packages/view/src/index"
 import { fixture } from "../../packages/view/src/fake"
 import { FAKE_START, fakeWorld } from "../../packages/world/src/fake"
 import { isRefused } from "../../packages/client/src/index"
-import { pairFrom } from "../../packages/client/src/pairing"
+import { pairFrom, unpairFrom } from "../../packages/client/src/pairing"
+import { DONE_CODE } from "../../apps/daemon/src/phone/door"
+import { TOLD } from "../../apps/daemon/src/phone/told"
 import { relayClient } from "../../packages/client/src/relay"
 
 const RELAY = "https://relay.test"
@@ -75,7 +77,7 @@ const sizesOf = (frames: readonly Uint8Array[]): Sizes => ({
   frames: frames.length,
 })
 
-test("the relay the real phone talks through learns nothing: it is dialled only at the route's two doors, every control the phone sends holds the value it must, and every sealed frame is one of the seal's sizes", async () => {
+test("the relay the real phone talks through learns nothing: it is dialled only at the route's two doors, every control the phone sends holds the value it must, every sealed frame is one of the seal's sizes, and a phone that unpairs itself shows only as a line ending", async () => {
   const fake = fakeWorld(FAKE_START)
   const { crypto } = fake.world
   const relay = relayInProcess(fake.lines, RELAY, { clock: fake.clock, random: fake.world.random, crypto })
@@ -131,12 +133,14 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
   stop.abort()
   await reading
   const refused = await client.call(REFUSED_CALL, {})
+  const left = await unpairFrom(client, fake.clock)
   for (let at = 0; at < 50; at += 1) await turn()
+  const listed = await owner.devices()
   client.stop()
   owner.stop()
   relay.stop()
 
-  expect([answer, asked, seen[0]?.tendies[0]?.name, isRefused(refused) ? refused.why : "answered"]).toEqual([ANSWERED, [{ tendy: ASKED }], STREAMED, `${REFUSED_CALL} ${REFUSED_WORDS}`])
+  expect([answer, asked, seen[0]?.tendies[0]?.name, isRefused(refused) ? refused.why : "answered", left, listed]).toEqual([ANSWERED, [{ tendy: ASKED }], STREAMED, `${REFUSED_CALL} ${REFUSED_WORDS}`, "unpaired", []])
 
   const carried = relay.carried()
   const markers: readonly Marker[] = [
@@ -157,8 +161,11 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
     textMarker("the refused call", REFUSED_CALL),
     textMarker("the refusal's words", REFUSED_WORDS),
     textMarker("the app's credential", APP),
+    textMarker("the call that unpairs", "phone.unpair"),
+    textMarker("the daemon's answer to it", "unpaired"),
   ]
   expect(markersCarried(carried, markers)).toEqual([])
+  expect(toldRelay(carried)).toEqual([[DONE_CODE, TOLD.lineDone]])
 
   expect(dialsCarried(carried)).toEqual([`wss://relay.test/r/${route}/endpoint`, `wss://relay.test/r/${route}/pipe`, `wss://relay.test/r/${route}/pipe`])
   expect(controlsCarried(carried).filter((one) => one.startsWith("pipe "))).toEqual(["pipe heard ack"])

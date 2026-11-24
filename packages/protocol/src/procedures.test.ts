@@ -313,6 +313,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "phone.devices": machine("mac"),
   "phone.revoke": machine("mac"),
   "phone.rekey": machine("mac"),
+  "phone.unpair": DAEMON,
   "folders.list": machine("mac"),
   "memory.configure": machine("mac"),
   "boards.saveFilter": ROOT,

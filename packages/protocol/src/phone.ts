@@ -38,6 +38,7 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "tendies.keepDraft",
   "asks.answer",
   "asks.dismiss",
+  "phone.unpair",
 ])
 
 export const PHONE_STREAMS: readonly (readonly [LineMethod, string])[] = [

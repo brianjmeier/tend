@@ -24,7 +24,7 @@ test("a device that stops being held is refused its next call in words, even whi
   const phoneKey = await crypto.mint("sign")
   const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: { kty: "EC", crv: "P-256", x: phoneKey.publicJwk.x!, y: phoneKey.publicJwk.y! } }
   let holding = true
-  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => holding, seen: async () => {}, opened: () => () => {} }
+  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => holding, seen: async () => {}, opened: () => () => {}, unpair: async () => false }
   const served: string[] = []
   const serve: Serve = async (asked) => {
     served.push(asked.path)
@@ -62,7 +62,7 @@ test("an ask refused because the door is busy has its body dropped, and the line
   const fingerprint = (await sealFingerprint(crypto, agreement.publicJwk))!
   const phoneKey = await crypto.mint("sign")
   const device: Device = { id: "the-phone", name: "the phone", paired: "2026-11-23T09:00:00.000Z", seen: "2026-11-23T09:00:00.000Z", key: { kty: "EC", crv: "P-256", x: phoneKey.publicJwk.x!, y: phoneKey.publicJwk.y! } }
-  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, opened: () => () => {} }
+  const kept: DoorDevices = { pair: async () => ({ kind: "paired", device }), known: async () => device, holds: () => true, seen: async () => {}, opened: () => () => {}, unpair: async () => false }
   const held = Promise.withResolvers<void>()
   const serve: Serve = async (asked) => {
     if (asked.path === "/v1/rpc/asks.list") await held.promise

@@ -5,7 +5,7 @@ import { ROUTE_FRAME_BOUND, ROUTE_PIPE_BACKLOG_CODE, ROUTE_PIPES_FULL_CODE, ROUT
 import { encodePlainControl, phoneHello, sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { unmarking } from "../../../../packages/protocol/test-support/unmarking"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
-import { BROKEN_CODE, BUSY_CODE, REFUSED_CODE, SEAL_OPEN_MS, SILENT_CODE } from "./door"
+import { BROKEN_CODE, BUSY_CODE, DONE_CODE, REFUSED_CODE, SEAL_OPEN_MS, SILENT_CODE } from "./door"
 import { LINK_DIAL_MS, LINK_HELLO_MS, LINK_LADDER_MS, LINK_PING_MS } from "./link"
 import { answering, NO_DATA, type Answering } from "./test-support/answering"
 import { toldRelay, type Told } from "../../../relay/test-support/carried"
@@ -163,6 +163,15 @@ const byPhone: readonly (readonly [Reason, number, (side: Answering) => Promise<
         client.sendAsk({ kind: "request", id: 2, method: "POST", path: "/v1/rpc/tendies.list", bytes: 8 })
         client.sendPieces(2, new Uint8Array(8))
       }),
+  ],
+  [
+    "lineDone",
+    DONE_CODE,
+    async (side) => {
+      const client = await paired(side)
+      await client.request("POST", "/v1/rpc/phone.unpair", {})
+      await client.closed
+    },
   ],
   [
     "revoked",

@@ -171,7 +171,9 @@ export const openLine = async (reach: Reach, place: Place, device: KeyPair, admi
         .then(() => acked(message.length))
         .catch(() => void close(1002, { kind: "refused", refusal: "broken" }))
     },
-    closed: (code) => over(closedDown(code, seal !== null)),
+    closed: (code) => {
+      reading = reading.then(() => over(closedDown(code, seal !== null)))
+    },
   })
   const dialing = await within(clock, DIAL_MS, dialled, (): LineDialed => {
     void dialled.then((late) => (late.kind === "open" ? late.line.close(1000, "dialled too late") : undefined))

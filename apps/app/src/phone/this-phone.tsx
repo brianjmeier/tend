@@ -1,10 +1,18 @@
-import { STAYS_LISTED } from "../../../../packages/view/src/phone-line"
-import { Press } from "../kit/primitives"
+import { useState } from "react"
+
+import { LEAVING } from "../../../../packages/view/src/phone-line"
+import { Icon } from "../kit/icons"
+import { pressClass } from "../kit/primitives"
 import { ROW, SECTION_BODY } from "../settings/row"
 
 import type { ThisPhone } from "../kit/offered"
 
 export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
+  const [leaving, setLeaving] = useState(false)
+  const forget = (): void => {
+    setLeaving(true)
+    void phone.forget()
+  }
   return (
     <section aria-label="This phone" data-this-phone="" className={SECTION_BODY}>
       <div className={ROW}>
@@ -16,11 +24,16 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
         <span className="min-w-0 flex-1 break-all font-mono text-fact">{phone.relay}</span>
       </div>
       <p className="m-0 pt-3">
-        <Press kind="danger" icon="trash" onClick={phone.forget}>
+        <button type="button" disabled={leaving} className={pressClass("danger")} onClick={forget}>
+          <Icon name="trash" size={14} />
           Forget this pairing
-        </Press>
+        </button>
       </p>
-      <p className="m-0 pt-2 text-ui text-muted">{STAYS_LISTED}</p>
+      {leaving ? (
+        <p role="status" className="m-0 pt-2 text-ui text-muted">
+          {LEAVING}
+        </p>
+      ) : null}
     </section>
   )
 }

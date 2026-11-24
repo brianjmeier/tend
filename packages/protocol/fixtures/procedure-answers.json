@@ -1192,6 +1192,12 @@
       "rekeyed": "abcdefghijklmnopqrstuvwxyz234567"
     }
   },
+  "phone.unpair": {
+    "kind": "done",
+    "done": {
+      "unpaired": "abcdefghijklmnopqrstuvwxyz234567"
+    }
+  },
   "folders.list": {
     "at": "/Users/you",
     "folders": [

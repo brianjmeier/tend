@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
+import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, unpairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
-import { lineShown, offerShown, PAIRING_STEPS, pairingShown, type Held, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress } from "../../../../packages/view/src/phone-line"
+import { lineShown, offerShown, PAIRING_STEPS, pairingShown, type Held, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress, type Progress } from "../../../../packages/view/src/phone-line"
 import type { Clock } from "../../../../packages/world/src/index"
 import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -118,13 +118,13 @@ const useTicking = (clock: Clock, every: Every, state: RelayState): number => {
   return now
 }
 
-function Paired({ client, pairing, clock, every, garden, onForget }: { readonly client: RelayClient; readonly pairing: Pairing; readonly clock: Clock; readonly every: Every; readonly garden: PhoneAppProps["garden"]; readonly onForget: () => void }) {
+function Paired({ client, pairing, clock, every, garden, onForget, onLeave }: { readonly client: RelayClient; readonly pairing: Pairing; readonly clock: Clock; readonly every: Every; readonly garden: PhoneAppProps["garden"]; readonly onForget: () => void; readonly onLeave: () => Promise<void> }) {
   const state = useSyncExternalStore(client.watch, client.state)
   const now = useTicking(clock, every, state)
   const [seen, setSeen] = useState(false)
   if (state.kind === "up" && !seen) setSeen(true)
   const shown = lineShown(state, now)
-  const reach = useMemo(() => relayReach({ name: pairing.name, relay: pairing.relay, forget: onForget }), [pairing, onForget])
+  const reach = useMemo(() => relayReach({ name: pairing.name, relay: pairing.relay, forget: onLeave }), [pairing, onLeave])
   if (!seen && shown !== null)
     return (
       <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
@@ -190,14 +190,14 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   const flight = useRef<AbortController | null>(null)
 
   const pairWith = useCallback(
-    (link: string, show: (progress: PairingProgress | null) => void, replaces: boolean): void => {
+    (link: string, show: (progress: Progress | null) => void, replaces: boolean): void => {
       const read = linkRead(link)
       if (read.kind !== "link") return show({ kind: "ended", ended: read })
       flight.current?.abort()
       const mine = new AbortController()
       flight.current = mine
       const { relay } = read.link
-      const shownIfMine = (progress: PairingProgress): void => {
+      const shownIfMine = (progress: Progress): void => {
         if (flight.current === mine) show(progress)
       }
       shownIfMine({ kind: "working", step: "dialling", relay })
@@ -261,6 +261,12 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
     setPairing(null)
   }, [keep])
 
+  const leave = useCallback(async (): Promise<void> => {
+    const left = client === null ? "listed" : await unpairFrom(client, clock)
+    forget()
+    setProgress(left === "unpaired" ? null : { kind: "listed" })
+  }, [client, clock, forget])
+
   const pressed = (press: OfferPress): void => {
     if (arrived === null || press === "keep" || press === "close") return setArrived(null)
     const { link } = arrived
@@ -283,7 +289,7 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   if (client === null) return null
   return (
     <>
-      <Paired key={pairing.device + pairing.route} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} />
+      <Paired key={pairing.device + pairing.route} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} onLeave={leave} />
       {offerSheet}
     </>
   )

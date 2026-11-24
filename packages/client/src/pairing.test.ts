@@ -3,8 +3,10 @@ import { expect, test } from "bun:test"
 import { DEVICE_NAME_WORDS, pairingLinkOf } from "../../protocol/src/phone"
 import { WIRE_MARK } from "../../protocol/src/wire"
 import { FAKE_START, fakeWorld } from "../../world/src/fake"
-import { RELAY, ROUTE } from "../test-support/relay-scene"
-import { forgetPairing, keepPairing, keptPairing, linkRead, memoryKeep, pairFrom, PAIRING_LINK_MAX_BYTES, type Keep, type Pairing } from "./pairing"
+import { RELAY, ROUTE, sceneDaemon } from "../test-support/relay-scene"
+import { answered, failed, type Script } from "./fake"
+import { forgetPairing, keepPairing, keptPairing, linkRead, memoryKeep, pairFrom, PAIRING_LINK_MAX_BYTES, UNPAIR_MS, unpairFrom, type Keep, type Pairing } from "./pairing"
+import { relayClient } from "./relay"
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
 const STAYS = new AbortController().signal
@@ -102,4 +104,45 @@ test("a link or a kept pairing may name plain http only for a relay on this mach
     ["link", "kept"],
     ["link", "kept"],
   ])
+})
+
+const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+const until = async (read: () => boolean): Promise<void> => {
+  for (let at = 0; at < 2_000 && !read(); at += 1) await turn()
+  expect(read()).toBe(true)
+}
+
+const unpairing = async (script: Script, held: readonly string[], reachable: boolean) => {
+  const fake = fakeWorld(FAKE_START)
+  const daemon = await sceneDaemon(fake, { reachable: true, script, stream: [], live: [] }, held)
+  const client = relayClient(daemon.sealed, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS)
+  await until(() => client.state().kind === "up")
+  if (!reachable) {
+    daemon.answering(false)
+    fake.lines.drop()
+    await until(() => client.state().kind === "waiting")
+  }
+  return { fake, daemon, client }
+}
+
+const UNPAIRED: Script = { "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }) }
+
+test("a phone that unpairs itself asks the Mac with no input, and is unpaired when the Mac answers", async () => {
+  const { fake, daemon, client } = await unpairing(UNPAIRED, [], true)
+  const left = await unpairFrom(client, fake.clock)
+  client.stop()
+  expect([left, daemon.asked.filter((one) => one.path !== "/v1/health")]).toEqual(["unpaired", [{ method: "POST", path: "/v1/rpc/phone.unpair", body: "{}" }]])
+})
+
+test("a phone the Mac refuses, cannot reach, or does not answer in time is still listed on the Mac, and no wait outlasts the clock", async () => {
+  const refused = await unpairing({ "phone.unpair": () => failed(401, "unauthorized", "this phone's pairing was revoked") }, [], true)
+  const down = await unpairing(UNPAIRED, [], false)
+  const silent = await unpairing(UNPAIRED, ["phone.unpair"], true)
+  const waiting = unpairFrom(silent.client, silent.fake.clock)
+  await until(() => silent.daemon.asked.some((one) => one.path === "/v1/rpc/phone.unpair"))
+  silent.fake.clock.advance(UNPAIR_MS)
+  const left = [await unpairFrom(refused.client, refused.fake.clock), await unpairFrom(down.client, down.fake.clock), await waiting]
+  for (const side of [refused, down, silent]) side.client.stop()
+  expect(left).toEqual(["listed", "listed", "listed"])
 })

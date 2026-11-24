@@ -11,11 +11,12 @@ import type { KeyPair, Serve } from "../../../../packages/world/src/index"
 import { procedure, serve } from "../serve/index"
 import { pulse } from "../serve/pulse"
 import { PAIRING_MS, PAIRING_TRIES, SEEN_EVERY_MS } from "./devices"
-import { BROKEN_CODE, REFUSED_CODE, REVOKED, UNPAIRED } from "./door"
+import { BROKEN_CODE, DONE_CODE, REFUSED_CODE, REVOKED, UNPAIRED } from "./door"
 import { fingerprintOf, phone, phoneKeys, phoneTurnOf, type Phone } from "./index"
 import { relayInProcess } from "../../../relay/test-support/recording"
 import { sealedClient, type SealedClient } from "./test-support/phone"
 import { eventually } from "./test-support/waits"
+import { TOLD } from "./told"
 
 const RELAY = "https://relay.test"
 const APP = "the-app-credential"
@@ -265,6 +266,37 @@ test("a revoked phone's open line ends at once, and its next line is refused", a
   const next = await (await side.phone(fingerprint)).prove(device, fingerprint)
   expect([revoked.kind, ended, next.kind, await side.owner.devices()]).toEqual(["done", { code: REFUSED_CODE, reason: "this phone's pairing was revoked" }, "denied", []])
   expect(REVOKED).toContain("revoked")
+  side.owner.stop()
+})
+
+test("a phone that unpairs itself is gone from the daemon's list, hears the answer on its own line, and then that line ends; whatever it sends, no other phone is touched", async () => {
+  const side = await answering(HEALTH)
+  const fingerprint = await side.fingerprint()
+  const leaving = await paired(side)
+  const staying = await paired(side)
+  const [left, stays] = await side.owner.devices()
+  const unpaired = await leaving.client.request("POST", "/v1/rpc/phone.unpair", { device: stays!.id, machine: "local" })
+  const ended = await leaving.client.closed
+  const next = await (await side.phone(fingerprint)).prove(leaving.device, fingerprint)
+  const listed = await staying.client.request("POST", "/v1/rpc/tendies.list", {})
+  expect([unpaired.status, unpaired.ended, jsonOf(unpaired.body), ended, next.kind, (await side.owner.devices()).map((one) => one.id), listed.status]).toEqual([
+    200,
+    "end",
+    { kind: "done", done: { unpaired: left!.id } },
+    { code: DONE_CODE, reason: TOLD.lineDone },
+    "denied",
+    [stays!.id],
+    200,
+  ])
+  side.owner.stop()
+})
+
+test("a phone that has not proved itself unpairs nothing", async () => {
+  const side = await answering(HEALTH)
+  await paired(side)
+  const stranger = await side.phone(await side.fingerprint())
+  const asked = await stranger.request("POST", "/v1/rpc/phone.unpair", null)
+  expect([asked.status, jsonOf(asked.body), (await side.owner.devices()).length]).toEqual([401, { error: { kind: "unauthorized", why: UNPAIRED } }, 1])
   side.owner.stop()
 })
 

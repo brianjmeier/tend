@@ -5,11 +5,13 @@ import type { PairingLink } from "../../protocol/src/phone"
 
 export const PAIRING_STEPS: readonly string[] = ["On the Mac, open Settings, then This machine, then The phone, and press “Pair a phone”.", "Point this phone's camera at the code the Mac shows, and open the link it finds."]
 
-export type PairingTone = "working" | "refused"
+export type PairingTone = "working" | "said" | "refused"
 
 export type PairingEnded = Exclude<Paired, { readonly kind: "paired" }> | { readonly kind: "spoiled" } | { readonly kind: "unkept"; readonly why: string }
 
-export type Pairing = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: PairingEnded }
+export type Progress = { readonly kind: "working"; readonly step: PairStep; readonly relay: string } | { readonly kind: "ended"; readonly ended: PairingEnded }
+
+export type Pairing = Progress | { readonly kind: "listed" }
 
 export type PairingShown = { readonly tone: PairingTone; readonly words: string }
 
@@ -34,6 +36,10 @@ const AGAIN = "then open the link again."
 const NEW_LINK = "On the Mac, press “Pair a phone” again and open the new link on this phone."
 
 export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
+
+export const LISTED = "This phone forgot its pairing, but the Mac could not be told: it lists this phone until you revoke it there."
+
+export const LEAVING = "Asking the Mac to remove this phone from its list."
 
 export const REFUSAL_WORDS: Readonly<Record<Refusal, string>> = {
   closed: "The line closed before the Mac sealed it.",
@@ -67,9 +73,13 @@ const endedWords = (ended: PairingEnded): string => {
   return downWords(ended.down)
 }
 
-export const pairingShown = (pairing: Pairing): PairingShown => (pairing.kind === "working" ? { tone: "working", words: STEP_WORDS[pairing.step](hostOf(pairing.relay)) } : { tone: "refused", words: endedWords(pairing.ended) })
+export const pairingShown = (pairing: Pairing): PairingShown => {
+  if (pairing.kind === "working") return { tone: "working", words: STEP_WORDS[pairing.step](hostOf(pairing.relay)) }
+  if (pairing.kind === "listed") return { tone: "said", words: LISTED }
+  return { tone: "refused", words: endedWords(pairing.ended) }
+}
 
-export type Offer = { readonly kind: "offered"; readonly link: PairingLink } | Pairing
+export type Offer = { readonly kind: "offered"; readonly link: PairingLink } | Progress
 
 export type OfferPress = "pair" | "replace" | "keep" | "close"
 

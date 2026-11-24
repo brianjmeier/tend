@@ -3,14 +3,14 @@ import "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { answered, type Script } from "../../../../packages/client/src/fake"
+import { answered, failed, type Script } from "../../../../packages/client/src/fake"
 import type { Client } from "../../../../packages/client/src/index"
-import { keepPairing, keptPairing, memoryKeep, PAIRING_LINK_MAX_BYTES, type MemoryKeep } from "../../../../packages/client/src/pairing"
+import { keepPairing, keptPairing, memoryKeep, PAIRING_LINK_MAX_BYTES, UNPAIR_MS, type MemoryKeep } from "../../../../packages/client/src/pairing"
 import { rungOf } from "../../../../packages/client/src/relay"
 import { CODE, sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
-import { STAYS_LISTED } from "../../../../packages/view/src/phone-line"
+import { LISTED, STAYS_LISTED } from "../../../../packages/view/src/phone-line"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { FAKE_START, fakeWorld, manualClock, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Lines } from "../../../../packages/world/src/index"
@@ -202,6 +202,7 @@ describe("the phone with no pairing", () => {
     daemon.quiet("proof")
     pasted(daemon.link)
     await waitFor(() => expect(body().getByText("Pairing with the Mac through relay.test.")).toBeDefined())
+    await waitFor(() => expect(daemon.held()).toBe(1))
     links.hand(daemon.link)
     act(() => links.front())
     await waitFor(() => expect(offer()).not.toBeNull())
@@ -216,6 +217,7 @@ describe("the phone with no pairing", () => {
     daemon.quiet("proof")
     pasted(daemon.link)
     await waitFor(() => expect(body().getByText("Pairing with the Mac through relay.test.")).toBeDefined())
+    await waitFor(() => expect(daemon.held()).toBe(1))
     links.hand(daemon.link)
     act(() => links.front())
     await waitFor(() => expect(offer()).not.toBeNull())
@@ -386,12 +388,66 @@ describe("the phone with a pairing", () => {
 })
 
 describe("this phone in settings", () => {
-  test("names the phone and its relay, and forgetting the pairing is one press", () => {
+  test("names the phone and its relay, and forgetting the pairing is one press that says it is asking the Mac while it asks", async () => {
     const forgot: string[] = []
-    render(<ThisPhoneSection phone={{ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") }} />)
-    expect([body().getByText("iPhone"), body().getByText("https://relay.test"), body().getByText(STAYS_LISTED)].length).toBe(3)
+    const asked = Promise.withResolvers<void>()
+    render(
+      <ThisPhoneSection
+        phone={{
+          name: "iPhone",
+          relay: "https://relay.test",
+          forget: () => {
+            forgot.push("forgot")
+            return asked.promise
+          },
+        }}
+      />,
+    )
+    expect([body().getByText("iPhone"), body().getByText("https://relay.test")].length).toBe(2)
+    expect(body().queryByText(STAYS_LISTED)).toBeNull()
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
-    expect(forgot).toEqual(["forgot"])
+    expect([forgot, body().getByRole("status").textContent, (body().getByRole("button", { name: "Forget this pairing" }) as HTMLButtonElement).disabled]).toEqual([["forgot"], "Asking the Mac to remove this phone from its list.", true])
+    await act(async () => asked.resolve())
+  })
+})
+
+const thisPhoneGarden = (_client: Client, reach: GardenReach) => (reach.settings.kind === "own" ? <ThisPhoneSection phone={reach.settings.phone} /> : null)
+
+const leaving = async (script: Script, held: readonly string[]) => {
+  const fake = fakeWorld(FAKE_START)
+  const daemon = await sceneDaemon(fake, { reachable: true, script: { ...SCRIPT, ...script }, stream: [fixture()], live: [] }, held)
+  const keep = memoryKeep()
+  keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" })
+  render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={thisPhoneGarden} />)
+  await waitFor(() => expect(body().getByRole("button", { name: "Forget this pairing" })).toBeDefined())
+  return { fake, daemon, keep }
+}
+
+const UNPAIRED: Script = { "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }) }
+
+describe("a phone that forgets its pairing", () => {
+  test("asks the Mac to remove it first; when the Mac answers, the phone forgets and the pairing screen says nothing of the Mac's list", async () => {
+    const { daemon, keep } = await leaving(UNPAIRED, [])
+    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    await waitFor(() => expect(body().getByRole("heading", { name: "Pair this phone with Tend" })).toBeDefined())
+    expect([daemon.asked.map((one) => one.path).filter((path) => path !== "/v1/health"), keep.text(), body().queryByRole("status"), body().queryByRole("alert")]).toEqual([["/v1/rpc/phone.unpair"], null, null, null])
+  })
+
+  test("when the Mac refuses, the phone still forgets, and then says the Mac still lists it", async () => {
+    const { keep } = await leaving({ "phone.unpair": () => failed(401, "unauthorized", "this phone's pairing was revoked") }, [])
+    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    await waitFor(() => expect(body().getByRole("status").textContent).toBe(LISTED))
+    expect([keep.text(), body().getByRole("heading", { level: 1 }).textContent]).toEqual([null, "Pair this phone with Tend"])
+  })
+
+  test("when the Mac does not answer, the phone forgets once the clock runs out, and says the Mac still lists it", async () => {
+    const { fake, daemon, keep } = await leaving(UNPAIRED, ["phone.unpair"])
+    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    await waitFor(() => expect(daemon.asked.map((one) => one.path)).toContain("/v1/rpc/phone.unpair"))
+    expect(keep.text()).not.toBeNull()
+    act(() => fake.clock.advance(UNPAIR_MS))
+    await waitFor(() => expect(body().getByRole("status").textContent).toBe(LISTED))
+    expect(keep.text()).toBeNull()
   })
 })
 
@@ -527,7 +583,15 @@ describe("settings on the phone", () => {
 
   test("through the relay, settings is this phone alone: its pairing is forgotten there, and nothing of the Mac's is drawn or read", () => {
     const forgot: string[] = []
-    const client = settingsAs(relayReach({ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") }))
+    const client = settingsAs(
+      relayReach({
+        name: "iPhone",
+        relay: "https://relay.test",
+        forget: async () => {
+          forgot.push("forgot")
+        },
+      }),
+    )
     expect([body().queryByRole("navigation", { name: "Settings sections" }), body().queryByText("Appearance"), body().getByRole("region", { name: "This phone" }).textContent?.includes("iPhone")]).toEqual([null, null, true])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     expect([forgot, client.calls]).toEqual([["forgot"], []])

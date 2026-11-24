@@ -1,8 +1,8 @@
 import { decodeWith, struct, text, words } from "../../protocol/src/decode"
 import { deviceNameRefusal, isPairingPlace, keyPart, readPairingLink, type PairingLink } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
-import type { KeyPair } from "../../world/src/index"
-import { parsedJson } from "./index"
+import type { KeyPair, Timers } from "../../world/src/index"
+import { isRefused, isWaits, parsedJson, type Client } from "./index"
 import type { Sealed } from "./relay"
 import { openLine, type Down, type Reach, type Stage } from "./sealed"
 
@@ -99,3 +99,20 @@ export const pairFrom = async (link: string, name: string, reach: Reach, ours: W
     return { kind: "down", down: { kind: "refused", refusal: "failed" } }
   }
 }
+
+export const UNPAIR_MS = 5_000
+
+export type Unpaired = "unpaired" | "listed"
+
+export const unpairFrom = (client: Pick<Client, "call">, timers: Timers): Promise<Unpaired> =>
+  new Promise((resolve) => {
+    const late = timers.setTimeout(() => resolve("listed"), UNPAIR_MS)
+    const settled = (left: Unpaired): void => {
+      timers.clearTimeout(late)
+      resolve(left)
+    }
+    client.call("phone.unpair", {}).then(
+      (said) => settled(!isRefused(said) && !isWaits(said) && said.kind === "done" ? "unpaired" : "listed"),
+      () => settled("listed"),
+    )
+  })

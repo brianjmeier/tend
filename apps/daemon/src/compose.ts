@@ -54,7 +54,7 @@ import { codeHolding, rosterLookup } from "./runtime/ports"
 import { callsOf, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
-import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf } from "./phone/index"
+import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
@@ -703,6 +703,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("phone.devices", "app", () => phoneHere.devices()),
       procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
       procedure("phone.rekey", "app", () => phoneHere.rekey()),
+      procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
       procedure("code.yours", "app", async () => (here.kind === "linked" ? handedYours(await handedAt(world.files, here.own), code, loaded.code.state()) : yoursOf(await codeAsked(), loaded.code.state(), "here"))),
       reading("folders.list", "app", async (input) => {
         const known = () => knownFoldersOf({ machine, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })

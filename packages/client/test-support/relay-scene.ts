@@ -25,6 +25,7 @@ export type SceneDaemon = {
   wire(mark: string | null): void
   answering(on: boolean): void
   quiet(stage: Quiet): void
+  held(): number
   cut(code: number, reason: string): void
   bare(name: string): void
 }
@@ -159,6 +160,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     answering,
     cut: (code, reason) => ends.forEach((far) => far.close(code, reason)),
     bare: (name) => void bares.add(name),
+    held: () => heldBack.length,
     quiet: (stage) => {
       silent = stage
       if (stage === null) heldBack.splice(0).forEach((again) => void again())

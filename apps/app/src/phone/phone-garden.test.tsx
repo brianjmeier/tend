@@ -28,7 +28,7 @@ const MOSS = TendyId.spelled("t-moss")
 
 const REFUSED_WORDS = "not one a phone may call"
 
-const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", forget: () => {} })
+const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", forget: async () => {} })
 
 const doorRefuses: Script = Object.fromEntries((Object.keys(PROCEDURES) as ProcedureName[]).filter((name) => !PHONE_CALLS.has(name)).map((name) => [name, () => failed(403, "unauthorized", `${name} is ${REFUSED_WORDS}`)]))
 
