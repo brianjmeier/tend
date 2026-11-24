@@ -10,13 +10,15 @@ import { useOffered } from "../kit/offered"
 import { LABELLED_PRESS, StateDot } from "../kit/primitives"
 import { TimeLeft } from "../kit/time-left"
 import { TAB_ICON, TAB_LABEL } from "../shell/tabs"
-import { Markdown, pageHeadingLook } from "../transcript/markdown"
+import { Markdown } from "../transcript/markdown"
 import { Acting } from "./acting"
 import { ROW_STATE } from "./lines"
 
 export type LeafShown = Leaf | Extract<Piece, { readonly kind: "undrawn" }>
 
 const WORDS = "min-w-0 [overflow-wrap:anywhere]"
+
+const HEADING_VOICES = ["text-ui", "text-meta", "text-eyebrow"] as const
 
 const TONE_SAID: Readonly<Record<Exclude<Tone, "calm">, string>> = { amber: "Heads up: ", red: "Trouble: " }
 
@@ -101,7 +103,7 @@ function Opens({ label, subject }: { readonly label: string; readonly subject: S
 export function DrawnLeaf({ leaf }: { readonly leaf: LeafShown }) {
   switch (leaf.kind) {
     case "heading":
-      return <h4 className={cx(pageHeadingLook(leaf.level), WORDS, "font-semibold text-ink first:mt-0")}>{leaf.text}</h4>
+      return <h4 className={cx(HEADING_VOICES[Math.min(Math.max(leaf.level, 1), HEADING_VOICES.length) - 1], WORDS, "m-0 font-semibold text-ink")}>{leaf.text}</h4>
     case "prose":
       return (
         <div data-prose="" className="min-w-0">
