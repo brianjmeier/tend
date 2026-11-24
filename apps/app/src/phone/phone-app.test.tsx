@@ -10,6 +10,7 @@ import { LADDER_MS } from "../../../../packages/client/src/relay"
 import { sceneDaemon, type SceneDaemon } from "../../../../packages/client/test-support/relay-scene"
 import { WIRE_MARK, type WireOurs } from "../../../../packages/protocol/src/wire"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import { STAYS_LISTED } from "../../../../packages/view/src/phone-line"
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history"
 import { FAKE_START, fakeWorld, manualClock, seqIds, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Lines } from "../../../../packages/world/src/index"
@@ -142,6 +143,37 @@ describe("the phone with no pairing", () => {
     await waitFor(() => expect(gardenShown()).toBe(true))
   })
 
+  test("a second link while a pairing is on its way is offered, never dialled by itself, and the first pairing is the one kept", async () => {
+    const { fake, daemon, keep, links } = await mounted(false)
+    daemon.quiet("proof")
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(body().getByText("Pairing with the Mac through relay.test.")).toBeDefined())
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(offer()).not.toBeNull())
+    expect([offer()?.getByRole("heading").textContent, fake.lines.dialed().length, keep.text()]).toEqual(["A pairing link arrived", 1, null])
+    act(() => daemon.quiet(null))
+    await waitFor(() => expect(gardenShown()).toBe(true))
+    expect([keptPairing(keep)?.device, fake.lines.dialed().length]).toEqual(["d-2", 2])
+  })
+
+  test("pressing “Pair with this instead” while a pairing is on its way gives that pairing up and pairs with the new link alone", async () => {
+    const { fake, daemon, keep, links } = await mounted(false)
+    daemon.quiet("proof")
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(body().getByText("Pairing with the Mac through relay.test.")).toBeDefined())
+    links.hand(daemon.link)
+    act(() => links.front())
+    await waitFor(() => expect(offer()).not.toBeNull())
+    fireEvent.click(offer()!.getByRole("button", { name: "Pair with this instead" }))
+    await waitFor(() => expect(fake.lines.dialed().length).toBe(2))
+    act(() => daemon.quiet(null))
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: that pairing code is spent: start pairing again in the daemon's settings."))
+    expect([offer(), keep.text(), gardenShown()]).toEqual([null, null, false])
+  })
+
   test("a link that arrives names the host of the relay it pairs through", async () => {
     const fake = fakeWorld(FAKE_START)
     const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
@@ -218,7 +250,7 @@ describe("the phone with a pairing", () => {
     links.hand(daemon.link)
     act(() => links.front())
     await waitFor(() => expect(offer()).not.toBeNull())
-    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", "It would pair this phone again through relay.test.", true, true, dialled])
+    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", `It would pair this phone again through relay.test. ${STAYS_LISTED}`, true, true, dialled])
     fireEvent.click(offer()!.getByRole("button", { name: "Keep this pairing" }))
     expect([offer(), keep.text() === kept, fake.lines.dialed().length]).toEqual([null, true, dialled])
   })
@@ -274,7 +306,7 @@ describe("this phone in settings", () => {
   test("names the phone and its relay, and forgetting the pairing is one press", () => {
     const forgot: string[] = []
     render(<ThisPhoneSection phone={{ name: "iPhone", relay: "https://relay.test", forget: () => forgot.push("forgot") }} />)
-    expect([body().getByText("iPhone"), body().getByText("https://relay.test")].length).toBe(2)
+    expect([body().getByText("iPhone"), body().getByText("https://relay.test"), body().getByText(STAYS_LISTED)].length).toBe(3)
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     expect(forgot).toEqual(["forgot"])
   })

@@ -54,17 +54,23 @@ export type OfferPress = "replace" | "keep" | "close"
 
 export type OfferShown = { readonly title: string; readonly words: string; readonly tone: PairingTone; readonly presses: readonly OfferPress[] }
 
-const offeredWords = (relay: string, kept: string): string => {
+export type Held = { readonly kind: "kept" | "pairing"; readonly relay: string } | { readonly kind: "none" }
+
+export const STAYS_LISTED = "This phone stays listed on the Mac until you remove it there."
+
+const offeredWords = (relay: string, held: Held): string => {
   const host = hostOf(relay)
-  const keptHost = hostOf(kept)
-  return host === keptHost ? `It would pair this phone again through ${host}.` : `It would pair this phone through ${host} instead of ${keptHost}.`
+  if (held.kind === "none") return `It would pair this phone through ${host}.`
+  const heldHost = hostOf(held.relay)
+  const pairs = host === heldHost ? `It would pair this phone again through ${host}.` : `It would pair this phone through ${host} instead of ${heldHost}.`
+  return held.kind === "kept" ? `${pairs} ${STAYS_LISTED}` : pairs
 }
 
-export const offerShown = (offer: Offer, kept: string): OfferShown => {
-  if (offer.kind === "offered") return { title: "A pairing link arrived", words: offeredWords(offer.relay, kept), tone: "working", presses: ["replace", "keep"] }
+export const offerShown = (offer: Offer, held: Held): OfferShown => {
+  if (offer.kind === "offered") return { title: "A pairing link arrived", words: offeredWords(offer.relay, held), tone: "working", presses: held.kind === "kept" ? ["replace", "keep"] : ["replace", "close"] }
   const { tone, words } = pairingShown(offer)
   if (offer.kind === "working") return { title: "Pairing with the new link", words, tone, presses: [] }
-  return { title: "This phone stays paired as it was", words, tone, presses: ["close"] }
+  return { title: held.kind === "kept" ? "This phone stays paired as it was" : "That link was not used", words, tone, presses: ["close"] }
 }
 
 export type LinePress = "try" | "pair"

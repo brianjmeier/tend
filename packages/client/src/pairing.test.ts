@@ -7,6 +7,7 @@ import { RELAY, ROUTE } from "../test-support/relay-scene"
 import { forgetPairing, keepPairing, keptPairing, linkRead, memoryKeep, pairFrom, PAIRING_LINK_MAX_BYTES, type Pairing } from "./pairing"
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
+const STAYS = new AbortController().signal
 
 const pairingOf = async (): Promise<Pairing> => {
   const fake = fakeWorld(FAKE_START)
@@ -35,34 +36,31 @@ test("a link that is not a pairing link, and a name a phone may not have, are re
   const fake = fakeWorld(FAKE_START)
   const reach = { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }
   const link = pairingLinkOf({ relay: RELAY, route: ROUTE, code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" })
-  const keep = memoryKeep()
-  const outcomes = [await pairFrom("https://example.com/pair", "iPhone", reach, OURS, keep, () => {}), await pairFrom(link, "iPhone‮", reach, OURS, keep, () => {})]
-  expect([outcomes, fake.lines.dialed(), keep.text()]).toEqual([[{ kind: "not-a-link" }, { kind: "name", why: DEVICE_NAME_WORDS }], [], null])
+  const outcomes = [await pairFrom("https://example.com/pair", "iPhone", reach, OURS, () => {}, STAYS), await pairFrom(link, "iPhone‮", reach, OURS, () => {}, STAYS)]
+  expect([outcomes, fake.lines.dialed()]).toEqual([[{ kind: "not-a-link" }, { kind: "name", why: DEVICE_NAME_WORDS }], []])
 })
 
-test("a relay that is not there is said as down, and nothing is kept", async () => {
+test("a relay that is not there is said as down", async () => {
   const fake = fakeWorld(FAKE_START)
-  const keep = memoryKeep()
   const link = pairingLinkOf({ relay: RELAY, route: ROUTE, code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" })
-  const outcome = await pairFrom(link, "iPhone", { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, keep, () => {})
-  expect([outcome, keep.text()]).toEqual([{ kind: "down", down: { kind: "no-relay", why: "nothing answers wss://relay.test/r/abcdefghijklmnopqrstuvwxyz/pipe" } }, null])
+  const outcome = await pairFrom(link, "iPhone", { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, () => {}, STAYS)
+  expect(outcome).toEqual({ kind: "down", down: { kind: "no-relay", why: "nothing answers wss://relay.test/r/abcdefghijklmnopqrstuvwxyz/pipe" } })
 })
 
 test("a link longer than any pairing link is refused before it is read, and nothing is dialled", async () => {
   const fake = fakeWorld(FAKE_START)
-  const keep = memoryKeep()
   const link = pairingLinkOf({ relay: RELAY, route: ROUTE, code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" })
   const padded = `${link}&pad=${"a".repeat(PAIRING_LINK_MAX_BYTES - link.length - "&pad=".length)}`
   const over = `${padded}a`
-  const outcome = await pairFrom(over, "iPhone", { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, keep, () => {})
-  expect([new TextEncoder().encode(padded).length, linkRead(padded).kind, linkRead(over), outcome, fake.lines.dialed(), keep.text()]).toEqual([PAIRING_LINK_MAX_BYTES, "link", { kind: "too-long", bytes: PAIRING_LINK_MAX_BYTES + 1 }, { kind: "too-long", bytes: PAIRING_LINK_MAX_BYTES + 1 }, [], null])
+  const outcome = await pairFrom(over, "iPhone", { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, OURS, () => {}, STAYS)
+  expect([new TextEncoder().encode(padded).length, linkRead(padded).kind, linkRead(over), outcome, fake.lines.dialed()]).toEqual([PAIRING_LINK_MAX_BYTES, "link", { kind: "too-long", bytes: PAIRING_LINK_MAX_BYTES + 1 }, { kind: "too-long", bytes: PAIRING_LINK_MAX_BYTES + 1 }, []])
 })
 
 test("a relay the link gives as http or https is dialled as ws or wss, and nothing else is asked of the network", async () => {
   const fake = fakeWorld(FAKE_START)
   const reach = { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }
   const seal = "abcdefghijklmnopqrstuvwxyz234567"
-  await pairFrom(pairingLinkOf({ relay: "http://127.0.0.1:8787", route: ROUTE, code: "ABCD2345", seal }), "iPhone", reach, OURS, memoryKeep(), () => {})
-  await pairFrom(pairingLinkOf({ relay: RELAY, route: ROUTE, code: "ABCD2345", seal }), "iPhone", reach, OURS, memoryKeep(), () => {})
+  await pairFrom(pairingLinkOf({ relay: "http://127.0.0.1:8787", route: ROUTE, code: "ABCD2345", seal }), "iPhone", reach, OURS, () => {}, STAYS)
+  await pairFrom(pairingLinkOf({ relay: RELAY, route: ROUTE, code: "ABCD2345", seal }), "iPhone", reach, OURS, () => {}, STAYS)
   expect([fake.lines.dialed(), fake.http.sent()]).toEqual([[`ws://127.0.0.1:8787/r/${ROUTE}/pipe`, `wss://relay.test/r/${ROUTE}/pipe`], []])
 })

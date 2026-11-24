@@ -1,5 +1,6 @@
 import { createContext } from "react"
 
+import { STAYS_LISTED } from "../../../../packages/view/src/phone-line"
 import { Press } from "../kit/primitives"
 import { ROW, SECTION_BODY } from "../settings/row"
 
@@ -23,6 +24,7 @@ export function ThisPhoneSection({ phone }: { readonly phone: ThisPhone }) {
           Forget this pairing
         </Press>
       </p>
+      <p className="m-0 pt-2 text-ui text-muted">{STAYS_LISTED}</p>
     </section>
   )
 }

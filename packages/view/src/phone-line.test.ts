@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { RelayState } from "../../client/src/relay"
-import { deviceNameOf, lineShown, offerShown, outdatedWords, pairingShown, PAIRING_STEPS } from "./phone-line"
+import { deviceNameOf, lineShown, offerShown, outdatedWords, pairingShown, PAIRING_STEPS, STAYS_LISTED, type Held } from "./phone-line"
 
 const RELAY = "https://relay.example:8443"
 
@@ -89,19 +89,31 @@ test("a phone pairs under the name of its kind, and an iPad that says it is a Ma
   ]).toEqual(["iPhone", "iPad", "iPad", "Android phone", "Android tablet", "Phone"])
 })
 
-test("a pairing link that arrives over a kept pairing names both relays and waits for a press; pairing with it, and how that ends, are said over the kept one", () => {
-  const kept = "https://relay.tend.dev"
+test("a pairing link that arrives over a kept pairing names both relays, says the Mac keeps listing this phone, and waits for a press; pairing with it, and how that ends, are said over the kept one", () => {
+  const kept: Held = { kind: "kept", relay: "https://relay.tend.dev" }
   expect([
     offerShown({ kind: "offered", relay: RELAY }, kept),
-    offerShown({ kind: "offered", relay: kept }, kept),
+    offerShown({ kind: "offered", relay: kept.relay }, kept),
     offerShown({ kind: "working", step: "sealing", relay: RELAY }, kept),
     offerShown({ kind: "ended", ended: { kind: "too-long", bytes: 5000 } }, kept),
     offerShown({ kind: "ended", ended: { kind: "denied", why: "that pairing code is spent" } }, kept),
   ]).toEqual([
-    { title: "A pairing link arrived", words: "It would pair this phone through relay.example:8443 instead of relay.tend.dev.", tone: "working", presses: ["replace", "keep"] },
-    { title: "A pairing link arrived", words: "It would pair this phone again through relay.tend.dev.", tone: "working", presses: ["replace", "keep"] },
+    { title: "A pairing link arrived", words: `It would pair this phone through relay.example:8443 instead of relay.tend.dev. ${STAYS_LISTED}`, tone: "working", presses: ["replace", "keep"] },
+    { title: "A pairing link arrived", words: `It would pair this phone again through relay.tend.dev. ${STAYS_LISTED}`, tone: "working", presses: ["replace", "keep"] },
     { title: "Pairing with the new link", words: "Opening a sealed line to the Mac through relay.example:8443.", tone: "working", presses: [] },
     { title: "This phone stays paired as it was", words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone.", tone: "refused", presses: ["close"] },
     { title: "This phone stays paired as it was", words: "The Mac refused the pairing: that pairing code is spent.", tone: "refused", presses: ["close"] },
+  ])
+})
+
+test("a pairing link that arrives while another pairing is on its way names both relays and pairs with it only on a press", () => {
+  expect([
+    offerShown({ kind: "offered", relay: RELAY }, { kind: "pairing", relay: "https://relay.tend.dev" }),
+    offerShown({ kind: "offered", relay: RELAY }, { kind: "none" }),
+    offerShown({ kind: "ended", ended: { kind: "not-a-link" } }, { kind: "pairing", relay: "https://relay.tend.dev" }),
+  ]).toEqual([
+    { title: "A pairing link arrived", words: "It would pair this phone through relay.example:8443 instead of relay.tend.dev.", tone: "working", presses: ["replace", "close"] },
+    { title: "A pairing link arrived", words: "It would pair this phone through relay.example:8443.", tone: "working", presses: ["replace", "close"] },
+    { title: "That link was not used", words: "That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone.", tone: "refused", presses: ["close"] },
   ])
 })

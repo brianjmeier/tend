@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { forgetPairing, memoryKeep, pairFrom, type Pairing } from "../../../../packages/client/src/pairing"
+import { forgetPairing, keepPairing, memoryKeep, pairFrom, type Pairing } from "../../../../packages/client/src/pairing"
 import { LADDER_MS, relayClient, type RelayClient } from "../../../../packages/client/src/relay"
 import { isRefused } from "../../../../packages/client/src/index"
 import { BuildId, TendyId, type DaemonHealth, type LiveLine } from "../../../../packages/protocol/src/index"
@@ -21,6 +21,7 @@ const FOLDER = "/daemon/phone"
 const EMPTY: Data = { roles: [], tendies: [], asks: [], drawn: [], pages: [], threads: [], published: [], waiting: [], machines: [], automations: [], deletions: [] }
 const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("0.1.1+client-test"), startedAt: "2026-11-23T09:00:00.000Z" }
 const OURS = { wire: WIRE_MARK, version: "0.1.1" }
+const STAYS = new AbortController().signal
 const STAND: LiveLine = { kind: "stand", epoch: "e-1", n: 0, page: { rows: [], older: null, newer: null }, open: [], queued: [] }
 
 const turn = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0))
@@ -101,7 +102,7 @@ const sideOf = async (): Promise<Side> => {
 const reach = (side: Side) => ({ lines: side.fake.lines, crypto: side.fake.world.crypto, clock: side.fake.clock })
 
 const paired = async (side: Side): Promise<Pairing> => {
-  const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, memoryKeep(), () => {})
+  const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, () => {}, STAYS)
   if (outcome.kind !== "paired") throw new Error(`the phone did not pair: ${JSON.stringify(outcome)}`)
   return outcome.pairing
 }
@@ -110,8 +111,9 @@ test("a phone pairs from the link the daemon's settings show, keeps the pairing,
   const side = await sideOf()
   const keep = memoryKeep()
   const steps: string[] = []
-  const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, keep, (step) => steps.push(step))
+  const outcome = await pairFrom(await side.link(), "iPhone", reach(side), OURS, (step) => steps.push(step), STAYS)
   if (outcome.kind !== "paired") throw new Error(JSON.stringify(outcome))
+  keepPairing(keep, outcome.pairing)
   const client = side.client(outcome.pairing)
   const listed = await client.call("tendies.list", {})
   const seen: Data[] = []
@@ -132,24 +134,21 @@ test("a phone pairs from the link the daemon's settings show, keeps the pairing,
   side.owner.stop()
 })
 
-test("a pairing code is refused in the daemon's words when it is spent, wrong or out of time, and nothing is kept", async () => {
+test("a pairing code is refused in the daemon's words when it is spent, wrong or out of time", async () => {
   const side = await sideOf()
   const link = await side.link()
-  const keep = memoryKeep()
-  const first = await pairFrom(link, "iPhone", reach(side), OURS, keep, () => {})
-  keep.clear()
-  const spent = await pairFrom(link, "iPad", reach(side), OURS, keep, () => {})
+  const first = await pairFrom(link, "iPhone", reach(side), OURS, () => {}, STAYS)
+  const spent = await pairFrom(link, "iPad", reach(side), OURS, () => {}, STAYS)
   const read = readPairingLink(await side.link())!
-  const wrong = await pairFrom(pairingLinkOf({ ...read, code: read.code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA" }), "iPad", reach(side), OURS, keep, () => {})
+  const wrong = await pairFrom(pairingLinkOf({ ...read, code: read.code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA" }), "iPad", reach(side), OURS, () => {}, STAYS)
   const late = await side.link()
   side.fake.clock.hold(PAIRING_MS)
-  const timedOut = await pairFrom(late, "iPad", reach(side), OURS, keep, () => {})
-  expect([first.kind, spent, wrong.kind, timedOut, keep.text()]).toEqual([
+  const timedOut = await pairFrom(late, "iPad", reach(side), OURS, () => {}, STAYS)
+  expect([first.kind, spent, wrong.kind, timedOut]).toEqual([
     "paired",
     { kind: "denied", why: "that pairing code is spent: start pairing again in the daemon's settings" },
     "denied",
     { kind: "denied", why: "there is no pairing code now: start pairing again in the daemon's settings" },
-    null,
   ])
   expect(PAIRING_TRIES).toBeGreaterThan(1)
   side.owner.stop()

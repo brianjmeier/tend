@@ -49,6 +49,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
   const known = new Set<string>([device.publicJwk.x!])
   let spent = false
   let silent: Quiet = null
+  const heldBack: Array<() => Promise<void>> = []
 
   const answer = (_url: string, far: FarEnd) => {
     pipes += 1
@@ -83,8 +84,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     }
     const control = async (text: string): Promise<void> => {
       const said = readLineAsk(text)
-      if (silent === "health" && said?.kind === "request") return
-      if (silent === "proof" && (said?.kind === "prove" || said?.kind === "pair")) return
+      if ((silent === "health" && said?.kind === "request") || (silent === "proof" && (said?.kind === "prove" || said?.kind === "pair"))) return void heldBack.push(() => control(text))
       if (said?.kind === "request" && said.bytes === 0) return served(said, "")
       if (said?.kind === "request") return void filling.set(said.id, { asked: said, pieces: [], have: 0 })
       if (said?.kind === "pair") {
@@ -152,6 +152,7 @@ export const sceneDaemon = async (fake: FakeWorld, scene: Scene, held: readonly 
     answering,
     quiet: (stage) => {
       silent = stage
+      if (stage === null) heldBack.splice(0).forEach((again) => void again())
     },
   }
 }

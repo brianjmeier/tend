@@ -74,7 +74,7 @@ export type Paired =
 
 export type PairStep = "dialling" | Stage
 
-export const pairFrom = async (link: string, name: string, reach: Reach, ours: WireOurs, keep: Keep, step: (step: PairStep) => void): Promise<Paired> => {
+export const pairFrom = async (link: string, name: string, reach: Reach, ours: WireOurs, step: (step: PairStep) => void, stop: AbortSignal): Promise<Paired> => {
   const read = linkRead(link)
   if (read.kind !== "link") return read
   const named = name.trim()
@@ -83,11 +83,9 @@ export const pairFrom = async (link: string, name: string, reach: Reach, ours: W
   step("dialling")
   const key: KeyPair = await reach.crypto.mint("sign")
   const place = { relay: read.link.relay, route: read.link.route, seal: read.link.seal }
-  const opening = await openLine(reach, place, key, { kind: "pair", code: read.link.code, name: named }, ours, step, new AbortController().signal)
+  const opening = await openLine(reach, place, key, { kind: "pair", code: read.link.code, name: named }, ours, step, stop)
   if (opening.kind === "denied") return { kind: "denied", why: opening.why }
   if (opening.kind === "down") return { kind: "down", down: opening.down }
   opening.line.close()
-  const paired: Pairing = { ...place, key, device: opening.admitted.device, name: opening.admitted.name }
-  keepPairing(keep, paired)
-  return { kind: "paired", pairing: paired }
+  return { kind: "paired", pairing: { ...place, key, device: opening.admitted.device, name: opening.admitted.name } }
 }

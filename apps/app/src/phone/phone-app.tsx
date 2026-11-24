@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
-import { forgetPairing, keptPairing, linkRead, pairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
+import { forgetPairing, keepPairing, keptPairing, linkRead, pairFrom, type Keep, type Pairing } from "../../../../packages/client/src/pairing"
 import { relayClient, type RelayClient, type RelayReach, type RelayState } from "../../../../packages/client/src/relay"
 import { PHONE_CALLS } from "../../../../packages/protocol/src/phone"
 import type { WireOurs } from "../../../../packages/protocol/src/wire"
 import { offeredBy, type Offered } from "../../../../packages/view/src/offered"
-import { lineShown, offerShown, PAIRING_STEPS, pairingShown, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress } from "../../../../packages/view/src/phone-line"
+import { lineShown, offerShown, PAIRING_STEPS, pairingShown, type Held, type LineShown, type Offer, type OfferPress, type OfferShown, type Pairing as PairingProgress } from "../../../../packages/view/src/phone-line"
 import type { Clock } from "../../../../packages/world/src/index"
 import type { Every } from "../conversation/transcript"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -176,6 +176,12 @@ function OfferSheet({ shown, onPress }: { readonly shown: OfferShown; readonly o
   )
 }
 
+const heldOf = (pairing: Pairing | null, progress: PairingProgress | null): Held => {
+  if (pairing !== null) return { kind: "kept", relay: pairing.relay }
+  if (progress?.kind === "working") return { kind: "pairing", relay: progress.relay }
+  return { kind: "none" }
+}
+
 export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden }: PhoneAppProps) {
   const [pairing, setPairing] = useState<Pairing | null>(() => keptPairing(keep))
   const [progress, setProgress] = useState<PairingProgress | null>(null)
@@ -183,24 +189,39 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   const [client, setClient] = useState<RelayClient | null>(null)
   const paired = pairing !== null
 
+  const flight = useRef<AbortController | null>(null)
+
   const pairWith = useCallback(
-    (link: string, show: (progress: PairingProgress | null) => void): void => {
+    (link: string, show: (progress: PairingProgress | null) => void, replaces: boolean): void => {
       const read = linkRead(link)
       if (read.kind !== "link") return show({ kind: "ended", ended: read })
+      flight.current?.abort()
+      const mine = new AbortController()
+      flight.current = mine
       const { relay } = read.link
-      show({ kind: "working", step: "dialling", relay })
-      void pairFrom(link, name, reach, ours, keep, (step) => show({ kind: "working", step, relay })).then((outcome) => {
+      const shownIfMine = (progress: PairingProgress): void => {
+        if (flight.current === mine) show(progress)
+      }
+      shownIfMine({ kind: "working", step: "dialling", relay })
+      void pairFrom(link, name, reach, ours, (step) => shownIfMine({ kind: "working", step, relay }), mine.signal).then((outcome) => {
+        if (flight.current !== mine) return
+        flight.current = null
         if (outcome.kind !== "paired") return show({ kind: "ended", ended: outcome })
+        const kept = keptPairing(keep)
         show(null)
+        if (kept !== null && !replaces) return setPairing(kept)
+        keepPairing(keep, outcome.pairing)
         setPairing(outcome.pairing)
       })
     },
     [keep, name, ours, reach],
   )
 
+  useEffect(() => () => flight.current?.abort(), [])
+
   const linkArrived = useCallback(
     (link: string): void => {
-      if (!paired) return pairWith(link, setProgress)
+      if (!paired && flight.current === null) return pairWith(link, setProgress, false)
       const read = linkRead(link)
       setArrived({ link, offer: read.kind === "link" ? { kind: "offered", relay: read.link.relay } : { kind: "ended", ended: read } })
     },
@@ -238,15 +259,27 @@ export function PhoneApp({ keep, reach, ours, name, links, clock, every, garden 
   const pressed = (press: OfferPress): void => {
     if (arrived === null || press !== "replace") return setArrived(null)
     const { link } = arrived
-    pairWith(link, (shown) => setArrived(shown === null ? null : { link, offer: shown }))
+    if (pairing === null) {
+      setArrived(null)
+      return pairWith(link, setProgress, false)
+    }
+    pairWith(link, (shown) => setArrived(shown === null ? null : { link, offer: shown }), true)
   }
 
-  if (pairing === null) return <PairingScreen progress={progress} onLink={(link) => pairWith(link, setProgress)} />
+  const offerSheet = arrived === null ? null : <OfferSheet shown={offerShown(arrived.offer, heldOf(pairing, progress))} onPress={pressed} />
+
+  if (pairing === null)
+    return (
+      <>
+        <PairingScreen progress={progress} onLink={linkArrived} />
+        {offerSheet}
+      </>
+    )
   if (client === null) return null
   return (
     <>
       <Paired key={pairing.device + pairing.route} client={client} pairing={pairing} clock={clock} every={every} garden={garden} onForget={forget} />
-      {arrived === null ? null : <OfferSheet shown={offerShown(arrived.offer, pairing.relay)} onPress={pressed} />}
+      {offerSheet}
     </>
   )
 }
