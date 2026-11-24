@@ -111,6 +111,29 @@ function LineWords({ shown, heading, onTry, onPair }: { readonly shown: LineShow
   )
 }
 
+function LeaveLine({ words, onLeave }: { readonly words: PhoneWords; readonly onLeave: () => Promise<void> }) {
+  const [leaving, setLeaving] = useState(false)
+  const leave = (): void => {
+    setLeaving(true)
+    void onLeave()
+  }
+  return (
+    <>
+      <span>
+        <button type="button" disabled={leaving} className={pressClass("quiet")} onClick={leave}>
+          <Icon name="trash" size={14} />
+          Forget this pairing
+        </button>
+      </span>
+      {leaving ? (
+        <p role="status" className="m-0 text-ui text-muted">
+          {words.leaving}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 const useTicking = (clock: Clock, every: Every, state: RelayState): number => {
   const [now, setNow] = useState(() => clock.now())
   useEffect(() => setNow(clock.now()), [clock, state])
@@ -129,6 +152,7 @@ function Paired({ words, client, pairing, clock, every, garden, onForget, onLeav
     return (
       <main data-app="" data-phone-line="" className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}>
         <LineWords shown={shown} heading="h1" onTry={client.again} onPair={onForget} />
+        {shown.press === "pair" ? null : <LeaveLine words={words} onLeave={onLeave} />}
       </main>
     )
   return (

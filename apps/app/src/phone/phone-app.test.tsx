@@ -435,6 +435,21 @@ describe("the phone with a pairing", () => {
     expect(keep.text()).toBeNull()
   })
 
+  test("a kept pairing whose Mac never answers offers “Try now” first and “Forget this pairing” beside it, and forgetting ends on the pairing screen saying the Mac may still list it", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const daemon = await sceneDaemon(fake, { reachable: false, script: SCRIPT, stream: [fixture()], live: [] }, [])
+    const keep = memoryKeep()
+    keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" })
+    render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} name="iPhone" links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
+    await waitFor(() => expect(body().getByRole("heading", { level: 1 }).textContent).toBe("The relay cannot be reached"))
+    expect(body().getAllByRole("button").map((press) => press.textContent)).toEqual(["Try now", "Forget this pairing"])
+    fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
+    await waitFor(() => expect(body().getByText(PHONE_WORDS.leaving)).toBeDefined())
+    act(() => fake.clock.advance(UNPAIR_MS))
+    await waitFor(() => expect(body().getByRole("status").textContent).toBe(UNCONFIRMED))
+    expect([keep.text(), body().getByRole("heading", { level: 1 }).textContent]).toEqual([null, "Pair this phone with Tend"])
+  })
+
   test("a Mac on another wire is the one sentence that says which side is behind", async () => {
     await mounted(true, { wire: "aaaaaaaaaaaaa", version: "0.1.0" })
     await waitFor(() => expect(body().getByRole("heading", { name: "This phone and the Mac speak different versions" })).toBeDefined())
