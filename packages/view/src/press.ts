@@ -1,4 +1,4 @@
-import { filledInput, inputFieldsOf, isDrawn, unseenEscaped, type DrawnView, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type UndrawnKind, type View } from "../../protocol/src/index"
+import { filledInput, inputFieldsOf, isDrawn, unseenEscaped, type DrawnKind, type DrawnView, type GridRow, type InputField, type Json, type Press, type PressGlyph, type RegionId, type Subject, type UndrawnKind, type View } from "../../protocol/src/index"
 
 export const SHORT_INPUT = 80
 
@@ -20,7 +20,7 @@ export type GridHead = { readonly label: string; readonly beside: readonly Piece
 
 export type GridLine = { readonly header: string; readonly beside: readonly Piece[]; readonly cells: readonly (readonly Piece[])[]; readonly press: PressShown | null; readonly menu: readonly PressShown[] }
 
-export type Leaf = Extract<View, { readonly kind: "heading" | "prose" | "word" | "note" | "chip" | "progress" | "timeLeft" | "opens" }>
+export type Leaf = Extract<View, { readonly kind: Exclude<DrawnKind, "stack" | "row" | "card" | "list" | "press" | "grid"> }>
 
 export type Piece =
   | Leaf
