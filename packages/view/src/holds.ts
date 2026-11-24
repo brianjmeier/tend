@@ -74,7 +74,7 @@ const holdingOf = (words: HoldsWords, tendy: Tendy, name: string): HoldingView =
   return { ...shown, held: heldOf(words, role, tendy.holds.toolkits), stopped: stoppedOf(words, tendy.holds, name), listeners: tendy.holds.listeners.map((ran) => listenerOf(belongs, ran, words.now)) }
 }
 
-const saidOf = (listening: boolean): string | null => (listening ? null : "Nothing here runs on the clock.")
+const saidOf = (listening: boolean): string | null => (listening ? null : "No Tendy here has a listener.")
 
 export const holdsViewOf = (words: HoldsWords, owner: Tendy, inside: readonly Tendy[]): HoldsView => {
   const shown = [holdingOf(words, owner, words.garden), ...inside.map((tendy) => holdingOf(words, tendy, tendy.name))]

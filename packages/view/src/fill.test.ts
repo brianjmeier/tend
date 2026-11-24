@@ -884,7 +884,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       [null, null, null, null],
       [null, null, "Automations are off in a garden not listed here, so ember's listeners do not look.", null],
     ])
-    expect(viewOf(filled(holding(data, EMBER, { ...ember, listeners: [] }), opened(FERN)), "holds", "holds").says).toBe("Nothing here runs on the clock.")
+    expect(viewOf(filled(holding(data, EMBER, { ...ember, listeners: [] }), opened(FERN)), "holds", "holds").says).toBe("No Tendy here has a listener.")
   })
 
   test("a garden whose name is not known is said to be not listed here, never by its id", () => {
@@ -902,6 +902,6 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
     const data = fixture()
     const home = onBoard(data, JUNIPER, withRegions(boardOf(data, HOME)!, [HOLDS]))
     const view = viewOf(filled(home, HOME), "holds", "holds")
-    expect([view.tendies.map((one) => one.name), view.says]).toEqual([["Home", "moss", "fern"], "Nothing here runs on the clock."])
+    expect([view.tendies.map((one) => one.name), view.says]).toEqual([["Home", "moss", "fern"], "No Tendy here has a listener."])
   })
 })

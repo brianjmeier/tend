@@ -90,7 +90,7 @@ describe("the region of what a garden's Tendies hold", () => {
   })
 
   test("a garden where nothing listens says so in words", () => {
-    const { getByText } = drawn({ says: "Nothing here runs on the clock.", tendies: [VIEW.tendies[0]!] })
-    expect(getByText("Nothing here runs on the clock.")).toBeTruthy()
+    const { getByText } = drawn({ says: "No Tendy here has a listener.", tendies: [VIEW.tendies[0]!] })
+    expect(getByText("No Tendy here has a listener.")).toBeTruthy()
   })
 })
