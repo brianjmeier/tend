@@ -15,7 +15,6 @@ import {
   supervisorsOver,
   tendyCaller,
   toolkitCaller,
-  treeBelow,
   unheardWords,
   weigh,
   type Admit,
@@ -495,7 +494,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const answer = await called(personCaller(tendy), tool, input, { kind: "pressed", pressed }, from)
     const ended = pressEndedOf(answer)
     await keepPressed(tendy, { pressed, ended })
-    if (ended.kind === "ran") [tendy, ...treeBelow(lookup.now(), tendy).map((entry) => entry.id)].forEach((heard) => judged.pressed(heard))
+    if (ended.kind === "ran") judged.pressed(tendy)
     return answer
   }
 
