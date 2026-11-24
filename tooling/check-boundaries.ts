@@ -73,6 +73,8 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
   const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
   const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/") || specifier.startsWith("@mermaid-js/")
+  const cloudflareWorker = "apps/relay/src/worker.ts"
+  const isCloudflare = (specifier: string) => specifier.startsWith("cloudflare:") || specifier.startsWith("@cloudflare/") || specifier === "wrangler"
   const violations: string[] = []
   const graph = new Map<string, string[]>()
   for (const file of [...sources, ...runtimeOnly]) {
@@ -83,6 +85,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
     const check = (specifier: string, typeOnly: boolean) => {
       if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
       if (isMermaid(specifier) && name !== mermaidLoader) violations.push(`${name}: only ${mermaidLoader} may import ${specifier}`)
+      if (isCloudflare(specifier) && name !== cloudflareWorker) violations.push(`${name}: only ${cloudflareWorker} may import ${specifier}`)
       if (!sourceSet.has(file)) return
       if (specifier.startsWith("@tauri-apps/") && !name.startsWith("apps/desktop/") && !name.startsWith("apps/mobile/")) violations.push(`${name}: native implementation imports ${specifier}`)
       if (!specifier.startsWith(".")) return
@@ -91,6 +94,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (target === undefined) return
       const targetName = relative(root, target)
       if (!typeOnly) edges.push(target)
+      if (targetName === cloudflareWorker) violations.push(`${name}: imports ${cloudflareWorker}, which only Cloudflare runs`)
       if (name.startsWith("packages/") && targetName.startsWith("apps/")) violations.push(`${name}: shared code imports application ${targetName}`)
       if (name.startsWith("packages/kit/") && targetName.startsWith("packages/renderer/")) violations.push(`${name}: public kit imports application renderer ${targetName}`)
       if (name.startsWith("apps/daemon/") && /^apps\/(desktop|mobile|relay)\//.test(targetName)) violations.push(`${name}: daemon imports another runtime ${targetName}`)

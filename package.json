@@ -12,6 +12,7 @@
     "open:phone-sim": "bun run apps/phone/src/main.ts open",
     "install:gardens": "bun run apps/install/src/main.ts",
     "rollback:gardens": "bun run apps/install/src/rollback-main.ts",
+    "relay": "bun apps/relay/src/main.ts",
     "test": "bun test ./apps ./packages ./roles ./toolkits ./tests ./tooling",
     "test:shell": "bun run build:page && cargo test --manifest-path native/shell/Cargo.toml",
     "check:shell": "bun run build:page && cargo clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings",

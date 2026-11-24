@@ -345,3 +345,20 @@ test("a role's file that imports another role's file or a toolkit's file with im
 test("the roles in the tree and in tests/own keep apart: no rule about roles fails on them", async () => {
   expect((await check(repository)).violations.filter((one) => /^(roles|tests\/own\/roles)\//.test(one))).toEqual([])
 })
+
+test("the relay knows Cloudflare in its Worker alone: nothing else imports Cloudflare's modules, and no module imports the Worker", async () => {
+  const root = await tree({
+    "apps/relay/src/worker.ts": `import { DurableObject } from "cloudflare:workers"\nimport { core } from "./core"\nexport const door = [DurableObject, core]\n`,
+    "apps/relay/src/core.ts": `export const core = 1\n`,
+    "apps/relay/src/program.ts": `import { door } from "./worker"\nexport const program = door\n`,
+    "apps/relay/src/env.ts": `import { env } from "cloudflare:workers"\nexport const read = env\n`,
+    "packages/protocol/src/relay.ts": `import type { Rule } from "@cloudflare/workers-types"\nexport type Kept = Rule\n`,
+    "apps/relay/src/worker.test.ts": `import { door } from "./worker"\nexport const tested = door\n`,
+  })
+  const result = await check(root)
+  expect(result.violations).toEqual([
+    "apps/relay/src/env.ts: only apps/relay/src/worker.ts may import cloudflare:workers",
+    "apps/relay/src/program.ts: imports apps/relay/src/worker.ts, which only Cloudflare runs",
+    "packages/protocol/src/relay.ts: only apps/relay/src/worker.ts may import @cloudflare/workers-types",
+  ])
+})

@@ -1,0 +1,9 @@
+**
+!apps/relay/src/main.ts
+!apps/relay/src/program.ts
+!apps/relay/src/core.ts
+!packages/protocol/src/*.ts
+!packages/world/src/*.ts
+**/*.test.ts
+packages/world/src/fake.ts
+packages/world/src/contract.ts
