@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { LINE_REQUEST_BYTES_BOUND, linePieces, pairingLinkOf, readLineAsk, readLineTold, readPairingLink, type PairingLink, mayNotCall, refusedAtTheDoor } from "./phone"
+import { LINE_REQUEST_BYTES_BOUND, linePieces, pairingLinkOf, readLineAsk, readLineTold, readPairingLink, type PairingLink, mayNotCall, refusedAtTheDoor, PHONE_NOT_PAIRED, PHONE_REVOKED, PHONE_UNPAIRED } from "./phone"
 import { decodePlain, SEAL_FRAME_BOUND } from "./seal"
 
 const LINK: PairingLink = { relay: "https://relay.example", route: "abcdefghijklmnopqrstuvwxyz", code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" }
@@ -49,4 +49,8 @@ test("bytes larger than a sealed frame go in pieces that each fit one, and join 
 
 test("the door's refusal of a call a phone may not make is one sentence, made and recognised in one place", () => {
   expect([mayNotCall("palette.history"), refusedAtTheDoor(mayNotCall("palette.history")), refusedAtTheDoor(mayNotCall("")), refusedAtTheDoor("palette.history is not one a phone may call."), refusedAtTheDoor("the credential is not the app's")]).toEqual(["palette.history is not one a phone may call", true, false, false, false])
+})
+
+test("what a phone is told of its pairing says nothing of lines, proofs, seals, daemons or pipes", () => {
+  expect([PHONE_UNPAIRED, PHONE_REVOKED, PHONE_NOT_PAIRED].filter((said) => /line|prov|seal|daemon|pipe/i.test(said))).toEqual([])
 })
