@@ -14,7 +14,7 @@ import { tendyCaller, type Caller, type GatedCall, type MadeBy, type RosterEntry
 import { openTend, TOOL_DEADLINE_MS, type Tend } from "../../../../packages/tend/src/tend"
 import { fakeIsolate, fakeLookup, fakeRoster, type FakeIsolate, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { localMachine, type MachineId } from "../../../../packages/world/src/index"
+import { localMachine, stampOf, type MachineId } from "../../../../packages/world/src/index"
 import gardener from "../../../../tests/acceptance/code/roles/gardener"
 import pantry from "../../../../tests/acceptance/code/toolkits/pantry"
 import type { Registry } from "../registry/index"
@@ -356,7 +356,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     const d = await daemonOf(registryOf([tally("v1", t, "look")], [picking(GARDENER, []), picking("stocker", ["tally.count"]), picking("idler", [])]))
     await stepped(d, MINUTE + MINUTE / 2)
     expect(t.looks).toHaveLength(1)
-    expect(partsOn(d, STOCKER)).toEqual([partKey(["listeners", "tools", STOCKER, "tally", "look"])])
+    expect(partsOn(d, STOCKER)).toEqual([partKey(["listeners", "ran", STOCKER, "tools", "tally", "look"]), partKey(["listeners", "tools", STOCKER, "tally", "look"])])
     const before = d.commits()
     d.roster.put({ ...stocker, role: RoleId.spelled("idler") })
     await settle()
@@ -545,7 +545,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await d.stop()
   })
 
-  test("a published value is read at start, after a reload and on its schedule; only a change moves the pulse", async () => {
+  test("a published value is read at start, after a reload and on its schedule; only a change of it, or a look, moves the pulse", async () => {
     const t = tallied()
     const d = await daemonOf(tallyCode(t))
     t.answer = async () => null
@@ -553,15 +553,15 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     const started = d.touches()
     expect(started).toBe(1)
     await stepped(d, MINUTE)
-    expect(d.touches()).toBe(started)
+    expect(d.touches()).toBe(started + 1)
     await d.calls.call(STOCKER, "tally.count", {}, null)
     t.read = async () => ({ n: 5 })
     await stepped(d, MINUTE)
-    expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 5 }, started + 1])
+    expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 5 }, started + 3])
     t.read = async () => ({ n: 6 })
     d.use(tallyCode(t))
     await settle()
-    expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 6 }, started + 2])
+    expect([valueOf(d, "tally.count"), d.touches()]).toEqual([{ n: 6 }, started + 4])
     expect(d.schedule.published()[0]?.at).toBe(new Date(FAKE_START + 2 * MINUTE).toISOString())
     await d.stop()
   })
@@ -645,6 +645,58 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
   })
 })
 
+
+describe("what a listener last did, kept beside its last look", () => {
+  const LOOK = "tally.look"
+  const ranAt = (minutes: number): string => stampOf(FAKE_START + minutes * MINUTE)
+
+  test("a listener says when it last looked, last acted and last failed with the failure's words, and each of them moves the pulse", async () => {
+    const t = tallied()
+    t.read = async () => ({ n: 0 })
+    const d = await daemonOf(tallyCode(t))
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: null, acted: null, failed: null }])
+    await stepped(d, MINUTE)
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: ranAt(1), acted: ranAt(1), failed: null }])
+    t.answer = async () => null
+    const quiet = d.touches()
+    await stepped(d, MINUTE)
+    expect([d.schedule.ran(STOCKER), d.touches()]).toEqual([[{ listener: LOOK, looked: ranAt(2), acted: ranAt(1), failed: null }], quiet + 1])
+    t.answer = async () => true
+    t.then = async () => {
+      throw new Error("the jar broke")
+    }
+    await stepped(d, MINUTE)
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: ranAt(3), acted: ranAt(3), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
+    t.then = async () => {}
+    await stepped(d, MINUTE)
+    expect(d.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: ranAt(4), acted: ranAt(4), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
+    expect(d.schedule.ran(HOME)).toEqual([])
+    await d.stop()
+  })
+
+  test("what a listener last did is on the state document: it survives a stop and a start, and goes with its Tendy in the one write that takes its look", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([entry(HOME, GARDENER, null), stocker])
+    const first = await startOn(fake, roster, tallyCode(tallied()), YOLO)
+    await stepped(first, MINUTE)
+    await first.stop()
+    const second = await startOn(fake, roster, tallyCode(tallied()), YOLO)
+    expect(second.schedule.ran(STOCKER)).toEqual([{ listener: LOOK, looked: ranAt(1), acted: ranAt(1), failed: null }])
+    const before = second.commits()
+    second.roster.remove(STOCKER)
+    await settle()
+    expect([second.commits() - before, partsOn(second, STOCKER), second.schedule.ran(STOCKER)]).toEqual([1, [], []])
+    await second.stop()
+  })
+
+  test("while automations are off a listener looks at nothing, so it keeps no look, no act and no failure", async () => {
+    const t = tallied()
+    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker]), tallyCode(t), { ...YOLO, automations: () => "off" })
+    await stepped(d, 3 * MINUTE)
+    expect([t.looks, d.schedule.ran(STOCKER)]).toEqual([[], [{ listener: LOOK, looked: null, acted: null, failed: null }]])
+    await d.stop()
+  })
+})
 
 const FERN = TendyId.spelled("t-fern")
 const MOSS = TendyId.spelled("t-moss")
@@ -1100,8 +1152,8 @@ describe("a listener a Tendy writes for itself", () => {
     expect(r.whens).toHaveLength(1)
     await stepped(second, STEP)
     expect(r.whens.map((one) => one.at)).toEqual([FAKE_START + MINUTE, FAKE_START + 2 * MINUTE])
-    expect(listenerParts(second.writer.doc(), FERN)).toEqual(expect.arrayContaining([lookPart(FERN, "ci" as never), writtenPart(FERN, "ci" as never), partKey(["listeners", "store", FERN, "ci"]), partKey(["listeners", "store", FERN, "seen"])]))
-    expect(listenerParts(second.writer.doc(), FERN)).toHaveLength(4)
+    expect(listenerParts(second.writer.doc(), FERN)).toEqual(expect.arrayContaining([lookPart(FERN, "ci" as never), writtenPart(FERN, "ci" as never), partKey(["listeners", "ran", FERN, "written", "ci"]), partKey(["listeners", "store", FERN, "ci"]), partKey(["listeners", "store", FERN, "seen"])]))
+    expect(listenerParts(second.writer.doc(), FERN)).toHaveLength(5)
     await second.stop()
   })
 

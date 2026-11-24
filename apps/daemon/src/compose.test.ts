@@ -5710,13 +5710,14 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
       },
       (seen) => seen !== null && seen > 0,
     )
-    const after = await next()
+    const stockedIn = (data: Data): number => decoded(stocked, data.published.find((one) => one.name === STOCKED)?.value).items.length
+    const after = await until(next, (data) => stockedIn(data) > 0)
     await reader.cancel()
     const launches = daemon.program.launches().length
     await daemon.stop()
     expect(first.published.map((one) => one.name)).toEqual([STOCKED])
     expect(jars).toBeGreaterThan(0)
-    expect(decoded(stocked, after.published.find((one) => one.name === STOCKED)?.value).items.length).toBeGreaterThan(0)
+    expect(stockedIn(after)).toBeGreaterThan(0)
     expect(launches).toBe(0)
   })
 
@@ -6436,7 +6437,7 @@ export default defineRole({
     expect(atsOf(marks, watcher).map((at) => Math.floor((at - started) / MINUTE_MS))).toEqual([1, 2])
     expect(data.pages).toEqual([{ tendy: watcher, page: PageId.spelled("watch"), format: "markdown", revision: 1 }])
     expect(page).toEqual({ revision: 1, body: { kind: "markdown", markdown: "looked" } })
-    expect(parts.map((held) => listenerPartsOf(held, watcher))).toEqual([[], [partKey(["listeners", "roles", watcher, "watcher", "watch"]), partKey(["listeners", "tools", watcher, "mark", "beat"])]])
+    expect(parts.map((held) => listenerPartsOf(held, watcher))).toEqual([[], [partKey(["listeners", "ran", watcher, "roles", "watcher", "watch"]), partKey(["listeners", "ran", watcher, "tools", "mark", "beat"]), partKey(["listeners", "roles", watcher, "watcher", "watch"]), partKey(["listeners", "tools", watcher, "mark", "beat"])]])
     expect([atsOf(atHome, watcher), rows.filter((row) => row.kind === "person" || row.kind === "mail")]).toEqual([[], []])
     expect(pair.reports).toEqual([])
   }, 30_000)
@@ -6630,7 +6631,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     await tool(daemon, tendyToken(daemon, 0), "tendy.listen", LISTENER)
     await steppedUntil(clock, () => lettersTo(daemon, builder, "time to merge"), (seen) => seen.length >= 1, 3 * 60)
     const listenerParts = async (): Promise<readonly string[]> => (await partsOf(daemon)).filter((part) => part.startsWith("listeners/") && part.includes(builder)).sort()
-    const kept = [`listeners/looks/${builder}/ci-green`, `listeners/store/${builder}/looks`, `listeners/written/${builder}/ci-green`]
+    const kept = [`listeners/looks/${builder}/ci-green`, `listeners/ran/${builder}/written/ci-green`, `listeners/store/${builder}/looks`, `listeners/written/${builder}/ci-green`]
     const before = await until(listenerParts, (seen) => kept.every((part) => seen.includes(part)))
     const ended = await rpc(daemon, "tendies.end", daemon.app, { tendy: builder, why: "done with it" })
     const forgotten = await rpc(daemon, "tendies.forget", daemon.app, { tendy: builder })

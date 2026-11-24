@@ -1,4 +1,4 @@
-import type { Answer, Automations, Json, Published as PublishedLine, TendyId } from "../../../../packages/protocol/src/index"
+import { isRecord, type Answer, type Automations, type Json, type ListenerFailed, type ListenerRan, type Published as PublishedLine, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener } from "../../../../packages/tend/src/declare"
 import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
@@ -6,7 +6,7 @@ import { sourceName, type CallName, type ToolkitId } from "../../../../packages/
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
 import { runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import type { ListenerSource } from "../../../../packages/tend/src/work"
-import { nowAt, within, type World } from "../../../../packages/world/src/index"
+import { nowAt, stampOf, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
@@ -40,6 +40,7 @@ export type ListenersOptions = {
 
 export type Listeners = {
   published(): readonly PublishedLine[]
+  ran(tendy: TendyId): readonly ListenerRan[]
   reload(): void
   changed(): void
   stop(): void
@@ -47,7 +48,7 @@ export type Listeners = {
 
 type Looker = { readonly kind: "tendy"; readonly entry: RosterEntry; readonly from: From }
 
-type Listening = { readonly kind: "listener"; readonly key: string; readonly named: string; readonly looker: Looker; readonly every: number; readonly listener: Listener; readonly part: PartKey; readonly retired: PartKey | null }
+type Listening = { readonly kind: "listener"; readonly key: string; readonly named: string; readonly looker: Looker; readonly every: number; readonly listener: Listener; readonly part: PartKey; readonly ran: PartKey; readonly retired: PartKey | null }
 
 type Publishing = { readonly kind: "publish"; readonly key: string; readonly toolkit: ToolkitId; readonly named: string; readonly every: number; readonly published: Published }
 
@@ -63,7 +64,32 @@ type Refused = { readonly call: CallName; readonly why: string }
 
 const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const
 
-const KINDS = [KEPT_UNDER.role, KEPT_UNDER.toolkit, "picks", "written", "looks", "store"]
+const RAN = "ran"
+
+const KINDS = [KEPT_UNDER.role, KEPT_UNDER.toolkit, "picks", "written", "looks", "store", RAN]
+
+type Failed = { readonly at: number; readonly what: string; readonly why: string }
+
+type Ran = { readonly looked: number | null; readonly acted: number | null; readonly failed: Failed | null }
+
+const NOTHING_RAN: Ran = { looked: null, acted: null, failed: null }
+
+const instantIn = (value: Json | undefined): number | null => (typeof value === "number" ? value : null)
+
+const failedIn = (value: Json | undefined): Failed | null => {
+  if (value === undefined || !isRecord(value) || typeof value.at !== "number" || typeof value.what !== "string" || typeof value.why !== "string") return null
+  return { at: value.at, what: value.what, why: value.why }
+}
+
+const ranIn = (value: Json | null): Ran => (isRecord(value) ? { looked: instantIn(value.looked), acted: instantIn(value.acted), failed: failedIn(value.failed) } : NOTHING_RAN)
+
+const ranJson = (ran: Ran): Json => ({ looked: ran.looked, acted: ran.acted, failed: ran.failed })
+
+const stampedOr = (at: number | null): string | null => (at === null ? null : stampOf(at))
+
+const failedShown = (failed: Failed | null): ListenerFailed | null => (failed === null ? null : { at: stampOf(failed.at), what: failed.what, why: failed.why })
+
+const ranShown = (named: string, ran: Ran): ListenerRan => ({ listener: named, looked: stampedOr(ran.looked), acted: stampedOr(ran.acted), failed: failedShown(ran.failed) })
 
 const idOf = (from: Exclude<From, { readonly kind: "written" }>): string => (from.kind === "role" ? from.role : from.toolkit)
 
@@ -80,6 +106,7 @@ const listening = (entry: RosterEntry, from: Exclude<From, { readonly kind: "wri
   every: listener.every,
   listener,
   part: partKey(["listeners", KEPT_UNDER[from.kind], entry.id, idOf(from), listener.id]),
+  ran: partKey(["listeners", RAN, entry.id, KEPT_UNDER[from.kind], idOf(from), listener.id]),
   retired: from.kind === "toolkit" ? partKey(["listeners", from.toolkit, listener.id]) : null,
 })
 
@@ -105,6 +132,7 @@ const writing = (entry: RosterEntry, source: ListenerSource, isolate: Isolate): 
     },
   },
   part: lookPart(entry.id, source.id),
+  ran: partKey(["listeners", RAN, entry.id, "written", source.id]),
   retired: null,
 })
 
@@ -159,10 +187,20 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const unheard = new Set<string>()
   let stopped = false
 
+  const noted = (unit: Listening, change: (ran: Ran) => Ran): void => {
+    void writer
+      .commit((doc) => new Map([[unit.ran, ranJson(change(ranIn(doc.part(unit.ran))))]]))
+      .then(touched)
+      .catch((error: unknown) => report(`the listener ${titleOf(unit)} could not keep what it last did`, error))
+  }
+
   const failed = (unit: Listening, what: string, error: unknown): void => {
     report(`the listener ${titleOf(unit)} ${what}`, error)
     const looker = unit.looker
-    if (!units.has(unit.key) || failing.has(unit.key)) return
+    if (!units.has(unit.key)) return
+    const at = clock.now()
+    noted(unit, (ran) => ({ ...ran, failed: { at, what, why: wordsOf(error) } }))
+    if (failing.has(unit.key)) return
     failing.add(unit.key)
     void tell(looker.entry.id, toldWords(looker.from, unit.named, what, error))
       .then((answer) => {
@@ -228,6 +266,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   const afterThen = (unit: Listening, ran: Promise<Awaited<ReturnType<typeof runThen>>>, refusals: readonly Refused[]): void => {
     running.add(unit.key)
+    const at = clock.now()
+    noted(unit, (was) => ({ ...was, acted: at }))
     void ran
       .then((outcome) => {
         if (outcome.kind === "crashed") return failed(unit, "crashed", new Error(outcome.words))
@@ -246,7 +286,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
       arm(key, last)
       return
     }
-    await writer.commit(() => new Map([[unit.part, last]]))
+    const at = clock.now()
+    await writer.commit((doc) => new Map([[unit.part, last], [unit.ran, ranJson({ ...ranIn(doc.part(unit.ran)), looked: at })]]))
+    touched()
     if (running.has(key)) {
       arm(key, last)
       return
@@ -326,7 +368,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const doc = writer.doc()
     const firsts = fresh.filter((unit) => typeof doc.part(unit.part) !== "number")
     firsts.forEach((unit) => since.set(unit.key, now))
-    const change = new Map<PartKey, Json | null>([...gone.map((unit) => [unit.part, null] as const), ...firsts.map((unit) => [unit.part, now] as const), ...retiring(firsts)])
+    const change = new Map<PartKey, Json | null>([...gone.flatMap((unit) => [[unit.part, null] as const, [unit.ran, null] as const]), ...firsts.map((unit) => [unit.part, now] as const), ...retiring(firsts)])
     if (change.size > 0) void writer.commit(() => change).catch((error: unknown) => report("the listeners of the Tendies on the list could not keep when they started or stopped looking", error))
     fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)))
   }
@@ -358,6 +400,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
 
   return {
     published: () => [...values.values()].map((held) => held.line),
+    ran: (tendy) => {
+      const doc = writer.doc()
+      return [...units.values()].flatMap((unit) => (unit.kind === "listener" && unit.looker.entry.id === tendy ? [ranShown(unit.named, ranIn(doc.part(unit.ran)))] : []))
+    },
     reload: rebuild,
     changed: follow,
     stop: () => {
