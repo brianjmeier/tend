@@ -147,7 +147,7 @@ test("a pairing code is refused in the daemon's words when it is spent, wrong or
   const timedOut = await pairFrom(late, "iPad", reach(side), OURS, () => {}, STAYS)
   expect([first.kind, spent, wrong.kind, timedOut]).toEqual([
     "paired",
-    { kind: "denied", why: "this pairing code was already used" },
+    { kind: "denied", why: "this pairing code no longer works" },
     "denied",
     { kind: "denied", why: "there is no pairing code now" },
   ])

@@ -184,7 +184,7 @@ test("a pairing code pairs once: a second phone with the same code is refused in
   const code = await side.code()
   const first = await (await side.phone(fingerprint)).pair(code, await side.device(), "one", fingerprint)
   const second = await (await side.phone(fingerprint)).pair(code, await side.device(), "two", fingerprint)
-  expect([first.kind, second]).toEqual(["admitted", { kind: "denied", why: "this pairing code was already used" }])
+  expect([first.kind, second]).toEqual(["admitted", { kind: "denied", why: "this pairing code no longer works" }])
   side.owner.stop()
 })
 
@@ -197,7 +197,7 @@ test("a code tried a sixth time is refused, even when it is right", async () => 
   const wrong: unknown[] = []
   for (let tried = 0; tried < PAIRING_TRIES; tried += 1) wrong.push(await client.pair("AAAAAAAA", device, "guess", fingerprint))
   const right = await client.pair(code, device, "guess", fingerprint)
-  expect([wrong, right]).toEqual([Array(PAIRING_TRIES).fill({ kind: "denied", why: "that is not the current pairing code" }), { kind: "denied", why: "this pairing code was already used" }])
+  expect([wrong, right]).toEqual([Array(PAIRING_TRIES).fill({ kind: "denied", why: "that is not the current pairing code" }), { kind: "denied", why: "this pairing code no longer works" }])
   expect(await side.owner.devices()).toEqual([])
   side.owner.stop()
 })

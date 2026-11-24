@@ -34,7 +34,7 @@ type Live = { readonly code: string; readonly ends: number; tries: number; spent
 
 const NO_CODE = "there is no pairing code now"
 
-const SPENT = "this pairing code was already used"
+const SPENT = "this pairing code no longer works"
 
 const WRONG = "that is not the current pairing code"
 

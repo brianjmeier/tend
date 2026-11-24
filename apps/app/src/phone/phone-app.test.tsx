@@ -241,7 +241,7 @@ describe("the phone with no pairing", () => {
     fireEvent.click(offer()!.getByRole("button", { name: "Pair with this instead" }))
     await waitFor(() => expect(fake.lines.dialed().length).toBe(2))
     act(() => daemon.quiet(null))
-    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: this pairing code was already used. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code."))
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code."))
     expect([offer(), keep.text(), gardenShown()]).toEqual([null, null, false])
   })
 
@@ -306,7 +306,7 @@ describe("the phone with no pairing", () => {
     links.hand(daemon.link.replace("ABCD2345", "ZZZZ2345"))
     act(() => links.front())
     await pairPressed()
-    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: this pairing code was already used. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code."))
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code."))
     expect(body().getByRole("textbox", { name: "Or paste the pairing link" })).toBeDefined()
   })
 })

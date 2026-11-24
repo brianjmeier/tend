@@ -23,7 +23,7 @@ test("while pairing, each step is said; each way it can end is said with what to
     pairingShown({ kind: "ended", ended: { kind: "not-a-link" } }),
     pairingShown({ kind: "ended", ended: { kind: "too-long" } }),
     pairingShown({ kind: "ended", ended: { kind: "name", why: "a phone's name holds no control characters" } }),
-    pairingShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code was already used" } }),
+    pairingShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code no longer works" } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "no-relay" } } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "away" } } }),
     pairingShown({ kind: "ended", ended: { kind: "down", down: { kind: "refused", refusal: "unproved" } } }),
@@ -36,7 +36,7 @@ test("while pairing, each step is said; each way it can end is said with what to
     { tone: "refused", words: "That is not a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone." },
     { tone: "refused", words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone." },
     { tone: "refused", words: "This phone's name was refused: a phone's name holds no control characters." },
-    { tone: "refused", words: "The Mac refused the pairing: this pairing code was already used. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code." },
+    { tone: "refused", words: "The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code." },
     { tone: "refused", words: "This phone cannot reach the relay. Check this phone is online, then open the link again." },
     { tone: "refused", words: "The relay answers, but the Mac is not on it. Check Tend is running on the Mac with the phone turned on, then open the link again." },
     { tone: "refused", words: "The Mac did not let this phone in in time. On the Mac, press “Pair a phone” again, then open the link again." },
@@ -123,13 +123,13 @@ test("a pairing link that arrives over a kept pairing shows its code, names both
     offerShown({ kind: "offered", link: linkThrough(kept.relay) }, kept),
     offerShown({ kind: "working", step: "sealing", relay: RELAY }, kept),
     offerShown({ kind: "ended", ended: { kind: "too-long" } }, kept),
-    offerShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code was already used" } }, kept),
+    offerShown({ kind: "ended", ended: { kind: "denied", why: "this pairing code no longer works" } }, kept),
   ]).toEqual([
     { title: "A pairing link arrived", code: CODE, words: `It would pair this phone with the Mac that shows this code, through relay.example:8443 instead of relay.tend.dev. The pairing it has now is then removed from its Mac. If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
     { title: "A pairing link arrived", code: CODE, words: `It would pair this phone again, with the Mac that shows this code, through relay.tend.dev. ${REPLACES} If your Mac is not showing this code, close this.`, tone: "working", presses: ["replace", "keep"] },
     { title: "Pairing with the new link", code: null, words: "Opening a sealed line to the Mac through relay.example:8443.", tone: "working", presses: [] },
     { title: "This phone stays paired as it was", code: null, words: "That link is too long to be a pairing link. On the Mac, press “Pair a phone” again and open the new link on this phone.", tone: "refused", presses: ["close"] },
-    { title: "This phone stays paired as it was", code: null, words: "The Mac refused the pairing: this pairing code was already used. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code.", tone: "refused", presses: ["close"] },
+    { title: "This phone stays paired as it was", code: null, words: "The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then This machine, then The phone, and press “Pair a phone” for a new code.", tone: "refused", presses: ["close"] },
   ])
 })
 
