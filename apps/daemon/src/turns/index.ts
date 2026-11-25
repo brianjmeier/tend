@@ -435,6 +435,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     was.done(stoppedOr ?? { kind: "wrote", words: was.words.join("\n\n").trim() })
   }
 
+  const stoppedAndOver = (): boolean => turn?.aborted === true && items.programIdle()
+
   const graced = (live: Live): void => {
     if (live.grace !== null) return
     live.grace = clock.setTimeout(() => {
@@ -687,7 +689,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     if (turn !== null && event.kind === "item-opened") turn.unanswered = null
     if (turn !== null) listen()
     await move(items.read(event))
-    if (items.resting()) await restTurn()
+    if (items.resting() || stoppedAndOver()) await restTurn()
     if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
     if (over) await dispatch()
   }
@@ -833,7 +835,9 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
       void running.stop().catch(noted)
       if (!loaded) return job(async () => stopNow(by))
       const answer = stopNow(by)
-      void job(async () => undefined).catch(noted)
+      void job(async () => {
+        if (stoppedAndOver()) await restTurn()
+      }).catch(noted)
       return Promise.resolve(answer)
     },
     resume: () =>

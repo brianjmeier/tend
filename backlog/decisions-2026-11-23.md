@@ -243,6 +243,15 @@ Found while the board lane landed, diagnosed and fixed on 24 November.
 |---|---|---|---|---|
 | T1 | The test of a login shell's stop now checks two things: the shell ends with no time passing, and the stop returns after at most one 50 ms look for its group. | "The stop returns with no time passing", as it said; or changing the stop so it never looks again. | A shell that is ending rejoins its leader's process group for a few milliseconds. When the stop saw that moment it waited 50 ms on its timers, and the test's clock is moved by hand and nobody moved it, so it hung for 20 seconds. Seen live: with the old test 5 runs of 5 hung, with the new one 12 of 12 passed in the same minutes. The app was never stuck: on a real clock the stop is 50 ms slower at worst. | One test in `packages/world/src/real-terminal.test.ts`. |
 
+## A Stop that waited five seconds
+
+Found on 25 November by a whole run that failed one case in 7,819, and
+fixed the same day.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| T2 | A stopped turn is put to rest as soon as its program's own turn is over, whether the Stop comes before that or after. | Lengthening the test's wait; or resting on the program's answer "nothing is running". | When an agent's turn had ended and only a helper agent of its own still held it open, a press on Stop had nothing left to interrupt, and the Tendy showed "working" for the five seconds of grace before "Stopped". The test waited five seconds for it and lost about one run in forty on `main`, one in five on a loaded Mac. A program can also say "nothing is running" before its turn has begun, and resting on that could let a turn run on after a stop, so the rule rests on what the daemon has read. After the fix the case passed 40 runs of 40. | `stoppedAndOver` in `apps/daemon/src/turns/index.ts`. |
+
 ## The phone and the iPad
 
 You were asked these eight on 23 November and answered "continue until you

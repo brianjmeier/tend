@@ -344,6 +344,31 @@ describe("stop", () => {
     expect(conversation.state()).toEqual({ kind: "idle" })
   })
 
+  test("a stop of a turn its program has ended, held open only by a helper agent, puts it to rest at once and not after the grace", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    const before = conversation.state().kind
+    expect(await conversation.stop(PERSON)).toEqual({ stopping: true, withdrawn: [] })
+    await settle()
+    expect([before, conversation.state(), (await b.rows()).at(-1)]).toEqual(["working", { kind: "idle" }, { kind: "note", words: "Stopped.", detail: null }])
+  })
+
+  test("a stop of a turn still running with a helper agent open puts it to rest when its program ends the turn, not after the grace", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.holdCalls()
+    b.program.play([{ kind: "agent", name: "helper" }, { kind: "call", tool: "shelf_peek" }])
+    await conversation.deliver(person("start"))
+    await settle()
+    expect(await conversation.stop(PERSON)).toEqual({ stopping: true, withdrawn: [] })
+    b.freeCalls()
+    await settle()
+    expect([conversation.state(), (await b.rows()).at(-1)]).toEqual([{ kind: "idle" }, { kind: "note", words: "Stopped.", detail: null }])
+  })
+
   test("a failed interrupt acknowledgement keeps the stop, is resent after the grace, and the turn is put to rest", async () => {
     const b = bench(NONE, null)
     const { conversation, stops } = await b.open(b.program)
