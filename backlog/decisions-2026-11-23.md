@@ -537,6 +537,40 @@ three rounds, read by me, and on `main`. D7 is done. D1 stands:
 | NT11 | Clearing your folder's name, or removing a role file from it, stops the live run of every Tendy whose role came from it, in the middle of its turn. An acceptance scenario said such a run stays alive and its calls are refused; it says this now. | Keeping the run alive and refusing its calls at the wall alone. | It follows from NT4 and NT5: an unknown role holds none, and a run launched with its program's tools must not outlive that. The whole run found it, not a review. A broken edit does not do this: a folder that fails to load keeps what ran from it. The cost: clearing the name in Settings stops those Tendies as a press of Stop would. | `toAnswer` in `apps/daemon/src/tendies/index.ts`; `tests/acceptance/scenarios/on-a-second-machine.ts`. |
 | NT12 | The two real turns you allowed: Claude Code on Haiku ran, and confirms the launch. Pi on DeepSeek did not reach a model, because the OpenCode Go key has expired, so Pi's flags were confirmed by reading the tools it declares, with no model. I did not move Pi to another model. | A Pi turn on the ChatGPT subscription, which worked on 19 November; or DeepSeek through LiteLLM. | Your word named Haiku and DeepSeek, and the LiteLLM key script is not mine to run. What a model turn would add is small: that a Tend tool is called through Tend's own server on Pi. The scratch daemon held the Tendy "until sign-in" for the four minutes and said nothing of why in its transcript; the provider's words say signing in again does not renew the key. | A new key in the OpenCode console, then `bun .cache/real-run/notools.ts pi <build> <out> opencode-go/deepseek-v4.1-flash`. |
 
+## The app is named Tend, and it replaces the old one
+
+You ruled it on 25 November: "we should make Tend Gardens -> Tend and
+make it replace my old installation, app and setup." The rename is
+built, reviewed by an agent that did not build it ("fix first"), fixed
+by me, and on `main`.
+
+What you answered, asked as choices:
+
+| # | Asked | You said | What I do with it |
+|---|---|---|---|
+| RQ1 | When the old app goes. | "Switch now decide how to port after, with me in the loop. It will not be an trivial 1 to 1 port". Then: "I'm not using the old tend app anymore as a daily driver. This is a forcing function to make the new one good enough to daily drive." And: "first we just make it usable. The bare mininum. Then as I use it I'll tweak it." | The switch follows this rename in one sitting. No port program is planned. A gap is brought to you when you meet it, with the smallest thing that closes it. |
+| RQ2 | The old app's four data folders. | "Move them into one archive folder". | They go under `~/Tend-old-2026-11-25/` with the old app, its Day Preview copy and its launch agents' files. The Day Preview's own data folder, which I did not name when I asked, goes there too. |
+| RQ3 | Which of the old app's self-running jobs come first. | "they are all going to have equivalents but they are totally different so I'm saying none as they are". | None is ported. What the old app did by itself and the new one does not: a Fixer or Reviewer started on any open pull request, the Linear backlog desk, Upkeep, scheduled Slack messages and watching Slack, the weekly retrospective, trying a spent model account again. |
+| RQ4 | The old Tend on the devbox. | "Yes, with the switch". | I show you the list of what is removed there, then run it over ssh. |
+
+What I decided:
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| RN1 | The product is "Tend" in every sentence, bundle, binary, script and cache folder. The word "garden" stays wherever it means a Tendy and its Tendies. | Renaming the domain word too. | You renamed the product, not the model. | — |
+| RN2 | The bundle identifier is `dev.tend.window`. | `dev.tend.app`; or `dev.tend`. | Tauri warns that an identifier ending in `.app` conflicts with the bundle extension on macOS. `dev.tend` is the daemon's data folder, and the window would keep its own store in it. The cost, once: unsent words in a composer and the permission to notify are asked for again. | `native/shell/tauri.conf.json`. |
+| RN3 | The window's program is `tend-window`. | `tend`. | A program named `tend` reads as a command to type, and the installer finds the window by exact name beside `tend-daemon`. | `native/shell/Cargo.toml`, `WINDOW` in `apps/pack/src/app.ts`. |
+| RN4 | `bun run install:local` and `bun run rollback:local`; builds and logs under `.cache/tend/`. | `install:tend`; or a bare `install`. | It is the command the old app was installed with, so it is the one you type. `bun install` runs a bare `install` script. Builds of 0.1.1 to 0.1.3 stay in `.cache/gardens/` and are not offered again. | `package.json`. |
+| RN5 | Pairing links are `tend://`, which the old phone app also answers to. | A second scheme kept for good. | The old phone app is going. Until it is deleted from a phone, iOS may hand a pairing link to it, where nothing happens: delete it before pairing the new one. | `SCHEME` in `native/shell/src/phone.rs` and `apps/phone/src/build.ts`. |
+| RN6 | The relay's Cloudflare name is `tend-phone-relay`. | `tend-relay`, as first built; or `tend-door`. | The review found `tend-relay` was the old app's first relay on your account, with its migration already applied, so a deploy would write over it or fail. `tend-door` is the old app's current one. A test refuses both. | `apps/relay/wrangler.toml`. |
+| RN7 | The dev proxy reads `TEND_DEV_SOCKET` and `TEND_DEV_CREDENTIAL`. | `TEND_SOCKET`. | That is the old app's name, set in every session it started; a dev page would have talked to the old daemon. A test refuses it. | `apps/app/proxy.ts`. |
+| RN8 | A release is tagged `v<version>`; the first is `v0.1.4`. | Keeping `gardens-v`. | The old tags are `v0.1` and `v0.0.1-alpha.N`, and nothing reads tags to pick a version. | `apps/channel/src/pins.ts`. |
+| RN9 | The tree check refuses the old product name in the code folders, as it refuses "station". | Trusting the next block. | Three blocks built before the rename land after it. The cost: a sentence such as "Tendies tend gardens" is refused too. | `OLD_NAMES` in `tooling/check-tree.ts`. |
+| RN10 | Not built: the publish step and rollback telling an app that is not ours from one that is; a feed an installed 0.1.x cannot read. | Building them, as the first build did. | Your rule, only what is necessary: the old app and "Tend Gardens" are both moved away by hand before the first install under the new name, and neither can come back. Until then, `bun run install:local` on a Mac with another app at `/Applications/Tend.app` publishes and says that app is Tend. | `finish` in `apps/channel/src/index.ts`; `apps/install/src/rollback.ts`. |
+| RN11 | Left where they are: the ten old stations in `~/dev/ai-sharing/brian-setup/tend`; the old app's agent worktrees under `~/dev/tend/.claude/worktrees`; your own folder at `brian-setup/tend-gardens`; a kept `Tend Gardens.app` inside the new app's data folder. | Removing or moving each at the switch. | None stops the new app, some may hold work, and each is yours to say. `brian-setup/scripts/bootstrap-machine.sh` still makes `~/.config/tend`; it changes when the stations go. | — |
+| RN12 | Three blocks built before the rename wait behind the switch: a page's own scripts sealed (PAGE-1 stage two), a pull request left alone, the relay carried by the app. | Landing them first. | None is needed to use the app, and each needs its review and a whole run. | — |
+| RN13 | Landed after one independent review and fixes I made. | A second review. | The review found the install, update and rollback path sound and three names or sentences wrong; each fix is a line. The whole run before the fixes: 7,891 pass, 9 todo, 0 fail in 477 files, and the build made. After them: types and boundaries clean, and the 514 tests of the folders they touch pass. | — |
+
 ## What you answered on 25 November
 
 Your words, each on a line of my list of what waited on you.
