@@ -32,7 +32,7 @@ import {
 import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type Letter, type Maker, type Params, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { BESIDE_NEEDS_A_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS } from "../tend"
+import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
@@ -2164,6 +2164,15 @@ export const handing = (make: MakeBench): void => {
       await lead.end(started(plainFirst), "done")
       const answers = [await lead.call("shelf.start", keyedStart("desk-1", "pen")), await lead.call("shelf.plain", { key: "desk-2" })]
       expect([answers, workersUnder(lead, tendyOf(lead))]).toEqual([[first, plainFirst], []])
+    })
+
+    test("a handed start once by key hands at least one part: one with none is refused in words, starts nothing and takes no key, so a start once by key under it then starts", async () => {
+      const b = await make([shelf("shelf", ["pen"])], shelved)
+      const lead = await b.wear("lead")
+      const none = await lead.call("shelf.start", keyedStart("desk-1", ""))
+      const before = workersUnder(lead, tendyOf(lead))
+      const plainAfter = await lead.call("shelf.plain", { key: "desk-1" })
+      expect([kindOf(none), ownWords(none), before, workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", HANDS_A_PART, [], [started(plainAfter)]])
     })
 
     test("a handed start once by key is made only by a toolkit's code, as a Tendy: the person's press is refused, and nothing starts", async () => {

@@ -179,6 +179,8 @@ const PERSON_HOLDS_NO_WORKTREE = "the person holds no worktree: a Tendy pushes a
 
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
 
+export const HANDS_A_PART = "a handed start once by key hands at least one part, and this one names none: name the parts it hands, or start once by key with startOnce"
+
 export const HANDED_BY_ITS_TOOLKIT = "a part is handed by its own toolkit's code, as the Tendy that code acts as: a Tendy's agent, the person and a supervisor hand none"
 
 export const TROUBLE_SHOWN_BY_ITS_TOOLKIT = "trouble is shown by a toolkit's code, as the Tendy that code acts as: a Tendy's agent asks the person itself, and the person and a supervisor show none"
@@ -305,7 +307,7 @@ export const openTend = (opening: Opening): Opened => {
     start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null, null))),
     startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key, null))),
     startHanded: (role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", null, { toolkit: own, parts: named })))),
-    startHandedOnce: (key, role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", key, { toolkit: own, parts: named })))),
+    startHandedOnce: (key, role, brief, parts) => (parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", key, { toolkit: own, parts: named }))))),
     hand: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.hand(tend, own, tendy, named))),
     takeBack: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.takeBack(tend, own, tendy, named))),
     holds: (tendy) => (toolkit === null ? [] : [...host.holds(tend, toolkit, tendy)].sort()),
