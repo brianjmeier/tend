@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineToolkit, done, doneAll, getTendy, refused, ToolkitId, type Answer, type Json, type Ruling, type Tend, type TendyId, type View } from "tend"
+import { actsFor, defineRole, defineTool, defineToolkit, done, doneAll, getTendy, refused, ToolkitId, type Answer, type Json, type Ruling, type Tend, type TendyId, type View } from "tend"
 import { contract, garden, type Garden, type MakeValuesBench } from "tend/testing"
 
 import { startedBy } from "../../packages/protocol/src/index"
@@ -490,6 +490,48 @@ describe("code that runs on one machine for a garden hosted on another", () => {
     const lead = moved(g, tendyOf(g.wear("lead")))
     const fixer = g.tendOf(startedBy(await lead.start("fixer", "merge what the lead says", "inside"))!)
     expect(await heldThenRun(g, lead, fixer)).toEqual([HELD, done("merged", 7)])
+  })
+})
+
+describe("a read whose gardens change while it reads", () => {
+  test("a Tendy moved under a new parent while its read is in flight is refused, and never answered from the chain it left", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const other = g.wear("lead")
+    await other.call("values.make", HOLD)
+    g.roster.put({ ...getTendy(g.roster.roster(), tendyOf(lead))!, machine: "devbox" as never })
+    await g.tendOf(tendyOf(lead)).call("values.make", { ...HOLD, setting: "off" })
+    const fixer = await below(g, g.tendOf(tendyOf(lead)))
+    const readHere = values.tools["readHere"]!
+    const moving = { ...readHere, call: async (tend: Tend, input: never) => {
+      const answer = await readHere.call(tend, input)
+      g.roster.put({ ...getTendy(g.roster.roster(), tendyOf(fixer))!, parent: tendyOf(other) })
+      return answer
+    } }
+    g.swap({ kind: "toolkit", toolkit: { ...values, tools: { ...values.tools, readHere: moving } } })
+    const read = await fixer.call("values.read", { name: "merge-hold" })
+    const name = getTendy(g.roster.roster(), tendyOf(fixer))!.name
+    expect([kindOf(read), whyOf(read)]).toEqual(["gone", `the gardens above ${name} changed while they were read, so the values of merge-hold in reach cannot be read: read again`])
+    expect(settingsOf(await fixer.call("values.read", { name: "merge-hold" }))).toEqual(["on"])
+  })
+
+  test("values.readHere never answers a garden that ended while it was read as holding nothing", async () => {
+    const probe = defineTool({ says: "Runs values.readHere on mac.", input: { garden: "string" }, onlyReads: true, call: async (tend, input) => tend.onMachine("mac", "values.readHere", { name: "merge-hold", machine: "mac", gardens: [input.garden] }) })
+    const rows = await Promise.all(
+      Array.from({ length: 12 }, async (_, turns) => {
+        const g = garden({ toolkits: [{ ...values, tools: { ...values.tools, probe } }, deck], roles: [role("lead"), role("fixer")] })
+        const lead = g.wear("lead")
+        const asker = g.wear("lead")
+        await lead.call("values.make", HOLD)
+        const asked = asker.call("values.probe", { garden: tendyOf(lead) })
+        for (const _turn of Array.from({ length: turns })) await Promise.resolve()
+        await g.leave(tendyOf(lead))
+        const answer = await asked
+        const gardens = answer.kind === "done" && Array.isArray(answer.done["gardens"]) ? answer.done["gardens"] : []
+        return gardens.some((one) => fieldOf(one, "garden") === tendyOf(lead) && JSON.stringify(fieldOf(one, "values")) === "[]") ? `after ${turns} turns: answered as holding nothing` : "held or unhosted"
+      }),
+    )
+    expect(rows.filter((row) => row !== "held or unhosted")).toEqual([])
   })
 })
 

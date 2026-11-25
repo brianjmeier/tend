@@ -260,11 +260,12 @@ const unhostedWords = (tend: Tend, garden: TendyId, machine: string): string => 
 
 const readHere = async (tend: Tend, name: string, machine: string, gardens: readonly TendyId[]): Promise<Answer> => {
   if (tend.caller.kind !== "toolkit") return refused("denied", READ_HERE_BY_TEND)
-  const hosts = (garden: TendyId): boolean => getTendy(tend.roster(), garden)?.machine === machine
-  const held = await Promise.all(gardens.filter(hosts).map((garden) => heldThere(tend, garden, name)))
+  const hosts = (garden: string): boolean => getTendy(tend.roster(), garden as TendyId)?.machine === machine
+  const read = await Promise.all(gardens.filter(hosts).map((garden) => heldThere(tend, garden, name)))
+  const held = read.filter((one) => hosts(one.garden))
   return doneAll({
     gardens: held.map((one): Json => ({ garden: one.garden, values: one.values.map(keptJson), names: [...one.names] })),
-    unhosted: gardens.filter((garden) => !hosts(garden)).map((garden): Json => ({ garden, why: unhostedWords(tend, garden, machine) })),
+    unhosted: gardens.filter((garden) => !held.some((one) => one.garden === garden)).map((garden): Json => ({ garden, why: unhostedWords(tend, garden, machine) })),
   })
 }
 
@@ -302,12 +303,15 @@ const readingsOf = async (tend: Tend, name: string, reach: Extract<Reach, { read
 
 const lostRefusal = (lost: Extract<Reach, { readonly kind: "lost" }>, name: string): Answer => refused("gone", `${lost.why}, so the values of ${name} in reach cannot be read`)
 
+const chainOf = (gardens: readonly RosterEntry[]): string => JSON.stringify(gardens.map((entry) => [entry.id, entry.machine]))
+
 const read = async (tend: Tend, name: string): Promise<Answer> => {
   const reach = reachOf(tend)
   if (reach.kind === "lost") return lostRefusal(reach, name)
   const readings = await readingsOf(tend, name, reach)
   const after = reachOf(tend)
   if (after.kind === "lost") return lostRefusal(after, name)
+  if (chainOf(after.gardens) !== chainOf(reach.gardens)) return refused("gone", `the gardens above ${reach.gardens[0]!.name} changed while they were read, so the values of ${name} in reach cannot be read: read again`)
   const held = readings.flatMap((one) => (one.kind === "read" ? [one.held] : []))
   const found = held.flatMap(({ garden, values }) => values.map((value): Json => ({ garden, maker: value.maker, label: value.label, control: value.control, options: [...value.options], setting: value.setting, setBy: value.setBy })))
   const others = held.flatMap(({ names }) => names).filter((one) => one !== name)
