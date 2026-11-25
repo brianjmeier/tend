@@ -18,7 +18,7 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, keeps the home starter board in any garden, and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.home", ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.home", ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave"], false, [], []] as never)
   })
 
   test("its skill opens on what the Tendy at the head of any garden is for, the person feeling in control of what runs in it, and to keep everything tidied up, and never says Home", () => {
@@ -75,12 +75,12 @@ describe("the Gardener looks for a pull request nobody holds in its garden", () 
   const ONE = { owner: "o", repo: "r", number: 1 }
   const failing = { ...pull(1, 1), commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } }
 
-  test("of pr it picks one call, pr.held, and carries no toolkit: the pull request tools that write are not its own", async () => {
+  test("of pr it picks two calls, pr.held and pr.leave, and carries no toolkit: of the pull request tools that write, only leaving one alone on the person's word is its own", async () => {
     const g = planted()
     const home = g.tendOf(g.home)
     const [take, open, held] = [await home.call("pr.take", ONE), await home.call("pr.open", opening(1)), await home.call("pr.held", {})]
     expect([gardener.tools.filter((call) => call.startsWith("pr.")), gardener.carries, take.kind === "refused" ? take.refusal.why : take.kind, open.kind === "refused" ? open.refusal.why : open.kind, held]).toEqual([
-      ["pr.held"],
+      ["pr.held", "pr.leave"],
       [],
       "gardener does not pick pr.take",
       "gardener does not pick pr.open",
@@ -88,7 +88,7 @@ describe("the Gardener looks for a pull request nobody holds in its garden", () 
     ] as never)
   })
 
-  test("a Builder opens a pull request in Home and the person ends it: Home's look starts one Fixer inside Home for it", async () => {
+  test("a Builder opens a pull request in Home and Home ends it: Home's look starts one Fixer inside Home for it", async () => {
     const g = planted()
     g.choose("github.token", "t0ken")
     const builder = g.wear("builder")

@@ -1,6 +1,6 @@
 import { decodeWith, defineRole, json, list, nullable, outcomeOf, refusal, refusesNothing, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
 
-const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, a stacked base that moved, or a rebase GitHub refused. When \`pr.held\` does not list that pull request, hold it with \`pr.take\` first, so what it owes is told to you. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed.
+const FIXING = `You are handed one fix round on a pull request: the findings its review left, a failing check, a conflict with its base, a stacked base that moved, or a rebase GitHub refused. When \`pr.held\` does not list that pull request, hold it with \`pr.take\` first, so what it owes is told to you. Start with "git status" in your worktree, and commit only on the pull request's own branch. When the round is done, leave your result with \`tendy.leaveResult\`: the outcome \`fixed\`, or \`nothing to change\`, and in its words the pull request's link, its head commit and what you changed. When the person tells you to leave the pull request alone, leave it with \`pr.leave\`, quoting their words as why.
 
 Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
 
@@ -167,6 +167,7 @@ export default defineRole({
     "pr.read",
     "pr.take",
     "pr.held",
+    "pr.leave",
     "pr.reply",
     "pr.progress",
     "pr.edit",

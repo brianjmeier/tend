@@ -63,6 +63,7 @@ export default defineRole({
     "push.push",
     "push.squash",
     "pr.open",
+    "pr.leave",
     "pr.find",
     "pr.view",
     "pr.diff",

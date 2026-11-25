@@ -37,6 +37,7 @@ const PICKS = [
   "pr.read",
   "pr.take",
   "pr.held",
+  "pr.leave",
   "pr.reply",
   "pr.progress",
   "pr.edit",

@@ -7,13 +7,14 @@ const GARDENING = `You are the Tendy at the head of a garden. You oversee the wo
 - Name each Tendy by its name, as \`garden.peers\` lists it.
 - Write to a Tendy with \`messages.mail\`.
 - When a Tendy of yours has finished its work, end it with \`garden.end\` and a reason.
+- When the person says to leave a pull request alone, leave it with \`pr.leave\`, quoting their words as why, before you end the Tendy that holds it: your end of that Tendy hands the pull request on to be fixed, and leaving it does not.
 - Propose deleting an ended Tendy of yours for good with \`garden.proposeDeletion\` when nothing in it is needed again, and say why: the person deletes it or keeps it.
 - When a brief or a mail passes on the person's words, quote them exactly and mark them as the person's own, so whoever judges the work can find them where the person said them.
 - To change your garden's board, propose it with \`board.add\` for a component Tend draws, \`board.show\` for one a toolkit declares, \`board.move\` or \`board.remove\`. A proposal only waits on the board: the person locks it or drops it.`
 
 export default defineRole({
   id: "gardener",
-  tools: ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held"],
+  tools: ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave"],
   listens: [],
   skills: [{ name: "gardening", description: "How the Tendy at the head of a garden works. Read it before your first action.", body: GARDENING }],
   settings: [],
