@@ -59,7 +59,7 @@ const loopGarden = () => {
   const lead = g.wear("lead")
   const head = idOf(lead)
   const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null
-  const start = async (brief: string): Promise<TendyId> => startedOf(await lead.call("review-loop.start", { brief }))
+  const start = async (brief: string): Promise<TendyId> => startedOf(await lead.call("review-loop.start", { brief, key: brief }))
   const reviewers = () => g.record().starts.filter((one) => one.role === "reviewer")
   const reviewerOf = (n: number): TendyId => reviewers()[n]!.tendy
   const mailsTo = (to: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
@@ -95,6 +95,16 @@ describe("review-loop.start, the one call the head of a garden makes", () => {
       "denied: builder does not pick review-loop.handIn",
       [],
     ] as never)
+  })
+
+  test("asked again with the same key and brief it answers the Builder it started and starts none; another key starts another Builder, and the key on another brief is refused in words", async () => {
+    const { g, lead } = loopGarden()
+    const builders = () => g.record().starts.filter((one) => one.role === "builder").length
+    const first = await lead.call("review-loop.start", { brief: "Build the shelf.", key: "shelf" })
+    const again = await lead.call("review-loop.start", { brief: "Build the shelf.", key: "shelf" })
+    const other = await lead.call("review-loop.start", { brief: "Build the shelf.", key: "second shelf" })
+    const changed = await lead.call("review-loop.start", { brief: "Build the lamp.", key: "shelf" })
+    expect([again, startedOf(other) === startedOf(first), builders(), kindOf(changed).startsWith(`invalid: shelf already started ${startedOf(first)}`)]).toEqual([first, false, 2, true] as never)
   })
 
   test("the head of the garden takes one turn, the one that starts the loop: no letter or role change after it names the head, nothing mails it or asks it, and a Builder that answers its last letter wakes no Tendy", async () => {
@@ -168,17 +178,14 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     expect([lost.kind, orphans, again.kind, reviewers().length, mailsTo(reviewerOf(0)), await work(reviewerOf(0))]).toEqual(["refused", 1, "done", 1, [changedLetter], { work: `${LINK} at def5678: the lid stays.`, round: 2 }] as never)
   })
 
-  test("a claim to start a Reviewer that nothing took up is left alone while it is fresh, and taken up by a hand-in once it is a minute old", async () => {
-    const { g, start, reviewers, handIn } = loopGarden()
+  test("a Reviewer started whose keep failed and that then ended is replaced by the next hand-in at once, and the new one reads the work and is told nothing", async () => {
+    const { g, start, reviewers, reviewerOf, handIn, work, mailsTo } = loopGarden()
     const built = await start("Build the shelf.")
     g.breakOnce("keep", 1)
     await handIn(built, WORK)
-    await g.leave(reviewers()[0]!.tendy)
-    await handIn(built, `${LINK} at def5678.`)
-    const fresh = reviewers().length
-    await g.advance(60_000)
-    await handIn(built, `${LINK} at e91c0a2.`)
-    expect([fresh, reviewers().length]).toEqual([1, 2])
+    await g.leave(reviewerOf(0))
+    const again = await handIn(built, `${LINK} at def5678.`)
+    expect([again.kind, reviewers().length, await work(reviewerOf(1)), mailsTo(reviewerOf(1))]).toEqual(["done", 2, { work: `${LINK} at def5678.`, round: 2 }, []] as never)
   })
 
   test("a fourth hand-in whose keep fails raises no question, and the next one raises exactly one", async () => {
@@ -446,7 +453,7 @@ describe("two loops in one garden", () => {
     const one = loopGarden()
     const other = one.g.wear("lead")
     const first = await one.start("Build the shelf.")
-    const second = startedOf(await other.call("review-loop.start", { brief: "Build the lamp." }))
+    const second = startedOf(await other.call("review-loop.start", { brief: "Build the lamp.", key: "lamp" }))
     await one.handIn(first, "The shelf holds jars.")
     await one.handIn(second, "The lamp is lit.")
     expect([await one.work(one.reviewerOf(0)), await one.work(one.reviewerOf(1)), one.entry(one.reviewerOf(1))?.parent]).toEqual([{ work: "The shelf holds jars.", round: 1 }, { work: "The lamp is lit.", round: 1 }, idOf(other)] as never)

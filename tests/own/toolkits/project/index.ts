@@ -120,7 +120,7 @@ const started = async (owner: Tend, head: TendyId, key: string, brief: string, a
     await builtBy(owner, key, brief, at, orphan)
     return { kind: "had" }
   }
-  const builder = valueOf(await owner.call("review-loop.start", { brief }), "started", text)
+  const builder = valueOf(await owner.call("review-loop.start", { brief, key: brief }), "started", text)
   if (builder.kind === "value") {
     await builtBy(owner, key, brief, at, builder.value)
     return { kind: "started" }

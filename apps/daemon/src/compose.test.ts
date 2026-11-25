@@ -7274,7 +7274,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const handsOn = (daemon: Daemon): boolean => daemon.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "handing-in"))
 
   const startLoop = async (daemon: Loop & { readonly head: TendyId }, run: Act): Promise<TendyId> => {
-    const started = await run(daemon, "pull-requests", "review-loop.start", { brief: "Build the shelf." })
+    const started = await run(daemon, "pull-requests", "review-loop.start", { brief: "Build the shelf.", key: "shelf" })
     const builder = startedBy(started)
     if (builder === null) throw new Error(JSON.stringify(started))
     await stepped(daemon.clock, async () => handsOn(daemon), (seen) => seen, LOOK_MS / STEP_MS)

@@ -23,7 +23,7 @@ const pullRequest = struct<PullRequest>({ link: text, owner: text, repo: text, n
 
 type Loop = {
   readonly reviewer: string | null
-  readonly starting: number | null
+  readonly starting: string | null
   readonly rounds: number
   readonly read: number | null
   readonly work: string
@@ -38,7 +38,7 @@ type Loop = {
   readonly drafts: { readonly [link: string]: string }
 }
 
-const loop = struct<Loop>({ reviewer: nullable(text), starting: nullable(whole), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), settled: flag, drafts: dict(text, text) })
+const loop = struct<Loop>({ reviewer: nullable(text), starting: nullable(text), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), settled: flag, drafts: dict(text, text) })
 
 type Kept = { readonly key: string; readonly builder: TendyId; readonly loop: Loop }
 
@@ -57,7 +57,7 @@ const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" 
 
 const keyOf = (head: TendyId, builder: TendyId): string => `${head}/${builder}`
 
-const CLAIM_MS = 60_000
+const reviewerKey = (builder: TendyId, after: string | null): string => `reviewer of ${builder} after ${after ?? "none"}`
 
 const loopIn = (raw: Json | null): Loop | null => {
   const read = decodeWith(loop, raw)
@@ -98,12 +98,6 @@ const KEPT_NOTHING = refused("unreachable", "the review loop could not keep what
 
 const alive = (owner: Tend, reviewer: string | null): reviewer is TendyId => reviewer !== null && getTendy(owner.roster(), reviewer as TendyId) !== null
 
-const orphanOf = async (owner: Tend, head: TendyId): Promise<TendyId | null> => {
-  const keys = (await owner.store.keys()).filter((key) => key.startsWith(`${head}/`))
-  const tracked = new Set((await Promise.all(keys.map((key) => keptAt(owner, key)))).map((one) => one?.reviewer ?? null))
-  return owner.roster().entries.find((one) => one.parent === head && one.role === "reviewer" && !tracked.has(one.id) && owner.holds(one.id).includes("reviewer"))?.id ?? null
-}
-
 const told = async (owner: Tend, reviewer: TendyId): Promise<Answer> => {
   const mailed = await owner.mail(reviewer, changedLetter)
   return mailed.kind === "refused" ? mailed : done("handedIn", handedInWords)
@@ -112,18 +106,25 @@ const told = async (owner: Tend, reviewer: TendyId): Promise<Answer> => {
 const taken = async (owner: Tend, key: string, reviewer: TendyId): Promise<Answer> =>
   (await changed(owner, key, (now) => ({ ...now, reviewer, starting: null }))) ? done("handedIn", handedInWords) : KEPT_NOTHING
 
-const adopted = async (owner: Tend, key: string, orphan: TendyId): Promise<Answer> => {
-  const kept = await taken(owner, key, orphan)
-  return kept.kind === "refused" ? kept : told(owner, orphan)
+type Starting = { readonly key: string; readonly again: boolean }
+
+const unstarted = async (owner: Tend, key: string, starting: Starting, answer: Answer): Promise<Answer> => {
+  await changed(owner, key, (now) => ({ ...now, starting: now.starting === starting.key ? null : now.starting, rounds: Math.max(0, now.rounds - 1) }))
+  return answer.kind === "refused" ? answer : refused("unreachable", "the Reviewer could not be started, so the work is not handed in: hand it in again")
 }
 
-const startedFor = async (owner: Tend, key: string, head: TendyId): Promise<Answer> => {
-  const orphan = await orphanOf(owner, head)
-  if (orphan !== null) return adopted(owner, key, orphan)
-  const started = valueOf(await owner.startHanded("reviewer", REVIEW_BRIEF, ["reviewer"]), "started", text)
-  if (started.kind === "value") return taken(owner, key, started.value as TendyId)
-  await changed(owner, key, (now) => ({ ...now, starting: null, rounds: Math.max(0, now.rounds - 1) }))
-  return started.kind === "refused" ? { kind: "refused", refusal: started.refusal } : refused("unreachable", "the Reviewer could not be started, so the work is not handed in: hand it in again")
+const startedFor = async (owner: Tend, key: string, builder: TendyId, starting: Starting): Promise<Answer> => {
+  const answer = await owner.startHandedOnce(starting.key, "reviewer", REVIEW_BRIEF, ["reviewer"])
+  const started = valueOf(answer, "started", text)
+  if (started.kind !== "value") return unstarted(owner, key, starting, answer)
+  const reviewer = started.value as TendyId
+  if (!alive(owner, reviewer)) {
+    const next = reviewerKey(builder, reviewer)
+    if (!(await changed(owner, key, (now) => ({ ...now, reviewer, starting: next })))) return KEPT_NOTHING
+    return startedFor(owner, key, builder, { key: next, again: false })
+  }
+  const kept = await taken(owner, key, reviewer)
+  return kept.kind === "refused" || !starting.again ? kept : told(owner, reviewer)
 }
 
 const askOnce = async (owner: Tend, key: string, builder: TendyId, kept: Loop): Promise<Answer> => {
@@ -138,7 +139,12 @@ const askOnce = async (owner: Tend, key: string, builder: TendyId, kept: Loop): 
 
 const freshLoop = (words: string): Loop => ({ reviewer: null, starting: null, rounds: 0, read: null, work: words, asked: false, pull: null, approved: null, noted: false, posted: null, told: false, warned: null, settled: false, drafts: {} })
 
-type Claim = "start" | "tell" | "wait"
+type Claim = { readonly kind: "tell"; readonly reviewer: TendyId } | { readonly kind: "start"; readonly starting: Starting }
+
+const claimOf = (owner: Tend, builder: TendyId, was: Loop): Claim => {
+  if (alive(owner, was.reviewer)) return { kind: "tell", reviewer: was.reviewer }
+  return { kind: "start", starting: { key: was.starting ?? reviewerKey(builder, was.reviewer), again: was.starting !== null } }
+}
 
 const handIn = async (tend: Tend, words: string, said: string, owner: Tend): Promise<Answer> => {
   const builder = whoOf(tend)
@@ -150,20 +156,16 @@ const handIn = async (tend: Tend, words: string, said: string, owner: Tend): Pro
   const key = keyOf(head, builder)
   const before = (await keptAt(owner, key)) ?? freshLoop(words)
   if (before.rounds >= ROUNDS_AT_MOST) return askOnce(owner, key, builder, before)
-  const now = owner.world.clock.now()
-  let claim = "wait" as Claim
+  const claims: Claim[] = []
   const written = await owner.store.update(key, (raw) => {
     const was = loopIn(raw) ?? freshLoop(words)
-    const held = was.starting !== null && now - was.starting < CLAIM_MS
-    claim = alive(owner, was.reviewer) ? "tell" : held ? "wait" : "start"
-    return { ...was, rounds: was.rounds + 1, work: words, pull, starting: claim === "start" ? now : was.starting }
+    const claim = claimOf(owner, builder, was)
+    claims.push(claim)
+    return { ...was, rounds: was.rounds + 1, work: words, pull, starting: claim.kind === "start" ? claim.starting.key : was.starting }
   })
-  if (written.kind !== "written") return KEPT_NOTHING
-  const after = await keptAt(owner, key)
-  if (claim === "start") return startedFor(owner, key, head)
-  if (claim === "tell" && after !== null && alive(owner, after.reviewer)) return told(owner, after.reviewer)
-  const orphan = await orphanOf(owner, head)
-  return orphan === null ? done("handedIn", handedInWords) : adopted(owner, key, orphan)
+  const claim = claims.at(-1)
+  if (written.kind !== "written" || claim === undefined) return KEPT_NOTHING
+  return claim.kind === "tell" ? told(owner, claim.reviewer) : startedFor(owner, key, builder, claim.starting)
 }
 
 const reading = async (tend: Tend, owner: Tend): Promise<Kept | Answer> => {
@@ -339,10 +341,10 @@ export default defineToolkit({
   secrets: [],
   tools: {
     start: {
-      says: "Starts a Builder in your garden on the brief. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass.",
-      input: { brief: "string" },
+      says: "Starts a Builder in your garden on the brief, once for the key you give: asked again with the same key and brief it answers the Builder it started and starts none. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass.",
+      input: { brief: "string", key: { type: "string", description: "Names this Builder's start, yours alone: another Builder takes another key, and a key that started a Builder on another brief is refused." } },
       onlyReads: false,
-      call: async (tend, input) => tend.startHanded("builder", input.brief, ["author"]),
+      call: async (tend, input) => tend.startHandedOnce(String(input.key), "builder", input.brief, ["author"]),
     },
   },
   listens: [],
