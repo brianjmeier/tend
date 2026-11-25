@@ -139,6 +139,23 @@ Built, reviewed twice by agents that did not build it, and on `main`.
 | G4 | `published` is removed from the data the page reads. | Keeping a field nothing reads. | It was dead once readings came with each Tendy's listing. The cost: the wire's mark moved, so the phone and the Mac must be on the same build, which your rule already asks. | The `Data` type and its fixture. |
 | G5 | A reading that fails shows as its region's trouble and is not reported as the daemon's fault. | Both. | It is the toolkit's failure and the person sees it where the reading would be. The daemon's report is kept for its own errors. | One call in the listeners. |
 
+## A row a source reads carries a press (COMP-5, EX-7)
+
+Built, reviewed and re-checked by agents that did not build it, and on
+`main`. I asked you whether to keep EX-7 as first built or add this
+block, and took the block when you did not answer.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| Q1 | COMP-5 is a new block: a list code keeps current carries a press on its rows. | EX-7 as first built, where an agent calls a tool to draw the list. | "If code can decide it, code decides it": the list you named is one code keeps, and a drawn copy goes stale. It is the path C12 said was missing, for lists only. | — |
+| Q2 | The page and the daemon number presses by one function, from the same input. | Two walks kept in step by tests. | A click names a place. If the two sides count differently, your click runs a press other than the one drawn. | `pressesIn` in `packages/protocol/src/region-presses.ts`. |
+| Q3 | A region that a waiting change to the layout shows holds no press. | Pressing rows of a layout you have not locked. | An agent can propose a region. Until you lock it, nothing in it acts as you. | `keptOn` in the same file. |
+| Q4 | A read that failed keeps its last rows, shown with why, and holds no press. | Dropping the rows; or leaving them pressable. | Rows the daemon could not read again may no longer be true, and a press must rest on what the daemon holds now. | The `kept` kind in `packages/protocol/src/readings.ts`. |
+| Q5 | An inner region in trouble holds no press and its neighbours keep theirs. A trouble a component declares still empties its whole region, as COMP-3 ruled. | Changing COMP-3's ruling. | The two do not meet: one is trouble found while the board runs, the other is a component written wrongly. | COMP-3. |
+| Q6 | `pulls.open` in the example refuses every caller but you. | A tool an agent whose role picks it could call. | The example is "only your press opens it"; the first build let a Tendy open one. | `tests/own/toolkits/pulls/index.ts`. |
+| Q7 | The wire's mark moved. | Reading an older shape too. | An older Tend would misread a `kept` reading as nothing. Refusing and saying "versions differ" is the honest answer, and it costs one rule: the phone, the Mac and every linked machine are on one build. An older daemon linked to a newer one drops that machine's whole listing while one of its readings is `kept`. | — |
+| Q8 | Landed after the re-check said "land", with its small findings fixed by me: the refusal's words, one test that could not fail removed, one test renamed to what it checks. | A third round with the builder. | None of the findings broke an invariant, and each was a few lines. The two findings I did not fix are in the block's "Left". The whole run was 7742 pass, 0 fail; the run before it was cut by the Mac going to sleep at 12% battery and proved nothing. | — |
+
 ## The review loop (LOOP-1 to LOOP-3)
 
 Built, reviewed by an agent that did not build it, fixed, and on `main`

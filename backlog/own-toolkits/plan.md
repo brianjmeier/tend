@@ -1,10 +1,10 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: sixteen modules, fifty-six blocks. Built so far: NAME-1,
+what gets built: sixteen modules, fifty-seven blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, EX-1, EX-2, EX-3, EX-4, EX-6, PR-1, PR-2, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, COMP-5, EX-1, EX-2, EX-3, EX-4, EX-6, EX-7, PR-1, PR-2, PR-3, PR-4, PR-5, the
 letter of PR-6, PR-7, PR-8, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1, VAL-2 and VAL-3. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -1523,6 +1523,75 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
     differ" when it meets a daemon a build apart. **Demo owed.**
 - **Needs:** COMP-3.
 
+### COMP-5. A row a source reads carries a press
+
+- **Why:** added on 25 November, from EX-7. The list Brian named needs a
+  press on each row of a list that code keeps current. Without this an
+  agent had to draw a snapshot of the list to put presses on it, and
+  code can decide that.
+- **Changes:** a row of a list a toolkit's source reads may carry a
+  press: a label, a tool, the input the source fixed and the fields left
+  open, a press's shape as it is. The board draws it in Tend's own frame.
+  `boards.press` on such a row runs only if the daemon's own current
+  reading of that source, for that garden, holds that press at that
+  place. Its maker is the toolkit that publishes the source. A region
+  inside a component may hold such a list, found by its place in the
+  board's region through the components it shows.
+- **Proves:** on both benches: a row's press runs its tool as you, made
+  by the publishing toolkit; the same press after the rows changed is
+  refused and nothing runs; another tool, another input, or a place no
+  row holds is refused; rows inside a component; a region in trouble
+  beside one that is not; a read that failed; a change to the layout
+  that waits on you; another garden's rows. Through the socket on the
+  daemon's own wiring. The page and the daemon number presses alike.
+- **Keeps:** `boards.press` as it is. PRESS-3: a press is your word only
+  for the call it ran. C12: a drawing or a canvas inside a component
+  holds no press.
+- **Check:** the contract suites;
+  `packages/protocol/src/region-presses.test.ts`;
+  `packages/view/src/fill.test.ts`; `apps/app/src/regions/listed.test.tsx`;
+  the case "a row's press over the socket" in
+  `apps/daemon/src/compose.test.ts`.
+- **Built on 25 November,** reviewed and re-checked by agents that did
+  not build it.
+  - **One function numbers a region's presses,** `pressesIn` in the
+    protocol, and the page and the daemon both call it with the same
+    input: what the daemon sends the page. The first build walked the
+    board twice, once on each side.
+  - **What holds a press:** a region the board keeps, not one a waiting
+    change to the layout shows (its rows are drawn without presses and
+    say so); a reading whose last read worked; an inner region not in
+    trouble, while its neighbours keep theirs; and for drawn presses,
+    only a region bound to a drawing or a canvas.
+  - **A read that failed keeps its last rows and holds no press.** It is
+    a new kind of reading, `kept`: the last value and why the read
+    failed, shown above the rows.
+  - **A reading that is not a list is its region's trouble,** in the
+    words of what could not be read.
+  - **`board.show` gives a component its parameters,** so an agent can
+    place one that takes them. That was a hole in COMP-4.
+  - **The wire changed:** a row may carry `press`, a reading may be
+    `kept`, and `listed` and `reading` are shapes of the wire now. An
+    older phone is told the versions differ. An older daemon linked to a
+    newer one refuses the newer machine's whole listing while any of its
+    readings is `kept`, and goes on showing the last one it could read.
+    Nothing is misread and nothing runs, but it is wide: every machine
+    you link must be on one build, as the phone and the Mac must.
+  - **A region that holds no press now says so.** The re-check found it
+    answered "it was drawn again since" when its read had failed.
+  - **Left:** which tool a row's press names, and whether a parameter is
+    echoed into its input, are the toolkit author's to get right: the
+    frame shows what runs. A press that writes is proven on the daemon's
+    bench, and through the socket only a press that reads. When a
+    toolkit's code is replaced while a read is in flight, the rows the
+    old code read stay pressable until the new code's first read. The
+    fake garden reads a source that is read once for everyone from
+    Home's machine alone, where the daemon reads each machine's own; no
+    test presses such a row on another machine yet. A role's `board` and
+    the `roles.board` setting cannot give parameters, which is why EX-7
+    has two starting components that differ in one word. **Demo owed.**
+- **Needs:** COMP-4, PRESS-2.
+
 ## Pressing
 
 Ruled on 22 November, quoted in the spec under "The board acts as you". One
@@ -2207,9 +2276,14 @@ Added on 24 November, found while VAL-1 was built.
   replace things like the Reviewers list of prs ... The same component maybe
   is also used by Fixers."
 - **Proves:** both boards draw the one component with their own rows, and a
-  row's press runs its tool as the person.
+  row's press runs its tool as the person, with no agent step. An agent's
+  own call of that tool is refused.
 - **Check:** `tests/own/toolkits/pulls/index.test.ts`.
-- **Needs:** EX-1, COMP-4, PRESS-2.
+- **Built on 25 November,** with COMP-5, which it found the need for.
+  The first build had an agent call a tool to draw the list with its
+  presses. Now the source's rows carry them, and neither role picks a
+  tool that draws. **Demo owed.**
+- **Needs:** EX-1, COMP-4, COMP-5, PRESS-2.
 
 ### EX-5. The use-case page
 
