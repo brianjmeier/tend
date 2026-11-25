@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, dict, done, nullable, refused, struct, text, valueOf, whole, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { decodeWith, defineToolkit, dict, done, hexOf, nullable, refused, struct, text, valueOf, type Answer, type Json, type Tend, type TendyId } from "tend"
 
 import { approvedOn, type Approval } from "../approval/index"
 
@@ -8,8 +8,6 @@ export const NO_TICKETS = "a plan holds at least one ticket: nothing is put up f
 
 export const repeatedTicket = (ticket: string): string => `a plan holds each ticket once, and this one is in it more than once, so nothing is put up for approval: ${JSON.stringify(ticket)}`
 
-export const CLAIM_MS = 60_000
-
 const PLANNING = `When your plan is written, hand it in with \`project.plan\`: the plan, and its tickets, each a brief one Builder can build from alone.
 
 The person approves it on your board first. When you are told they approved it, hand the same plan in again with \`project.plan\`, and one Builder starts on each ticket, each reviewed when it hands its work in. A plan you change is approved again.
@@ -18,7 +16,7 @@ An approval is not spent: a plan the person approved still builds when you hand 
 
 The plan is put up with \`approval.ask\`, so your role must pick it: if \`project.plan\` is refused with "planner does not pick approval.ask", nothing was put up, and the person who set up your role adds it.`
 
-export type Building = { readonly started: number; readonly had: number; readonly starting: number; readonly failed: readonly string[] }
+export type Building = { readonly started: number; readonly had: number; readonly resumed: number; readonly failed: readonly string[] }
 
 const tickets = (count: number): string => (count === 1 ? "1 ticket" : `${count} tickets`)
 
@@ -30,12 +28,12 @@ const startedWords = (started: number): string => {
 
 const hadWords = (had: number): string => (had === 1 ? "1 ticket had its Builder already." : `${had} tickets had their Builder already.`)
 
-const startingWords = (starting: number): string => (starting === 1 ? "1 ticket is being started by another hand-in of this plan." : `${starting} tickets are being started by another hand-in of this plan.`)
+const resumedWords = (resumed: number): string => (resumed === 1 ? "1 ticket whose start an earlier hand-in began has its Builder now." : `${resumed} tickets whose start an earlier hand-in began have their Builder now.`)
 
 const failedWords = (failed: readonly string[]): string => `${tickets(failed.length)} did not start (${[...new Set(failed)].join("; ")}): hand the plan in again to start ${failed.length === 1 ? "it" : "them"}.`
 
 export const buildingWords = (building: Building): string =>
-  [startedWords(building.started), building.had === 0 ? "" : hadWords(building.had), building.starting === 0 ? "" : startingWords(building.starting), building.failed.length === 0 ? "" : failedWords(building.failed)].filter((words) => words !== "").join(" ")
+  [startedWords(building.started), building.had === 0 ? "" : hadWords(building.had), building.resumed === 0 ? "" : resumedWords(building.resumed), building.failed.length === 0 ? "" : failedWords(building.failed)].filter((words) => words !== "").join(" ")
 
 const REGION = "canvas"
 
@@ -49,11 +47,11 @@ const KEPT_NOTHING = refused("unreachable", "the project could not keep which ti
 
 const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
 
-type Claim = { readonly at: number; readonly builder: string | null }
+type Claim = { readonly builder: string | null }
 
 type Claims = Readonly<Record<string, Claim>>
 
-const claims = dict(text, struct<Claim>({ at: whole, builder: nullable(text) }))
+const claims = dict(text, struct<Claim>({ builder: nullable(text) }))
 
 export const UNREADABLE = "the project could not read which tickets of this plan have their Builder, so none started: what it keeps for your plans is not in the shape it writes"
 
@@ -63,81 +61,62 @@ const claimsIn = (raw: Json | null): Claims | null => {
   return read.kind === "decoded" ? read.value : null
 }
 
-type Taken = { readonly kind: "taken"; readonly mine: readonly string[]; readonly had: number; readonly starting: number } | { readonly kind: "unreadable" }
+type Taken = { readonly kind: "taken"; readonly fresh: readonly string[]; readonly begun: readonly string[]; readonly had: number } | { readonly kind: "unreadable" }
 
-const isFree = (claim: Claim | undefined, now: number): boolean => claim === undefined || (claim.builder === null && now - claim.at >= CLAIM_MS)
-
-const hasBuilder = (claim: Claim | undefined): boolean => claim !== undefined && claim.builder !== null
-
-const claimed = async (owner: Tend, key: string, briefs: readonly string[], now: number): Promise<Taken | null> => {
+const claimed = async (owner: Tend, key: string, briefs: readonly string[]): Promise<Taken | null> => {
   let taken = { kind: "unreadable" } as Taken
   const written = await owner.store.update(key, (raw) => {
     const before = claimsIn(raw)
     if (before === null) return raw
-    const mine = briefs.filter((brief) => isFree(before[brief], now))
-    const had = briefs.filter((brief) => hasBuilder(before[brief])).length
-    taken = { kind: "taken", mine, had, starting: briefs.length - mine.length - had }
-    return { ...before, ...Object.fromEntries(mine.map((brief) => [brief, { at: now, builder: null }])) }
+    const fresh = briefs.filter((brief) => before[brief] === undefined)
+    const begun = briefs.filter((brief) => before[brief]?.builder === null)
+    taken = { kind: "taken", fresh, begun, had: briefs.length - fresh.length - begun.length }
+    return { ...before, ...Object.fromEntries(fresh.map((brief) => [brief, { builder: null }])) }
   })
   return written.kind === "written" ? taken : null
 }
 
-const claimChanged = (owner: Tend, key: string, brief: string, at: number, change: (now: Claims) => Claims) =>
+const claimChanged = (owner: Tend, key: string, change: (now: Claims) => Claims) =>
   owner.store.update(key, (raw) => {
     const now = claimsIn(raw)
-    return now === null || now[brief]?.at !== at ? raw : change(now)
+    return now === null ? raw : change(now)
   })
 
-const builtBy = (owner: Tend, key: string, brief: string, at: number, builder: string) => claimChanged(owner, key, brief, at, (now) => ({ ...now, [brief]: { at, builder } }))
+const builtBy = (owner: Tend, key: string, brief: string, builder: string) => claimChanged(owner, key, (now) => ({ ...now, [brief]: { builder } }))
 
-const released = (owner: Tend, key: string, brief: string, at: number) => claimChanged(owner, key, brief, at, (now) => Object.fromEntries(Object.entries(now).filter(([one]) => one !== brief)))
+const released = (owner: Tend, key: string, brief: string) => claimChanged(owner, key, (now) => (now[brief]?.builder === null ? Object.fromEntries(Object.entries(now).filter(([one]) => one !== brief)) : now))
 
-const trackedUnder = async (owner: Tend, head: TendyId): Promise<ReadonlySet<string>> => {
-  const keys = (await owner.store.keys()).filter((key) => key.startsWith(`${head}/`))
-  const kept = await Promise.all(keys.map(async (key) => claimsIn(await owner.store.get(key)) ?? {}))
-  return new Set(kept.flatMap((one) => Object.values(one).flatMap((claim) => (claim.builder === null ? [] : [claim.builder]))))
-}
-
-const briefedOf = async (owner: Tend, tendy: TendyId): Promise<string | null> => {
-  const told = await owner.told(tendy)
-  return told.kind === "told" ? told.told.brief : null
-}
-
-const orphanOf = async (owner: Tend, head: TendyId, brief: string): Promise<TendyId | null> => {
-  const tracked = await trackedUnder(owner, head)
-  const children = owner.roster().entries.filter((one) => one.parent === head && !tracked.has(one.id))
-  const briefed = await Promise.all(children.map((one) => briefedOf(owner, one.id)))
-  return children.find((_, at) => briefed[at] === brief)?.id ?? null
-}
+const ticketKey = async (owner: Tend, planner: TendyId, brief: string): Promise<string> => `ticket of ${planner} ${hexOf(await owner.world.crypto.digest(new TextEncoder().encode(brief)))}`
 
 const whyNot = (answer: Exclude<Answer, { readonly kind: "done" }>): string => (answer.kind === "refused" ? answer.refusal.why : `its start waits for ${answer.condition.waitsFor}`)
 
-type Started = { readonly kind: "started" } | { readonly kind: "had" } | { readonly kind: "failed"; readonly why: string }
+type Started = { readonly kind: "started" } | { readonly kind: "resumed" } | { readonly kind: "failed"; readonly why: string }
 
-const started = async (owner: Tend, head: TendyId, key: string, brief: string, at: number): Promise<Started> => {
-  const orphan = await orphanOf(owner, head, brief)
-  if (orphan !== null) {
-    await builtBy(owner, key, brief, at, orphan)
-    return { kind: "had" }
-  }
-  const builder = valueOf(await owner.call("review-loop.start", { brief, key: brief }), "started", text)
+type Ticket = { readonly brief: string; readonly key: string; readonly begun: boolean }
+
+const ticketOf = async (owner: Tend, planner: TendyId, brief: string, begun: boolean): Promise<Ticket> => ({ brief, key: await ticketKey(owner, planner, brief), begun })
+
+const started = async (owner: Tend, key: string, ticket: Ticket): Promise<Started> => {
+  const { brief, begun } = ticket
+  const builder = valueOf(await owner.call("review-loop.start", { brief, key: ticket.key }), "started", text)
   if (builder.kind === "value") {
-    await builtBy(owner, key, brief, at, builder.value)
-    return { kind: "started" }
+    await builtBy(owner, key, brief, builder.value)
+    return { kind: begun ? "resumed" : "started" }
   }
-  await released(owner, key, brief, at)
+  await released(owner, key, brief)
   return { kind: "failed", why: whyNot(builder) }
 }
 
-const building = async (owner: Tend, head: TendyId, key: string, briefs: readonly string[]): Promise<Answer> => {
-  const at = owner.world.clock.now()
-  const taken = await claimed(owner, key, briefs, at)
+const building = async (owner: Tend, planner: TendyId, key: string, briefs: readonly string[]): Promise<Answer> => {
+  const taken = await claimed(owner, key, briefs)
   if (taken === null) return KEPT_NOTHING
   if (taken.kind === "unreadable") return refused("invalid", UNREADABLE)
-  const ran = await Promise.all(taken.mine.map((brief) => started(owner, head, key, brief, at)))
+  const unbuilt = briefs.filter((brief) => taken.fresh.includes(brief) || taken.begun.includes(brief))
+  const tickets = await Promise.all(unbuilt.map((brief) => ticketOf(owner, planner, brief, taken.begun.includes(brief))))
+  const ran = await Promise.all(tickets.map((ticket) => started(owner, key, ticket)))
   const count = (kind: Started["kind"]): number => ran.filter((one) => one.kind === kind).length
   const failed = ran.flatMap((one) => (one.kind === "failed" ? [one.why] : []))
-  return done("building", buildingWords({ started: count("started"), had: taken.had + count("had"), starting: taken.starting, failed }))
+  return done("building", buildingWords({ started: count("started"), had: taken.had, resumed: count("resumed"), failed }))
 }
 
 const repeatedIn = (tickets: readonly string[]): string | null => tickets.find((ticket, at) => tickets.indexOf(ticket) !== at) ?? null
@@ -150,7 +129,7 @@ const planned = async (tend: Tend, input: { readonly plan: string; readonly tick
   const repeated = repeatedIn(input.tickets)
   if (repeated !== null) return refused("invalid", repeatedTicket(repeated))
   const approval = approvalOf(input.plan, input.tickets)
-  if (await approvedOn(tend, planner, approval)) return building(owner, head, `${head}/${planner}`, input.tickets.map((ticket) => briefOf(input.plan, ticket)))
+  if (await approvedOn(tend, planner, approval)) return building(owner, planner, `${head}/${planner}`, input.tickets.map((ticket) => briefOf(input.plan, ticket)))
   const asked = await tend.call("approval.ask", { region: REGION, what: approval.what, items: [...approval.items] })
   return asked.kind === "done" ? done("asked", ASKED_FIRST) : asked
 }

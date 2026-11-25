@@ -16,7 +16,7 @@ import tendyToolkit from "../../../../toolkits/tendy/index"
 import planner from "../../roles/planner"
 import approval, { approvedLetter } from "../approval/index"
 import reviewLoop, { approvedUnpulledLetter, changesLetter } from "../review-loop/index"
-import project, { approvalOf, ASKED_FIRST, briefOf, buildingWords, CLAIM_MS, NO_TICKETS, repeatedTicket, UNREADABLE } from "./index"
+import project, { approvalOf, ASKED_FIRST, briefOf, buildingWords, NO_TICKETS, repeatedTicket, UNREADABLE } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["project", "review-loop"], worksIn: { kind: "folder" } })
 
@@ -109,7 +109,7 @@ describe("project.plan, the planner's plan handed in", () => {
     const holds = (id: TendyId) => g.holds(entry(id)!).tools.map((one) => one.call)
     const told = await g.tendOf(started).told(started)
     const said = told.kind === "told" ? told.told.said.map((line) => line.line) : []
-    expect([kindOf(approved), said, first, second, builders().map((one) => one.brief)]).toEqual(["done", [approvedLetter(approvalOf(PLAN, TICKETS))], done("building", buildingWords({ started: 3, had: 0, starting: 0, failed: [] })), done("building", buildingWords({ started: 0, had: 3, starting: 0, failed: [] })), TICKETS.map((ticket) => briefOf(PLAN, ticket))] as never)
+    expect([kindOf(approved), said, first, second, builders().map((one) => one.brief)]).toEqual(["done", [approvedLetter(approvalOf(PLAN, TICKETS))], done("building", buildingWords({ started: 3, had: 0, resumed: 0, failed: [] })), done("building", buildingWords({ started: 0, had: 3, resumed: 0, failed: [] })), TICKETS.map((ticket) => briefOf(PLAN, ticket))] as never)
     expect(builders().map((one) => [entry(one.tendy)?.parent, holds(one.tendy).includes("review-loop.handIn" as never)])).toEqual(TICKETS.map(() => [head, true]) as never)
   })
 
@@ -147,7 +147,7 @@ describe("project.plan, the planner's plan handed in", () => {
     await approve()
     const other = await plan("The hall gets a shelf.", ["Build the shelf."])
     const answer = await plan(PLAN, TICKETS)
-    expect([other, answer, builders().length]).toEqual([done("asked", ASKED_FIRST), done("building", buildingWords({ started: 3, had: 0, starting: 0, failed: [] })), 3] as never)
+    expect([other, answer, builders().length]).toEqual([done("asked", ASKED_FIRST), done("building", buildingWords({ started: 3, had: 0, resumed: 0, failed: [] })), 3] as never)
   })
 
   test("a record of the plan's tickets the project cannot read starts nothing, and the planner is refused in words", async () => {
@@ -250,8 +250,8 @@ describe("a Builder whose start did not answer done", () => {
     })
 })
 
-describe("a ticket claimed by a hand-in that never finished its start", () => {
-  test("a restart between the claim and the start leaves the ticket to the hand-in that claimed it for a while, then a later hand-in starts it", async () => {
+describe("a ticket whose start a hand-in began and never finished", () => {
+  test("a start that never answered, as a restart in its middle would leave it, is made by the next hand-in at once under the same key: one Builder, and the planner is told an earlier hand-in began it", async () => {
     const { g, plan, approve, builders } = await projectGardenWith(startingOnce(() => new Promise<Answer>(() => {})))
     const shelf = [TICKETS[0]!]
     await plan(PLAN, shelf)
@@ -259,30 +259,38 @@ describe("a ticket claimed by a hand-in that never finished its start", () => {
     void plan(PLAN, shelf)
     await g.settle()
     const meanwhile = await plan(PLAN, shelf)
-    g.clock.advance(CLAIM_MS)
     const later = await plan(PLAN, shelf)
     expect([meanwhile, later, builders().map((one) => one.brief)]).toEqual([
-      done("building", "No Builder started. 1 ticket is being started by another hand-in of this plan."),
-      done("building", "1 Builder started, on a ticket of its own; it is reviewed when it hands its work in."),
+      done("building", buildingWords({ started: 0, had: 0, resumed: 1, failed: [] })),
+      done("building", "No Builder started. 1 ticket had its Builder already."),
       [briefOf(PLAN, TICKETS[0]!)],
     ] as never)
   })
 
-  test("a Builder that started but was never written down is taken up by a later hand-in, not started twice", async () => {
+  test("a Builder that started but was never written down is answered again by its key on the next hand-in, not started twice", async () => {
     const { g, plan, approve, builders } = await projectGarden()
     await plan(PLAN, TICKETS)
     await approve()
     g.breakOnce("keep", 1)
     const first = await plan(PLAN, TICKETS)
-    g.clock.advance(CLAIM_MS)
     const later = await plan(PLAN, TICKETS)
     const after = await plan(PLAN, TICKETS)
     expect([first, later, after, builders().length]).toEqual([
-      done("building", buildingWords({ started: 3, had: 0, starting: 0, failed: [] })),
-      done("building", "No Builder started. 3 tickets had their Builder already."),
+      done("building", buildingWords({ started: 3, had: 0, resumed: 0, failed: [] })),
+      done("building", buildingWords({ started: 0, had: 2, resumed: 1, failed: [] })),
       done("building", "No Builder started. 3 tickets had their Builder already."),
       3,
     ] as never)
+  })
+
+  test("a Builder the head starts through the loop on a ticket's very brief, under its own key, is not the ticket's: the ticket starts its own", async () => {
+    const { lead, plan, approve, builders } = await projectGarden()
+    const shelf = [TICKETS[0]!]
+    const byHand = await lead.call("review-loop.start", { brief: briefOf(PLAN, TICKETS[0]!), key: "my shelf" })
+    await plan(PLAN, shelf)
+    await approve()
+    const answer = await plan(PLAN, shelf)
+    expect([byHand.kind, answer, builders().length]).toEqual(["done", done("building", buildingWords({ started: 1, had: 0, resumed: 0, failed: [] })), 2] as never)
   })
 })
 
@@ -296,7 +304,7 @@ describe("what a planner's ticket is claimed by", () => {
     await plan(next, TICKETS)
     await approve()
     const answer = await plan(next, TICKETS)
-    expect([answer, builders().map((one) => one.brief)]).toEqual([done("building", buildingWords({ started: 3, had: 0, starting: 0, failed: [] })), [...TICKETS.map((ticket) => briefOf(PLAN, ticket)), ...TICKETS.map((ticket) => briefOf(next, ticket))]] as never)
+    expect([answer, builders().map((one) => one.brief)]).toEqual([done("building", buildingWords({ started: 3, had: 0, resumed: 0, failed: [] })), [...TICKETS.map((ticket) => briefOf(PLAN, ticket)), ...TICKETS.map((ticket) => briefOf(next, ticket))]] as never)
   })
 
   test("a plan holding a ticket twice is refused in words, and nothing is put up", async () => {

@@ -98,6 +98,6 @@ export type {
   Waits,
   WorkState,
 } from "../../protocol/src/index"
-export { branchRef, folderOf, handedOn, nameOf, nowAt, parseBranch, parseCommitId, parseRefName, sleep, stampOf, succeeded, thrownWords } from "../../world/src/index"
+export { branchRef, folderOf, handedOn, hexOf, nameOf, nowAt, parseBranch, parseCommitId, parseRefName, sleep, stampOf, succeeded, thrownWords } from "../../world/src/index"
 export type { Branch, CommitId, NameRefusal, Output, Push, RefName, World } from "../../world/src/index"
 export { daemonPlace } from "../../world/src/install"
