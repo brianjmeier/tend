@@ -347,6 +347,8 @@ struct Health {
     build: Option<String>,
     #[serde(rename = "startedAt")]
     _started_at: String,
+    #[serde(rename = "wire")]
+    _wire: String,
 }
 
 fn lost(bound: Duration) -> impl Fn(std::io::Error) -> RunningBuildFailure {
@@ -777,12 +779,12 @@ mod tests {
     fn each_way_the_running_build_read_fails_names_itself_on_the_update_line() {
         let directory = tempfile::tempdir().unwrap();
         let missing = directory.path().join("tend.sock");
-        let ready = r#"{"status":"ready","instance":"d","build":"0.0.1-alpha.186+c3680b54fcee","startedAt":"2026-10-28T19:48:28.000Z"}"#;
+        let ready = r#"{"status":"ready","instance":"d","build":"0.0.1-alpha.186+c3680b54fcee","startedAt":"2026-10-28T19:48:28.000Z","wire":"abcdefghij234"}"#;
         let lines = [
             running_build_id(&missing, Duration::from_millis(100)),
             health_read(None),
             health_read(Some(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n{}".to_vec())),
-            health_read(Some(daemon_answer("200 OK", r#"{"status":"ready","instance":"d","build":"b","startedAt":"2026-10-28T19:48:28.000Z","gateway":true}"#))),
+            health_read(Some(daemon_answer("200 OK", r#"{"status":"ready","instance":"d","build":"b","startedAt":"2026-10-28T19:48:28.000Z","wire":"abcdefghij234","gateway":true}"#))),
             health_read(Some(daemon_answer("503 Service Unavailable", ready))),
             health_read(Some(daemon_answer("200 OK", &ready.replace(r#""status":"ready""#, r#""status":"starting""#)))),
             health_read(Some(daemon_answer("200 OK", &ready.replace(r#""build":"0.0.1-alpha.186+c3680b54fcee","#, "")))),
@@ -792,7 +794,7 @@ mod tests {
             format!("The running daemon's health read failed: could not connect to {}: entity not found.", missing.display()),
             "The running daemon's health read failed: no answer within 0.1 s.".to_string(),
             "The running daemon's health read failed: the connection closed without a whole answer.".to_string(),
-            "The running daemon's health read failed: the health answer did not decode: unknown field `gateway`, expected one of `status`, `instance`, `build`, `startedAt` at line 1 column 93.".to_string(),
+            "The running daemon's health read failed: the health answer did not decode: unknown field `gateway`, expected one of `status`, `instance`, `build`, `startedAt`, `wire` at line 1 column 116.".to_string(),
             "The running daemon's health read failed: status 503.".to_string(),
             "The running daemon's health read failed: identity rejected: status=starting.".to_string(),
             "The running daemon's health read failed: the health answer names no build.".to_string(),
