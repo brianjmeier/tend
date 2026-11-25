@@ -24,7 +24,7 @@ import {
   type View,
 } from "../../protocol/src/index"
 import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
-import { thrownWords as wordsOf, within, type Branch, type Push, type Timers, type World } from "../../world/src/index"
+import { thrownWords as wordsOf, within, type Branch, type MachineId, type Push, type Timers, type World } from "../../world/src/index"
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { refusal, refused, type Outcome } from "./answers"
 import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids"
@@ -67,6 +67,7 @@ export type ListenerText = { readonly id: string; readonly every: number; readon
 export type Tend = {
   readonly caller: Caller
   readonly madeBy: MadeBy
+  readonly machine: MachineId
   readonly world: World
   readonly store: Store
   readonly signal: AbortSignal
@@ -158,6 +159,7 @@ export type Opening = {
   readonly host: Host
   readonly caller: Caller
   readonly madeBy: MadeBy
+  readonly machine: MachineId
   readonly world: World
   readonly store: Store
   readonly allowed: readonly Allowed[]
@@ -288,6 +290,7 @@ export const openTend = (opening: Opening): Opened => {
   const tend: Tend = {
     caller,
     madeBy,
+    machine: opening.machine,
     world,
     store,
     signal: ending.signal,

@@ -182,7 +182,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const toolkitStore = (toolkit: ToolkitId): Store => storeOver(writer, ["tools", toolkit])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
-  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, world, store, allowed, toolkit })
+  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, machine, world, store, allowed, toolkit })
   const toolkitHand = (garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening => opening(toolkitCaller(garden), madeBy, toolkitStore(toolkit), [], toolkit)
   const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), [], over.toolkit)
   const handedHand = (handed: Handed, holder: TendyId): Opening => opening(handerCaller(lookup.now(), handed), handedBy(handed, holder), toolkitStore(handed.toolkit), [], handed.toolkit)

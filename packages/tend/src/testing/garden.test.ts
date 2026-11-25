@@ -209,13 +209,15 @@ describe("a toolkit's own tool on a machine it names", () => {
   const RELAY = ["relay.send", "relay.stray", "relay.kept"]
   const relayed = () => garden({ toolkits: [hours, relay, reads], roles: [role("planner", RELAY)] })
 
-  test("runs the toolkit's own tool in its own hand over the root's garden, unjudged and unpicked, keeps to the toolkit's memory, and records the machine named", async () => {
+  test("runs the toolkit's own tool in its own hand over the root's garden, unjudged and unpicked, keeps to the toolkit's memory on the machine named, and records the machine named", async () => {
     const g = relayed()
     const planner = g.wear("planner")
     const answer = await planner.call("relay.send", { machine: "devbox", item: "jam" })
     expect(answer).toEqual(done("ran", { kind: "toolkit", garden: g.home, checked: [] }))
-    expect(await planner.call("relay.kept", {})).toEqual(done("kept", "jam"))
-    expect(g.record().ranOn).toEqual([{ machine: "devbox", call: "relay.here", input: { item: "jam" } } as never])
+    const keptHere = await planner.call("relay.kept", {})
+    await planner.call("relay.send", { machine: "mac", item: "honey" })
+    expect([keptHere, await planner.call("relay.kept", {})]).toEqual([done("kept", null), done("kept", "honey")])
+    expect(g.record().ranOn).toEqual([{ machine: "devbox", call: "relay.here", input: { item: "jam" } }, { machine: "mac", call: "relay.here", input: { item: "honey" } }] as never)
   })
 
   test("another toolkit's tool is refused in words, and nothing is run or recorded", async () => {

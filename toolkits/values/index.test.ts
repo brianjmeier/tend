@@ -350,15 +350,21 @@ describe("a garden above hosted on another machine", () => {
     return entry.name
   }
 
+  const leadOnDevbox = (g: Garden): { readonly lead: Tend; readonly name: string } => {
+    const worn = g.wear("lead")
+    const name = onDevbox(g, tendyOf(worn))
+    return { lead: g.tendOf(tendyOf(worn)), name }
+  }
+
   const entry = (tendy: TendyId, setting: string): Json => ({ garden: tendy, maker: tendy, label: "Hold merges", control: "toggle", options: [], setting, setBy: "person" })
 
   test("is read on that machine by values.readHere, in Tend's hand, at the time of the read: its values come nearest first with the values here, and nothing is unread", async () => {
     const g = planted()
-    const lead = g.wear("lead")
+    const { lead, name } = leadOnDevbox(g)
     const fixer = await below(g, lead)
     await lead.call("values.make", HOLD)
     await fixer.call("values.make", { ...HOLD, setting: "off" })
-    onDevbox(g, tendyOf(lead))
+    expect(name).toBe(getTendy(g.roster.roster(), tendyOf(lead))!.name)
     expect(await fixer.call("values.read", { name: "merge-hold" })).toEqual(doneAll({ values: [entry(tendyOf(fixer), "off"), entry(tendyOf(lead), "on")], unread: [], closest: [] }))
     await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
     expect(settingsOf(await fixer.call("values.read", { name: "merge-hold" }))).toEqual(["off", "off"])
@@ -367,21 +373,19 @@ describe("a garden above hosted on another machine", () => {
 
   test("no value of the name there or here is an answer, with the closest names of both", async () => {
     const g = planted()
-    const lead = g.wear("lead")
+    const { lead, name } = leadOnDevbox(g)
     const fixer = await below(g, lead)
     await lead.call("values.make", HOLD)
     await fixer.call("values.make", { ...HOLD, name: "note", label: "A note", control: "words", setting: "" })
-    onDevbox(g, tendyOf(lead))
     expect(await fixer.call("values.read", { name: "merge-held" })).toEqual(doneAll({ values: [], unread: [], closest: ["merge-hold", "note"] }))
   })
 
   test("a machine that does not answer leaves each of its gardens above unread, in its words, and never says no value is called so; the values here are still read", async () => {
     const g = planted()
-    const lead = g.wear("lead")
+    const { lead, name } = leadOnDevbox(g)
     const fixer = await below(g, lead)
     await lead.call("values.make", { ...HOLD, setting: "off" })
     await fixer.call("values.make", HOLD)
-    const name = onDevbox(g, tendyOf(lead))
     g.breakOnce("onMachine", 0)
     expect(await fixer.call("values.read", { name: "merge-hold" })).toEqual(
       doneAll({ values: [entry(tendyOf(fixer), "on")], unread: [{ garden: tendyOf(lead), name, machine: "devbox", why: "devbox did not answer: the fake garden broke this once, as it was told to" }], closest: [] }),
@@ -390,19 +394,17 @@ describe("a garden above hosted on another machine", () => {
 
   test("an older Tend there, which has no values.readHere, leaves its gardens unread in words that say to update Tend there", async () => {
     const g = planted()
-    const lead = g.wear("lead")
+    const { lead, name } = leadOnDevbox(g)
     const fixer = await below(g, lead)
     await lead.call("values.make", { ...HOLD, setting: "off" })
-    const name = onDevbox(g, tendyOf(lead))
     g.swap({ kind: "toolkit", toolkit: { ...values, tools: { make: values.tools["make"]!, set: values.tools["set"]!, read: values.tools["read"]! } } })
     expect(await fixer.call("values.read", { name: "merge-hold" })).toEqual(doneAll({ values: [], unread: [{ garden: tendyOf(lead), name, machine: "devbox", why: "devbox runs an older Tend, which reads no values for another machine: update Tend there" }], closest: [] }))
   })
 
   test("an answer there in a shape this Tend does not read leaves its gardens unread, and says so", async () => {
     const g = planted()
-    const lead = g.wear("lead")
+    const { lead, name } = leadOnDevbox(g)
     const fixer = await below(g, lead)
-    const name = onDevbox(g, tendyOf(lead))
     const odd = { ...values.tools["readHere"]!, call: async () => doneAll({ gardens: "all of them" }) }
     g.swap({ kind: "toolkit", toolkit: { ...values, tools: { ...values.tools, readHere: odd } } })
     const read = await fixer.call("values.read", { name: "merge-hold" })
@@ -413,11 +415,13 @@ describe("a garden above hosted on another machine", () => {
   test("values.readHere answers only the gardens the machine named hosts and says why of each other one; in a Tendy's hand it is refused", async () => {
     const probe = { says: "Runs values.readHere on devbox.", input: {}, onlyReads: true, call: async (tend: Tend) => tend.onMachine("devbox", "values.readHere", { name: "merge-hold", machine: "devbox", gardens: [actsFor(tend.caller), "ghost"] }) }
     const g = garden({ toolkits: [{ ...values, tools: { ...values.tools, probe } }, deck], roles: [role("lead"), role("fixer")] })
-    const lead = g.wear("lead")
+    const here = g.wear("lead")
+    await here.call("values.make", HOLD)
+    const name = getTendy(g.roster.roster(), tendyOf(here))!.name
+    expect(await here.call("values.probe", {})).toEqual(doneAll({ gardens: [], unhosted: [{ garden: tendyOf(here), why: `devbox does not host ${name}: it runs on mac` }, { garden: "ghost", why: "devbox knows no garden ghost" }] }))
+    onDevbox(g, tendyOf(here))
+    const lead = g.tendOf(tendyOf(here))
     await lead.call("values.make", HOLD)
-    const name = getTendy(g.roster.roster(), tendyOf(lead))!.name
-    expect(await lead.call("values.probe", {})).toEqual(doneAll({ gardens: [], unhosted: [{ garden: tendyOf(lead), why: `devbox does not host ${name}: it runs on mac` }, { garden: "ghost", why: "devbox knows no garden ghost" }] }))
-    onDevbox(g, tendyOf(lead))
     expect(await lead.call("values.probe", {})).toEqual(
       doneAll({ gardens: [{ garden: tendyOf(lead), values: [{ ...HOLD, maker: tendyOf(lead) }], names: ["merge-hold"] }], unhosted: [{ garden: "ghost", why: "devbox knows no garden ghost" }] }),
     )

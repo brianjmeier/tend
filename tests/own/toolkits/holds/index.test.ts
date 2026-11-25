@@ -52,8 +52,10 @@ describe("holds, a toolkit of your own that reads a value its garden's Tendy mad
   })
 
   test("a garden above hosted on another machine is read there: its hold refuses a merge here until the person sets it off; when that machine does not answer, merges stay held even with every value off", async () => {
-    const { g, lead, fixer } = await planted()
-    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === tendyOf(lead))!, machine: "devbox" as never })
+    const { g, lead: onMac, fixer } = await planted()
+    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === tendyOf(onMac))!, machine: "devbox" as never })
+    const lead = g.tendOf(tendyOf(onMac))
+    expect(whyOf(await lead.call("values.make", { name: HOLD, label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", region: CANVAS }))).toBe("done")
     const held = await fixer.call("holds.merge", { pr: 7 })
     expect(whyOf(await turnOff(g, lead))).toBe("done")
     const merged = await fixer.call("holds.merge", { pr: 7 })
