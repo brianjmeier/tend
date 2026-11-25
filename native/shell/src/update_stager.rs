@@ -339,16 +339,9 @@ pub fn is_build_identity(value: &str) -> bool {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Health {
     status: String,
-    #[serde(rename = "instance")]
-    _instance: String,
     build: Option<String>,
-    #[serde(rename = "startedAt")]
-    _started_at: String,
-    #[serde(rename = "wire")]
-    _wire: String,
 }
 
 fn lost(bound: Duration) -> impl Fn(std::io::Error) -> RunningBuildFailure {
@@ -784,7 +777,7 @@ mod tests {
             running_build_id(&missing, Duration::from_millis(100)),
             health_read(None),
             health_read(Some(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n{}".to_vec())),
-            health_read(Some(daemon_answer("200 OK", r#"{"status":"ready","instance":"d","build":"b","startedAt":"2026-10-28T19:48:28.000Z","wire":"abcdefghij234","gateway":true}"#))),
+            health_read(Some(daemon_answer("200 OK", r#"{"instance":"d","build":"0.0.1-alpha.186+c3680b54fcee"}"#))),
             health_read(Some(daemon_answer("503 Service Unavailable", ready))),
             health_read(Some(daemon_answer("200 OK", &ready.replace(r#""status":"ready""#, r#""status":"starting""#)))),
             health_read(Some(daemon_answer("200 OK", &ready.replace(r#""build":"0.0.1-alpha.186+c3680b54fcee","#, "")))),
@@ -794,11 +787,20 @@ mod tests {
             format!("The running daemon's health read failed: could not connect to {}: entity not found.", missing.display()),
             "The running daemon's health read failed: no answer within 0.1 s.".to_string(),
             "The running daemon's health read failed: the connection closed without a whole answer.".to_string(),
-            "The running daemon's health read failed: the health answer did not decode: unknown field `gateway`, expected one of `status`, `instance`, `build`, `startedAt`, `wire` at line 1 column 116.".to_string(),
+            "The running daemon's health read failed: the health answer did not decode: missing field `status` at line 1 column 55.".to_string(),
             "The running daemon's health read failed: status 503.".to_string(),
             "The running daemon's health read failed: identity rejected: status=starting.".to_string(),
             "The running daemon's health read failed: the health answer names no build.".to_string(),
         ]);
+    }
+
+    #[test]
+    fn a_daemon_of_another_build_is_read_whatever_else_its_health_says() {
+        let before_the_wire = r#"{"status":"ready","instance":"d","build":"0.1.2+c19fd3dbec00","startedAt":"2026-11-23T20:25:00.000Z"}"#;
+        let with_the_wire = r#"{"status":"ready","instance":"d","build":"0.1.3+b3bdb9878900","startedAt":"2026-11-25T14:00:00.000Z","wire":"abcdefghij234"}"#;
+        let with_a_field_not_yet_named = r#"{"status":"ready","build":"0.2.0+aaaaaaaaaaaa","later":{"any":[1,2]}}"#;
+        let builds = [before_the_wire, with_the_wire, with_a_field_not_yet_named].map(|body| health_read(Some(daemon_answer("200 OK", body))).unwrap());
+        assert_eq!(builds, ["0.1.2+c19fd3dbec00", "0.1.3+b3bdb9878900", "0.2.0+aaaaaaaaaaaa"]);
     }
 
     #[test]
