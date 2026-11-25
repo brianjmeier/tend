@@ -260,6 +260,11 @@ describe("markdown block characterization", () => {
     expect(view.container.querySelector("blockquote")?.textContent).toBe("quoted together")
   })
 
+  test("an indented line under a list item goes on with that item, and a line that is not indented ends the list", () => {
+    const { view } = md(["- **Reached:** the code,", "  its QR code and", "  its link", "- Away", "after the list"].join("\n"))
+    expect([[...view.container.querySelectorAll("li")].map((item) => item.textContent), view.getByText("after the list").tagName]).toEqual([["Reached: the code, its QR code and its link", "Away"], "P"])
+  })
+
   test("a heading of any level from one to six ends the paragraph above it", () => {
     const { view } = md(["a line", "###### Six"].join("\n"))
     expect(view.getByText("a line").tagName).toBe("P")

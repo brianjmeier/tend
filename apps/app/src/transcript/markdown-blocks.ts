@@ -89,15 +89,29 @@ const readFence = (lines: readonly string[], index: number, language: string): R
   return { block: { kind: "code", language, lines: body, open: !closed }, next: closed ? at + 1 : at }
 }
 
+type ListPart = { readonly kind: "item" | "on"; readonly text: string }
+
+const ITEM = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/
+
+const GOES_ON = /^\s+(\S.*)$/
+
+const listPartOf = (line: string): ListPart | null => {
+  const item = ITEM.exec(line)
+  if (item !== null) return { kind: "item", text: item[1] ?? "" }
+  const on = GOES_ON.exec(line)
+  return on === null ? null : { kind: "on", text: on[1] ?? "" }
+}
+
 const readList = (lines: readonly string[], index: number): Read => {
   const ordered = /^\s*\d/.test(lines[index] ?? "")
   const items: string[] = []
   let at = index
-  let item = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/.exec(lines[at] ?? "")
-  while (item !== null) {
-    items.push(item[1] ?? "")
+  let part = listPartOf(lines[at] ?? "")
+  while (part !== null) {
+    if (part.kind === "item") items.push(part.text)
+    else items[items.length - 1] = `${items.at(-1) ?? ""} ${part.text}`
     at += 1
-    item = at < lines.length ? /^\s*(?:[-*]|\d+[.)])\s+(.*)$/.exec(lines[at] ?? "") : null
+    part = at < lines.length ? listPartOf(lines[at] ?? "") : null
   }
   return { block: { kind: "list", ordered, items }, next: at }
 }
