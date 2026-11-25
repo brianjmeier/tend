@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 
 import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Region, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
-import { CredentialName, NONE, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
+import { CredentialName, NONE, programToolsRefusal, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -21,6 +21,7 @@ import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, type Conversations } fro
 import { worktrees, type Worktrees } from "../worktrees/index"
 import { refusesNothing } from "../../../../packages/tend/src/declare"
 import { type Role } from "../../../../packages/tend/src/role"
+import { programToolsOf } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { BACK_ASKED, BACK_PERSON, DELETION_PROPOSED_BY_A_TENDY, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
@@ -208,7 +209,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   runtime.scope("runs").own(() => life.abort())
   const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, touched, async () => "no move in this test", (what, error) => { throw new Error(`${what}: ${String(error)}`) })
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: setup.machine, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => { kept.open(tendy, running, able, limits) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder) })
-  const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
+  const choices = models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials })
   const forgotten: TendyId[] = []
   const repinned: TendyId[] = []
   const trees = worktrees(setup.repo, TREES)
@@ -533,10 +534,10 @@ describe("the roster", () => {
     const revision = loose.writer.doc().revision
     const refused = await loose.roster.start({ name: null, role: BUILDER, parent: loose.roster.root()!, brief: "", machine: "local", route: null }, PERSON, null, [])
     const why = refused.kind === "refused" ? refused.refusal.why : ""
-    expect([plans, refused.kind, why.replace(/^\S+ /, "NAME "), loose.program.launches().length, loose.roster.lines().length, loose.writer.doc().revision]).toEqual([
+    expect([plans, refused.kind, why, loose.program.launches().length, loose.roster.lines().length, loose.writer.doc().revision]).toEqual([
       ["none"],
       "refused",
-      `NAME was not started in the role builder: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out`,
+      `No rung of the ladder solo can run the role builder: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out.`,
       0,
       1,
       revision,
@@ -2297,6 +2298,33 @@ describe("the person changes any Tendy's role", () => {
     const plans = b.program.launches().map((plan) => plan.programTools)
     await b.stop()
     expect([taken.kind, plans]).toEqual(["done", ["all", "none"]])
+  })
+
+  test("a running turn is stopped now when its Tendy's role changes to one that holds none of its program's own tools, and its next words launch it with a plan that says so", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...NONE, holdsNone: true }, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none" })) })
+    b.fake.processes.script("/bun", { kind: "runs" })
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await named(b, tendy)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy, words: "first", id: sayOf("first"), goes: "now", files: [] }, [])
+    await working(b.roster, tendy)
+    const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+    const during = [b.ran.live(tendy), b.program.launches().length]
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    await b.roster.say({ tendy, words: "and now", id: sayOf("and now"), goes: "now", files: [] }, [])
+    while (b.program.launches().length < 2) await settle()
+    const plans = b.program.launches().map((plan) => plan.programTools)
+    await b.stop()
+    expect([taken.kind, during, plans]).toEqual(["done", [null, 1], ["all", "none"]])
+  })
+
+  test("a role change to one that holds none of its program's own tools, where no program the Tendy may run on can hold none, is refused in words naming the role and why, changing nothing", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none" })) })
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+    const after = [b.roster.lines().find((one) => one.id === tendy)?.role, b.ran.live(tendy) !== null, b.program.launches().length]
+    await b.stop()
+    expect([taken.kind === "refused" && taken.refusal.why, after]).toEqual([`No rung of the ladder solo can run the role fixer: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out.`, [BUILDER, true, 1]])
   })
 
   test("a role changed while its program is launched again waits for that launch and ends it, so its next words reach the Fixer's program", async () => {

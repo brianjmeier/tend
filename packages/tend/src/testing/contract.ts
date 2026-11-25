@@ -3298,6 +3298,7 @@ export type OwnCallsBench = {
   wear(role: string): Tend | Promise<Tend>
   tendOf(tendy: TendyId): Tend | Promise<Tend>
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
+  unload(role: string): void
 }
 
 export type MakeOwnCallsBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<OwnCallsBench>
@@ -3308,6 +3309,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
     const READ: Gated = { kind: "program", tool: "Read", input: { file_path: "/work/notes.md" }, callKind: "read", subject: "/work/notes.md", cwd: "/work" }
     const bench = (heard: string[]): Promise<OwnCallsBench> =>
       make([counting(), supervising("safety", "owner", [heardBy("everything", heard, { kind: "allow", reason: "fine", words: null })], [])], [plain("fixer", ["count.add", "count.peek"]), holdingNone("reader", ["count.peek"])])
+    const unloaded = (call: string): GateAnswer => ({ kind: "refuse", reason: `this Tendy's role, fixer, is not in the loaded code, so ${call} did not run: it runs its program's own tools only while its role is loaded and holds them` })
     const holdsNone = (call: string): GateAnswer => ({ kind: "refuse", reason: `this Tendy's role, reader, holds none of its program's own tools, so ${call} did not run: it calls only Tend's tools, and this stands until its role changes` })
 
     test("its own calls, a command and a file read, are refused before any supervisor is heard, in words that say its role holds none, and its Tend tools still run", async () => {
@@ -3335,6 +3337,35 @@ export const programTools = (make: MakeOwnCallsBench): void => {
       const changed = await lead.changeRole(child, "reader")
       const after = await b.own(child, COMMAND)
       expect([before, changed, after, heard]).toEqual([{ kind: "allow" }, done("role", "reader"), holdsNone("the command `touch planted`"), ["everything"]])
+    })
+    test("a Tendy whose role is no longer in the loaded code is refused its own calls before any supervisor is heard, in words that say so", async () => {
+      const heard: string[] = []
+      const b = await bench(heard)
+      const fixer = await b.wear("fixer")
+      b.unload("fixer")
+      expect([await b.own(tendyOf(fixer), COMMAND), await b.own(tendyOf(fixer), READ), heard]).toEqual([unloaded("the command `touch planted`"), unloaded("its Read"), []])
+    })
+
+    test("a call waiting at the gate when its Tendy's role changes to one that holds none is refused when the gate allows it", async () => {
+      const reached = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const waiting: SupervisorDeclaration<unknown> = {
+        id: "slow",
+        when: async () => true,
+        then: async (): Promise<Ruling> => {
+          reached.resolve()
+          await release.promise
+          return { kind: "allow", reason: "fine", words: null }
+        },
+      }
+      const b = await make([counting(), supervising("safety", "owner", [waiting], [])], [plain("fixer", ["count.add", "count.peek"]), holdingNone("reader", ["count.peek"])])
+      const lead = await b.wear("fixer")
+      const child = field(await lead.start("fixer", "Fix the cups.", "inside"), "started") as TendyId
+      const asked = b.own(child, COMMAND)
+      await reached.promise
+      const changed = await lead.changeRole(child, "reader")
+      release.resolve()
+      expect([changed, await asked]).toEqual([done("role", "reader"), holdsNone("the command `touch planted`")])
     })
   })
 }

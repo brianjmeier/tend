@@ -1,7 +1,7 @@
 import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import { chosenEntry, type ProgramEntry } from "../../../../packages/programs/src/entries"
-import { gated, holdsNoneRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
+import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import { nowAt, tokenOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -46,7 +46,7 @@ export type Launched = { readonly kind: "launched"; readonly run: RunId } | { re
 
 export type Runs = {
   launch(launching: Launching): Promise<Launched>
-  replace(tendy: TendyId, to: Route, handover: Handover): Promise<Launched>
+  replace(tendy: TendyId, to: Route, handover: Handover, programTools: ProgramTools): Promise<Launched>
   live(tendy: TendyId): RunRecord | null
   end(tendy: TendyId, by: Hand): Promise<void>
   holder(credential: string): TendyId | null
@@ -160,7 +160,7 @@ export const runs = (options: RunsOptions): Runs => {
     })
   }
 
-  const replace = async (tendy: TendyId, to: Route, handover: Handover): Promise<Launched> => {
+  const replace = async (tendy: TendyId, to: Route, handover: Handover, programTools: ProgramTools): Promise<Launched> => {
     const was = live(tendy)
     if (was === null) return { kind: "refused", why: `${tendy} has no live run to move` }
     if (starting.has(tendy)) return { kind: "refused", why: `${tendy} is being launched already` }
@@ -173,7 +173,7 @@ export const runs = (options: RunsOptions): Runs => {
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      const plan: LaunchPlan = { ...was.plan, folder: await folderOf(id), route: to, ...helpers(token, program), resume: resumeOf(going) }
+      const plan: LaunchPlan = { ...was.plan, folder: await folderOf(id), route: to, ...helpers(token, program), resume: resumeOf(going), programTools }
       const launched = await opening(id, tendy, program, plan, token, was.home, sameRoute(to, was.home) ? null : was.plan.route, whyOf(going))
       if (launched.kind === "launched") {
         update(was.id, (record) => ({ ...record, ended: { at: nowAt(world.clock), why: { kind: "replaced", by: id } } }))
@@ -184,7 +184,8 @@ export const runs = (options: RunsOptions): Runs => {
   }
 
   const opening = async (id: RunId, tendy: TendyId, program: Program, plan: LaunchPlan, token: string, home: Route, leftFrom: Route | null, why: HandOffWhy | null): Promise<Launched> => {
-    if (plan.programTools === "none" && !program.can().holdsNone) return { kind: "refused", why: holdsNoneRefusal(program.name) }
+    const unfit = programToolsRefusal(plan.programTools, program)
+    if (unfit !== null) return { kind: "refused", why: unfit }
     const launched = await started(id, tendy, program, plan, token, home, leftFrom)
     if (launched.kind === "not-started" && plan.resume !== null) return reopened(tendy, program, plan, home, leftFrom, launched.why)
     if (launched.kind === "not-started") return { kind: "refused", why: `${program.name} did not start: ${launched.why}` }

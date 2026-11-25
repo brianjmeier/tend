@@ -1,4 +1,4 @@
-import { closest, declaredIn, RoleId, type Answer, type CarryFault, type Carrying, type HeldFrom, type Skill, type TendyId } from "../../protocol/src/index"
+import { closest, declaredIn, RoleId, type Answer, type CarryFault, type Carrying, type GateAnswer, type HeldFrom, type ProgramTools, type Skill, type TendyId } from "../../protocol/src/index"
 import { refused } from "./answers"
 import type { Listener } from "./declare"
 import { callName, toolkitOf, toolOf, type CallName, type PartName, type ToolkitId, type ToolName } from "./ids"
@@ -190,9 +190,22 @@ export const holding = (code: () => Code, carried: (entry: RosterEntry) => reado
 
 const ownCallWords = (gated: Exclude<Gated, { readonly kind: "tool" }>): string => (gated.kind === "command" ? `the command \`${gated.line}\`` : `its ${gated.tool}`)
 
+export const programToolsOf = (code: Pick<Code, "role">, role: RoleId): ProgramTools => code.role(role)?.programTools ?? "none"
+
 export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry, gated: Gated): string | null => {
-  if (gated.kind === "tool" || code.role(entry.role)?.programTools !== "none") return null
+  if (gated.kind === "tool") return null
+  const role = code.role(entry.role)
+  if (role === null) return `this Tendy's role, ${entry.role}, is not in the loaded code, so ${ownCallWords(gated)} did not run: it runs its program's own tools only while its role is loaded and holds them`
+  if (role.programTools === "all") return null
   return `this Tendy's role, ${entry.role}, holds none of its program's own tools, so ${ownCallWords(gated)} did not run: it calls only Tend's tools, and this stands until its role changes`
+}
+
+export const notOnRoster = (tendy: TendyId): string => `no Tendy ${tendy} is on the roster, so nobody may make this call`
+
+export const stillHeld = (code: Pick<Code, "role">, roster: Roster, tendy: TendyId, gated: Gated): GateAnswer => {
+  const entry = getTendy(roster, tendy)
+  const refusing = entry === null ? notOnRoster(tendy) : programToolRefusal(code, entry, gated)
+  return refusing === null ? { kind: "allow" } : { kind: "refuse", reason: refusing }
 }
 
 export const callsOf = (toolkit: Toolkit): readonly CallName[] =>

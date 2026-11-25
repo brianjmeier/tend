@@ -45,7 +45,7 @@ contract.handing(fake)
 const owning: MakeOwnCallsBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
   const { wear, tendOf } = benchOf(g)
-  return { wear, tendOf, own: g.own }
+  return { wear, tendOf, own: g.own, unload: g.unload }
 }
 
 contract.programTools(owning)

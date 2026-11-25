@@ -25,7 +25,7 @@ const bench = async () => {
   fake.env.set("HOME", "/Users/person")
   const opened = await openWriter(fake.world, "/state", "the accounts test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
-  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => [], gardenOf: () => TendyId.spelled("t-home"), usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => [] })
+  const choices = models({ world: fake.world, writer: opened.writer, ladders: () => [], gardenOf: () => TendyId.spelled("t-home"), usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => [] })
   const kept = accounts({ world: fake.world, homes: HOMES, programs: () => ENTRIES, adapters: ADAPTERS, models: choices })
   return { fake, models: choices, accounts: kept }
 }

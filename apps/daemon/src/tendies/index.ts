@@ -67,7 +67,7 @@ import { done, queued, refusal, refused } from "../../../../packages/tend/src/an
 import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
-import { openPickWords, openPicksOf, owedByHanded, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
+import { openPickWords, openPicksOf, owedByHanded, programToolsOf, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
 import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
@@ -88,7 +88,7 @@ import type { History, RunRecord, Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Claim, Doc, PartKey, Writer } from "../state/index"
-import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Offers } from "../turns/index"
+import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type Offers } from "../turns/index"
 import { faultWords, type GivenUp, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
@@ -1213,9 +1213,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return refusedWith("denied", `${wanted} ${unworn(role)}: ${choices}`)
   }
 
-  const leave = async (tendy: TendyId, conversation: Conversation): Promise<void> => {
-    const held = await conversation.retire()
-    await runs.end(tendy, TEND)
+  const leave = async (tendy: TendyId, retired: Promise<readonly Delivery[]>, by: Hand): Promise<void> => {
+    const held = await retired
+    await runs.end(tendy, by)
     const entry = live(tendy)
     if (held.length === 0 || !isLive(entry)) return
     const woken = await relaunch(entry, "kept")
@@ -1228,9 +1228,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(tendy)
     if (conversation === null) return
     const resting = conversation.state().kind === "idle"
-    const left = leave(tendy, conversation)
+    const left = leave(tendy, conversation.retire(), TEND)
       .catch((error: unknown) => report(`ending the run of ${tendy} for its new role`, error))
     if (resting) await left
+  }
+
+  const retireNow = async (tendy: TendyId, by: Hand): Promise<void> => {
+    await relaunching.get(tendy)?.catch(() => undefined)
+    const conversation = conversations.of(tendy)
+    if (conversation === null) return
+    await leave(tendy, conversation.rest(by), by).catch((error: unknown) => report(`ending the run of ${tendy} for a role that holds none of its program's own tools`, error))
   }
 
   const release = async (tendy: TendyId): Promise<void> => {
@@ -1238,7 +1245,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(tendy)
     if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changing.has(tendy)) return
     if (state(tendy).kind !== "idle" || !conversation.settled()) return
-    await leave(tendy, conversation)
+    await leave(tendy, conversation.retire(), TEND)
   }
 
   const changed = (tendy: TendyId, work: Promise<Answer>): Promise<Answer> => {
@@ -1280,7 +1287,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${taking.role} may not take it.`)
     await conversations.notify(entry.id, roleChangedWords(changer, entry.role, taking.role))
-    await retire(entry.id)
+    await (programToolsOf(registry(), taking.role) === "none" ? retireNow(entry.id, by) : retire(entry.id))
     return done("role", taking.role)
   }
 

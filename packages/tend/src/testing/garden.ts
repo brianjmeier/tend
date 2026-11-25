@@ -56,7 +56,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, openPicksOf, partRefusal, programToolRefusal, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
+import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -172,6 +172,7 @@ export type Garden = RoleBook & Holding & {
   carry(garden: TendyId, role: string, toolkit: string): Answer
   startFrom(garden: TendyId, role: string, component: string): Answer
   swap(declaration: { readonly kind: "toolkit"; readonly toolkit: Toolkit } | { readonly kind: "role"; readonly role: Role }): void
+  unload(role: string): void
   record(): Recorded
   keys(toolkit: string): Promise<readonly string[]>
 }
@@ -655,7 +656,7 @@ export const garden = (planted: Planted): Garden => {
 
   const own = async (tendy: TendyId, gated: Gated): Promise<GateAnswer> => {
     const entry = getTendy(roster.roster(), tendy)
-    if (entry === null) return { kind: "refuse", reason: `no Tendy ${tendy} is on the roster, so nobody may make this call` }
+    if (entry === null) return { kind: "refuse", reason: notOnRoster(tendy) }
     const holdsNone = programToolRefusal(code, entry, gated)
     if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
     const over = supervisorsOver(roster.roster(), supervising(), tendy)
@@ -663,7 +664,7 @@ export const garden = (planted: Planted): Garden => {
     const heard = await hear(over, call, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, entry.machine), [], one.toolkit, entry.machine))
     if (heard.length === 0) return { kind: "refuse", reason: nobodyRuled(over, entry.name) }
     const weighed = weigh(heard)
-    return weighed.kind === "refused" ? { kind: "refuse", reason: `${weighed.by} refused it: ${weighed.reason}` } : { kind: "allow" }
+    return weighed.kind === "refused" ? { kind: "refuse", reason: `${weighed.by} refused it: ${weighed.reason}` } : stillHeld(code, roster.roster(), tendy, gated)
   }
 
   const supervisorOf = (tend: Tend, to: TendyId): ToolkitId | null => {
@@ -1214,6 +1215,10 @@ export const garden = (planted: Planted): Garden => {
         if (!roles.has(declaration.role.id)) throw new Error(`the garden holds no role ${declaration.role.id} to swap`)
         roles.set(declaration.role.id, declaration.role)
       }
+      settings = declaredSettings()
+    },
+    unload: (role) => {
+      if (!roles.delete(role as RoleId)) throw new Error(`the garden holds no role ${role} to unload`)
       settings = declaredSettings()
     },
     record: () => structuredClone(kept),

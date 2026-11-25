@@ -36,6 +36,9 @@ export const NONE: Capabilities = {
 export const holdsNoneRefusal = (program: string): string =>
   `${program} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out`
 
+export const programToolsRefusal = (programTools: ProgramTools, program: Pick<Program, "name" | "can">): string | null =>
+  programTools === "none" && !program.can().holdsNone ? holdsNoneRefusal(program.name) : null
+
 export const gated = (can: Capabilities): boolean => can.blockingHook || can.ownApprovalAsks
 
 export const FILES_GIVE =

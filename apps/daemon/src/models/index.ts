@@ -53,6 +53,7 @@ export type ModelsOptions = {
   readonly ladders: (garden: TendyId) => readonly Ladder[]
   readonly gardenOf: (tendy: TendyId) => TendyId
   readonly usable: (garden: TendyId, program: ProgramName) => Usable
+  readonly toolsRefusal: (garden: TendyId, role: RoleId, program: ProgramName) => string | null
   readonly fenceOf: (role: RoleId) => Fence
   readonly credentials: () => readonly CredentialSetup[]
 }
@@ -177,7 +178,7 @@ const credentialWords = (credential: Credential): string => (credential.kind ===
 const heldKey = (garden: TendyId, role: RoleId): string => `${garden}\n${role}`
 
 export const models = (options: ModelsOptions): Models => {
-  const { world, writer, ladders, gardenOf, usable, fenceOf, credentials } = options
+  const { world, writer, ladders, gardenOf, usable, toolsRefusal, fenceOf, credentials } = options
   const held = new Map<string, { readonly why: string; readonly settings: string }>()
   const refusals = new Map<TendyId, { readonly account: Account; readonly refusal: ModelRefusal }>()
 
@@ -212,6 +213,8 @@ export const models = (options: ModelsOptions): Models => {
   const pickRefusal = (garden: TendyId, role: RoleId, picked: Picked): Refusal | null => {
     const use = usable(garden, picked.program)
     if (use.kind !== "here") return refusal("invalid", `Picking ${picked.program} was refused: ${use.why}.`)
+    const unfit = toolsRefusal(garden, role, picked.program)
+    if (unfit !== null) return refusal("invalid", `Picking ${picked.program} was refused: ${unfit}.`)
     const credential = picked.credential
     if (credential.kind !== "own") {
       const named = CredentialName.parse(credential.name)
@@ -237,7 +240,10 @@ export const models = (options: ModelsOptions): Models => {
     const fence = fenceOf(role)
     const ladder = ladderOf(garden, role, fence, pin)
     if (ladder === null) return { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) }
-    const walked = walkOf(ladder, fence, () => true).rungs
+    const fenced = walkOf(ladder, fence, () => true).rungs
+    const walked = fenced.filter((rung) => toolsRefusal(garden, role, rung.program) === null)
+    const unfit = fenced[0] === undefined ? null : toolsRefusal(garden, role, fenced[0].program)
+    if (walked.length === 0 && unfit !== null) return hold(garden, role, `No rung of the ladder ${ladder.name} can run the role ${role}: ${unfit}.`)
     const first = walked.find((rung) => usable(garden, rung.program).kind !== "elsewhere") ?? walked[0] ?? null
     if (first === null) {
       return hold(garden, role, `Every rung of the ladder ${ladder.name} is refused on this machine for the role ${role}: the role's fence refuses them. Change the ladder or the fence in Settings › Models.`)
@@ -260,7 +266,10 @@ export const models = (options: ModelsOptions): Models => {
     return null
   }
 
-  const hereOnly = (garden: TendyId, walk: Walk): Walk => ({ ...walk, rungs: walk.rungs.filter((rung) => usable(garden, rung.program).kind !== "elsewhere") })
+  const hereOnly = (garden: TendyId, role: RoleId, walk: Walk): Walk => {
+    const fits = (program: ProgramName): boolean => toolsRefusal(garden, role, program) === null
+    return { ...walk, rungs: walk.rungs.filter((rung) => usable(garden, rung.program).kind !== "elsewhere" && fits(rung.program)), onRefusal: walk.onRefusal === null || fits(walk.onRefusal.program) ? walk.onRefusal : null }
+  }
 
   const oneRung = (picked: Picked): Ladder => ({ name: LadderName.spelled(picked.program), rungs: [pickedRoute(picked)], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [] })
 
@@ -273,7 +282,7 @@ export const models = (options: ModelsOptions): Models => {
     const garden = gardenOf(tendy)
     const on = pin?.on ?? null
     const ladder = on !== null && on.kind === "route" ? oneRung(on.route) : ladderOf(garden, role, fence, on)
-    const walk = ladder === null ? NOWHERE(fence) : hereOnly(garden, walkOf(ladder, fence, has))
+    const walk = ladder === null ? NOWHERE(fence) : hereOnly(garden, role, walkOf(ladder, fence, has))
     const off = warned === null || resetSince(warned) ? null : warned.account
     return decideOn({ ...standing, startedHere: standing.startedHere && pin === null, warnedOff: off }, event, walk, ledger())
   }

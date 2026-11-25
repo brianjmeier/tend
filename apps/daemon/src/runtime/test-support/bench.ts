@@ -2,7 +2,7 @@ import { afterAll } from "bun:test"
 
 import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, RoleId, SayId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
-import { NONE } from "../../../../../packages/programs/src/index"
+import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
 import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
@@ -13,7 +13,7 @@ import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
 import { baseCalls, holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"
-import { openPicksOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
+import { openPicksOf, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
@@ -57,14 +57,14 @@ const UNDER = "/bench"
 const PERSON: Hand = { kind: "person" }
 
 
-const registryOf = (given: readonly Toolkit[], roles: readonly Role[]): Registry => {
+const registryOf = (given: readonly Toolkit[], roles: readonly Role[], unloaded: ReadonlySet<RoleId>): Registry => {
   const toolkits = withBoards(given)
   const byToolkit = new Map(toolkits.map((toolkit) => [toolkit.id, toolkit]))
   const base = baseCalls(toolkits)
   const byRole = new Map(roles.map((role) => [role.id, holdingBase(role, base)]))
   return {
-    role: (id) => byRole.get(id) ?? null,
-    roles: () => roles.map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0 })),
+    role: (id) => (unloaded.has(id) ? null : (byRole.get(id) ?? null)),
+    roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0 })),
     toolkit: (id) => byToolkit.get(id) ?? null,
     toolkits: () => toolkits,
     tool: (call) => toolOfCall({ toolkit: (id) => byToolkit.get(id) ?? null }, call),
@@ -156,7 +156,7 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own">
+type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -177,7 +177,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const w: Watching = { glances: [], acts: [], thens: new Set(), now: () => fake.clock.now() }
   const taught = fakeIsolate()
   const unlit = new Set<TendyId>()
-  const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)))
+  const unloaded = new Set<RoleId>()
+  const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ") || what.endsWith("so its last value is kept")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
@@ -199,7 +200,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const talks = conversations(world, `${UNDER}/conversations`, attached(world, `${UNDER}/conversations`).prepare, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench", () => {})
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({ world, adapters: fakeAdapters(() => program), machine, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => talks.open(tendy, running, able, limits), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
-  const choices = models({ world, writer, ladders: () => [SOLO], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), fenceOf: () => ANYTHING, credentials: () => [] })
+  const choices = models({ world, writer, ladders: () => [SOLO], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, credentials: () => [] })
   const trees = worktrees(fakeRepo(), `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
@@ -425,6 +426,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     },
     tendOf,
     own: (tendy, gated) => up.calls.judge(tendy, gated, null),
+    unload: (role) => {
+      unloaded.add(RoleId.spelled(role))
+    },
     advance,
     acted: async () => {
       await Promise.allSettled([...w.thens])

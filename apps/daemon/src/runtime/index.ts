@@ -43,7 +43,7 @@ import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../stat
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
-import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, programToolRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
+import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
@@ -506,7 +506,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {
     const entry = getTendy(lookup.now(), tendy)
-    if (entry === null) return { kind: "refuse", reason: `no Tendy ${tendy} is on the roster, so nobody may make this call` }
+    if (entry === null) return { kind: "refuse", reason: notOnRoster(tendy) }
     const holdsNone = programToolRefusal(registry(), entry, gated)
     if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
     const caller = tendyCaller(entry)
@@ -518,7 +518,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       throw error
     })
     if (judgment === null) return { kind: "refuse", reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}` }
-    if (judgment.kind === "allowed") return { kind: "allow" }
+    if (judgment.kind === "allowed") return stillHeld(registry(), lookup.now(), tendy, gated)
     if (judgment.kind === "pending") return { kind: "refuse", reason: `the gate had not decided ${check} when it stopped waiting, so the call did not run` }
     return { kind: "refuse", reason: judgment.by === null ? judgment.reason : `${judgment.by} refused it: ${judgment.reason}` }
   }

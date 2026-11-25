@@ -25,7 +25,7 @@ const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]
 const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   credentials.map((credential) => ({ account: { program: credential.kind === "home" ? CLAUDE : PI, credential }, resets: [] }))
 
-type Setup = { ladders: readonly Ladder[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable> }
+type Setup = { ladders: readonly Ladder[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string> }
 
 const GARDEN = TendyId.spelled("t-home")
 
@@ -40,7 +40,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials })
+    models({ world: fake.world, writer, ladders: () => setup.ladders, gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials })
   let current = make()
   return {
     fake,
@@ -55,7 +55,7 @@ const bench = async (setup: Setup) => {
   }
 }
 
-const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map() })
+const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map() })
 
 const routeOf = (spawn: ReturnType<Models["resolveSpawn"]>): Route => {
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
@@ -102,6 +102,18 @@ describe("spawn resolution", () => {
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(`The ladder main starts the role builder on claude-code, and ${elsewhere.why}.`)
   })
 
+  test("a start passes over a rung whose program cannot run the role, and is refused naming the ladder and why when no rung can; a picked route on such a program is refused", async () => {
+    const setup = standard()
+    const why = "claude-code cannot run a Tendy whose role holds none of its program's own tools"
+    setup.cannotRun.set(CLAUDE, why)
+    const { models } = await bench(setup)
+    const skipped = routeOf(models().resolveSpawn(GARDEN, BUILDER, null))
+    const picked = models().resolveSpawn(GARDEN, BUILDER, { kind: "route", route: { program: CLAUDE, credential: { kind: "own" }, model: null, effort: null } })
+    setup.ladders = [ladder("main", [first], [BUILDER])]
+    const none = models().resolveSpawn(GARDEN, BUILDER, null)
+    expect([skipped, picked.kind === "refused" && picked.refusal.why, none.kind === "refused" && none.refusal.why]).toEqual([second, `Picking claude-code was refused: ${why}.`, `No rung of the ladder main can run the role builder: ${why}.`])
+  })
+
   test("a start's route is the first rung of the ladder that serves the role in the garden it stands in, read for that garden", async () => {
     const asked: TendyId[] = []
     const fake = fakeWorld(FAKE_START)
@@ -117,6 +129,7 @@ describe("spawn resolution", () => {
       },
       gardenOf: () => GARDEN,
       usable: () => ({ kind: "here" }),
+      toolsRefusal: () => null,
       fenceOf: () => ANYTHING,
       credentials: () => setupOf(home("one"), tag("two")),
     })
@@ -166,6 +179,15 @@ describe("marks and resets", () => {
     expect(models().decide(builder, BUILDER, { route: third, startedHere: false }, { kind: "idle" })).toEqual({ kind: "stay" })
     fake.clock.advance(2 * 60 * 60_000)
     expect(models().decide(builder, BUILDER, { route: third, startedHere: false }, { kind: "idle" })).toEqual({ kind: "move", to: second, why: { kind: "freed" } })
+  })
+
+  test("a move passes over a rung whose program cannot run the role", async () => {
+    const setup = standard()
+    setup.cannotRun.set(CLAUDE, "claude-code cannot run it")
+    const { models } = await bench(setup)
+    await models().mark({ program: PI, credential: tag("two") }, spentAt("2026-01-05T11:00:00.000Z"))
+    const left = models().decide(tendy("builder-1"), BUILDER, { route: second, startedHere: true }, { kind: "refused", refusal: spentAt("2026-01-05T11:00:00.000Z") })
+    expect(left).toEqual({ kind: "move", to: third, why: { kind: "left", refusal: spentAt("2026-01-05T11:00:00.000Z") } })
   })
 
   test("free_at is the latest end over a credential's marks, and the marks are there after a restart", async () => {
