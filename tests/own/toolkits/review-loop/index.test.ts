@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
-import reviewLoop, { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
+import reviewLoop, { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } })
 
@@ -148,7 +148,7 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
       head,
       false,
       false,
-      { work: WORK, round: 1 },
+      { work: WORK, pullRequest: LINK, round: 1 },
     ] as never)
   })
 
@@ -158,14 +158,14 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     await handIn(built, WORK)
     await post(reviewerOf(0), "ask for changes", "src/shelf.ts:4 drops the lid.")
     await handIn(built, `${LINK} at def5678: the lid stays.`)
-    expect([reviewers().length, mailsTo(reviewerOf(0)), changedLetter.includes(entry(built)!.name), await work(reviewerOf(0))]).toEqual([1, [changedLetter], false, { work: `${LINK} at def5678: the lid stays.`, round: 2 }] as never)
+    expect([reviewers().length, mailsTo(reviewerOf(0)), changedLetter.includes(entry(built)!.name), await work(reviewerOf(0))]).toEqual([1, [changedLetter], false, { work: `${LINK} at def5678: the lid stays.`, pullRequest: LINK, round: 2 }] as never)
   })
 
   test("two hand-ins in the same moment start one Reviewer, which reads the later work", async () => {
     const { start, reviewers, reviewerOf, handIn, work } = loopGarden()
     const built = await start("Build the shelf.")
     const answers = await Promise.all([handIn(built, WORK), handIn(built, `${LINK} at def5678: the lid stays.`)])
-    expect([answers.map((one) => one.kind), reviewers().length, await work(reviewerOf(0))]).toEqual([["done", "done"], 1, { work: `${LINK} at def5678: the lid stays.`, round: 2 }] as never)
+    expect([answers.map((one) => one.kind), reviewers().length, await work(reviewerOf(0))]).toEqual([["done", "done"], 1, { work: `${LINK} at def5678: the lid stays.`, pullRequest: LINK, round: 2 }] as never)
   })
 
   test("a Reviewer started whose keep failed, as a restart between the two would leave it, is taken up by the next hand-in and not doubled", async () => {
@@ -175,7 +175,7 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     const lost = await handIn(built, WORK)
     const orphans = reviewers().length
     const again = await handIn(built, `${LINK} at def5678: the lid stays.`)
-    expect([lost.kind, orphans, again.kind, reviewers().length, mailsTo(reviewerOf(0)), await work(reviewerOf(0))]).toEqual(["refused", 1, "done", 1, [changedLetter], { work: `${LINK} at def5678: the lid stays.`, round: 2 }] as never)
+    expect([lost.kind, orphans, again.kind, reviewers().length, mailsTo(reviewerOf(0)), await work(reviewerOf(0))]).toEqual(["refused", 1, "done", 1, [changedLetter], { work: `${LINK} at def5678: the lid stays.`, pullRequest: LINK, round: 2 }] as never)
   })
 
   test("a Reviewer started whose keep failed and that then ended is replaced by the next hand-in at once, and the new one reads the work and is told nothing", async () => {
@@ -185,7 +185,7 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
     await handIn(built, WORK)
     await g.leave(reviewerOf(0))
     const again = await handIn(built, `${LINK} at def5678.`)
-    expect([again.kind, reviewers().length, await work(reviewerOf(1)), mailsTo(reviewerOf(1))]).toEqual(["done", 2, { work: `${LINK} at def5678.`, round: 2 }, []] as never)
+    expect([again.kind, reviewers().length, await work(reviewerOf(1)), mailsTo(reviewerOf(1))]).toEqual(["done", 2, { work: `${LINK} at def5678.`, pullRequest: LINK, round: 2 }, []] as never)
   })
 
   test("a fourth hand-in whose keep fails raises no question, and the next one raises exactly one", async () => {
@@ -356,6 +356,27 @@ describe("review.post, the Reviewer's verdict going back to the work it reviewed
     expect(each).toEqual(([{ keep: "review-loop" }, "changeRole", "hand", "takeBack", "mail"] as const).map((breaks) => [breaks, ["refused", true, ...never.slice(2)]]) as never)
   })
 
+  test("approved work takes no more hand-ins: an approve that stopped before the Builder lost handIn leaves a hand-in of another pull request refused in words, and the approval stays of the one that was read", async () => {
+    const { g, start, reviewerOf, handIn, handInWith, postUnread, work, reviewers } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    await work(reviewerOf(0))
+    g.breakOnce("takeBack", 0)
+    const stopped = await postUnread(reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
+    const other = await handInWith(built, "https://github.com/o/r/pull/2 at def5678: something else.", "https://github.com/o/r/pull/2")
+    const again = await postUnread(reviewerOf(0), "approve", "abc1234: ran the shelf tests.")
+    expect([stopped.kind, kindOf(other), again.kind, reviewers().length]).toEqual(["refused", `invalid: ${APPROVED_ALREADY}`, "done", 1] as never)
+  })
+
+  test("an approve and a hand-in in the same instant never approve work its Reviewer did not read: the hand-in lands and the approve is refused as of work that changed", async () => {
+    const { start, reviewerOf, handIn, handInWith, postUnread, work, entry } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    await work(reviewerOf(0))
+    const [posted, other] = await Promise.all([postUnread(reviewerOf(0), "approve", "abc1234: ran the shelf tests."), handInWith(built, "https://github.com/o/r/pull/2 at def5678: something else.", "https://github.com/o/r/pull/2")])
+    expect([kindOf(posted), kindOf(other), entry(built)?.role]).toEqual([`invalid: ${CHANGED_SINCE_READ}`, "done", "builder"] as never)
+  })
+
   test("two posts in the same instant are two letters", async () => {
     const { start, reviewerOf, handIn, post, mailsTo } = loopGarden()
     const built = await start("Build the shelf.")
@@ -484,8 +505,8 @@ describe("two loops in one garden", () => {
     await post(reviewerOf(1), "approve", "The lamp is lit; checked.")
     await post(reviewerOf(0), "ask for changes", "The shelf drops the lid.")
     expect([...read, mailsTo(shelf), mailsTo(lamp), entry(shelf)?.role, entry(lamp)?.role]).toEqual([
-      { work: "The shelf holds jars.", round: 1 },
-      { work: "The lamp is lit.", round: 1 },
+      { work: "The shelf holds jars.", pullRequest: LINK, round: 1 },
+      { work: "The lamp is lit.", pullRequest: LINK, round: 1 },
       [changesLetter("The shelf drops the lid.")],
       [approvedLetter("The lamp is lit; checked.")],
       "builder",
@@ -500,7 +521,7 @@ describe("two loops in one garden", () => {
     const second = startedOf(await other.call("review-loop.start", { brief: "Build the lamp.", key: "lamp" }))
     await one.handIn(first, "The shelf holds jars.")
     await one.handIn(second, "The lamp is lit.")
-    expect([await one.work(one.reviewerOf(0)), await one.work(one.reviewerOf(1)), one.entry(one.reviewerOf(1))?.parent]).toEqual([{ work: "The shelf holds jars.", round: 1 }, { work: "The lamp is lit.", round: 1 }, idOf(other)] as never)
+    expect([await one.work(one.reviewerOf(0)), await one.work(one.reviewerOf(1)), one.entry(one.reviewerOf(1))?.parent]).toEqual([{ work: "The shelf holds jars.", pullRequest: LINK, round: 1 }, { work: "The lamp is lit.", pullRequest: LINK, round: 1 }, idOf(other)] as never)
   })
 })
 

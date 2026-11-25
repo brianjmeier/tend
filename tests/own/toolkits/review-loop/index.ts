@@ -1,8 +1,8 @@
 import { decodeWith, defineToolkit, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
-import { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+import { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
-export { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+export { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export const READY_LOOK_MS = 120_000
 
@@ -170,19 +170,24 @@ const handIn = async (tend: Tend, words: string, said: string, owner: Tend): Pro
   const read = readOf(await owner.store.get(key))
   if (read.kind === "unreadable") return refused("invalid", UNREADABLE_LOOP)
   const before = read.kind === "loop" ? read.loop : freshLoop(words)
+  if (before.approved !== null) return refused("invalid", APPROVED_ALREADY)
   if (before.rounds >= ROUNDS_AT_MOST) return askOnce(owner, key, builder, before)
   const claims: Claim[] = []
   const unread = { now: false }
+  const approved = { now: false }
   const written = await owner.store.update(key, (raw) => {
     const now = readOf(raw)
     unread.now = now.kind === "unreadable"
     if (now.kind === "unreadable") return raw
     const was = now.kind === "loop" ? now.loop : freshLoop(words)
+    approved.now = was.approved !== null
+    if (approved.now) return raw
     const claim = claimOf(owner, builder, was)
     claims.push(claim)
     return { ...was, rounds: was.rounds + 1, work: words, pull, starting: claim.kind === "start" ? claim.starting.key : was.starting }
   })
   if (unread.now) return refused("invalid", UNREADABLE_LOOP)
+  if (approved.now) return refused("invalid", APPROVED_ALREADY)
   const claim = claims.at(-1)
   if (written.kind !== "written" || claim === undefined) return KEPT_NOTHING
   return claim.kind === "tell" ? told(owner, claim.reviewer) : startedFor(owner, key, builder, claim.starting)
@@ -199,7 +204,7 @@ const isKept = (found: Kept | Answer): found is Kept => "loop" in found
 const workOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   const found = await reading(tend, owner)
   if (!isKept(found)) return found
-  return (await keep(owner, found.key, { ...found.loop, read: found.loop.rounds })) ? doneAll({ work: found.loop.work, round: found.loop.rounds }) : KEPT_NOTHING
+  return (await keep(owner, found.key, { ...found.loop, read: found.loop.rounds })) ? doneAll({ work: found.loop.work, pullRequest: found.loop.pull?.link ?? "none", round: found.loop.rounds }) : KEPT_NOTHING
 }
 
 const steps = async (all: readonly (() => Promise<Answer>)[]): Promise<Answer | null> => {
@@ -226,10 +231,20 @@ const notedOnce = async (owner: Tend, found: Kept): Promise<Answer> => {
   return raised
 }
 
+const approvedAsRead = async (owner: Tend, found: Kept): Promise<Answer> => {
+  const changedSince = { read: false }
+  const kept = await changed(owner, found.key, (now) => {
+    changedSince.read = now.rounds !== found.loop.rounds
+    return changedSince.read ? now : { ...now, approved: now.work }
+  })
+  if (changedSince.read) return refused("invalid", CHANGED_SINCE_READ)
+  return kept ? ALREADY : KEPT_NOTHING
+}
+
 const approve = async (owner: Tend, found: Kept, words: string): Promise<Answer> => {
   const builder = found.builder
   const failed = await steps([
-    () => keptAs(owner, found.key, (now) => ({ ...now, approved: now.work })),
+    () => approvedAsRead(owner, found),
     async () => (getTendy(owner.roster(), builder)?.role === "fixer" ? ALREADY : owner.changeRole(builder, "fixer")),
     async () => (owner.holds(builder).includes("fixer") ? ALREADY : owner.hand(builder, "fixer")),
     async () => (owner.holds(builder).includes("author") ? owner.takeBack(builder, "author") : ALREADY),

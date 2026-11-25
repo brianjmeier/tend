@@ -46,6 +46,8 @@ export const draftLetter = (link: string, why: string): string => `Your pull req
 
 export const CHANGED_SINCE_READ = "the work changed since you read it, or you have not read it, so this review is not posted: read it with `review.work`, then post your review of it with `review.post`"
 
+export const APPROVED_ALREADY = "this work is approved, and an approval is of the work its Reviewer read: nothing more is handed in on it. New work is a new Builder, started by the head of the garden"
+
 export const handedInWords = "Your work is handed in. The review comes back to you as a letter."
 
 export const NO_MORE_ROUNDS = `${ROUNDS_AT_MOST} rounds of review ran on your work, and no more start by themselves: the person is asked what comes next.`
