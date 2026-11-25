@@ -125,8 +125,8 @@ Paths are from the root of the repository. To use an example, you copy it into y
 **The situation.** Brian: "Builder finishes and ends with a tool call with the result, if that result is ready for review the code reacts and spawns the reviewer." Prose that tells a Builder to find a Reviewer, or a Reviewer to mail the Builder, ties the two roles together, and "a builder that will not have a reviewer (totally possible) should not be told to call that tool or have it."
 
 **What code decides.**
-- `review-loop.start` in `tests/own/toolkits/review-loop/index.ts` starts a Builder and hands it the part `author`.
-- The author's tool `review-loop.handIn` starts one Reviewer beside the Builder, or tells the same one the work changed.
+- `review-loop.start` in `tests/own/toolkits/review-loop/index.ts` starts a Builder holding the part `author`, once by the key its caller names (`startHandedOnce` in `packages/tend/src/tend.ts`). The same key and brief answer the Builder already started.
+- The author's tool `review-loop.handIn` starts one Reviewer beside the Builder, once by a key of that Builder, or tells the same one the work changed.
 - The part `reviewer` fills the open tools `review.work` and `review.post`, declared in `toolkits/review`. A verdict on work that changed since the Reviewer read it is refused.
 - On approve the Builder becomes a Fixer and is handed the part `fixer`, whose listener `ready` marks its pull request ready once its checks are green. After three rounds no fourth starts, and one question is raised on the Builder.
 - The letters are in `tests/own/toolkits/review-loop/words.ts`, from Tend, naming no Tendy. `bun run check-deps` refuses a role file that imports another role or names one (`tooling/check-boundaries.ts`).
@@ -137,10 +137,10 @@ Paths are from the root of the repository. To use an example, you copy it into y
 1. Copy `tests/own/toolkits/review-loop/index.ts` and `tests/own/toolkits/review-loop/words.ts` into a folder `review-loop` in the `toolkits` folder of your folder.
 2. Point Tend at your folder.
 3. In the garden's settings, under "Toolkits each role carries here", add "Review loop" to the role that heads the garden.
-4. That head starts a Builder with `review-loop.start`, giving it the brief. When the Builder hands its work in, a Reviewer shows beside it.
+4. That head starts a Builder with `review-loop.start`, giving it the brief and a key. A new key starts another Builder. When the Builder hands its work in, a Reviewer shows beside it.
 5. For reviews of pull requests, choose the repository under the Reviewer's settings.
 
-**Know before you rely on it.** From the install after Tend Gardens 0.1.2, the stock Builder holds no review: a Builder started any other way is reviewed by nothing. Approved work with no pull request tells you once, and nothing leaves draft.
+**Know before you rely on it.** From the install after Tend Gardens 0.1.2, the stock Builder holds no review: a Builder started any other way is reviewed by nothing. Approved work with no pull request tells you once, and nothing leaves draft. A key whose Builder has ended answers that ended Builder, so start its work again under a new key.
 
 ## Project: a project garden
 
@@ -148,8 +148,8 @@ Paths are from the root of the repository. To use an example, you copy it into y
 
 **What code decides.**
 - `project.start` in `tests/own/toolkits/project/index.ts` starts a planner and hands it the part `planner`, whose tool `project.plan` takes the plan and its tickets.
-- A plan you have not approved is put up with `approval.ask` and starts nothing. An approved one, checked with `approvedOn` from `tests/own/toolkits/approval/index.ts`, starts one Builder per ticket through `review-loop.start`, so each is reviewed apart from the others.
-- A plan with no ticket, or with one ticket twice, is refused in words. The planner is told how many Builders started, and which did not and why.
+- A plan you have not approved is put up with `approval.ask` and starts nothing. An approved one, checked with `approvedOn` from `tests/own/toolkits/approval/index.ts`, starts one Builder per ticket through `review-loop.start`, each once by a key made of the planner and its ticket's brief, so each is reviewed apart from the others and a plan handed in twice starts no second Builder.
+- A plan with no ticket, or with one ticket twice, is refused in words. The planner is told how many Builders started, how many tickets had theirs, and which did not start and why.
 
 **What an agent still does.** The planner, `tests/own/roles/planner.ts`, writes the plan and its tickets. Each Builder builds its ticket, and each Reviewer reviews one Builder's work. The head takes one turn.
 
@@ -160,7 +160,7 @@ Paths are from the root of the repository. To use an example, you copy it into y
 4. Ask the head to start the project. It calls `project.start` with the brief, and a planner starts inside its garden.
 5. The planner's board shows "Waiting for your approval": the plan, and each ticket on a card of its own. Press "Approve". The planner hands the plan in again, and one Builder per ticket starts in the head's garden.
 
-**Know before you rely on it.** A planner's role must pick `approval.ask`, or its plan is refused in words. An approval is not spent: the same approved plan handed in again starts what is still missing.
+**Know before you rely on it.** A planner's role must pick `approval.ask`, or its plan is refused in words. An approval is not spent: the same approved plan handed in again starts what is still missing. A ticket whose Builder ended is not started again.
 
 ## Step back: when a review keeps finding more
 
@@ -168,7 +168,7 @@ Paths are from the root of the repository. To use an example, you copy it into y
 
 **What code decides.**
 - The listener `look` in `tests/own/toolkits/step-back/index.ts` runs as the Fixer every fifteen minutes and counts, for each pull request it holds, the commits that drew a blocking review. It counts commits: two reviews of one commit are one round.
-- At the number in the setting `step-back.rounds`, it starts one advisor inside the Fixer's own garden and hands it the part `advisor`, whose one tool `step-back.propose` takes the proposal.
+- At the number in the setting `step-back.rounds`, it keeps the hold first, then starts one advisor inside the Fixer's own garden, once by a key, holding the part `advisor`, whose one tool `step-back.propose` takes the proposal.
 - A supervisor refuses the Fixer's `push.push` until the proposal is in and put to you. The Fixer's next look puts it to you once, as the Fixer's question: here, later, or wider.
 
 **What an agent still does.** The advisor, `tests/own/roles/advisor.ts`, reads the pull request with `pr.view` and `pr.diff`, changes nothing, and proposes a design. You answer where it goes.
@@ -180,7 +180,7 @@ Paths are from the root of the repository. To use an example, you copy it into y
 4. To change how many commits it takes, set "Step back once this many commits of a pull request drew a blocking review" in the garden's settings. It is 3 until you change it.
 5. When it steps in, the Fixer's pushes wait. Once the proposal is in, you are asked, as the Fixer's question, where it should take the advisor's design, with the advisor's words quoted and three answers: Here, Later, Wider.
 
-**Know before you rely on it.** The hold covers `push.push` only: a push from the program's own shell falls to Safety, as every command does. You lift a hold by answering, or by ending the Fixer; taking step-back off the garden does not lift one already kept. Each held pull request costs four GitHub reads an hour.
+**Know before you rely on it.** The hold covers `push.push` only: a push from the program's own shell falls to Safety, as every command does. You lift a hold by answering, or by ending the Fixer; taking step-back off the garden does not lift one already kept. Each held pull request costs four GitHub reads an hour. If the Fixer's own agent starts a Tendy under the advisor's key first, the push stays held and each look fails in words that name the key, until you end the Fixer.
 
 ## Follow-ups: what an approved pull request leaves behind
 
