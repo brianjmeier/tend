@@ -5,6 +5,7 @@ import {
   closest,
   decodeWith,
   hand as handCodec,
+  INLINE_BYTES,
   letterFrom,
   letterFromWords,
   list,
@@ -17,17 +18,18 @@ import {
   type Decoder,
   type Hand,
   type MailAbout,
+  type RegionId,
   type Mailing,
   type Refusal,
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
+import { tellWaitsWords } from "../../../../packages/tend/src/press"
 import { nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
 import type { Conversations, Delivered, LetterRow } from "../turns/index"
 
-export const INLINE_BYTES = 16 * 1024
 
 export const PREVIEW_CHARS = 600
 
@@ -99,6 +101,7 @@ export const mail = (options: MailOptions): Mail => {
   const { files, ids } = world
   const chains = new Map<string, Promise<unknown>>()
   const parked = new Set<TendyId>()
+  const pageLetters = new Map<string, SayId>()
 
   const inTurn = <T>(on: string, work: () => Promise<T>): Promise<T> => {
     const next = (chains.get(on) ?? Promise.resolve()).then(work)
@@ -154,6 +157,21 @@ export const mail = (options: MailOptions): Mail => {
 
   const letterId = (): SayId => SayId.spelled(`mail-${ids.mint()}`)
 
+  const pageKey = (to: TendyId, region: RegionId): string => `${to}\u0000${region}`
+
+  const idFor = (to: TendyId, about: MailAbout): SayId => {
+    const id = letterId()
+    if (about.kind === "page") pageLetters.set(pageKey(to, about.region), id)
+    return id
+  }
+
+  const pageWaits = async (to: TendyId, region: RegionId): Promise<boolean> => {
+    const waiting = (await readJson(parkedAt(to), parkedCodec)) ?? []
+    if (waiting.some(({ letter }) => letter.about.kind === "page" && letter.about.region === region)) return true
+    const id = pageLetters.get(pageKey(to, region))
+    return id !== undefined && (conversations.of(to)?.unanswered(id) ?? false)
+  }
+
   const tell = (tellings: readonly { readonly sender: TendyId; readonly words: string }[]): void => {
     tellings.forEach(({ sender, words }) => {
       void send(TEND, sender, words, null, ABOUT_NOTHING).then(
@@ -171,7 +189,7 @@ export const mail = (options: MailOptions): Mail => {
     const waiting = (await readJson(parkedAt(tendy), parkedCodec)) ?? []
     const tellings: { readonly sender: TendyId; readonly words: string }[] = []
     for (const { by, words, letter } of waiting) {
-      const delivered = await conversation.deliver({ by, words, kind: "mail", id: letterId(), goes: "now", files: [], letter, pressed: null })
+      const delivered = await conversation.deliver({ by, words, kind: "mail", id: idFor(tendy, letter.about), goes: "now", files: [], letter, pressed: null })
       if (delivered.kind === "refused" && by.kind === "tendy") tellings.push({ sender: by.tendy, words: undelivered(tendy, delivered.refusal.why) })
     }
     await files.remove(parkedAt(tendy))
@@ -198,6 +216,7 @@ export const mail = (options: MailOptions): Mail => {
   const here = (by: Hand, sender: string, to: TendyId, body: string, about: MailAbout): Promise<Answer> =>
     inTurn(to, async () => {
       await found
+      if (about.kind === "page" && (await pageWaits(to, about.region))) return refused("denied", tellWaitsWords(lookup.get(to)?.name ?? to, about.region))
       const framed = await wordsFor(to, sender, body)
       const words = framed.words
       const letter: LetterRow = { words: framed.letter, about }
@@ -210,7 +229,7 @@ export const mail = (options: MailOptions): Mail => {
         return queued(`${to} to have a run on ${machine}${woken.kind === "asleep" ? `: ${woken.why}` : ""}`, "tendy")
       }
       tell(await flush(to))
-      return answerOf(to, await conversation.deliver({ by, words, kind: "mail", id: letterId(), goes: "now", files: [], letter, pressed: null }))
+      return answerOf(to, await conversation.deliver({ by, words, kind: "mail", id: idFor(to, about), goes: "now", files: [], letter, pressed: null }))
     })
 
   const keyed = async (from: Hand, to: string, body: string, key: string, deliver: () => Promise<Answer>): Promise<Answer> => {

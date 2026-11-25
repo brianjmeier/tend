@@ -1,5 +1,6 @@
 import {
   AUTOMATIONS_OPTIONS,
+  pageToldRefusal,
   type Automations,
   BOARD_COMPONENTS,
   askerOf,
@@ -98,7 +99,7 @@ import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSo
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, type Drawing, type InputOf, type Sent } from "../press"
+import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
 
@@ -154,6 +155,7 @@ export type Garden = RoleBook & Holding & {
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
   press(garden: TendyId): Tend
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
+  tellOn(tendy: TendyId, region: RegionId, words: string): Promise<Answer>
   board(tendy: TendyId): GardenBoard
   folder(yours: YourFolder): void
   lock(tendy: TendyId): Answer
@@ -332,6 +334,8 @@ export const garden = (planted: Planted): Garden => {
   const inFlight = new Map<object, Promise<void>>()
   const kept = emptyRecord()
   const fills = new Map<string, Drawing>()
+  const tellers = new Map<string, PageId | null>()
+  const toldAt = new Map<string, number>()
   const boards = new Map<TendyId, GardenBoard>()
   const keyed = new Map<string, StartedOnce>()
   const sends = new Map<string, Answer>()
@@ -798,6 +802,7 @@ export const garden = (planted: Planted): Garden => {
       if (offBoard !== null) return refused("invalid", offBoard)
       kept.draws.push({ by: tend.caller.who, on: drawer.board, region, view, made: drawer.made })
       fills.set(`${drawer.board}\u0000${region}`, { presses: pressesOf(view), drawnBy: drawer.made })
+      tellers.set(`${drawer.board}\u0000${region}`, null)
       return done("drawn", region)
     },
     page: async (tend, toolkit, region, page, body) => {
@@ -809,6 +814,7 @@ export const garden = (planted: Planted): Garden => {
       if (offBoard !== null) return refused("invalid", offBoard)
       kept.pages.push({ by: tend.caller.who, region, page, body, made: drawer.made })
       fills.set(`${drawer.board}\u0000${region}`, { presses: pagePresses(body), drawnBy: drawer.made })
+      tellers.set(`${drawer.board}\u0000${region}`, body.kind === "scripted" && body.tells ? page : null)
       return doneAll({ drawn: page, region })
     },
     propose: async (tend, edit) => {
@@ -957,6 +963,18 @@ export const garden = (planted: Planted): Garden => {
     kept.presses.push({ garden: tendy, kept: made })
     words.press(tendy, made)
     return answer
+  }
+
+  const tellOn = async (tendy: TendyId, region: RegionId, words: string): Promise<Answer> => {
+    const entry = entryOf(tendy)
+    const page = tellers.get(`${tendy}\u0000${region}`) ?? null
+    if (page === null) return refused("denied", `${region} on ${entry.name}'s board holds no page drawn to send it words, so nothing was sent`)
+    const over = pageToldRefusal(words)
+    if (over !== null) return refused("invalid", over)
+    if (toldAt.get(`${tendy}\u0000${region}`) === entry.turns) return refused("denied", tellWaitsWords(entry.name, region))
+    toldAt.set(`${tendy}\u0000${region}`, entry.turns)
+    kept.mails.push({ by: { kind: "tend" }, to: tendy, body: words })
+    return done("mailed", tendy)
   }
 
   const listenerUnit = (key: string, from: number, listener: Listener, on: Opening): Unit => ({
@@ -1174,6 +1192,7 @@ export const garden = (planted: Planted): Garden => {
     own,
     press,
     pressOn,
+    tellOn,
     board: boardOf,
     folder: (yours) => {
       codeHere.now = { ...codeHere.now, yours }

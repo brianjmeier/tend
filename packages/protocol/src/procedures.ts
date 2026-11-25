@@ -3,6 +3,7 @@ import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
 import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
 import { letterFromCodec, type LetterFrom } from "./letter-from"
+import { pageToldRefusal } from "./page-contract"
 import { filter, boardFilter } from "./filters"
 import { decodeEdit } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
@@ -161,7 +162,7 @@ export type BoardPress = { readonly board: Subject; readonly region: RegionId; r
 export const boardPress = struct<BoardPress>({ board: subject, region: RegionId, at: whole, label: text, tool: text, input: json })
 
 export type BoardTell = { readonly board: Subject; readonly region: RegionId; readonly words: string }
-export const boardTell = struct<BoardTell>({ board: subject, region: RegionId, words: text })
+export const boardTell = struct<BoardTell>({ board: subject, region: RegionId, words: refined(text, pageToldRefusal) })
 
 export type FieldsAsked = { readonly board: Subject; readonly tool: string }
 export const fieldsAsked = struct<FieldsAsked>({ board: subject, tool: text })

@@ -78,6 +78,9 @@ const pressingOf = (g: Garden): PressingBench => ({
   wear: g.wear,
   press: (call, input) => g.press(g.home).call(call, input),
   pressOn: g.pressOn,
+  tellOn: g.tellOn,
+  endTurn: g.endTurn,
+  letters: async (tendy) => g.record().mails.filter((one) => one.to === tendy).map((one) => one.body),
   pressed: async (tendy) => g.record().presses.filter((one) => one.garden === tendy).map((one) => one.kept),
   drawnOn: async (tendy) => g.record().draws.filter((one) => one.on === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })),
 })

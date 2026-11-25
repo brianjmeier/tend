@@ -1,5 +1,7 @@
 export const DRAFT_BYTES = 16 * 1024
 
+export const INLINE_BYTES = 16 * 1024
+
 export const LONG_PREVIEW_CHARS = 600
 
 export const SENT_AS_FILE = "This will be sent as an attachment."

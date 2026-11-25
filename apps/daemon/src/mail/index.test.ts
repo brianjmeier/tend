@@ -1,16 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 
-import { ABOUT_NOTHING, PageId, ProgramName, RegionId, RoleId, TendyId, ThreadId, type Hand, type MailAbout, type Mailing } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, INLINE_BYTES, PageId, ProgramName, RegionId, RoleId, TendyId, ThreadId, type Hand, type MailAbout, type Mailing } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
+import { refused } from "../../../../packages/tend/src/answers"
+import { tellWaitsWords } from "../../../../packages/tend/src/press"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { FAKE_START, fakeWorld, type FakeWorld, type MemFiles } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Woken } from "../tendies/index"
 import { conversations, type Conversations, type TurnRow } from "../turns/index"
-import { INLINE_BYTES, PREVIEW_CHARS, mail, type Mail } from "./index"
+import { PREVIEW_CHARS, mail, type Mail } from "./index"
 
 const HOME = parseMachineId("home") as MachineId
 const DEVBOX = parseMachineId("devbox") as MachineId
@@ -302,6 +304,17 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
     await settle()
     expect(program.deliveries().map((delivery) => delivery.text)).toEqual([`Mail from quiet fern (${FERN.id}):\n\nwhen you wake`])
     expect((await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind).toBe("missing")
+  })
+
+  test("a page's words kept for a sleeping Tendy hold back its next from that region, in words, so a page parks one letter at most and rewrites no more", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    const page = (region: string) => ({ kind: "page", page: PageId.spelled("plan"), region: RegionId.spelled(region) }) as const
+    const first = await home.mail.deliver(TEND, { ...letter(MOSS, "the first", null), from: "Tend", about: page("canvas") })
+    const second = await home.mail.deliver(TEND, { ...letter(MOSS, "the second", null), from: "Tend", about: page("canvas") })
+    const elsewhere = await home.mail.deliver(TEND, { ...letter(MOSS, "from the side", null), from: "Tend", about: page("side") })
+    expect([first.kind, second, elsewhere.kind]).toEqual(["queued", refused("denied", tellWaitsWords(MOSS.name, RegionId.spelled("canvas"))), "queued"])
+    const kept = JSON.parse(new TextDecoder().decode(await home.files.read(`${UNDER}/${MOSS.id}/parked.json`))) as readonly { readonly letter: { readonly words: string } }[]
+    expect(kept.map((one) => one.letter.words)).toEqual(["the first", "from the side"])
   })
 
   test("a Tendy that stays asleep when its wake is asked keeps the mail parked, and the answer says why", async () => {

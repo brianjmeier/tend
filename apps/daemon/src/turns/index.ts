@@ -74,6 +74,7 @@ export type Conversation = {
   settled(): boolean
   page(at: Cursor | null): Promise<TranscriptPage>
   personLines(): Promise<readonly PersonLine[]>
+  unanswered(id: SayId): boolean
 }
 
 export type Offers = { readonly can: ProgramCan; readonly commands: readonly ProgramCommand[] }
@@ -327,6 +328,14 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   let silence: unknown = null
   let steering: SayId | null = null
   let shownQueue = queuedText([])
+  let inTurn = new Set<SayId>()
+  let afterTurn = new Set<SayId>()
+
+  const took = (delivery: Delivery, mode: Mode): void => {
+    if (delivery.id === null) return
+    if (mode === "queue") afterTurn.add(delivery.id)
+    else inTurn.add(delivery.id)
+  }
 
   const run = <T>(work: () => Promise<T>): Promise<T> => {
     const done = owner.chain.then(work)
@@ -409,6 +418,10 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     const live = turn
     const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
     turn = null
+    if (live !== null) {
+      inTurn = afterTurn
+      afterTurn = new Set()
+    }
     quiet()
     stalled = false
     if (live !== null) {
@@ -499,6 +512,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
   const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
     const answer = await given(delivery.words, delivery.files, mode)
     if (answer.kind === "taken" && mode === "prompt") items.prompted()
+    if (answer.kind === "taken") took(delivery, mode)
     if (answer.kind === "taken") await write([said(delivery)])
     return answer
   }
@@ -552,6 +566,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     }
     if (answer.kind !== "taken") return refusedBy(answer)
     if (notice === told) notice = NO_NOTICE
+    took(delivery, "prompt")
     owner.started = delivery.words
     const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null }
     compactionAsked = false
@@ -925,6 +940,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     settled: () => !rested && !gone && turn === null && !closing && !compacting && switching === null && retiring === null && writing === null && delivering === 0 && queue.length === 0,
     page: (at) => owner.transcript.page(at),
     personLines: () => owner.transcript.personLines(),
+    unanswered: (id) => queue.some((one) => one.id === id) || inTurn.has(id) || afterTurn.has(id),
   }
 
   return {

@@ -56,6 +56,8 @@ const UNDER = "/bench"
 
 const PERSON: Hand = { kind: "person" }
 
+const TEND_HAND: Hand = { kind: "tend" }
+
 
 const registryOf = (given: readonly Toolkit[], roles: readonly Role[], unloaded: ReadonlySet<RoleId>): Registry => {
   const toolkits = withBoards(given)
@@ -313,7 +315,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     pressHeld: (tendy, sent, inputOf) => drawing.press(tendy, sent, inputOf),
     pageTell: async (tendy, region, words) => {
       const told = drawing.told(tendy, region)
-      return told.kind === "refused" ? told.answer : letters.send({ kind: "tend" }, tendy, words, null, { kind: "page", page: told.page, region })
+      if (told.kind === "refused") return told.answer
+      const answer = await letters.send(TEND_HAND, tendy, words, null, { kind: "page", page: told.page, region })
+      if (answer.kind !== "refused") sent.push({ from: TEND_HAND, to: tendy, body: words, key: null })
+      return answer
     },
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
     say: (to, words, pressed) => roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed),
@@ -357,7 +362,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await scopes.dispose()
     await writer.close()
   }
-  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, send, stop }
+  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, send, stop, program }
   }
   let up = await boot()
   stops.push(() => up.stop())
@@ -484,13 +489,19 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       if (automations === "off") unlit.add(garden)
       else unlit.delete(garden)
     },
+    tellOn: (tendy, region, words) => {
+      up.program.play([{ kind: "pause" }])
+      return up.calls.tellOn({ kind: "tendy", tendy }, region, words)
+    },
     endTurn: async (tendy) => {
       const turnsOf = (): number => getTendy(up.roster.roster(), tendy)?.turns ?? 0
       const before = turnsOf()
       if (up.talks.of(tendy) === null) await up.roster.wake(tendy)
       const conversation = up.talks.of(tendy)
       if (conversation === null) throw new Error(`${tendy} has no conversation on the bench to end a turn of`)
-      await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
+      const inTurn = conversation.state().kind !== "idle"
+      up.program.carryOn()
+      if (!inTurn) await conversation.deliver({ by: { kind: "tend" }, words: "End this turn.", kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
       for (let flush = 0; flush < 50 && (turnsOf() === before || up.roster.state(tendy).kind !== "idle"); flush += 1) await settle()
       if (turnsOf() === before) throw new Error(`${tendy}'s turn did not end on the bench`)
     },

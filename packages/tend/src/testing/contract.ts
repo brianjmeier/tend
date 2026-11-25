@@ -31,8 +31,8 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
-import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, type Sent } from "../press"
+import { isRecord, INLINE_BYTES, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
+import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
@@ -82,6 +82,9 @@ export type PressingBench = {
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   pressed(tendy: TendyId): Promise<readonly PressKept[]>
   drawnOn(tendy: TendyId): Promise<readonly DrawnOn[]>
+  tellOn(tendy: TendyId, region: RegionId, words: string): Promise<Answer>
+  endTurn(tendy: TendyId): void | Promise<void>
+  letters(tendy: TendyId): Promise<readonly string[]>
 }
 
 export type DrawnOn = { readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -2470,6 +2473,31 @@ export const pressing = (make: MakePressingBench): void => {
       const declared = await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front })
       expect([refusedSaying(undeclared, "none at 1"), declared]).toEqual([["invalid", true], done("opened", { door: "front", garden: own, label: "Open the vault" })])
       expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open the vault", tool: "vault.open", input: front, region: CANVAS, drawnBy: { kind: "tendy", tendy: own }, ended: { kind: "ran" } }])
+    })
+
+    const telling: PageBody = { kind: "scripted", html: "<script>tend.tell('picked')</script>", presses: [], tells: true }
+
+    test("a scripted page drawn to send words sends its Tendy one letter at a time: the next is refused in words until a turn of its Tendy has taken the last and ended, and nothing refused is sent", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      expect(kindOf(await keeper.pageAsCaller(CANVAS, "vault", telling))).toBe("done")
+      const first = await b.tellOn(own, CANVAS, "the first")
+      const second = await b.tellOn(own, CANVAS, "the second")
+      expect([kindOf(first) === "refused", second]).toEqual([false, refused("denied", tellWaitsWords(getTendy(keeper.roster(), own)!.name, CANVAS))])
+      await b.endTurn(own)
+      const third = await b.tellOn(own, CANVAS, "the third")
+      expect([kindOf(third) === "refused", (await b.letters(own)).filter((one) => one.startsWith("the "))]).toEqual([false, ["the first", "the third"]])
+    })
+
+    test(`a page's words to its Tendy are at most ${INLINE_BYTES} bytes: past it they are refused in words that say the limit, and nothing is sent`, async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      expect(kindOf(await keeper.pageAsCaller(CANVAS, "vault", telling))).toBe("done")
+      const over = await b.tellOn(own, CANVAS, "x".repeat(INLINE_BYTES + 1))
+      expect([over, (await b.letters(own)).length]).toEqual([refused("invalid", pageToldRefusal("x".repeat(INLINE_BYTES + 1))!), 0])
+      expect(kindOf(await b.tellOn(own, CANVAS, "y".repeat(INLINE_BYTES))) === "refused").toBe(false)
     })
 
     test("a scripted page is refused when drawn, in words, when two of its presses share a label or one fails as a drawn press does, and nothing is drawn", async () => {

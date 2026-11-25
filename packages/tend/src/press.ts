@@ -141,6 +141,9 @@ export const pageRefusal = (body: PageBody, inputOf: InputOf): string | null => 
   return wrong === undefined ? null : `${wrong}: nothing was drawn`
 }
 
+export const tellWaitsWords = (name: string, region: RegionId): string =>
+  `${name} has not yet taken a turn with the last words the page in ${region} sent it, so these were not sent: a page sends its Tendy one letter at a time, and the next once a turn of ${name}'s has taken the last one and ended`
+
 export const pagePresses = (body: PageBody): readonly Press[] => (body.kind === "scripted" ? body.presses : [])
 
 export const notLoadedWords = (label: string, tool: string): string => `"${label}" calls ${tool}, and no tool ${tool} is loaded here, so the press runs nothing`
