@@ -54,12 +54,13 @@ export default defineToolkit({
       { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },
       { id: "asks", title: "Needs you", area: { column: 9, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
       { id: "conversation", title: null, area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "conversation", source: own("garden.conversation") },
-      { id: "landable", title: "May merge", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own(`pr.${LANDABLE}`) },
+      { id: "landable", title: "Pull requests", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own(`pr.${LANDABLE}`) },
     ],
   },
-  ended: async (tend, { tendy }) => {
+  ended: async (tend, ending) => {
+    const tendy = ending.tendy
     await endClaims(tend, tendy)
-    await endHoldings(tend, tendy)
+    await endHoldings(tend, ending)
     await endReviewing(tend, tendy)
     await endReading(tend, tendy)
   },

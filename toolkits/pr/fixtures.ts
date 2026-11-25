@@ -1,9 +1,11 @@
-import { defineRole, defineToolkit, done, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, isRecord, type Answer, type GatedCall, type Json, type Ruling, type Tend, type Toolkit } from "tend"
 import { garden, type contract, type Garden } from "tend/testing"
 
 import github from "../github/index"
 import { answer, detailOf, GRAPHQL, ok, pull, status, TEND, type Answered, type Http } from "../github/fixtures"
+import { LANDABLE } from "./bar"
 import pr from "./index"
+import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left"
 import { ORPHAN_LOOK_MS } from "./orphans"
 
 export const REST = "https://api.github.com/repos/o/r"
@@ -112,6 +114,11 @@ const SAYS: Readonly<Record<contract.GitHubSays, Answered>> = {
   fault: status(502, [], ""),
 }
 
+const listsItLeft = (listed: Json | null): boolean => {
+  const items = isRecord(listed) ? listed.items : null
+  return Array.isArray(items) && items.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && one.title === LEFT_TITLE && one.id === "o/r#1")
+}
+
 const listsOneOfTheTable = (held: Answer): boolean => held.kind === "done" && Array.isArray(held.done.held) && held.done.held.some((one) => typeof one === "object" && one !== null && !Array.isArray(one) && TABLE_LINKS.includes(one.link ?? null))
 
 export const HOLDING: contract.HoldingGiven = {
@@ -129,4 +136,6 @@ export const HOLDING: contract.HoldingGiven = {
   holds: listsOneOfTheTable,
   github: (http, says) => answer(http, SAYS[says]),
   unstarted: `No Fixer was started for ${ONE_LINK}`,
+  listed: { source: `pr.${LANDABLE}`, every: 60_000, left: listsItLeft },
+  inARow: FIXERS_IN_A_ROW,
 }

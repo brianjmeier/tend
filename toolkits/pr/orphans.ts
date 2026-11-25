@@ -1,11 +1,12 @@
-import { decodeWith, list, text, valueOf, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, list, text, valueOf, type ArchivedEntry, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
-import { allHeld, callerOf, holdOnce, known, letGoIfNobody, linkOf, nameOf, type Known } from "./holder"
+import { allHeld, callerOf, holderOf, holdOnce, known, letGoIfNobody, linkOf, nameOf, type Known } from "./holder"
+import { atBound, atBoundWords, byPersonWords, nextFixers, OWES_NOTHING } from "./left"
 import { findings, lapsedOf } from "./owes"
 import { fresh, type PrRef } from "./reads"
-import { keyOf, type Holding } from "./record"
+import { changeAt, keyOf, type Changed, type Fixers, type Holding, type Left } from "./record"
 import { named } from "./send"
 import { rulingsOf, type Rulings } from "./rulings"
 
@@ -21,11 +22,15 @@ const FIXER = "fixer"
 
 const SETTLED: Outcome = { kind: "settled" }
 
-export type Orphan = { readonly pull: PrRef; readonly orphaning: string; readonly owes: string }
+export type Orphan = { readonly pull: PrRef; readonly orphaning: string; readonly owes: string; readonly owing: string; readonly fixers: Fixers | null }
 
-export type Orphans = { readonly orphans: readonly Orphan[]; readonly faults: readonly string[] }
+export type Unheard = { readonly tendy: TendyId; readonly name: string }
 
-type Looked = { readonly kind: "orphan"; readonly orphan: Orphan } | { readonly kind: "fault"; readonly why: string } | { readonly kind: "none" }
+export type Tell = { readonly pull: PrRef; readonly owes: string; readonly unheard: Unheard | null }
+
+export type Orphans = { readonly orphans: readonly Orphan[]; readonly tells: readonly Tell[]; readonly faults: readonly string[] }
+
+type Looked = { readonly kind: "orphan"; readonly orphan: Orphan } | { readonly kind: "tell"; readonly tell: Tell } | { readonly kind: "fault"; readonly why: string } | { readonly kind: "none" }
 
 const NONE: Looked = { kind: "none" }
 
@@ -45,10 +50,21 @@ export const owesWords = (whys: readonly string[], unread: number): string => {
   return whys.length === 1 ? `it owes this: ${first}` : `it owes ${whys.length} things, first: ${first}`
 }
 
-const owesOf = (record: Known["record"], facts: PrFacts, rulings: Rulings, now: number): string | null => {
+type Owes = { readonly words: string; readonly owing: string }
+
+const owesOf = (record: Known["record"], facts: PrFacts, rulings: Rulings, now: number): Owes | null => {
   const sorted = findings(facts, rulings, record.verdicts, lapsedOf(record.waits, facts.head, now))
-  const whys = sorted.owed.kind === "owed" ? sorted.owed.debts.map((debt) => debt.why) : []
-  return whys.length === 0 && sorted.unread.length === 0 ? null : owesWords(whys, sorted.unread.length)
+  const debts = sorted.owed.kind === "owed" ? sorted.owed.debts : []
+  if (debts.length === 0 && sorted.unread.length === 0) return null
+  const owing = [...debts.map((debt) => debt.id), ...sorted.unread.map((one) => one.id)].sort().join(" ")
+  return { words: owesWords(debts.map((debt) => debt.why), sorted.unread.length), owing }
+}
+
+const leftLook = (pull: PrRef, left: Left, owes: Owes | null): Looked => (left.owes === null ? { kind: "tell", tell: { pull, owes: owes?.words ?? OWES_NOTHING, unheard: null } } : NONE)
+
+const endedByPerson = (tend: Tend, holding: Holding): ArchivedEntry | null => {
+  if (holding.tendy === null || holding.left !== null) return null
+  return tend.archived().find((one) => one.id === holding.tendy && one.endedBy.kind === "person") ?? null
 }
 
 const lookAt = async (tend: Tend, one: Known, rulings: Rulings): Promise<Looked> => {
@@ -60,7 +76,10 @@ const lookAt = async (tend: Tend, one: Known, rulings: Rulings): Promise<Looked>
     return dropped === null ? NONE : { kind: "fault", why: dropped.why }
   }
   const owes = owesOf(one.record, found.facts, rulings, tend.world.clock.now())
-  return owes === null ? NONE : { kind: "orphan", orphan: { pull, orphaning: orphaningOf(one.holding), owes } }
+  if (one.holding.left !== null) return leftLook(pull, one.holding.left, owes)
+  const unheard = endedByPerson(tend, one.holding)
+  if (unheard !== null) return { kind: "tell", tell: { pull, owes: owes?.words ?? OWES_NOTHING, unheard: { tendy: unheard.id, name: unheard.name } } }
+  return owes === null ? NONE : { kind: "orphan", orphan: { pull, orphaning: orphaningOf(one.holding), owes: owes.words, owing: owes.owing, fixers: one.holding.fixers } }
 }
 
 const orphansIn = async (tend: Tend): Promise<Orphans | null> => {
@@ -70,12 +89,13 @@ const orphansIn = async (tend: Tend): Promise<Orphans | null> => {
   const unheld = (await known(tend)).filter((one) => one.holding.garden === me && !held.has(one.key))
   if (unheld.length === 0) return null
   const ruled = rulingsOf(tend)
-  if (ruled.kind === "refused") return { orphans: [], faults: [ruled.refusal.why] }
+  if (ruled.kind === "refused") return { orphans: [], tells: [], faults: [ruled.refusal.why] }
   const looked: Looked[] = []
   for (const one of unheld) looked.push(await lookAt(tend, one, ruled.rulings))
   const orphans = looked.flatMap((one) => (one.kind === "orphan" ? [one.orphan] : []))
+  const tells = looked.flatMap((one) => (one.kind === "tell" ? [one.tell] : []))
   const faults = looked.flatMap((one) => (one.kind === "fault" ? [one.why] : []))
-  return orphans.length === 0 && faults.length === 0 ? null : { orphans, faults }
+  return orphans.length === 0 && tells.length === 0 && faults.length === 0 ? null : { orphans, tells, faults }
 }
 
 const toldOf = async (tend: Tend): Promise<readonly string[]> => {
@@ -94,13 +114,37 @@ const tellOnce = async (tend: Tend, me: TendyId, entry: string, words: string): 
   return kept.kind === "written" ? null : `${words} was said, and pr could not keep that it was`
 }
 
+const unkept = (pull: PrRef, changed: Changed<null>): string | null => (changed.kind === "refused" ? `${linkOf(pull)}: ${changed.why}` : null)
+
+const leaveAtBound = async (tend: Tend, orphan: Orphan): Promise<string | null> => {
+  const changed = await changeAt(tend, keyOf(orphan.pull), (record) => {
+    const holding = record.holding
+    if (holding === null || holding.left !== null || holderOf(tend, holding) !== null) return { record, value: null }
+    return { record: { ...record, holding: { ...holding, left: { why: atBoundWords, owes: orphan.owes } } }, value: null }
+  })
+  return unkept(orphan.pull, changed)
+}
+
+const toldIn = (holding: Holding | null, told: Tell): Holding | null => {
+  if (holding === null) return null
+  if (told.unheard !== null && holding.tendy === told.unheard.tendy && holding.left === null) return { ...holding, tendy: null, was: told.unheard.tendy, left: { why: byPersonWords(told.unheard.name), owes: told.owes } }
+  if (holding.left === null || holding.left.owes !== null) return holding
+  return { ...holding, left: { ...holding.left, owes: told.owes } }
+}
+
+const tell = async (tend: Tend, told: Tell): Promise<string | null> => {
+  const changed = await changeAt(tend, keyOf(told.pull), (record) => ({ record: { ...record, holding: toldIn(record.holding, told) }, value: null }))
+  return unkept(told.pull, changed)
+}
+
 const adopt = async (tend: Tend, me: TendyId, orphan: Orphan): Promise<string | null> => {
+  if (atBound(orphan.fixers, orphan.owing)) return leaveAtBound(tend, orphan)
   const told = `${keyOf(orphan.pull)} after ${orphan.orphaning}`
   const started = await tend.startOnce(startKey(orphan.pull, orphan.orphaning), FIXER, fixerBrief(orphan.pull), "inside")
   const fixer = valueOf(started, "started", text)
   if (fixer.kind !== "value") return tellOnce(tend, me, `${told}: unstarted`, unstartedWords(orphan.pull, orphan.owes, fixer.kind === "refused" ? fixer.refusal.why : "the start waits to be let through"))
   const tendy = fixer.value as TendyId
-  const held = await holdOnce(tend, orphan.pull, me, tendy, "given")
+  const held = await holdOnce(tend, orphan.pull, me, tendy, "given", (was) => nextFixers(was?.fixers ?? null, orphan.owing))
   if (held.kind === "refused") return `${linkOf(orphan.pull)}: ${held.why}`
   if (held.kind === "spent") return `${linkOf(orphan.pull)}: ${nameOf(tend, tendy)} was started for it, and its one take went to ${named(held.spent.pull)} first`
   if (held.kind === "taken") {
@@ -114,6 +158,10 @@ const adoptAll = async (tend: Tend, seen: Orphans): Promise<Outcome> => {
   const me = callerOf(tend)
   if (me === null) return SETTLED
   const faults = [...seen.faults]
+  for (const told of seen.tells) {
+    const fault = await tell(tend, told)
+    if (fault !== null) faults.push(fault)
+  }
   for (const orphan of seen.orphans) {
     const fault = await adopt(tend, me, orphan)
     if (fault !== null) faults.push(fault)

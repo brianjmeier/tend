@@ -1,8 +1,9 @@
-import { decodeWith, getTendy, list, struct, text, whole, words, type Tend, type TendyId } from "tend"
+import { decodeWith, getTendy, list, struct, text, whole, words, type Ending, type Tend, type TendyId } from "tend"
 
+import { byHeadWords, byHolderWords, byPersonWords, pickedUpWords, toldHolderWords, unheldLeftWords } from "./left"
 import type { PrRef, Refused } from "./reads"
-import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Holding, type PrRecord } from "./record"
-import { invalid, named, wrote, type Wrote } from "./send"
+import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Fixers, type Holding, type PrRecord } from "./record"
+import { blank, invalid, named, wrote, type Wrote } from "./send"
 
 export type Held = PrRef & { readonly link: string }
 
@@ -74,29 +75,35 @@ export const holds = async (tend: Tend, tendy: TendyId, ref: PrRef): Promise<boo
 
 const pullOf = (ref: PrRef): PrRef => ({ owner: ref.owner, repo: ref.repo, number: ref.number })
 
-const heldNow = (ref: PrRef, garden: string, tendy: TendyId | null, was: Holding | null): Holding => ({
+export type FixersOf = (was: Holding | null) => Fixers | null
+
+export const keptFixers: FixersOf = (was) => was?.fixers ?? null
+
+const heldNow = (ref: PrRef, garden: string, tendy: TendyId | null, was: Holding | null, fixersOf: FixersOf): Holding => ({
   pull: pullOf(ref),
   garden,
   tendy,
   was: was?.tendy ?? was?.was ?? null,
+  left: null,
+  fixers: fixersOf(was),
 })
 
 export const hold = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId | null): Promise<Refused | null> => {
   await fromBeforeRecords(tend)
-  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: heldNow(ref, garden, tendy, record.holding) }, value: null }))
+  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: heldNow(ref, garden, tendy, record.holding, keptFixers) }, value: null }))
   return changed.kind === "refused" ? changed : null
 }
 
 type Adopted = { readonly kind: "held" } | { readonly kind: "taken"; readonly by: TendyId } | Refused
 
-const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId): Promise<Adopted> => {
+const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, fixersOf: FixersOf): Promise<Adopted> => {
   const byWords = [...(await holdersOf(tend, ref))].find((one) => one !== tendy) ?? null
   if (byWords !== null) return { kind: "taken", by: byWords }
   const changed = await changeAt<TendyId | null>(tend, keyOf(ref), (record) => {
     const holder = holderOf(tend, record.holding)
     if (holder === tendy) return { record, value: null }
     if (holder !== null) return { record, value: holder }
-    return { record: { ...record, holding: heldNow(ref, garden, tendy, record.holding) }, value: null }
+    return { record: { ...record, holding: heldNow(ref, garden, tendy, record.holding, fixersOf) }, value: null }
   })
   if (changed.kind === "refused") return changed
   return changed.value === null ? { kind: "held" } : { kind: "taken", by: changed.value }
@@ -146,10 +153,10 @@ const unspend = async (tend: Tend, tendy: TendyId, ref: PrRef): Promise<Refused 
 
 export type Took = Adopted | { readonly kind: "spent"; readonly spent: Spent }
 
-export const holdOnce = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, how: Spent["how"]): Promise<Took> => {
+export const holdOnce = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, how: Spent["how"], fixersOf: FixersOf): Promise<Took> => {
   const spending = await spend(tend, tendy, ref, how)
   if (spending.kind === "refused" || spending.kind === "spent") return spending
-  const held = await holdIfNobody(tend, ref, garden, tendy)
+  const held = await holdIfNobody(tend, ref, garden, tendy, fixersOf)
   if (held.kind === "held" || spending.kind === "kept") return held
   return (await unspend(tend, tendy, ref)) ?? held
 }
@@ -159,23 +166,76 @@ const tookWords = (spent: Spent, asked: PrRef): string => {
   return `a Tendy takes one pull request, and ${why}: ${named(asked)} is not taken`
 }
 
+const pickUp = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
+  const changed = await changeAt<boolean>(tend, keyOf(ref), (record) => {
+    const holding = record.holding
+    if (holding === null || holding.left === null) return { record, value: false }
+    return { record: { ...record, holding: { ...holding, left: null, fixers: null } }, value: true }
+  })
+  if (changed.kind === "refused") return changed
+  if (changed.value) return wrote({ pickedUp: pickedUpWords(ref) })
+  return invalid(`only a Tendy holds a pull request, and the person called pr.take: the person's take picks up only a pull request left alone, and ${named(ref)} is not`)
+}
+
 export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const me = callerOf(tend)
-  if (me === null) return invalid(`only a Tendy holds a pull request, and ${tend.caller.kind === "person" ? "the person" : "Tend's own code"} called pr.take`)
-  const took = await holdOnce(tend, ref, tend.caller.garden, me, "taken")
+  if (me === null && tend.caller.kind === "person") return pickUp(tend, ref)
+  if (me === null) return invalid("only a Tendy holds a pull request, and Tend's own code called pr.take")
+  const took = await holdOnce(tend, ref, tend.caller.garden, me, "taken", keptFixers)
   if (took.kind === "held") return wrote({ holds: linkOf(ref) })
   if (took.kind === "taken") return { kind: "refused", refusing: "denied", why: heldWords(tend, ref, took.by) }
   if (took.kind === "spent") return { kind: "refused", refusing: "denied", why: tookWords(took.spent, ref) }
   return took
 }
 
-const endedIn = (tend: Tend, holding: Holding | null, tendy: TendyId): Holding | null => {
+const leftNow = (holding: Holding, why: string): Holding => ({ ...holding, tendy: null, was: holding.tendy ?? holding.was, left: { why, owes: null } })
+
+const endedIn = (tend: Tend, holding: Holding | null, ending: Ending, name: string): Holding | null => {
   if (holding === null) return null
-  if (holding.tendy === tendy) return { ...holding, tendy: null, was: tendy }
-  return holding.garden === tendy && holderOf(tend, holding) === null ? null : holding
+  if (holding.tendy !== ending.tendy) return holding.garden === ending.tendy && holderOf(tend, holding) === null ? null : holding
+  return ending.by.kind === "person" ? leftNow(holding, byPersonWords(name)) : { ...holding, tendy: null, was: ending.tendy }
 }
 
-export const endHoldings = async (tend: Tend, tendy: TendyId): Promise<void> => {
+const endedName = (tend: Tend, tendy: TendyId): string => tend.archived().find((one) => one.id === tendy)?.name ?? nameOf(tend, tendy)
+
+export const endHoldings = async (tend: Tend, ending: Ending): Promise<void> => {
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX))
-  await Promise.all(keys.map((key) => changeAt(tend, key, (record) => ({ record: { ...record, holding: endedIn(tend, record.holding, tendy) }, value: null }))))
+  const name = endedName(tend, ending.tendy)
+  await Promise.all(keys.map((key) => changeAt(tend, key, (record) => ({ record: { ...record, holding: endedIn(tend, record.holding, ending, name) }, value: null }))))
+}
+
+type Leaving = { readonly kind: "left"; readonly holding: Holding; readonly told: TendyId | null } | Refused
+
+const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
+
+const leavingOf = (tend: Tend, me: TendyId, ref: PrRef, holding: Holding | null, why: string): Leaving => {
+  if (holding === null) return invalid(`pr keeps no holder for ${named(ref)}: it knows a pull request a Tendy opened with pr.open or took with pr.take`)
+  if (holding.left !== null) return invalid(`${named(ref)} is left alone already: ${holding.left.why}`)
+  const holder = holderOf(tend, holding)
+  const mine = nameOf(tend, me)
+  if (holder === me) return { kind: "left", holding: leftNow(holding, byHolderWords(mine, why)), told: null }
+  if (holder !== null && getTendy(tend.roster(), holder)?.parent === me) return { kind: "left", holding: leftNow(holding, byHeadWords(mine, nameOf(tend, holder), why)), told: holder }
+  if (holder !== null) return denied(`${named(ref)} is held by ${nameOf(tend, holder)}: only its holder, or the Tendy whose garden its holder grows in, leaves it alone`)
+  if (holding.garden === me) return { kind: "left", holding: leftNow(holding, unheldLeftWords(mine, why)), told: null }
+  return denied(`nobody holds ${named(ref)}, and it is kept in ${nameOf(tend, holding.garden as TendyId)}'s garden: only the Tendy at its head leaves it alone`)
+}
+
+const tellHolder = async (tend: Tend, me: TendyId, holder: TendyId, ref: PrRef, why: string): Promise<Wrote> => {
+  const mailed = await tend.mail(holder, toldHolderWords(nameOf(tend, me), linkOf(ref), why))
+  if (mailed.kind === "done") return wrote({ left: linkOf(ref), told: nameOf(tend, holder) })
+  return wrote({ left: linkOf(ref), untold: `${nameOf(tend, holder)} was not told: ${mailed.kind === "refused" ? mailed.refusal.why : "the letter waits to be let through"}` })
+}
+
+export const leave = async (tend: Tend, ref: PrRef, why: string): Promise<Wrote> => {
+  const me = callerOf(tend)
+  if (me === null) return invalid("only a Tendy calls pr.leave: you leave a pull request alone by ending the Tendy that holds it")
+  if (blank(why)) return invalid(`say why ${named(ref)} is left alone: the person reads it where the pull request is listed`)
+  const said = why.trim()
+  const changed = await changeAt<Leaving>(tend, keyOf(ref), (record) => {
+    const leaving = leavingOf(tend, me, ref, record.holding, said)
+    return leaving.kind === "left" ? { record: { ...record, holding: leaving.holding }, value: leaving } : { record, value: leaving }
+  })
+  if (changed.kind === "refused") return changed
+  if (changed.value.kind === "refused") return changed.value
+  return changed.value.told === null ? wrote({ left: linkOf(ref) }) : tellHolder(tend, me, changed.value.told, ref, said)
 }

@@ -82,10 +82,10 @@ describe("who holds a pull request: a record pr keeps, never words a Tendy wrote
     expect([doneOf(await call(fixer, "pr.take", ONE)), await held(fixer)]).toEqual([{ holds: LINK }, [one(1)]])
   })
 
-  test("only a Tendy takes: the person's take is refused and keeps nothing", async () => {
+  test("only a Tendy holds: the person's take of one that is not left alone is refused and keeps nothing", async () => {
     const g = planted(null)
     const refused = await g.press(g.home).call("pr.take", ONE)
-    expect([kindOf(refused), why(refused), await keptKeys(g)]).toEqual(["invalid", "only a Tendy holds a pull request, and the person called pr.take", []])
+    expect([kindOf(refused), why(refused), await keptKeys(g)]).toEqual(["invalid", "only a Tendy holds a pull request, and the person called pr.take: the person's take picks up only a pull request left alone, and o/r#1 is not", []])
   })
 
   test("an ended holder's pull request reads as held by nobody: another takes it", async () => {

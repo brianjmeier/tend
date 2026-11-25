@@ -42,7 +42,11 @@ export type Bar = { readonly head: string; readonly title: string }
 
 export type Wait = { readonly finding: string; readonly head: string; readonly owedAt: number }
 
-export type Holding = { readonly pull: PrRef; readonly garden: string; readonly tendy: string | null; readonly was: string | null }
+export type Left = { readonly why: string; readonly owes: string | null }
+
+export type Fixers = { readonly owing: string; readonly count: number }
+
+export type Holding = { readonly pull: PrRef; readonly garden: string; readonly tendy: string | null; readonly was: string | null; readonly left: Left | null; readonly fixers: Fixers | null }
 
 export type PrRecord = {
   readonly claim: Claim | null
@@ -106,7 +110,16 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
   verdicts: list(struct<Judged>({ finding: text, head: text, verdict: words(FINDING_VERDICTS), why: text, by: text, at: whole })),
   bar: nullable(struct<Bar>({ head: text, title: text })),
   waits: list(struct<Wait>({ finding: text, head: text, owedAt: whole })),
-  holding: nullable(struct<Holding>({ pull: struct<PrRef>({ owner: text, repo: text, number: whole }), garden: text, tendy: nullable(text), was: nullable(text) })),
+  holding: nullable(
+    struct<Holding>({
+      pull: struct<PrRef>({ owner: text, repo: text, number: whole }),
+      garden: text,
+      tendy: nullable(text),
+      was: nullable(text),
+      left: nullable(struct<Left>({ why: text, owes: nullable(text) })),
+      fixers: nullable(struct<Fixers>({ owing: text, count: whole })),
+    }),
+  ),
 })
 
 export type Kept = { readonly kind: "kept"; readonly record: PrRecord } | Refused
@@ -119,7 +132,13 @@ const unreadable = (key: string, why: string): Refused => ({
 
 const ADDED_SINCE_FIRST: Pick<PrRecord, "nudgeRefused" | "verdicts" | "bar" | "waits" | "holding"> = { nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null }
 
-const withAddedFields = (value: Json): Json => (typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value)
+const HOLDING_ADDED: Pick<Holding, "left" | "fixers"> = { left: null, fixers: null }
+
+const isObject = (value: Json | undefined): value is { readonly [key: string]: Json } => typeof value === "object" && value !== null && !Array.isArray(value)
+
+const withHoldingFields = (value: { readonly [key: string]: Json }): Json => (isObject(value.holding) ? { ...value, holding: { ...HOLDING_ADDED, ...value.holding } } : value)
+
+const withAddedFields = (value: Json): Json => (isObject(value) ? withHoldingFields({ ...ADDED_SINCE_FIRST, ...value }) : value)
 
 export const decodeRecord = (key: string, value: Json | null): Kept => {
   if (value === null) return { kind: "kept", record: EMPTY }

@@ -536,7 +536,7 @@ describe("the stock board a Fixer gets", () => {
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const board = startedBoard(loaded.registry, RoleId.spelled("fixer"), [])
     const region = board.template.regions.filter(bindsSource).find((one) => one.source.name === "pr.landable")
-    expect([region?.title, region?.component, parseTemplate(board.template, catalogueOf(loaded.registry, toolkitsPicked(loaded.registry)), "board").kind]).toEqual(["May merge", "bound-list", "template"])
+    expect([region?.title, region?.component, parseTemplate(board.template, catalogueOf(loaded.registry, toolkitsPicked(loaded.registry)), "board").kind]).toEqual(["Pull requests", "bound-list", "template"])
     const data = fixture()
     const owner = data.tendies[1]!
     const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, tendies: data.tendies.map((each) => (each.id === owner.id ? { ...each, readings: [{ source: { name: "pr.landable", params: {} }, read: { kind: "read" as const, value: MAY_MERGE } }] } : each)) }, FIXTURE_NOW)

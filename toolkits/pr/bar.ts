@@ -2,6 +2,7 @@ import type { Json, Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
 import { landBlocks } from "./gates"
+import { leftLine } from "./left"
 import { allHeld } from "./holder"
 import { short } from "./landing"
 import type { PrRef } from "./reads"
@@ -24,14 +25,17 @@ export const markBar = async (tend: Tend, ref: PrRef, facts: PrFacts, rulings: R
   await change(tend, ref, (now) => ({ record: { ...now, bar }, value: null }))
 }
 
-const lineOf = async (tend: Tend, key: string): Promise<readonly Json[]> => {
+const lineOf = async (tend: Tend, key: string, held: ReadonlySet<string>): Promise<readonly Json[]> => {
   const read = decodeRecord(key, await tend.store.get(key))
-  if (read.kind === "refused" || read.record.bar === null) return []
+  if (read.kind === "refused") return []
+  const left = read.record.holding?.left ?? null
+  if (read.record.holding !== null && left !== null) return [leftLine(read.record.holding.pull, left.why, left.owes)]
+  if (read.record.bar === null || !held.has(key)) return []
   return [{ id: key.slice(RECORD_PREFIX.length), title: read.record.bar.title, end: short(read.record.bar.head), word: BAR_WORDS, tone: "ok" }]
 }
 
 export const landable = async (tend: Tend): Promise<Json> => {
   const held = new Set((await allHeld(tend)).map((one) => keyOf(one.held)))
-  const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX) && held.has(key)).sort()
-  return { from: "pr", items: (await Promise.all(keys.map((key) => lineOf(tend, key)))).flat() }
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
+  return { from: "pr", items: (await Promise.all(keys.map((key) => lineOf(tend, key, held)))).flat() }
 }
