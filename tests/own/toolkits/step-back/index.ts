@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, done, getTendy, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, stampOf, struct, text, valueOf, whole, type Answer, type GatedCall, type Json, type Outcome, type Tend, type TendyId, type Trouble } from "tend"
+import { decodeWith, defineToolkit, done, flag, getTendy, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, stampOf, struct, text, valueOf, whole, type Answer, type GatedCall, type Json, type Outcome, type Tend, type TendyId, type Trouble } from "tend"
 
 export const ROUNDS = "step-back.rounds"
 
@@ -6,9 +6,11 @@ export const LOOK_MS = 15 * 60_000
 
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
+export const EMPTY_PROPOSAL = "a proposal says the design you propose: this one is empty, so nothing is handed in"
+
 export const ALREADY_IN = "your proposal is in already, and the person is asked about it"
 
-export const heldWords = (link: string, rounds: number): string => `${link} drew a blocking review at ${rounds} commits, so an advisor was started to propose how to step back: your pushes wait until its proposal is in`
+export const heldWords = (link: string, rounds: number): string => `${link} drew a blocking review at ${rounds} commits, so an advisor was started to propose how to step back: your pushes wait until its proposal is in and put to the person`
 
 const ADVISING = "When you know the design you propose, hand it in with `step-back.propose`, once. The person reads it as a question of the Tendy that holds the pull request: build it here, later, or wider."
 
@@ -37,13 +39,19 @@ export const proposalTrouble = (name: string, link: string, rounds: number, prop
 
 type Pull = { readonly owner: string; readonly repo: string; readonly number: number; readonly link: string }
 
-type Stepping = { readonly pull: Pull; readonly rounds: number; readonly advisor: string; readonly proposal: string | null }
+type Stepping = { readonly pull: Pull; readonly rounds: number; readonly advisor: string; readonly proposal: string | null; readonly asked: boolean }
+
+type Kept = { readonly key: string; readonly kept: Stepping }
+
+type Work = { readonly kind: "count"; readonly pull: Pull } | { readonly kind: "advise"; readonly at: Kept } | { readonly kind: "ask"; readonly at: Kept }
 
 const pull = struct<Pull>({ owner: text, repo: text, number: whole, link: text })
 
-const stepping = struct<Stepping>({ pull, rounds: whole, advisor: text, proposal: nullable(text) })
+const stepping = struct<Stepping>({ pull, rounds: whole, advisor: text, proposal: nullable(text), asked: flag })
 
 const SETTLED: Outcome = { kind: "settled" }
+
+const UNKEPT: Outcome = { kind: "failed", refusal: refusal("unreachable", "step-back could not keep what it did, so it does it again on its next look") }
 
 const NOT_A_TENDY = refused("denied", "step-back is run by the Tendies that carry it and the advisors they start")
 
@@ -56,7 +64,7 @@ const steppingIn = (raw: Json | null): Stepping | null => {
   return read.kind === "decoded" ? read.value : null
 }
 
-const keptFor = async (tend: Tend, fixer: TendyId): Promise<readonly { readonly key: string; readonly kept: Stepping }[]> => {
+const keptFor = async (tend: Tend, fixer: TendyId): Promise<readonly Kept[]> => {
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(`${fixer} `))
   const read = await Promise.all(keys.map(async (key) => ({ key, kept: steppingIn(await tend.store.get(key)) })))
   return read.flatMap((one) => (one.kept === null ? [] : [{ key: one.key, kept: one.kept }]))
@@ -67,46 +75,76 @@ const blockedHeads = (facts: Json): number => {
   return new Set(reviews.flatMap((one) => (isRecord(one) && one["state"] === "CHANGES_REQUESTED" && typeof one["head"] === "string" ? [one["head"]] : []))).size
 }
 
-const unstepped = async (tend: Tend): Promise<readonly Pull[] | null> => {
+const alive = (tend: Tend, tendy: string): boolean => getTendy(tend.roster(), tendy as TendyId) !== null
+
+const workOf = (tend: Tend, at: Kept): readonly Work[] => {
+  if (at.kept.proposal !== null) return at.kept.asked ? [] : [{ kind: "ask", at }]
+  const advising = alive(tend, at.kept.advisor) && tend.holds(at.kept.advisor as TendyId).includes("advisor")
+  return advising ? [] : [{ kind: "advise", at }]
+}
+
+const looking = async (tend: Tend): Promise<readonly Work[] | null> => {
   const me = whoOf(tend)
   if (me === null) return null
   const held = valueOf(await tend.call("pr.held", {}), "held", list(pull))
-  if (held.kind !== "value") return null
-  const stepped = new Set((await keptFor(tend, me)).map((one) => one.kept.pull.link))
-  const left = held.value.filter((one) => !stepped.has(one.link))
-  return left.length === 0 ? null : left
+  const kept = await keptFor(tend, me)
+  const stepped = new Set(kept.map((one) => one.kept.pull.link))
+  const counts = (held.kind === "value" ? held.value : []).filter((one) => !stepped.has(one.link)).map((one): Work => ({ kind: "count", pull: one }))
+  const work = [...counts, ...kept.flatMap((one) => workOf(tend, one))]
+  return work.length === 0 ? null : work
 }
 
-const stepBack = async (tend: Tend, me: TendyId, held: Pull, rounds: number): Promise<Outcome> => {
-  const started = valueOf(await tend.startOnce(`advisor for ${held.link}`, "advisor", briefOf(held.link), "inside"), "started", text)
+const handTo = async (tend: Tend, advisor: TendyId): Promise<Outcome> => (tend.holds(advisor).includes("advisor") ? SETTLED : outcomeOf(await tend.hand(advisor, "advisor")))
+
+const advised = async (tend: Tend, key: string, held: Pull, rounds: number, once: string): Promise<Outcome> => {
+  const started = valueOf(await tend.startOnce(once, "advisor", briefOf(held.link), "inside"), "started", text)
   if (started.kind !== "value") return outcomeOf(started)
-  const advisor = started.value as TendyId
-  const handed = tend.holds(advisor).includes("advisor") ? done("handed", advisor) : await tend.hand(advisor, "advisor")
-  if (handed.kind !== "done") return outcomeOf(handed)
-  const kept = await tend.store.put(keyOf(me, held.link), { pull: held, rounds, advisor, proposal: null })
-  return kept.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", `step-back could not keep that an advisor was started for ${held.link}`) }
+  const kept = await tend.store.put(key, { pull: held, rounds, advisor: started.value, proposal: null, asked: false })
+  return kept.kind === "written" ? handTo(tend, started.value as TendyId) : UNKEPT
 }
 
-const countThen = async (tend: Tend, pulls: readonly Pull[]): Promise<Outcome> => {
-  const me = whoOf(tend)
+const counted = async (tend: Tend, me: TendyId, held: Pull): Promise<Outcome> => {
   const most = tend.setting(ROUNDS, whole)
-  if (me === null) return SETTLED
   if (most.kind !== "value") return { kind: "failed", refusal: most.refusal }
-  for (const held of pulls) {
-    const facts = valueOf(await tend.call("pr.view", { owner: held.owner, repo: held.repo, number: held.number }), "facts", json)
-    if (facts.kind !== "value") return outcomeOf(facts)
-    const rounds = blockedHeads(facts.value)
-    const stepped = rounds >= most.value ? await stepBack(tend, me, held, rounds) : SETTLED
-    if (stepped.kind !== "settled") return stepped
-  }
-  return SETTLED
+  const facts = valueOf(await tend.call("pr.view", { owner: held.owner, repo: held.repo, number: held.number }), "facts", json)
+  if (facts.kind !== "value") return outcomeOf(facts)
+  const rounds = blockedHeads(facts.value)
+  return rounds >= most.value ? advised(tend, keyOf(me, held.link), held, rounds, `advisor for ${held.link}`) : SETTLED
 }
 
-const proposed = async (fixer: Tend, key: string, proposal: string | null): Promise<boolean> => {
+const readvised = (tend: Tend, at: Kept): Promise<Outcome> =>
+  alive(tend, at.kept.advisor) ? handTo(tend, at.kept.advisor as TendyId) : advised(tend, at.key, at.kept.pull, at.kept.rounds, `advisor for ${at.kept.pull.link} after ${at.kept.advisor}`)
+
+const asked = async (tend: Tend, me: TendyId, at: Kept, proposal: string): Promise<Outcome> => {
+  const name = getTendy(tend.roster(), me)?.name ?? me
+  const raised = await tend.trouble([me], proposalTrouble(name, at.kept.pull.link, at.kept.rounds, proposal, tend.world.clock.now()))
+  if (raised.kind === "refused") return outcomeOf(raised)
+  const marked = await tend.store.update(at.key, (raw) => {
+    const now = steppingIn(raw)
+    return now === null ? raw : { ...now, asked: true }
+  })
+  return marked.kind === "written" ? SETTLED : UNKEPT
+}
+
+const worked = (tend: Tend, me: TendyId, work: Work): Promise<Outcome> => {
+  if (work.kind === "count") return counted(tend, me, work.pull)
+  if (work.kind === "advise") return readvised(tend, work.at)
+  return asked(tend, me, work.at, work.at.kept.proposal ?? "")
+}
+
+const lookThen = async (tend: Tend, all: readonly Work[]): Promise<Outcome> => {
+  const me = whoOf(tend)
+  if (me === null) return SETTLED
+  const outcomes: Outcome[] = []
+  for (const work of all) outcomes.push(await worked(tend, me, work))
+  return outcomes.find((one) => one.kind !== "settled") ?? SETTLED
+}
+
+const proposed = async (fixer: Tend, key: string, proposal: string): Promise<boolean> => {
   const won = { now: false }
   await fixer.store.update(key, (raw) => {
     const now = steppingIn(raw)
-    if (now === null || (proposal !== null && now.proposal !== null)) return raw
+    if (now === null || now.proposal !== null) return raw
     won.now = true
     return { ...now, proposal }
   })
@@ -117,23 +155,17 @@ const propose = async (tend: Tend, proposal: string, fixer: Tend): Promise<Answe
   const me = whoOf(tend)
   const holder = whoOf(fixer)
   if (me === null || holder === null) return NOT_A_TENDY
+  if (proposal.trim() === "") return refused("invalid", EMPTY_PROPOSAL)
   const found = (await keptFor(fixer, holder)).find((one) => one.kept.advisor === me)
   if (found === undefined) return refused("gone", "no pull request waits on your proposal")
   if (!(await proposed(fixer, found.key, proposal))) return refused("gone", ALREADY_IN)
-  const name = getTendy(fixer.roster(), holder)?.name ?? holder
-  const raised = await fixer.trouble([holder], proposalTrouble(name, found.kept.pull.link, found.kept.rounds, proposal, fixer.world.clock.now()))
-  if (raised.kind === "refused") {
-    await proposed(fixer, found.key, null)
-    return raised
-  }
   await fixer.end(me, "its proposal is in")
   return done("proposed", found.kept.pull.link)
 }
 
 const waiting = async (tend: Tend, call: GatedCall): Promise<Stepping | null> => {
   if (call.gated.kind !== "tool" || call.gated.call !== "push.push" || tend.caller.kind !== "supervisor") return null
-  const kept = await keptFor(tend, tend.caller.owner)
-  return kept.map((one) => one.kept).find((one) => one.proposal === null && getTendy(tend.roster(), one.advisor as TendyId) !== null) ?? null
+  return (await keptFor(tend, tend.caller.owner)).map((one) => one.kept).find((one) => !one.asked) ?? null
 }
 
 const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
@@ -146,7 +178,7 @@ export default defineToolkit({
   settings: [{ id: ROUNDS, label: "Step back once this many commits of a pull request drew a blocking review", default: 3, control: { kind: "count", least: 1, most: 20 }, refuses: refusesNothing }],
   secrets: [],
   tools: {},
-  listens: [{ id: "count", every: LOOK_MS, when: unstepped, then: countThen }],
+  listens: [{ id: "look", every: LOOK_MS, when: looking, then: lookThen }],
   publishes: {},
   base: false,
   supervises: {
