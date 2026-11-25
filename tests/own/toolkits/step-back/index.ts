@@ -39,15 +39,15 @@ export const proposalTrouble = (name: string, link: string, rounds: number, prop
 
 type Pull = { readonly owner: string; readonly repo: string; readonly number: number; readonly link: string }
 
-type Stepping = { readonly pull: Pull; readonly rounds: number; readonly advisor: string; readonly proposal: string | null; readonly asked: boolean }
+type Stepping = { readonly pull: Pull; readonly rounds: number; readonly advisor: string | null; readonly proposal: string | null; readonly asked: boolean }
 
 type Kept = { readonly key: string; readonly kept: Stepping }
 
-type Work = { readonly kind: "count"; readonly pull: Pull } | { readonly kind: "advise"; readonly at: Kept } | { readonly kind: "ask"; readonly at: Kept }
+type Work = { readonly kind: "count"; readonly pull: Pull } | { readonly kind: "advise"; readonly at: Kept } | { readonly kind: "hand"; readonly at: Kept; readonly advisor: TendyId } | { readonly kind: "ask"; readonly at: Kept }
 
 const pull = struct<Pull>({ owner: text, repo: text, number: whole, link: text })
 
-const stepping = struct<Stepping>({ pull, rounds: whole, advisor: text, proposal: nullable(text), asked: flag })
+const stepping = struct<Stepping>({ pull, rounds: whole, advisor: nullable(text), proposal: nullable(text), asked: flag })
 
 const SETTLED: Outcome = { kind: "settled" }
 
@@ -75,11 +75,13 @@ const blockedHeads = (facts: Json): number => {
   return new Set(reviews.flatMap((one) => (isRecord(one) && one["state"] === "CHANGES_REQUESTED" && typeof one["head"] === "string" ? [one["head"]] : []))).size
 }
 
-const alive = (tend: Tend, tendy: string): boolean => getTendy(tend.roster(), tendy as TendyId) !== null
+const alive = (tend: Tend, tendy: string | null): tendy is TendyId => tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null
 
 const workOf = (tend: Tend, at: Kept): readonly Work[] => {
   if (at.kept.proposal !== null) return at.kept.asked ? [] : [{ kind: "ask", at }]
-  return alive(tend, at.kept.advisor) ? [] : [{ kind: "advise", at }]
+  const advisor = at.kept.advisor
+  if (!alive(tend, advisor)) return [{ kind: "advise", at }]
+  return tend.holds(advisor).includes("advisor") ? [] : [{ kind: "hand", at, advisor }]
 }
 
 const looking = async (tend: Tend): Promise<readonly Work[] | null> => {
@@ -93,23 +95,40 @@ const looking = async (tend: Tend): Promise<readonly Work[] | null> => {
   return work.length === 0 ? null : work
 }
 
-const advised = async (tend: Tend, key: string, held: Pull, rounds: number, once: string): Promise<Outcome> => {
-  const started = valueOf(await tend.startHandedOnce(once, "advisor", briefOf(held.link), ["advisor"]), "started", text)
-  if (started.kind !== "value") return outcomeOf(started)
-  const kept = await tend.store.put(key, { pull: held, rounds, advisor: started.value, proposal: null, asked: false })
-  return kept.kind === "written" ? SETTLED : UNKEPT
+const startKey = (stepping: Stepping): string => (stepping.advisor === null ? `advisor for ${stepping.pull.link}` : `advisor for ${stepping.pull.link} after ${stepping.advisor}`)
+
+const unstarted = (answer: Answer, link: string, key: string): Outcome => {
+  if (answer.kind !== "refused") return outcomeOf(answer)
+  return { kind: "failed", refusal: { ...answer.refusal, why: `the push of ${link} stays held, and its advisor did not start under the key ${key}: ${answer.refusal.why}` } }
 }
 
-const counted = async (tend: Tend, me: TendyId, held: Pull): Promise<Outcome> => {
+const advised = async (tend: Tend, at: Kept): Promise<Outcome> => {
+  const key = startKey(at.kept)
+  const answer = await tend.startHandedOnce(key, "advisor", briefOf(at.kept.pull.link), ["advisor"])
+  const started = valueOf(answer, "started", text)
+  if (started.kind !== "value") return unstarted(answer, at.kept.pull.link, key)
+  const before = at.kept.advisor
+  const filled = await tend.store.update(at.key, (raw) => {
+    const now = steppingIn(raw)
+    return now === null || now.advisor !== before || now.proposal !== null ? raw : { ...now, advisor: started.value }
+  })
+  return filled.kind === "written" ? SETTLED : UNKEPT
+}
+
+const holdThenAdvise = async (tend: Tend, key: string, pulled: Pull, rounds: number): Promise<Outcome> => {
+  const hold: Stepping = { pull: pulled, rounds, advisor: null, proposal: null, asked: false }
+  const kept = await tend.store.put(key, hold)
+  return kept.kind === "written" ? advised(tend, { key, kept: hold }) : UNKEPT
+}
+
+const counted = async (tend: Tend, me: TendyId, pulled: Pull): Promise<Outcome> => {
   const most = tend.setting(ROUNDS, whole)
   if (most.kind !== "value") return { kind: "failed", refusal: most.refusal }
-  const facts = valueOf(await tend.call("pr.view", { owner: held.owner, repo: held.repo, number: held.number }), "facts", json)
+  const facts = valueOf(await tend.call("pr.view", { owner: pulled.owner, repo: pulled.repo, number: pulled.number }), "facts", json)
   if (facts.kind !== "value") return outcomeOf(facts)
   const rounds = blockedHeads(facts.value)
-  return rounds >= most.value ? advised(tend, keyOf(me, held.link), held, rounds, `advisor for ${held.link}`) : SETTLED
+  return rounds >= most.value ? holdThenAdvise(tend, keyOf(me, pulled.link), pulled, rounds) : SETTLED
 }
-
-const readvised = (tend: Tend, at: Kept): Promise<Outcome> => advised(tend, at.key, at.kept.pull, at.kept.rounds, `advisor for ${at.kept.pull.link} after ${at.kept.advisor}`)
 
 const asked = async (tend: Tend, me: TendyId, at: Kept, proposal: string): Promise<Outcome> => {
   const name = getTendy(tend.roster(), me)?.name ?? me
@@ -122,9 +141,12 @@ const asked = async (tend: Tend, me: TendyId, at: Kept, proposal: string): Promi
   return marked.kind === "written" ? SETTLED : UNKEPT
 }
 
+const handed = async (tend: Tend, advisor: TendyId): Promise<Outcome> => outcomeOf(await tend.hand(advisor, "advisor"))
+
 const worked = (tend: Tend, me: TendyId, work: Work): Promise<Outcome> => {
   if (work.kind === "count") return counted(tend, me, work.pull)
-  if (work.kind === "advise") return readvised(tend, work.at)
+  if (work.kind === "advise") return advised(tend, work.at)
+  if (work.kind === "hand") return handed(tend, work.advisor)
   return asked(tend, me, work.at, work.at.kept.proposal ?? "")
 }
 

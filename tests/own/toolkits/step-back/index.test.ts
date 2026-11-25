@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, type Answer, type Tend, type TendyId } from "tend"
+import { defineRole, type Answer, type Outcome, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { startedBy } from "../../../../packages/protocol/src/index"
@@ -46,20 +46,23 @@ const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.re
 
 const HELD = `step-back refused push.push: ${heldWords(LINK, 3)}`
 
-const plantedWith = async (fixer: typeof FIXER, carried: boolean, reads: number) => {
-  const g: Garden = garden({ toolkits: [stepBack, pr, github, push, gardenToolkit, tendyToolkit, messages], roles: [LEAD, fixer, PUSHER, advisor] })
+const DROPPING = { ...stepBack, tools: { drop: { says: "Takes the advisor's part back from the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly tendy: string }) => tend.takeBack(input.tendy as TendyId, "advisor") } } } as Toolkit
+
+const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, reads: number) => {
+  const g: Garden = garden({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages], roles: [LEAD, fixer, PUSHER, advisor] })
   g.choose("github.token", "t0ken")
   const lead = g.wear("lead")
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
   const started = startedBy(await lead.start("fixer", "Fix what the shelf's pull request owes.", "inside"))
   if (started === null) throw new Error("the lead started no fixer")
   expect((await g.tendOf(started).call("pr.take", ONE)).kind).toBe("done")
-  const lookAt = async (shown: ReturnType<typeof detailOf>): Promise<void> => {
+  const lookAt = async (shown: ReturnType<typeof detailOf>): Promise<Outcome | null> => {
     for (const _ of Array.from({ length: reads })) answer(g.world.http, shown)
     await g.advance(LOOK_MS)
-    await g.acted()
+    const acts = await g.acted()
+    return acts.filter((one) => one.listener === "look" && one.for.kind === "tendy" && one.for.tendy === started).at(-1)?.outcome ?? null
   }
-  const look = (commits: number): Promise<void> => lookAt(blockedAt(commits))
+  const look = (commits: number): Promise<Outcome | null> => lookAt(blockedAt(commits))
   const pushed = (): Promise<Answer> => g.tendOf(started).call("push.push", PUSH)
   const advisors = () => g.record().starts.filter((one) => one.role === "advisor")
   const entryOf = (tendy: TendyId) => g.roster.roster().entries.find((each) => each.id === tendy) ?? null
@@ -72,7 +75,7 @@ const plantedWith = async (fixer: typeof FIXER, carried: boolean, reads: number)
   return { g, lead, started, look, lookAt, pushed, advisors, entryOf, proposing, lastAdvisor, asks }
 }
 
-const planted = (carried: boolean) => plantedWith(FIXER, carried, 2)
+const planted = (carried: boolean) => plantedWith(FIXER, stepBack, carried, 2)
 
 describe("step-back, carried by the Fixers of a garden", () => {
   test("at two commits that drew a blocking review nothing starts, and the Fixer's push goes through", async () => {
@@ -89,12 +92,13 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect(advisors()).toEqual([])
   })
 
-  test("at three, one advisor is started inside the Fixer's own garden, holding the part whose one tool takes its proposal; later looks and a fourth round start no other", async () => {
-    const { started, look, advisors, entryOf, proposing } = await planted(true)
+  test("at three, one advisor is started inside the Fixer's own garden, holding the part whose one tool takes its proposal, and the push is held from that look; later looks and a fourth round start no other", async () => {
+    const { started, look, pushed, advisors, entryOf, proposing } = await planted(true)
     await look(3)
+    const atOnce = whyOf(await pushed())
     await look(3)
     await look(4)
-    expect(advisors().map((start) => [entryOf(start.tendy)?.role, entryOf(start.tendy)?.parent, start.place, proposing(start.tendy)])).toEqual([["advisor", started, "inside", ["step-back.propose"]]] as never)
+    expect([atOnce, advisors().map((start) => [entryOf(start.tendy)?.role, entryOf(start.tendy)?.parent, start.place, proposing(start.tendy)])]).toEqual([HELD, [["advisor", started, "inside", ["step-back.propose"]]]] as never)
   })
 
   test(`the number is the setting ${ROUNDS}: at 4, three commits start nothing and the fourth starts one advisor`, async () => {
@@ -177,13 +181,44 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect([restarted, raised, whyOf(await pushed())]).toEqual([HELD, HELD, HELD])
   })
 
-  test("an advisor whose record fails to be kept is kept at the next look: the same advisor, holding its part once, the push then held, and no other started", async () => {
+  test("a hold that fails to be kept starts no advisor and holds nothing yet; the next look keeps it, starts one advisor holding its part, and the push is held", async () => {
     const { g, look, pushed, advisors, proposing } = await planted(true)
     g.breakOnce({ keep: "step-back" }, 0)
+    const lost = await look(3)
+    const unkept = [lost?.kind, advisors().length, (await g.keys("step-back")).length, (await pushed()).kind]
     await look(3)
-    const unkept = [advisors().length, (await g.keys("step-back")).length, proposing(advisors()[0]!.tendy)]
+    expect([unkept, advisors().length, proposing(advisors()[0]!.tendy), whyOf(await pushed())]).toEqual([["failed", 0, 0, "done"], 1, ["step-back.propose"], HELD] as never)
+  })
+
+  test("an advisor started whose name fails to be written in the hold leaves the push held from that look; the next look writes the same advisor in, holding its part once, and starts no other", async () => {
+    const { g, look, pushed, advisors, proposing, lastAdvisor } = await planted(true)
+    g.breakOnce({ keep: "step-back" }, 1)
+    const unfilled = await look(3)
+    const atOnce = [unfilled?.kind, advisors().length, whyOf(await pushed())]
     await look(3)
-    expect([unkept, advisors().length, (await g.keys("step-back")).length, proposing(advisors()[0]!.tendy), whyOf(await pushed())]).toEqual([[1, 0, ["step-back.propose"]], 1, 1, ["step-back.propose"], HELD] as never)
+    const holding = proposing(lastAdvisor())
+    const proposed = await g.tendOf(lastAdvisor()).call("step-back.propose", { proposal: PROPOSAL })
+    expect([atOnce, advisors().length, holding, proposed.kind, whyOf(await pushed())]).toEqual([["failed", 1, HELD], 1, ["step-back.propose"], "done", HELD] as never)
+  })
+
+  test("an advisor alive that holds its part no more is handed it again at the next look, and the push stays held; no other advisor starts", async () => {
+    const { g, started, look, pushed, advisors, proposing } = await plantedWith(role("fixer", [...FIXER.tools, "step-back.drop"]), DROPPING, true, 2)
+    await look(3)
+    const first = advisors()[0]!.tendy
+    const dropped = await g.tendOf(started).call("step-back.drop", { tendy: first })
+    const bare = [dropped.kind, proposing(first), whyOf(await pushed())]
+    await look(3)
+    expect([bare, advisors().length, proposing(first), whyOf(await pushed())]).toEqual([["done", [], HELD], 1, ["step-back.propose"], HELD] as never)
+  })
+
+  test("the Fixer's own agent taking the advisor's key first leaves the push held, and each look answers failed in words that say the key is taken", async () => {
+    const { g, started, look, pushed, advisors, proposing } = await planted(true)
+    const taken = await g.tendOf(started).call("garden.startOnce", { key: `advisor for ${LINK}`, role: "advisor", brief: "Propose nothing.", place: "inside" })
+    const first = await look(3)
+    const second = await look(3)
+    const whyFailed = (outcome: Outcome | null): string => (outcome?.kind === "failed" ? outcome.refusal.why : String(outcome?.kind))
+    expect([taken.kind, whyOf(await pushed()), advisors().length, proposing(advisors()[0]!.tendy), first?.kind, second?.kind]).toEqual(["done", HELD, 1, [], "failed", "failed"] as never)
+    expect(whyFailed(first)).toStartWith(`the push of ${LINK} stays held, and its advisor did not start under the key advisor for ${LINK}: advisor for ${LINK} already started ${advisors()[0]!.tendy}`)
   })
 
   test("a Fixer in a garden that does not carry step-back is never refused and gets no advisor, however many commits drew a blocking review", async () => {
@@ -202,7 +237,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
   })
 
   test("carried by the stock Fixer, its listener runs as it and its supervisor holds that Fixer's push", async () => {
-    const { look, advisors, pushed } = await plantedWith(fixerRole, true, 12)
+    const { look, advisors, pushed } = await plantedWith(fixerRole, stepBack, true, 12)
     await look(3)
     expect([advisors().length, whyOf(await pushed())]).toEqual([1, HELD])
   })
