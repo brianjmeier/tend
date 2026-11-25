@@ -52,7 +52,7 @@ import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Re
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
 import { codeHolding, rosterLookup } from "./runtime/ports"
-import { callsOf, programToolsOf, roleHeld } from "../../../packages/tend/src/holding"
+import { callsOf, programToolsFor, programToolsOf, roleHeld } from "../../../packages/tend/src/holding"
 import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
@@ -335,6 +335,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       talks.open(tendy, running, can, limits)
     },
     fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),
+    answer: (tendy) => programToolsFor(registry(), roster.roster(), tendy),
   })
   await steps.next("the Tendies")
   const opening = await openTendies({
@@ -525,6 +526,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("runs"), "reading the sources the boards show", report, (signal) => eachChange(changes, async () => looking.boardsChanged(), signal))
   loaded.code.watch(() => looking.reload(), loading.signal)
   loaded.code.watch(() => machines.codeReloaded(), loading.signal)
+  loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)
 
   const writeSetting = gardenWrite({ settings, registry, programsIn, root: roster.root })
 

@@ -192,6 +192,11 @@ const ownCallWords = (gated: Exclude<Gated, { readonly kind: "tool" }>): string 
 
 export const programToolsOf = (code: Pick<Code, "role">, role: RoleId): ProgramTools => code.role(role)?.programTools ?? "none"
 
+export const programToolsFor = (code: Pick<Code, "role">, roster: Roster, tendy: TendyId): ProgramTools => {
+  const entry = getTendy(roster, tendy)
+  return entry === null ? "none" : programToolsOf(code, entry.role)
+}
+
 export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry, gated: Gated): string | null => {
   if (gated.kind === "tool") return null
   const role = code.role(entry.role)

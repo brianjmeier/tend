@@ -62,13 +62,13 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, () => {})
-  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can, limits) => { talks.open(tendy, running, can, limits) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can, limits) => { talks.open(tendy, running, can, limits) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: () => "all" })
   const reported: string[] = []
   const routed = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), touched: () => {}, report: (what, error) => reported.push(`${what}: ${String(error)}`) })
   const following = routed.follow(life.signal)
   const spawn = choices.resolveSpawn(TENDY, BUILDER, null)
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
-  const launched = await ran.launch({ tendy: TENDY, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null, history: "new", programTools: "all" })
+  const launched = await ran.launch({ tendy: TENDY, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null, history: "new" })
   if (launched.kind === "refused") throw new Error(launched.why)
   await settle()
   return {

@@ -126,6 +126,7 @@ export type Tendies = {
   hand(tendy: TendyId, handed: Handed): Promise<Answer>
   takeBack(tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer>
   handedTo(tendy: TendyId): readonly Handed[]
+  reloaded(): Promise<void>
   missed(tendy: TendyId): readonly Missed[]
   keepMissed(tendy: TendyId, missed: readonly Missed[]): Promise<void>
   pressed(tendy: TendyId): readonly PressKept[]
@@ -614,7 +615,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
     launching.set(entry.id, placed)
-    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: [...role.skills, ...skillsHanded(registry(), asked.handed)], brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new", programTools: role.programTools })
+    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: [...role.skills, ...skillsHanded(registry(), asked.handed)], brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" })
     if (launched.kind === "refused") {
       await releasing(placed)
       launching.delete(entry.id)
@@ -776,7 +777,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       home: route.routes.home,
       resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program },
       history,
-      programTools: role.programTools,
     })
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
     await keepHeld(entry.id)
@@ -1240,6 +1240,21 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await leave(tendy, conversation.rest(by), by).catch((error: unknown) => report(`ending the run of ${tendy} for a role that holds none of its program's own tools`, error))
   }
 
+  const toAnswer = async (tendy: TendyId, by: Hand): Promise<boolean> => {
+    await relaunching.get(tendy)?.catch(() => undefined)
+    const entry = live(tendy)
+    const run = runs.live(tendy)
+    if (!isLive(entry) || run === null) return false
+    const now = programToolsOf(registry(), entry.role)
+    if (run.plan.programTools === now) return false
+    await (now === "none" ? retireNow(tendy, by) : retire(tendy))
+    return true
+  }
+
+  const reloaded = async (): Promise<void> => {
+    await Promise.all(alive().map((entry) => toAnswer(entry.id, TEND)))
+  }
+
   const release = async (tendy: TendyId): Promise<void> => {
     const entry = live(tendy)
     const conversation = conversations.of(tendy)
@@ -1287,7 +1302,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${taking.role} may not take it.`)
     await conversations.notify(entry.id, roleChangedWords(changer, entry.role, taking.role))
-    await (programToolsOf(registry(), taking.role) === "none" ? retireNow(entry.id, by) : retire(entry.id))
+    if (!(await toAnswer(entry.id, by))) await retire(entry.id)
     return done("role", taking.role)
   }
 
@@ -1598,6 +1613,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     startOver,
     goBack,
     takeRole,
+    reloaded,
     leaveResult,
     resultOf,
     adopt,

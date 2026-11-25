@@ -22,6 +22,7 @@ export type RunsOptions = {
   readonly helper: Helper
   readonly opened: (tendy: TendyId, run: RunId, running: Running, can: Capabilities, limits: TurnLimits) => void
   readonly fresh: (tendy: TendyId, why: HandOffWhy, folder: string) => Promise<void>
+  readonly answer: (tendy: TendyId) => ProgramTools
 }
 
 export type Holding = { readonly token: ResumeToken; readonly program: ProgramName }
@@ -35,7 +36,6 @@ export type Launching = {
   readonly home: Route
   readonly resume: Holding | null
   readonly history: History
-  readonly programTools: ProgramTools
 }
 
 export type History = "new" | "kept" | "wentBack"
@@ -83,7 +83,7 @@ const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] 
 const skillInWords = (skill: Skill): string => `Your skill ${skill.name}, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${skill.body}`
 
 export const runs = (options: RunsOptions): Runs => {
-  const { world, adapters, machine, entries, scope, report, under, socket, helper, opened, fresh } = options
+  const { world, adapters, machine, entries, scope, report, under, socket, helper, opened, fresh, answer } = options
   const records: RunRecord[] = []
   const credentials = new Map<string, TendyId>()
   const starting = new Set<TendyId>()
@@ -115,19 +115,19 @@ export const runs = (options: RunsOptions): Runs => {
     return folder
   }
 
-  const planFor = async (run: RunId, launching: Launching, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
+  const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
     const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
     if (launching.worktree === null) await world.files.createDirAll(cwd)
     const guidance = tendGuidance()
     return {
       cwd,
       folder: await folderOf(run),
-      guidance: { items: [...guidance.items, ...briefed(launching.brief), ...(launching.programTools === "none" ? launching.skills.map(skillInWords) : [])] },
-      skills: launching.programTools === "none" ? [] : launching.skills,
+      guidance: { items: [...guidance.items, ...briefed(launching.brief), ...(programTools === "none" ? launching.skills.map(skillInWords) : [])] },
+      skills: programTools === "none" ? [] : launching.skills,
       route: launching.route,
       ...helpers(token, program),
       resume,
-      programTools: launching.programTools,
+      programTools,
     }
   }
 
@@ -185,9 +185,10 @@ export const runs = (options: RunsOptions): Runs => {
   }
 
   const opening = async (id: RunId, program: Program, built: Launching, resume: LaunchPlan["resume"], token: string, leftFrom: Route | null, why: HandOffWhy | null): Promise<Launched> => {
-    const unfit = programToolsRefusal(built.programTools, program)
+    const programTools = answer(built.tendy)
+    const unfit = programToolsRefusal(programTools, program)
     if (unfit !== null) return { kind: "refused", why: unfit }
-    const plan = await planFor(id, built, token, program, resume)
+    const plan = await planFor(id, built, programTools, token, program, resume)
     const launched = await started(id, program, built, plan, token, leftFrom)
     if (launched.kind === "not-started" && plan.resume !== null) return reopened(program, built, plan.route.program, leftFrom, launched.why)
     if (launched.kind === "not-started") return { kind: "refused", why: `${program.name} did not start: ${launched.why}` }
