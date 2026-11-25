@@ -1061,14 +1061,65 @@ review-loop                       started by a call; belongs to the Tendy that c
     holds the pull request.
   - **Not offered when you start a Tendy:** the Reader, like the
     Reviewer, is started only by the toolkit that hands it the work.
-  - **Left, and why the setting stays off for now:** the reader keeps
-    its program's own tools (reading files, a shell), each behind
-    Safety as for any Tendy. A reader should hold none of them, since
-    all it does is read a stranger's words and answer in one of three.
-    "A role with none of its program's own tools" is the next block
-    before the setting is recommended. Also left: replies under a
-    thread are not shown to the reader, only its opening words; and a
-    Fixer with a live reader is not ended until the reader is.
+  - **Left:** replies under a thread are not shown to the reader, only
+    its opening words; and a Fixer with a live reader is not ended
+    until the reader is.
+  - **A role with none of its program's own tools, built on 25
+    November.** The reader was left with its program's own tools
+    (reading files, a shell), each behind Safety. It holds none now.
+    Built, reviewed twice by agents that did not build it, fixed in
+    three rounds to five invariants, read by me.
+    - **A role says it:** `programTools: "all"` or `"none"`, required of
+      every role. A role file without it is refused at load, in words
+      that name the field and both spellings. The reader says none;
+      every other shipped role says all. **Every role file in your
+      folder needs the line `programTools: "all",`.**
+    - **The wall is in code, before Safety.** A call of a program's own
+      tool by a Tendy whose role says none is refused before any
+      supervisor is asked, in words that say its role holds none. A
+      role that is not in the loaded code counts as none. The role is
+      read again when the gate allows a call that waited.
+    - **The launch hides them too:** Claude Code is started with
+      `--tools ""`, Pi with `--no-builtin-tools --no-extensions` and
+      only Tend's add-on and Pi's own MCP extension. Codex and OpenCode
+      cannot run such a role, since not every one of their own tools
+      waits on Tend's gate: a ladder skips their rungs for it, a route
+      picked on one is refused, and with no rung that can run it the
+      start is refused in words.
+    - **A live run never outlives its role's answer.** A Tendy changed
+      to a role that holds none, a role file edited to none, and a role
+      that is unloaded each stop the live run at once; the next words
+      start it again without its program's tools. The other way, none
+      to all, waits for the turn to end. So clearing your folder's name
+      in Settings, or removing a role file from it, stops the Tendies
+      whose role came from it; named again, each rests until its next
+      words. A folder that fails to load does not do this: what ran
+      from it is kept.
+    - **No way round through another Tendy.** A Tendy that holds none
+      starts, or changes a Tendy to, only a role that also holds none.
+    - **It holds no MCP proxy.** The proxy is how your outside tools
+      reach a Tendy, so a role that holds none is not offered it and a
+      call is refused. A toolkit's `base` can now say
+      `"withProgramTools"` for this.
+    - **It still gets its skills:** each handed skill's whole text
+      arrives in its launch guidance, since it cannot open a file.
+    - **What the shipped reader holds now:** `pr.unread` and `pr.judge`;
+      the base tools of `garden` and `values`; nothing of the proxy;
+      none of its program's own tools.
+    - **Left:** proven on stand-ins only until one real turn each of
+      Claude Code and Pi confirms the launch flags. The ladder does
+      not skip a rung on another machine: the far daemon refuses the
+      start and does not fall to that machine's next rung. A linked
+      machine on an older build starts a reader with all its tools
+      until it is replaced. Guidance has no size limit, and one
+      argument over 128 KiB on Linux fails as "did not start". On Pi
+      your own MCP servers are still offered, and refused at the gate.
+      These refusals are not in the gate's journal or its counts.
+      Safety can still start its own reviewer, which holds all, with a
+      reader's call in its brief; Safety's rule that its reviewer runs
+      nothing is what contains that. A role of your own that holds
+      none could still pick a press it draws, which runs as you when
+      you press it, or tunnels.
 - **Needs:** PR-1, HAND-1. **Ticket for PR-1 and PR-2:** OWN-07.
 
 ### PR-3. The review bot is asked again on the clock
