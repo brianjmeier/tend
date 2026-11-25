@@ -100,16 +100,16 @@ paths with that prefix.
   rule or `native/shell/src/frames.js`
 
 GitHub runs none of these. They run on the machine that makes the change, and
-`bun run install:gardens` runs them again before it builds.
+`bun run install:local` runs them again before it builds.
 
 ## Changes and coordination
 
 - Own only the paths named in the task prompt.
 - Do not push, publish, install dependencies, or mutate external systems.
 - **Never touch the installed apps or their data.** The station app is still
-  Brian's daily driver: `~/.config/tend/` is out of bounds. So is Tend
-  Gardens' data in `~/Library/Application Support/dev.tend`. Only
-  `bun run install:gardens` installs, and only when Brian asks for it.
+  Brian's daily driver: `~/.config/tend/` is out of bounds. So is Tend's
+  data in `~/Library/Application Support/dev.tend`. Only
+  `bun run install:local` installs, and only when Brian asks for it.
 - Finish with changed paths, decisions, open questions, and verification run.
 - Stop at explicit human checkpoints agreed for the current session. Do not
   invent a checkpoint for every slice.

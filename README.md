@@ -27,7 +27,7 @@ role's code, and Tend core has never heard of them.
 
 ## Status
 
-- The product is **Tend Gardens**. It runs on macOS on Apple silicon, with a
+- The product is **Tend**. It runs on macOS on Apple silicon, with a
   helper for a linked Linux machine.
 - What has run for real, what has only run against fakes, and what is still
   open is in [`backlog/gardens/status.md`](backlog/gardens/status.md). The
@@ -72,20 +72,22 @@ GitHub runs none of these: they run on the machine that makes the change.
 ### Installing
 
 ```sh
-bun run install:gardens
+bun run install:local
 ```
 
 On a Mac with Apple silicon, from a clean checkout that is not behind its
 upstream. It commits the next version, runs the types, the checks and the
 tests on that commit, builds and signs the update with your Tauri updater key,
 and places
-`/Applications/Tend Gardens.app` with its daemon. Later runs publish an update
-the open window offers as "Refresh to install".
+`/Applications/Tend.app` with its daemon. Later runs publish an update
+the open window offers as "Refresh to install". If `/Applications/Tend.app`
+is another app, such as the older Tend, it says so, leaves it as it is and
+installs nothing.
 
-- `bun run install:gardens --full` runs every test group, not only the ones the
+- `bun run install:local --full` runs every test group, not only the ones the
   changes since the last install touch.
-- `bun run install:gardens remove` takes the app and its daemon away.
-- `bun run rollback:gardens` goes back to the build before.
+- `bun run install:local remove` takes the app and its daemon away.
+- `bun run rollback:local` goes back to the build before.
 
 The app keeps its data in `~/Library/Application Support/dev.tend` and its
 daemon's log in `~/Library/Logs/dev.tend/daemon.log`.

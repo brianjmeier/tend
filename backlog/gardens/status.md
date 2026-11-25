@@ -31,6 +31,25 @@ still prints the old names.
 | `bun run check:next-shell` | `bun run check:shell` |
 | `.cache/next-updates`, `next-install`, `next-build`, `next-app`, `next-receipts` | `.cache/gardens/updates`, `install`, `build`, `page`, `receipts` |
 
+On 25 November 2026 the product became "Tend", to replace the older
+app at `/Applications/Tend.app`. Entries below written before then
+still say "Tend Gardens" and the old commands.
+
+| Was | Is |
+|---|---|
+| "Tend Gardens", `/Applications/Tend Gardens.app` | "Tend", `/Applications/Tend.app` |
+| `dev.tend.gardens` | `dev.tend.app` |
+| `tend-gardens` (the window's program), `tend_gardens` | `tend-window`, `tend_window` |
+| `tend-gardens://` | `tend://` |
+| `bun run install:gardens` | `bun run install:local` |
+| `bun run rollback:gardens` | `bun run rollback:local` |
+| `.cache/gardens/…` | `.cache/tend/…` |
+| `http://127.0.0.1:5197/latest.json` | `http://127.0.0.1:5197/tend-latest.json` |
+| `Tend-Gardens-<version>-macos-arm64.app.tar.gz` | `Tend-<version>-macos-arm64.app.tar.gz` |
+| tag `gardens-v<version>`, `chore(release): gardens <version>` | tag `v<version>`, `chore(release): tend <version>` |
+| `TEND_GARDENS_SOCKET`, `TEND_GARDENS_CREDENTIAL` | `TEND_DEV_SOCKET`, `TEND_DEV_CREDENTIAL` |
+| relay worker `tend-gardens-door` | `tend-relay` |
+
 In order: where it stands, what is pending (what needs you first),
 the calls I made, what landed, what you decided, and the plan with
 its boxes.
