@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
 import { daemonCompile, sdkDigest, sdkFilesIn, TARGETS } from "../../apps/pack/src/index"
-import { pointerText } from "../../apps/daemon/src/loader/sdk"
+import { POINTER_TEXT } from "../../apps/daemon/src/loader/sdk"
 import { lines } from "../../packages/programs/src/lines"
 import { installUnder, VERSION_PIN } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
@@ -60,6 +60,8 @@ type Seen = {
   readonly own: string
   readonly listed: readonly string[]
   readonly pointer: string
+  readonly link: string
+  readonly git: string
   readonly yours: unknown
   readonly typed: Ran
   readonly ran: Ran
@@ -112,8 +114,13 @@ const told = async (root: string): Promise<Seen> => {
     }
     await send("POST", "/v1/rpc/settings.writeHere", credential, { id: "code.own", path: [], value: own })
     const current = await yoursOnceIt((read) => kindOf(read) === "current")
-    const listed = (await readdir(own, { recursive: true })).sort()
+    const listed = (await readdir(own, { recursive: true })).filter((path) => !path.startsWith(".tend/sdk/")).sort()
     const pointer = await readFile(`${own}/tsconfig.json`, "utf8")
+    const link = await readlink(`${own}/.tend/sdk`)
+    const gitEnv = { PATH: "/usr/bin:/bin", HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }
+    await ran(["git", "init", "-q"], own, gitEnv)
+    const git = (await ran(["git", "status", "--porcelain", "--ignored"], own, gitEnv)).said
+    await rm(`${own}/.git`, { recursive: true, force: true })
 
     const person = { PATH: "/usr/bin:/bin", HOME: root, BUN_BE_BUN: "1" }
     const typeCheck = (): Promise<Ran> => ran([process.execPath, TSC, "-p", own], own, { PATH: "/usr/bin:/bin", HOME: root })
@@ -134,7 +141,7 @@ const told = async (root: string): Promise<Seen> => {
 
     daemon.kill("SIGTERM")
     await daemon.exited
-    return { code, own, listed, pointer, yours: current, typed, ran: tested, mistyped, expectedWrong, swapped }
+    return { code, own, listed, pointer, link, git, yours: current, typed, ran: tested, mistyped, expectedWrong, swapped }
   } finally {
     daemon.kill("SIGKILL")
   }
@@ -153,10 +160,14 @@ describe("the tracer: a toolkit in a folder outside the tree type-checks and run
     await rm(root, { recursive: true, force: true })
   })
 
-  test("named in code.own, your folder is loaded, and the daemon has written one file into it: a tsconfig.json that extends the SDK carried in its own code folder", () => {
+  test("named in code.own, your folder is loaded, and the daemon has put a tsconfig.json that names no machine beside .tend, whose link names the SDK carried in its own code folder", () => {
     expect(seen.yours).toMatchObject({ kind: "current", folder: seen.own, roles: ["lighter"], toolkits: ["Lamp"] })
-    expect(seen.listed).toEqual(["roles", "roles/lighter.ts", "toolkits", "toolkits/lamp", "toolkits/lamp/index.test.ts", "toolkits/lamp/index.ts", "tsconfig.json"])
-    expect(seen.pointer).toBe(pointerText(seen.code))
+    expect(seen.listed).toEqual([".tend", ".tend/.gitignore", ".tend/sdk", "roles", "roles/lighter.ts", "toolkits", "toolkits/lamp", "toolkits/lamp/index.test.ts", "toolkits/lamp/index.ts", "tsconfig.json"])
+    expect([seen.pointer, seen.link]).toEqual([POINTER_TEXT, seen.code])
+  })
+
+  test("in a git checkout of your folder, .tend is ignored whole, and what is yours shows as yours", () => {
+    expect(seen.git.split("\n").filter((line) => line !== "").sort()).toEqual(["!! .tend/", "?? roles/", "?? toolkits/", "?? tsconfig.json"])
   })
 
   test("the folder type-checks against the SDK's own types and Bun's, all from the code folder, with no node_modules of its own", () => {

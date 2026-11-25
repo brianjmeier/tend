@@ -11,6 +11,7 @@ import type { Files } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry, type Registry } from "../registry/index"
 import { BEAT_MS, loadCode, type Build, type Code, type CodeState } from "./index"
+import { pointsAt } from "./sdk"
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../../tests/acceptance/code")
 
@@ -518,5 +519,17 @@ describe("the loader asks which folders on every beat", () => {
     await beat(fake.clock)
     stop.abort()
     expect([before, refusalsIn(loaded.code.state())]).toEqual([["/later does not exist: your folder holds toolkits/, roles/ or both"], ["/later holds neither toolkits/ nor roles/: your folder holds one of them or both"]])
+  })
+})
+
+describe("your folder's .tend, which is this machine's alone", () => {
+  test("another daemon setting the link in .tend, and .tend's other files, cost no build: the loader never watches .tend", async () => {
+    const { files, clock, builds, code, stop } = await planted({ "/mine/toolkits/lamp.ts": toolkitFile("lamp", ["light"], null), "/mine/tsconfig.json": "{}\n" }, [], ["/code", "/mine"])
+    await beat(clock)
+    const before = builds.seen.length
+    expect(await pointsAt(files, { kind: "tree", root: "/another/checkout" })("/mine")).toEqual({ kind: "ready" })
+    for (let beats = 0; beats < 3; beats += 1) await beat(clock)
+    stop.abort()
+    expect([builds.seen.length, await files.kind("/mine/.tend/sdk"), code.state().kind]).toEqual([before, { kind: "symlink", to: "/another/checkout" }, "current"])
   })
 })

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -9,7 +9,8 @@ import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadCode } from "./index"
 import { realBuild } from "./real"
-import { pointerText, pointsAt, type HeldSdk } from "./sdk"
+import { POINTER_TEXT, pointsAt, type HeldSdk } from "./sdk"
+import type { Files } from "../../../../packages/world/src/index"
 
 const TREE: HeldSdk = { kind: "tree", root: resolve(import.meta.dir, "../../../..") }
 const SDK = { modules: { tend: sdk }, point: pointsAt(realWorld().files, TREE) }
@@ -104,18 +105,25 @@ describe("the real build", () => {
     expect(answer.kind === "refused" ? answer.why.includes("tend/testing") : answer.kind).toBe(true)
   })
 
-  test("a folder of yours that is built is pointed at the SDK the daemon runs, and a pointer already right is not written again", async () => {
+  test("a folder of yours that is built gets its tsconfig.json and this machine's .tend, and built again nothing in it is written", async () => {
     const root = await scratch()
     const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, TOOL)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
-    const build = realBuild(join(root, "builds"), SDK)
+    const real = realWorld().files
+    const touched: string[] = []
+    const files: Files = {
+      ...real,
+      writeAtomic: async (path, bytes) => { touched.push(path); await real.writeAtomic(path, bytes) },
+      placeNew: async (from, to) => { touched.push(to); return real.placeNew(from, to) },
+      symlink: async (original, link) => { touched.push(link); await real.symlink(original, link) },
+    }
+    const build = realBuild(join(root, "builds"), { ...SDK, point: pointsAt(files, TREE) })
     const yours = { kind: "yours", path: join(root, "code") } as const
     const first = await build(yours, [entry], never)
-    const written = await stat(join(root, "code/tsconfig.json"))
-    await Bun.sleep(20)
+    const once = touched.splice(0)
     const second = await build(yours, [entry], never)
-    expect([first.kind, second.kind, await readFile(join(root, "code/tsconfig.json"), "utf8"), (await stat(join(root, "code/tsconfig.json"))).mtimeMs]).toEqual(["built", "built", pointerText(TREE.root), written.mtimeMs])
+    expect([first.kind, second.kind, once.length > 0, touched, await readFile(join(root, "code/tsconfig.json"), "utf8"), await readlink(join(root, "code/.tend/sdk"))]).toEqual(["built", "built", true, [], POINTER_TEXT, TREE.root])
   })
 
   test("a toolkit of yours that imports tend/testing is refused in words, though your folder's tsconfig points tend/testing at the SDK's files: a loaded toolkit gets tend alone, from the daemon", async () => {
