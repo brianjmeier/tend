@@ -3051,10 +3051,11 @@ export const listedPresses = (make: MakeListingBench): void => {
 
     test("once the reading changed, the press made from the rows before is refused and nothing runs; the row now there runs", async () => {
       const { b, own } = await kept()
+      const before = await b.pressOn(own, pressing(0, "top/a"))
       shelf.items = ["c", "b"]
       await b.advance(MINUTE)
       const stale = await b.pressOn(own, pressing(0, "top/a"))
-      expect([refusedSaying(stale, "press it again from the board"), shelf.ran]).toEqual([["invalid", true], []])
+      expect([before.kind, refusedSaying(stale, "press it again from the board"), shelf.ran]).toEqual(["done", ["invalid", true], ["top/a"]])
       expect(await b.pressOn(own, pressing(0, "top/c"))).toEqual(done("opened", { item: "top/c", drawnBy: byLedger }))
     })
 
