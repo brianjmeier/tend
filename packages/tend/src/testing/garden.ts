@@ -95,6 +95,7 @@ import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pressEndedOf, regionPresses, regionRefusal, type Drawing, type InputOf, type Sent } from "../press"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
+import { onceOf, startedAgain, type StartedOnce } from "../once"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
@@ -314,7 +315,7 @@ export const garden = (planted: Planted): Garden => {
   const inFlight = new Map<object, Promise<void>>()
   const kept = emptyRecord()
   const boards = new Map<TendyId, GardenBoard>()
-  const keyed = new Map<string, Started>()
+  const keyed = new Map<string, StartedOnce>()
   const sends = new Map<string, Answer>()
   const acts: Acted[] = []
   let minted = 0
@@ -480,11 +481,9 @@ export const garden = (planted: Planted): Garden => {
   const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Answer => {
     const by = tend.caller.who
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
+    const asked = onceOf(role, brief, place, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     const first = key === null ? undefined : keyed.get(key)
-    if (first !== undefined) {
-      if (first.role === role && first.brief === brief && first.place === place) return done("started", first.tendy)
-      return refused("invalid", `${once} already started ${first.tendy} wearing ${first.role} ${first.place}; another role, brief or place takes another key`)
-    }
+    if (first !== undefined && once !== null) return startedAgain(once, first, asked)
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}`)
     const helper = helperRefusal(tend.caller, role)
     if (helper !== null) return helper
@@ -503,7 +502,7 @@ export const garden = (planted: Planted): Garden => {
     words.brief(tendy, brief)
     const started: Started = { by, tendy, role, brief, place, once }
     kept.starts.push(started)
-    if (key !== null) keyed.set(key, started)
+    if (key !== null) keyed.set(key, { ...asked, tendy })
     return done("started", tendy)
   }
 

@@ -76,6 +76,7 @@ export type Tend = {
   start(role: string, brief: string, place: Place): Promise<Answer>
   startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
   startHanded(role: string, brief: string, parts: readonly string[]): Promise<Answer>
+  startHandedOnce(key: string, role: string, brief: string, parts: readonly string[]): Promise<Answer>
   hand(tendy: TendyId, part: string): Promise<Answer>
   takeBack(tendy: TendyId, part: string): Promise<Answer>
   holds(tendy: TendyId): readonly string[]
@@ -304,6 +305,7 @@ export const openTend = (opening: Opening): Opened => {
     start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null, null))),
     startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key, null))),
     startHanded: (role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", null, { toolkit: own, parts: named })))),
+    startHandedOnce: (key, role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", key, { toolkit: own, parts: named })))),
     hand: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.hand(tend, own, tendy, named))),
     takeBack: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.takeBack(tend, own, tendy, named))),
     holds: (tendy) => (toolkit === null ? [] : [...host.holds(tend, toolkit, tendy)].sort()),

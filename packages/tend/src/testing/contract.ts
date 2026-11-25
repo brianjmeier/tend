@@ -2058,6 +2058,120 @@ export const handing = (make: MakeBench): void => {
       await b.advance(MINUTE)
       expect(heard).toEqual([[worker, tendyOf(lead)]])
     })
+
+    const shelf = (id: string, parts: readonly string[]): Toolkit =>
+      defineToolkit({
+        id,
+        name: id,
+        settings: [],
+        secrets: [],
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: null,
+        ended: async () => {},
+        tools: {
+          start: {
+            says: "Starts a Tendy once by the key, holding the parts named.",
+            input: { key: "string", role: "string", brief: "string", parts: "string" },
+            onlyReads: false,
+            call: async (tend, input) => tend.startHandedOnce(input.key, input.role, input.brief, input.parts.split(" ").filter((part) => part !== "")),
+          },
+          plain: { says: "Starts a Tendy once by the key, holding nothing.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, "worker", "Do the work.", "inside") },
+          held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
+        },
+        parts: Object.fromEntries(parts.map((part) => [part, { tools: { [`use${part}`]: { says: "Uses the part.", input: {}, onlyReads: true, call: async () => done("used", part) } }, fills: {}, listens: [], skills: [], owes: null }])),
+        components: {},
+      })
+
+    const shelved = [plain("lead", ["shelf.start", "shelf.plain", "shelf.held", "rack.start"]), plain("worker", []), plain("builder", [])]
+
+    const keyedStart = (key: string, parts: string): Json => ({ key, role: "worker", brief: "Do the work.", parts })
+
+    const workersUnder = (tend: Tend, parent: TendyId): readonly TendyId[] =>
+      tend
+        .roster()
+        .entries.filter((entry) => entry.parent === parent && entry.role === "worker")
+        .map((entry) => entry.id)
+
+    test("two handed starts by one toolkit, as one Tendy, with one key, give one Tendy holding each part once, inside the starter; the second answers with the first's Tendy", async () => {
+      const b = await make([shelf("shelf", ["pen", "ink"])], shelved)
+      const lead = await b.wear("lead")
+      const first = await lead.call("shelf.start", keyedStart("desk-1", "pen ink"))
+      const second = await lead.call("shelf.start", keyedStart("desk-1", "pen ink"))
+      const worker = started(first)
+      expect([second, workersUnder(lead, tendyOf(lead)), await lead.call("shelf.held", { tendy: worker }), (await (await b.tendOf(worker)).call("shelf.usepen", {})).kind]).toEqual([first, [worker], done("held", ["ink", "pen"]), "done"])
+    })
+
+    test("a handed start made again under its key after a restart answers the Tendy the first started and starts none", async () => {
+      const b = await make([shelf("shelf", ["pen"])], shelved)
+      const lead = await b.wear("lead")
+      const first = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
+      await b.restart()
+      const again = await b.tendOf(tendyOf(lead))
+      const second = await again.call("shelf.start", keyedStart("desk-1", "pen"))
+      expect([second, workersUnder(again, tendyOf(lead)), await again.call("shelf.held", { tendy: started(first) })]).toEqual([first, [started(first)], done("held", ["pen"])])
+    })
+
+    test("two handed starts with one key sent together give one Tendy holding the part once, and both answer it", async () => {
+      const b = await make([shelf("shelf", ["pen"])], shelved)
+      const lead = await b.wear("lead")
+      const both = await Promise.all([lead.call("shelf.start", keyedStart("desk-1", "pen")), lead.call("shelf.start", keyedStart("desk-1", "pen"))])
+      const worker = started(both[0]!)
+      expect([both[1], workersUnder(lead, tendyOf(lead)), await lead.call("shelf.held", { tendy: worker })]).toEqual([both[0], [worker], done("held", ["pen"])])
+    })
+
+    test("a key that already started a Tendy is refused in words for another role, another brief, other parts, and a start under it that hands nothing; the same parts named in another order are the same start", async () => {
+      const b = await make([shelf("shelf", ["pen", "ink"])], shelved)
+      const lead = await b.wear("lead")
+      const first = await lead.call("shelf.start", keyedStart("desk-1", "pen ink"))
+      const reordered = await lead.call("shelf.start", keyedStart("desk-1", "ink pen"))
+      const refusals = [
+        await lead.call("shelf.start", { ...(keyedStart("desk-1", "pen ink") as Record<string, Json>), role: "builder" }),
+        await lead.call("shelf.start", { ...(keyedStart("desk-1", "pen ink") as Record<string, Json>), brief: "Do other work." }),
+        await lead.call("shelf.start", keyedStart("desk-1", "pen")),
+        await lead.call("shelf.plain", { key: "desk-1" }),
+      ]
+      const worker = started(first)
+      expect([reordered, refusals.map(kindOf), workersUnder(lead, tendyOf(lead)), await lead.call("shelf.held", { tendy: worker })]).toEqual([first, ["invalid", "invalid", "invalid", "invalid"], [worker], done("held", ["ink", "pen"])])
+      expect(refusals.map(ownWords).every((words) => words.startsWith(`desk-1 already started ${worker}`) && words.endsWith("another role, brief, place or parts takes another key"))).toBe(true)
+    })
+
+    test("a key that started a Tendy holding nothing refuses a handed start under it", async () => {
+      const b = await make([shelf("shelf", ["pen"])], shelved)
+      const lead = await b.wear("lead")
+      const first = await lead.call("shelf.plain", { key: "desk-1" })
+      const handedAfter = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
+      expect([kindOf(handedAfter), ownWords(handedAfter).endsWith("another role, brief, place or parts takes another key"), workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", true, [started(first)]])
+    })
+
+    test("the key is the caller's: another Tendy using the same key starts its own, and two toolkits acting as one Tendy share it, so the other toolkit's parts are other parts", async () => {
+      const b = await make([shelf("shelf", ["pen"]), shelf("rack", ["pen"])], shelved)
+      const lead = await b.wear("lead")
+      const other = await b.wear("lead")
+      const mine = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
+      const theirs = await other.call("shelf.start", keyedStart("desk-1", "pen"))
+      const racked = await lead.call("rack.start", keyedStart("desk-1", "pen"))
+      expect([started(mine) === started(theirs), workersUnder(lead, tendyOf(lead)), workersUnder(other, tendyOf(other)), kindOf(racked)]).toEqual([false, [started(mine)], [started(theirs)], "invalid"])
+    })
+
+    test("a key whose Tendy has ended answers that Tendy again and starts none, as a start once by key does", async () => {
+      const b = await make([shelf("shelf", ["pen"])], shelved)
+      const lead = await b.wear("lead")
+      const first = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
+      await lead.end(started(first), "done")
+      const plainFirst = await lead.call("shelf.plain", { key: "desk-2" })
+      await lead.end(started(plainFirst), "done")
+      const answers = [await lead.call("shelf.start", keyedStart("desk-1", "pen")), await lead.call("shelf.plain", { key: "desk-2" })]
+      expect([answers, workersUnder(lead, tendyOf(lead))]).toEqual([[first, plainFirst], []])
+    })
+
+    test("a handed start once by key is made only by a toolkit's code, as a Tendy: the person's press is refused, and nothing starts", async () => {
+      const b = await make([shelf("shelf", ["pen"])], shelved)
+      const lead = await b.wear("lead")
+      const pressed = await b.press("shelf.start", keyedStart("desk-1", "pen"))
+      expect([kindOf(pressed), workersUnder(lead, b.home)]).toEqual(["denied", []])
+    })
   })
 }
 
