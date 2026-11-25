@@ -613,7 +613,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
 
   test("a reader started whose keep was refused: pr.read says so, and the next call after the claim lapses takes that reader up and tells it what waits, starting none", async () => {
     const { g, tend, read, readers, readerOf, mailsTo } = await readingGarden(true, EVERY_ROLE)
-    g.breakOnce("keep", 2)
+    g.breakOnce({ keep: "pr" }, 2)
     const lost = await read(tend, THREAD)
     await g.advance(READ_CLAIM_MS + 1)
     const taken = await read(tend, THREAD)

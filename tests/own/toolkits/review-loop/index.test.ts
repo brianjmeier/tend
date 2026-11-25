@@ -171,7 +171,7 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
   test("a Reviewer started whose keep failed, as a restart between the two would leave it, is taken up by the next hand-in and not doubled", async () => {
     const { g, start, reviewers, reviewerOf, handIn, work, mailsTo } = loopGarden()
     const built = await start("Build the shelf.")
-    g.breakOnce("keep", 1)
+    g.breakOnce({ keep: "review-loop" }, 1)
     const lost = await handIn(built, WORK)
     const orphans = reviewers().length
     const again = await handIn(built, `${LINK} at def5678: the lid stays.`)
@@ -181,7 +181,7 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
   test("a Reviewer started whose keep failed and that then ended is replaced by the next hand-in at once, and the new one reads the work and is told nothing", async () => {
     const { g, start, reviewers, reviewerOf, handIn, work, mailsTo } = loopGarden()
     const built = await start("Build the shelf.")
-    g.breakOnce("keep", 1)
+    g.breakOnce({ keep: "review-loop" }, 1)
     await handIn(built, WORK)
     await g.leave(reviewerOf(0))
     const again = await handIn(built, `${LINK} at def5678.`)
@@ -195,7 +195,7 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
       await handIn(built, `Ready, round ${round}.`)
       await post(reviewerOf(0), "ask for changes", `Round ${round}: src/shelf.ts:4 drops the lid.`)
     }
-    g.breakOnce("keep", 0)
+    g.breakOnce({ keep: "review-loop" }, 0)
     const fourth = await handIn(built, "Ready, round 4.")
     const raisedThen = asksOf(built).length
     await handIn(built, "Ready, round 5.")
@@ -307,9 +307,9 @@ describe("review.post, the Reviewer's verdict going back to the work it reviewed
       return [breaks === null ? "done" : first.kind, told.length === 0 || breaks === null, again.kind, entry(built)?.role, listens.includes("review-loop.ready"), calls(built).includes("review-loop.handIn" as never), mailsTo(built)]
     }
     const never = await ending(null)
-    const each = await Promise.all((["keep", "changeRole", "hand", "takeBack", "mail"] as const).map(async (breaks) => [breaks, await ending(breaks)]))
+    const each = await Promise.all(([{ keep: "review-loop" }, "changeRole", "hand", "takeBack", "mail"] as const).map(async (breaks) => [breaks, await ending(breaks)]))
     expect(never).toEqual(["done", true, "done", "fixer", true, false, [approvedLetter("abc1234: ran the shelf tests.")]] as never)
-    expect(each).toEqual((["keep", "changeRole", "hand", "takeBack", "mail"] as const).map((breaks) => [breaks, ["refused", true, ...never.slice(2)]]) as never)
+    expect(each).toEqual(([{ keep: "review-loop" }, "changeRole", "hand", "takeBack", "mail"] as const).map((breaks) => [breaks, ["refused", true, ...never.slice(2)]]) as never)
   })
 
   test("two posts in the same instant are two letters", async () => {

@@ -834,3 +834,35 @@ describe("a supervisor's helpers", () => {
     expect(g.record().ends.map((one) => one.tendy)).toEqual([aide, below, lead])
   })
 })
+
+describe("a break of a store", () => {
+  const keeping = (id: string): Toolkit =>
+    defineToolkit({
+      id,
+      name: id,
+      settings: [],
+      secrets: [],
+      tools: { put: { says: "Keeps a word.", input: { word: "string" }, onlyReads: false, call: async (tend, input) => done("kept", (await tend.store.put("word", input.word)).kind) } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: {},
+      components: {},
+      ended: async () => {},
+    })
+
+  test("names the toolkit whose store it breaks: that toolkit's write after the count is refused once, and another toolkit's writes never are", async () => {
+    const g = garden({ toolkits: [keeping("left"), keeping("right")], roles: [role("keeper", ["left.put", "right.put"])] })
+    const tend = g.wear("keeper")
+    g.breakOnce({ keep: "right" }, 1)
+    const kinds = []
+    for (const call of ["left.put", "right.put", "left.put", "right.put", "right.put"]) kinds.push(field(await tend.call(call, { word: "jar" }), "kept"))
+    expect(kinds).toEqual(["written", "written", "written", "closed", "written"])
+  })
+
+  test("of a toolkit the garden does not hold is a mistake in the test, said at once", () => {
+    const g = garden({ toolkits: [keeping("left")], roles: [role("keeper", ["left.put"])] })
+    expect(() => g.breakOnce({ keep: "lefty" }, 0)).toThrow("the garden holds no toolkit lefty whose store could break")
+  })
+})

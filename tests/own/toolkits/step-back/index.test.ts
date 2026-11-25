@@ -44,8 +44,6 @@ const idOf = (tend: Tend): TendyId => {
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 
-const PR_WRITES_BEFORE_THE_RECORD = 2
-
 const HELD = `step-back refused push.push: ${heldWords(LINK, 3)}`
 
 const plantedWith = async (fixer: typeof FIXER, carried: boolean, reads: number) => {
@@ -181,7 +179,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
 
   test("an advisor whose record fails to be kept is kept at the next look: the same advisor, holding its part once, the push then held, and no other started", async () => {
     const { g, look, pushed, advisors, proposing } = await planted(true)
-    g.breakOnce("keep", PR_WRITES_BEFORE_THE_RECORD)
+    g.breakOnce({ keep: "step-back" }, 0)
     await look(3)
     const unkept = [advisors().length, (await g.keys("step-back")).length, proposing(advisors()[0]!.tendy)]
     await look(3)

@@ -100,7 +100,11 @@ import { onceOf, startedAgain, type StartedOnce } from "../once"
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
-export type Breakable = "keep" | "mail" | "changeRole" | "hand" | "takeBack" | "end" | "onMachine"
+export type Breakable = { readonly keep: string } | "mail" | "changeRole" | "hand" | "takeBack" | "end" | "onMachine"
+
+const breakKey = (what: Breakable): string => (typeof what === "string" ? what : `keep:${what.keep}`)
+
+const NEVER_BROKEN = (): boolean => false
 export type RoleChanged = { readonly tendy: TendyId; readonly role: RoleId; readonly by: Hand }
 export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
@@ -292,12 +296,13 @@ export const garden = (planted: Planted): Garden => {
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()
-  const broken = new Map<Breakable, number>()
+  const broken = new Map<string, number>()
   const brokeOnce = (what: Breakable): boolean => {
-    const left = broken.get(what)
+    const key = breakKey(what)
+    const left = broken.get(key)
     if (left === undefined) return false
-    if (left > 0) broken.set(what, left - 1)
-    else broken.delete(what)
+    if (left > 0) broken.set(key, left - 1)
+    else broken.delete(key)
     return left === 0
   }
   const chosen = new Map<SettingId, Json>([[AUTOMATIONS, "on"]])
@@ -326,15 +331,15 @@ export const garden = (planted: Planted): Garden => {
     minted += 1
     return minted
   }
-  const storeOf = (scope: string): Store => {
+  const storeOf = (scope: string, breaks: () => boolean): Store => {
     const found = stores.get(scope)
     if (found !== undefined) return found
-    const made = memStore(() => brokeOnce("keep"))
+    const made = memStore(breaks)
     stores.set(scope, made)
     return made
   }
-  const toolkitStore = (toolkit: ToolkitId, machine: MachineId): Store => storeOf(`tool:${machine}:${toolkit}`)
-  const tendyStore = (tendy: TendyId): Store => storeOf(`tendy:${tendy}`)
+  const toolkitStore = (toolkit: ToolkitId, machine: MachineId): Store => storeOf(`tool:${machine}:${toolkit}`, () => brokeOnce({ keep: toolkit }))
+  const tendyStore = (tendy: TendyId): Store => storeOf(`tendy:${tendy}`, NEVER_BROKEN)
   const calls = (): CallName[] => [...toolkits.values()].flatMap((toolkit) => Object.keys(toolkit.tools).map((tool) => callName(toolkit.id, tool as ToolName)))
   const toolAt = (call: CallName): Tool | null => toolOfCall({ toolkit: (id) => toolkits.get(id) ?? null }, call)
   const inputAt: InputOf = (tool) => {
@@ -874,7 +879,7 @@ export const garden = (planted: Planted): Garden => {
 
   const press = (garden: TendyId): Tend => {
     entryOf(garden)
-    return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(() => brokeOnce("keep")), [], null, machineOf(garden))).tend
+    return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(NEVER_BROKEN), [], null, machineOf(garden))).tend
   }
 
   const drawnIn = (tendy: TendyId, region: RegionId): Drawing => {
@@ -904,7 +909,7 @@ export const garden = (planted: Planted): Garden => {
     const held = heldPress(entry.name, regionPresses(shownOf(tendy), sent.region, drawnIn(tendy, sent.region)), sent, inputAt)
     if (held.kind === "refused") return held.answer
     const pressed: Pressed = { label: held.press.label, tool: held.press.tool, input: held.input, region: sent.region, drawnBy: held.drawnBy, at: at() }
-    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(() => brokeOnce("keep")), [], null, entry.machine)).tend.call(held.press.tool, held.input)
+    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(NEVER_BROKEN), [], null, entry.machine)).tend.call(held.press.tool, held.input)
     const made: PressKept = { pressed, ended: pressEndedOf(answer) }
     kept.presses.push({ garden: tendy, kept: made })
     words.press(tendy, made)
@@ -1182,7 +1187,8 @@ export const garden = (planted: Planted): Garden => {
       made.clear()
     },
     breakOnce: (what, after) => {
-      broken.set(what, after)
+      if (typeof what !== "string" && !toolkits.has(what.keep as ToolkitId)) throw new Error(`the garden holds no toolkit ${what.keep} whose store could break`)
+      broken.set(breakKey(what), after)
     },
     swap: (declaration) => {
       if (declaration.kind === "toolkit") {

@@ -218,7 +218,7 @@ describe("a Fixer started for a pull request that ends before its holding is kep
   test("its start hands it back on the next look, which records it as the holder though it has ended; the look after counts its end as an orphaning and starts one more, and no more", async () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")))
-    g.breakOnce("keep", 1)
+    g.breakOnce({ keep: "pr" }, 1)
     await look(g, [owing()])
     const first = fixers(g)[0]?.tendy ?? null
     const unkept = first === null ? null : await heldBy(g, first)

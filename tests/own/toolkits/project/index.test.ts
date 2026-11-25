@@ -271,7 +271,7 @@ describe("a ticket whose start a hand-in began and never finished", () => {
     const { g, plan, approve, builders } = await projectGarden()
     await plan(PLAN, TICKETS)
     await approve()
-    g.breakOnce("keep", 1)
+    g.breakOnce({ keep: "project" }, 1)
     const first = await plan(PLAN, TICKETS)
     const later = await plan(PLAN, TICKETS)
     const after = await plan(PLAN, TICKETS)
