@@ -127,6 +127,18 @@ wrote `template`. They are under COMP-1 in `backlog/own-toolkits/plan.md`.
 | C12 | A drawing and a canvas are not drawn inside a component. | Drawing them, with their presses. | A press inside a component would act as you from a place whose path nothing checks yet, and a canvas needs the whole board's room. | The guard in `apps/app/src/board/board.tsx`, and a press that carries its path. |
 | C13 | What a board shows is still sent whole for each Tendy, components expanded. | Sending each component once and naming it. | The page stays a plain reader of what it is given; the bound keeps the size known. | A shared table in the listing. |
 
+## A component and a source take parameters (COMP-4)
+
+Built, reviewed twice by agents that did not build it, and on `main`.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| G1 | A component passes a parameter on by writing `{name}` as the value. | A second field beside `params` that names what is passed. | One place to read what a region is given. The cost: a value that really is `{name}` cannot be written, and a board refuses one. | The owner, `garden-template.ts`. |
+| G2 | Only a source that takes parameters is read per garden and binding shown. One with none is read once for everyone, as before. | Reading every source per garden. | The plan's Keeps. It also keeps a toolkit's cheap shared source at one read a clock tick whatever the number of gardens. | `apps/daemon/src/listeners/index.ts`. |
+| G3 | A written region is checked whole in one function, proven by generated cases. | Fixing `source` the way `params` was fixed a round earlier. | Two reviews found the same kind of defect in two fields. Your step-back rule: fix the kind. The generated test found 14 failing cases and, with the check removed, 30. | `writtenRegionFaults`. |
+| G4 | `published` is removed from the data the page reads. | Keeping a field nothing reads. | It was dead once readings came with each Tendy's listing. The cost: the wire's mark moved, so the phone and the Mac must be on the same build, which your rule already asks. | The `Data` type and its fixture. |
+| G5 | A reading that fails shows as its region's trouble and is not reported as the daemon's fault. | Both. | It is the toolkit's failure and the person sees it where the reading would be. The daemon's report is kept for its own errors. | One call in the listeners. |
+
 ## The review loop (LOOP-1 to LOOP-3)
 
 Built, reviewed by an agent that did not build it, fixed, and on `main`
@@ -300,6 +312,25 @@ said I would take the first if you did not answer.
 | K4 | A Fixer is started only for a pull request that owes something. | Starting one whenever a holder ends. | With nothing owed there is nothing to fix, and it removes the question of who ended the holder. | One condition in PR-8's look. Yours to overrule: see PR-8. |
 | K5 | "Should this write be sent again" stays its own rule (a timeout, no connection, or 502 to 504), and a fault is otherwise asked only whether the thing is gone. | One function sorting every fault into passing, gone and final, as the stopped work had. | Its "passing" also counted a rate-limit rest, a cancelled call and a 500, so sharing it would send writes again on those. Nothing on `main` read the rest of it. | One function, `isGone`, in `toolkits/github/client.ts`. |
 | K6 | The refusal of a start whose key is too long says only what is true of every start: it is kept under its key and who started it, in at most 512 characters, and a key can take more than two characters a byte there. | The exact encoding rule, as first written. | The review found the exact rule wrong in three cases. An agent needs "give a shorter key", not the encoding. | One sentence in `apps/daemon/src/runtime/index.ts`. |
+
+## A recorded holder, and a Fixer on the clock (PR-7, PR-8)
+
+Built, reviewed and re-checked by agents that did not build it, and on
+`main`. J1 and J4 I asked you about and took at their lean when you
+did not answer.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| J1 | The Gardener picks one pr tool, `pr.held`, so the default head looks. | Leaving the default silent; or the Gardener carrying the whole toolkit. | The review showed that in the default setup no look ever ran, so the block did nothing. Carrying would show Home's agent every pr tool; one pick shows one call. The cost: pr's watch and its look now run as Home, and send nothing while nothing is recorded. | One line in `roles/gardener/index.ts`. |
+| J2 | A Tendy takes one pull request, by a key set before anything is written. | No bound; or my check after the write. | Without a bound one Tendy made five orphanings out of pull requests Tend never opened. My check after the write could delete a record when it undid a losing take, and let two takes through on a slow write. | `toolkits/pr/holder.ts`. |
+| J3 | `pr.take` asks GitHub nothing. | Reading the pull request before recording it. | A take must work when GitHub is out, and a pull request that is not there is dropped at the next look. | The tool. |
+| J4 | A Fixer that is started is not announced; only a pull request that could not get one is. | A sentence for each start. | The sentence is mail that wakes the head's agent for a turn. | One call in `toolkits/pr/orphans.ts`. |
+| J5 | The look knows only recorded pull requests and runs every five minutes. | Searching GitHub for open ones. | One opened outside Tend is nobody's until taken, and a search is a request per look per garden. | The listener's `when`. |
+| J6 | A garden that ends drops the records of pull requests nobody in it holds. A restore brings none back. | Keeping them for a garden nobody looks at. | They would stay for good and never be looked at. | pr's `ended` hook. |
+| J7 | A holder has no tool to let go: it holds until it ends. | A `pr.release`. | No proof needed it, and a release is one more way to make an orphaning. | A new tool. |
+| J8 | Landed without a third independent review. | Another round. | The last round built what the re-check prescribed and kept its attacks as tests, and each was broken on purpose and seen red. | — |
+| J9 | Four end-to-end cases that made a Tendy a holder by a link in its result now open or take the pull request. | Keeping the reading of words for Tendies started after this block. | The plan says a link in a result holds nothing. The cost in real use: a Fixer you start yourself and brief on a pull request must call `pr.take`, and its skill says so. A Builder that opens a pull request any other way than `pr.open` holds nothing and is told nothing of what it owes. | The fallback in `toolkits/pr/holder.ts`. |
+| J10 | Landed with COMP-4 after a second whole run (7623 pass, 0 fail). The first had seven failures. | Landing each block on its own run. | Five were tests neither builder had run: the four of J9 and one that did not expect COMP-4's `notes` example. One was a race in a test: the daemon moves its state file on every commit and the test read it once in that moment. One, a phone pairing test, timed out once, passed 4 of 4 alone and passed in the second run; I changed nothing for it, so it may fail again under load. | — |
 
 ## A value a Tendy makes and you set (VAL-1): stepped back, then built to one invariant
 

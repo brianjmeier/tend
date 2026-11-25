@@ -4,8 +4,8 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty-five blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
-letter of PR-6, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1 and VAL-2. Rewritten on 22 November around handing, after Brian's rulings of
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
+letter of PR-6, PR-7, PR-8, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1 and VAL-2. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -1122,6 +1122,37 @@ review-loop                       started by a call; belongs to the Tendy that c
   block, and delete that reading in the block after.
 - **Check:** `toolkits/pr/holder.test.ts`; the contract suites;
   `roles/fixer/index.test.ts`.
+- **Built on 24 November,** with PR-8, after a review and a re-check by
+  agents that did not build it.
+  - **One owner,** `toolkits/pr/holder.ts`, answers who holds a pull
+    request and which ones a Tendy holds, and is the only writer of
+    the record's `holding` (the pull request, its garden, its holder,
+    and the holder before). The watch, the reader, the bar and the
+    Fixer's owed look ask it.
+  - **Two new tools:** `pr.take`, which asks GitHub nothing, and
+    `pr.held`, which reads the record.
+  - **Whether a holder lives is asked of the roster at each read,** so
+    a lost `ended` hook cannot leave a dead holder. The hook clears
+    the holder, and a garden that ends lets go of the pull requests
+    nobody in it holds.
+  - **A Tendy takes one pull request.** The take is a key pr keeps per
+    Tendy, set before the holding is written, so a take that loses
+    writes nothing. It is freed only when that very call set it and
+    the pull request went to another Tendy. A Tendy's end does not
+    free it, so a restored Tendy's take stays spent. Pull requests a
+    Tendy opens are not takes. The refusal names what the take was
+    spent on.
+  - **Why the bound:** the first review had one Tendy take five pull
+    requests Tend never opened, end, and get five Fixers started. My
+    own first guard for takes sent together was wrong: the re-check
+    showed it could delete a pull request's record. The key is the
+    re-check's design.
+  - **The words of a result are read in one place,** for a Tendy that
+    was alive when pr first kept holders and has no record. A take
+    asks that reading too. It is the one thing a later block deletes.
+  - **Left:** a take key stays for every Tendy that ever took. Holding
+    by words and a take by another are not one step, so the two can
+    cross in the moment between a read and a write.
 - **Needs:** PR-1.
 
 ### PR-8. An open pull request nobody holds gets a Fixer, on the clock
@@ -1139,14 +1170,44 @@ review-loop                       started by a call; belongs to the Tendy that c
   recorded open pull request that owes something has exactly one live
   holder, or the garden's conversation says once why not; and starts
   never exceed orphanings.
-- **Costs:** up to one look of delay. A garden where no live Tendy
-  carries `pr` has nobody to look, and the board says so (BOARD-2 shows
-  listeners). A pull request opened outside `pr.open` is held by nobody
+- **Costs:** up to one look of delay. A garden whose head picks no `pr`
+  tool has nobody to look, and nothing says so: "What runs here" lists
+  Tendies and their listeners, not pull requests, and is on no board by
+  default. A pull request opened outside `pr.open` is held by nobody
   until taken.
 - **For Brian:** a Fixer starts only when something is owed, so who
   ended the holder does not matter. Say if a holder you end yourself
   should leave its pull request alone even when it owes something.
 - **Check:** `toolkits/pr/orphans.test.ts`; the contract suites.
+- **Built on 24 November,** with PR-7. Tend's core did not change.
+  - **The look is the listener `pr.orphans`,** every five minutes, run
+    as each Tendy that holds pr, over its own garden only. It starts
+    one Fixer per orphaning, by a start-once key of the pull request
+    and the holder that ended, and records the Fixer as holder. A pull
+    request GitHub says is gone, merged or closed is dropped in the
+    same look.
+  - **The default head looks.** The first review found that in the
+    default setup nobody did: the Gardener held no pr tool. The
+    Gardener now picks one, `pr.held`, which makes pr's listeners run
+    as Home. Home's agent is shown that one call. With nothing recorded
+    Home's looks send no request and say nothing.
+  - **What is said:** only "No Fixer was started for …", once per
+    orphaning, as mail from the head to itself. A start says nothing:
+    the new Fixer in the garden shows it, and a message would wake the
+    head's agent for no reason.
+  - **Proof:** the table of sequences, twenty rows on the fake garden
+    and on the daemon's bench, and
+    `apps/daemon/src/runtime/pr-look.test.ts` with the real Gardener,
+    Builder and Fixer: a Builder in Home opens a pull request, you end
+    the Builder, it owes something, and one look as Home starts one
+    Fixer that holds it.
+  - **Left:** a Fixer just started could take another pull request in
+    the one write before the look records it, and the look would then
+    report a fault on each look. A take that lands between the look's
+    read and its start is proven on the fake garden only. When GitHub
+    is out, Home is told once per failing stretch, and the words read
+    "crashed: pr.orphans crashed:". The fake garden refuses the person
+    ending a Tendy someone else started, and the daemon allows it.
 - **Needs:** PR-7.
 
 ## The board
@@ -1399,6 +1460,48 @@ Ticket for COMP-1 to COMP-4 and EX-7: OWN-18.
 - **Check:** `apps/daemon/src/listeners/index.test.ts`,
   `apps/daemon/src/boards/index.test.ts`,
   `apps/daemon/src/machines/listings.test.ts`.
+- **Built on 24 November,** after two reviews by agents that did not
+  build it and a last round to the second one's list.
+  - **A source says the parameters it takes:** `params: ["kind"]` and
+    `read: async (tend, params) => …`. A component says its own as
+    `{ params, regions }`, and a region inside passes one on by writing
+    `{name}` as the value. On a board a value written `{name}` is
+    refused: only a component passes a parameter on.
+  - **The rules have one owner,** `packages/protocol/src/garden-template.ts`:
+    at most 8 parameters a source, 256 characters a value, a parameter
+    not given or not taken refused where the region is written.
+  - **Who reads:** the daemon that hosts a garden reads a source that
+    takes parameters, once for each garden and binding a board shows:
+    at once when a board first shows it, then on the source's clock,
+    under a tool's deadline. A binding no board shows is not read and
+    its reading goes. A source with no parameters is read once for
+    everyone on its clock, as before.
+  - **Each Tendy's listing carries its readings.** A machine on an older
+    Tend lists none, and the page says so: "<machine> runs an older
+    Tend, so it does not read X for this board: update Tend there."
+  - **A reading that fails is that region's trouble,** in the toolkit's
+    words cut at 300 characters. It is no longer reported as a fault of
+    the daemon.
+  - **A written region is checked whole, once,** where the component is
+    written (`writtenRegionFaults`). Both reviews found a region
+    written wrongly refused in a thrown error's words naming no file:
+    first its `params`, then its `source`. So the kind was fixed, not
+    the field: every field the board reads, in one family of words,
+    proven by 294 generated cases through the real build (14 fields, 7
+    odd values, 3 depths).
+  - **The fake garden reads as the daemon does:** the same deadline and
+    cut, a first read when a board newly shows a binding, and a late
+    read dropped. The contract runs these rows on both.
+  - **The data the page reads lost `published`,** which no region read
+    any more, so the wire's mark moved. A page left open across a
+    daemon update shows a lost connection until it is reloaded, as
+    after every earlier change of the data's shape. The phone says
+    plainly that the two speak different wires.
+  - **Left:** no two-daemon test checks a devbox's reading as seen
+    through Home. What boards show is rebuilt on every change, unmeasured
+    with many Tendies. A board kept with a `{name}` value before this
+    block is not checked again. The Mac page does not say "versions
+    differ" when it meets a daemon a build apart. **Demo owed.**
 - **Needs:** COMP-3.
 
 ## Pressing
