@@ -369,6 +369,52 @@ describe("stop", () => {
     expect([conversation.state(), (await b.rows()).at(-1)]).toEqual([{ kind: "idle" }, { kind: "note", words: "Stopped.", detail: null }])
   })
 
+  for (const by of [TEND, PERSON]) {
+    test(`words sent into a turn held open only by a helper begin a turn of the program again: a stop by ${by.kind} that its program missed waits for the grace, stops it again and writes Stopped once`, async () => {
+      const b = bench(NONE, null)
+      const counted = await launched(b.program)
+      let reading = true
+      let missed = false
+      let stops = 0
+      const freed: (() => void)[] = []
+      const running: Running = {
+        ...counted.running,
+        stop: () => {
+          stops += 1
+          if (!missed) return counted.running.stop()
+          missed = false
+          return Promise.resolve({ kind: "nothing-running" })
+        },
+        events: async function* () {
+          for await (const event of counted.running.events()) {
+            while (!reading) await new Promise<void>((free) => { freed.push(free) })
+            yield event
+          }
+        },
+      }
+      const conversation = b.kept.open(BUILDER, running, b.program.can(), FOUR_IMAGES)
+      await settle()
+      b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+      await conversation.deliver(person("start"))
+      await settle()
+      b.holdCalls()
+      b.program.play([{ kind: "say", text: "more of it" }, { kind: "call", tool: "shelf_peek" }])
+      reading = false
+      await conversation.deliver(mail("more"))
+      missed = true
+      await conversation.stop(by)
+      await settle()
+      reading = true
+      for (const free of freed.splice(0)) free()
+      for (let turns = 0; turns < 5; turns += 1) await settle()
+      const before = [conversation.state().kind, stops]
+      b.w.clock.advance(STOP_GRACE_MS)
+      for (let turns = 0; turns < 5; turns += 1) await settle()
+      const rows = await b.rows()
+      expect([before, conversation.state(), stops, rows.filter((row) => row.kind === "note").length, rows.at(-1)]).toEqual([["working", 1], { kind: "idle" }, 2, 1, { kind: "note", words: "Stopped.", detail: null }])
+    })
+  }
+
   test("a failed interrupt acknowledgement keeps the stop, is resent after the grace, and the turn is put to rest", async () => {
     const b = bench(NONE, null)
     const { conversation, stops } = await b.open(b.program)

@@ -435,7 +435,9 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     was.done(stoppedOr ?? { kind: "wrote", words: was.words.join("\n\n").trim() })
   }
 
-  const stoppedAndOver = (): boolean => turn?.aborted === true && items.programIdle()
+  const restIfStoppedAndOver = async (): Promise<void> => {
+    if (turn?.aborted === true && items.programIdle()) await restTurn()
+  }
 
   const graced = (live: Live): void => {
     if (live.grace !== null) return
@@ -496,6 +498,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
 
   const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
     const answer = await given(delivery.words, delivery.files, mode)
+    if (answer.kind === "taken" && mode === "prompt") items.prompted()
     if (answer.kind === "taken") await write([said(delivery)])
     return answer
   }
@@ -689,7 +692,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     if (turn !== null && event.kind === "item-opened") turn.unanswered = null
     if (turn !== null) listen()
     await move(items.read(event))
-    if (items.resting() || stoppedAndOver()) await restTurn()
+    if (items.resting()) await restTurn()
+    await restIfStoppedAndOver()
     if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
     if (over) await dispatch()
   }
@@ -833,11 +837,15 @@ const owned = ({ world, tendy, running, can, limits, prepare, callOf, life, owne
     steer: (id) => job(() => steerOne(id)),
     stop: (by) => {
       void running.stop().catch(noted)
-      if (!loaded) return job(async () => stopNow(by))
+      if (!loaded) {
+        return job(async () => {
+          const answer = stopNow(by)
+          await restIfStoppedAndOver()
+          return answer
+        })
+      }
       const answer = stopNow(by)
-      void job(async () => {
-        if (stoppedAndOver()) await restTurn()
-      }).catch(noted)
+      void job(restIfStoppedAndOver).catch(noted)
       return Promise.resolve(answer)
     },
     resume: () =>

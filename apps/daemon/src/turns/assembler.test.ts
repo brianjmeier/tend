@@ -174,6 +174,15 @@ describe("the assembler", () => {
     expect([made.resting(), made.holding()]).toEqual([true, false])
   })
 
+  test("words its program took as a new prompt, past its turn end, end the program's idleness before it says its turn began", () => {
+    const { made } = rowsBy([{ kind: "turn-started" }, { kind: "item-opened", item: itemRef("item-1"), what: { kind: "agent", name: "helper" } }, { kind: "turn-ended" }])
+    made.prompted()
+    expect([made.resting(), made.holding(), made.programIdle()]).toEqual([false, true, false])
+    made.read({ kind: "turn-started" })
+    made.read({ kind: "turn-ended" })
+    expect([made.resting(), made.holding(), made.programIdle()]).toEqual([false, true, true])
+  })
+
   test("resting a stopped turn closes what is left stopped, in the order it opened, and nothing it closed comes back", () => {
     const { made } = rowsBy([
       { kind: "turn-started" },
