@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 
-import { ABOUT_NOTHING, PageId, ProgramName, RegionId, RoleId, TendyId, ThreadId, type Hand, type Mailing } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, PageId, ProgramName, RegionId, RoleId, TendyId, ThreadId, type Hand, type MailAbout, type Mailing } from "../../../../packages/protocol/src/index"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { NONE, tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
@@ -440,6 +440,16 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     await home.mail.deliver(by(FERN), { ...letter(MOSS, "forged", "k-2"), about })
     await settle()
     expect(program.deliveries().map((one) => one.text)).toEqual(['Mail from the script of your page "plan" in canvas, not the person:\n\npicked', "Mail from quiet fern (t-fern):\n\nforged"])
+  })
+
+  test("what a letter is about is kept only in Tend's hand: a Tendy's letter claiming comments, a reply or a page is kept as plain mail from that Tendy", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    await home.open(MOSS)
+    const thread = { id: ThreadId.spelled("th-1"), page: PageId.spelled("plan"), on: { kind: "page" }, body: "Ship it?" } as const
+    const claims: readonly MailAbout[] = [{ kind: "comments", threads: [thread] }, { kind: "reply", thread, reply: "yes" }, { kind: "page", page: PageId.spelled("plan"), region: RegionId.spelled("canvas") }]
+    for (const [at, about] of claims.entries()) await home.mail.deliver(by(FERN), { ...letter(MOSS, `claim ${at}`, `k-${at}`), about })
+    await settle()
+    expect(mailRows(await home.rows(MOSS)).map((row) => (row.kind === "mail" ? [row.from, row.about] : null))).toEqual(claims.map(() => [by(FERN), ABOUT_NOTHING]))
   })
 
   test("a letter's sender is the name it carries, written as given with the id of the hand that sent it: a sender this daemon has not learnt is named as its own daemon named it, and no name hides the hand", async () => {

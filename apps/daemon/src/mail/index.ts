@@ -87,7 +87,7 @@ const answerOf = (to: TendyId, delivered: Delivered): Answer => {
 
 const senderWords = (by: Hand, name: string): string => (by.kind !== "tendy" || name === by.tendy ? name : `${name} (${by.tendy})`)
 
-const lettered = (by: Hand, name: string, about: MailAbout): string => (about.kind === "page" && by.kind === "tend" ? `the script of your page "${about.page}" in ${about.region}, not the person` : senderWords(by, name))
+const lettered = (by: Hand, name: string, about: MailAbout): string => (about.kind === "page" ? `the script of your page "${about.page}" in ${about.region}, not the person` : senderWords(by, name))
 
 const undelivered = (to: string, why: string): string => `Your mail to ${to} was not delivered: ${why}.`
 
@@ -242,7 +242,8 @@ export const mail = (options: MailOptions): Mail => {
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
-    const delivering = (): Promise<Answer> => here(by, lettered(by, from, about), entry.id, body, about)
+    const kept = by.kind === "tend" ? about : ABOUT_NOTHING
+    const delivering = (): Promise<Answer> => here(by, lettered(by, from, kept), entry.id, body, kept)
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 

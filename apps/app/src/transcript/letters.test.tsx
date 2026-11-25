@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { PageId, TendyId, ThreadId, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import { PageId, TendyId, ThreadId, type Hand, type MailAbout, type ThreadAbout, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import type { Transcript } from "../conversation/transcript"
 import { fakeScroll } from "../../test-support/scroll"
 import { DetailContext } from "./detail-context"
@@ -24,6 +24,8 @@ const FERN = TendyId.spelled("t-fern")
 const REED = TendyId.spelled("t-reed")
 const PLAN = PageId.spelled("plan")
 const NOTES = PageId.spelled("notes")
+
+const FERN_HAND: Hand = { kind: "tendy", tendy: FERN }
 
 const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "quiet fern" : "tall reed")
 
@@ -156,7 +158,7 @@ describe("a letter a page's script wrote", () => {
   })
 })
 
-const queuedLetter = (key: string, words: string, about: MailAbout, onSteer: (() => void) | null): Mine => ({ kind: "letter", key, from: { kind: "tendy", tendy: FERN }, words, about, onSteer })
+const queuedLetter = (key: string, words: string, about: MailAbout, onSteer: (() => void) | null, from: Hand): Mine => ({ kind: "letter", key, from, words, about, onSteer })
 
 const queuedWords = (key: string, words: string): Mine => ({ kind: "words", key, words, carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: () => {}, onTakeBack: () => {} } })
 
@@ -167,7 +169,7 @@ const transcript = (mine: readonly Mine[]) => held(<TranscriptView label="Transc
 describe("a letter waiting in the queue", () => {
   test("reads waiting with Steer now, which steers it; it offers no Take back", () => {
     const steered: string[] = []
-    const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, () => void steered.push("mail-1"))])
+    const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, () => void steered.push("mail-1"), FERN_HAND)])
     const said = view.container.querySelector("[data-turn='said']") as HTMLElement
     expect(headings(view.container)).toEqual([`Message fromquiet fernthe shelf is ready${WAITING}`])
     fireEvent.click(within(said).getByRole("button", { name: STEER_NOW }))
@@ -175,12 +177,12 @@ describe("a letter waiting in the queue", () => {
   })
 
   test("where it cannot be steered it still reads waiting, with no Steer now", () => {
-    const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, null)])
+    const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, null, FERN_HAND)])
     expect([headings(view.container), view.queryByRole("button", { name: STEER_NOW })]).toEqual([[`Message fromquiet fernthe shelf is ready${WAITING}`], null])
   })
 
   test("the person's own words between two letters stay their bubble, and each letter stays a letter", () => {
-    const view = transcript([queuedLetter("mail-1", "first letter", { kind: "nothing" }, null), queuedWords("say-1", "my words"), queuedLetter("mail-2", "second letter", { kind: "comments", threads: [SHORTER] }, null)])
+    const view = transcript([queuedLetter("mail-1", "first letter", { kind: "nothing" }, null, FERN_HAND), queuedWords("say-1", "my words"), queuedLetter("mail-2", "second letter", { kind: "comments", threads: [SHORTER] }, null, { kind: "tend" })])
     const turns = [...view.container.querySelectorAll("[data-turn], [data-queued]")].map((one) => [one.getAttribute("data-turn") ?? one.getAttribute("data-queued"), one.textContent?.includes("my words") ? "my words" : one.querySelector("[data-folded-gist]")?.textContent])
     expect(turns).toEqual([
       ["said", "first letter"],

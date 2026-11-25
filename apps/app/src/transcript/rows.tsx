@@ -149,7 +149,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
         {STEER_NOW}
       </Press>
     ) : null
-  const shown: MailAbout = about.kind === "page" && from.kind !== "tend" ? ABOUT_NOTHING : about
+  const shown: MailAbout = from.kind === "tend" ? about : ABOUT_NOTHING
   switch (shown.kind) {
     case "nothing":
       return (
