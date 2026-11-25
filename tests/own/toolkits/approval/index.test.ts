@@ -1,0 +1,137 @@
+import { describe, expect, test } from "bun:test"
+
+import { defineRole, done, ListenerId, refused, ToolkitId, type Answer, type GatedCall, type Json, type RoleId, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { garden, type MakePressingBench } from "tend/testing"
+
+import { pressingDaemon } from "../../../../apps/daemon/src/runtime/test-support/bench"
+import safetyRulesToolkit, { safetyRules } from "../../../../toolkits/safety-rules/index"
+import { POLL_MS } from "../../../../toolkits/safety-rules/review"
+import approval, { approvedLetter, approvedOn, ASKED, ONLY_THE_PERSON } from "./index"
+import { approvalCard } from "./card"
+
+const ASKER = defineRole({ id: "asker", tools: ["approval.ask", "approval.approve"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+
+const WHAT = "Ship the shelf on Friday, after the lid is fixed."
+
+const OTHER = "Ship the lamp on Monday."
+
+const CANVAS = "canvas"
+
+const APPROVE = (what: string) => ({ region: CANVAS as never, at: 0, label: "Approve", tool: "approval.approve", input: { what } })
+
+const tendyOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
+  return tend.caller.who.tendy
+}
+
+const fake: MakePressingBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return {
+    home: g.home,
+    wear: g.wear,
+    press: (call, input) => g.press(g.home).call(call, input),
+    pressOn: g.pressOn,
+    pressed: async (tendy) => g.record().presses.filter((one) => one.garden === tendy).map((one) => one.kept),
+    drawnOn: async (tendy) => g.record().draws.filter((one) => one.on === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })),
+  }
+}
+
+const BENCHES = [
+  ["the fake garden", fake],
+  ["the daemon", pressingDaemon],
+] as const
+
+for (const [bench, make] of BENCHES)
+  describe(`approval, a toolkit of your own where only you approve, on ${bench}`, () => {
+    const asked = async () => {
+      const b = await make([approval], [ASKER])
+      const asker = await b.wear("asker")
+      return { b, asker, own: tendyOf(asker) }
+    }
+
+    test("an agent that calls approval.approve is refused, in words that tell it to put up the press with approval.ask", async () => {
+      const { asker } = await asked()
+      expect(await asker.call("approval.approve", { what: WHAT })).toEqual(refused("denied", ONLY_THE_PERSON))
+    })
+
+    test("approval.ask draws what is asked with its press on the asker's board, as the Approval toolkit, and the person's press runs it: the asker is told in a line that press said, never typed", async () => {
+      const { b, asker, own } = await asked()
+      const shown = await asker.call("approval.ask", { region: CANVAS, what: WHAT })
+      const drawn = await b.drawnOn(own)
+      const pressed = await b.pressOn(own, APPROVE(WHAT))
+      const told = await asker.told(own)
+      const said = told.kind === "told" ? told.told.said.map((line) => [line.line, line.how.kind === "pressed" ? line.how.pressed.label : line.how.kind]) : told
+      expect([shown, drawn, pressed, said]).toEqual([
+        done("asked", ASKED),
+        [{ region: CANVAS, view: approvalCard(WHAT), made: { kind: "toolkit", toolkit: ToolkitId.spelled("approval") } }],
+        done("approved", WHAT),
+        [[approvedLetter(WHAT), "Approve"]],
+      ] as never)
+    })
+
+    test("what was approved is read from the person's press: not before it, and never for another thing than the one pressed", async () => {
+      const { b, asker, own } = await asked()
+      await asker.call("approval.ask", { region: CANVAS, what: WHAT })
+      const before = await approvedOn(asker, own, WHAT)
+      await b.pressOn(own, APPROVE(WHAT))
+      expect([before, await approvedOn(asker, own, WHAT), await approvedOn(asker, own, OTHER)]).toEqual([false, true, false])
+    })
+  })
+
+const LEFT_OPEN = "No allow, deny or check rule matched."
+
+const reviewing = {
+  ...safetyRulesToolkit,
+  supervises: {
+    covers: "owner",
+    supervisors: [
+      {
+        id: ListenerId.spelled("review"),
+        when: async (_tend: Tend, call: GatedCall) => (call.caller.kind === "tendy" && call.caller.role === "asker" && call.gated.kind === "tool" && call.gated.call === "approval.approve" ? true : null),
+        then: (tend: Tend, call: GatedCall): Promise<Ruling> => safetyRules.review(tend, call, { reason: LEFT_OPEN, helper: "aide", needsWords: false }),
+      },
+    ],
+    helpers: ["aide" as RoleId],
+  },
+} satisfies Toolkit
+
+const AIDE = defineRole({ id: "aide", tools: ["safety-rules.verdict"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+
+const settle = async (until: () => boolean): Promise<void> => {
+  for (let turn = 0; turn < 5_000 && !until(); turn += 1) await Promise.resolve()
+}
+
+const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
+
+describe("Safety rests an allow on the person's press of an approval", () => {
+  const reviewed = async () => {
+    const g = garden({ toolkits: [reviewing, approval], roles: [ASKER, AIDE] })
+    const asker = g.wear("asker")
+    const own = tendyOf(asker)
+    await asker.call("approval.ask", { region: CANVAS, what: OTHER })
+    await g.pressOn(own, APPROVE(OTHER))
+    await asker.call("approval.ask", { region: CANVAS, what: WHAT })
+    await g.pressOn(own, APPROVE(WHAT))
+    const before = g.record().mails.length
+    const answer = asker.call("approval.approve", { what: WHAT })
+    await settle(() => g.record().mails.length > before)
+    const check = g.record().mails.at(-1)!
+    const id = /The check's id:\n`+\n(.+)\n/.exec(check.body)?.[1] ?? ""
+    const verdict = (input: Json): Promise<Answer> => g.tendOf(check.to).call("safety-rules.verdict", { check: id, verdict: "allow", reason: "the person approved it with their press", words: [], presses: [input] })
+    return { g, own, answer, body: check.body, verdict }
+  }
+
+  test("the asker's own call of the very approval the person pressed is shown to Safety's reviewer with that press, and an allow citing it stands; the tool still answers the asker that only the person approves", async () => {
+    const { g, own, answer, body, verdict } = await reviewed()
+    const kept = await verdict({ tendy: own, tool: "approval.approve", input: JSON.stringify({ what: WHAT }) })
+    g.clock.advance(POLL_MS)
+    expect([body.includes(`approval.approve with ${JSON.stringify({ what: WHAT })}`), body.includes(`approval.approve with ${JSON.stringify({ what: OTHER })}`), kept.kind, await answer]).toEqual([true, false, "done", refused("denied", ONLY_THE_PERSON)] as never)
+  })
+
+  test("an allow citing the person's press of another approval is refused: a press is their word only for the call it ran", async () => {
+    const { own, verdict } = await reviewed()
+    expect(whyOf(await verdict({ tendy: own, tool: "approval.approve", input: JSON.stringify({ what: OTHER }) }))).toBe(
+      `a press is the person's word only for the call it ran, and approval.approve with ${JSON.stringify({ what: OTHER })} is not the call this check is of: cite a press that ran this very call, or refuse`,
+    )
+  })
+})
