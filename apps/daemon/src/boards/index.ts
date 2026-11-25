@@ -37,6 +37,7 @@ import { loadedCatalogue, type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
+import type { BoardRead } from "../../../../packages/tend/src/tend"
 
 export type Place =
   | { readonly kind: "here"; readonly name: string; readonly starter: GardenBoard }
@@ -57,6 +58,7 @@ export type Boards = {
   drop(board: Subject, proposal: string): Promise<BoardChanged>
   discard(board: Subject): Promise<BoardChanged>
   lock(board: Subject): Promise<BoardChanged>
+  read(tendy: TendyId): BoardRead
 }
 
 export const answerOf = (proposed: Proposed): Answer => (proposed.kind === "proposed" ? done("proposed", proposed.proposal) : refused("invalid", proposed.reasons.join(" ")))
@@ -182,5 +184,13 @@ export const boards = ({ writer, world, root, place, catalogue, touched }: Board
     drop: async (board, proposal) => answered(await changing(board, (held) => withoutProposal(held, proposal, { kind: "person" }))),
     discard: async (board) => answered(await changing(board, (held) => ({ kind: "board", board: discarded(held) }))),
     lock: async (board) => answered(await changing(board, (held) => locked(held, catalogue()))),
+    read: (tendy) => {
+      const placed = place(tendy)
+      if (placed.kind === "ended") return { kind: "refused", why: `${placed.name} has ended, so its board is not read: restore ${placed.name} first` }
+      if (placed.kind === "unknown") return { kind: "refused", why: `no Tendy ${tendy} is kept on this machine, so its board is not read here: ask from a Tendy on the machine that keeps it` }
+      const held = heldAt(writer.doc(), tendy)
+      if (held.kind === "unread") return { kind: "refused", why: `${placed.name}'s board is kept in a shape this version cannot read` }
+      return { kind: "board", regions: (held.kind === "kept" ? held.board : placed.starter).template.regions }
+    },
   }
 }

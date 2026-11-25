@@ -1,4 +1,4 @@
-import { BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, DRAWN_KINDS, defineToolkit, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Roster, type ThreadId, type View } from "tend"
+import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, DRAWN_KINDS, defineToolkit, findTendy, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Region, type Roster, type ThreadId, type View } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -52,6 +52,20 @@ const viewOf = (written: string): Read => {
   if (unread === undefined) return { kind: "view", view: drawn }
   return { kind: "refused", answer: refused("invalid", `view is not a view the board reads: ${JSON.stringify(unread).slice(0, 200)} names no kind it knows, or lacks a field its kind needs`) }
 }
+
+const said = (value: Json): string => JSON.stringify(value)
+
+const regionText = (region: Region): string => {
+  const { column, row, columns, rows } = region.area
+  const head = `{ id: ${said(region.id)}, title: ${said(region.title)}, area: { column: ${column}, row: ${row}, columns: ${columns}, rows: ${rows} }, component: ${said(region.component)}`
+  if ("source" in region) return `${head}, source: { name: ${said(region.source.name)}, params: ${said(region.source.params)} } }`
+  if ("params" in region) return `${head}, params: ${said(region.params)} }`
+  return `${head} }`
+}
+
+export const componentText = (regions: readonly Region[]): string => `[\n${regions.map((region) => `  ${regionText(region)},\n`).join("")}]`
+
+const NO_TENDY = (name: string): string => `no Tendy you can see is called ${name}: name one as garden.peers lists it, or yourself`
 
 export default defineToolkit({
   id: "board",
@@ -114,6 +128,20 @@ export default defineToolkit({
       input: { region: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }),
+    },
+    component: {
+      says: "Answers the board of a Tendy you can see, as it shows now, as the text of a component: a list of regions to write under a name of your choosing in a toolkit's components, so a board is kept without retyping it. Name the Tendy as garden.peers lists it, or yourself. Proposals still waiting are not in it. Its titles and parameters may name this garden's own things: make each one a parameter of the component before you keep it.",
+      input: { tendy: "string" },
+      onlyReads: true,
+      call: async (tend, input) => {
+        const roster = tend.roster()
+        const twice = ambiguousTendy(roster, input.tendy)
+        if (twice !== null) return refused("invalid", twice)
+        const found = findTendy(roster, input.tendy)
+        if (found === null) return refused("invalid", NO_TENDY(input.tendy))
+        const read = tend.board(found.id)
+        return read.kind === "board" ? done("component", componentText(read.regions)) : refused("unreachable", read.why)
+      },
     },
     threads: {
       says: "Lists the open comment threads on your pages: each thread's id, its page, what it is on, the person's words and the replies so far.",

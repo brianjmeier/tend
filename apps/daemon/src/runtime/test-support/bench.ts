@@ -314,6 +314,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     say: (to, words, pressed) => roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed),
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
+    board: (tendy) => layouts.read(tendy),
+    code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: commenting,
     held: (_name, work) => work(),
     listened: () => looking.changed(),

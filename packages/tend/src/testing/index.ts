@@ -1,4 +1,4 @@
-export { garden } from "./garden"
+export { FAKE_SDK, garden } from "./garden"
 export type {
   Closed,
   Drawn,

@@ -395,6 +395,7 @@ export const gauge = (read: () => number): (() => number | null) => () => {
 }
 
 export type World = {
+  readonly program: string
   readonly clock: Clock
   readonly gauges: Gauges
   readonly ids: Ids

@@ -170,11 +170,11 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
     await rm(root, { recursive: true, force: true })
   })
 
-  test("the build names itself -dirty, built both files, and its manifest lists the code folder with no test in it", () => {
+  test("the build names itself -dirty, built both files, and its manifest lists the code folder with no test in it but the carried examples' own", () => {
     const packed = seen.packed
     expect(packed.kind === "packed" ? [packed.failed, packed.manifest.build.endsWith("-dirty")] : packed).toEqual([[], true])
     const paths = packed.kind === "packed" ? packed.manifest.files.map((one) => one.path) : []
-    expect([paths.includes(`macos-arm64/${PROGRAM}`), paths.includes(`linux-x64/${PROGRAM}`), paths.some((path) => path.endsWith(".test.ts")), paths.includes("code/roles/builder/index.ts")]).toEqual([true, true, false, true])
+    expect([paths.includes(`macos-arm64/${PROGRAM}`), paths.includes(`linux-x64/${PROGRAM}`), paths.some((path) => path.endsWith(".test.ts") && !path.startsWith("code/tests/own/")), paths.includes("code/roles/builder/index.ts"), paths.includes("code/tests/own/toolkits/notes/index.test.ts")]).toEqual([true, true, false, true, true])
   })
 
   test("it listens, and builds and loads every role and tool of the real code folder", () => {

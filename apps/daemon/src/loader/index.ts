@@ -83,9 +83,16 @@ const fingerprintIn = async (files: World["files"], folders: readonly string[], 
   return found
 }
 
+const readiedAnyway = async (files: World["files"], build: Build, folder: Folder, why: string, signal: AbortSignal): Promise<Built> => {
+  if (folder.kind === "yours" && (await files.kind(folder.path)).kind === "folder") await build(folder, [], signal)
+  return { kind: "refused", why }
+}
+
 const builtIn = async (files: World["files"], build: Build, folder: Folder, signal: AbortSignal): Promise<Built> => {
   try {
-    return await build(folder, await entries(files, folder), signal)
+    const listed = await entries(files, folder).catch((error: unknown) => thrownWords(error))
+    if (typeof listed === "string") return await readiedAnyway(files, build, folder, listed, signal)
+    return await build(folder, listed, signal)
   } catch (error) {
     return { kind: "refused", why: thrownWords(error) }
   }

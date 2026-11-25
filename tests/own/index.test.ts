@@ -103,3 +103,17 @@ describe("tests/own's components that show one another", () => {
     ])
   }, 30_000)
 })
+
+type Options = { readonly compilerOptions: Record<string, unknown> }
+
+const optionsAt = async (folder: string): Promise<Record<string, unknown>> => {
+  const options = (JSON.parse(new TextDecoder().decode(await realWorld().files.read(join(folder, "tsconfig.json")))) as Options).compilerOptions
+  const paths = Object.entries(options.paths as Record<string, readonly string[]>).map(([name, targets]) => [name, targets.map((one) => resolve(folder, one))])
+  return { ...options, typeRoots: (options.typeRoots as readonly string[]).map((one) => resolve(folder, one)), paths: Object.fromEntries(paths) }
+}
+
+describe("tests/own/tsconfig.json, the settings the app carries to check the examples where it carries them", () => {
+  test("it holds the root's own options, each folder and path in it reaching the same place", async () => {
+    expect(await optionsAt(OWN)).toEqual(await optionsAt(SHIPPED))
+  })
+})

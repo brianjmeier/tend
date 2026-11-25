@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
+import { type YourFolder, ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
@@ -98,6 +98,7 @@ export type Composition = {
   readonly machine: ThisMachine
   readonly under: string
   readonly code: string
+  readonly sdk: string
   readonly home: string
   readonly models: ModelSettings
   readonly secrets: SecretStore
@@ -203,7 +204,7 @@ export const compose = async (composition: Composition): Promise<Composed> => {
 }
 
 const composeIn = async (composition: Composition, steps: Steps, phases: () => readonly Stamp[]): Promise<Composed> => {
-  const { world, runtime, adapters, helper, build, report, repo, holder, machine: here, under, code, home, models: modelSettings, secrets, buildId, diagnostics } = composition
+  const { world, runtime, adapters, helper, build, report, repo, holder, machine: here, under, code, sdk, home, models: modelSettings, secrets, buildId, diagnostics } = composition
   const machine = machineOf(here)
   await steps.next("the folder")
   const refusal = await refusedUnder(world, under, home)
@@ -248,6 +249,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const codeAsked = async (): Promise<readonly string[]> => [code, ...(here.kind === "linked" ? handedFolders(await handedAt(world.files, here.own)) : named())]
   const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
+  const yoursHere = async (): Promise<YourFolder> => (here.kind === "linked" ? handedYours(await handedAt(world.files, here.own), code, loaded.code.state()) : yoursOf(await codeAsked(), loaded.code.state(), "here"))
   const registry = (): Registry => loaded.code.now()
   const held = codeHolding(registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const declared = declarationsOf(registry(), TEND_SETTINGS)
@@ -508,6 +510,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     say: async (to, words, pressed) => (roster.known(to) ? roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed) : refused("unreachable", pressElsewhereWords(to))),
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
+    board: (tendy) => layouts.read(tendy),
+    code: async () => ({ sdk, yours: await yoursHere() }),
     comments: commenting,
     held: diagnostics.held,
     listened: () => schedule?.changed(),
@@ -717,7 +721,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("phone.revoke", "app", (input) => phoneHere.revoke(input.device)),
       procedure("phone.rekey", "app", () => phoneHere.rekey()),
       procedure("phone.unpair", "app", async () => refused("invalid", UNPAIRS_ITSELF)),
-      procedure("code.yours", "app", async () => (here.kind === "linked" ? handedYours(await handedAt(world.files, here.own), code, loaded.code.state()) : yoursOf(await codeAsked(), loaded.code.state(), "here"))),
+      procedure("code.yours", "app", yoursHere),
       reading("folders.list", "app", async (input) => {
         const known = () => knownFoldersOf({ machine, entries: roster.roster().entries, here: settings.listedHere(), listed: settings.listed })
         const read = await foldersUnder({ files: world.files, home: world.env.var("HOME"), known }, input.at)

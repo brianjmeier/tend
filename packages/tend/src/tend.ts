@@ -17,11 +17,13 @@ import {
   type Json,
   type PageBody,
   type Refusal,
+  type Region,
   type SourceRead,
   type TendyId,
   type Thread,
   type ThreadId,
   type View,
+  type YourFolder,
 } from "../../protocol/src/index"
 import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type MachineId, type Push, type Timers, type World } from "../../world/src/index"
@@ -61,6 +63,12 @@ export const placeWords = (text: string): string => `a start's place is inside o
 export const BESIDE_NEEDS_A_TENDY = "only a Tendy starts one beside itself: the person, a supervisor and a toolkit's own hand act for a garden, and start a Tendy inside it"
 
 export const HOME_STANDS_IN_NO_GARDEN = "Home's Tendy stands in no garden, so nothing can start beside it: start the Tendy inside Home's garden"
+
+export const unseenBoardWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its board is not read: name one garden.peers lists, or yourself`
+
+export type CodeHere = { readonly sdk: string; readonly yours: YourFolder }
+
+export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
 
 export type ListenerText = { readonly id: string; readonly every: number; readonly when: string; readonly then: string }
 
@@ -102,6 +110,8 @@ export type Tend = {
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(): readonly Thread[]
+  board(tendy: TendyId): BoardRead
+  code(): Promise<CodeHere>
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>
   listen(listener: ListenerText): Promise<Answer>
   unlisten(id: string): Promise<Answer>
@@ -143,6 +153,8 @@ export type Host = {
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
   resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
   threads(tend: Tend): readonly Thread[]
+  board(tend: Tend, tendy: TendyId): BoardRead
+  code(tend: Tend): Promise<CodeHere>
   listen(tend: Tend, listener: ListenerSource): Promise<Answer>
   unlisten(tend: Tend, listener: ListenerId): Promise<Answer>
   listeners(tend: Tend): readonly ListenerSource[]
@@ -340,6 +352,8 @@ export const openTend = (opening: Opening): Opened => {
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),
     threads: () => host.threads(tend),
+    board: (tendy) => host.board(tend, tendy),
+    code: () => host.code(tend),
     setting: (id, as) => {
       const setting = SettingId.spelled(id)
       const value = host.setting(tend, setting)

@@ -610,6 +610,7 @@ const realHttp: Http = {
 }
 
 export const realWorld = (): World => ({
+  program: process.execPath,
   clock: realClock,
   gauges: realGauges(process),
   ids: realIds,

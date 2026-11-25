@@ -33,7 +33,7 @@ import {
 import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type Params, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS } from "../tend"
+import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
@@ -1467,6 +1467,57 @@ export const boardStarts = (make: MakeProposingBench): void => {
         "board.garden",
         refused("invalid", 'roles.board cannot take that value: no loaded toolkit declares the component "desks.gone": the closest are desks.plain, desks.wide, desks.drawn'),
       ] as never)
+    })
+  })
+}
+
+export const boardReads = (make: MakeProposingBench): void => {
+  describe("a Tendy reads a board as it shows now", () => {
+    const desks = defineToolkit({
+      id: "desks",
+      name: "Desks",
+      settings: [],
+      secrets: [],
+      tools: {
+        read: {
+          says: "Reads the board of a Tendy by id.",
+          input: { tendy: "string" },
+          onlyReads: true,
+          call: async (tend, input) => {
+            const read = tend.board(input.tendy as TendyId)
+            return read.kind === "board" ? done("regions", read.regions as unknown as Json) : refused("invalid", read.why)
+          },
+        },
+      },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: {},
+      components: {
+        plain: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }],
+        wide: [{ id: "canvas", title: "Canvas", area: { column: 1, row: 1, columns: 12, rows: 2 }, component: "canvas", source: { name: "garden.canvas", params: {} } }],
+      },
+      ended: async () => {},
+    })
+    const reader = defineRole({ id: "reader", tools: ["desks.read"], listens: [], skills: [], settings: [], secrets: [], board: "desks.plain", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const writer = defineRole({ id: "writer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "desks.wide", helpers: [], carries: [], worksIn: { kind: "folder" } })
+
+    test("its own board and a peer's are read as their regions are now, a garden's new start included, and a Tendy it cannot see is refused in words", async () => {
+      const b = await make([desks], [reader, writer])
+      const one = await b.wear("reader")
+      const other = await b.wear("writer")
+      const own = await one.call("desks.read", { tendy: tendyOf(one) })
+      const peer = await one.call("desks.read", { tendy: tendyOf(other) })
+      await b.startFrom(b.home, "reader", "desks.wide")
+      const moved = await one.call("desks.read", { tendy: tendyOf(one) })
+      const unseen = await one.call("desks.read", { tendy: "t-nobody" })
+      expect([own, peer, moved, unseen]).toEqual([
+        done("regions", desks.components.plain!.regions as unknown as Json),
+        done("regions", desks.components.wide!.regions as unknown as Json),
+        done("regions", desks.components.wide!.regions as unknown as Json),
+        refused("invalid", unseenBoardWords("t-nobody" as TendyId)),
+      ])
     })
   })
 }

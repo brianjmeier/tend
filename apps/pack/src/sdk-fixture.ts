@@ -18,6 +18,9 @@ export const SDK_FIXTURE: readonly string[] = [
   "node_modules/typescript/lib/tsc.js",
   "node_modules/typescript/lib/_tsc.js",
   "node_modules/typescript/lib/lib.d.ts",
+  "tests/own/README.md",
+  "tests/own/tsconfig.json",
+  "tests/own/toolkits/greeting/index.ts",
 ]
 
 export const wholeSdk = async (files: Files, root: string): Promise<void> => {

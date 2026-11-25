@@ -31,6 +31,7 @@ import {
   type Control,
   type GardenBoard,
   type GateAnswer,
+  type YourFolder,
   type Reading,
   type Hand,
   type HeldPage,
@@ -89,7 +90,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -152,6 +153,7 @@ export type Garden = RoleBook & Holding & {
   press(garden: TendyId): Tend
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   board(tendy: TendyId): GardenBoard
+  folder(yours: YourFolder): void
   lock(tendy: TendyId): Answer
   proposedName(tendy: TendyId): string | null
   advance(ms: number): Promise<readonly Looked[]>
@@ -184,6 +186,8 @@ const HOST: MachineId = parseMachineId("mac") as MachineId
 
 const HOME = TendyId.spelled("t-home")
 const UNWORN = "unworn" as RoleId
+
+export const FAKE_SDK = "/opt/tend/code"
 
 const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: BOARD_COMPONENTS, ended: async () => {} })
 
@@ -680,6 +684,7 @@ export const garden = (planted: Planted): Garden => {
   }
 
   const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values())
+  const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
   const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOver(tendy))
   const book: RoleBook = {
     role: (role) => roles.get(role) ?? null,
@@ -817,6 +822,8 @@ export const garden = (planted: Planted): Garden => {
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, resolved: resolved ? { by: tend.caller.who, at: at() } : null }
       return answer
     },
+    board: (tend, tendy) => (getTendy(seenBy(roster.roster(), tend.caller.who), tendy) === null ? { kind: "refused", why: unseenBoardWords(tendy) } : { kind: "board", regions: boardOf(tendy).template.regions }),
+    code: async () => codeHere.now,
     threads: (tend) => kept.threads.filter((one) => tend.caller.who.kind === "tendy" && one.tendy === tend.caller.who.tendy),
     listen: async (tend, listener) => {
       const who = tend.caller.who
@@ -1155,6 +1162,9 @@ export const garden = (planted: Planted): Garden => {
     press,
     pressOn,
     board: boardOf,
+    folder: (yours) => {
+      codeHere.now = { ...codeHere.now, yours }
+    },
     lock: (tendy) => {
       const changed = locked(boardOf(tendy), { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
       if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))

@@ -64,6 +64,7 @@ const proposing: MakeProposingBench = async (toolkits, roles) => {
 
 contract.proposals(proposing)
 contract.boardStarts(proposing)
+contract.boardReads(proposing)
 
 const commenting: MakeCommentingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })

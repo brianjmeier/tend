@@ -5,14 +5,14 @@ import { contract, garden, type MakeMakersBench } from "tend/testing"
 
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
-import board, { DRAWN_BY_A_TENDY } from "./index"
+import board, { componentText, DRAWN_BY_A_TENDY } from "./index"
 
 const MINUTE = 60_000
 
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
-const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove"]), role("blind", [])] })
+const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -64,7 +64,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "show", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "show", "threads"])
   })
 })
 
@@ -344,6 +344,42 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
 
   test("threads only reads", () => {
     expect([board.tools.threads.onlyReads, board.tools.reply.onlyReads, board.tools.resolve.onlyReads, board.tools.reopen.onlyReads]).toEqual([true, false, false, false])
+  })
+})
+
+describe("board.component", () => {
+  const regionsOf = (answer: Answer): unknown => (answer.kind === "done" ? new Function(`return ${String(answer.done.component)}`)() : answer)
+
+  test("answers the caller's own board as the text of a component, which reads back as the very regions it shows, a locked change with parameters included", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const before = regionsOf(await drawer.call("board.component", { tendy: tendyOf(drawer.caller.who) }))
+    const proposed = await drawer.call("board.add", { region: "notes", title: "It's the plan", component: "drawn", source: "garden.drawing", params: "drawing=it's plan", ...AREA })
+    const locked = g.lock(tendyOf(drawer.caller.who))
+    const after = regionsOf(await drawer.call("board.component", { tendy: tendyOf(drawer.caller.who) }))
+    const shown = g.board(tendyOf(drawer.caller.who)).template.regions
+    expect([kindOf(proposed), kindOf(locked), shown.find((region) => region.id === "notes")]).toEqual(["done", "done", { id: "notes", title: "It's the plan", area: AREA, component: "drawn", source: { name: "garden.drawing", params: { drawing: "it's plan" } } }] as never)
+    expect([before, after]).toEqual([shown.filter((region) => region.id !== "notes"), shown] as never)
+  })
+
+  test("answers a peer's board by the name the roster lists, and a name no one has is refused in words", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const blind = g.wear("blind")
+    const name = drawer.roster().entries.find((entry) => entry.id === tendyOf(blind.caller.who))!.name
+    const peer = await drawer.call("board.component", { tendy: name })
+    const nobody = await drawer.call("board.component", { tendy: "nobody-here" })
+    expect([regionsOf(peer), whyOf(nobody)]).toEqual([g.board(tendyOf(blind.caller.who)).template.regions, "no Tendy you can see is called nobody-here: name one as garden.peers lists it, or yourself"] as never)
+  })
+
+  test("writes one region to a line, a source with its parameters and a component with its own", () => {
+    expect(componentText([
+      { id: "a", title: null, area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } },
+      { id: "b", title: "B", area: { column: 7, row: 1, columns: 6, rows: 1 }, component: "notes.kind" as never, params: { kind: "done" } },
+    ])).toBe(`[
+  { id: "a", title: null, area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } },
+  { id: "b", title: "B", area: { column: 7, row: 1, columns: 6, rows: 1 }, component: "notes.kind", params: {"kind":"done"} },
+]`)
   })
 })
 

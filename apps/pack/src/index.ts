@@ -74,6 +74,11 @@ const SDK_PARTS: readonly Part[] = [
     keep: /^(package\.json|LICENSE\.txt|ThirdPartyNoticeText\.txt|lib\/_?tsc\.js|lib\/lib(\.[^/]+)?\.d\.ts)$/,
     needs: [MANIFESTED, DECLARATIONS, { found: /^lib\/tsc\.js$/, named: "lib/tsc.js" }, { found: /^lib\/_tsc\.js$/, named: "lib/_tsc.js" }, { found: /^LICENSE\.txt$/, named: "LICENSE.txt" }],
   },
+  {
+    folder: "tests/own",
+    keep: /^(?![^/]+\.test\.ts$|toolkits\/approval\/index\.test\.ts$)/,
+    needs: [SOURCE, { found: /^README\.md$/, named: "README.md" }, { found: /^tsconfig\.json$/, named: "tsconfig.json" }],
+  },
 ]
 
 export const TSC = "node_modules/typescript/lib/tsc.js"
@@ -211,6 +216,9 @@ export const buildNamed = (version: string, digest: string, dirty: boolean): { r
   return { kind: "named", build: named.id }
 }
 
+export const shippedFilesIn = async (files: Files, repo: string): Promise<readonly string[]> =>
+  (await Promise.all(CODE_FOLDERS.map((folder) => filesUnder(files, `${repo}/${folder}`, (path) => !TEST.test(path))))).flat().map((path) => path.slice(repo.length + 1))
+
 export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> => {
   const env = handedOn(world.env, HANDED_ON)
   const changed = await changedOf(world.processes, env, asked.repo)
@@ -226,12 +234,7 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   if (carried.kind === "refused") return carried
   const sdk = await digestOf(world.files, asked.repo, carried.paths)
   const compiles = TARGETS.map(({ folder, target }) => ({ folder, command: daemonCompile(asked.repo, asked.bun, env, build, sdk, target, `${at}/${folder}/${PROGRAM}`) }))
-  const copies: Copy[] = []
-  for (const folder of CODE_FOLDERS) {
-    const from = `${asked.repo}/${folder}`
-    for (const path of await filesUnder(world.files, from, (path) => !TEST.test(path))) copies.push({ from: path, to: `${at}/code/${folder}${path.slice(from.length)}` })
-  }
-  for (const path of carried.paths) copies.push({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` })
+  const copies = [...(await shippedFilesIn(world.files, asked.repo)), ...carried.paths].map((path): Copy => ({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` }))
   return { kind: "planned", plan: { build, at, compiles, copies } }
 }
 

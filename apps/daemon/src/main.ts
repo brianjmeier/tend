@@ -184,6 +184,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
     return { kind: "refused", why: String(error) }
   }
 
+  const held = heldSdkOf(itself, flags.code)
   const composed = await runtime.boot(() =>
     compose({
       world: launchWorld,
@@ -191,7 +192,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       adapters: ADAPTERS,
       helper: { command: helper.program, args: helper.args },
       isolate: runsAgain(itself, [ISOLATE_FLAG]),
-      build: realBuild(`${resolve(flags.under)}/builds`, { modules: { tend: tendSdk }, point: pointsAt(world.files, heldSdkOf(itself, flags.code)) }),
+      build: realBuild(`${resolve(flags.under)}/builds`, { modules: { tend: tendSdk }, point: pointsAt(world.files, held) }),
       report,
       repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env)),
       worktrees: `${resolve(flags.under)}/worktrees`,
@@ -199,6 +200,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       machine,
       under: resolve(flags.under),
       code: resolve(flags.code),
+      sdk: held.root,
       home: launchWorld.env.var("HOME") ?? "/",
       models: NO_MODEL_SETTINGS,
       secrets: fileSecretStore(world.files, `${resolve(flags.under)}/secrets`),

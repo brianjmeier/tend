@@ -69,7 +69,7 @@ const sdkOf = async (bench: FakeWorld): Promise<string> => {
   return digested.kind === "digest" ? digested.digest : digested.why
 }
 
-const SDK_SHIPPED = /^code\/(node_modules|packages|tsconfig\.json)/
+const SDK_SHIPPED = /^code\/(node_modules|packages|tests|tsconfig\.json)/
 
 const SORTED_SDK = [...SDK_FIXTURE].sort()
 
@@ -118,16 +118,16 @@ describe("the build command's plan", () => {
     expect(answer.kind === "planned" ? [answer.plan.build, answer.plan.at, answer.plan.compiles[0]!.command.args[4]] : answer).toEqual([`${NAME}-dirty`, `${OUT}/${NAME}-dirty`, `TEND_BUILT_AS="${NAME}-dirty"`])
   })
 
-  test("the SDK your folder tests against is carried in the code folder laid out as in the tree: its sources without their tests, the tsconfig, the declarations and licences of the type packages, and the least of TypeScript that type-checks; the digest of what is carried is compiled into each daemon", async () => {
+  test("the SDK your folder tests against is carried in the code folder laid out as in the tree: its sources without their tests, the tsconfig, the declarations and licences of the type packages, the least of TypeScript that type-checks, and the examples with their own tests but not the tests of the folder or one that reaches into the daemon; the digest of what is carried is compiled into each daemon", async () => {
     const bench = await benched("")
-    const added = ["packages/tend/src/testing/index.ts", "packages/protocol/src/cases.json", "node_modules/@types/node/ts5.6/index.d.ts", "node_modules/@types/node/LICENSE", "node_modules/typescript/ThirdPartyNoticeText.txt", "node_modules/typescript/lib/lib.es2022.full.d.ts"]
-    const left = ["packages/tend/src/tend.test.ts", "packages/view/src/index.ts", "node_modules/bun-types/docs/api.md", "node_modules/typescript/README.md", "node_modules/typescript/lib/typescript.js", "node_modules/typescript/lib/tsserver.js", "node_modules/typescript/lib/de/diagnosticMessages.generated.json", "apps/daemon/src/main.ts"]
+    const added = ["packages/tend/src/testing/index.ts", "packages/protocol/src/cases.json", "node_modules/@types/node/ts5.6/index.d.ts", "node_modules/@types/node/LICENSE", "node_modules/typescript/ThirdPartyNoticeText.txt", "node_modules/typescript/lib/lib.es2022.full.d.ts", "tests/own/toolkits/notes/index.ts", "tests/own/toolkits/notes/index.test.ts", "tests/own/roles/greeter.ts", "tests/own/toolkits/follow-ups/notes.md"]
+    const left = ["packages/tend/src/tend.test.ts", "packages/view/src/index.ts", "node_modules/bun-types/docs/api.md", "node_modules/typescript/README.md", "node_modules/typescript/lib/typescript.js", "node_modules/typescript/lib/tsserver.js", "node_modules/typescript/lib/de/diagnosticMessages.generated.json", "apps/daemon/src/main.ts", "tests/own/index.test.ts", "tests/own/readme.test.ts", "tests/own/toolkits/approval/index.test.ts", "tests/acceptance/code/roles/builder.ts"]
     for (const path of [...added, ...left]) await bench.files.writeAtomic(`${REPO}/${path}`, encoded(`${path}\n`))
     const carried = [...SDK_FIXTURE, ...added]
     const answer = await planOf(bench.world, ASKED)
     const at = `${OUT}/${NAME}`
     const sdk = await sdkOf(bench)
-    expect(answer.kind === "planned" ? [answer.plan.copies.filter((copy) => !/\/(roles|toolkits)\//.test(copy.to)), answer.plan.compiles.map((one) => one.command)] : answer).toEqual([
+    expect(answer.kind === "planned" ? [answer.plan.copies.filter((copy) => !/\/code\/(roles|toolkits)\//.test(copy.to)), answer.plan.compiles.map((one) => one.command)] : answer).toEqual([
       [...carried].sort().map((path) => ({ from: `${REPO}/${path}`, to: `${at}/code/${path}` })),
       [compileOf("bun-darwin-arm64", "macos-arm64", NAME, sdk), compileOf("bun-linux-x64", "linux-x64", NAME, sdk)],
     ])
@@ -140,6 +140,7 @@ describe("the build command's plan", () => {
     ["TypeScript without its licence", "node_modules/typescript/LICENSE.txt", "/checkout/node_modules/typescript holds no LICENSE.txt as a plain file, so the SDK cannot be carried whole"],
     ["an SDK source folder with no source", "packages/world/src/index.ts", "/checkout/packages/world/src holds no TypeScript source as a plain file, so the SDK cannot be carried whole"],
     ["no tsconfig.json", "tsconfig.json", "/checkout/tsconfig.json is not a plain file, so the SDK cannot be carried whole"],
+    ["examples with no README", "tests/own/README.md", "/checkout/tests/own holds no README.md as a plain file, so the SDK cannot be carried whole"],
   ])("%s is refused in words before anything compiles", async (_named, gone, why) => {
     const bench = await benched("")
     await bench.files.remove(`${REPO}/${gone}`)
@@ -203,7 +204,7 @@ describe("what the build command writes", () => {
     await pack(compiling(bench, null), ASKED)
     const at = `${OUT}/${NAME}`
     expect(tars.map((one) => [one.args, one.cwd, one.env])).toEqual(["macos-arm64", "linux-x64"].map((system) => [["--format", "ustar", "--options", "gzip:!timestamp", "-czf", `${at}/${system}.tar.gz`, "@-"], at, ENV]))
-    expect(new TextDecoder().decode(tars[0]!.stdin).split("\n").filter((line) => !/^\.\/code\/(node_modules|packages|tsconfig\.json)/.test(line)).join("\n")).toBe([
+    expect(new TextDecoder().decode(tars[0]!.stdin).split("\n").filter((line) => !/^\.\/code\/(node_modules|packages|tests|tsconfig\.json)/.test(line)).join("\n")).toBe([
       "#mtree",
       "./tend-daemon type=file mode=0755 uid=0 gid=0 uname=root gname=root time=0.0 contents=macos-arm64/tend-daemon",
       "./code type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",

@@ -372,6 +372,8 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`propose ${tendy} ${edit.kind} ${edit.kind === "add" ? edit.region.id : edit.region}`)
       return done("proposed", "proposal-1")
     },
+    board: () => ({ kind: "refused", why: "no board is read in this test" }),
+    code: async () => ({ sdk: "/code", yours: { kind: "unnamed", from: "here" } }),
     comments: {
       reply: async (by, thread, body) => {
         c.events.push(`reply ${handWords(by)} ${thread} ${body}`)

@@ -16,9 +16,35 @@ import { refusesNothing } from "../../packages/tend/src/index"
 import fixer from "../fixer/index"
 import gardener from "../gardener/index"
 import reviewer from "../reviewer/index"
+import { sdkFilesIn } from "../../apps/pack/src/index"
+import savingToolkit, { whereOf } from "../../toolkits/saving/index"
 import builder from "./index"
 
 const ROOT = resolve(import.meta.dir, "../..")
+const EXAMPLES = "tests/own"
+const SDK_WORDS = ["garden", "tend/testing", "toolkits", "roles", "index.test.ts"]
+const QUOTED = /`([^`]+)`/g
+
+const fieldsOf = (value: unknown): readonly string[] => {
+  if (Array.isArray(value)) return value.flatMap(fieldsOf)
+  if (typeof value !== "object" || value === null) return []
+  return Object.entries(value).flatMap(([key, inner]) => [key, ...fieldsOf(inner)])
+}
+
+const answeredFields = async (): Promise<readonly string[]> => {
+  const answer = await whereOf("/p", { sdk: "/s", yours: { kind: "current", from: "here", folder: "/f", notes: [], roles: [], toolkits: [] } }, async () => [{ file: "x", words: [] }])
+  if (answer.kind !== "done") throw new Error("saving.where refused a loaded folder")
+  return fieldsOf(answer.done)
+}
+
+const carriedExamples = async (): Promise<readonly string[]> => {
+  const carried = await sdkFilesIn(realWorld().files, ROOT)
+  if (carried.kind === "refused") throw new Error(carried.why)
+  return carried.paths.filter((path) => path.startsWith(`${EXAMPLES}/`)).map((path) => path.slice(EXAMPLES.length + 1))
+}
+
+const unknownIn = (body: string, known: { readonly calls: readonly string[]; readonly fields: readonly string[]; readonly examples: readonly string[] }): readonly string[] =>
+  [...body.matchAll(QUOTED)].map((found) => found[1]!).filter((word) => !known.calls.includes(word) && !known.fields.includes(word) && !known.examples.includes(word) && !SDK_WORDS.includes(word))
 const BUILDER = RoleId.spelled("builder")
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
@@ -83,15 +109,15 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(builder.listens).toEqual([])
   })
 
-  test("it pages its board, answers the person's comments on its pages, and proposes changes with board.add, board.show, board.move and board.remove, and picks no lock, discard or drop", () => {
+  test("it pages its board, answers the person's comments on its pages, proposes changes with board.add, board.show, board.move and board.remove, reads a board as a component's text, and picks no lock, discard or drop", () => {
     const picked: readonly string[] = builder.tools
-    expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove"], []])
+    expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"], []])
   })
 
-  test("it has three skills, and each names only calls the role picks or holds from the garden toolkit", () => {
+  test("it has four skills, and each names only calls the role picks or holds from the garden toolkit", () => {
     const picked: readonly string[] = [...builder.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = builder.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
-    expect(unpicked).toEqual([["pull-requests", []], ["fixing", []], ["delegating", []]])
+    expect(unpicked).toEqual([["pull-requests", []], ["fixing", []], ["delegating", []], ["saving", []]])
   })
 
   test("it asks the person through Tend, and withdraws its own ask; its skills say to ask only when a question the person must answer blocks the work", () => {
@@ -138,4 +164,17 @@ test("its delegating skill says what each place is for, and writes no flow into 
     const mailed = await tend.call("messages.mail", { to: name, body: "the test is in the shelf module" })
     expect([started.kind, helper.role, mailed.kind, g.record().mails.at(-1)?.to]).toEqual(["done", "builder", "done", helper.tendy] as never)
   })
+
+  test("its saving skill writes in code only calls it picks, fields saving.where answers, files the app carries among the examples, and the folders and test words of the SDK; it names no absolute path", async () => {
+    const body = builder.skills.find((skill) => skill.name === "saving")?.body ?? ""
+    const known = { calls: builder.tools as readonly string[], fields: await answeredFields(), examples: await carriedExamples() }
+    const named = [...body.matchAll(QUOTED)].map((found) => found[1]!)
+    expect([unknownIn(body, known), named.filter((word) => word.startsWith("/") || word.startsWith("~")), named.filter((word) => word.includes("/") && word.endsWith(".ts")).length > 0]).toEqual([[], [], true])
+    expect(Object.keys(savingToolkit.tools).map((tool) => `saving.${tool}`).filter((call) => !builder.tools.includes(call as never))).toEqual([])
+  }, 60_000)
+
+  test("a skill that names a file the app does not carry, an answer field saving.where does not give, or a call the Builder does not pick, is told each", async () => {
+    const known = { calls: builder.tools as readonly string[], fields: await answeredFields(), examples: await carriedExamples() }
+    expect(unknownIn("Read `toolkits/notes/index.ts`, then `index.test.ts`, `toolkits/approval/index.test.ts`, `examplesFolder` and `pr.merge`.", known)).toEqual(["toolkits/approval/index.test.ts", "examplesFolder", "pr.merge"])
+  }, 60_000)
 })

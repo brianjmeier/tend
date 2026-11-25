@@ -890,6 +890,8 @@ export type FakeWorld = {
   readonly lines: FakeLines
 }
 
+export const FAKE_PROGRAM = "/opt/tend/tend-daemon"
+
 export const fakeWorld = (startsAt: number): FakeWorld => {
   const clock = manualClock(startsAt)
   const gauges = fakeGauges()
@@ -901,7 +903,7 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
   const lines = fakeLines()
   const http: FakeHttp = { ...scripted, send: (request, signal) => (request.socket === null ? scripted.send(request, signal) : sockets.send(request, signal)) }
   return {
-    world: { clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: seededCryptography(seededRandom(1n)), env, processes, files, http, sockets, lines },
+    world: { program: FAKE_PROGRAM, clock, gauges, ids: seqIds(), random: seededRandom(0n), crypto: seededCryptography(seededRandom(1n)), env, processes, files, http, sockets, lines },
     clock,
     gauges,
     env,

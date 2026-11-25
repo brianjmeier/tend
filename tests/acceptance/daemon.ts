@@ -107,6 +107,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
     machine,
     under,
     code: code.folder,
+    sdk: new URL("../..", import.meta.url).pathname.replace(/\/$/, ""),
     home: HOME_FOLDER,
     models: NO_MODEL_SETTINGS,
     secrets: fakeSecretStore(),

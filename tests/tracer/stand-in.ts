@@ -57,6 +57,7 @@ const WAIT = /^wait until stopped$/i
 const WAIT_SILENT = /^wait in silence until stopped$/i
 const MCP_PROXY_SEARCH = /^search the MCP tools for "([^"]*)"$/i
 const MCP_PROXY_CALL = /^call the MCP tool (\S+) with (\{.*\})$/i
+const TEND_CALL = /^call the Tend tool (\S+) with (\{.*\})$/i
 
 const USAGE = /^say your usage$/i
 
@@ -425,6 +426,13 @@ const main = async (): Promise<void> => {
     return `The MCP tool answered: ${answered.text}`
   }
 
+  const calledTend = async (call: string, input: string): Promise<string> => {
+    const answered = await called(call.replace(".", "_"), fieldsOf(JSON.parse(input)))
+    if (answered.kind === "missing") return `I have no ${call} tool, so I called nothing.`
+    if (answered.kind === "refused") return `The Tend call was refused: ${answered.why}`
+    return `Tend answered: ${JSON.stringify(answered.said)}`
+  }
+
   const replyTo = async (text: string, thing: string | null, line: string | null, question: string | null): Promise<string> => {
     const check = CHECK_ID.exec(text)?.[1] ?? null
     if (check !== null) return judgedCheck(check, text)
@@ -436,6 +444,8 @@ const main = async (): Promise<void> => {
     if (mcpProxySearch !== null) return searchedMcpProxy(mcpProxySearch[1]!)
     const mcpProxyCall = MCP_PROXY_CALL.exec(text.trim())
     if (mcpProxyCall !== null) return calledMcpProxy(mcpProxyCall[1]!, mcpProxyCall[2]!)
+    const tendCall = TEND_CALL.exec(text.trim())
+    if (tendCall !== null) return calledTend(tendCall[1]!, tendCall[2]!)
     const give = GIVE.exec(text.trim())
     if (give !== null) return gave(give[1]!, give[2]!)
     const skill = SKILL_ASKED.exec(text.trim())?.[1] ?? null
