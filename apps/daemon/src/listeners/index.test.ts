@@ -539,6 +539,21 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await d.stop()
   })
 
+  test("a then that ends in a crash after the daemon stopped is not a failure: nothing is reported and its Tendy is not told", async () => {
+    const t = tallied()
+    const cut: { now: (() => void) | null } = { now: null }
+    t.then = () =>
+      new Promise((_resolve, reject) => {
+        cut.now = () => reject(new Error("the call was cancelled: the daemon is stopping"))
+      })
+    const d = await daemonOf(tallyCode(t))
+    await stepped(d, MINUTE)
+    await d.stop()
+    cut.now?.()
+    await settle()
+    expect([cut.now !== null, d.reports, d.told]).toEqual([true, [], []])
+  })
+
   test("a then that throws is reported with the tool and the listener, and the listener looks again at its next due time", async () => {
     const t = tallied()
     t.then = async () => {

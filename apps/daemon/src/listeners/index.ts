@@ -233,6 +233,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   }
 
   const failed = (unit: Listening, what: string, error: unknown): void => {
+    if (stopped) return
     report(`the listener ${titleOf(unit)} ${what}`, error)
     const looker = unit.looker
     if (!units.has(unit.key)) return
