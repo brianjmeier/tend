@@ -1,0 +1,166 @@
+import { describe, expect, test } from "bun:test"
+
+import { defineRole, done, type Answer, type Hand, type Json, type Tend, type TendyId, type View } from "tend"
+import { garden } from "tend/testing"
+
+import builder from "../../../../roles/builder/index"
+import fixer from "../../../../roles/fixer/index"
+import gardener from "../../../../roles/gardener/index"
+import reviewer from "../../../../roles/reviewer/index"
+import gardenToolkit from "../../../../toolkits/garden/index"
+import github from "../../../../toolkits/github/index"
+import messagesToolkit from "../../../../toolkits/messages/index"
+import pr from "../../../../toolkits/pr/index"
+import review from "../../../../toolkits/review/index"
+import tendyToolkit from "../../../../toolkits/tendy/index"
+import planner from "../../roles/planner"
+import approval, { approvedLetter } from "../approval/index"
+import reviewLoop, { approvedUnpulledLetter, changesLetter } from "../review-loop/index"
+import project, { approvalOf, ASKED_FIRST, briefOf, buildingWords, NO_TICKETS } from "./index"
+
+const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["project", "review-loop"], worksIn: { kind: "folder" } })
+
+const PLAN = "The kitchen gets a shelf, a lamp and a hook."
+
+const TICKETS = ["Build the shelf.", "Build the lamp.", "Build the hook."]
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+  return tend.caller.who.tendy
+}
+
+const startedOf = (answer: Answer): TendyId => {
+  if (answer.kind !== "done") throw new Error(`not started: ${JSON.stringify(answer)}`)
+  return String(answer.done["started"]) as TendyId
+}
+
+const kindOf = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+
+const pressIn = (view: View): { readonly label: string; readonly tool: string; readonly input: Json } | null => {
+  if (view.kind === "press") return { label: view.label, tool: view.tool, input: view.input }
+  if (view.kind === "card" || view.kind === "stack") return view.items.map(pressIn).find((one) => one !== null) ?? null
+  return null
+}
+
+const projectGarden = async () => {
+  const g = garden({ toolkits: [review, reviewLoop, project, approval, github, pr, gardenToolkit, tendyToolkit, messagesToolkit], roles: [gardener, LEAD, planner, builder, reviewer, fixer] })
+  const lead = g.wear("lead")
+  const head = idOf(lead)
+  const started = startedOf(await lead.call("project.start", { brief: "Plan the kitchen." }))
+  const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null
+  const plan = (plan: string, tickets: readonly string[]): Promise<Answer> => g.tendOf(started).call("project.plan", { plan, tickets: [...tickets] })
+  const approve = async (): Promise<Answer> => {
+    const drawn = g.record().draws.filter((one) => one.on === started).at(-1)
+    const press = drawn === undefined ? null : pressIn(drawn.view as View)
+    if (drawn === undefined || press === null) throw new Error("no press is drawn on the planner's board")
+    return g.pressOn(started, { region: drawn.region, at: 0, ...press })
+  }
+  const builders = () => g.record().starts.filter((one) => one.role === "builder")
+  const reviewers = () => g.record().starts.filter((one) => one.role === "reviewer")
+  const mailsTo = (to: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
+  return { g, lead, head, planner: started, entry, plan, approve, builders, reviewers, mailsTo }
+}
+
+describe("project.start, the one call the head of a project garden makes", () => {
+  test("it starts a planner inside the caller's garden on the brief, holding project.plan; a planner started without it holds none and is refused the call", async () => {
+    const { g, head, planner: started, entry } = await projectGarden()
+    const bare = g.wear("planner")
+    const holds = (id: TendyId) => g.holds(entry(id)!).tools.map((one) => one.call)
+    expect([entry(started)?.role, entry(started)?.parent, g.record().starts[0]?.brief, holds(started).includes("project.plan" as never), holds(idOf(bare)).includes("project.plan" as never), kindOf(await bare.call("project.plan", { plan: PLAN, tickets: TICKETS }))]).toEqual([
+      "planner",
+      head,
+      "Plan the kitchen.",
+      true,
+      false,
+      "denied: planner does not pick project.plan",
+    ] as never)
+  })
+})
+
+describe("project.plan, the planner's plan handed in", () => {
+  test("a plan the person has not approved starts nothing: its whole text is put up on the planner's board with the Approval toolkit's press, and the planner is told to wait", async () => {
+    const { g, planner: started, plan, builders } = await projectGarden()
+    const answer = await plan(PLAN, TICKETS)
+    const drawn = g.record().draws.filter((one) => one.on === started).map((one) => [one.made, pressIn(one.view as View)])
+    expect([answer, drawn, builders()]).toEqual([
+      { kind: "done", done: { asked: ASKED_FIRST } },
+      [[{ kind: "toolkit", toolkit: "approval" }, { label: "Approve", tool: "approval.approve", input: { what: approvalOf(PLAN, TICKETS) } }]],
+      [],
+    ] as never)
+  })
+
+  test("a plan of three tickets the person approved gives three Builders, once each, though the planner hands the same plan in twice: each started through the review loop with its ticket and the plan", async () => {
+    const { g, head, plan, approve, builders, entry, planner: started } = await projectGarden()
+    await plan(PLAN, TICKETS)
+    const approved = await approve()
+    const [first, second] = [await plan(PLAN, TICKETS), await plan(PLAN, TICKETS)]
+    const holds = (id: TendyId) => g.holds(entry(id)!).tools.map((one) => one.call)
+    const told = await g.tendOf(started).told(started)
+    const said = told.kind === "told" ? told.told.said.map((line) => line.line) : []
+    expect([kindOf(approved), said, first, second, builders().map((one) => one.brief)]).toEqual(["done", [approvedLetter(approvalOf(PLAN, TICKETS))], done("building", buildingWords(3)), done("building", buildingWords(0)), TICKETS.map((ticket) => briefOf(PLAN, ticket))] as never)
+    expect(builders().map((one) => [entry(one.tendy)?.parent, holds(one.tendy).includes("review-loop.handIn" as never)])).toEqual(TICKETS.map(() => [head, true]) as never)
+  })
+
+  test("two hand-ins of the approved plan in the same moment start three Builders, not six", async () => {
+    const { plan, approve, builders } = await projectGarden()
+    await plan(PLAN, TICKETS)
+    await approve()
+    await Promise.all([plan(PLAN, TICKETS), plan(PLAN, TICKETS)])
+    expect(builders().length).toBe(3)
+  })
+
+  test("a plan changed since the person approved it starts nothing, and is put up for approval again", async () => {
+    const { g, planner: started, plan, approve, builders } = await projectGarden()
+    await plan(PLAN, TICKETS)
+    await approve()
+    const changed = [...TICKETS, "Build the rack."]
+    const answer = await plan(PLAN, changed)
+    const last = g.record().draws.filter((one) => one.on === started).at(-1)
+    expect([answer, builders(), last === undefined ? null : pressIn(last.view as View)?.input]).toEqual([{ kind: "done", done: { asked: ASKED_FIRST } }, [], { what: approvalOf(PLAN, changed) }] as never)
+  })
+
+  test("a plan with no tickets is refused in words, and nothing is put up", async () => {
+    const { g, planner: started, plan } = await projectGarden()
+    expect([kindOf(await plan(PLAN, [])), g.record().draws.filter((one) => one.on === started)]).toEqual([`invalid: ${NO_TICKETS}`, []])
+  })
+})
+
+describe("each Builder of the plan is reviewed apart from the others", () => {
+  test("each Builder's hand-in starts its own Reviewer, which reads only that Builder's work, and a verdict reaches only its own Builder", async () => {
+    const { g, plan, approve, builders, reviewers, mailsTo, entry } = await projectGarden()
+    await plan(PLAN, TICKETS)
+    await approve()
+    await plan(PLAN, TICKETS)
+    const built = builders().map((one) => one.tendy)
+    for (const [at, tendy] of built.entries()) await g.tendOf(tendy).call("review-loop.handIn", { words: `Ticket ${at + 1} is built.`, pullRequest: "none" })
+    const read = []
+    for (const one of reviewers()) read.push(await g.tendOf(one.tendy).call("review.work", {}))
+    const [shelf, lamp] = reviewers().map((one) => one.tendy)
+    await g.tendOf(shelf!).call("review.post", { verdict: "ask for changes", words: "The shelf drops the lid." })
+    await g.tendOf(lamp!).call("review.post", { verdict: "approve", words: "The lamp is lit." })
+    expect([read.map((one) => (one.kind === "done" ? one.done["work"] : one.kind)), built.map(mailsTo), built.map((tendy) => entry(tendy)?.role)]).toEqual([
+      ["Ticket 1 is built.", "Ticket 2 is built.", "Ticket 3 is built."],
+      [[changesLetter("The shelf drops the lid.")], [approvedUnpulledLetter("The lamp is lit.")], []],
+      ["builder", "fixer", "builder"],
+    ] as never)
+  })
+})
+
+describe("the head of a project garden", () => {
+  test("takes one turn, the one that starts the project: nothing mails it, asks it, or names it, from the plan's approval to its Builders' reviews", async () => {
+    const { g, head, plan, approve, builders, reviewers, mailsTo } = await projectGarden()
+    g.endTurn(head)
+    await plan(PLAN, TICKETS)
+    await approve()
+    await plan(PLAN, TICKETS)
+    for (const one of builders()) await g.tendOf(one.tendy).call("review-loop.handIn", { words: "Built.", pullRequest: "none" })
+    for (const one of reviewers()) {
+      await g.tendOf(one.tendy).call("review.work", {})
+      await g.tendOf(one.tendy).call("review.post", { verdict: "approve", words: "Checked." })
+    }
+    await g.advance(10 * 60_000)
+    await g.acted()
+    const namesHead = (by: Hand): boolean => by.kind === "tendy" && by.tendy === head
+    expect([builders().length, mailsTo(head), g.record().asks.filter((one) => one.from === head), g.record().mails.filter((one) => namesHead(one.by)).length, g.record().roleChanges.filter((one) => namesHead(one.by)).length]).toEqual([3, [], [], 0, 0])
+  })
+})
