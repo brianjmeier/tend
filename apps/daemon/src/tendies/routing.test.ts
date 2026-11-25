@@ -59,7 +59,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const choices = models({ world: fake.world, writer: opened.writer, ladders: () => ladders, gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => credentials })
   const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
-    const moved = await ran.replace(tendy, to, handover, "all")
+    const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, () => {})
   const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), machine: localMachine(), entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can, limits) => { talks.open(tendy, running, can, limits) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
@@ -113,7 +113,7 @@ describe("a Tendy is moved when its route is spent", () => {
     b.program.play([{ kind: "say", text: "carried on" }])
     await b.say("build it")
     const plans = b.program.launches()
-    expect([routes(b.program), plans[1]?.resume?.kind, b.ran.live(TENDY)?.home, b.ran.live(TENDY)?.leftFrom]).toEqual([[ONE, TWO], "continue", ONE, ONE])
+    expect([routes(b.program), plans[1]?.resume?.kind, b.ran.live(TENDY)?.built.home, b.ran.live(TENDY)?.leftFrom]).toEqual([[ONE, TWO], "continue", ONE, ONE])
     expect((await b.rows()).map((row) => said(row))).toEqual([
       { kind: "person", words: "build it", id: null, files: [], how: { kind: "typed" } },
       "stand-in → stand-in: Tend moved this conversation from stand-in on the account one to stand-in on the account two: stand-in on the account one is spent.",

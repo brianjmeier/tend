@@ -98,7 +98,7 @@ describe("runs", () => {
     const launched = await kept.launch({ tendy: BUILDER, worktree, skills: [], brief: "", route: ONE, home: ONE, resume: null, history: "new", programTools: "all" })
     if (launched.kind !== "launched") throw new Error(launched.why)
     await settle(() => kept.live(BUILDER)?.token !== null)
-    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED, "all")
+    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED)
     if (moved.kind !== "launched") throw new Error(moved.why)
     await kept.end(BUILDER, { kind: "tend" })
     const again = await kept.launch({ tendy: BUILDER, worktree, skills: [], brief: "", route: ONE, home: ONE, resume: HELD_ON_STAND_IN("conversation-id-2"), history: "kept", programTools: "all" })
@@ -132,7 +132,7 @@ describe("runs", () => {
     const LOOSE: Route = { ...STAND_IN, program: loose.name }
     const { runtime, kept } = listing(fake.world, [holding, loose], [fakeEntry(holding, HERE), fakeEntry(loose, HERE)], true)
     const launched = await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new", programTools: "none" })
-    const moved = await kept.replace(BUILDER, LOOSE, CONVERSATION_HANDED, "none")
+    const moved = await kept.replace(BUILDER, LOOSE, CONVERSATION_HANDED)
     const refused = await kept.launch({ tendy: OTHER, worktree: null, skills: [], brief: "", route: LOOSE, home: LOOSE, resume: null, history: "new", programTools: "none" })
     const words = "loose cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out"
     expect([launched.kind, holding.launches().map((plan) => plan.programTools), moved, refused, loose.launches().length]).toEqual(["launched", ["none"], { kind: "refused", why: words }, { kind: "refused", why: words }, 0])
@@ -152,13 +152,18 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
-  test("a move launches with what the Tendy's role holds when it moves, not what its last run was launched with", async () => {
+  test("a reopen and a move build their plan from what the launch was built from: its role's answer, its skills and its guidance are the launch's", async () => {
     const fake = fakeWorld(FAKE_START)
-    const holding = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
-    const { runtime, kept } = listing(fake.world, [holding], [fakeEntry(holding, HERE)], true)
-    await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new", programTools: "all" })
-    const moved = await kept.replace(BUILDER, { ...STAND_IN, model: ModelId.spelled("other") }, CONVERSATION_HANDED, "none")
-    expect([moved.kind, holding.launches().map((plan) => plan.programTools)]).toEqual(["launched", ["all", "none"]])
+    const inner = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
+    const program: Program = { ...inner, launch: async (plan, signal) => (plan.resume !== null ? { kind: "invalid", why: "no conversation found" } : inner.launch(plan, signal)) }
+    const { runtime, kept } = composed(fake.world, program, true)
+    const reading = { name: SkillName.spelled("reading"), body: "Read only the lines you are asked about." }
+    const built = { worktree: null, skills: [reading], brief: "read it", route: ONE, home: ONE, history: "kept", programTools: "none" } as const
+    await kept.launch({ ...built, tendy: OTHER, resume: null })
+    await kept.launch({ ...built, tendy: BUILDER, resume: HELD_ON_STAND_IN("lost") })
+    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED)
+    const [launched, reopened, onTwo] = inner.launches().map((plan) => ({ programTools: plan.programTools, skills: plan.skills, guidance: plan.guidance }))
+    expect([moved.kind, inner.launches().map((plan) => plan.route), reopened, onTwo]).toEqual(["launched", [ONE, ONE, TWO], launched, launched])
     await runtime.dispose()
   })
 
@@ -246,7 +251,7 @@ describe("runs", () => {
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null, history: "new", programTools: "all" })
-    expect([program.launches()[0]!.route, kept.live(BUILDER)?.home, kept.live(BUILDER)?.leftFrom]).toEqual([ONE, ONE, null])
+    expect([program.launches()[0]!.route, kept.live(BUILDER)?.built.home, kept.live(BUILDER)?.leftFrom]).toEqual([ONE, ONE, null])
     await runtime.dispose()
   })
 
@@ -256,7 +261,7 @@ describe("runs", () => {
     const { runtime, kept } = composed(fake.world, program, true)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "build it", route: TWO, home: ONE, resume: HELD_ON_STAND_IN("conversation-kept"), history: "kept", programTools: "all" })
     const plan = program.launches()[0]!
-    expect([plan.route, plan.resume, plan.guidance.items.at(-1), kept.live(BUILDER)?.home, kept.live(BUILDER)?.leftFrom]).toEqual([TWO, { kind: "continue", token: resumeToken("conversation-kept") }, "Your brief: build it", ONE, ONE])
+    expect([plan.route, plan.resume, plan.guidance.items.at(-1), kept.live(BUILDER)?.built.home, kept.live(BUILDER)?.leftFrom]).toEqual([TWO, { kind: "continue", token: resumeToken("conversation-kept") }, "Your brief: build it", ONE, ONE])
     await runtime.dispose()
   })
 
@@ -318,16 +323,16 @@ describe("runs", () => {
     await settle(() => kept.live(BUILDER)?.token !== null)
     const first = kept.live(BUILDER)!
     const oldToken = program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
-    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED, "all")
+    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED)
     if (moved.kind !== "launched") throw new Error(moved.why)
     await settle(() => seen.some((event) => event.kind === "exited"))
     const plan = program.launches()[1]!
     const now = kept.live(BUILDER)!
     expect([plan.route, plan.resume, plan.cwd, plan.guidance.items.at(-1)]).toEqual([TWO, { kind: "continue", token: first.token! }, program.launches()[0]!.cwd, "Your brief: build it"])
-    expect([now.id, now.home, now.leftFrom, kept.all().find((run) => run.id === first.id)?.ended?.why]).toEqual([moved.run, ONE, ONE, { kind: "replaced", by: moved.run }])
+    expect([now.id, now.built.home, now.leftFrom, kept.all().find((run) => run.id === first.id)?.ended?.why]).toEqual([moved.run, ONE, ONE, { kind: "replaced", by: moved.run }])
     expect([kept.holder(oldToken), kept.holder(plan.mcp.env[TOKEN_VARIABLE]!)]).toEqual([null, BUILDER])
-    const back = await kept.replace(BUILDER, ONE, CONVERSATION_HANDED, "all")
-    expect([back.kind, kept.live(BUILDER)?.home, kept.live(BUILDER)?.leftFrom]).toEqual(["launched", ONE, null])
+    const back = await kept.replace(BUILDER, ONE, CONVERSATION_HANDED)
+    expect([back.kind, kept.live(BUILDER)?.built.home, kept.live(BUILDER)?.leftFrom]).toEqual(["launched", ONE, null])
     await runtime.dispose()
   })
 
@@ -346,14 +351,14 @@ describe("runs", () => {
     await settle(() => kept.live(BUILDER)?.token !== null)
     const before = kept.live(BUILDER)!
     listed = [{ ...fakeEntry(program, HERE), on: false }]
-    const turnedOff = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED, "all")
+    const turnedOff = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED)
     expect([turnedOff, kept.live(BUILDER), program.launches().length, owed]).toEqual([
       { kind: "refused", why: "the program stand-in is turned off: turn it on under Programs in the garden's settings" },
       before,
       1,
       [],
     ])
-    expect((await kept.replace(TendyId.spelled("t-nobody"), TWO, CONVERSATION_HANDED, "all")).kind).toBe("refused")
+    expect((await kept.replace(TendyId.spelled("t-nobody"), TWO, CONVERSATION_HANDED)).kind).toBe("refused")
     await runtime.dispose()
   })
 
@@ -365,7 +370,7 @@ describe("runs", () => {
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "build it", route: ONE, home: ONE, resume: null, history: "new", programTools: "all" })
     await settle(() => kept.live(BUILDER)?.token !== null)
     const before = kept.live(BUILDER)!
-    const moved = await kept.replace(BUILDER, { ...TWO, program: pi.name }, CONVERSATION_HANDED, "all")
+    const moved = await kept.replace(BUILDER, { ...TWO, program: pi.name }, CONVERSATION_HANDED)
     if (moved.kind !== "launched") throw new Error(moved.why)
     const plan = pi.launches()[0]!
     expect([plan.resume, plan.guidance.items.at(-1), kept.all().find((run) => run.id === before.id)?.ended?.why, owed]).toEqual([
@@ -382,7 +387,7 @@ describe("runs", () => {
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
     const { runtime, kept, owed } = composed(fake.world, program, false)
     await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: null, history: "new", programTools: "all" })
-    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED, "all")
+    const moved = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED)
     if (moved.kind !== "launched") throw new Error(moved.why)
     expect([program.launches()[1]!.resume, owed]).toEqual([null, [{ tendy: BUILDER, why: { kind: "unnamed", on: program.name }, folder: `/under/runs/${moved.run}` }]])
     await runtime.dispose()

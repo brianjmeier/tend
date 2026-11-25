@@ -70,7 +70,7 @@ export const routing = (options: RoutingOptions): Routing => {
     for (const one of woken) inOrder(() => rang(one))
   })
 
-  const standingOf = (run: RunRecord): Placed => ({ route: run.plan.route, startedHere: sameRoute(run.plan.route, run.home) })
+  const standingOf = (run: RunRecord): Placed => ({ route: run.plan.route, startedHere: sameRoute(run.plan.route, run.built.home) })
 
   const holding = (tendy: TendyId, until: Until | null): void => {
     const was = holds.get(tendy) ?? null

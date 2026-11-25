@@ -40,13 +40,13 @@ export type Launching = {
 
 export type History = "new" | "kept" | "wentBack"
 
-export type RunRecord = Run & { readonly home: Route; readonly leftFrom: Route | null }
+export type RunRecord = Run & { readonly built: Launching; readonly leftFrom: Route | null }
 
 export type Launched = { readonly kind: "launched"; readonly run: RunId } | { readonly kind: "refused"; readonly why: string }
 
 export type Runs = {
   launch(launching: Launching): Promise<Launched>
-  replace(tendy: TendyId, to: Route, handover: Handover, programTools: ProgramTools): Promise<Launched>
+  replace(tendy: TendyId, to: Route, handover: Handover): Promise<Launched>
   live(tendy: TendyId): RunRecord | null
   end(tendy: TendyId, by: Hand): Promise<void>
   holder(credential: string): TendyId | null
@@ -115,7 +115,7 @@ export const runs = (options: RunsOptions): Runs => {
     return folder
   }
 
-  const planFor = async (run: RunId, launching: Launching, token: string, program: Program, going: Continuing): Promise<LaunchPlan> => {
+  const planFor = async (run: RunId, launching: Launching, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
     const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
     if (launching.worktree === null) await world.files.createDirAll(cwd)
     const guidance = tendGuidance()
@@ -126,7 +126,7 @@ export const runs = (options: RunsOptions): Runs => {
       skills: launching.programTools === "none" ? [] : launching.skills,
       route: launching.route,
       ...helpers(token, program),
-      resume: resumeOf(going),
+      resume,
       programTools: launching.programTools,
     }
   }
@@ -158,11 +158,11 @@ export const runs = (options: RunsOptions): Runs => {
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      return opening(id, tendy, program, await planFor(id, launching, token, program, going), token, launching.home, sameRoute(launching.route, launching.home) ? null : launching.home, owedOf(launching.history, going))
+      return opening(id, program, launching, resumeOf(going), token, sameRoute(launching.route, launching.home) ? null : launching.home, owedOf(launching.history, going))
     })
   }
 
-  const replace = async (tendy: TendyId, to: Route, handover: Handover, programTools: ProgramTools): Promise<Launched> => {
+  const replace = async (tendy: TendyId, to: Route, handover: Handover): Promise<Launched> => {
     const was = live(tendy)
     if (was === null) return { kind: "refused", why: `${tendy} has no live run to move` }
     if (starting.has(tendy)) return { kind: "refused", why: `${tendy} is being launched already` }
@@ -175,8 +175,7 @@ export const runs = (options: RunsOptions): Runs => {
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      const plan: LaunchPlan = { ...was.plan, folder: await folderOf(id), route: to, ...helpers(token, program), resume: resumeOf(going), programTools }
-      const launched = await opening(id, tendy, program, plan, token, was.home, sameRoute(to, was.home) ? null : was.plan.route, whyOf(going))
+      const launched = await opening(id, program, { ...was.built, route: to }, resumeOf(going), token, sameRoute(to, was.built.home) ? null : was.plan.route, whyOf(going))
       if (launched.kind === "launched") {
         update(was.id, (record) => ({ ...record, ended: { at: nowAt(world.clock), why: { kind: "replaced", by: id } } }))
         enders.get(was.id)?.({ kind: "replaced", by: id })
@@ -185,32 +184,32 @@ export const runs = (options: RunsOptions): Runs => {
     })
   }
 
-  const opening = async (id: RunId, tendy: TendyId, program: Program, plan: LaunchPlan, token: string, home: Route, leftFrom: Route | null, why: HandOffWhy | null): Promise<Launched> => {
-    const unfit = programToolsRefusal(plan.programTools, program)
+  const opening = async (id: RunId, program: Program, built: Launching, resume: LaunchPlan["resume"], token: string, leftFrom: Route | null, why: HandOffWhy | null): Promise<Launched> => {
+    const unfit = programToolsRefusal(built.programTools, program)
     if (unfit !== null) return { kind: "refused", why: unfit }
-    const launched = await started(id, tendy, program, plan, token, home, leftFrom)
-    if (launched.kind === "not-started" && plan.resume !== null) return reopened(tendy, program, plan, home, leftFrom, launched.why)
+    const plan = await planFor(id, built, token, program, resume)
+    const launched = await started(id, program, built, plan, token, leftFrom)
+    if (launched.kind === "not-started" && plan.resume !== null) return reopened(program, built, plan.route.program, leftFrom, launched.why)
     if (launched.kind === "not-started") return { kind: "refused", why: `${program.name} did not start: ${launched.why}` }
-    if (launched.kind === "launched" && why !== null) await fresh(tendy, why, plan.folder)
+    if (launched.kind === "launched" && why !== null) await fresh(built.tendy, why, plan.folder)
     return launched
   }
 
-  const reopened = async (tendy: TendyId, program: Program, was: LaunchPlan, home: Route, leftFrom: Route | null, why: string): Promise<Launched> => {
+  const reopened = async (program: Program, built: Launching, on: ProgramName, leftFrom: Route | null, why: string): Promise<Launched> => {
     const id = RunId.spelled(`run-${world.ids.mint()}`)
-    const token = credential()
-    const plan: LaunchPlan = { ...was, folder: await folderOf(id), ...helpers(token, program), resume: null }
-    return opening(id, tendy, program, plan, token, home, leftFrom, { kind: "unreopened", on: was.route.program, why })
+    return opening(id, program, built, null, credential(), leftFrom, { kind: "unreopened", on, why })
   }
 
-  const reopenAfter = (tendy: TendyId, program: Program, plan: LaunchPlan, home: Route, leftFrom: Route | null): void => {
-    void held(tendy, () => reopened(tendy, program, plan, home, leftFrom, "it ended before its first turn"))
+  const reopenAfter = (program: Program, built: Launching, on: ProgramName, leftFrom: Route | null): void => {
+    void held(built.tendy, () => reopened(program, built, on, leftFrom, "it ended before its first turn"))
       .then((launched) => {
-        if (launched.kind === "refused") report(`launching ${tendy} on a new conversation after ${program.name} could not reopen its own`, new Error(launched.why))
+        if (launched.kind === "refused") report(`launching ${built.tendy} on a new conversation after ${program.name} could not reopen its own`, new Error(launched.why))
       })
-      .catch((error: unknown) => report(`launching ${tendy} on a new conversation after ${program.name} could not reopen its own`, error))
+      .catch((error: unknown) => report(`launching ${built.tendy} on a new conversation after ${program.name} could not reopen its own`, error))
   }
 
-  const started = async (id: RunId, tendy: TendyId, program: Program, plan: LaunchPlan, token: string, home: Route, leftFrom: Route | null): Promise<Started> => {
+  const started = async (id: RunId, program: Program, built: Launching, plan: LaunchPlan, token: string, leftFrom: Route | null): Promise<Started> => {
+    const tendy = built.tendy
     const outcome = Promise.withResolvers<Started>()
     ownTask(scope, `the run ${id} of ${tendy}`, report, async (signal) => {
       const replaced = new AbortController()
@@ -222,7 +221,7 @@ export const runs = (options: RunsOptions): Runs => {
         outcome.resolve({ kind: "not-started", why: launched.why })
         return
       }
-      records.push({ id, tendy, plan, startedAt: nowAt(world.clock), token: null, ended: null, home, leftFrom })
+      records.push({ id, tendy, plan, startedAt: nowAt(world.clock), token: null, ended: null, built, leftFrom })
       let exit: RunEnd = { kind: "exited", code: null }
       let turned = false
       const finished = Promise.withResolvers<void>()
@@ -274,7 +273,7 @@ export const runs = (options: RunsOptions): Runs => {
         over.delete(id)
         finished.resolve()
       }
-      if (plan.resume !== null && !signal.aborted && exit.kind === "exited" && !turned) reopenAfter(tendy, program, plan, home, leftFrom)
+      if (plan.resume !== null && !signal.aborted && exit.kind === "exited" && !turned) reopenAfter(program, built, plan.route.program, leftFrom)
     })
     return outcome.promise
   }
