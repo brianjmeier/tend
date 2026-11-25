@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, ListenerId, refused, ToolkitId, type Answer, type GatedCall, type Json, type RoleId, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, ListenerId, queued, refused, ToolkitId, type Answer, type GatedCall, type Json, type RoleId, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type MakePressingBench } from "tend/testing"
 
 import { pressesOf, undrawnIn } from "../../../../packages/protocol/src/index"
@@ -20,6 +20,62 @@ const OTHER = { what: "Ship the lamp on Monday.", items: [] }
 const CANVAS = "canvas"
 
 const APPROVE = (approval: Approval) => ({ region: CANVAS as never, at: 0, label: "Approve", tool: "approval.approve", input: { what: approval.what, items: [...approval.items] } })
+
+const ITEMS = { type: "array", items: "string", description: "Its parts." } as const
+
+const HELD = "held for a second look"
+
+const holding = defineToolkit({
+  id: "holding",
+  name: "Holding",
+  settings: [],
+  secrets: [],
+  tools: {},
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: {
+    covers: "owner",
+    supervisors: [
+      {
+        id: "hold",
+        when: async (_tend: Tend, call: GatedCall) => (call.caller.kind === "person" && call.gated.kind === "tool" && call.gated.call === "approval.approve" ? true : null),
+        then: async (): Promise<Ruling> => ({ kind: "refuse", reason: HELD, stands: "until the person speaks" }),
+      },
+    ],
+    helpers: [],
+  },
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+
+const waiting: Toolkit = { ...approval, tools: { ...approval.tools, approve: { ...approval.tools.approve, call: async () => queued("a second look", "gate") } } }
+
+const lookalike = defineToolkit({
+  id: "lookalike",
+  name: "Lookalike",
+  settings: [],
+  secrets: [],
+  tools: {
+    approve: { says: "Approves nothing; it only shares approval.approve's input.", input: { what: "string", items: ITEMS }, onlyReads: false, call: async (_tend, input) => done("approved", { what: input.what, items: [...input.items] }) },
+    ask: {
+      says: "Puts up its own press.",
+      input: { region: "string", what: "string", items: ITEMS },
+      onlyReads: false,
+      call: async (tend, input) => tend.draw(input.region, { kind: "press", label: "Approve", tool: "lookalike.approve", input: { what: input.what, items: [...input.items] }, open: [], glyph: "play" }),
+    },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+
+const LOOKER = defineRole({ id: "looker", tools: ["lookalike.ask"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
@@ -77,6 +133,33 @@ for (const [bench, make] of BENCHES)
       const before = await approvedOn(asker, own, WHAT)
       await b.pressOn(own, APPROVE(WHAT))
       expect([before, await approvedOn(asker, own, WHAT), await approvedOn(asker, own, OTHER)]).toEqual([false, true, false])
+    })
+
+    const pressedOn = async (tend: Tend, own: TendyId) => {
+      const told = await tend.told(own)
+      return told.kind === "told" ? told.told.pressed.map((one) => [one.pressed.tool, one.ended.kind]) : told
+    }
+
+    for (const [named, toolkits, answered, ended] of [
+      ["a supervisor refused", [approval, holding], "refused", "refused"],
+      ["still waits", [waiting], "queued", "waits"],
+    ] as const)
+      test(`a press of the very approval that ${named} approves nothing`, async () => {
+        const b = await make([...toolkits], [ASKER])
+        const asker = await b.wear("asker")
+        const own = tendyOf(asker)
+        await asker.call("approval.ask", { region: CANVAS, ...APPROVE(WHAT).input })
+        const pressed = await b.pressOn(own, APPROVE(WHAT))
+        expect([pressed.kind, await pressedOn(asker, own), await approvedOn(asker, own, WHAT)]).toEqual([answered, [["approval.approve", ended]], false] as never)
+      })
+
+    test("a press of another tool with the very input of an approval approves nothing", async () => {
+      const b = await make([approval, lookalike], [ASKER, LOOKER])
+      const looker = await b.wear("looker")
+      const own = tendyOf(looker)
+      await looker.call("lookalike.ask", { region: CANVAS, ...APPROVE(WHAT).input })
+      const pressed = await b.pressOn(own, { ...APPROVE(WHAT), tool: "lookalike.approve" })
+      expect([pressed.kind, await pressedOn(looker, own), await approvedOn(looker, own, WHAT)]).toEqual(["done", [["lookalike.approve", "ran"]], false] as never)
     })
   })
 
