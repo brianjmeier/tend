@@ -16,7 +16,7 @@ import tendyToolkit from "../../../../toolkits/tendy/index"
 import planner from "../../roles/planner"
 import approval, { approvedLetter } from "../approval/index"
 import reviewLoop, { approvedUnpulledLetter, changesLetter } from "../review-loop/index"
-import project, { approvalOf, ASKED_FIRST, briefOf, buildingWords, CLAIM_MS, NO_TICKETS, repeatedTicket } from "./index"
+import project, { approvalOf, ASKED_FIRST, briefOf, buildingWords, CLAIM_MS, NO_TICKETS, repeatedTicket, UNREADABLE } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["project", "review-loop"], worksIn: { kind: "folder" } })
 
@@ -139,6 +139,25 @@ describe("project.plan, the planner's plan handed in", () => {
     const kept = await g.keys("project")
     await g.leave(started)
     expect([kept.length, await g.keys("project")]).toEqual([1, []])
+  })
+
+  test("a plan the person approved still builds when handed in again while another plan is up for approval: an approval is not spent", async () => {
+    const { plan, approve, builders } = await projectGarden()
+    await plan(PLAN, TICKETS)
+    await approve()
+    const other = await plan("The hall gets a shelf.", ["Build the shelf."])
+    const answer = await plan(PLAN, TICKETS)
+    expect([other, answer, builders().length]).toEqual([done("asked", ASKED_FIRST), done("building", buildingWords({ started: 3, had: 0, starting: 0, failed: [] })), 3] as never)
+  })
+
+  test("a record of the plan's tickets the project cannot read starts nothing, and the planner is refused in words", async () => {
+    const { g, lead, head, planner: started, plan, approve, builders } = await projectGarden()
+    const spoil = { says: "Keeps a record in an older shape.", input: {}, onlyReads: false, call: async (tend: Tend) => ((await tend.store.put(`${head}/${started}`, [...TICKETS])).kind === "written" ? done("kept", true) : refused("unreachable", "not kept")) }
+    g.swap({ kind: "toolkit", toolkit: { ...project, tools: { ...project.tools, spoil } } as Toolkit })
+    const kept = await lead.call("project.spoil", {})
+    await plan(PLAN, TICKETS)
+    await approve()
+    expect([kindOf(kept), kindOf(await plan(PLAN, TICKETS)), builders()]).toEqual(["done", `invalid: ${UNREADABLE}`, []])
   })
 
   test("a plan with no tickets is refused in words, and nothing is put up", async () => {

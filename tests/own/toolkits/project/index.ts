@@ -12,7 +12,11 @@ export const CLAIM_MS = 60_000
 
 const PLANNING = `When your plan is written, hand it in with \`project.plan\`: the plan, and its tickets, each a brief one Builder can build from alone.
 
-The person approves it on your board first. When you are told they approved it, hand the same plan in again with \`project.plan\`, and one Builder starts on each ticket, each reviewed when it hands its work in. A plan you change is approved again.`
+The person approves it on your board first. When you are told they approved it, hand the same plan in again with \`project.plan\`, and one Builder starts on each ticket, each reviewed when it hands its work in. A plan you change is approved again.
+
+An approval is not spent: a plan the person approved still builds when you hand it in again, even while another plan of yours is up for approval.
+
+The plan is put up with \`approval.ask\`, so your role must pick it: if \`project.plan\` is refused with "planner does not pick approval.ask", nothing was put up, and the person who set up your role adds it.`
 
 export type Building = { readonly started: number; readonly had: number; readonly starting: number; readonly failed: readonly string[] }
 
@@ -51,7 +55,7 @@ type Claims = Readonly<Record<string, Claim>>
 
 const claims = dict(text, struct<Claim>({ at: whole, builder: nullable(text) }))
 
-const UNREADABLE = refused("invalid", "the project could not read which tickets of this plan have their Builder, so none started: what it keeps for your plans is not in the shape it writes")
+export const UNREADABLE = "the project could not read which tickets of this plan have their Builder, so none started: what it keeps for your plans is not in the shape it writes"
 
 const claimsIn = (raw: Json | null): Claims | null => {
   if (raw === null) return {}
@@ -129,7 +133,7 @@ const building = async (owner: Tend, head: TendyId, key: string, briefs: readonl
   const at = owner.world.clock.now()
   const taken = await claimed(owner, key, briefs, at)
   if (taken === null) return KEPT_NOTHING
-  if (taken.kind === "unreadable") return UNREADABLE
+  if (taken.kind === "unreadable") return refused("invalid", UNREADABLE)
   const ran = await Promise.all(taken.mine.map((brief) => started(owner, head, key, brief, at)))
   const count = (kind: Started["kind"]): number => ran.filter((one) => one.kind === kind).length
   const failed = ran.flatMap((one) => (one.kind === "failed" ? [one.why] : []))
