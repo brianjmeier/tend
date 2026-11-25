@@ -76,7 +76,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
     ])
   })
 
-  test("a board that asks for a list the toolkit does not keep shows that region's trouble in its words", async () => {
+  test("a board that asks for a list the toolkit does not keep is read as failed, in the toolkit's words, and its region holds no press", async () => {
     const shelf = defineToolkit({
       id: "shelf",
       name: "Shelf",
@@ -97,7 +97,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
     await g.advance(MINUTE)
     const shown = g.board(kept).template.regions.find((region) => region.id === "merged")
     const pressed = await g.pressOn(kept, { region: RegionId.spelled("merged"), at: 0, label: "Open #12", tool: "pulls.open", input: { pr: 12 } })
-    expect([shown?.component, shown !== undefined && "params" in shown ? shown.params : null, pressed.kind === "refused" ? pressed.refusal.why.includes("holds 0 presses now, and none at 0") : pressed]).toEqual(["pulls.list", { which: "merged" }, true])
+    expect([shown?.component, shown !== undefined && "params" in shown ? shown.params : null, pressed.kind === "refused" ? pressed.refusal.why.includes("holds no press now") : pressed]).toEqual(["pulls.list", { which: "merged" }, true])
     expect(g.reading(kept, "pulls.waiting", { which: "merged" })).toEqual({ kind: "failed", why: 'pulls.waiting could not be read: which is "review" or "fix", not "merged"' })
   })
 })

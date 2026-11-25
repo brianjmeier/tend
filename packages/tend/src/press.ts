@@ -75,6 +75,7 @@ export const heldPress = (name: string, shown: Shown, sent: Sent, inputOf: Input
   if (shown.kind === "nothing") return refusing(`${name}'s board shows nothing drawn in ${sent.region} now, so it holds no press to make`)
   if (shown.kind === "unkept") return refusing(`${sent.region} on ${name}'s board is a change to the layout that waits on the person, so its rows hold no press until the layout is locked`)
   const held = shown.placed
+  if (held.length === 0) return refusing(`${sent.region} on ${name}'s board holds no press now: what it showed changed or could not be read again, so look at the board and press from it`)
   const placed = held[sent.at]
   if (placed === undefined) return refusing(`${sent.region} on ${name}'s board holds ${held.length === 1 ? "1 press" : `${held.length} presses`} now, and none at ${sent.at}: ${AGAIN}`)
   const press = placed.press

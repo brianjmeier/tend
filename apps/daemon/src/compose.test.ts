@@ -744,7 +744,7 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
       return until(readNow, holds)
     }
     const press = (item: string) => rpcAnswer(daemon, "boards.press", daemon.app, { board: { kind: "tendy", tendy }, region: "list", at: 0, label: `Open ${item}`, tool: "ledger.open", input: { item } })
-    const refusedFor = (answer: Answer) => (answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why.includes("none at 0") || answer.refusal.why.endsWith("press it again from the board")] : answer)
+    const refusedFor = (answer: Answer) => (answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why.includes("holds no press now") || answer.refusal.why.endsWith("press it again from the board")] : answer)
     const first = await until(readNow, (read) => read?.kind === "read")
     const opened = await press("a")
     const second = await readAgain("second", (read) => read?.kind === "read" && JSON.stringify(read.value).includes('"c"'))

@@ -3121,7 +3121,7 @@ export const listedPresses = (make: MakeListingBench): void => {
       shelf.failing = []
       await b.advance(MINUTE)
       const again = await b.pressOn(own, pressing(0, "all/a"))
-      expect([before.kind, refusedSaying(failed, "none at 0"), again.kind, shelf.ran]).toEqual(["done", ["invalid", true], "done", ["all/a", "all/a"]])
+      expect([before.kind, refusedSaying(failed, "holds no press now: what it showed changed or could not be read again"), again.kind, shelf.ran]).toEqual(["done", ["invalid", true], "done", ["all/a", "all/a"]])
     })
 
     test("a row another garden read is not pressed from this board, though both boards show the same source with the same parameters", async () => {

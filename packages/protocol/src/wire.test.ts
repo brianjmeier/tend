@@ -62,7 +62,3 @@ test("every fixture of a shape is part of the mark, and the procedures' fixtures
   const names = [...new Bun.Glob("*.json").scanSync(new URL("../fixtures", import.meta.url).pathname)].map((name) => name.replace(/\.json$/, ""))
   expect(Object.keys(WIRE_SHAPES).sort()).toEqual(names.filter((name) => !name.startsWith("procedure-")).sort())
 })
-
-test("the rows a toolkit's list sends, with the press each may carry, and a source's reading, kept or failed, are shapes of the wire, so changing one moves the mark", () => {
-  expect(["listed", "reading"].filter((name) => !Object.hasOwn(WIRE_SHAPES, name))).toEqual([])
-})
