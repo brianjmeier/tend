@@ -163,7 +163,7 @@ describe("the harness's second daemon", () => {
 })
 
 describe("the scenarios", () => {
-  test("are the eight the rebuild is done by, in its order", () => {
+  test("are the eight the rebuild is done by, in its order, then the project garden", () => {
     expect(SCENARIOS.map((scenario) => scenario.name)).toEqual([
       "builder-in-a-garden",
       "reviewer-beside-it",
@@ -173,6 +173,7 @@ describe("the scenarios", () => {
       "builder-becomes-fixer",
       "home-toolkit-on-a-schedule",
       "board-changed-by-proposal",
+      "project-garden",
     ])
   })
 
@@ -190,6 +191,6 @@ describe("the scenarios", () => {
 
   test("the role and tool code they run declares, as an author writes it", async () => {
     const declared = await Promise.all(CODE_FILES.map(async (path) => ((await import(`./code/${path}`)) as { readonly default: { readonly id: string } }).default.id))
-    expect(declared).toEqual(["board", "crew", "shelf", "pantry", "safety-review", "files", "gardener", "builder", "reviewer", "fixer", "safety-reviewer"])
+    expect(declared).toEqual(["board", "crew", "shelf", "pantry", "safety-review", "files", "review", "gardener", "builder", "reviewer", "fixer", "safety-reviewer"])
   })
 })

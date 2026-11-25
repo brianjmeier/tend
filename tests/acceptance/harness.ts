@@ -58,6 +58,7 @@ export const CODE_FILES = [
   "toolkits/pantry.ts",
   "toolkits/safety-review.ts",
   "toolkits/files.ts",
+  "toolkits/review.ts",
   "roles/gardener.ts",
   "roles/builder.ts",
   "roles/reviewer.ts",
