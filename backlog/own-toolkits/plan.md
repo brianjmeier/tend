@@ -5,7 +5,7 @@ what gets built: sixteen modules, fifty-five blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
 CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
-letter of PR-6, PR-7, PR-8, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1 and VAL-2. Rewritten on 22 November around handing, after Brian's rulings of
+letter of PR-6, PR-7, PR-8, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1, VAL-2 and VAL-3. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
 plan was checked against the code by a reviewer that had not seen it; what
@@ -1824,8 +1824,8 @@ bar all read the same.
   alone, or you and the Tendy that made it. It is stated every time and has
   no default.
 - **Another machine:** a value is kept by the daemon that hosts its garden.
-  Reading one across the link is VAL-3: until then a garden above on
-  another machine comes back as unread, and code that holds stays held.
+  A garden above on another machine is read there when the read runs
+  (VAL-3, built), and comes back as unread, with why, when it cannot be.
 - **Check:** `toolkits/values/index.test.ts`; the contract suites; a test in
   `tests/own`.
 - **Built on 24 November,** on one machine, after two reviews, a step
@@ -1950,8 +1950,53 @@ Added on 24 November, found while VAL-1 was built.
 - **Proves:** a hold set on in a garden on this Mac refuses a merge in a
   garden below it on a linked machine, and lets it through once set off;
   with the link down the read says unread and the merge stays held.
-- **Check:** `apps/daemon/src/machines/listings.test.ts`;
-  `toolkits/values/index.test.ts`.
+- **Check:** `toolkits/values/index.test.ts`; the `holds` example in
+  `tests/own`; the two cases named "devbox reads a value of a garden
+  above it" in `apps/daemon/src/compose.test.ts`. Nothing crosses in the
+  listing, so `listings.test.ts` has no part in it.
+- **Built on 25 November,** reviewed by an agent that did not build it.
+  It found two ways a hold that is on could read as absent, both fixed
+  before landing.
+  - **The far daemon asks when `values.read` runs.** It calls a new tool,
+    `values.readHere`, on the machine that hosts a garden above, by
+    `tend.onMachine`, the path tunnels use. Nothing is kept between
+    reads and nothing is sent ahead, so a value cannot go stale on the
+    far side.
+  - **`values.readHere` answers only Tend's own hand.** A Tendy, a
+    supervisor and your press are refused in words. It answers the
+    gardens named that its own machine hosts, and says why for each it
+    does not.
+  - **"Here" is the machine the code runs on,** which `Tend` now gives
+    every toolkit as `tend.machine`. The first build took it from the
+    garden the read starts at. A supervisor that covers a garden above
+    runs on the machine of the call it judges, so it read the other
+    machine's gardens from its own empty store and saw no hold.
+  - **A far read answers within 25 seconds,** or the gardens of that
+    machine are unread: 10 for Home to catch up with the asking
+    machine's listing and 15 for a link that is reconnecting. The gate
+    waits 45 and keeps an allow that comes later, so a read of 60 could
+    have let one retry through after you set a hold on.
+  - **A read whose chain of gardens changed while it read is refused,**
+    by garden and machine, and says to read again.
+  - **Every failure is unread, with its reason:** no link from here, no
+    answer, an older Tend on that machine, an answer in a shape this
+    Tend does not read, a garden the answer says nothing of.
+  - **The fake garden keeps a toolkit's store per machine.** Before, one
+    store served every machine, which is why no test could see the
+    defect above.
+  - **Proof:** on two real daemons, a hold set on at Home refuses a
+    merge on devbox below it, your press at Home lets that very merge
+    run, set on again it refuses at once, and with the link cut the
+    read says unread and the merge stays held. Broken three ways on
+    purpose (an unread garden answered as no value, a stale value kept,
+    a set not reaching the far read), each went red.
+  - **Left:** a far read is as old as one trip across the link when the
+    ruling uses it. "An older Tend" and "no link" are told apart by the
+    names a refusal lists, so the words can be wrong; the garden is
+    unread either way. A supervisor that covers a garden above is proven
+    on the fake garden only, not on two daemons. An answer that comes
+    after the 25 seconds is ignored, and its call runs on to the tool's
+    own deadline. Nothing ran on a real machine.
 - **Needs:** VAL-1.
 
 ## Pages

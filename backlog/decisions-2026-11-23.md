@@ -352,6 +352,22 @@ and took it when you did not object.
 | Y8 | A value has no tool that removes it; it ends with its garden. | A `values.remove`. | A removal by the maker would be a call that lifts a hold. | A new tool, the person's press only. |
 | Y9 | The fake garden refuses a draw into a region its board does not have, from the one rule the daemon uses. 21 tests that drew where a real daemon refuses had their fixtures moved. | Leaving the fake more lenient. | The second race could only be seen on the daemon, because the fake drew anywhere. | `packages/tend/src/press.ts`. |
 
+## A value read across the link (VAL-3)
+
+Built, reviewed by an agent that did not build it, and on `main`.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| Y10 | A garden above on another machine is read there when `values.read` runs. Nothing is kept between reads. | Sending values down with the listing. | A value that is never kept cannot go stale. The cost: a far read is as old as one trip across the link when the ruling uses it, and each read of a hold on the devbox is one call to the Mac. | `askedOn` in `toolkits/values/index.ts`. |
+| Y11 | "Here" is the machine the code runs on, which `Tend` now gives every toolkit as `machine`. | The machine of the garden the read starts from; or sending every read, local ones too, through `tend.onMachine`. | A supervisor acting for a garden above runs on another machine; the first build read a hold that was on as absent there. It is one field in core and names no toolkit. | One field on `Opening` and `Tend`. |
+| Y12 | A far read answers within 25 seconds or is unread. The gate is not changed. | Leaving it to the tool's 60 seconds; or changing the gate so a late allow is not kept. | The gate waits 45 seconds and keeps a later allow for 180, so a slow "off" could let one retry through after you set a hold on. The bound closes that for values. The gate still keeps a late allow from any other slow supervisor, as VAL-2's notes say. | `FAR_READ_MS`; the gate's late allow is its own block. |
+| Y13 | A read whose chain of gardens changed while it read is refused. | Checking only that the caller is still there. | A Tendy you move under a new parent mid-read was answered from the chain it left. | `read` in `toolkits/values/index.ts`. |
+| Y14 | The fake garden keeps a toolkit's store per machine. | One store for every machine. | It hid Y11's defect from every test. Tests that made a value and then moved the garden now move it first. | `toolkitStore` in `packages/tend/src/testing/garden.ts`. |
+| Y15 | Landed after one independent review and a fix round I read myself. | A second independent review. | The round built what the review prescribed, each fix red first, and I read the whole change. | — |
+| Y16 | A listener's act that ends after the daemon stopped is not a failure: nothing is reported, kept or told. Landed with this block. | Changing only the test that showed it; or a filter on the words "the daemon is stopping". | The whole run failed one case that has nothing to do with values: with the Mac loaded, a watcher's act was still running when its daemon stopped, the call it made was cancelled, and the daemon reported it, mailed its Tendy and tried to write state it had let go of. It failed the same way on `main`. The cost: an act that really crashes in the moment after a stop is not reported either. | The first line of `failed` in `apps/daemon/src/listeners/index.ts`. |
+| Y17 | The stop tracer's Builder waits in silence, by new words the stand-in program knows. Landed with this block. | Leaving a test that passed three times in four on a loaded Mac. | A stop hands back your words only if no answer had begun, and the stand-in began thinking at once, so the test rested on which came first. Tend did not change. | `tests/tracer/stand-in.ts`. |
+| Y18 | Landed on a whole run of 7638 pass and 1 fail, where the one failure is Y17's test, then fixed and run with its two suites (761 pass, 0 fail). | A third whole run of twenty minutes for a change to three test files. | The run before had 2 failures: Y16's, and a timeout that passed 4 of 4 alone. Another session was building Rust on the Mac throughout, so timing cases are not to be trusted on one run. | — |
+
 ## A refusal that rests on state is asked again (VAL-2)
 
 Built, reviewed by an agent that did not build it, and on `main`.
