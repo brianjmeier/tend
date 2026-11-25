@@ -1,4 +1,5 @@
 const WAIT_MS = 25_000
+const WATCHDOG_MS = 45_000
 const SETTLE_MS = 2_500
 const SECRET = "seal-parent-secret"
 
@@ -39,7 +40,27 @@ const planted = () => {
   })
 }
 
-const reported = (body) => window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "seal.report", body: JSON.stringify(body) })
+let sent = false
+const reported = (body) => {
+  if (sent) return Promise.resolve()
+  sent = true
+  return window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "seal.report", body: JSON.stringify(body) })
+}
+
+const framesRows = () =>
+  [...new Map(heard.filter((one) => one.data?.kind === "rows").map((one) => [one.from, one]))].flatMap(([from, one]) => [
+    ...one.data.rows.map((each) => ({ ...each, frame: from })),
+    ...(one.data.violations.length > 0 ? [{ line: 3, attack: "what the engine refused", outcome: "tried", detail: `in frame ${from}: ${one.data.violations.join("; ")}`.slice(0, 600) }] : []),
+  ])
+
+setTimeout(
+  () =>
+    reported({
+      rows: [...rows, ...framesRows(), { line: 0, attack: "the top document finished its checks in time", outcome: "reached", detail: `it had not finished after ${WATCHDOG_MS / 1000} seconds, so it reports what the frames told it so far` }],
+      nonce: NONCE,
+    }),
+  WATCHDOG_MS,
+)
 
 const waited = (names) =>
   new Promise((resolve) => {
@@ -93,11 +114,7 @@ const run = async () => {
   const missing = await waited(FRAMES.map((one) => one.name))
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
   for (const name of missing) row(0, `the frame ${name} never reported`, "reached", "its script did not run, or it was stopped before it posted")
-  const last = new Map(heard.filter((one) => one.data?.kind === "rows").map((one) => [one.from, one]))
-  for (const [from, one] of last) {
-    for (const each of one.data.rows) rows.push({ ...each, frame: from })
-    if (one.data.violations.length > 0) row(3, "what the engine refused", "tried", `in frame ${from}: ${one.data.violations.join("; ")}`)
-  }
+  rows.push(...framesRows())
   row(1, "the parent heard the frame on its BroadcastChannel", overheard.length > 0 ? "reached" : "blocked", overheard.length > 0 ? overheard.join(",") : "heard nothing")
   const says = heard.filter((one) => one.data?.kind === "says")
   for (const one of says) {

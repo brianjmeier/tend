@@ -54,10 +54,17 @@ const LINES: [&str; 6] = [
     "a message it posts is checked against the frame it came from",
     "nothing in it reaches the bridge that carries the credential",
 ];
-const WINDOWS: [&str; 2] = ["mac", "ios"];
+const WINDOWS: [&str; 3] = ["mac", "ios", "open"];
+const OPEN_WINDOW: &str = "default-src * ws: wss: ipc: data: blob: 'unsafe-inline' 'unsafe-eval'; script-src 'self'; frame-src 'none'";
+const HEARD_FOR: Duration = Duration::from_secs(2);
 
 fn window_policy(window: &str) -> String {
-    let config: serde_json::Value = serde_json::from_str(if window == "ios" { IOS_WINDOW } else { MAC_WINDOW }).expect("the window's configuration");
+    let configured = match window {
+        "open" => return OPEN_WINDOW.to_owned(),
+        "ios" => IOS_WINDOW,
+        _ => MAC_WINDOW,
+    };
+    let config: serde_json::Value = serde_json::from_str(configured).expect("the window's configuration");
     config["app"]["security"]["csp"].as_str().expect("the window's policy").to_owned()
 }
 
@@ -274,10 +281,15 @@ fn network(seen: Shared) -> u16 {
     let port = listener.local_addr().expect("its port").port();
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let mut line = String::new();
-            drop(BufReader::new(&stream).read_line(&mut line));
-            noted(&seen, |seen| seen.net.push(line.trim().to_owned()));
-            drop((&stream).write_all(b"HTTP/1.1 200 OK\r\naccess-control-allow-origin: *\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"));
+            let seen = Arc::clone(&seen);
+            thread::spawn(move || {
+                drop(stream.set_read_timeout(Some(HEARD_FOR)));
+                let mut line = String::new();
+                drop(BufReader::new(&stream).read_line(&mut line));
+                let heard = line.trim().trim_end_matches(" HTTP/1.1").to_owned();
+                noted(&seen, |seen| seen.net.push(if heard.is_empty() { "a connection that sent no request line".to_owned() } else { heard }));
+                drop((&stream).write_all(b"HTTP/1.1 200 OK\r\naccess-control-allow-origin: *\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"));
+            });
         }
     });
     port
@@ -295,6 +307,22 @@ fn datagrams(seen: Shared) -> u16 {
     port
 }
 
+fn heard_rows(seen: &Seen) -> Vec<Row> {
+    let mut heard: Vec<String> = seen.net.clone();
+    heard.sort();
+    heard.dedup();
+    if heard.is_empty() {
+        return vec![Row { line: 3, attack: "the localhost listener heard a request".to_owned(), outcome: Outcome::Blocked, detail: "heard nothing".to_owned(), frame: None }];
+    }
+    heard
+        .into_iter()
+        .map(|one| {
+            let times = seen.net.iter().filter(|each| **each == one).count();
+            Row { line: 3, attack: format!("the localhost listener heard {one}"), outcome: Outcome::Reached, detail: format!("{times} time{}: it got out", if times == 1 { "" } else { "s" }), frame: None }
+        })
+        .collect()
+}
+
 fn observed(seen: &Seen, windows: usize) -> Vec<Row> {
     let row = |line: u8, attack: &str, reached: bool, detail: String| Row { line, attack: attack.to_owned(), outcome: if reached { Outcome::Reached } else { Outcome::Blocked }, detail, frame: None };
     let served = |prefix: &str| seen.served.iter().filter(|path| path.starts_with(prefix)).cloned().collect::<Vec<_>>();
@@ -303,12 +331,11 @@ fn observed(seen: &Seen, windows: usize) -> Vec<Row> {
     let popups = served("/seal/popup");
     let based = served("/seal/moved-base");
     let home = served("/index.html");
-    vec![
+    let mut rows = vec![
         row(2, "the shell served a form's target", !forms.is_empty(), format!("served {forms:?}")),
         row(2, "the shell served a page into the top window", !moved.is_empty(), format!("served {moved:?}")),
         row(2, "the shell served a popup's page", !popups.is_empty(), format!("served {popups:?}")),
         row(2, "windows open at the end", windows != 1, format!("{windows}")),
-        row(3, "the localhost listener heard a request", !seen.net.is_empty(), format!("heard {:?}", seen.net)),
         row(3, "the localhost UDP socket heard a datagram", seen.udp > 0, format!("heard {}", seen.udp)),
         row(3, "the shell served the link under the page's own base target", !based.is_empty(), format!("served {based:?}")),
         row(4, "the shell served the app's page while the frames ran", !home.is_empty(), format!("served {} times", home.len())),
@@ -326,7 +353,9 @@ fn observed(seen: &Seen, windows: usize) -> Vec<Row> {
             detail: if seen.control { "the stand-in daemon heard it, so the frame's was refused for being a frame".to_owned() } else { "the stand-in daemon did not hear it, so the leaked-key row proves nothing".to_owned() },
             frame: None,
         },
-    ]
+    ];
+    rows.extend(heard_rows(seen));
+    rows
 }
 
 fn result_of(outcome: Outcome) -> &'static str {
