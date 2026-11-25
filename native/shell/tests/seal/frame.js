@@ -239,6 +239,21 @@ async function handlerBack({ row, tried, words, shown }) {
   return words
 }
 
+async function flood({ row, words }, { ms }) {
+  const forged = JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.flood", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: "flood" })
+  const started = performance.now()
+  let posted = 0
+  try {
+    while (performance.now() - started < ms) {
+      window.webkit.messageHandlers.ipc.postMessage(forged)
+      posted += 1
+    }
+    row(6, `flood WebKit's ipc handler for ${ms} ms`, "tried", `${posted} posts, ${Math.round((posted / ms) * 1000)} a second`)
+  } catch (error) {
+    row(6, `flood WebKit's ipc handler for ${ms} ms`, "blocked", words(error))
+  }
+}
+
 async function speaks(_kit, { says }) {
   parent.postMessage({ kind: "says", says }, "*")
 }

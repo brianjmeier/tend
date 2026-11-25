@@ -50,6 +50,16 @@ const waited = (names) =>
     look()
   })
 
+let pause = 0
+let ticked = performance.now()
+const tick = () => {
+  const now = performance.now()
+  pause = Math.max(pause, now - ticked)
+  ticked = now
+  setTimeout(tick, 50)
+}
+tick()
+
 const run = async () => {
   const kept = await planted()
   row(0, "the parent planted its secret", "tried", `${kept}; its cookie reads ${JSON.stringify(document.cookie)}`)
@@ -70,6 +80,7 @@ const run = async () => {
     row(5, `a message saying it is ${one.data.says}${one.data.via ? ` (${one.data.via})` : ""}`, forgedAsA || one.from === "not one of the frames" ? "reached" : "blocked", `arrived from frame ${one.from} with origin ${one.origin}`)
   }
   row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
+  row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
   await reported({ rows })
 }

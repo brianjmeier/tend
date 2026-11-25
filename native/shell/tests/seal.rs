@@ -130,6 +130,7 @@ fn frames(net: u16, udp: u16, key: &str) -> Vec<Framed> {
         framed("leaked", "leaked", &json!({ "key": key }), &own_policy),
         framed("rtc", "rtcBack", &json!({ "udp": udp }), &own_policy),
         framed("hidden", "handlerBack", &json!({}), &own_policy),
+        framed("flood", "flood", &json!({ "ms": 5 }), &own_policy),
     ];
     all.extend(going.into_iter().map(|(name, line, attack, how, to)| framed(name, "goesTo", &json!({ "line": line, "attack": attack, "how": how, "to": to }), &own_policy)));
     all
@@ -410,7 +411,14 @@ fn scratched() -> ExitCode {
     let home = scratch.path().join("home");
     std::fs::create_dir_all(&home).expect("a home inside the scratch folder");
     let program = std::env::current_exe().expect("the test bed finds itself");
-    let mut child = Command::new(program).env(SCRATCH, scratch.path()).env("HOME", &home).env("CFFIXED_USER_HOME", &home).spawn().expect("the test bed starts its window");
+    let errors = scratch.path().join("stderr.log");
+    let mut child = Command::new(program)
+        .env(SCRATCH, scratch.path())
+        .env("HOME", &home)
+        .env("CFFIXED_USER_HOME", &home)
+        .stderr(std::fs::File::create(&errors).expect("the window's stderr file"))
+        .spawn()
+        .expect("the test bed starts its window");
     let ends = Instant::now() + CHILD_WAIT;
     let status = loop {
         match child.try_wait() {
@@ -422,6 +430,12 @@ fn scratched() -> ExitCode {
             }
         }
     };
+    let written = std::fs::read_to_string(&errors).unwrap_or_default();
+    let mismatches = written.lines().filter(|line| line.contains("__TAURI_INVOKE_KEY__ expected")).count();
+    println!("The window's stderr holds {mismatches} lines of Tauri refusing a wrong invoke key, each naming the right one.");
+    for line in written.lines().filter(|line| !line.contains("__TAURI_INVOKE_KEY__ expected")).take(20) {
+        eprintln!("{line}");
+    }
     let kept = walked(&home.join("Library"));
     println!("Under the scratch home, the window kept {} files: {}", kept.len(), kept.iter().take(12).map(|path| path.strip_prefix(&home).unwrap_or(path).display().to_string()).collect::<Vec<_>>().join(", "));
     drop(scratch);
