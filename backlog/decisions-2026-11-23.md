@@ -490,6 +490,23 @@ read by me, and on `main`. Stage two, the skill, is not started.
 | I6 | A far machine's daemon is started with `BUN_BE_BUN` unset. | Leaving the far login's environment as it is. | With that variable set, the daemon program is `bun` and never starts as a daemon. It is one word in the launcher. | `laneCommand` in `packages/pipe/src/ssh.ts`. |
 | I7 | Landed after one independent review and a fix round I read. | A second independent review. | The round built the shape the reviewer had already tried and measured, each fix red first where the builder could show it. The first whole run failed one case in 7,819, the Stop race fixed as T2 and T3; the run after it was 7,815 pass, 0 fail, and the build passed. | — |
 
+## A Builder told "save this" (SAVE-1, stage two)
+
+Built, reviewed by an agent that did not build it ("fix first"), fixed
+by me, and on `main`.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| SV1 | The commands come from a tool the agent calls, `saving.where`, in a shipped toolkit of its own. | Words in the skill with a path to fill in; or a daemon-only procedure. | An agent never picks, finds or remembers where something is: code answers it. The toolkit reads two general SDK calls, so a fake garden answers them too and its test needs no daemon. | `toolkits/saving/index.ts`. |
+| SV2 | The app carries `tests/own` whole, tests included, except three test files that reach into the tree. | A copy of the examples written for the app; or only their sources. | The examples and their tests are what an agent copies from, and one copy cannot drift from another. The cost is 54 KB compressed. | `shippedFilesIn` in `apps/pack/src/index.ts`. |
+| SV3 | A kept board is answered as component text by a tool, `board.component`. | The agent retyping the regions from what it remembers. | The same rule as SV1. | `toolkits/board/index.ts`. |
+| SV4 | Only a folder that holds nothing of yours is set up when it is named empty. | Setting up any named folder that holds neither `toolkits/` nor `roles/`, as first built. | The reviewer named `~/Documents` by mistake in a test and Tend wrote a `tsconfig.json` into it, which editors and the type-checker search upward for. | `holdsNothingOfYours` in `apps/daemon/src/loader/index.ts`. |
+| SV5 | A Tendy reads its own board and those in its reach (the ones `garden.peers` lists), by one check the daemon and the fake garden both call. | Any Tendy it can see on the roster, as first built, checked in two copies. | The words said "one garden.peers lists" and the code allowed more; and the reviewer dropped the daemon's filter with no test going red. The cost: a Tendy cannot keep the board of the garden above it. | `reaches` in `packages/tend/src/ports.ts`. |
+| SV6 | A file that cannot be read is named in the answer; the rest is still answered. | The whole call failing, as first built. | One locked file took the folder and both lines away from the agent. | `lookedIn` in `toolkits/saving/index.ts`. |
+| SV7 | The test line runs in a subshell, `(cd -- 'folder' && …)`. | `cd 'folder' && …`. | The first form left the agent's shell sitting in your folder, where its next relative path or `git` command would land. | `testLine`. |
+| SV8 | Names of Tendies that ended under the saver are looked for too. Helpers' names are not. | Live Tendies only. | The Tendy that did the work has often ended by the time it is saved. A helper is on no list a toolkit can read. | `thisGarden`. |
+| SV9 | Landed after one independent review and fixes I made and showed red. | A second review. | Seven findings, each small and each with a test that fails without its fix. The whole run: 7,883 pass and one fail, a worktree tracer that hung for the sixteen minutes the Mac was put to sleep in the middle of it (the power log shows the sleep); alone it passes three times over. Types, boundaries and the build pass. | — |
+
 ## A listener that says it failed (found by the review of PR-7 and PR-8)
 
 | # | Decided | Over | Why | To change it |

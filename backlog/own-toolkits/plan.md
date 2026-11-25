@@ -2563,7 +2563,7 @@ Added on 24 November, found while VAL-1 was built.
 - **Stage one, built on 25 November: the SDK reachable from your
   folder.** Reviewed by an agent that did not build it ("fix first"),
   fixed to two invariants, read by me. The skill and the rest of this
-  block are stage two, not started.
+  block are stage two, below.
   - **The app carries the SDK as its own source files,** inside its code
     folder on the Mac and in the Linux archive: `packages/tend`,
     `packages/protocol` and `packages/world`, the root `tsconfig.json`,
@@ -2612,6 +2612,57 @@ Added on 24 November, found while VAL-1 was built.
     the examples in `tests/own` are not carried by the app: both are
     stage two's. If your folder already holds a `.tend` folder of your
     own, Tend writes its `.gitignore` over one that is there.
+- **Stage two, built on 25 November: a Builder told "save this".**
+  Reviewed by an agent that did not build it ("fix first"), fixed by
+  me, each fix shown to fail without it.
+  - **The Builder has a fourth skill, "saving",** and two more tools.
+    Told to save something that worked, it asks Tend where, reads the
+    examples, decides what each part becomes (a tool, a listener, a
+    supervisor, a part, a tool only you may call, a source and a
+    component, a kept press or page, a kept board, or words in a skill),
+    writes the toolkit and its test in your folder, runs the two lines
+    it was given until both pass, and only then tells you what it saved
+    and what it left out.
+  - **`saving.where`** answers, for this machine: your folder; what
+    Settings says of it; the exact line that type-checks it and the
+    exact line that runs its tests, with the daemon's own program and
+    the SDK it carries, quoted for any folder name; the folder of
+    examples the app carries, with the same two lines; each file under
+    `toolkits/` and `roles/` that still names a Tendy it can see, one
+    that ended under it, your folder, the SDK or your home folder; and
+    each file it could not read. An agent never has to know the
+    machine.
+  - **`board.component`** answers a board as it shows now as the text
+    of a component, so a board you locked is kept without retyping it.
+    A Tendy reads its own board and those `garden.peers` lists, not the
+    garden above it.
+  - **The app carries the examples:** `tests/own`, its toolkits, roles,
+    their tests and the README, under the SDK's digest. 388 files and
+    13.9 MB in all, 2.5 MB compressed. They type-check and their 115
+    tests pass where the app keeps them.
+  - **A folder you name while it is empty is set up at once,** so the
+    first saved toolkit can be type-checked. A folder that holds
+    anything else of yours, and one that is not there, are left as
+    they are: the review showed the first build writing a
+    `tsconfig.json` into any folder named by mistake.
+  - **On a linked machine saving is refused in words:** what is written
+    there is replaced by the next hand-off, so the Tendy is told to
+    tell you to ask one on the machine you sit at.
+  - **The proof** (`tests/tracer/saving.test.ts`) compiles the real
+    daemon, lets a stand-in program play the agent, and runs every line
+    through `/bin/sh` with only `/usr/bin` and `/bin` on the path: the
+    lines pass on a saved toolkit and fail on a type error and on a
+    wrong expectation; a file naming the saver's Tendy is listed; the
+    carried examples pass; a locked board comes back as text that
+    loads as a component and reads the same.
+  - **Left:** a helper's name, a repository, a pull request number or a
+    person written in plain words are not found by code: that rests on
+    the skill's "generalise first". A Tendy you renamed to an everyday
+    word is listed in every file that uses the word, and the skill says
+    to name it to you. An unknown component name in a kept board passes
+    the type-check and is refused at load. A board kept on another
+    machine is not read. Nothing ran with a real program: no Builder
+    has been told "save this" for real yet.
 - **Needs:** EX-5. **Ticket:** OWN-06.
 
 ## Documents

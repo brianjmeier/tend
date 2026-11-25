@@ -17,3 +17,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 ## Comments
 
 - 2026-11-25: stage one is built and on `main`: a toolkit in your folder type-checks and runs its test against the SDK the installed app carries, with nothing else installed. The skill on the Builder is stage two, not started. SAVE-1 in the plan.
+- 2026-11-25: stage two is built and on `main`: the Builder's skill "saving", `saving.where`, `board.component`, and the examples carried by the app. Not yet tried with a real program. SAVE-1 in the plan.
