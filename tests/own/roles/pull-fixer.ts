@@ -2,9 +2,9 @@ import { defineRole } from "tend"
 
 export default defineRole({
   id: "pull-fixer",
-  tools: ["pulls.show"],
+  tools: [],
   listens: [],
-  skills: [{ name: "pulls", description: "How your list is shown. Read it before you start.", body: "Your board lists the pull requests that owe a fix. For the person to open one, draw the list with a press on each row: `pulls.show`, region `canvas`, which `fix`." }],
+  skills: [],
   settings: [],
   secrets: [],
   board: "pulls.fixes",

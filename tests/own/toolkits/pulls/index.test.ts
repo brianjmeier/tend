@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, refused, type Tend, type TendyId, type View } from "tend"
+import { defineRole, defineToolkit, done, refused, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
-import { pressesOf } from "../../../../packages/protocol/src/index"
 import fixer from "../../roles/pull-fixer"
 import reviewer from "../../roles/pull-reviewer"
 import pulls, { MADE_UP } from "./index"
@@ -17,14 +16,17 @@ const tendyOf = (tend: Tend): TendyId => {
   return tend.caller.who.tendy
 }
 
-const listed = (items: readonly (readonly [string, string])[]) => ({ kind: "read" as const, value: { from: MADE_UP, items: items.map(([id, title]) => ({ id, title, end: "", word: null, tone: "plain" })) } })
+const listed = (items: readonly (readonly [number, string])[]) => ({
+  kind: "read" as const,
+  value: { from: MADE_UP, items: items.map(([pr, title]) => ({ id: `#${pr}`, title, end: "", word: null, tone: "plain", press: { label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: "play" } })) },
+})
 
 const WAITING_ON_A_REVIEW = listed([
-  ["#12", "Rename the settings page"],
-  ["#14", "Keep a draft when the window closes"],
+  [12, "Rename the settings page"],
+  [14, "Keep a draft when the window closes"],
 ])
 
-const OWING_A_FIX = listed([["#9", "Show the time in the corner"]])
+const OWING_A_FIX = listed([[9, "Show the time in the corner"]])
 
 const planted = () => {
   const g = garden({ toolkits: [pulls], roles: [reviewer, fixer] })
@@ -36,12 +38,6 @@ const listShown = (g: ReturnType<typeof garden>, tend: Tend) =>
     .board(tendyOf(tend))
     .template.regions.filter((region) => region.component === "pulls.list")
     .map((region) => [region.id, "params" in region ? region.params : null])
-
-const drawnOn = (g: ReturnType<typeof garden>, tend: Tend) =>
-  g
-    .record()
-    .draws.filter((drawn) => drawn.on === tendyOf(tend))
-    .flatMap((drawn) => pressesOf(drawn.view as View).map((press) => [press.label, press.tool, press.input]))
 
 describe("pulls, one list of pull requests that two roles show", () => {
   test("both boards show the one list, each given which pull requests it lists, and each garden reads its own rows", async () => {
@@ -55,19 +51,12 @@ describe("pulls, one list of pull requests that two roles show", () => {
     ]).toEqual([WAITING_ON_A_REVIEW, OWING_A_FIX, null])
   })
 
-  test("drawn by pulls.show, each row carries a press, and a row's press opens its pull request as the person, with a tool the agent's role does not pick", async () => {
+  test("a row's press, read by pulls.waiting, opens its pull request as the person with no agent step, and the agent's own call is refused", async () => {
     const { g, reviewing, fixing } = planted()
-    const shown = [await reviewing.call("pulls.show", { region: "canvas", which: "review" }), await fixing.call("pulls.show", { region: "canvas", which: "fix" })]
-    expect([shown, drawnOn(g, reviewing), drawnOn(g, fixing)]).toEqual([
-      [done("drawn", "canvas"), done("drawn", "canvas")],
-      [
-        ["Open #12", "pulls.open", { pr: 12 }],
-        ["Open #14", "pulls.open", { pr: 14 }],
-      ],
-      [["Open #9", "pulls.open", { pr: 9 }]],
-    ])
-    const pressed = await g.pressOn(tendyOf(reviewing), { region: "canvas" as never, at: 1, label: "Open #14", tool: "pulls.open", input: { pr: 14 } })
-    expect([pressed, await reviewing.call("pulls.open", { pr: 14 })]).toEqual([done("opened", 14), refused("denied", "pull-reviewer does not pick pulls.open")])
+    await g.advance(MINUTE)
+    const pressed = await g.pressOn(tendyOf(reviewing), { region: "waiting" as never, at: 1, label: "Open #14", tool: "pulls.open", input: { pr: 14 } })
+    const fixed = await g.pressOn(tendyOf(fixing), { region: "waiting" as never, at: 0, label: "Open #9", tool: "pulls.open", input: { pr: 9 } })
+    expect([pressed, fixed, await reviewing.call("pulls.open", { pr: 14 }), g.record().draws]).toEqual([done("opened", 14), done("opened", 9), refused("denied", "pull-reviewer does not pick pulls.open"), []])
   })
 
   test("a region that gives the list a parameter it does not take, or leaves out the one it needs, is refused where it is written", async () => {
