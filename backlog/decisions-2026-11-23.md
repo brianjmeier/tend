@@ -413,7 +413,7 @@ examples under `tests/own`: no shipped role carries them.
 | E6 | Rounds are commits that drew a blocking review. | Counting reviews. | Two reviewers blocking one commit is one round. | `blockedHeads`. |
 | E7 | Follow-ups keeps its queue in its own store, shown as a source with its component. | `tickets.file`, as the ticket said. | `tickets.file` files in Linear and needs your key, and an example has to run with none. A queue you can see on a board is the point. The cost: these are not tickets in Linear. | The listener in `tests/own/toolkits/follow-ups/index.ts`. |
 | E8 | A Builder whose result is not done gives its tickets back to the front. | Dropping a batch once its Builder started. | A Builder that fixed nothing lost ten tickets. The cost: a done Builder that fixed part of its batch still loses the rest. | `ended` in the same file. |
-| E9 | The three workarounds for "started once, and handed" land as reviewed, and one new block, HAND-5, removes them. | Fixing each example's race in the example; or holding the examples for HAND-5. | It was the same kind of finding in three lanes (LOOP-1, EX-2, EX-4), so I stepped back: a toolkit can start once by key or start handed, and no call does both. That is one addition in core, general, and names no toolkit. The examples are safe as they are, with the limits their notes name. | HAND-5 in the plan. |
+| E9 | The three workarounds for "started once, and handed" land as reviewed, and one new block, HAND-5, removes them. It is built: see A1 to A7. | Fixing each example's race in the example; or holding the examples for HAND-5. | It was the same kind of finding in three lanes (LOOP-1, EX-2, EX-4), so I stepped back: a toolkit can start once by key or start handed, and no call does both. That is one addition in core, general, and names no toolkit. The examples are safe as they are, with the limits their notes name. | HAND-5 in the plan. |
 | E10 | The four landed stacked, on a second whole run (7703 pass, 0 fail). The first had five failures. | A run per lane; or landing on the first run with the five passing alone. | The five were four two-daemon cases and one phone client case, none in the examples, and each passed 3 of 3 alone. A builder's tracer runs were loading the Mac during the first run. With nothing else running, the same commit passed whole. | — |
 
 ## The product's own documents (DOC-1)
@@ -423,6 +423,21 @@ examples under `tests/own`: no shipped role carries them.
 | O1 | I wrote DOC-1 myself and pushed it with no agent review and no whole run. | A builder and a reviewer for it. | It changes two documents and no code, and its check is your read. | Say what reads wrong; it is three edits. |
 | O2 | A changed rule keeps its number and says what it said before and what changed it, with the date. | Rewriting the rule as if it had always read so. | The document already does this for the garden rule you corrected on 19 November, and an agent reading an old note that cites "rule 4" still finds it. | — |
 | O3 | `AGENTS.md` changed by one sentence. | Leaving the contract alone. | The block names it. It is your contract, so read that sentence first. | Revert the one sentence. |
+
+## A handed start can be once (HAND-5)
+
+Built, reviewed by an agent that did not build it ("fix first"), fixed,
+read by me, and on `main`. It is the block decision E9 added.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| A1 | One new call, `startHandedOnce`. `startHanded` stays. | A key on every handed start. | Handed starts that are not once are real, and a required key would make every caller invent one and the daemon keep every start for good. | `packages/tend/src/tend.ts`. |
+| A2 | A handed start once by key hands at least one part. | Letting it stand in for `startOnce`. | With no parts the two were the same start under one key, so "a key that started a Tendy holding nothing refuses a handed start" was only half true. | `HANDS_A_PART`. |
+| A3 | `review-loop.start` takes a key its caller names. | A key made from the brief. | A key from the brief could never start that brief again after its Builder ended, would join two starts that share words, and breaks on a long brief. The cost: the head's agent names a key on every start. The project makes its keys in code. | The tool's input in `tests/own/toolkits/review-loop/index.ts`. |
+| A4 | Step-back writes the hold before it starts the advisor. | The advisor first, as before. | The review found three ways the hold failed: a living advisor without its part did nothing, a failed write left an advisor and no hold, and the Fixer's own agent could take the key first and never be held. One invariant for the three: once step-back decides, the push is held until the proposal has been put to you. | `holdThenAdvise` in `tests/own/toolkits/step-back/index.ts`. |
+| A5 | A key the Fixer's agent took first leaves the push held and the look failing in words. | Making the key unguessable; or putting a question on your board. | A key is the Tendy's own, and every role holds the start-once tool, so the key cannot be hidden from it. Held and told is the safe side. The cost: you lift it by ending the Fixer, and nothing but the Fixer's own telling shows it. | — |
+| A6 | A review-loop record the new code cannot read refuses a hand-in in words. No code reads the old shape. | Treating it as a fresh loop; or reading both shapes. | Fresh reset the three-round cap and could start a second Reviewer without a word. The loop is an example you copy into your folder, so a loop caught mid-start is rare, and a refusal says what to do. | — |
+| A7 | Landed after one independent review and a fix round I read. | A second independent review. | The core call held under every attack in the review. The round built what the review prescribed, each fix red first, and its two changes to core are a refusal and the fake's order of checks. The whole run was 7770 pass, 0 fail. | — |
 
 ## A listener that says it failed (found by the review of PR-7 and PR-8)
 
