@@ -81,7 +81,7 @@ export const projectGarden: Scenario = {
     })
     expect(await eventually(daemons, async () => pressed.answer, (answer) => answer !== null)).toMatchObject({ kind: "done" })
     await eventually(daemons, () => transcript(home, planner.id), (rows) => agentSaid(rows, "Handing the approved plan in."))
-    expect([doneWith(await plan(), "building"), doneWith(await plan(), "building")]).toEqual([buildingWords(3), buildingWords(0)])
+    expect([doneWith(await plan(), "building"), doneWith(await plan(), "building")]).toEqual([buildingWords({ started: 3, had: 0, failed: [] }), buildingWords({ started: 0, had: 3, failed: [] })])
 
     const built = await eventually(daemons, () => home.data(), (data) => data.tendies.filter((tendy) => tendy.role === role("builder")).length >= TICKETS.length)
     const builders = built.tendies.filter((tendy) => tendy.role === role("builder"))

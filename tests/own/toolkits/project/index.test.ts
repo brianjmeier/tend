@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, type Answer, type Hand, type Json, type Tend, type TendyId, type View } from "tend"
+import { defineRole, done, queued, refused, type Answer, type Hand, type Json, type Tend, type TendyId, type Toolkit, type View } from "tend"
 import { garden } from "tend/testing"
 
 import builder from "../../../../roles/builder/index"
@@ -42,8 +42,8 @@ const pressIn = (view: View): { readonly label: string; readonly tool: string; r
   return null
 }
 
-const projectGarden = async () => {
-  const g = garden({ toolkits: [review, reviewLoop, project, approval, github, pr, gardenToolkit, tendyToolkit, messagesToolkit], roles: [gardener, LEAD, planner, builder, reviewer, fixer] })
+const projectGardenWith = async (loop: Toolkit) => {
+  const g = garden({ toolkits: [review, loop, project, approval, github, pr, gardenToolkit, tendyToolkit, messagesToolkit], roles: [gardener, LEAD, planner, builder, reviewer, fixer] })
   const lead = g.wear("lead")
   const head = idOf(lead)
   const started = startedOf(await lead.call("project.start", { brief: "Plan the kitchen." }))
@@ -59,6 +59,18 @@ const projectGarden = async () => {
   const reviewers = () => g.record().starts.filter((one) => one.role === "reviewer")
   const mailsTo = (to: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
   return { g, lead, head, planner: started, entry, plan, approve, builders, reviewers, mailsTo }
+}
+
+const projectGarden = () => projectGardenWith(reviewLoop)
+
+const startingOnce = (first: Answer): Toolkit => {
+  const start = reviewLoop.tools.start
+  let calls = 0
+  const call: typeof start.call = async (tend, input) => {
+    calls += 1
+    return calls === 1 ? first : start.call(tend, input)
+  }
+  return { ...reviewLoop, tools: { ...reviewLoop.tools, start: { ...start, call } } }
 }
 
 describe("project.start, the one call the head of a project garden makes", () => {
@@ -97,7 +109,7 @@ describe("project.plan, the planner's plan handed in", () => {
     const holds = (id: TendyId) => g.holds(entry(id)!).tools.map((one) => one.call)
     const told = await g.tendOf(started).told(started)
     const said = told.kind === "told" ? told.told.said.map((line) => line.line) : []
-    expect([kindOf(approved), said, first, second, builders().map((one) => one.brief)]).toEqual(["done", [approvedLetter(approvalOf(PLAN, TICKETS))], done("building", buildingWords(3)), done("building", buildingWords(0)), TICKETS.map((ticket) => briefOf(PLAN, ticket))] as never)
+    expect([kindOf(approved), said, first, second, builders().map((one) => one.brief)]).toEqual(["done", [approvedLetter(approvalOf(PLAN, TICKETS))], done("building", buildingWords({ started: 3, had: 0, failed: [] })), done("building", buildingWords({ started: 0, had: 3, failed: [] })), TICKETS.map((ticket) => briefOf(PLAN, ticket))] as never)
     expect(builders().map((one) => [entry(one.tendy)?.parent, holds(one.tendy).includes("review-loop.handIn" as never)])).toEqual(TICKETS.map(() => [head, true]) as never)
   })
 
@@ -194,4 +206,27 @@ describe("what the person approves is the plan and each ticket apart", () => {
         const last = g.record().draws.filter((drawn) => drawn.on === started).at(-1)
         expect([answer, builders(), last === undefined ? null : pressIn(last.view as View)?.input]).toEqual([{ kind: "done", done: { asked: ASKED_FIRST } }, [], { what: handed.plan, items: handed.tickets }] as never)
       })
+})
+
+describe("a Builder whose start did not answer done", () => {
+  const ONCE = [
+    ["answers that it waits", queued("a free seat", "gate"), "its start waits for a free seat"],
+    ["is refused", refused("unreachable", "the garden is full"), "the garden is full"],
+  ] as const
+
+  for (const [named, first, why] of ONCE)
+    test(`a start that ${named} is not counted as started, the planner is told which did not start and why, and the next hand-in starts it`, async () => {
+      const { plan, approve, builders } = await projectGardenWith(startingOnce(first))
+      await plan(PLAN, TICKETS)
+      await approve()
+      const once = await plan(PLAN, TICKETS)
+      const before = builders().length
+      const again = await plan(PLAN, TICKETS)
+      expect([once, before, again, builders().length]).toEqual([
+        done("building", `2 Builders started, each on a ticket of its own; each is reviewed when it hands its work in. 1 ticket did not start (${why}): hand the plan in again to start it.`),
+        2,
+        done("building", "1 Builder started, on a ticket of its own; it is reviewed when it hands its work in. 2 tickets had their Builder already."),
+        3,
+      ] as never)
+    })
 })

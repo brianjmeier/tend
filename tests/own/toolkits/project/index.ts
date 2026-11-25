@@ -10,7 +10,22 @@ const PLANNING = `When your plan is written, hand it in with \`project.plan\`: t
 
 The person approves it on your board first. When you are told they approved it, hand the same plan in again with \`project.plan\`, and one Builder starts on each ticket, each reviewed when it hands its work in. A plan you change is approved again.`
 
-export const buildingWords = (started: number): string => (started === 0 ? "Every ticket of this plan has its Builder already, so none started." : `${started} Builders started, one on each ticket that had none; each is reviewed when it hands its work in.`)
+export type Building = { readonly started: number; readonly had: number; readonly failed: readonly string[] }
+
+const tickets = (count: number): string => (count === 1 ? "1 ticket" : `${count} tickets`)
+
+const startedWords = (started: number): string => {
+  if (started === 0) return "No Builder started."
+  if (started === 1) return "1 Builder started, on a ticket of its own; it is reviewed when it hands its work in."
+  return `${started} Builders started, each on a ticket of its own; each is reviewed when it hands its work in.`
+}
+
+const hadWords = (had: number): string => (had === 1 ? "1 ticket had its Builder already." : `${had} tickets had their Builder already.`)
+
+const failedWords = (failed: readonly string[]): string => `${tickets(failed.length)} did not start (${[...new Set(failed)].join("; ")}): hand the plan in again to start ${failed.length === 1 ? "it" : "them"}.`
+
+export const buildingWords = (building: Building): string =>
+  [startedWords(building.started), building.had === 0 ? "" : hadWords(building.had), building.failed.length === 0 ? "" : failedWords(building.failed)].filter((words) => words !== "").join(" ")
 
 const REGION = "canvas"
 
@@ -41,17 +56,20 @@ const claimed = async (owner: Tend, key: string, tickets: readonly string[]): Pr
 
 const released = (owner: Tend, key: string, ticket: string) => owner.store.update(key, (raw) => startedIn(raw).filter((one) => one !== ticket))
 
-const started = async (owner: Tend, key: string, plan: string, ticket: string): Promise<Answer> => {
+const whyNot = (answer: Exclude<Answer, { readonly kind: "done" }>): string => (answer.kind === "refused" ? answer.refusal.why : `its start waits for ${answer.condition.waitsFor}`)
+
+const started = async (owner: Tend, key: string, plan: string, ticket: string): Promise<string | null> => {
   const answer = await owner.call("review-loop.start", { brief: briefOf(plan, ticket) })
-  if (answer.kind === "refused") await released(owner, key, ticket)
-  return answer
+  if (answer.kind === "done") return null
+  await released(owner, key, ticket)
+  return whyNot(answer)
 }
 
-const building = async (owner: Tend, key: string, plan: string, tickets: readonly string[]): Promise<Answer> => {
-  const mine = await claimed(owner, key, tickets)
+const building = async (owner: Tend, key: string, plan: string, all: readonly string[]): Promise<Answer> => {
+  const mine = await claimed(owner, key, all)
   if (mine === null) return KEPT_NOTHING
-  const answers = await Promise.all(mine.map((ticket) => started(owner, key, plan, ticket)))
-  return answers.find((answer) => answer.kind === "refused") ?? done("building", buildingWords(mine.length))
+  const failed = (await Promise.all(mine.map((ticket) => started(owner, key, plan, ticket)))).filter((why) => why !== null)
+  return done("building", buildingWords({ started: mine.length - failed.length, had: new Set(all).size - mine.length, failed }))
 }
 
 const planned = async (tend: Tend, input: { readonly plan: string; readonly tickets: readonly string[] }, owner: Tend): Promise<Answer> => {
