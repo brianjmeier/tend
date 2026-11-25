@@ -3012,45 +3012,58 @@ export const listedPresses = (make: MakeListingBench): void => {
         },
       },
       listens: [],
-      publishes: { items: { shape: "list", every: MINUTE, params: ["shelf"], read: async (_tend, params) => ({ from: params.shelf ?? "", items: shelf.items.map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item) })) }) } },
+      publishes: { items: { shape: "list", every: MINUTE, params: ["shelf"], read: async (_tend, params) => ({ from: params.shelf ?? "", items: shelf.items.map((item) => `${params.shelf ?? ""}/${item}`).map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item) })) }) } },
       base: false,
       supervises: null,
       parts: {},
-      components: { desk: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } }] },
+      components: {
+        desk: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } }],
+        shelf: { params: ["shelf"], regions: [{ id: "items", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "{shelf}" } } }] },
+        both: {
+          params: [],
+          regions: [
+            { id: "low", title: null, area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "ledger.shelf", params: { shelf: "low" } },
+            { id: "top", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "ledger.shelf", params: { shelf: "top" } },
+          ],
+        },
+        stacked: [{ id: "shelves", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "ledger.both" }],
+      },
       ended: async () => {},
     })
     const keeper = defineRole({ id: "keeper", tools: ["ledger.open"], listens: [], skills: [], settings: [], secrets: [], board: "ledger.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })
-    const kept = async () => {
+    const stacker = defineRole({ id: "stacker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.stacked", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const kept = async (role = "keeper") => {
       shelf.items = ["a", "b"]
       shelf.ran = []
-      const b = await make([ledger], [keeper])
-      const tend = await b.wear("keeper")
+      const b = await make([ledger], [keeper, stacker])
+      const tend = await b.wear(role)
       await b.advance(MINUTE)
       return { b, tend, own: tendyOf(tend) }
     }
     const pressing = (at: number, item: string): Sent => ({ region: LIST, at, label: `Open ${item}`, tool: "ledger.open", input: { item } })
+    const byLedger = { kind: "toolkit", toolkit: ToolkitId.spelled("ledger") } as const
 
     test("a row's press runs its tool as the person, made by the toolkit whose source read the row, and the Tendy's own call is refused", async () => {
       const { b, tend, own } = await kept()
-      const answer = await b.pressOn(own, pressing(1, "b"))
-      expect([answer, await tend.call("ledger.open", { item: "b" }), shelf.ran]).toEqual([done("opened", { item: "b", drawnBy: { kind: "toolkit", toolkit: ToolkitId.spelled("ledger") } }), refused("denied", ONLY_THE_PERSON), ["b"]])
+      const answer = await b.pressOn(own, pressing(1, "top/b"))
+      expect([answer, await tend.call("ledger.open", { item: "top/b" }), shelf.ran]).toEqual([done("opened", { item: "top/b", drawnBy: byLedger }), refused("denied", ONLY_THE_PERSON), ["top/b"]])
     })
 
     test("once the reading changed, the press made from the rows before is refused and nothing runs; the row now there runs", async () => {
       const { b, own } = await kept()
       shelf.items = ["c", "b"]
       await b.advance(MINUTE)
-      const stale = await b.pressOn(own, pressing(0, "a"))
+      const stale = await b.pressOn(own, pressing(0, "top/a"))
       expect([refusedSaying(stale, "press it again from the board"), shelf.ran]).toEqual([["invalid", true], []])
-      expect(await b.pressOn(own, pressing(0, "c"))).toEqual(done("opened", { item: "c", drawnBy: { kind: "toolkit", toolkit: ToolkitId.spelled("ledger") } }))
+      expect(await b.pressOn(own, pressing(0, "top/c"))).toEqual(done("opened", { item: "top/c", drawnBy: byLedger }))
     })
 
     test("a press sent with another tool, another input or a place no row holds is refused, and nothing runs", async () => {
       const { b, own } = await kept()
       const answers = [
-        await b.pressOn(own, { ...pressing(0, "a"), tool: "ledger.close" }),
-        await b.pressOn(own, { ...pressing(0, "a"), input: { item: "b" } }),
-        await b.pressOn(own, pressing(2, "c")),
+        await b.pressOn(own, { ...pressing(0, "top/a"), tool: "ledger.close" }),
+        await b.pressOn(own, { ...pressing(0, "top/a"), input: { item: "top/b" } }),
+        await b.pressOn(own, pressing(2, "top/c")),
       ]
       expect([answers.map((one) => refusedSaying(one, "press it again from the board")), shelf.ran]).toEqual([
         [
@@ -3061,6 +3074,20 @@ export const listedPresses = (make: MakeListingBench): void => {
         [],
       ])
       expect(refusedSaying(answers[1]!, "the input is not the one drawn")).toEqual(["invalid", true])
+    })
+
+    test("a press on a row inside a component is found by its place among every press the region shows, through the components it shows, in reading order, with what each region gave", async () => {
+      const { b, own } = await kept("stacker")
+      const at = (place: number, item: string): Sent => ({ region: RegionId.spelled("shelves"), at: place, label: `Open ${item}`, tool: "ledger.open", input: { item } })
+      const answers = [await b.pressOn(own, at(2, "low/a")), await b.pressOn(own, at(1, "top/b")), await b.pressOn(own, at(2, "top/a")), await b.pressOn(own, at(4, "low/c"))]
+      expect([answers.slice(0, 2), answers.slice(2).map((one) => refusedSaying(one, "press it again from the board")), shelf.ran]).toEqual([
+        [done("opened", { item: "low/a", drawnBy: byLedger }), done("opened", { item: "top/b", drawnBy: byLedger })],
+        [
+          ["invalid", true],
+          ["invalid", true],
+        ],
+        ["low/a", "top/b"],
+      ])
     })
   })
 }

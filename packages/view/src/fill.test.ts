@@ -927,6 +927,8 @@ describe("a region of a source or a component that takes parameters", () => {
   const at = (column: number, row: number, columns: number) => ({ column, row, columns, rows: 1 })
   const kindRegions: readonly Region[] = [{ id: "list", title: null, area: at(1, 1, 12), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }]
   const deskRegions: readonly Region[] = [{ id: "later", title: null, area: at(1, 1, 12), component: KIND, params: { kind: "{first}" } } as Region]
+  const PAIR = ComponentId.spelled("notes.pair")
+  const pairRegions: readonly Region[] = [{ id: "low", title: null, area: at(1, 2, 12), component: KIND, params: { kind: "low" } } as Region, { id: "top", title: null, area: at(1, 1, 12), component: KIND, params: { kind: "top" } } as Region]
   const shows = (id: string, component: ComponentId, row: number, params: Readonly<Record<string, string>>): Region => ({ id, title: null, area: at(1, row, 12), component, params }) as Region
   const rows = (from: string): Json => ({ from, items: [{ id: from, title: from, end: "", word: null, tone: "plain" }] })
   const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, items: [{ id: from, title: from, end: "", word: null, tone: "plain", press: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) } } })
@@ -935,7 +937,7 @@ describe("a region of a source or a component that takes parameters", () => {
     ...data,
     tendies: data.tendies.map((each) =>
       each.id === MOSS
-        ? { ...each, machine, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, ...regions] }), components: [{ id: KIND, params: ["kind"], regions: kindRegions, troubles: [] }, { id: DESK, params: ["first"], regions: deskRegions, troubles: [] }], readings }
+        ? { ...each, machine, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, ...regions] }), components: [{ id: KIND, params: ["kind"], regions: kindRegions, troubles: [] }, { id: DESK, params: ["first"], regions: deskRegions, troubles: [] }, { id: PAIR, params: [], regions: pairRegions, troubles: [] }], readings }
         : each,
     ),
   })
@@ -966,6 +968,27 @@ describe("a region of a source or a component that takes parameters", () => {
       ["a", [0, "Open #12", 'Runs pulls.open with {"pr":12}']],
       ["b", null],
       ["c", [1, "Open #14", 'Runs pulls.open with {"pr":14}']],
+    ])
+  })
+
+  test("rows inside a component are numbered among every press the board's region shows, through the components it shows, in reading order, and pressed on that region", () => {
+    const opening = (item: string) => ({ label: `Open ${item}`, tool: "notes.open", input: { item }, open: [], glyph: null })
+    const two = (kind: string): Json => ({ from: kind, items: ["a", "b"].map((one) => ({ id: `${kind}/${one}`, title: one, end: "", word: null, tone: "plain", press: opening(`${kind}/${one}`) })) })
+    const moss = filled(mossWith([{ id: "shelves", title: null, area: at(1, 3, 12), component: PAIR } as Region], [readOf("low", { kind: "read", value: two("low") }), readOf("top", { kind: "read", value: two("top") })], "local"), opened(MOSS))
+    type Listed = { readonly view: { readonly on: { readonly region: string }; readonly items: readonly { readonly id: string; readonly press: { readonly at: number } | null }[] } }
+    const placesIn = (inner: string): readonly unknown[] => {
+      const shown = listIn(moss, "shelves", [inner, "list"]) as Listed
+      return shown.view.items.map((item) => [item.id, item.press?.at ?? null, shown.view.on.region])
+    }
+    expect([placesIn("top"), placesIn("low")]).toEqual([
+      [
+        ["top/a", 0, "shelves"],
+        ["top/b", 1, "shelves"],
+      ],
+      [
+        ["low/a", 2, "shelves"],
+        ["low/b", 3, "shelves"],
+      ],
     ])
   })
 
