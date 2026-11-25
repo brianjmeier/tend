@@ -1,4 +1,4 @@
-import { contract, garden, type Bench, type Garden, type MakeBench, type MakeCommentingBench, type MakeNamingBench, type MakePressingBench, type MakeProposingBench } from "tend/testing"
+import { contract, garden, type Bench, type Garden, type MakeBench, type MakeCommentingBench, type MakeNamingBench, type MakeListingBench, type MakePressingBench, type MakeProposingBench, type PressingBench } from "tend/testing"
 
 const benchOf = (g: Garden): Bench => ({
   home: g.home,
@@ -64,9 +64,22 @@ const commenting: MakeCommentingBench = async (toolkits, roles) => {
 
 contract.comments(commenting)
 
-const pressingFake: MakePressingBench = async (toolkits, roles) => {
-  const g = garden({ toolkits, roles })
-  return { home: g.home, wear: g.wear, press: (call, input) => g.press(g.home).call(call, input), pressOn: g.pressOn, pressed: async (tendy) => g.record().presses.filter((one) => one.garden === tendy).map((one) => one.kept), drawnOn: async (tendy) => g.record().draws.filter((one) => one.on === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })) }
-}
+const pressingOf = (g: Garden): PressingBench => ({
+  home: g.home,
+  wear: g.wear,
+  press: (call, input) => g.press(g.home).call(call, input),
+  pressOn: g.pressOn,
+  pressed: async (tendy) => g.record().presses.filter((one) => one.garden === tendy).map((one) => one.kept),
+  drawnOn: async (tendy) => g.record().draws.filter((one) => one.on === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })),
+})
+
+const pressingFake: MakePressingBench = async (toolkits, roles) => pressingOf(garden({ toolkits, roles }))
 
 contract.pressing(pressingFake)
+
+const listingFake: MakeListingBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return { ...pressingOf(g), advance: g.advance, reading: g.reading }
+}
+
+contract.listedPresses(listingFake)

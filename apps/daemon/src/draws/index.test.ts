@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { lockedBoard, PageId, RegionId, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
+import { CORE_SOURCES, lockedBoard, PageId, RegionId, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, type Place } from "../boards/index"
 import { openWriter, type Writer } from "../state/index"
 import { drawsKey, draws, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
-import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
+import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
 const FERN = TendyId.spelled("t-fern")
@@ -73,6 +73,7 @@ const openedOn = async (fake: FakeWorld, places: Map<TendyId, Place>, live: Tend
         touched += 1
       },
       report: (what) => reports.push(what),
+      listing: (_tendy, board) => ({ board, catalogue: sourcesOnly(CORE_SOURCES), readings: [] }),
     }),
     restart: async () => {
       await answer.writer.close()

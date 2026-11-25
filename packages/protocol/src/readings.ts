@@ -1,6 +1,7 @@
-import { dict, json, struct, text, union, type Decoder, type Json } from "./decode"
+import { decodeWith, dict, isRecord, json, list, nullable, struct, text, union, words, type Decoder, type Json } from "./decode"
 import { shownRegions, troublesOf, type GardenBoard } from "./garden-board"
 import { coreSourceOf } from "./garden-starter-boards"
+import { press, type Press } from "./view"
 import { bindsSource, declaredComponentOf, expandedBoard, givenIn, givenTo, sourceKey, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
 
 export type SourceRead = { readonly kind: "read"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }
@@ -28,3 +29,21 @@ export const readsOf = (board: GardenBoard, catalogue: Catalogue): readonly Sour
 }
 
 export const readingOf = (readings: readonly Reading[], source: SourceBinding): SourceRead | null => readings.find((one) => sourceKey(one.source) === sourceKey(source))?.read ?? null
+
+export type RowTone = "plain" | "ok" | "warn"
+
+export type ListedRow = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: RowTone; readonly press: Press | null }
+
+export type Listed = { readonly from: string; readonly items: readonly ListedRow[] }
+
+const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words<RowTone>(["plain", "ok", "warn"]), press: nullable(press) })
+
+const listedRow: Decoder<ListedRow> = { decode: (value, where, refuse) => rowStruct.decode(isRecord(value) && !Object.hasOwn(value, "press") ? { ...value, press: null } : value, where, refuse) }
+
+export const listed: Decoder<Listed> = struct<Listed>({ from: text, items: list(listedRow) })
+
+export const rowPressesIn = (read: SourceRead | null): readonly Press[] | null => {
+  if (read === null || read.kind === "failed") return null
+  const rows = decodeWith(listed, read.value)
+  return rows.kind === "decoded" ? rows.value.items.flatMap((row) => (row.press === null ? [] : [row.press])) : null
+}

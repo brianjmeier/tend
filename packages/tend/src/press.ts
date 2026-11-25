@@ -1,4 +1,4 @@
-import { bindsSource, filledInput, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
+import { bindsSource, coreSourceOf, filledInput, readingOf, rowPressesIn, shapeOfComponent, shownRegions, troublesOf, type Catalogue, type Reading, type Region, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { CallName, toolkitOf } from "./ids"
 import { canonical, type Caller, type MadeBy } from "./ports"
@@ -10,7 +10,34 @@ export type PressHeld = { readonly kind: "held"; readonly press: Press; readonly
 
 export type InputOf = (tool: string) => ToolInputSchema | null
 
-export type Shown = { readonly view: View; readonly drawnBy: Maker } | null
+export type Placed = { readonly press: Press; readonly drawnBy: Maker }
+
+export type Shown = readonly Placed[] | null
+
+export type Drawing = { readonly view: View; readonly drawnBy: Maker } | null
+
+export type Listing = { readonly board: GardenBoard; readonly catalogue: Catalogue; readonly readings: readonly Reading[] }
+
+export const drawnPresses = (drawing: Drawing): Shown => (drawing === null ? null : pressesOf(drawing.view).map((press) => ({ press, drawnBy: drawing.drawnBy })))
+
+const publisherOf = (source: string): Maker | null => {
+  const named = CallName.parse(source)
+  return named.kind === "id" ? { kind: "toolkit", toolkit: toolkitOf(named.id) } : null
+}
+
+const listedIn = (region: Region, listing: Listing): Shown => {
+  if (!bindsSource(region) || shapeOfComponent(region.component) !== "list") return null
+  const drawnBy = publisherOf(region.source.name)
+  const presses = rowPressesIn(readingOf(listing.readings, region.source))
+  return drawnBy === null || presses === null ? null : presses.map((press) => ({ press, drawnBy }))
+}
+
+export const regionPresses = (listing: Listing, region: RegionId, drawing: Drawing): Shown => {
+  const found = shownRegions(listing.board).find((one) => one.id === region)
+  if (found === undefined || troublesOf(listing.board, listing.catalogue).some((one) => one.region === region)) return null
+  if (bindsSource(found) && coreSourceOf(found.source.name) !== null) return drawnPresses(drawing)
+  return listedIn(found, listing)
+}
 
 const AGAIN = "it was drawn again since, so press it again from the board"
 
@@ -33,8 +60,6 @@ const fitted = (schema: ToolInputSchema, input: Json): Filled => {
 const NOT_DRAWN = "the input is not the one drawn"
 
 const filledIn = (press: Press, schema: ToolInputSchema, sent: Json): Filled => {
-  const drawnWrong = pressDrawnRefusal(press, Object.keys(schema))
-  if (drawnWrong !== null) return { kind: "refused", why: `${drawnWrong}, so it cannot be pressed: ask its drawer to draw it again` }
   const fixed = inputFieldsOf(press.input) ?? {}
   const given = inputFieldsOf(sent)
   const sentOthers: Filled = { kind: "refused", why: `"${press.label}" calls ${press.tool} with the fields it was drawn with, and this press sent others: ${NOT_DRAWN}` }
@@ -54,16 +79,19 @@ const inputHeld = (press: Press, schema: ToolInputSchema, sent: Json): Filled =>
 
 export const heldPress = (name: string, shown: Shown, sent: Sent, inputOf: InputOf): PressHeld => {
   if (shown === null) return refusing(`${name}'s board shows nothing drawn in ${sent.region} now, so it holds no press to make`)
-  const held = pressesOf(shown.view)
-  const press = held[sent.at]
-  if (press === undefined) return refusing(`${sent.region} on ${name}'s board holds ${held.length === 1 ? "1 press" : `${held.length} presses`} now, and none at ${sent.at}: ${AGAIN}`)
+  const placed = shown[sent.at]
+  const held = shown
+  if (placed === undefined) return refusing(`${sent.region} on ${name}'s board holds ${held.length === 1 ? "1 press" : `${held.length} presses`} now, and none at ${sent.at}: ${AGAIN}`)
+  const press = placed.press
   if (press.label !== sent.label) return refusing(`${sent.region} on ${name}'s board shows "${press.label}" at ${sent.at} now, not "${sent.label}": ${AGAIN}`)
   if (press.tool !== sent.tool) return refusing(`"${press.label}" in ${sent.region} on ${name}'s board calls ${press.tool} now, not ${sent.tool}: ${AGAIN}`)
   const schema = inputOf(press.tool)
   if (schema === null) return { kind: "refused", answer: refused({ kind: "unknown", closest: [] }, notLoadedWords(press.label, press.tool)) }
+  const drawnWrong = pressDrawnRefusal(press, Object.keys(schema))
+  if (drawnWrong !== null) return refusing(`${drawnWrong}, so it cannot be pressed: ask its drawer to draw it again`)
   const input = inputHeld(press, schema, sent.input)
   if (input.kind === "refused") return refusing(input.why)
-  return { kind: "held", press, input: sent.input, drawnBy: shown.drawnBy }
+  return { kind: "held", press, input: sent.input, drawnBy: placed.drawnBy }
 }
 
 export const DRAWN_BY_ITS_TENDY = "a board is filled by its Tendy, in its own hand, drawn on by a toolkit's own code for its garden, and on a press, by the toolkit whose tool the press ran: the person and a supervisor fill none, and only a Tendy puts up a page"

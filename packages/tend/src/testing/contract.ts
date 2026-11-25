@@ -2984,3 +2984,83 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
     })
   })
 }
+
+export type ListingBench = PressingBench & Pick<Bench, "advance" | "reading">
+
+export type MakeListingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<ListingBench>
+
+export const listedPresses = (make: MakeListingBench): void => {
+  describe("a press on a row a toolkit's source reads", () => {
+    const LIST = RegionId.spelled("list")
+    const shelf = { items: ["a", "b"], ran: [] as string[] }
+    const opening = (item: string) => ({ label: `Open ${item}`, tool: "ledger.open", input: { item }, open: [], glyph: null })
+    const ledger = defineToolkit({
+      id: "ledger",
+      name: "Ledger",
+      settings: [],
+      secrets: [],
+      tools: {
+        open: {
+          says: "Opens an item, for the person alone.",
+          input: { item: "string" },
+          onlyReads: false,
+          call: async (tend, input) => {
+            if (tend.caller.kind !== "person") return refused("denied", ONLY_THE_PERSON)
+            shelf.ran.push(input.item)
+            return done("opened", { item: input.item, drawnBy: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.drawnBy : null })
+          },
+        },
+      },
+      listens: [],
+      publishes: { items: { shape: "list", every: MINUTE, params: ["shelf"], read: async (_tend, params) => ({ from: params.shelf ?? "", items: shelf.items.map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item) })) }) } },
+      base: false,
+      supervises: null,
+      parts: {},
+      components: { desk: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } }] },
+      ended: async () => {},
+    })
+    const keeper = defineRole({ id: "keeper", tools: ["ledger.open"], listens: [], skills: [], settings: [], secrets: [], board: "ledger.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const kept = async () => {
+      shelf.items = ["a", "b"]
+      shelf.ran = []
+      const b = await make([ledger], [keeper])
+      const tend = await b.wear("keeper")
+      await b.advance(MINUTE)
+      return { b, tend, own: tendyOf(tend) }
+    }
+    const pressing = (at: number, item: string): Sent => ({ region: LIST, at, label: `Open ${item}`, tool: "ledger.open", input: { item } })
+
+    test("a row's press runs its tool as the person, made by the toolkit whose source read the row, and the Tendy's own call is refused", async () => {
+      const { b, tend, own } = await kept()
+      const answer = await b.pressOn(own, pressing(1, "b"))
+      expect([answer, await tend.call("ledger.open", { item: "b" }), shelf.ran]).toEqual([done("opened", { item: "b", drawnBy: { kind: "toolkit", toolkit: ToolkitId.spelled("ledger") } }), refused("denied", ONLY_THE_PERSON), ["b"]])
+    })
+
+    test("once the reading changed, the press made from the rows before is refused and nothing runs; the row now there runs", async () => {
+      const { b, own } = await kept()
+      shelf.items = ["c", "b"]
+      await b.advance(MINUTE)
+      const stale = await b.pressOn(own, pressing(0, "a"))
+      expect([refusedSaying(stale, "press it again from the board"), shelf.ran]).toEqual([["invalid", true], []])
+      expect(await b.pressOn(own, pressing(0, "c"))).toEqual(done("opened", { item: "c", drawnBy: { kind: "toolkit", toolkit: ToolkitId.spelled("ledger") } }))
+    })
+
+    test("a press sent with another tool, another input or a place no row holds is refused, and nothing runs", async () => {
+      const { b, own } = await kept()
+      const answers = [
+        await b.pressOn(own, { ...pressing(0, "a"), tool: "ledger.close" }),
+        await b.pressOn(own, { ...pressing(0, "a"), input: { item: "b" } }),
+        await b.pressOn(own, pressing(2, "c")),
+      ]
+      expect([answers.map((one) => refusedSaying(one, "press it again from the board")), shelf.ran]).toEqual([
+        [
+          ["invalid", true],
+          ["invalid", false],
+          ["invalid", true],
+        ],
+        [],
+      ])
+      expect(refusedSaying(answers[1]!, "the input is not the one drawn")).toEqual(["invalid", true])
+    })
+  })
+}

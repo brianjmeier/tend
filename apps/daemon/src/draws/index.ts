@@ -1,6 +1,6 @@
 import { decodeWith, list, madeOrUnknown, maker, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
-import { fillable, heldPress, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
+import { fillable, heldPress, regionPresses, regionRefusal, type InputOf, type Listing, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
 import { shownBoard, type Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -19,6 +19,7 @@ export type DrawsOptions = {
   readonly live: () => readonly TendyId[]
   readonly touched: () => void
   readonly report: Report
+  readonly listing: (tendy: TendyId, board: GardenBoard) => Listing
 }
 
 export type Draws = {
@@ -78,7 +79,7 @@ const written = (part: Part, page: PageId, body: PageBody): Part => {
 
 const unreadWords = (name: string): string => `${name}'s board keeps what it drew in a shape this version cannot read, so it is left as it is`
 
-export const draws = ({ writer, place, live, touched, report }: DrawsOptions): Draws => {
+export const draws = ({ writer, place, live, touched, report, listing }: DrawsOptions): Draws => {
   const reported = new Set<TendyId>()
 
   const unread = (tendy: TendyId, name: string): string => {
@@ -182,7 +183,9 @@ export const draws = ({ writer, place, live, touched, report }: DrawsOptions): D
         .filter((one) => one.tendy === tendy)
         .flatMap((one) => one.part.draws)
         .find((one) => one.region === given.region)
-      return heldPress(placed.name, fill === undefined ? null : { view: fill.view, drawnBy: fill.made }, given, inputOf)
+      const shown = boardOf(writer.doc(), tendy)
+      const drawing = fill === undefined ? null : { view: fill.view, drawnBy: fill.made }
+      return heldPress(placed.name, shown === null ? null : regionPresses(listing(tendy, shown.board), given.region, drawing), given, inputOf)
     },
     read: (tendy, page) => {
       const placed = place(tendy)

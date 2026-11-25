@@ -4,7 +4,7 @@ import { AskId, GARDENER, PageId, RegionId, RoleId, SettingId, TendyId, text, Th
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { heldPress } from "../../../../packages/tend/src/press"
+import { drawnPresses, heldPress } from "../../../../packages/tend/src/press"
 import { defineRole, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
 import { CallName, ListenerId, toolkitOf, ToolkitId } from "../../../../packages/tend/src/ids"
@@ -358,7 +358,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`draw ${tendy} ${region} ${view.kind} by ${makerWords(made)}`)
       return done("drawn", region)
     },
-    pressHeld: (tendy, sent, inputOf) => heldPress(tendy, c.drawn === null ? null : { view: c.drawn, drawnBy: { kind: "unknown" } }, sent, inputOf),
+    pressHeld: (tendy, sent, inputOf) => heldPress(tendy, c.drawn === null ? null : drawnPresses({ view: c.drawn, drawnBy: { kind: "unknown" } }), sent, inputOf),
     keepPressed: async () => undefined,
     say: async (to, words, pressed) => {
       c.events.push(`said ${to} ${words} pressed as ${pressed.label}`)
