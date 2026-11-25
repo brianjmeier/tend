@@ -5,7 +5,7 @@ import { contract, garden, type Garden, type MakeValuesBench } from "tend/testin
 
 import { startedBy } from "../../packages/protocol/src/index"
 
-import values, { LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
+import values, { FAR_READ_MS, LABEL_AT_MOST, NAME_AT_MOST, OPTION_AT_MOST, OPTIONS_AT_MOST, VALUES_AT_MOST, WORDS_AT_MOST } from "./index"
 
 const drawing = (id: string, row: number) => ({ id, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: id } } })
 
@@ -532,6 +532,38 @@ describe("a read whose gardens change while it reads", () => {
       }),
     )
     expect(rows.filter((row) => row !== "held or unhosted")).toEqual([])
+  })
+})
+
+describe("a far read is bounded well inside the gate's wait for a ruling", () => {
+  const turns = async (count: number): Promise<void> => {
+    for (const _turn of Array.from({ length: count })) await Promise.resolve()
+  }
+
+  test(`a machine that has not answered within ${FAR_READ_MS / 1000} s leaves its gardens unread, answered by then and not a moment before, and an answer after that is not used`, async () => {
+    const g = planted()
+    const worn = g.wear("lead")
+    g.roster.put({ ...getTendy(g.roster.roster(), tendyOf(worn))!, machine: "devbox" as never })
+    const lead = g.tendOf(tendyOf(worn))
+    await lead.call("values.make", { ...HOLD, setting: "off" })
+    const fixer = await below(g, lead)
+    const answering = Promise.withResolvers<Answer>()
+    const late = { ...values.tools["readHere"]!, call: () => answering.promise }
+    g.swap({ kind: "toolkit", toolkit: { ...values, tools: { ...values.tools, readHere: late } } })
+    const seen: Answer[] = []
+    const reading = fixer.call("values.read", { name: "merge-hold" }).then((answer) => {
+      seen.push(answer)
+      return answer
+    })
+    await turns(50)
+    g.clock.advance(FAR_READ_MS - 1)
+    await turns(50)
+    const before = seen.length
+    g.clock.advance(1)
+    const answer = await reading
+    answering.resolve(doneAll({ gardens: [{ garden: tendyOf(lead), values: [], names: [] }], unhosted: [] }))
+    const name = getTendy(g.roster.roster(), tendyOf(lead))!.name
+    expect([before, answer]).toEqual([0, doneAll({ values: [], unread: [{ garden: tendyOf(lead), name, machine: "devbox", why: `devbox did not answer within ${FAR_READ_MS / 1000} s, so it is not read` }], closest: [] })])
   })
 })
 

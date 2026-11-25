@@ -1,4 +1,4 @@
-import { actsFor, closest, decodeWith, defineToolkit, doneAll, getTendy, list, refused, struct, text, words, type Answer, type Json, type Roster, type RosterEntry, type Tend, type TendyId, type View } from "tend"
+import { actsFor, closest, decodeWith, defineToolkit, doneAll, getTendy, list, refused, sleep, struct, text, thrownWords, words, type Answer, type Json, type Roster, type RosterEntry, type Tend, type TendyId, type View } from "tend"
 
 export const NAME_AT_MOST = 40
 export const LABEL_AT_MOST = 60
@@ -7,6 +7,7 @@ export const OPTIONS_AT_MOST = 12
 export const OPTION_AT_MOST = 40
 export const WORDS_AT_MOST = 280
 export const VALUES_AT_MOST = 32
+export const FAR_READ_MS = 25_000
 
 const CONTROLS = ["toggle", "choice", "words"] as const
 
@@ -281,7 +282,22 @@ const askedOf = (machine: string, answer: Answer): Asked => {
   return read.kind === "decoded" ? { kind: "read", there: read.value } : { kind: "unread", why: `${machine} answered in a shape this Tend does not read, ${read.why}: update Tend there or here` }
 }
 
-const askedOn = async (tend: Tend, name: string, machine: string, gardens: readonly TendyId[]): Promise<Asked> => askedOf(machine, await tend.onMachine(machine, READ_HERE, { name, machine, gardens: [...gardens] }))
+const askedOn = async (tend: Tend, name: string, machine: string, gardens: readonly TendyId[]): Promise<Asked> => {
+  const over = new AbortController()
+  const late = sleep(tend.world.clock, FAR_READ_MS, AbortSignal.any([tend.signal, over.signal])).then(
+    (): Asked => ({ kind: "unread", why: `${machine} did not answer within ${FAR_READ_MS / 1000} s, so it is not read` }),
+    () => new Promise<Asked>(() => {}),
+  )
+  const asked = tend.onMachine(machine, READ_HERE, { name, machine, gardens: [...gardens] }).then(
+    (answer) => askedOf(machine, answer),
+    (error: unknown): Asked => ({ kind: "unread", why: `${machine} did not answer: ${thrownWords(error)}` }),
+  )
+  try {
+    return await Promise.race([asked, late])
+  } finally {
+    over.abort()
+  }
+}
 
 type Reading = { readonly kind: "read"; readonly held: HeldThere } | { readonly kind: "unread"; readonly unread: Unread }
 
