@@ -190,6 +190,14 @@ describe("marks and resets", () => {
     expect(left).toEqual({ kind: "move", to: third, why: { kind: "left", refusal: spentAt("2026-01-05T11:00:00.000Z") } })
   })
 
+  test("a refused request does not go to a refusal route whose program cannot run the role", async () => {
+    const setup: Setup = { ...standard(), ladders: [{ ...ladder("main", [first, second], [BUILDER]), onRefusal: { program: CLAUDE, credential: home("one"), model: ModelId.spelled("careful"), effort: null, back: "nextMessage" } }] }
+    setup.cannotRun.set(CLAUDE, "claude-code cannot run it")
+    const { models } = await bench(setup)
+    const contentRefused: ModelRefusal = { kind: "content-refused" }
+    expect(models().decide(tendy("builder-1"), BUILDER, { route: second, startedHere: true }, { kind: "refused", refusal: contentRefused })).toEqual({ kind: "stay" })
+  })
+
   test("free_at is the latest end over a credential's marks, and the marks are there after a restart", async () => {
     const { models, restart } = await bench(standard())
     const one = { program: CLAUDE, credential: home("one") }
