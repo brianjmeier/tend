@@ -368,7 +368,7 @@ describe("a garden above hosted on another machine", () => {
     expect(await fixer.call("values.read", { name: "merge-hold" })).toEqual(doneAll({ values: [entry(tendyOf(fixer), "off"), entry(tendyOf(lead), "on")], unread: [], closest: [] }))
     await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
     expect(settingsOf(await fixer.call("values.read", { name: "merge-hold" }))).toEqual(["off", "off"])
-    expect(g.record().ranOn.map((one) => [one.machine, one.call, one.input])).toEqual([0, 1].map(() => ["devbox", "values.readHere", { name: "merge-hold", machine: "devbox", gardens: [tendyOf(lead)] }]))
+    expect(g.record().ranOn.map((one) => [one.machine, one.call, one.input])).toEqual([0, 1].map(() => ["devbox", "values.readHere", { name: "merge-hold", gardens: [tendyOf(lead)] }]))
   })
 
   test("no value of the name there or here is an answer, with the closest names of both", async () => {
@@ -412,8 +412,51 @@ describe("a garden above hosted on another machine", () => {
     expect([listedOf(read), unread.map((one) => [fieldOf(one, "garden"), fieldOf(one, "name"), String(fieldOf(one, "why")).startsWith("devbox answered in a shape this Tend does not read")])]).toEqual([[], [[tendyOf(lead), name, true]]])
   })
 
+  test("a refusal there that is not an older Tend's is never said to be one: no link from here, no Home known there, no values toolkit there", async () => {
+    const answered = async (refusing: Answer): Promise<Json> => {
+      const g = planted()
+      const worn = g.wear("lead")
+      g.roster.put({ ...getTendy(g.roster.roster(), tendyOf(worn))!, machine: "devbox" as never })
+      const fixer = await below(g, g.tendOf(tendyOf(worn)))
+      g.swap({ kind: "toolkit", toolkit: { ...values, tools: { ...values.tools, readHere: { ...values.tools["readHere"]!, call: async () => refusing } } } })
+      const read = await fixer.call("values.read", { name: "merge-hold" })
+      return read.kind === "done" && Array.isArray(read.done["unread"]) ? read.done["unread"].map((one) => fieldOf(one, "why")) : whyOf(read)
+    }
+    expect([
+      await answered(refused({ kind: "unknown", closest: ["local", "devbox"] }, "Tend links no machine devbox, so tools.run is not asked there")),
+      await answered(refused({ kind: "unknown", closest: [] }, "values.readHere is run over the root's garden, and no Home is known to this daemon yet")),
+      await answered(refused({ kind: "unknown", closest: [] }, "no tool is called values.readHere")),
+    ]).toEqual([
+      ["there is no link from here to devbox, so it is not read: Tend links no machine devbox, so tools.run is not asked there"],
+      ["devbox did not answer: values.readHere is run over the root's garden, and no Home is known to this daemon yet"],
+      ["devbox did not answer: no tool is called values.readHere"],
+    ])
+  })
+
+  test("a value answered there under another name than the one asked is not read as that name", async () => {
+    const g = planted()
+    const worn = g.wear("lead")
+    g.roster.put({ ...getTendy(g.roster.roster(), tendyOf(worn))!, machine: "devbox" as never })
+    const lead = g.tendOf(tendyOf(worn))
+    const fixer = await below(g, lead)
+    const other = { ...HOLD, name: "release-hold", setting: "off", maker: tendyOf(lead) }
+    g.swap({ kind: "toolkit", toolkit: { ...values, tools: { ...values.tools, readHere: { ...values.tools["readHere"]!, call: async () => doneAll({ gardens: [{ garden: tendyOf(lead), values: [other], names: ["release-hold"] }], unhosted: [] }) } } } })
+    expect(await fixer.call("values.read", { name: "merge-hold" })).toEqual(doneAll({ values: [], unread: [], closest: ["release-hold"] }))
+  })
+
+  test("values.readHere judges what it hosts by the machine it runs on, and a caller that names a machine is refused", async () => {
+    const probe = defineTool({ says: "Runs values.readHere on devbox.", input: { says: "string" }, onlyReads: true, call: async (tend, input) => tend.onMachine("devbox", "values.readHere", { name: "merge-hold", gardens: [actsFor(tend.caller)], ...(input.says === "" ? {} : { machine: input.says }) }) })
+    const g = garden({ toolkits: [{ ...values, tools: { ...values.tools, probe } }, deck], roles: [role("lead"), role("fixer")] })
+    const lead = g.wear("lead")
+    await lead.call("values.make", HOLD)
+    const name = getTendy(g.roster.roster(), tendyOf(lead))!.name
+    const saying = await lead.call("values.probe", { says: "mac" })
+    expect(await lead.call("values.probe", { says: "" })).toEqual(doneAll({ gardens: [], unhosted: [{ garden: tendyOf(lead), why: `devbox does not host ${name}: it runs on mac` }] }))
+    expect([kindOf(saying), whyOf(saying).startsWith('values.readHere: The input carries an unknown key "machine"')]).toEqual(["invalid", true])
+  })
+
   test("values.readHere answers only the gardens the machine named hosts and says why of each other one; in a Tendy's hand it is refused", async () => {
-    const probe = { says: "Runs values.readHere on devbox.", input: {}, onlyReads: true, call: async (tend: Tend) => tend.onMachine("devbox", "values.readHere", { name: "merge-hold", machine: "devbox", gardens: [actsFor(tend.caller), "ghost"] }) }
+    const probe = { says: "Runs values.readHere on devbox.", input: {}, onlyReads: true, call: async (tend: Tend) => tend.onMachine("devbox", "values.readHere", { name: "merge-hold", gardens: [actsFor(tend.caller), "ghost"] }) }
     const g = garden({ toolkits: [{ ...values, tools: { ...values.tools, probe } }, deck], roles: [role("lead"), role("fixer")] })
     const here = g.wear("lead")
     await here.call("values.make", HOLD)
@@ -425,7 +468,7 @@ describe("a garden above hosted on another machine", () => {
     expect(await lead.call("values.probe", {})).toEqual(
       doneAll({ gardens: [{ garden: tendyOf(lead), values: [{ ...HOLD, maker: tendyOf(lead) }], names: ["merge-hold"] }], unhosted: [{ garden: "ghost", why: "devbox knows no garden ghost" }] }),
     )
-    const byTendy = await lead.call("values.readHere", { name: "merge-hold", machine: "devbox", gardens: [tendyOf(lead)] })
+    const byTendy = await lead.call("values.readHere", { name: "merge-hold", gardens: [tendyOf(lead)] })
     expect([kindOf(byTendy), whyOf(byTendy)]).toEqual(["denied", "values.readHere is run by values.read, in Tend's hand, on the machine that hosts the gardens above: call values.read"])
   })
 })
@@ -516,7 +559,7 @@ describe("a read whose gardens change while it reads", () => {
   })
 
   test("values.readHere never answers a garden that ended while it was read as holding nothing", async () => {
-    const probe = defineTool({ says: "Runs values.readHere on mac.", input: { garden: "string" }, onlyReads: true, call: async (tend, input) => tend.onMachine("mac", "values.readHere", { name: "merge-hold", machine: "mac", gardens: [input.garden] }) })
+    const probe = defineTool({ says: "Runs values.readHere on mac.", input: { garden: "string" }, onlyReads: true, call: async (tend, input) => tend.onMachine("mac", "values.readHere", { name: "merge-hold", gardens: [input.garden] }) })
     const rows = await Promise.all(
       Array.from({ length: 12 }, async (_, turns) => {
         const g = garden({ toolkits: [{ ...values, tools: { ...values.tools, probe } }, deck], roles: [role("lead"), role("fixer")] })
