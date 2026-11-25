@@ -7,11 +7,10 @@ import type { Pipe } from "../../../../packages/pipe/src/index"
 import { sshPipe } from "../../../../packages/pipe/src/ssh"
 import { standInSsh } from "../../../../packages/pipe/src/stand-in-ssh"
 import { BuildId } from "../../../../packages/protocol/src/index"
-import type { MachineId } from "../../../../packages/world/src/index"
+import { shellWord, type MachineId } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { ownPacked } from "./own"
 import { PLACE_OWN, placer, type Ships } from "./placer"
-import { shellWord } from "./start"
 
 const devbox = "devbox" as MachineId
 const BUILD = BuildId.spelled("home-1")

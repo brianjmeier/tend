@@ -109,6 +109,8 @@ export type Command = {
   readonly stdin: Uint8Array
 }
 
+export const shellWord = (word: string): string => `'${word.replaceAll("'", `'"'"'`)}'`
+
 export const command = (program: string, args: readonly string[], cwd: string): Command => ({
   program,
   args,

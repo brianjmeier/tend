@@ -1,4 +1,4 @@
-import { defineToolkit, done, refused, type Answer, type CodeHere, type Json, type Roster, type Tend, type YourFolder } from "tend"
+import { defineToolkit, done, refused, shellWord, type Answer, type CodeHere, type Json, type Roster, type Tend, type YourFolder } from "tend"
 
 export const EXAMPLES = "tests/own"
 
@@ -12,11 +12,9 @@ export const HANDED =
 
 export const READING = "Tend is reading the folder now: call saving.where again in a moment"
 
-const quoted = (word: string): string => `'${word.replaceAll("'", `'"'"'`)}'`
+export const typeCheckLine = (program: string, sdk: string, folder: string): string => `BUN_BE_BUN=1 ${shellWord(program)} ${shellWord(`${sdk}/${TYPESCRIPT}`)} -p ${shellWord(folder)}`
 
-export const typeCheckLine = (program: string, sdk: string, folder: string): string => `BUN_BE_BUN=1 ${quoted(program)} ${quoted(`${sdk}/${TYPESCRIPT}`)} -p ${quoted(folder)}`
-
-export const testLine = (program: string, folder: string): string => `(cd -- ${quoted(folder)} && BUN_BE_BUN=1 ${quoted(program)} test)`
+export const testLine = (program: string, folder: string): string => `(cd -- ${shellWord(folder)} && BUN_BE_BUN=1 ${shellWord(program)} test)`
 
 type Chosen = Extract<YourFolder, { readonly folder: string }>
 

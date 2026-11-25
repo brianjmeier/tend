@@ -1,7 +1,7 @@
 import { machineFaultWords, type Answer, type MachineFault, type MachineReason } from "../../../../packages/protocol/src/index"
 import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import type { Clock, MachineId, Timers } from "../../../../packages/world/src/index"
+import { shellWord, type Clock, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Link, LinkCredential, LinkState } from "../link/index"
 import type { Report } from "../scope/task"
 import type { Parking } from "./stop"
@@ -17,8 +17,6 @@ export const MACHINE_FLAG = "--machine"
 export const CREDENTIAL_FLAG = "--link-credential-on-input"
 
 const WHAT = "the start"
-
-export const shellWord = (word: string): string => `'${word.replaceAll("'", `'"'"'`)}'`
 
 export const startScript = (machine: MachineId, far: FarCommand, credential: LinkCredential): Uint8Array => {
   const job = [...far.helper, "start", "--log", far.log, "--", ...far.daemon, MACHINE_FLAG, machine, CREDENTIAL_FLAG].map(shellWord).join(" ")

@@ -1,8 +1,7 @@
 import { machineFaultWords, type MachineFault, type MachineReason } from "../../../../packages/protocol/src/index"
 import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index"
-import type { Clock, MachineId } from "../../../../packages/world/src/index"
+import { shellWord, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import { NOTHING_RUNNING, STILL_HELD, STILL_HELD_CODE, STOPPED, type StopHow } from "../../../helper/src/stop"
-import { shellWord } from "./start"
 
 export type { StopHow }
 

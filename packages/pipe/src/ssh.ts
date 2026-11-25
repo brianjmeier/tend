@@ -1,4 +1,4 @@
-import { sleep, type Command, type MachineId, type Piped, type SpawnFault, type Timers, type World } from "../../world/src/index"
+import { shellWord, sleep, type Command, type MachineId, type Piped, type SpawnFault, type Timers, type World } from "../../world/src/index"
 import { handMs, handRefusal, prefixed, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe } from "./index"
 
 export type SshConfig = {
@@ -61,8 +61,6 @@ const signsOut = (line: string, said: string): boolean => {
 }
 
 export const faultOf = (said: string): LinkFault => (said.split("\n").some((line) => signsOut(line, said)) ? { kind: "signed-out" } : UNREACHABLE)
-
-const shellWord = (word: string): string => `'${word.replaceAll("'", `'"'"'`)}'`
 
 const given = (signal: AbortSignal | null): void => {
   if (signal !== null && signal.aborted) throw signal.reason

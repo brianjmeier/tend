@@ -2,12 +2,11 @@ import { ARCHIVE, MANIFEST, type Archive } from "../../../pack/src/index"
 import type { LinkFault, Pipe } from "../../../../packages/pipe/src/index"
 import { BuildId, decodeWith, list, refined, struct, text, whole, type MachineStart, type OwnHandOff } from "../../../../packages/protocol/src/index"
 import { installForHome, programPlace, type ProgramPlace, type System } from "../../../../packages/world/src/install"
-import type { Files, MachineId, Output } from "../../../../packages/world/src/index"
+import { shellWord, type Files, type MachineId, type Output } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { FarFile } from "./far-file"
 import type { Reached, Swept } from "./linking"
 import { leftWords, OWN_FLAG, type Own, type OwnPacked } from "./own"
-import { shellWord } from "./start"
 
 export const SHIPS_FLAG = "--ships"
 
