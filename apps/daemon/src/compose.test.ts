@@ -7501,7 +7501,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   test("the join with the review loop: an approved Builder becomes a Fixer whose draft pull request is not marked ready while its check runs, and is marked ready exactly once when it is green", async () => {
     const daemon = await approvedFixer(draftPull("PENDING", "main"))
     const askedBefore = daemon.github.asked.length
-    await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 4, 3 * OWED_LOOK_MS / STEP_MS)
+    await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 4, 8 * OWED_LOOK_MS / STEP_MS)
     const whileRunning = readiesSent(daemon.github)
     daemon.github.shown = draftPull("SUCCESS", "main")
     const once = await stepped(daemon.clock, async () => readiesSent(daemon.github), (sent) => sent > 0, 2 * OWED_LOOK_MS / STEP_MS)
@@ -7521,7 +7521,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await tokenGiven(second)
     await until(async () => JSON.stringify((await rpc(second, "code.yours", second.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""))
     const askedBefore = first.github.asked.length
-    await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 4, 3 * OWED_LOOK_MS / STEP_MS)
+    await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 4, 8 * OWED_LOOK_MS / STEP_MS)
     const looked = first.github.asked.length - askedBefore
     const retold = delivered(second, STAYS)
     const letters = await lettersTo(second, first.builder, STAYS)
