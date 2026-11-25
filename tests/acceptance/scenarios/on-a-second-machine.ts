@@ -48,16 +48,22 @@ const yoursOnTheDevbox = async (daemons: Daemons): Promise<void> => {
   const named = async (folder: string): Promise<void> => {
     expect(await home.call("settings.writeHere", { id: SettingId.spelled("code.own"), path: [], value: folder }, PERSON)).toMatchObject({ kind: "done" })
   }
-  const answered = async (): Promise<string> => (await callAs(devbox, greeter, "greeting.greet", { name: "Ada" })).kind
+  const stoppedOr = <T>(answer: Promise<T>): Promise<T | "stopped"> => answer.catch((error: unknown) => (String(error).includes("has no live run") ? "stopped" : Promise.reject(error)))
+  const answered = (): Promise<string> => stoppedOr(callAs(devbox, greeter, "greeting.greet", { name: "Ada" }).then((answer) => answer.kind))
   await named("")
-  expect(await eventually(daemons, answered, (kind) => kind === "refused")).toBe("refused")
+  expect(await eventually(daemons, answered, (kind) => kind === "stopped")).toBe("stopped")
   await named(OWN_FOLDER)
-  expect(await eventually(daemons, greeted, (said) => said === "Good day, Ada.")).toBe("Good day, Ada.")
+  const listed = async (): Promise<boolean> => (await devbox.call("roles.list", {}, PERSON)).some((role) => role.id === "greeter")
+  expect(await eventually(daemons, listed, (there) => there)).toBe(true)
+  daemons.program(1).play([{ kind: "say", text: "Here again." }])
+  expect(await home.call("tendies.say", { tendy: greeter, words: "Greet Ada again.", id: SayId.spelled("say-greet-again"), goes: "now", files: [] }, PERSON)).toMatchObject({ kind: "done" })
+  expect(await eventually(daemons, () => stoppedOr(greeted()), (said) => said === "Good day, Ada.")).toBe("Good day, Ada.")
+  expect(daemons.program(1).launches()).toHaveLength(3)
 }
 
 export const onASecondMachine: Scenario = {
   name: "on-a-second-machine",
-  proves: "The same on a second machine. The Tendy runs there; calls reach it by Tendy, with no other address. A tool from your folder is called there, and a change to the folder, taking it away and naming it again each reach it with no start of the daemon there.",
+  proves: "The same on a second machine. The Tendy runs there; calls reach it by Tendy, with no other address. A tool from your folder is called there, and a change to the folder, taking it away and naming it again each reach it with no start of the daemon there: taken away, the run of the Tendy whose role it held is stopped, and named again its next words start it.",
   needs: [
     "state/state",
     "state/boot",
