@@ -43,6 +43,18 @@ const SETTINGS = /^tsconfig.*\.json$/
 const PROGRAMS = "packages/programs/src"
 const ADAPTER_FOLDERS = ["claude-code", "pi", "codex", "opencode"]
 const ADAPTERS = `${PROGRAMS}/adapters.ts`
+const PAGE_CODE = ["apps/app", "packages/view"]
+const FRAMING = ["apps/app/src/regions/framing.ts", "apps/app/src/regions/page-frame.tsx"]
+const HTML_SINK = /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|srcdoc|srcDoc|DOMParser|createContextualFragment)\b/
+const TESTING = /(\.test\.[a-z]+$)|(^|\/)test-support\//
+
+const sinksOf = (name: string, text: string): readonly string[] => {
+  if (!CODE.test(name) || !PAGE_CODE.some((folder) => name.startsWith(`${folder}/`)) || FRAMING.includes(name) || TESTING.test(name)) return []
+  return text.split("\n").flatMap((line, index) => {
+    const sink = HTML_SINK.exec(line)
+    return sink === null ? [] : [`${name}:${index + 1}: writes HTML through ${sink[1]}: only ${FRAMING.join(" and ")} hold an HTML sink`]
+  })
+}
 
 const oldNameIn = (text: string): string | null => {
   const found = OLD_NAMES.map((name) => name.exec(text)).filter((match): match is RegExpExecArray => match !== null)
@@ -156,6 +168,7 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
     const said = text.split("\n").flatMap((line, index) => (SAYS_OLD_WORD.test(line) ? [index + 1] : []))
     if (SAYS_OLD_WORD.test(name)) violations.push(`${name}: its name says "${OLD_WORD}"`)
     if (said.length > 0) violations.push(`${name}:${said[0]}: says "${OLD_WORD}"${said.length > 1 ? ` (${said.length} lines)` : ""}`)
+    violations.push(...sinksOf(name, text))
     const imports = CODE.test(path) ? importsOf(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)) : []
     for (const { specifier } of imports) {
       const why = refusal(path, specifier)
