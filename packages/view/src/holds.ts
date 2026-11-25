@@ -41,7 +41,7 @@ const saysOf = (ran: ListenerRan, now: number): string => `looks every ${spanWor
 
 const failedSinceLook = (ran: ListenerRan): boolean => ran.failed !== null && (ran.looked === null || Date.parse(ran.failed.at) >= Date.parse(ran.looked))
 
-const failedWords = (failed: ListenerFailed, now: number): string => (failed.what === "crashed" ? `${ago(failed.at, now)} ${failed.why}` : `${ago(failed.at, now)} it ${failed.what}: ${failed.why}`)
+const failedWords = (failed: ListenerFailed, now: number): string => `${ago(failed.at, now)} it ${failed.what}: ${failed.why}`
 
 type Belongs = { readonly role: string; readonly name: string; readonly toolkits: readonly HeldToolkit[] }
 

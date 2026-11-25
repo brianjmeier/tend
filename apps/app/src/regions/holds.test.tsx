@@ -26,7 +26,7 @@ const VIEW: HoldsView = {
       stopped: "Automations are off in fern, so ember's listeners do not look.",
       listeners: [
         { key: "toolkit:pr:watch", name: "Pull requests · watch", says: "looks every 5s and last acted 1h ago.", failed: "30m ago it crashed: no pull request is held", trouble: false },
-        { key: "toolkit:follow-ups:due", name: "Follow-ups · due", says: "looks every 15m and has not acted yet.", failed: "5m ago follow-ups.due crashed: no pull request is held", trouble: true },
+        { key: "toolkit:follow-ups:due", name: "Follow-ups · due", says: "looks every 15m and has not acted yet.", failed: "5m ago it crashed: no pull request is held", trouble: true },
       ],
     },
   ],
@@ -52,7 +52,7 @@ describe("the region of what a garden's Tendies hold", () => {
     const { container, getByRole } = drawn(VIEW)
     expect([...container.querySelectorAll("[data-failed]")].map((one) => [one.textContent, one.getAttribute("data-failed")])).toEqual([
       ["30m ago it crashed: no pull request is held", "past"],
-      ["5m ago follow-ups.due crashed: no pull request is held", "trouble"],
+      ["5m ago it crashed: no pull request is held", "trouble"],
     ])
     expect(groupOf(getByRole, "ember").getByText("Automations are off in fern, so ember's listeners do not look.")).toBeTruthy()
   })

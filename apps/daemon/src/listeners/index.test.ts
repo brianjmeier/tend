@@ -562,7 +562,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     const d = await daemonOf(tallyCode(t))
     await stepped(d, 2 * MINUTE)
     expect(t.looks).toHaveLength(2)
-    expect(d.reports).toEqual(["the listener tally.look looking as Stocker crashed: tally.look crashed: the jar broke", "the listener tally.look looking as Stocker crashed: tally.look crashed: the jar broke"])
+    expect(d.reports).toEqual(["the listener tally.look looking as Stocker crashed: the jar broke", "the listener tally.look looking as Stocker crashed: the jar broke"])
     await d.stop()
   })
 
@@ -581,7 +581,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await jumped(d, 0)
     expect(t.looks).toHaveLength(3)
     expect(d.reports).toEqual([
-      "the listener tally.look looking as Stocker crashed: tally.look crashed while it looked: no shelf",
+      "the listener tally.look looking as Stocker crashed while it looked: no shelf",
       `the listener tally.look looking as Stocker did not answer when it looked, so nothing ran: tally.look ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`,
     ])
     await d.stop()
@@ -879,10 +879,10 @@ describe("what a listener last did, kept beside its last look", () => {
       throw new Error("the jar broke")
     }
     await stepped(d, MINUTE)
-    expect(d.schedule.ran(STOCKER)).toEqual([{ of: LOOK, every: MINUTE, looked: ranAt(3), acted: ranAt(3), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
+    expect(d.schedule.ran(STOCKER)).toEqual([{ of: LOOK, every: MINUTE, looked: ranAt(3), acted: ranAt(3), failed: { at: ranAt(3), what: "crashed", why: "the jar broke" } }])
     t.then = async () => {}
     await stepped(d, MINUTE)
-    expect(d.schedule.ran(STOCKER)).toEqual([{ of: LOOK, every: MINUTE, looked: ranAt(4), acted: ranAt(4), failed: { at: ranAt(3), what: "crashed", why: "tally.look crashed: the jar broke" } }])
+    expect(d.schedule.ran(STOCKER)).toEqual([{ of: LOOK, every: MINUTE, looked: ranAt(4), acted: ranAt(4), failed: { at: ranAt(3), what: "crashed", why: "the jar broke" } }])
     expect(d.schedule.ran(HOME)).toEqual([])
     await d.stop()
   })
@@ -910,7 +910,7 @@ describe("what a listener last did, kept beside its last look", () => {
     thrown.words = "the shelf fell"
     await stepped(d, MINUTE)
     await d.stop()
-    expect([d.told.length, d.schedule.ran(STOCKER)[0]?.failed]).toEqual([1, { at: ranAt(2), what: "crashed", why: "tally.look crashed: the shelf fell" }])
+    expect([d.told.length, d.schedule.ran(STOCKER)[0]?.failed]).toEqual([1, { at: ranAt(2), what: "crashed", why: "the shelf fell" }])
   })
 
   test("a failure's words are kept to 300 characters and an ellipsis, however long the error", async () => {
@@ -922,7 +922,7 @@ describe("what a listener last did, kept beside its last look", () => {
     const d = await daemonOf(tallyCode(t))
     await stepped(d, MINUTE)
     const kept = d.schedule.ran(STOCKER)[0]?.failed?.why ?? ""
-    expect([kept.length, kept.startsWith("tally.look crashed: xxx"), kept.endsWith("x…")]).toEqual([301, true, true])
+    expect([kept.length, kept.startsWith("xxx"), kept.endsWith("x…")]).toEqual([301, true, true])
     await d.stop()
   })
 
@@ -1217,7 +1217,7 @@ describe("a role's listeners, once for each Tendy here that wears the role", () 
     d.failNextWrite()
     await stepped(d, MINUTE)
     expect(d.told.map((one) => [one.tendy, one.words])).toEqual([
-      [FERN, "Your role's listener watcher.note crashed: watcher.note crashed: the plan is gone"],
+      [FERN, "Your role's listener watcher.note crashed: the plan is gone"],
       [FERN, `Your role's listener watcher.note did not answer when it looked, so nothing ran: watcher.note ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`],
     ])
     expect(d.reports.at(-1)).toBe("the listener watcher.note looking as Fern did not look: the disk is full")
@@ -1535,7 +1535,7 @@ describe("a listener a Tendy writes for itself", () => {
     )
     await own(d, fern).listen(LISTENER)
     await stepped(d, 3 * MINUTE)
-    expect(d.told).toEqual([{ tendy: FERN, words: "Your listener ci, which you wrote with tendy.listen, crashed: ci crashed while it looked: the source failed: the shelf is gone" }])
+    expect(d.told).toEqual([{ tendy: FERN, words: "Your listener ci, which you wrote with tendy.listen, crashed while it looked: the source failed: the shelf is gone" }])
     failing = false
     await stepped(d, MINUTE)
     failing = true

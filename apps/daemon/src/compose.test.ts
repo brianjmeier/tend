@@ -6366,7 +6366,7 @@ describe("devbox runs the listeners of the Tendies it hosts, and the machine you
   const MINUTE_MS = 60_000
   const STEP_MS = 1000
   const BOARD_TOOL = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
-  const BROKEN = "Your role's listener breaker.break crashed: breaker.break crashed: the shelf is gone"
+  const BROKEN = "Your role's listener breaker.break crashed: the shelf is gone"
 
   const MARK_TOOL = `import { defineToolkit, done, type Json } from "tend"
 
@@ -6617,7 +6617,7 @@ export default defineRole({
     await pair.stop()
     expect(told.filter((text) => text.includes(BROKEN))).toEqual([`Mail from Tend:\n\n${BROKEN}`])
     expect(rows.filter((row) => row.kind === "mail")).toHaveLength(1)
-    expect(pair.reports).toEqual([`the listener breaker.break looking as ${name} crashed: breaker.break crashed: the shelf is gone`, `the listener breaker.break looking as ${name} crashed: breaker.break crashed: the shelf is gone`])
+    expect(pair.reports).toEqual([`the listener breaker.break looking as ${name} crashed: the shelf is gone`, `the listener breaker.break looking as ${name} crashed: the shelf is gone`])
   }, 30_000)
 
   test("a lister on devbox writes a listener through devbox's daemon; devbox keeps it and looks, and its then wakes the lister there with a letter", async () => {

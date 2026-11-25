@@ -353,14 +353,14 @@ export const listeners = (options: ListenersOptions): Listeners => {
     })
     if (first.looked) touched()
     const on = openingOf(unit)
-    const looked = await within(clock, TOOL_DEADLINE_MS, held(`the listener ${titleOf(unit)}`, () => runWhen(on, unit.named, unit.listener.when)).then((look): Looked => ({ kind: "looked", look })), (): Looked => ({ kind: "late" }))
+    const looked = await within(clock, TOOL_DEADLINE_MS, held(`the listener ${titleOf(unit)}`, () => runWhen(on, unit.listener.when)).then((look): Looked => ({ kind: "looked", look })), (): Looked => ({ kind: "late" }))
     if (looked.kind === "late") failed(unit, "did not answer when it looked, so nothing ran", lateWords(unit.named))
-    if (looked.kind === "looked" && looked.look.kind === "crashed") failed(unit, "crashed", new Error(looked.look.words))
+    if (looked.kind === "looked" && looked.look.kind === "crashed") failed(unit, "crashed while it looked", new Error(looked.look.words))
     if (looked.kind === "looked" && looked.look.kind === "nothing") worked(unit)
     if (looked.kind === "looked" && looked.look.kind === "seen") {
       const seen = looked.look.seen
       const refusals: Refused[] = []
-      afterThen(unit, runThen(watched(on, refusals), unit.named, (tend) => unit.listener.then(tend, seen)), refusals)
+      afterThen(unit, runThen(watched(on, refusals), (tend) => unit.listener.then(tend, seen)), refusals)
     }
     arm(key, last)
   }

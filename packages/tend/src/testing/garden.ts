@@ -244,7 +244,7 @@ const unique = <T extends { readonly id: string }>(what: string, declared: reado
 }
 
 type Unit =
-  | { readonly kind: "listener"; readonly key: string; readonly since: number; readonly every: number; readonly listener: ListenerId; readonly named: string; readonly opening: Opening; readonly when: (tend: Tend) => Promise<unknown>; readonly then: (tend: Tend, seen: unknown) => Promise<Outcome> }
+  | { readonly kind: "listener"; readonly key: string; readonly since: number; readonly every: number; readonly listener: ListenerId; readonly opening: Opening; readonly when: (tend: Tend) => Promise<unknown>; readonly then: (tend: Tend, seen: unknown) => Promise<Outcome> }
   | { readonly kind: "publish"; readonly key: string; readonly since: number; readonly every: number; readonly name: string; readonly opening: Opening; readonly read: (tend: Tend) => Promise<Json> }
   | { readonly kind: "reading"; readonly key: string; readonly since: number; readonly every: number; readonly name: string; readonly opening: Opening; readonly read: (tend: Tend) => Promise<Json> }
 
@@ -916,13 +916,12 @@ export const garden = (planted: Planted): Garden => {
     return answer
   }
 
-  const listenerUnit = (key: string, from: number, listener: Listener, named: string, on: Opening): Unit => ({
+  const listenerUnit = (key: string, from: number, listener: Listener, on: Opening): Unit => ({
     kind: "listener",
     key,
     since: from,
     every: listener.every,
     listener: listener.id,
-    named,
     opening: on,
     when: (tend) => listener.when(tend),
     then: (tend, seen) => listener.then(tend, seen),
@@ -945,7 +944,6 @@ export const garden = (planted: Planted): Garden => {
       since: since.get(`source:${key}`) ?? now(),
       every,
       listener: id,
-      named: `${source.by}.${id}`,
       opening: on,
       when: (tend) => isolated(when, tend, []),
       then: async (tend, seen) => {
@@ -992,12 +990,12 @@ export const garden = (planted: Planted): Garden => {
     )
     const ofWearers = entries.flatMap((entry) =>
       (roles.get(entry.role)?.listens ?? []).map((listener) =>
-        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, `${entry.role}.${listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, tendyStore(entry.id), [], null, entry.machine)),
+        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, tendyStore(entry.id), [], null, entry.machine)),
       ),
     )
     const ofPicked = entries.flatMap((entry) =>
       held.holds(entry).listens.map((one) =>
-        listenerUnit(`tool:${entry.id}:${one.toolkit}:${one.listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listenerOfHeld(one, (by) => handedHand(by, entry.id)), `${one.toolkit}.${one.listener.id}`, opening(tendyCaller(entry), { kind: "listener", listener: one.listener.id }, toolkitStore(one.toolkit, entry.machine), [], one.toolkit, entry.machine)),
+        listenerUnit(`tool:${entry.id}:${one.toolkit}:${one.listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listenerOfHeld(one, (by) => handedHand(by, entry.id)), opening(tendyCaller(entry), { kind: "listener", listener: one.listener.id }, toolkitStore(one.toolkit, entry.machine), [], one.toolkit, entry.machine)),
       ),
     )
     const ofSources = [...sources].flatMap(([key, source]) => {
@@ -1030,13 +1028,13 @@ export const garden = (planted: Planted): Garden => {
     }
     const by = unit.opening.caller.who
     if (running.has(unit.key) || automationsIn(unit.opening.caller.garden) !== "on") return { listener: unit.listener, for: by, seen: "skipped" }
-    const look = await runWhen(unit.opening, unit.named, unit.when)
+    const look = await runWhen(unit.opening, unit.when)
     if (look.kind === "nothing") return { listener: unit.listener, for: by, seen: "nothing" }
     if (look.kind === "crashed") {
       acts.push({ listener: unit.listener, for: by, outcome: { kind: "crashed", words: look.words } })
       return { listener: unit.listener, for: by, seen: "crashed" }
     }
-    const acting = runThen(unit.opening, unit.named, (tend) => unit.then(tend, look.seen)).then((outcome) => {
+    const acting = runThen(unit.opening, (tend) => unit.then(tend, look.seen)).then((outcome) => {
       acts.push({ listener: unit.listener, for: by, outcome })
       running.delete(unit.key)
     })

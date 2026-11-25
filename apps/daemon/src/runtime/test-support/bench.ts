@@ -102,7 +102,7 @@ const observed = (listener: Listener, w: Watching): Listener => ({
         return outcome
       },
       (error: unknown) => {
-        w.acts.push({ listener: listener.id, for: tend.caller.who, outcome: { kind: "crashed", words: `${listener.id} crashed: ${wordsOf(error)}` } })
+        w.acts.push({ listener: listener.id, for: tend.caller.who, outcome: { kind: "crashed", words: wordsOf(error) } })
         throw error
       },
     )
@@ -136,7 +136,7 @@ const watchedIsolate = (inner: FakeIsolate, w: Watching): Isolate => ({
       return ran
     }
     const running = inner.run(source, tend, args, limitMs).then((ran) => {
-      w.acts.push({ listener, for: tend.caller.who, outcome: ran.kind === "refused" ? { kind: "crashed", words: `${listener} crashed: ${ran.refusal.why}` } : { kind: "settled" } })
+      w.acts.push({ listener, for: tend.caller.who, outcome: ran.kind === "refused" ? { kind: "crashed", words: ran.refusal.why } : { kind: "settled" } })
       return ran
     })
     w.thens.add(running)

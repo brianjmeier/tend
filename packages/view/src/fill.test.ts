@@ -849,7 +849,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
     toolkits: [kit("garden", "Garden", [{ kind: "base" }]), kit("pr", "Pull requests", [{ kind: "role" }]), kit("follow-ups", "Follow-ups", [{ kind: "garden", at: FERN }]), kit("review", "Review", [{ kind: "role" }, { kind: "handed", part: "author", by: FERN }]), kit("lamp", "Lamp", [{ kind: "handed", part: "keeper", by: TendyId.spelled("t-gone") }])],
     listeners: [
       { of: { kind: "toolkit", toolkit: ToolkitId.spelled("pr"), id: "watch" }, every: 5_000, looked: minutesBefore(2), acted: minutesBefore(60), failed: null },
-      { of: { kind: "toolkit", toolkit: ToolkitId.spelled("follow-ups"), id: "due" }, every: 15 * 60_000, looked: minutesBefore(5), acted: null, failed: { at: minutesBefore(5), what: "crashed", why: "follow-ups.due crashed: no pull request is held" } },
+      { of: { kind: "toolkit", toolkit: ToolkitId.spelled("follow-ups"), id: "due" }, every: 15 * 60_000, looked: minutesBefore(5), acted: null, failed: { at: minutesBefore(5), what: "crashed", why: "no pull request is held" } },
       { of: { kind: "role", id: "nudge" }, every: 2 * 60 * 60_000, looked: minutesBefore(1), acted: minutesBefore(1), failed: { at: minutesBefore(30), what: "was refused github.comment", why: "not picked" } },
       { of: { kind: "written", id: "remind" }, every: 60_000, looked: null, acted: null, failed: null },
     ],
@@ -882,7 +882,7 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
     ])
     expect(view.tendies[1]!.listeners).toEqual([
       { key: "toolkit:pr:watch", name: "Pull requests · watch", says: "looks every 5s and last acted 1h ago.", failed: null, trouble: false },
-      { key: "toolkit:follow-ups:due", name: "Follow-ups · due", says: "looks every 15m and has not acted yet.", failed: "5m ago follow-ups.due crashed: no pull request is held", trouble: true },
+      { key: "toolkit:follow-ups:due", name: "Follow-ups · due", says: "looks every 15m and has not acted yet.", failed: "5m ago it crashed: no pull request is held", trouble: true },
       { key: "role:nudge", name: "Fixer · nudge", says: "looks every 2h and last acted 1m ago.", failed: "30m ago it was refused github.comment: not picked", trouble: false },
       { key: "written:remind", name: "written by ember · remind", says: "looks every 1m and has not looked yet.", failed: null, trouble: false },
     ])

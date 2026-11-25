@@ -138,7 +138,7 @@ describe("the look for an open pull request nobody holds", () => {
     const outcomes = (await g.acted()).filter((one) => one.listener === "orphans").map((one) => one.outcome)
     const startedOnFault = fixers(g).length
     await look(g, [owing()])
-    expect([outcomes, startedOnFault, fixers(g).length]).toEqual([[{ kind: "crashed", words: "pr.orphans crashed: https://github.com/o/r/pull/1 could not be read: GitHub answered HTTP 502" }], 0, 1])
+    expect([outcomes, startedOnFault, fixers(g).length]).toEqual([[{ kind: "crashed", words: "https://github.com/o/r/pull/1 could not be read: GitHub answered HTTP 502" }], 0, 1])
   })
 
   test("a Fixer that cannot be started: the garden's conversation says once why, and no later look says it again", async () => {

@@ -414,20 +414,20 @@ export const readSource = (timers: Timers, named: string, opening: Opening, read
 
 export type Look = { readonly kind: "nothing" } | { readonly kind: "seen"; readonly seen: unknown } | { readonly kind: "crashed"; readonly words: string }
 
-export const runWhen = async (opening: Opening, named: string, when: (tend: Tend) => Promise<unknown>): Promise<Look> => {
+export const runWhen = async (opening: Opening, when: (tend: Tend) => Promise<unknown>): Promise<Look> => {
   try {
     const seen = await withTend(opening, when)
     return seen === null || seen === false ? { kind: "nothing" } : { kind: "seen", seen }
   } catch (error) {
-    return { kind: "crashed", words: `${named} crashed while it looked: ${wordsOf(error)}` }
+    return { kind: "crashed", words: wordsOf(error) }
   }
 }
 
-export const runThen = async (opening: Opening, named: string, then: (tend: Tend) => Promise<Outcome>): Promise<Outcome> => {
+export const runThen = async (opening: Opening, then: (tend: Tend) => Promise<Outcome>): Promise<Outcome> => {
   try {
     return await withTend(opening, then)
   } catch (error) {
-    return { kind: "crashed", words: `${named} crashed: ${wordsOf(error)}` }
+    return { kind: "crashed", words: wordsOf(error) }
   }
 }
 
@@ -445,9 +445,9 @@ export const hear = async (over: readonly Over[], gated: GatedCall, supervisors:
       supervisors(one.toolkit).map(async (supervisor): Promise<Ruled | null> => {
         const named = `${one.toolkit}.${supervisor.id}`
         const on = open(one)
-        const look = await runWhen(on, named, (tend) => supervisor.when(tend, gated))
+        const look = await runWhen(on, (tend) => supervisor.when(tend, gated))
         if (look.kind === "nothing") return null
-        if (look.kind === "crashed") return { by: one.toolkit, ruling: { kind: "refuse", reason: look.words, stands: "until the person speaks" } }
+        if (look.kind === "crashed") return { by: one.toolkit, ruling: { kind: "refuse", reason: `${named} crashed while it looked: ${look.words}`, stands: "until the person speaks" } }
         return { by: one.toolkit, ruling: await runRuling(on, named, (tend) => supervisor.then(tend, gated, look.seen)) }
       }),
     ),
