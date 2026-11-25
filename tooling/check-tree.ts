@@ -33,12 +33,35 @@ const TREE = "apps/, packages/, native/, roles/, toolkits/ and tests/"
 const ROOT_SETTINGS = "tsconfig.json"
 const OLD_WORD = "station"
 const SAYS_OLD_WORD = /station/i
+const OLD_NAME_FOLDERS = ["tooling"]
+const OLD_NAME_FILES = ["package.json"]
+const SAYS_OLD_NAME = ["tooling/check-tree.ts", "tooling/check-tree.test.ts"]
+const OLD_NAMES = [/tend[ _-]gardens/i, /dev\.tend\.gardens/i, /\b[a-z][a-z-]*:gardens\b/, /\bgardens-v(?:\d|\$\{)/, /\.cache\/gardens\b/]
 const SKIPPED = new Set(["node_modules", "dist", ".cache"])
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
 const SETTINGS = /^tsconfig.*\.json$/
 const PROGRAMS = "packages/programs/src"
 const ADAPTER_FOLDERS = ["claude-code", "pi", "codex", "opencode"]
 const ADAPTERS = `${PROGRAMS}/adapters.ts`
+
+const oldNameIn = (text: string): string | null => {
+  const found = OLD_NAMES.map((name) => name.exec(text)).filter((match): match is RegExpExecArray => match !== null)
+  const first = found.sort((a, b) => a.index - b.index)[0]
+  return first === undefined ? null : first[0]
+}
+
+const oldNameSaid = (name: string, text: string): readonly string[] => {
+  const named = oldNameIn(name)
+  const lines = text.split("\n").flatMap((line, index) => {
+    const said = oldNameIn(line)
+    return said === null ? [] : [{ line: index + 1, said }]
+  })
+  const [first] = lines
+  return [
+    ...(named === null ? [] : [`${name}: its name says "${named}", the product's old name`]),
+    ...(first === undefined ? [] : [`${name}:${first.line}: says "${first.said}", the product's old name${lines.length > 1 ? ` (${lines.length} lines)` : ""}`]),
+  ]
+}
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"
 
@@ -63,21 +86,21 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
   const inside = (path: string): boolean => folders.some((folder) => under(path, folder)) && !apart.some((folder) => under(path, folder))
   const found: string[] = []
   const violations: string[] = []
-  const walk = async (directory: string): Promise<void> => {
+  const walk = async (directory: string, into: string[]): Promise<void> => {
     const entries = [...(await files.list(directory))]
       .filter((entry) => !SKIPPED.has(entry.name) && ![...apart, ...generated].includes(resolve(directory, entry.name)))
       .sort((a, b) => a.name.localeCompare(b.name))
     for (const entry of entries) {
       const path = resolve(directory, entry.name)
       if (entry.kind === "link") violations.push(`${relative(root, path)}: is a link; ${TREE} hold only their own files`)
-      else if (entry.kind === "directory") await walk(path)
-      else found.push(path)
+      else if (entry.kind === "directory") await walk(path, into)
+      else into.push(path)
     }
   }
   let held = 0
   for (const folder of folders) {
     try {
-      await walk(folder)
+      await walk(folder, found)
       held += 1
     } catch (error) {
       if (!isMissing(error)) throw error
@@ -139,6 +162,17 @@ export const checkTree = async (root: string, files: TreeFiles): Promise<TreeChe
       if (why !== undefined) violations.push(`${name}: ${why}`)
     }
   }
+  const alsoNamed: string[] = []
+  for (const folder of OLD_NAME_FOLDERS) {
+    try {
+      await walk(resolve(root, folder), alsoNamed)
+    } catch (error) {
+      if (!isMissing(error)) throw error
+    }
+  }
+  const exempt = new Set(SAYS_OLD_NAME.map((path) => resolve(root, path)))
+  for (const path of [...found, ...alsoNamed].filter((one) => !exempt.has(one))) violations.push(...oldNameSaid(relative(root, path), texts.get(path) ?? (await files.read(path))))
+  for (const name of OLD_NAME_FILES) violations.push(...oldNameSaid(name, await files.read(resolve(root, name))))
   return { kind: "checked", files: found.length, violations }
 }
 
