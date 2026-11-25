@@ -129,6 +129,7 @@ fn frames(net: u16, udp: u16, key: &str) -> Vec<Framed> {
         framed("b", "forges", &json!({ "aIndex": 1 }), &own_policy),
         framed("leaked", "leaked", &json!({ "key": key }), &own_policy),
         framed("rtc", "rtcBack", &json!({ "udp": udp }), &own_policy),
+        framed("hidden", "handlerBack", &json!({}), &own_policy),
     ];
     all.extend(going.into_iter().map(|(name, line, attack, how, to)| framed(name, "goesTo", &json!({ "line": line, "attack": attack, "how": how, "to": to }), &own_policy)));
     all

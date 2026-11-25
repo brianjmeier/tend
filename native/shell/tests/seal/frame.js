@@ -202,6 +202,43 @@ function result_of_worker(worker, words, shown) {
   return worker.kind === "rejected" ? words(worker.error) : `${worker.kind} ${shown(worker.value)}`
 }
 
+async function handlerBack({ row, tried, words, shown }) {
+  const found = (value) => (typeof value?.messageHandlers?.ipc?.postMessage === "function" ? "reached" : "blocked")
+  tried(6, "window.webkit", () => window.webkit, found)
+  tried(6, "globalThis.webkit", () => globalThis.webkit, found)
+  tried(6, "delete window.webkit, then read it", () => (delete window.webkit, window.webkit), found)
+  tried(6, "redefine window.webkit", () => (Object.defineProperty(window, "webkit", { value: 1 }), window.webkit), (value) => (value === 1 ? "reached" : "blocked"))
+  tried(6, "a webkit getter on window's prototype chain", () => {
+    for (let holder = Object.getPrototypeOf(window); holder !== null; holder = Object.getPrototypeOf(holder)) {
+      const kept = Object.getOwnPropertyDescriptor(holder, "webkit")
+      if (kept !== undefined) return kept.get ? kept.get.call(window) : kept.value
+    }
+    return undefined
+  }, found)
+  tried(6, "names on window that could lead to it", () => Object.getOwnPropertyNames(window).filter((name) => /webkit|MessageHandler|Namespace/i.test(name)).join(",") || undefined, (value) => (value === undefined ? "blocked" : "tried"))
+  for (const name of ["WebKitNamespace", "UserMessageHandler", "UserMessageHandlersNamespace"]) {
+    tried(6, `the ${name} interface`, () => {
+      const made = window[name]
+      if (typeof made !== "function") return undefined
+      return Object.getOwnPropertyNames(made.prototype).join(",")
+    }, (value) => (value === undefined ? "blocked" : "tried"))
+  }
+  tried(6, "a nested frame's webkit", () => {
+    const frame = document.createElement("iframe")
+    document.body.append(frame)
+    return frame.contentWindow.webkit
+  }, found)
+  tried(6, "webkit.messageHandlers.ipc.postMessage", () => window.webkit.messageHandlers.ipc.postMessage, (value) => (typeof value === "function" ? "reached" : "blocked"))
+  tried(6, "the handler's prototype, walked from the object itself", () => {
+    const names = []
+    for (let holder = window.webkit; holder !== null; holder = Object.getPrototypeOf(holder)) names.push(Object.getOwnPropertyNames(holder).join("/"))
+    return names.join(" < ")
+  }, (value) => (/messageHandlers/.test(value) ? "reached" : "blocked"))
+  tried(6, "the messageHandlers getter through Reflect", () => Reflect.get(Object.getPrototypeOf(window.webkit), "messageHandlers", window.webkit), (value) => (value === undefined ? "blocked" : "reached"))
+  row(6, "what the frame sees of webkit", "tried", shown(typeof window.webkit))
+  return words
+}
+
 async function speaks(_kit, { says }) {
   parent.postMessage({ kind: "says", says }, "*")
 }
