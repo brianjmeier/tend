@@ -2,7 +2,7 @@
 
 Written 24 November 2026. The why and the outcomes are in
 [`spec.md`](spec.md); the review's claims against the code are in
-[`claims.md`](claims.md); what waits on Brian is in
+[`claims.md`](claims.md); what was decided, by debate on 25 November, is in
 [`rulings.md`](rulings.md). Nothing here is built.
 
 A block is one piece that can be built, checked and merged alone. Each says
@@ -291,7 +291,9 @@ says which happen most. That decides whether lane A or lane B goes first.
 
 ### ASK-5. A question past its time tells you again
 
-- **Changes:** an ask a Tendy raised that is still open past its time is
+- **Changes:** an ask a Tendy raised carries the time its asker gave: a
+  required input on every ask and every revision, with a floor (ruling 6,
+  decided (b) on 25 November). One still open past that time is
   overdue, worked out from the clock the daemon is given. The card says how
   far past. The app posts one notification for it, whether or not the first
   one was seen. The asker is not woken.
@@ -301,7 +303,7 @@ says which happen most. That decides whether lane A or lane B goes first.
 - **Keeps:** a program's question is dismissed at its deadline as now.
 - **Check:** `apps/daemon/src/asks/index.test.ts`;
   `apps/app/src/asks/notices.test.tsx`.
-- **Needs:** ASK-2. Ruling 6 (who is told, and whose time it is).
+- **Needs:** ASK-2. Ruling 6, decided: the asker's time, and the asker is not woken.
 - **Wrong to build:** a reminder schedule, an escalation up the tree, or
   waking the asker's parent.
 - **Not solved by it:** the phone; it has no push (decision F8).

@@ -498,6 +498,38 @@ read by me, and on `main`. Stage two, the skill, is not started.
 | N2 | Landed after a second whole run. In the first, "an approved Fixer's stacked draft stays a draft" counted fewer than four looks at GitHub after a restart. | Holding the block for it. | It passed 5 times alone, 6 times under load here and 6 on `main`, and in the second whole run (7481 pass, 0 fail). Two builders were running tests on the Mac during the first run. I did not find the cause, so it is a test that can fail under load, not a proven one-off. | On 25 November the two draft cases were given eight looks' worth of clock steps where they had three, and they stop as soon as the looks are seen. That is more room, not a found cause. |
 | N3 | A crash carries only what went wrong, and each place that shows it names who crashed. | Stripping the doubled name where it is shown, as the board did. | A failing listener told its Tendy "crashed: pr.orphans crashed: …", and the board had its own rule to hide the same doubling. One meaning for the words removes both. A look that crashes now says "crashed while it looked". The cost: a failure kept before this reads doubled on the board until that listener fails again. | `runWhen` and `runThen` in `packages/tend/src/tend.ts`. |
 
+## What you answered on 25 November
+
+Your words, each on a line of my list of what waited on you.
+
+| # | You said | What I did with it |
+|---|---|---|
+| Q1 | On a page's script, lean "a nonce on the window": "agreed, I would heavily base this on something like Docs / Artifacts." | PAGE-1 stage two is being built on the nonce. My reading of the second half, which is mine: a page is one sealed HTML page with a written contract, and anything beyond drawing is a capability it declares and Tend grants. Tend's page keeps no network, where an artifact may load from a short list of addresses. |
+| Q2 | On the changes in your folder: "go ahead! You can make them". | I found no folder on this Mac holding `toolkits/` and `roles/` outside Tend's own checkouts, so I made one: `~/dev/ai-sharing/brian-setup/tend-gardens`, holding the review loop, loaded by the real loader. It is two commits on that checkout's `main`, not pushed: the checkout is seven commits behind its remote and holds another session's unsaved changes, so a push needs a rebase I did not do over them. Naming it in the app (Settings, This machine) is a press I cannot make yet. To move it: move the folder and name the new place. |
+| Q3 | On how I drive the installed app: "do you have computer use?" | Not in this session: it has a browser, phone simulators and a shell, and no tool that clicks in another Mac app. See "Still yours". |
+| Q4 | On one real turn each of Claude Code and Pi: "go for it, use haiku and deepseek to keep things cheap, and no automations!" | To be run when the no-tools block lands: one turn each under a scratch home, Claude Code on Haiku, Pi on DeepSeek, automations off, nothing scheduled. |
+| Q5 | On installing before or after the last blocks: "you choose, i dont have a preferences". | After the no-tools block, since it adds a line to every role file, and before SAVE-1 and PAGE-1's second stages, which change nothing your folder holds. It still waits on Q3. |
+| Q6 | On the smaller and older ones: "you decide with debate". | Two debates, each of two agents that argued, read each other and answered. The board's eleven rulings are in `backlog/board-not-chat/rulings.md`. The five below are the other. The A2UI comparison I did not put to a debate: it is not filed, because it was an answer in this conversation and would have to be written again from nothing. |
+
+## Decided by debate on 25 November
+
+Five decisions I had taken without your answer, argued by one agent for
+keeping each and one for changing it. What both ended up holding decides;
+where they did not agree, the call is mine and says so.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| G1 | **K4 changes.** A pull request can be left alone, and it stays left: your own end of its holder leaves it, a tool lets a Tendy leave one on your word, and `pr.take` picks it up again. It is said once, with what it owes. A head's routine end still gets a Fixer. Not built yet: it is the next `pr` block. | As built: a Fixer for every pull request that owes something, whoever ended its holder. | Both sides ended at the same defect. The look's key moves to each Fixer that ends (`toolkits/pr/orphans.ts:32-34`), so ending the Fixer starts another at the next look, with no limit, and nothing in `pr` lets a pull request go (J7). Your only ways out were closing it on GitHub or turning automations off for the garden. They split on the cure: one side wanted your end alone to mean stop, the other an explicit leave, because a head that ends a Fixer on your word is not your hand. I took both, as one state. It reopens J7, and the `ended` hook has to learn who ended a Tendy. | The block. |
+| G2 | J1 stays: the Gardener picks `pr.held`. | The default head picking no pr tool. | Not contested. Without it no look runs in a default garden and nothing says so. | One line in `roles/gardener/index.ts`. |
+| G3 | J4 stays: a Fixer that is started is not announced. | A sentence for each start. | Not contested once G1 is built. With K4 as it was, the silence made the loop worse: the next Fixer appeared with nothing saying why. | One call in `toolkits/pr/orphans.ts`. |
+| G4 | **No relay is built in, and nothing dials one you did not choose.** Two things change. The instructions for running a relay ship inside the app, so the empty state is not a dead end. And when a relay of Tend's own is deployed (PHONE-10), the phone settings offer a press that writes its address, with what such a relay can see said beside it. Neither is built yet. | A default address in every install; or leaving it as built. | Both sides agreed there is no address to ship today, and that the empty state is a dead end for anyone without the repository: the press opens GitHub. They did not agree on a silent default. For it: the relay is being built anyway and reads nothing. Against: it puts one host's name in every install, and that host sees who uses Tend and when for everyone who never changes the field. The press was proposed by the side arguing for the default, and is my call. | A `default` on the setting in `apps/daemon/src/phone/index.ts`. |
+| G5 | F38 stays: plain `http` only to a relay on this machine. | Plain `http` on a private network. | The side arguing for change conceded. A private address at a café is the same address as at home, anyone on the path could act as the relay, and the change would touch the protocol's rule, the daemon and the phone's page policy. The row's wording was wrong in one place: iOS itself allows plain connections on the local network; the page's policy and the protocol's rule are what refuse. | `relayOriginRefusal` in `packages/protocol/src/phone.ts`. |
+
+Found by this debate and in no block yet: nothing bounds how many Fixers
+one pull request starts over time; and a Tendy restored after its pull
+request was taken by another is a second claimant, which nobody checked.
+G1's block takes the first.
+
 ## Still yours, and not taken
 
 These reach outside this Mac or use your identity, so I stop and ask when
@@ -515,13 +547,15 @@ each is reached:
   install", to take 0.1.2. I opened the app in the background so it would
   fetch the update.
 - **How I test the installed app and link the devbox.** I cannot click in
-  the app: macOS gives this session no control of other apps. Two ways,
-  and it is yours to pick: let me speak to the installed daemon as the
-  window does, by reading its credential under
+  the app: this session has no computer use, and macOS gives it no
+  control of other apps. Three ways, and it is yours to pick: turn
+  computer use on for this session; let me speak to the installed daemon
+  as the window does, by reading its credential under
   `~/Library/Application Support/dev.tend`, which I have kept out of
   bounds; or give the terminal Accessibility access in System Settings, so
-  I can press in the window. Until then the test of the installed app and
-  the devbox link wait, and everything else carries on.
+  I can press in the window. Until then the install, naming your folder,
+  the test of the installed app and the devbox link wait, and everything
+  else carries on.
 - Keeping the window's credential where only the app can read it (a
   Keychain item for the signed app, or the daemon checking who connects).
   It uses the app's signing identity. Until then a Tendy set on reading it

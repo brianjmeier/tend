@@ -9,7 +9,7 @@
 [Full sweep: delivery constraints, decisions and execution plan](sweep.md)
 
 [A board, not a chat](board-not-chat/README.md): the review of a recording where an agent restated two decisions fifteen times ([`fifteen-asks.html`](board-not-chat/fifteen-asks.html)), and the work that would make a stateful board hold in a conversation's place.
-What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks, in lanes: [board-not-chat/plan.md](board-not-chat/plan.md). What waits on Brian: [board-not-chat/rulings.md](board-not-chat/rulings.md).
+What "hold" means: [board-not-chat/spec.md](board-not-chat/spec.md). The blocks, in lanes: [board-not-chat/plan.md](board-not-chat/plan.md). What was decided, by debate on 25 November: [board-not-chat/rulings.md](board-not-chat/rulings.md).
 
 | Ticket | Type | Status |
 | --- | --- | --- |

@@ -7326,7 +7326,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await daemon.stop()
     const builderLine = seen.fixed.find((one) => one.id === seen.builder)
     expect([seen.firstIn.kind, seen.reviewer.parent, builderLine?.parent, seen.brief.length, seen.brief[0]?.includes(seen.name), seen.brief[0]?.includes(roundOne)]).toEqual(["done", daemon.head, daemon.head, 1, false, false])
-    expect(seen.read).toEqual({ kind: "done", done: { work: roundTwo, round: 2 } } as never)
+    expect(seen.read).toEqual({ kind: "done", done: { work: roundTwo, pullRequest: ROUND_PULL, round: 2 } } as never)
     expect([seen.woken.length, seen.woken[0]?.includes(`${CHANGES}\n\n${quoted(findings)}`)]).toEqual([1, true])
     expect([seen.toReviewer.length, seen.reviewersMidway.map((one) => one.id)]).toEqual([1, [seen.reviewer.id]])
     expect([builderLine?.role, finalLines.filter((one) => one.role === "reviewer").map((one) => one.id), finalLines.some((one) => one.id === seen.builder && one.parent === daemon.head), toHead]).toEqual(["fixer", [], true, []] as never)
@@ -7394,7 +7394,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const checked = checkedCalls(daemon)
     await daemon.stop()
     expect([peers.kind, unasked]).toEqual(["done", before] as never)
-    expect([read, viewed.kind, checked.slice(before.length)]).toEqual([{ kind: "done", done: { work: roundOne, round: 1 } }, "done", ["review.work", "pr.view"]] as never)
+    expect([read, viewed.kind, checked.slice(before.length)]).toEqual([{ kind: "done", done: { work: roundOne, pullRequest: ROUND_PULL, round: 1 } }, "done", ["review.work", "pr.view"]] as never)
   }, 60_000)
 
   const OPENING = { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "The shelf holds jars." }
