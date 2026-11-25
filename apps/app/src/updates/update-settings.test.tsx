@@ -226,7 +226,7 @@ test("a window and a daemon of two builds show the banner and no garden, after t
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await waitFor(() => expect(daemon.asked.length).toBe(3))
-  expect((await view.findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the Tend it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+  expect((await view.findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
   expect(view.queryByText("the garden")).toBeNull()
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await view.findByText("the garden")

@@ -229,9 +229,9 @@ describe("the window's build and the daemon's", () => {
   })
 
   test("the banner's words name both builds and what to do, by which one is newer", () => {
-    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the Tend it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
-    expect(buildsWords("0.1.2+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.2+aaaaaaaaaaaa; the Tend it reached runs 0.1.1+bbbbbbbbbbbb. Update Tend there, then open this app again.")
-    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the Tend it reached runs 0.1.1+bbbbbbbbbbbb. Install the same Tend build on both, then open this app again.")
-    expect(buildsWords("abc1234", "def5678-dirty")).toBe("This app runs Tend abc1234; the Tend it reached runs def5678-dirty. Install the same Tend build on both, then open this app again.")
+    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+    expect(buildsWords("0.1.2+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.2+aaaaaaaaaaaa; the daemon it reached runs 0.1.1+bbbbbbbbbbbb. Update Tend there, then open this app again.")
+    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.1+bbbbbbbbbbbb. Install the same Tend build on both, then open this app again.")
+    expect(buildsWords("abc1234", "def5678-dirty")).toBe("This app runs Tend abc1234; the daemon it reached runs def5678-dirty. Install the same Tend build on both, then open this app again.")
   })
 })

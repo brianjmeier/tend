@@ -47,7 +47,7 @@ still say "Tend Gardens" and the old commands.
 | `Tend-Gardens-<version>-macos-arm64.app.tar.gz` | `Tend-<version>-macos-arm64.app.tar.gz` |
 | tag `gardens-v<version>`, `chore(release): gardens <version>` | tag `v<version>`, `chore(release): tend <version>` |
 | `TEND_GARDENS_SOCKET`, `TEND_GARDENS_CREDENTIAL` | `TEND_DEV_SOCKET`, `TEND_DEV_CREDENTIAL` |
-| relay worker `tend-gardens-door` | `tend-relay` |
+| relay worker `tend-gardens-door` | `tend-phone-relay` |
 
 In order: where it stands, what is pending (what needs you first),
 the calls I made, what landed, what you decided, and the plan with

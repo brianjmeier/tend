@@ -80,9 +80,9 @@ upstream. It commits the next version, runs the types, the checks and the
 tests on that commit, builds and signs the update with your Tauri updater key,
 and places
 `/Applications/Tend.app` with its daemon. Later runs publish an update
-the open window offers as "Refresh to install". If `/Applications/Tend.app`
-is another app, such as the older Tend, it says so, leaves it as it is and
-installs nothing.
+the open window offers as "Refresh to install". Move any other app at
+`/Applications/Tend.app` away first, such as the older Tend: an install takes
+what is there for Tend.
 
 - `bun run install:local --full` runs every test group, not only the ones the
   changes since the last install touch.

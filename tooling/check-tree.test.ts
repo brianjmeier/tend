@@ -111,6 +111,7 @@ test("no file in the tree, in tooling or in package.json says the product's old 
     "package.json": `${PACKAGE.slice(0, -1)}, "scripts": { "install:gardens": "bun run x" } }\n`,
     "apps/a/src/a.ts": `export const title = "Tend Gardens"\nexport const quiet = "[tend gardens]"\nexport const program = "tend-gardens"\n`,
     "apps/a/src/asset.ts": "export const asset = (version: string) => `Tend-Gardens-${version}.app.tar.gz`\nexport const tag = (version: string) => `gardens-v${version}`\n",
+    "apps/a/src/url.ts": `export const app = "file:///Applications/Tend%20Gardens.app"\nexport const kind = "TendGardens"\n`,
     "native/shell/src/lib.rs": `use tend_gardens::window;\npub const ID: &str = "dev.tend.gardens";\n`,
     "apps/app/proxy.ts": `export const SOCKET = "TEND_GARDENS_SOCKET"\n`,
     "tests/by-hand/notes.md": "Run `bun run rollback:gardens --yes`.\n",
@@ -119,6 +120,7 @@ test("no file in the tree, in tooling or in package.json says the product's old 
   })).toEqual([
     `apps/a/src/a.ts:1: says "Tend Gardens", the product's old name (3 lines)`,
     `apps/a/src/asset.ts:1: says "Tend-Gardens", the product's old name (2 lines)`,
+    `apps/a/src/url.ts:1: says "Tend%20Gardens", the product's old name (2 lines)`,
     `apps/app/proxy.ts:1: says "TEND_GARDENS", the product's old name`,
     `native/shell/src/lib.rs:1: says "tend_gardens", the product's old name (2 lines)`,
     `package.json:1: says "install:gardens", the product's old name`,

@@ -863,7 +863,7 @@ describe("where the daemon may run", () => {
     await Promise.all(folders.map((folder, at) => symlink(folder, `${elsewhere}/looks-fine-${at}`)))
     const tried = folders.flatMap((folder, at) => [[folder, folder], [`${folder}/daemon`, folder], [`${elsewhere}/looks-fine-${at}/under`, folder]])
     const said = await Promise.all(tried.map(([under]) => refusedUnder(realWorld(), under!, home)))
-    expect(said).toEqual(tried.map(([under, folder]) => `--under ${under} is inside ${folder}, which belongs to the installed Tend`))
+    expect(said).toEqual(tried.map(([under, folder]) => `--under ${under} is inside ${folder}, which belongs to the older Tend`))
   })
 
   test("accepts dev.tend's own folder, and a folder inside it, on both systems", async () => {

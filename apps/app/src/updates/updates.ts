@@ -269,4 +269,4 @@ const remedyOf = (window: string, daemon: string): string => {
   return order > 0 ? REMEDY.daemonOlder : REMEDY.neither
 }
 
-export const buildsWords = (window: string, daemon: string): string => `This app runs Tend ${window}; the Tend it reached runs ${daemon}. ${remedyOf(window, daemon)}`
+export const buildsWords = (window: string, daemon: string): string => `This app runs Tend ${window}; the daemon it reached runs ${daemon}. ${remedyOf(window, daemon)}`

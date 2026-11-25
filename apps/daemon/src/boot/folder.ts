@@ -20,7 +20,7 @@ export const refusedUnder = async (world: World, under: string, home: string): P
   const canonical = await canonicalOf(world, under)
   for (const folder of installedTendFolders(home)) {
     const real = await canonicalOf(world, folder)
-    if (within(trimmed(under), folder) || within(canonical, real)) return `--under ${under} is inside ${folder}, which belongs to the installed Tend`
+    if (within(trimmed(under), folder) || within(canonical, real)) return `--under ${under} is inside ${folder}, which belongs to the older Tend`
   }
   const found = await world.files.kind(canonical)
   if (found.kind === "missing") return null
