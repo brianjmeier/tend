@@ -1106,8 +1106,21 @@ review-loop                       started by a call; belongs to the Tendy that c
     - **What the shipped reader holds now:** `pr.unread` and `pr.judge`;
       the base tools of `garden` and `values`; nothing of the proxy;
       none of its program's own tools.
-    - **Left:** proven on stand-ins only until one real turn each of
-      Claude Code and Pi confirms the launch flags. The ladder does
+    - **Checked on the real programs, 25 November.** Claude Code
+      2.1.322, one turn on Haiku under a scratch home, as a role that
+      holds none: it was started with `--tools ""`, it could not run
+      `touch x` and no file was made, its call of `values.read` ran,
+      and the tools it named were Tend's twelve and nothing else. Pi
+      1.0.0 had no model turn: the OpenCode Go key Pi holds for
+      DeepSeek has expired, and the provider says a new key has to be
+      made in its console. Its flags were checked without a model, by
+      reading the tools Pi declares: under Tend's flags it declares no
+      tool of its own and none of your extensions' (25 without the
+      flags), a server registered the way Tend's add-on registers
+      Tend's is connected and its tool declared, and without
+      `--extension builtin:mcp` that server is not connected.
+    - **Left:** one Pi turn with a model, once it has a working key,
+      to see a Tend tool called through Tend's own server. The ladder does
       not skip a rung on another machine: the far daemon refuses the
       start and does not fall to that machine's next rung. A linked
       machine on an older build starts a reader with all its tools
