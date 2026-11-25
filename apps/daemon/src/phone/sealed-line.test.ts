@@ -333,7 +333,7 @@ test("pairing answers a code, a link that carries the relay, the route, the code
   if (started.kind !== "read") throw new Error("pairing did not start")
   const link = new URL(started.answer.link)
   expect([link.protocol, link.host, link.searchParams.get("relay"), link.searchParams.get("code"), link.searchParams.get("seal"), started.answer.ends]).toEqual([
-    "tend-gardens:",
+    "tend:",
     "pair",
     RELAY,
     started.answer.code,

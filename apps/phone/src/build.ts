@@ -8,7 +8,7 @@ export type BuildAsked = { readonly repo: string; readonly node: string | null; 
 
 export type Built = { readonly kind: "built"; readonly app: string } | Refused
 
-export const SCHEME = "tend-gardens"
+export const SCHEME = "tend"
 
 export const TAURI_CLI = "node_modules/@tauri-apps/cli/tauri.js"
 

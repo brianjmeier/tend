@@ -7,13 +7,13 @@ import { appName, BUILD_KEY, infoPlist, packApp, plistValue, SIGN, VERIFY, windo
 import type { Manifest, PackWorld } from "./index"
 
 const REPO = "/checkout"
-const AT = "/checkout/.cache/gardens/build/abc1234"
+const AT = "/checkout/.cache/tend/build/abc1234"
 const CARGO = "/home/.cargo/bin/cargo"
 const CODESIGN = "/usr/bin/codesign"
-const APP = `${AT}/Tend Gardens.app`
+const APP = `${AT}/Tend.app`
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"]] as const
 const ASKED: AppAsked = { repo: REPO, cargo: CARGO, codesign: CODESIGN }
-const CONF = { name: "Tend Gardens", identifier: "dev.tend.gardens" }
+const CONF = { name: "Tend", identifier: "dev.tend.app" }
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
@@ -46,7 +46,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
   for (const [name, value] of ENV) bench.env.set(name, value)
   const write = (path: string, bytes: Uint8Array) => bench.files.writeAtomic(path, bytes)
   await write(`${REPO}/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: CONF.name, identifier: CONF.identifier })))
-  await write(`${REPO}/.cache/gardens/page/index.html`, encoded("<!doctype html>"))
+  await write(`${REPO}/.cache/tend/page/index.html`, encoded("<!doctype html>"))
   await write(`${REPO}/native/shell/icons/icon.icns`, encoded("an icon"))
   await bench.files.writeProgram(`${AT}/macos-arm64/tend-daemon`, MAC_DAEMON)
   await write(`${AT}/linux-x64.tar.gz`, LINUX_ARCHIVE)
@@ -58,7 +58,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
       ran.push(cmd)
       if (cmd.program === CARGO) {
         if (fails.cargo) return said("error[E0425]: cannot find value `x`", 101)
-        await bench.files.writeProgram(`${REPO}/.cache/cargo/release/tend-gardens`, encoded("the window"))
+        await bench.files.writeProgram(`${REPO}/.cache/cargo/release/tend-window`, encoded("the window"))
         return said("")
       }
       if (cmd.args[0] === "--force") return fails.sign ? said("codesign: cannot sign", 1) : said("")
@@ -71,13 +71,13 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
 const read = async (bench: FakeWorld, path: string): Promise<string> => new TextDecoder().decode(await bench.files.read(path))
 
 describe("the app the build command makes", () => {
-  test("Tend Gardens.app holds the window, the Mac's tend-daemon, the code folder, the Linux archive with its manifest, the place file and the icon", async () => {
+  test("Tend.app holds the window, the Mac's tend-daemon, the code folder, the Linux archive with its manifest, the place file and the icon", async () => {
     const { bench, world } = await benched()
     const answer = await packApp(world, BUILT, ASKED)
     expect(answer.kind).toBe("packed")
     const contents = `${APP}/Contents`
-    expect(await read(bench, `${contents}/MacOS/tend-gardens`)).toBe("the window")
-    expect(await bench.files.isProgram(`${contents}/MacOS/tend-gardens`)).toBe(true)
+    expect(await read(bench, `${contents}/MacOS/tend-window`)).toBe("the window")
+    expect(await bench.files.isProgram(`${contents}/MacOS/tend-window`)).toBe(true)
     expect(await bench.files.read(`${contents}/MacOS/tend-daemon`)).toEqual(MAC_DAEMON)
     expect(await bench.files.isProgram(`${contents}/MacOS/tend-daemon`)).toBe(true)
     expect(await bench.files.read(`${contents}/Resources/code/roles/builder/index.ts`)).toEqual(ROLE)
@@ -87,7 +87,7 @@ describe("the app the build command makes", () => {
     expect(JSON.parse(await read(bench, `${contents}/Resources/place.json`))).toEqual({ data: "Library/Application Support/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
     expect(await read(bench, `${contents}/Resources/icon.icns`)).toBe("an icon")
     const plist = await read(bench, `${contents}/Info.plist`)
-    expect([plistValue(plist, "CFBundleIdentifier"), plistValue(plist, "CFBundleExecutable"), plistValue(plist, "CFBundleName"), plistValue(plist, BUILD_KEY)]).toEqual(["dev.tend.gardens", "tend-gardens", "Tend Gardens", "abc1234"])
+    expect([plistValue(plist, "CFBundleIdentifier"), plistValue(plist, "CFBundleExecutable"), plistValue(plist, "CFBundleName"), plistValue(plist, BUILD_KEY)]).toEqual(["dev.tend.app", "tend-window", "Tend", "abc1234"])
   })
 
   test("the window is built by cargo in release from the shell's crate into the cache, then the app is signed ad hoc and verified deep and strict", async () => {
@@ -108,19 +108,19 @@ describe("the app the build command makes", () => {
     const answer = await packApp(world, BUILT, ASKED)
     const listed = JSON.parse(await read(bench, `${AT}/manifest.json`)) as Manifest
     expect(answer.kind === "packed" ? answer.manifest : answer).toEqual(listed)
-    const inApp = listed.files.filter((file) => file.path.startsWith("Tend Gardens.app/"))
+    const inApp = listed.files.filter((file) => file.path.startsWith("Tend.app/"))
     expect(inApp.map((file) => file.path).sort()).toEqual([
-      "Tend Gardens.app/Contents/Info.plist",
-      "Tend Gardens.app/Contents/MacOS/tend-daemon",
-      "Tend Gardens.app/Contents/MacOS/tend-gardens",
-      "Tend Gardens.app/Contents/Resources/code/roles/builder/index.ts",
-      "Tend Gardens.app/Contents/Resources/icon.icns",
-      "Tend Gardens.app/Contents/Resources/place.json",
-      "Tend Gardens.app/Contents/Resources/ships/linux-x64.tar.gz",
-      "Tend Gardens.app/Contents/Resources/ships/manifest.json",
+      "Tend.app/Contents/Info.plist",
+      "Tend.app/Contents/MacOS/tend-daemon",
+      "Tend.app/Contents/MacOS/tend-window",
+      "Tend.app/Contents/Resources/code/roles/builder/index.ts",
+      "Tend.app/Contents/Resources/icon.icns",
+      "Tend.app/Contents/Resources/place.json",
+      "Tend.app/Contents/Resources/ships/linux-x64.tar.gz",
+      "Tend.app/Contents/Resources/ships/manifest.json",
     ])
-    expect(inApp.find((file) => file.path.endsWith("MacOS/tend-daemon"))).toEqual(shipped("Tend Gardens.app/Contents/MacOS/tend-daemon", MAC_DAEMON))
-    expect(listed.files.filter((file) => !file.path.startsWith("Tend Gardens.app/"))).toEqual([...MANIFEST.files])
+    expect(inApp.find((file) => file.path.endsWith("MacOS/tend-daemon"))).toEqual(shipped("Tend.app/Contents/MacOS/tend-daemon", MAC_DAEMON))
+    expect(listed.files.filter((file) => !file.path.startsWith("Tend.app/"))).toEqual([...MANIFEST.files])
     expect(listed.archives).toEqual(MANIFEST.archives)
   })
 
@@ -132,7 +132,7 @@ describe("the app the build command makes", () => {
   })
 
   test("the name of the app and its identifier are the shell's own, read from its tauri.conf.json", () => {
-    expect(appName(CONF)).toBe("Tend Gardens.app")
+    expect(appName(CONF)).toBe("Tend.app")
     expect(plistValue(infoPlist({ name: 'A & "B"', identifier: "x.y" }, "b1"), "CFBundleName")).toBe('A & "B"')
   })
 })
@@ -147,31 +147,31 @@ describe("what stops the build command from making the app", () => {
 
   test("no Rust toolchain is refused in words, and nothing is built", async () => {
     const { answer, ran } = await refusalOf({ ...ASKED, cargo: null }, BUILT)
-    expect([answer, ran]).toEqual([{ kind: "refused", why: "No Rust toolchain: cargo is not on the PATH, and the window of Tend Gardens is built with it." }, []])
+    expect([answer, ran]).toEqual([{ kind: "refused", why: "No Rust toolchain: cargo is not on the PATH, and the window of Tend is built with it." }, []])
   })
 
   test("a page not built is refused in words, and nothing is built", async () => {
-    const { answer, ran } = await refusalOf(ASKED, BUILT, NONE, (bench) => bench.files.remove(`${REPO}/.cache/gardens/page`))
-    expect([answer, ran]).toEqual([{ kind: "refused", why: "The page is not built at /checkout/.cache/gardens/page: run bun run build:page, or bun run build, which runs it first." }, []])
+    const { answer, ran } = await refusalOf(ASKED, BUILT, NONE, (bench) => bench.files.remove(`${REPO}/.cache/tend/page`))
+    expect([answer, ran]).toEqual([{ kind: "refused", why: "The page is not built at /checkout/.cache/tend/page: run bun run build:page, or bun run build, which runs it first." }, []])
   })
 
   test("a Mac daemon or a Linux archive not built is refused, naming it", async () => {
     const mac = await refusalOf(ASKED, { ...BUILT, failed: [{ folder: "macos-arm64" }] })
-    expect(mac.answer).toEqual({ kind: "refused", why: "Tend Gardens.app holds the Mac's tend-daemon and the Linux archive, and macos-arm64 was not built." })
+    expect(mac.answer).toEqual({ kind: "refused", why: "Tend.app holds the Mac's tend-daemon and the Linux archive, and macos-arm64 was not built." })
     const linux = await refusalOf(ASKED, { ...BUILT, manifest: { ...MANIFEST, archives: MANIFEST.archives.filter((archive) => archive.system !== "linux-x64") } })
-    expect(linux.answer).toEqual({ kind: "refused", why: "Tend Gardens.app holds the Mac's tend-daemon and the Linux archive, and linux-x64 was not built." })
+    expect(linux.answer).toEqual({ kind: "refused", why: "Tend.app holds the Mac's tend-daemon and the Linux archive, and linux-x64 was not built." })
     expect([mac.ran, linux.ran]).toEqual([[], []])
   })
 
   test("a window that does not build is refused with cargo's words, and no app is made", async () => {
     const { answer, bench } = await refusalOf(ASKED, BUILT, { ...NONE, cargo: true })
-    expect(answer).toEqual({ kind: "refused", why: "The window of Tend Gardens did not build: error[E0425]: cannot find value `x`" })
+    expect(answer).toEqual({ kind: "refused", why: "The window of Tend did not build: error[E0425]: cannot find value `x`" })
     expect(await bench.files.kind(APP)).toEqual({ kind: "missing" })
   })
 
   test("a signature codesign will not make, or will not verify, is refused with its words", async () => {
-    expect((await refusalOf(ASKED, BUILT, { ...NONE, sign: true })).answer).toEqual({ kind: "refused", why: "Tend Gardens.app was not signed: codesign: cannot sign" })
-    expect((await refusalOf(ASKED, BUILT, { ...NONE, verify: true })).answer).toEqual({ kind: "refused", why: "Tend Gardens.app was signed, and codesign --verify --deep --strict refused it: a sealed resource is missing or invalid" })
+    expect((await refusalOf(ASKED, BUILT, { ...NONE, sign: true })).answer).toEqual({ kind: "refused", why: "Tend.app was not signed: codesign: cannot sign" })
+    expect((await refusalOf(ASKED, BUILT, { ...NONE, verify: true })).answer).toEqual({ kind: "refused", why: "Tend.app was signed, and codesign --verify --deep --strict refused it: a sealed resource is missing or invalid" })
   })
 
   test("a shell configuration with no name is refused, naming the file", async () => {

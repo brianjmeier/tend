@@ -5,7 +5,7 @@ import { phoneView, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH,
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
-const LINK = "tend-gardens://pair?relay=http%3A%2F%2F127.0.0.1%3A8787&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
+const LINK = "tend://pair?relay=http%3A%2F%2F127.0.0.1%3A8787&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
 
 const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null, ended: null })
 

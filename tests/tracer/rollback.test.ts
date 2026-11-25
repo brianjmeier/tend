@@ -13,7 +13,7 @@ import { CODE, DAEMON_ENV, homeStarted, MAIN, sender } from "./daemon"
 
 const A = BuildId.spelled("0.1.0+aaaaaaa")
 const B = BuildId.spelled("0.1.1+bbbbbbb")
-const CONF = { name: "Tend Gardens", identifier: "dev.tend.gardens" }
+const CONF = { name: "Tend", identifier: "dev.tend.app" }
 const REPO = `${import.meta.dir}/../..`
 
 const roots: string[] = []
@@ -78,8 +78,8 @@ describe("going back a build, end to end with two daemons from source (no launch
     expect((await partsIn(state)).build).toBe(B)
 
     const apps = `${root}/Applications`
-    await Bun.write(`${apps}/Tend Gardens.app/Contents/Info.plist`, infoPlist(CONF, B))
-    await Bun.write(`${under}/installs/previous/Tend Gardens.app/Contents/Info.plist`, infoPlist(CONF, A))
+    await Bun.write(`${apps}/Tend.app/Contents/Info.plist`, infoPlist(CONF, B))
+    await Bun.write(`${under}/installs/previous/Tend.app/Contents/Info.plist`, infoPlist(CONF, A))
     const world = realWorld()
     const commands: string[] = []
     const processes: Processes = {
@@ -107,6 +107,6 @@ describe("going back a build, end to end with two daemons from source (no launch
     const backUnderA = await ranAs(under, A, async () => {})
     expect(backUnderA.roster).toEqual(underA.roster)
     expect(backUnderA.said.some((line) => line.startsWith("Kept the state document"))).toBe(false)
-    expect(await readFile(`${apps}/Tend Gardens.app/Contents/Info.plist`, "utf8")).toBe(infoPlist(CONF, A))
+    expect(await readFile(`${apps}/Tend.app/Contents/Info.plist`, "utf8")).toBe(infoPlist(CONF, A))
   }, 60_000)
 })

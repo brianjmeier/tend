@@ -23,9 +23,9 @@ export type Done = { readonly kind: "done" } | { readonly kind: "failed"; readon
 
 export type Say = (line: string) => void
 
-export const WINDOW_PROCESS = "tend-gardens"
+export const WINDOW_PROCESS = "tend-window"
 
-export const QUIT_FIRST = "Quit Tend Gardens first."
+export const QUIT_FIRST = "Quit Tend first."
 
 export const RETIRE_POLL_MS = 50
 
@@ -174,13 +174,13 @@ const answering = async (context: Context, socket: string, build: string): Promi
 }
 
 const onThisMac = (machine: Machine): string | null =>
-  machine.platform === "darwin" && machine.arch === "arm64" ? null : `Tend Gardens installs on a Mac with Apple silicon, and this machine is ${machine.platform} on ${machine.arch}.`
+  machine.platform === "darwin" && machine.arch === "arm64" ? null : `Tend installs on a Mac with Apple silicon, and this machine is ${machine.platform} on ${machine.arch}.`
 
 const notOpen = async (context: Context): Promise<string | null> => {
   const found = await ran(context, context.asked.tools.pgrep, ["-x", WINDOW_PROCESS])
   if (found.exit.kind === "code" && found.exit.code === 1) return null
   if (succeeded(found)) return QUIT_FIRST
-  return `pgrep could not tell whether Tend Gardens is open: ${outputWords(found)}`
+  return `pgrep could not tell whether Tend is open: ${outputWords(found)}`
 }
 
 export type Ready = { readonly kind: "ready"; readonly context: Context; readonly conf: Conf; readonly install: Install; readonly dest: string } | { readonly kind: "refused"; readonly why: string }

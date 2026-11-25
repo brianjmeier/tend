@@ -153,7 +153,7 @@ describe("a daemon with no Home, through the phone's door", () => {
     const noHome: Data = { ...fixture(), tendies: [], asks: [], waiting: [], machines: [{ kind: "here", machine: "local" }] }
     const client = mountedOnPhone(noHome)
     await waitFor(() => expect(body().getByRole("heading", { name: "Home is not started on the Mac yet" })).toBeDefined())
-    expect([body().getByText("Start it there: open Tend Gardens on the Mac and press “Start Home here”. This phone opens the garden by itself once Home is there.").tagName, body().queryByText("Where should Home run?")]).toEqual(["P", null])
+    expect([body().getByText("Start it there: open Tend on the Mac and press “Start Home here”. This phone opens the garden by itself once Home is there.").tagName, body().queryByText("Where should Home run?")]).toEqual(["P", null])
     await act(async () => client.show(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     expect([...new Set(outsideOf(client))]).toEqual([])

@@ -188,7 +188,7 @@ impl<B: Backend> Updater<B> {
     fn lock(&self) -> Result<MutexGuard<'_, State<B>>, String> {
         self.state
             .lock()
-            .map_err(|_| "The update owner is unavailable. Restart Tend Gardens.".into())
+            .map_err(|_| "The update owner is unavailable. Restart Tend.".into())
     }
     pub fn read(&self) -> Result<Snapshot, String> {
         Ok(self.lock()?.view.clone())
@@ -202,7 +202,7 @@ impl<B: Backend> Updater<B> {
         {
             let state = self.lock()?;
             if state.install_entered {
-                return Err("The last installation did not finish. Reopen Tend Gardens and check its version.".into());
+                return Err("The last installation did not finish. Reopen Tend and check its version.".into());
             }
             if state.closed || state.view.phase == Phase::Unavailable {
                 return Err("Updates are unavailable for this build.".into());
@@ -416,7 +416,7 @@ impl<B: Backend> Updater<B> {
                 this.apply(generation, State::rest);
                 tokio::spawn(async move {
                     if let Err(message) = this.check(Asked::Schedule).await {
-                        eprintln!("[tend gardens] the update could not be checked again: {message}");
+                        eprintln!("[tend] the update could not be checked again: {message}");
                     }
                 });
                 return;
@@ -455,7 +455,7 @@ impl<B: Backend> Updater<B> {
                         (owner.installed)();
                         return;
                     }
-                    Err(message) => format!("The files were installed, but the old daemon could not complete its update handoff. Keep Tend Gardens open and check its daemon log. {message}"),
+                    Err(message) => format!("The files were installed, but the old daemon could not complete its update handoff. Keep Tend open and check its daemon log. {message}"),
                 }
             }
             Err(InstallFailure::Untouched(message)) => {
@@ -467,7 +467,7 @@ impl<B: Backend> Updater<B> {
                 });
                 return;
             }
-            Err(InstallFailure::Incomplete(message)) => format!("Installation may be incomplete. Reopen Tend Gardens and check its version; if Tend Gardens is missing, put it back with bun run install:gardens. {message}"),
+            Err(InstallFailure::Incomplete(message)) => format!("Installation may be incomplete. Reopen Tend and check its version; if Tend is missing, put it back with bun run install:local. {message}"),
         };
         owner.apply(generation, |state| {
             state.view.phase = Phase::Incomplete;
@@ -615,7 +615,7 @@ pub(crate) mod tests {
                 gate.pass().await;
                 match refused {
                     Some(message) => Err(message),
-                    None => Ok(Download { tarball: PathBuf::from(format!("/staged/{artifact}/Tend-Gardens.app.tar.gz")), bytes: 3, sha256: [0; 32] }),
+                    None => Ok(Download { tarball: PathBuf::from(format!("/staged/{artifact}/Tend.app.tar.gz")), bytes: 3, sha256: [0; 32] }),
                 }
             })
         }
@@ -628,7 +628,7 @@ pub(crate) mod tests {
                 gate.pass().await;
                 match refused {
                     Some(message) => Err(StageFailure::Refused(message)),
-                    None => Ok(tarball.with_file_name("Tend Gardens.app")),
+                    None => Ok(tarball.with_file_name("Tend.app")),
                 }
             })
         }
@@ -972,7 +972,7 @@ pub(crate) mod tests {
         while restarts.load(Ordering::SeqCst) == 0 { tokio::task::yield_now().await; }
         assert_eq!(
             *backend.installs.lock().unwrap(),
-            [("2.0.0-alpha.86+aaaaaaaaaaaa".to_string(), PathBuf::from("/staged/2.0.0-alpha.86+aaaaaaaaaaaa/Tend-Gardens.app.tar.gz"))]
+            [("2.0.0-alpha.86+aaaaaaaaaaaa".to_string(), PathBuf::from("/staged/2.0.0-alpha.86+aaaaaaaaaaaa/Tend.app.tar.gz"))]
         );
     }
 

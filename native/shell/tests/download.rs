@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use tend_gardens::download::{DOWNLOADS, outside_refusal, reveal_download};
+use tend_window::download::{DOWNLOADS, outside_refusal, reveal_download};
 
 struct Landed {
     _home: tempfile::TempDir,

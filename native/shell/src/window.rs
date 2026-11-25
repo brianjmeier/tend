@@ -23,7 +23,7 @@ use crate::{
     updates,
 };
 
-const TITLE: &str = "Tend Gardens";
+const TITLE: &str = "Tend";
 const MAIN_SIZE: (f64, f64) = (1280.0, 820.0);
 const SMALLEST: (f64, f64) = (780.0, 560.0);
 const BOARD: &str = "tend-board-";
@@ -84,7 +84,7 @@ pub fn store_of(told: &Told) -> Option<[u8; 16]> {
     let Told::Under { folder } = told else {
         return None;
     };
-    let digest = Sha256::digest(format!("tend-gardens --under {}", folder.display()).as_bytes());
+    let digest = Sha256::digest(format!("tend-window --under {}", folder.display()).as_bytes());
     let mut store = [0_u8; 16];
     store.copy_from_slice(&digest[..16]);
     Some(store)
@@ -193,7 +193,7 @@ async fn own_window(app: AppHandle, shell: State<'_, Arc<Shell>>, name: String, 
 }
 
 fn place_file() -> Result<PathBuf, String> {
-    let program = std::env::current_exe().map_err(|error| format!("Tend Gardens could not find where it runs from: {error}"))?;
+    let program = std::env::current_exe().map_err(|error| format!("Tend could not find where it runs from: {error}"))?;
     let contents = program.parent().and_then(Path::parent).ok_or_else(|| format!("{} is not inside an app's Contents folder", program.display()))?;
     Ok(contents.join("Resources").join(PLACE_FILE))
 }
@@ -259,7 +259,7 @@ pub fn run() -> ExitCode {
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("Tend Gardens stopped: {error}");
+            eprintln!("Tend stopped: {error}");
             ExitCode::FAILURE
         }
     }

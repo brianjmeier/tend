@@ -36,7 +36,7 @@ describe("the update line", () => {
 
   test("a fresh build names the build it kept, and none is named when none is kept", () => {
     const fresh: UpdateSnapshot = { ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" }
-    expect(keptLineOf(fresh)).toEqual(news("alpha.85 is kept: bun run rollback:gardens", null))
+    expect(keptLineOf(fresh)).toEqual(news("alpha.85 is kept: bun run rollback:local", null))
     expect(updateLineOf(fresh)).toEqual({ kind: "running", words: "alpha.86 is running" })
     expect(keptLineOf({ ...idle, currentVersion: "0.0.1-alpha.86" })).toBeNull()
   })
@@ -50,7 +50,7 @@ describe("the progress the settings row adds", () => {
     expect(progressOf({ ...offered, downloaded: 2_202_009, total: 5_557_452 })).toBe("Downloading alpha.86: 2.1 of 5.3 MB")
     expect(progressOf({ ...offered, downloaded: 2_202_009 })).toBe("Downloading alpha.86: 2.1 MB")
     expect(progressOf({ ...offered, phase: "staging" })).toBe("Preparing alpha.86")
-    for (const snapshot of [idle, staged, { ...idle, phase: "unavailable", message: "Move Tend Gardens to the Applications folder first, then check for updates." }] as const) {
+    for (const snapshot of [idle, staged, { ...idle, phase: "unavailable", message: "Move Tend to the Applications folder first, then check for updates." }] as const) {
       expect(progressOf(snapshot)).toBeNull()
     }
   })
@@ -229,9 +229,9 @@ describe("the window's build and the daemon's", () => {
   })
 
   test("the banner's words name both builds and what to do, by which one is newer", () => {
-    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb")).toBe("This app runs Tend Gardens 0.1.1+aaaaaaaaaaaa; the Tend Gardens it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
-    expect(buildsWords("0.1.2+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend Gardens 0.1.2+aaaaaaaaaaaa; the Tend Gardens it reached runs 0.1.1+bbbbbbbbbbbb. Update Tend Gardens there, then open this app again.")
-    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend Gardens 0.1.1+aaaaaaaaaaaa; the Tend Gardens it reached runs 0.1.1+bbbbbbbbbbbb. Install the same Tend Gardens build on both, then open this app again.")
-    expect(buildsWords("abc1234", "def5678-dirty")).toBe("This app runs Tend Gardens abc1234; the Tend Gardens it reached runs def5678-dirty. Install the same Tend Gardens build on both, then open this app again.")
+    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the Tend it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+    expect(buildsWords("0.1.2+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.2+aaaaaaaaaaaa; the Tend it reached runs 0.1.1+bbbbbbbbbbbb. Update Tend there, then open this app again.")
+    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the Tend it reached runs 0.1.1+bbbbbbbbbbbb. Install the same Tend build on both, then open this app again.")
+    expect(buildsWords("abc1234", "def5678-dirty")).toBe("This app runs Tend abc1234; the Tend it reached runs def5678-dirty. Install the same Tend build on both, then open this app again.")
   })
 })

@@ -6,8 +6,8 @@ import { appOf, HANDED_ON, SCHEME, type PhoneWorld } from "./build"
 export type Device = { readonly key: "iphone" | "ipad"; readonly name: string; readonly type: string }
 
 export const DEVICES: readonly Device[] = [
-  { key: "iphone", name: "Tend Gardens iPhone", type: "iPhone 17" },
-  { key: "ipad", name: "Tend Gardens iPad", type: "iPad Air 11-inch (M3)" },
+  { key: "iphone", name: "Tend iPhone", type: "iPhone 17" },
+  { key: "ipad", name: "Tend iPad", type: "iPad Air 11-inch (M3)" },
 ]
 
 export const deviceOf = (key: string): Device | null => DEVICES.find((device) => device.key === key) ?? null

@@ -12,7 +12,7 @@ export type RollbackAsked = Omit<Asked, "tools"> & { readonly tools: RollbackToo
 
 export type Said = (to: "out" | "err", line: string) => void
 
-export const ROLLBACK = "bun run rollback:gardens"
+export const ROLLBACK = "bun run rollback:local"
 
 const DONE = 0
 const REFUSED = 1
@@ -169,7 +169,7 @@ const rolledBack = async (files: Files, plan: Plan, say: Said): Promise<number> 
 }
 
 const onTheMac = (asked: RollbackAsked): string | null =>
-  asked.machine.platform === "darwin" ? null : `${ROLLBACK} runs on the Mac where Tend Gardens is installed, and this machine is ${asked.machine.platform} on ${asked.machine.arch}.`
+  asked.machine.platform === "darwin" ? null : `${ROLLBACK} runs on the Mac where Tend is installed, and this machine is ${asked.machine.platform} on ${asked.machine.arch}.`
 
 export const rollback = async (world: InstallWorld, asked: RollbackAsked, args: readonly string[], say: Said): Promise<number> => {
   const unknown = args.find((arg) => arg !== "--yes")

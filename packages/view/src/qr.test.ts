@@ -70,7 +70,7 @@ describe("the parts of a QR code, against published vectors", () => {
 })
 
 describe("a whole code", () => {
-  const PAIRING = "tend-gardens://pair?relay=https%3A%2F%2Frelay.example&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
+  const PAIRING = "tend://pair?relay=https%3A%2F%2Frelay.example&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
 
   test("text of each length reads back from the code drawn, in the smallest version that holds it", () => {
     const texts = ["a", "x".repeat(26), PAIRING, "y".repeat(180), "z".repeat(213)]

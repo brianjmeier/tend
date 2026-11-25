@@ -7,7 +7,7 @@ const HANDED_ON = ["PATH", "HOME", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME", "TAURI
 
 export const channelOf = (world: Pick<World, "env">, asked: ChannelAsked): Channel | string => {
   const home = world.env.var("HOME")
-  if (home === null || !home.startsWith("/")) return "HOME is not an absolute path, so there is no home folder to install Tend Gardens for."
+  if (home === null || !home.startsWith("/")) return "HOME is not an absolute path, so there is no home folder to install Tend for."
   const env = handedOn(world.env, HANDED_ON)
   return {
     repo: asked.repo,

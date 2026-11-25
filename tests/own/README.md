@@ -140,7 +140,7 @@ Paths are from the root of the repository. To use an example, you copy it into y
 4. That head starts a Builder with `review-loop.start`, giving it the brief and a key. A new key starts another Builder. When the Builder hands its work in, a Reviewer shows beside it.
 5. For reviews of pull requests, choose the repository under the Reviewer's settings.
 
-**Know before you rely on it.** From the install after Tend Gardens 0.1.2, the stock Builder holds no review: a Builder started any other way is reviewed by nothing. Approved work with no pull request tells you once, and nothing leaves draft. A key whose Builder has ended answers that ended Builder, so start its work again under a new key.
+**Know before you rely on it.** From the install after 0.1.2, the stock Builder holds no review: a Builder started any other way is reviewed by nothing. Approved work with no pull request tells you once, and nothing leaves draft. A key whose Builder has ended answers that ended Builder, so start its work again under a new key.
 
 ## Project: a project garden
 

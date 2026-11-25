@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use tend_gardens::{
+use tend_window::{
     door::Door,
     outside::{link_refusal, open_outside, openable},
     place::{PLACE_FILE, Place, Told, USAGE, door_of, read_place, told},
@@ -45,7 +45,7 @@ fn a_missing_or_malformed_place_file_is_said_in_words() {
     let folder = scratch();
     let path = folder.path().join(PLACE_FILE);
     let missing = read_place(&path).expect_err("a missing file is refused");
-    assert!(missing.starts_with(&format!("Tend Gardens has no file saying where its daemon is at {}", path.display())), "{missing}");
+    assert!(missing.starts_with(&format!("Tend has no file saying where its daemon is at {}", path.display())), "{missing}");
     assert!(missing.ends_with("Build the app with bun run build."), "{missing}");
     std::fs::write(&path, r#"{"data":"x","socket":"daemon.sock"}"#).expect("written");
     let short = read_place(&path).expect_err("a file missing a field is refused");

@@ -10,9 +10,9 @@ const HOME = "/Users/someone"
 const REPO = "/checkout"
 const APPS = "/Applications"
 const UID = 501
-const CONF = { name: "Tend Gardens", identifier: "dev.tend.gardens" }
-const PACKED = `${REPO}/.cache/gardens/build/abc1234/Tend Gardens.app`
-const DEST = `${APPS}/Tend Gardens.app`
+const CONF = { name: "Tend", identifier: "dev.tend.app" }
+const PACKED = `${REPO}/.cache/tend/build/abc1234/Tend.app`
+const DEST = `${APPS}/Tend.app`
 const AGENT = launchAgentOf(HOME)
 const SERVICE = `gui/${UID}/dev.tend.daemon`
 const PLACED = installForHome(HOME, "macos")
@@ -150,13 +150,13 @@ const EXPECTED_AGENT = `<?xml version="1.0" encoding="UTF-8"?>
   <string>dev.tend.daemon</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Applications/Tend Gardens.app/Contents/MacOS/tend-daemon</string>
+    <string>/Applications/Tend.app/Contents/MacOS/tend-daemon</string>
     <string>--under</string>
     <string>/Users/someone/Library/Application Support/dev.tend</string>
     <string>--code</string>
-    <string>/Applications/Tend Gardens.app/Contents/Resources/code</string>
+    <string>/Applications/Tend.app/Contents/Resources/code</string>
     <string>--ships</string>
-    <string>/Applications/Tend Gardens.app/Contents/Resources/ships</string>
+    <string>/Applications/Tend.app/Contents/Resources/ships</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
@@ -172,23 +172,23 @@ const EXPECTED_AGENT = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `
 
-describe("bun run install:gardens", () => {
+describe("bun run install:local", () => {
   test("puts the packed app in Applications, writes the launch agent, starts it and waits for the daemon to answer as the packed build, saying each step", async () => {
     const held = await benched()
     expect(await installed(held)).toEqual({ kind: "done" })
     expect(commands(held)).toEqual([
-      "pgrep -x tend-gardens",
+      "pgrep -x tend-window",
       `launchctl print ${SERVICE}`,
-      `ditto ${PACKED} ${APPS}/.Tend Gardens.app.installing`,
+      `ditto ${PACKED} ${APPS}/.Tend.app.installing`,
       `launchctl bootstrap gui/${UID} ${AGENT.plist}`,
     ])
     expect(held.said).toEqual([
-      `Installing Tend Gardens abc1234 from ${PACKED}.`,
-      `Putting Tend Gardens.app in ${APPS}.`,
+      `Installing Tend abc1234 from ${PACKED}.`,
+      `Putting Tend.app in ${APPS}.`,
       `Writing the launch agent ${AGENT.plist}.`,
       `Starting the daemon with launchctl bootstrap gui/${UID}.`,
       `Waiting for the daemon to answer at ${SOCKET}.`,
-      "Tend Gardens abc1234 is installed and its daemon answers.",
+      "Tend abc1234 is installed and its daemon answers.",
       `The app is ${DEST}.`,
       `The launch agent dev.tend.daemon is ${AGENT.plist}; it starts the daemon at login and again whenever it stops.`,
       `The daemon keeps its data in ${DATA} and listens on ${SOCKET}.`,
@@ -196,7 +196,7 @@ describe("bun run install:gardens", () => {
     ])
     expect(text(await held.bench.files.read(`${DEST}/Contents/MacOS/tend-daemon`))).toBe("the daemon")
     expect(await held.bench.files.isProgram(`${DEST}/Contents/MacOS/tend-daemon`)).toBe(true)
-    expect(await held.bench.files.kind(`${APPS}/.Tend Gardens.app.installing`)).toEqual({ kind: "missing" })
+    expect(await held.bench.files.kind(`${APPS}/.Tend.app.installing`)).toEqual({ kind: "missing" })
     expect(await held.bench.files.kind(AGENT.logs)).toEqual({ kind: "folder" })
     expect(held.bench.sockets.listening()).toEqual([SOCKET])
   })
@@ -257,28 +257,28 @@ describe("bun run install:gardens", () => {
   })
 })
 
-describe("what bun run install:gardens refuses", () => {
+describe("what bun run install:local refuses", () => {
   test("anything but a Mac with Apple silicon, before it reads or runs anything", async () => {
     const held = await benched()
     const intel = { ...ASKED, machine: { ...ASKED.machine, arch: "x64" } }
-    expect(await installed(held, intel)).toEqual({ kind: "failed", why: "Tend Gardens installs on a Mac with Apple silicon, and this machine is darwin on x64." })
-    expect(await installed(held, { ...ASKED, machine: { ...ASKED.machine, platform: "linux", arch: "x64" } })).toEqual({ kind: "failed", why: "Tend Gardens installs on a Mac with Apple silicon, and this machine is linux on x64." })
+    expect(await installed(held, intel)).toEqual({ kind: "failed", why: "Tend installs on a Mac with Apple silicon, and this machine is darwin on x64." })
+    expect(await installed(held, { ...ASKED, machine: { ...ASKED.machine, platform: "linux", arch: "x64" } })).toEqual({ kind: "failed", why: "Tend installs on a Mac with Apple silicon, and this machine is linux on x64." })
     expect(held.ran).toEqual([])
   })
 
-  test("Tend Gardens open, before anything is stopped", async () => {
+  test("Tend open, before anything is stopped", async () => {
     const held = await benched({ loaded: true, open: true })
     expect(await installed(held)).toEqual({ kind: "failed", why: QUIT_FIRST })
-    expect(QUIT_FIRST).toBe("Quit Tend Gardens first.")
+    expect(QUIT_FIRST).toBe("Quit Tend first.")
     expect(commands(held).filter((one) => one.startsWith("launchctl"))).toEqual([])
     expect(await removed(held)).toEqual({ kind: "failed", why: QUIT_FIRST })
   })
 
   test("a folder in Applications by that name that is not this app is not replaced", async () => {
     const held = await benched()
-    await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist({ name: "Tend Gardens", identifier: "com.example.other" }, "x")))
+    await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist({ name: "Tend", identifier: "com.example.other" }, "x")))
     await held.bench.files.writeAtomic(`${DEST}/Contents/kept.txt`, encoded("someone else's"))
-    expect(await installed(held)).toEqual({ kind: "failed", why: `${DEST} is not Tend Gardens (dev.tend.gardens), so it was left as it is and nothing was installed.` })
+    expect(await installed(held)).toEqual({ kind: "failed", why: `${DEST} is not Tend (dev.tend.app), so it was left as it is and nothing was installed.` })
     expect(text(await held.bench.files.read(`${DEST}/Contents/kept.txt`))).toBe("someone else's")
     const bare = await benched()
     await bare.bench.files.writeAtomic(`${DEST}/notes.txt`, encoded("not an app"))
@@ -286,7 +286,7 @@ describe("what bun run install:gardens refuses", () => {
     expect(commands(bare).filter((one) => one.startsWith("ditto") || one.startsWith("launchctl"))).toEqual([])
   })
 
-  test("an earlier Tend Gardens in Applications is replaced whole", async () => {
+  test("an earlier Tend in Applications is replaced whole", async () => {
     const held = await benched()
     await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist(CONF, "older")))
     await held.bench.files.writeAtomic(`${DEST}/Contents/Resources/gone.txt`, encoded("old"))
@@ -296,7 +296,7 @@ describe("what bun run install:gardens refuses", () => {
   })
 })
 
-describe("bun run install:gardens remove", () => {
+describe("bun run install:local remove", () => {
   test("stops and removes the agent and the app, keeps the data and the log, and says so", async () => {
     const held = await benched()
     await installed(held)
@@ -308,7 +308,7 @@ describe("bun run install:gardens remove", () => {
       "Stopping the daemon's launch agent dev.tend.daemon.",
       `Removing the launch agent ${AGENT.plist}.`,
       `Removing ${DEST}.`,
-      `Tend Gardens is removed. Your data is kept in ${DATA}, and the daemon's log in ${AGENT.logs}; delete those folders yourself to remove them too.`,
+      `Tend is removed. Your data is kept in ${DATA}, and the daemon's log in ${AGENT.logs}; delete those folders yourself to remove them too.`,
     ])
     expect([await held.bench.files.kind(AGENT.plist), await held.bench.files.kind(DEST)]).toEqual([{ kind: "missing" }, { kind: "missing" }])
     expect([text(await held.bench.files.read(`${DATA}/state/doc`)), text(await held.bench.files.read(AGENT.log))]).toEqual(["kept", "kept"])
@@ -319,7 +319,7 @@ describe("bun run install:gardens remove", () => {
     const held = await benched()
     await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist({ name: "Other", identifier: "com.example.other" }, "x")))
     expect(await removed(held)).toEqual({ kind: "done" })
-    expect(held.said).toContain(`${DEST} is not Tend Gardens (dev.tend.gardens), so it was left as it is.`)
+    expect(held.said).toContain(`${DEST} is not Tend (dev.tend.app), so it was left as it is.`)
     expect(await held.bench.files.kind(`${DEST}/Contents/Info.plist`)).toEqual({ kind: "file" })
   })
 })
@@ -331,7 +331,7 @@ describe("the installed Tend", () => {
     await removed(held)
     const words = [...held.touched, ...held.ran.flatMap((cmd) => [cmd.program, ...cmd.args, cmd.cwd]), SOCKET]
     const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`)
-    expect(words.filter((word) => word.includes("michiadas") || word.includes("/Applications/Tend.app") || installedTendFolders(HOME).some((folder) => inside(word, folder)))).toEqual([])
+    expect(words.filter((word) => word.includes("michiadas") || installedTendFolders(HOME).some((folder) => inside(word, folder)))).toEqual([])
     expect(held.touched.length).toBeGreaterThan(10)
     expect(AGENT.label).not.toBe("dev.michiadas.tend.daemon")
   })

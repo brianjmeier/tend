@@ -5,14 +5,14 @@ import { decodePlain, SEAL_FRAME_BOUND } from "./seal"
 
 const LINK: PairingLink = { relay: "https://relay.example", route: "abcdefghijklmnopqrstuvwxyz", code: "ABCD2345", seal: "abcdefghijklmnopqrstuvwxyz234567" }
 
-test("a pairing link is a tend-gardens link that reads back to what it carries", () => {
+test("a pairing link is a tend link that reads back to what it carries", () => {
   const link = pairingLinkOf(LINK)
-  expect([link.startsWith("tend-gardens://pair?"), readPairingLink(link)]).toEqual([true, LINK])
+  expect([link.startsWith("tend://pair?"), readPairingLink(link)]).toEqual([true, LINK])
 })
 
 test("a link with another scheme, a relay with a path, a short route, a code of the wrong letters or a seal that is not a fingerprint reads as none", () => {
   const spoiled = [
-    pairingLinkOf(LINK).replace("tend-gardens:", "https:"),
+    pairingLinkOf(LINK).replace("tend:", "https:"),
     pairingLinkOf({ ...LINK, relay: "https://relay.example/path" }),
     pairingLinkOf({ ...LINK, route: "abc" }),
     pairingLinkOf({ ...LINK, code: "abcd2345" }),

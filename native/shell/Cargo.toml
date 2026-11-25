@@ -1,17 +1,17 @@
 [package]
-name = "tend-gardens"
+name = "tend-window"
 version = "0.1.3"
-description = "The window of Tend Gardens: the built page, with a bridge to the daemon on its socket on the Mac, and the same page as the phone app"
+description = "The window of Tend: the built page, with a bridge to the daemon on its socket on the Mac, and the same page as the phone app"
 edition = "2024"
 rust-version = "1.85"
 publish = false
 
 [lib]
-name = "tend_gardens"
+name = "tend_window"
 crate-type = ["staticlib", "rlib"]
 
 [[bin]]
-name = "tend-gardens"
+name = "tend-window"
 path = "src/main.rs"
 
 [[test]]

@@ -17,10 +17,10 @@ shell is zsh.
 - `ios_webkit_debug_proxy` (Homebrew). It is how this scenario reads the page
   and presses in it: Web Inspector on the simulator's web view, through the
   socket the simulator opens on this Mac.
-- The two devices `bun run start:phone-sim` makes, "Tend Gardens iPhone" and
-  "Tend Gardens iPad". Touch no other device and erase none.
+- The two devices `bun run start:phone-sim` makes, "Tend iPhone" and
+  "Tend iPad". Touch no other device and erase none.
 
-What it cannot do on its own: tap iOS's own "Open in 'Tend Gardens'?" prompt,
+What it cannot do on its own: tap iOS's own "Open in 'Tend'?" prompt,
 and turn the iPad on its side. Neither is part of the page, and the tools here
 have no tap on the system and no rotation (`xcrun simctl` has neither, and an
 XCUITest runner could not be attached on the Mac this was written on). Steps
@@ -82,7 +82,7 @@ heard: keep the shelf".
    The last line prints "Pair this phone with Tend".
 
    **By the link, as a phone would.** `bun run open:phone-sim iphone '<link>'`
-   makes iOS ask "Open in 'Tend Gardens'?", whether or not the app is running.
+   makes iOS ask "Open in 'Tend'?", whether or not the app is running.
    A person presses Open in the Simulator app. A link never pairs by itself:
    the app shows "A pairing link arrived" with the Mac's pairing code and the
    relay's host to compare with the Mac, and pairs only on a press of "Pair
@@ -149,12 +149,12 @@ heard: keep the shelf".
    ```sh
    xcrun simctl launch $U com.apple.mobilesafari
    bun tests/by-hand/phone-in-the-simulator.ts say "$scratch" "Said on the Mac while the phone was away"
-   xcrun simctl launch $U dev.tend.gardens
+   xcrun simctl launch $U dev.tend.app
    ```
 
    The conversation holds the new words, with no pairing screen in between.
-   Then `xcrun simctl terminate $U dev.tend.gardens` and `xcrun simctl launch
-   $U dev.tend.gardens`: the app opens on the list, the Builder marked, still
+   Then `xcrun simctl terminate $U dev.tend.app` and `xcrun simctl launch
+   $U dev.tend.app`: the app opens on the list, the Builder marked, still
    paired. `read` still lists one phone.
 
 7. **The relay stopped, and started again.**
@@ -218,7 +218,7 @@ done on the Mac." (it should not be drawn at all).
 
 ```sh
 pkill -f "ios_webkit_debug_proxy -s"
-xcrun simctl terminate <device id> dev.tend.gardens
+xcrun simctl terminate <device id> dev.tend.app
 xcrun simctl shutdown <device id>
 bun tests/by-hand/phone-in-the-simulator.ts down "$scratch"
 rm -r "$scratch"

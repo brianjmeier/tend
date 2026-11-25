@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use tend_gardens::notify::{BODY_BOUND, Note, Notices, Permission, Poster, TITLE_BOUND, note_of};
+use tend_window::notify::{BODY_BOUND, Note, Notices, Permission, Poster, TITLE_BOUND, note_of};
 
 struct Recorded {
     permission: Permission,

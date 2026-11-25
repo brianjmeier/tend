@@ -250,7 +250,7 @@ bunx wrangler login
 bunx wrangler deploy
 ```
 
-It prints the address, `https://tend-gardens-door.<your-subdomain>.workers.dev`,
+It prints the address, `https://tend-relay.<your-subdomain>.workers.dev`,
 with a certificate already. Its free plan holds the Durable Objects
 `wrangler.toml` declares. The Worker takes its address from Cloudflare, so it
 needs no `--public-url`. Not run here; written from Cloudflare's

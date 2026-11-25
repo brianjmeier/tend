@@ -33,7 +33,7 @@ export const IDLE_POLL_MS = 250
 
 export const WAIT_LINE_MS = 5_000
 
-export const FENCED = "Tend Gardens is waiting to install an update; send the next message after it finishes."
+export const FENCED = "Tend is waiting to install an update; send the next message after it finishes."
 
 export const NO_LONGER_HELD = "The update hold is no longer active."
 

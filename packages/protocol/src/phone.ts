@@ -112,7 +112,7 @@ export const pairMessage = (fingerprint: string, session: string, code: string, 
 
 export const proveMessage = (fingerprint: string, session: string, challenge: string): Uint8Array => new TextEncoder().encode(`tend-phone-line/2.${fingerprint}.${session}.${challenge}`)
 
-export const PAIR_SCHEME = "tend-gardens:"
+export const PAIR_SCHEME = "tend:"
 
 export type PairingLink = { readonly relay: string; readonly route: string; readonly code: string; readonly seal: string }
 

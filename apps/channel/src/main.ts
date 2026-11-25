@@ -27,7 +27,7 @@ const [verb, ...args] = process.argv.slice(2)
 const build = async (): Promise<Built> => {
   const page = await world.processes.run({ program: channel.bun, args: ["run", "build:page"], cwd: repo, env: channel.env, stdin: new Uint8Array() }, null)
   if (page.exit.kind !== "code" || page.exit.code !== 0) return { kind: "refused", why: `the page did not build: ${new TextDecoder().decode(page.stderr).trim().split("\n").slice(-12).join("\n")}` }
-  const packed = await pack(world, { repo, out: `${repo}/.cache/gardens/build`, bun: channel.bun, dirty: false })
+  const packed = await pack(world, { repo, out: `${repo}/.cache/tend/build`, bun: channel.bun, dirty: false })
   if (packed.kind === "refused") return packed
   const app = await packApp(world, packed, { repo, cargo: Bun.which("cargo"), codesign: "/usr/bin/codesign" })
   if (app.kind === "refused") return app

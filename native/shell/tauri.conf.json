@@ -1,9 +1,9 @@
 {
   "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Tend Gardens",
-  "identifier": "dev.tend.gardens",
+  "productName": "Tend",
+  "identifier": "dev.tend.app",
   "build": {
-    "frontendDist": "../../.cache/gardens/page"
+    "frontendDist": "../../.cache/tend/page"
   },
   "app": {
     "windows": [],

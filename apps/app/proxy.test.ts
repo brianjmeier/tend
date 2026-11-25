@@ -6,7 +6,7 @@ import { installUnder } from "../../packages/world/src/install"
 
 describe("where the page's /v1 goes", () => {
   test("both the socket and the credential file are named, as absolute paths", () => {
-    expect(daemonOf({ TEND_GARDENS_SOCKET: installUnder("/tmp/t").socket, TEND_GARDENS_CREDENTIAL: "/tmp/t/credentials/app" })).toEqual({
+    expect(daemonOf({ TEND_DEV_SOCKET: installUnder("/tmp/t").socket, TEND_DEV_CREDENTIAL: "/tmp/t/credentials/app" })).toEqual({
       kind: "ready",
       socket: installUnder("/tmp/t").socket,
       credential: "/tmp/t/credentials/app",
@@ -14,18 +14,18 @@ describe("where the page's /v1 goes", () => {
   })
 
   test("with either missing it refuses and says which; it never falls back to a socket of its own", () => {
-    const socketless = daemonOf({ TEND_GARDENS_CREDENTIAL: "/tmp/t/credentials/app", HOME: "/Users/someone" })
+    const socketless = daemonOf({ TEND_DEV_CREDENTIAL: "/tmp/t/credentials/app", HOME: "/Users/someone" })
     expect(socketless.kind).toBe("refused")
-    expect(socketless.kind === "refused" ? socketless.why : "").toStartWith("TEND_GARDENS_SOCKET is not set")
-    const credentialless = daemonOf({ TEND_GARDENS_SOCKET: installUnder("/tmp/t").socket })
-    expect(credentialless.kind === "refused" ? credentialless.why : "").toStartWith("TEND_GARDENS_CREDENTIAL is not set")
+    expect(socketless.kind === "refused" ? socketless.why : "").toStartWith("TEND_DEV_SOCKET is not set")
+    const credentialless = daemonOf({ TEND_DEV_SOCKET: installUnder("/tmp/t").socket })
+    expect(credentialless.kind === "refused" ? credentialless.why : "").toStartWith("TEND_DEV_CREDENTIAL is not set")
     const neither = daemonOf({})
-    expect(neither.kind === "refused" ? neither.why.split("\n").map((line) => line.split(" ")[0]) : []).toEqual(["TEND_GARDENS_SOCKET", "TEND_GARDENS_CREDENTIAL"])
+    expect(neither.kind === "refused" ? neither.why.split("\n").map((line) => line.split(" ")[0]) : []).toEqual(["TEND_DEV_SOCKET", "TEND_DEV_CREDENTIAL"])
   })
 
   test("a relative path is refused", () => {
-    const relative = daemonOf({ TEND_GARDENS_SOCKET: "daemon.sock", TEND_GARDENS_CREDENTIAL: "/tmp/t/credentials/app" })
-    expect(relative).toEqual({ kind: "refused", why: "TEND_GARDENS_SOCKET must be an absolute path, not daemon.sock" })
+    const relative = daemonOf({ TEND_DEV_SOCKET: "daemon.sock", TEND_DEV_CREDENTIAL: "/tmp/t/credentials/app" })
+    expect(relative).toEqual({ kind: "refused", why: "TEND_DEV_SOCKET must be an absolute path, not daemon.sock" })
   })
 
   test("the credential file's text rides as a bearer, without its line end", () => {

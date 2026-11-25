@@ -9645,7 +9645,7 @@ describe("a far Tendy's terminal, through Home", () => {
 })
 
 describe("the update hold on the real daemon (from apps/daemon/src/transport/daemon-server.ts and conversations/conversation-host.ts)", () => {
-  const FENCED = "Tend Gardens is waiting to install an update; send the next message after it finishes."
+  const FENCED = "Tend is waiting to install an update; send the next message after it finishes."
 
   type Holding = { readonly status: number; line(): Promise<string>; close(): void }
 

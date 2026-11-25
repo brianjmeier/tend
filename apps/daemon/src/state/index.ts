@@ -227,7 +227,7 @@ export const openWriter = (world: Place, dir: string, holder: string): Promise<O
 
 export const openBuildWriter = (world: Place, dir: string, holder: string, build: BuildId): Promise<Opened> => openAs(world, dir, holder, { kind: "build", build })
 
-export const keptWords = (kept: Kept): string => `Kept the state document written by build ${kept.build} as ${kept.slot}; bun run rollback:gardens returns to it.`
+export const keptWords = (kept: Kept): string => `Kept the state document written by build ${kept.build} as ${kept.slot}; bun run rollback:local returns to it.`
 
 export const generations = async (files: Files, dir: string): Promise<readonly Generation[]> => {
   const found: Generation[] = []

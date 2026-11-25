@@ -16,7 +16,7 @@ const BUILD_ID_BOUND: Duration = Duration::from_secs(60);
 pub const HEALTH_BOUND: Duration = Duration::from_secs(3);
 const PREPARE_BOUND: Duration = Duration::from_secs(10 * 60);
 pub const DAEMON_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
-pub const APP: &str = "Tend Gardens.app";
+pub const APP: &str = "Tend.app";
 const DAEMON: &str = "tend-daemon";
 const ANSWER_CAP: usize = 64 * 1024;
 const UNPACKED_CAP: u64 = 4 * 1024 * 1024 * 1024;
@@ -134,7 +134,7 @@ impl Stager {
         let directory = self.directory(build);
         self.write_into(&directory, version, bytes).inspect_err(|_| {
             if let Err(message) = remove_tree(&directory) {
-                eprintln!("[tend gardens] the unwritten download stays: {message}");
+                eprintln!("[tend] the unwritten download stays: {message}");
             }
         })
     }
@@ -142,8 +142,8 @@ impl Stager {
     fn write_into(&self, directory: &Path, version: &str, bytes: &[u8]) -> Result<Download, String> {
         let unwritable = |error: std::io::Error| format!("The download could not be kept on disk: {error}");
         std::fs::create_dir_all(directory).map_err(unwritable)?;
-        let tarball = directory.join(format!("Tend-Gardens-{version}.app.tar.gz"));
-        let partial = directory.join(format!("Tend-Gardens-{version}.app.tar.gz.partial"));
+        let tarball = directory.join(format!("Tend-{version}.app.tar.gz"));
+        let partial = directory.join(format!("Tend-{version}.app.tar.gz.partial"));
         let mut file = File::create(&partial).map_err(unwritable)?;
         file.write_all(bytes).map_err(unwritable)?;
         file.sync_all().map_err(unwritable)?;
@@ -168,7 +168,7 @@ impl Stager {
         self.keep_only(build).map_err(StageFailure::Refused)?;
         let tarball = Self::read_staged(download).map_err(|message| {
             if let Err(stays) = remove_tree(&self.directory(build)) {
-                eprintln!("[tend gardens] the discarded download stays: {stays}");
+                eprintln!("[tend] the discarded download stays: {stays}");
             }
             StageFailure::Discarded(message)
         })?;
@@ -254,7 +254,7 @@ impl Stager {
         let bytes = Self::read_staged(download).map_err(InstallFailure::Untouched)?;
         install(&bytes).map_err(InstallFailure::Incomplete)?;
         if let Err(message) = remove_tree(&self.directory(build)) {
-            eprintln!("[tend gardens] the installed update's staged copy stays: {message}");
+            eprintln!("[tend] the installed update's staged copy stays: {message}");
         }
         Ok(())
     }
@@ -280,7 +280,7 @@ fn clone_bundle(from: &Path, to: &Path) -> Result<(), String> {
     }
     let error = std::io::Error::last_os_error();
     if error.raw_os_error() == Some(libc::EXDEV) {
-        return Err(format!("Tend Gardens keeps its rollback copy beside its data in {}, which is on another disk than {}.", to.display(), from.display()));
+        return Err(format!("Tend keeps its rollback copy beside its data in {}, which is on another disk than {}.", to.display(), from.display()));
     }
     Err(refused(error.to_string()))
 }
@@ -408,11 +408,11 @@ pub fn system_stage_io(socket_path: PathBuf) -> StageIo {
 
 pub fn layout_of(data: &Path, executable: Result<PathBuf, std::io::Error>) -> Result<Layout, String> {
     if !data.is_absolute() {
-        return Err(format!("Tend Gardens could not tell where its data lives from {}.", data.display()));
+        return Err(format!("Tend could not tell where its data lives from {}.", data.display()));
     }
-    let executable = executable.map_err(|error| format!("Tend Gardens could not tell where it is installed: {error}"))?;
+    let executable = executable.map_err(|error| format!("Tend could not tell where it is installed: {error}"))?;
     let application = tauri_plugin_updater::extract_path_from_executable(&executable)
-        .map_err(|error| format!("Tend Gardens could not tell which application holds {}: {error}", executable.display()))?;
+        .map_err(|error| format!("Tend could not tell which application holds {}: {error}", executable.display()))?;
     Ok(Layout { data: data.to_path_buf(), application, executable })
 }
 #[cfg(test)]
@@ -432,8 +432,8 @@ pub(crate) mod fixture {
     pub fn application_tarball_saying(info: &[u8]) -> Vec<u8> {
         let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
         for (path, mode, body) in [
-            ("Tend Gardens.app/Contents/Info.plist", 0o644, info),
-            ("Tend Gardens.app/Contents/MacOS/tend-daemon", 0o755, b"#!/bin/sh\n".as_slice()),
+            ("Tend.app/Contents/Info.plist", 0o644, info),
+            ("Tend.app/Contents/MacOS/tend-daemon", 0o755, b"#!/bin/sh\n".as_slice()),
         ] {
             let mut header = tar::Header::new_gnu();
             header.set_size(body.len() as u64);
@@ -465,7 +465,7 @@ pub(crate) mod fixture {
             let data = root.path().join("data");
             std::fs::create_dir_all(&data).unwrap();
             Self {
-                layout: Layout { data, executable: application.join("Contents").join("MacOS").join("tend-gardens"), application },
+                layout: Layout { data, executable: application.join("Contents").join("MacOS").join("tend-window"), application },
                 root,
                 runs: Arc::new(Mutex::new(Vec::new())),
                 free: Arc::new(AtomicU64::new(u64::MAX)),
@@ -494,7 +494,7 @@ pub(crate) mod fixture {
                         .map_err(|error| error.to_string())
                 }),
                 run: Arc::new(move |program, arguments, _| {
-                    assert!(program.ends_with("Tend Gardens.app/Contents/MacOS/tend-daemon") && program.is_file(), "{program:?}");
+                    assert!(program.ends_with("Tend.app/Contents/MacOS/tend-daemon") && program.is_file(), "{program:?}");
                     runs.lock().unwrap().push(arguments.to_vec());
                     if arguments[0] == "--version" {
                         return Ok(Ran { success: true, stdout: format!("{}\n", staged_id.lock().unwrap()), stderr: String::new() });
@@ -538,7 +538,7 @@ mod tests {
         let world = World::new();
         let stager = world.stager();
         let first = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
-        assert_eq!(first.tarball, world.staged(STAGED_ID).join("Tend-Gardens-0.0.1-alpha.90.app.tar.gz"));
+        assert_eq!(first.tarball, world.staged(STAGED_ID).join("Tend-0.0.1-alpha.90.app.tar.gz"));
         assert_eq!(std::fs::read(&first.tarball).unwrap(), application_tarball());
         assert_eq!(first.bytes, application_tarball().len() as u64);
         stager.stage(&build(STAGED_ID), &first).unwrap();
@@ -563,7 +563,7 @@ mod tests {
         std::fs::write(world.staged(newer), b"in the way").unwrap();
         assert!(stager.write_download(&build(newer), "0.0.1-alpha.91", b"second").unwrap_err().starts_with("The download could not be kept on disk"));
         assert_eq!(Stager::read_staged(&first).unwrap(), application_tarball());
-        assert!(world.staged(STAGED_ID).join("Tend Gardens.app/Contents/MacOS/tend-daemon").is_file());
+        assert!(world.staged(STAGED_ID).join("Tend.app/Contents/MacOS/tend-daemon").is_file());
     }
 
     #[test]
@@ -573,10 +573,10 @@ mod tests {
         let first = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
         stager.stage(&build(STAGED_ID), &first).unwrap();
         let newer = "0.0.1-alpha.91+bbbbbbbbbbbb";
-        std::fs::create_dir_all(world.staged(newer).join("Tend-Gardens-0.0.1-alpha.91.app.tar.gz.partial")).unwrap();
+        std::fs::create_dir_all(world.staged(newer).join("Tend-0.0.1-alpha.91.app.tar.gz.partial")).unwrap();
         assert!(stager.write_download(&build(newer), "0.0.1-alpha.91", &application_tarball()).unwrap_err().starts_with("The download could not be kept on disk"));
         assert!(!world.staged(newer).exists());
-        assert!(world.staged(STAGED_ID).join("Tend Gardens.app/Contents/MacOS/tend-daemon").is_file());
+        assert!(world.staged(STAGED_ID).join("Tend.app/Contents/MacOS/tend-daemon").is_file());
     }
 
     #[test]
@@ -620,7 +620,7 @@ mod tests {
         let world = World::new();
         let stager = world.stager();
         assert_eq!(stager.kept("0.0.1-alpha.86"), None);
-        let contents = world.layout.data.join("installs/previous/Tend Gardens.app/Contents");
+        let contents = world.layout.data.join("installs/previous/Tend.app/Contents");
         std::fs::create_dir_all(&contents).unwrap();
         std::fs::write(contents.join("Info.plist"), "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.0.1-alpha.85</string>\n</dict>").unwrap();
         assert_eq!(stager.kept("0.0.1-alpha.86").as_deref(), Some("0.0.1-alpha.85"));
@@ -631,10 +631,10 @@ mod tests {
 
     #[test]
     fn updates_refuse_to_stage_when_the_state_or_the_application_cannot_be_found() {
-        let found = Ok(PathBuf::from("/Applications/Tend Gardens.app/Contents/MacOS/tend-gardens"));
-        assert!(layout_of(Path::new("dev.tend"), found).unwrap_err().starts_with("Tend Gardens could not tell where its data lives"));
+        let found = Ok(PathBuf::from("/Applications/Tend.app/Contents/MacOS/tend-window"));
+        assert!(layout_of(Path::new("dev.tend"), found).unwrap_err().starts_with("Tend could not tell where its data lives"));
         let lost = Err(std::io::Error::other("gone"));
-        assert_eq!(layout_of(Path::new("/data"), lost).unwrap_err(), "Tend Gardens could not tell where it is installed: gone");
+        assert_eq!(layout_of(Path::new("/data"), lost).unwrap_err(), "Tend could not tell where it is installed: gone");
     }
 
     #[test]
@@ -656,7 +656,7 @@ mod tests {
         assert_eq!(bundle, world.staged(STAGED_ID).join(APP));
         assert_eq!(std::fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(), "staged");
         assert!(!world.staged(STAGED_ID).join("unpacking").exists());
-        let previous = world.layout.data.join("installs/previous/Tend Gardens.app/Contents/Info.plist");
+        let previous = world.layout.data.join("installs/previous/Tend.app/Contents/Info.plist");
         assert_eq!(std::fs::read_to_string(previous).unwrap(), "running");
         assert_eq!(std::fs::read_to_string(world.layout.application.join("Contents/Info.plist")).unwrap(), "running");
         let data = world.layout.data.to_string_lossy().into_owned();
@@ -828,7 +828,7 @@ mod tests {
             Arc::new(Self {
                 stager: world.stager(),
                 tarball: application_tarball(),
-                previous: world.layout.data.join("installs/previous/Tend Gardens.app"),
+                previous: world.layout.data.join("installs/previous/Tend.app"),
                 installed_after_clone: Mutex::new(Vec::new()),
                 downloads: AtomicUsize::new(0),
                 corrupt_before_staging: std::sync::atomic::AtomicBool::new(false),
@@ -911,7 +911,7 @@ mod tests {
         owner.check(Asked::Person).await.unwrap();
         let staged = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
-        std::fs::write(world.staged(STAGED_ID).join("Tend-Gardens-0.0.1-alpha.90.app.tar.gz"), b"swapped").unwrap();
+        std::fs::write(world.staged(STAGED_ID).join("Tend-0.0.1-alpha.90.app.tar.gz"), b"swapped").unwrap();
         owner.install(staged.token.as_deref().unwrap()).await.unwrap();
         let refused = rested(&owner, &[Phase::Waiting, Phase::Installing]).await;
         assert_eq!(refused.phase, Phase::Failed);

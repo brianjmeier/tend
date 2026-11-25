@@ -40,10 +40,10 @@ beforeAll(async () => {
   git(["add", "."], repo)
   git(["commit", "--quiet", "-m", "first"], repo)
   const build = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: repo }).stdout.toString().trim()
-  const app = `${repo}/.cache/gardens/build/${build}/Tend Gardens.app/Contents`
+  const app = `${repo}/.cache/tend/build/${build}/Tend.app/Contents`
   await mkdir(`${app}/MacOS`, { recursive: true })
   await mkdir(`${app}/Resources/code/roles`, { recursive: true })
-  await writeFile(`${app}/Info.plist`, infoPlist({ name: "Tend Gardens", identifier: "dev.tend.gardens" }, build))
+  await writeFile(`${app}/Info.plist`, infoPlist({ name: "Tend", identifier: "dev.tend.app" }, build))
   await script(`${app}/MacOS/tend-daemon`, "exit 0\n")
   await writeFile(`${app}/Resources/code/roles/builder.ts`, "export default 1\n")
   await mkdir(`${root}/tools`)
@@ -77,28 +77,28 @@ afterAll(async () => {
   await rm(scratch.root, { recursive: true, force: true })
 })
 
-describe("bun run install:gardens on real files under a scratch home, with launchctl scripted", () => {
+describe("bun run install:local on real files under a scratch home, with launchctl scripted", () => {
   test("a folder in Applications that is not this app is left as it is", async () => {
-    const dest = `${scratch.asked.applications}/Tend Gardens.app`
+    const dest = `${scratch.asked.applications}/Tend.app`
     await mkdir(`${dest}/Contents`, { recursive: true })
-    await writeFile(`${dest}/Contents/Info.plist`, infoPlist({ name: "Tend Gardens", identifier: "com.example.other" }, "x"))
-    const done = await place(realWorld(), scratch.asked, (line) => said.push(line), { app: `${scratch.asked.repo}/.cache/gardens/build/${scratch.build}/Tend Gardens.app`, build: scratch.build })
-    expect(done).toEqual({ kind: "failed", why: `${dest} is not Tend Gardens (dev.tend.gardens), so it was left as it is and nothing was installed.` })
+    await writeFile(`${dest}/Contents/Info.plist`, infoPlist({ name: "Tend", identifier: "com.example.other" }, "x"))
+    const done = await place(realWorld(), scratch.asked, (line) => said.push(line), { app: `${scratch.asked.repo}/.cache/tend/build/${scratch.build}/Tend.app`, build: scratch.build })
+    expect(done).toEqual({ kind: "failed", why: `${dest} is not Tend (dev.tend.app), so it was left as it is and nothing was installed.` })
     expect(await readFile(`${dest}/Contents/Info.plist`, "utf8")).toContain("com.example.other")
     await rm(dest, { recursive: true })
   })
 
   test("installs the app, writes the agent, starts it and hears the daemon; remove takes the agent and the app and keeps the data", async () => {
     const agent = launchAgentOf(scratch.home)
-    const dest = `${scratch.asked.applications}/Tend Gardens.app`
-    const done = await place(realWorld(), scratch.asked, (line) => said.push(line), { app: `${scratch.asked.repo}/.cache/gardens/build/${scratch.build}/Tend Gardens.app`, build: scratch.build })
+    const dest = `${scratch.asked.applications}/Tend.app`
+    const done = await place(realWorld(), scratch.asked, (line) => said.push(line), { app: `${scratch.asked.repo}/.cache/tend/build/${scratch.build}/Tend.app`, build: scratch.build })
     expect(done).toEqual({ kind: "done" })
     expect(await readFile(`${dest}/Contents/Resources/code/roles/builder.ts`, "utf8")).toBe("export default 1\n")
     expect((await stat(`${dest}/Contents/MacOS/tend-daemon`)).mode & 0o111).not.toBe(0)
     const placed = installForHome(scratch.home, "macos")
     expect(await readFile(agent.plist, "utf8")).toBe(placed.kind === "placed" ? agentDocument(agent, daemonArguments(dest, placed.install)) : "")
     expect(await exists(agent.logs)).toBe(true)
-    expect(await exists(`${scratch.asked.applications}/.Tend Gardens.app.installing`)).toBe(false)
+    expect(await exists(`${scratch.asked.applications}/.Tend.app.installing`)).toBe(false)
     await writeFile(`${placed.kind === "placed" ? placed.install.dataDir : ""}/kept`, "kept")
     const removed = await remove(realWorld(), scratch.asked, (line) => said.push(line))
     expect(removed).toEqual({ kind: "done" })

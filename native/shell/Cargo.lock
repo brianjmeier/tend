@@ -4005,7 +4005,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tend-gardens"
+name = "tend-window"
 version = "0.1.3"
 dependencies = [
  "base64 0.22.1",

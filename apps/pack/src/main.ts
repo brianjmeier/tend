@@ -14,7 +14,7 @@ if (args.length > 1 || (args.length === 1 && args[0] !== "--dirty")) {
 
 const repo = resolve(import.meta.dir, "../../..")
 const world = realWorld()
-const packed = await pack(world, { repo, out: `${repo}/.cache/gardens/build`, bun: process.execPath, dirty: args[0] === "--dirty" })
+const packed = await pack(world, { repo, out: `${repo}/.cache/tend/build`, bun: process.execPath, dirty: args[0] === "--dirty" })
 
 if (packed.kind === "refused") {
   process.stderr.write(`${packed.why}\n`)

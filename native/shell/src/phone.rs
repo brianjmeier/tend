@@ -2,7 +2,7 @@ use std::sync::{Mutex, PoisonError};
 
 use tauri::{Builder, Runtime, State, Url};
 
-pub const SCHEME: &str = "tend-gardens";
+pub const SCHEME: &str = "tend";
 
 pub const KIND: &str = "phone";
 

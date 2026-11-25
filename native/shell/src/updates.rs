@@ -54,7 +54,7 @@ const BUILD_KEY: &str = "<key>TendBuild</key>";
 
 pub fn window_build(application: &Path) -> Result<String, String> {
     let plist = application.join("Contents").join("Info.plist");
-    let unread = || format!("{} names no build of Tend Gardens.", plist.display());
+    let unread = || format!("{} names no build of Tend.", plist.display());
     let text = std::fs::read_to_string(&plist).map_err(|error| format!("{} could not be read: {error}", plist.display()))?;
     let (_, after) = text.split_once(BUILD_KEY).ok_or_else(unread)?;
     let value = after.trim_start().strip_prefix("<string>").ok_or_else(unread)?;
@@ -214,7 +214,7 @@ pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) 
         return Some("This build has no update channel.".into());
     }
     if cfg!(target_os = "macos") && executable.components().any(|part| part.as_os_str() == "AppTranslocation") {
-        return Some("Move Tend Gardens to the Applications folder first, then check for updates.".into());
+        return Some("Move Tend to the Applications folder first, then check for updates.".into());
     }
     None
 }
@@ -250,7 +250,7 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
             if let Err(error) = announcer.emit(UPDATE_STATE_EVENT, snapshot) {
-                eprintln!("[tend gardens] the update state could not be announced: {error}");
+                eprintln!("[tend] the update state could not be announced: {error}");
             }
         }),
         Arc::new(move || restarter.request_restart()),
@@ -455,8 +455,8 @@ mod tests {
         assert_eq!(staged.version.as_deref(), Some("1.0.1"));
         assert_eq!(staged.notes.as_deref(), Some("1.0.1+abcdefabcdef"));
         assert_eq!(staged.downloaded, Some(bytes.len() as u64));
-        assert_eq!(std::fs::read(world.staged("1.0.1+abcdefabcdef").join("Tend-Gardens-1.0.1.app.tar.gz")).unwrap(), bytes);
-        assert!(world.staged("1.0.1+abcdefabcdef").join("Tend Gardens.app/Contents/MacOS/tend-daemon").is_file());
+        assert_eq!(std::fs::read(world.staged("1.0.1+abcdefabcdef").join("Tend-1.0.1.app.tar.gz")).unwrap(), bytes);
+        assert!(world.staged("1.0.1+abcdefabcdef").join("Tend.app/Contents/MacOS/tend-daemon").is_file());
         assert_eq!(channel.requests.load(Ordering::SeqCst), 2);
     }
 
@@ -544,7 +544,7 @@ mod tests {
 
     #[test]
     fn a_build_without_a_key_or_a_channel_is_unavailable_not_current() {
-        let installed = Path::new("/Applications/Tend Gardens.app/Contents/MacOS/tend-gardens");
+        let installed = Path::new("/Applications/Tend.app/Contents/MacOS/tend-window");
         let unconfigured = tauri::test::mock_context::<tauri::Wry, _>(tauri::test::noop_assets()).config().clone();
         assert!(unavailable_reason(&unconfigured, installed).unwrap().contains("no update channel"));
         assert!(unavailable_reason(&config(serde_json::json!({ "pubkey": "", "endpoints": ["https://example.test/latest.json"] })), installed).is_some());
@@ -575,7 +575,7 @@ mod tests {
     #[test]
     fn a_window_whose_own_build_cannot_be_read_is_unavailable_and_says_why() {
         let world = World::new();
-        assert_eq!(window_build(&world.layout.application).unwrap_err(), format!("{} names no build of Tend Gardens.", world.layout.application.join("Contents/Info.plist").display()));
+        assert_eq!(window_build(&world.layout.application).unwrap_err(), format!("{} names no build of Tend.", world.layout.application.join("Contents/Info.plist").display()));
         std::fs::write(world.layout.application.join("Contents/Info.plist"), "<dict>\n\t<key>TendBuild</key>\n\t<string>0.1.1+abcdef012345</string>\n</dict>").unwrap();
         assert_eq!(window_build(&world.layout.application).unwrap(), "0.1.1+abcdef012345");
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
@@ -590,7 +590,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_translocated_app_is_told_to_move_to_applications() {
-        let translocated = Path::new("/private/var/folders/xx/T/AppTranslocation/1234/d/Tend Gardens.app/Contents/MacOS/tend-gardens");
+        let translocated = Path::new("/private/var/folders/xx/T/AppTranslocation/1234/d/Tend.app/Contents/MacOS/tend-window");
         let ready = config(serde_json::json!({ "pubkey": "RWT", "endpoints": ["https://example.test/latest.json"] }));
         assert!(unavailable_reason(&ready, translocated).unwrap().contains("Applications"));
     }

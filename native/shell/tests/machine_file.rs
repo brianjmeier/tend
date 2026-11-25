@@ -1,6 +1,6 @@
 #![allow(clippy::expect_used, reason = "a test stops at the line whose setup failed")]
 
-use tend_gardens::machine_file::{Editor, Host, Position, REFUSED, Target, UNAVAILABLE, local_file_url, machine_file_command, remote_file_url, run_file_opener, valid_file_link_path, valid_ssh_host};
+use tend_window::machine_file::{Editor, Host, Position, REFUSED, Target, UNAVAILABLE, local_file_url, machine_file_command, remote_file_url, run_file_opener, valid_file_link_path, valid_ssh_host};
 
 const CURSOR_APPLICATION: Editor = Editor::Application { scheme: "cursor", application: "Cursor" };
 const CODE_EXECUTABLE: Editor = Editor::Executable { scheme: "vscode", executable: "code" };

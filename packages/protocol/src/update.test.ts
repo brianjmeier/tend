@@ -58,7 +58,7 @@ describe("the manifest on the channel (from tooling/release/local-channel.ts)", 
     notes: "0.1.4+0123456789ab",
     pub_date: "2026-11-19T13:00:00.000Z",
     commit: "b0117c0ffee1b0117c0ffee1b0117c0ffee1b011",
-    platforms: { "darwin-aarch64": { url: "http://127.0.0.1:5197/Tend-Gardens-0.1.4-macos-arm64.app.tar.gz", signature: "c2ln" } },
+    platforms: { "darwin-aarch64": { url: "http://127.0.0.1:5197/Tend-0.1.4-macos-arm64.app.tar.gz", signature: "c2ln" } },
   }
 
   test("reads in the old shape, and nothing else", () => {

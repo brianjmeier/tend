@@ -7,7 +7,7 @@ export type TestGroup = { readonly name: string; readonly roots: readonly string
 
 export type Receipt = { readonly digest: string; readonly commit: string; readonly at: string; readonly untested: boolean; readonly groups: readonly string[] }
 
-export const RECEIPTS = ".cache/gardens/receipts"
+export const RECEIPTS = ".cache/tend/receipts"
 
 const DAEMON_TESTS = ["packages", "apps/daemon", "apps/helper", "tests", "roles", "toolkits", "apps/pack", "apps/install", "apps/desktop", "apps/channel"] as const
 

@@ -8,7 +8,7 @@ const KEYS = DEVICES.map((device) => device.key).join("|")
 
 const USAGE = `usage: bun run build:phone-sim
        bun run start:phone-sim ${KEYS}
-       bun run open:phone-sim ${KEYS} tend-gardens://…`
+       bun run open:phone-sim ${KEYS} tend://…`
 
 const XCRUN = "/usr/bin/xcrun"
 

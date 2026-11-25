@@ -58,7 +58,7 @@ const isStagedBuild = (value: unknown): boolean => exactly(value, STAGED_FIELDS)
 
 const isWaiting = (value: unknown): boolean => exactly(value, WAITING_FIELDS) && count(value.conversations) && count(value.remote) && textOrNull(value.deploy)
 
-const UNREAD = "Tend Gardens received an invalid update status. Check for updates again."
+const UNREAD = "Tend received an invalid update status. Check for updates again."
 
 export const decodeUpdateSnapshot = (value: unknown): UpdateSnapshot => {
   const refused = (): Error => new Error(UNREAD)
@@ -79,7 +79,7 @@ export const decodeUpdateSnapshot = (value: unknown): UpdateSnapshot => {
 }
 
 export const decodeBuilds = (value: unknown): Builds => {
-  const refused = (): Error => new Error("Tend Gardens received an invalid answer comparing its build with the daemon's.")
+  const refused = (): Error => new Error("Tend received an invalid answer comparing its build with the daemon's.")
   if (typeof value !== "object" || value === null) throw refused()
   const kind = (value as Record<string, unknown>)["kind"]
   if (kind === "same" && exactly(value, ["kind", "build"]) && text(value.build)) return { kind, build: value.build }
@@ -116,7 +116,7 @@ export const updatesPortOf = (shell: ShellCommands): UpdatesPort => {
         try {
           next = accept(payload)
         } catch (error) {
-          console.error("[tend gardens] update status refused:", error)
+          console.error("[tend] update status refused:", error)
           return
         }
         if (next.revision > delivered) {
@@ -216,7 +216,7 @@ export const progressOf = (snapshot: UpdateSnapshot): string | null => {
   }
 }
 
-export const keptLineOf = (snapshot: UpdateSnapshot): UpdateLine | null => (snapshot.kept === null ? null : news(`${releaseName(snapshot.kept)} is kept: bun run rollback:gardens`, null))
+export const keptLineOf = (snapshot: UpdateSnapshot): UpdateLine | null => (snapshot.kept === null ? null : news(`${releaseName(snapshot.kept)} is kept: bun run rollback:local`, null))
 
 export const STARTUP_GRACE_MS = 3_000
 
@@ -256,8 +256,8 @@ const compared = (one: Version, other: Version): number => {
 
 const REMEDY = {
   daemonNewer: "Update this app, then open it again.",
-  daemonOlder: "Update Tend Gardens there, then open this app again.",
-  neither: "Install the same Tend Gardens build on both, then open this app again.",
+  daemonOlder: "Update Tend there, then open this app again.",
+  neither: "Install the same Tend build on both, then open this app again.",
 } as const
 
 const remedyOf = (window: string, daemon: string): string => {
@@ -269,4 +269,4 @@ const remedyOf = (window: string, daemon: string): string => {
   return order > 0 ? REMEDY.daemonOlder : REMEDY.neither
 }
 
-export const buildsWords = (window: string, daemon: string): string => `This app runs Tend Gardens ${window}; the Tend Gardens it reached runs ${daemon}. ${remedyOf(window, daemon)}`
+export const buildsWords = (window: string, daemon: string): string => `This app runs Tend ${window}; the Tend it reached runs ${daemon}. ${remedyOf(window, daemon)}`

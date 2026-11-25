@@ -2,11 +2,11 @@ import { daemonPlace, VERSION_PIN } from "../../../packages/world/src/install"
 import { handedOn, succeeded, type Command, type Files, type Output } from "../../../packages/world/src/index"
 import { archiveName, filesUnder, MANIFEST, PROGRAM, type Archive, type Manifest, type PackWorld, type Shipped } from "./index"
 
-export const BUILT_PAGE = ".cache/gardens/page"
+export const BUILT_PAGE = ".cache/tend/page"
 
 export const SHELL = "native/shell"
 
-export const WINDOW = "tend-gardens"
+export const WINDOW = "tend-window"
 
 export const PLACE = "place.json"
 

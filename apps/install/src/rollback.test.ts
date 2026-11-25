@@ -13,19 +13,19 @@ const HOME = "/Users/someone"
 const REPO = "/checkout"
 const APPS = "/Applications"
 const UID = 501
-const CONF = { name: "Tend Gardens", identifier: "dev.tend.gardens" }
-const APP = `${APPS}/Tend Gardens.app`
+const CONF = { name: "Tend", identifier: "dev.tend.app" }
+const APP = `${APPS}/Tend.app`
 const AGENT = launchAgentOf(HOME)
 const SERVICE = `gui/${UID}/dev.tend.daemon`
 const PLACED = installForHome(HOME, "macos")
 const DATA = PLACED.kind === "placed" ? PLACED.install.dataDir : ""
 const STATE = `${DATA}/state`
-const PREVIOUS = `${DATA}/installs/previous/Tend Gardens.app`
+const PREVIOUS = `${DATA}/installs/previous/Tend.app`
 const A = BuildId.spelled("0.1.4+aaaaaaa")
 const B = BuildId.spelled("0.1.5+bbbbbbb")
 const SLOT = beforeSlotOf(STATE, A)
 const ASIDE = `${STATE}/rolled-back-${B}`
-const ROLLED_BACK = `${DATA}/installs/rolled-back/Tend Gardens-${B}.app`
+const ROLLED_BACK = `${DATA}/installs/rolled-back/Tend-${B}.app`
 const QUIT = `if application id "${CONF.identifier}" is running then tell application id "${CONF.identifier}" to quit`
 
 const ASKED: RollbackAsked = {
@@ -62,7 +62,7 @@ const written = async (fake: FakeWorld, build: BuildId, values: readonly (readon
 
 const appAt = async (fake: FakeWorld, path: string, build: string): Promise<void> => {
   await fake.files.writeAtomic(`${path}/Contents/Info.plist`, encoded(infoPlist(CONF, build)))
-  await fake.files.writeProgram(`${path}/Contents/MacOS/tend-gardens`, encoded(`the window of ${build}`))
+  await fake.files.writeProgram(`${path}/Contents/MacOS/tend-window`, encoded(`the window of ${build}`))
 }
 
 const tree = async (files: Files, path: string): Promise<Record<string, string>> => {
@@ -154,9 +154,9 @@ const steps = (held: Bench): readonly string[] =>
   held.ran.map((cmd) => (cmd.program === "rename" ? `move ${cmd.args[0]} -> ${cmd.args[1]}` : [cmd.program.split("/").at(-1), ...cmd.args].join(" ")))
 
 const PLAN = [
-  `bun run rollback:gardens returns this Mac to Tend Gardens ${A} from ${B}.`,
-  `  The state document goes back from revision 6 to revision 1, written by Tend Gardens ${A}.`,
-  `  Conversations and changes made under Tend Gardens ${B} will be lost from the app; they stay on disk in ${ASIDE}.`,
+  `bun run rollback:local returns this Mac to Tend ${A} from ${B}.`,
+  `  The state document goes back from revision 6 to revision 1, written by Tend ${A}.`,
+  `  Conversations and changes made under Tend ${B} will be lost from the app; they stay on disk in ${ASIDE}.`,
 ]
 
 const docOf = async (files: Files, dir: string): Promise<Record<string, Json>> => {
@@ -166,12 +166,12 @@ const docOf = async (files: Files, dir: string): Promise<Record<string, Json>> =
   return values
 }
 
-describe("bun run rollback:gardens (from apps/cli/src/rollback.ts)", () => {
+describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
   test("without --yes it prints the plan and the way to go ahead, and nothing moves", async () => {
     const held = await benched()
     const before = await tree(held.bench.files, "/")
     expect(await rolled(held, [])).toBe(1)
-    expect(held.out).toEqual([...PLAN, "Run bun run rollback:gardens --yes to go ahead."])
+    expect(held.out).toEqual([...PLAN, "Run bun run rollback:local --yes to go ahead."])
     expect(held.err).toEqual([])
     expect(held.ran).toEqual([])
     expect(await tree(held.bench.files, "/")).toEqual(before)
@@ -196,11 +196,11 @@ describe("bun run rollback:gardens (from apps/cli/src/rollback.ts)", () => {
     expect(held.out).toEqual([
       ...PLAN,
       "Stopping the daemon's launch agent dev.tend.daemon.",
-      `Returned Tend Gardens ${A} to ${APP}; Tend Gardens ${B} is at ${ROLLED_BACK}.`,
+      `Returned Tend ${A} to ${APP}; Tend ${B} is at ${ROLLED_BACK}.`,
       `Moved state.json.1 aside as ${ASIDE}/state.json.1.`,
       `Moved state.json.2 aside as ${ASIDE}/state.json.2.`,
       `Moved state.json.3 aside as ${ASIDE}/state.json.3.`,
-      `Restored the state document Tend Gardens ${A} kept; the one Tend Gardens ${B} wrote is beside it in ${ASIDE}.`,
+      `Restored the state document Tend ${A} kept; the one Tend ${B} wrote is beside it in ${ASIDE}.`,
     ])
     const files = held.bench.files
     expect(text(await files.read(`${APP}/Contents/Info.plist`))).toContain(`<key>${BUILD_KEY}</key>\n  <string>${A}</string>`)
@@ -218,7 +218,7 @@ describe("bun run rollback:gardens (from apps/cli/src/rollback.ts)", () => {
     const held = await benched({ holdsAfterBootout: true })
     const before = await tree(held.bench.files, "/")
     expect(await rolled(held, ["--yes"])).toBe(1)
-    expect(held.err).toEqual(["launchd did not let dev.tend.daemon go: it is still running as pid 4242, so nothing was moved. Run bun run rollback:gardens --yes again."])
+    expect(held.err).toEqual(["launchd did not let dev.tend.daemon go: it is still running as pid 4242, so nothing was moved. Run bun run rollback:local --yes again."])
     expect(steps(held).filter((step) => step.startsWith("move "))).toEqual([])
     expect(await tree(held.bench.files, "/")).toEqual(before)
   })
@@ -230,14 +230,14 @@ describe("bun run rollback:gardens (from apps/cli/src/rollback.ts)", () => {
     expect(await rolled(held, ["--yes"])).toBe(1)
     expect(held.out.slice(PLAN.length)).toEqual([
       "Stopping the daemon's launch agent dev.tend.daemon.",
-      `Returned Tend Gardens ${A} to ${APP}; Tend Gardens ${B} is at ${ROLLED_BACK}.`,
+      `Returned Tend ${A} to ${APP}; Tend ${B} is at ${ROLLED_BACK}.`,
       `Moved state.json.1 aside as ${ASIDE}/state.json.1.`,
       `Moved state.json.2 aside as ${ASIDE}/state.json.2.`,
       `Moved state.json.3 aside as ${ASIDE}/state.json.3.`,
-      `Put Tend Gardens ${B} back at ${APP}.`,
+      `Put Tend ${B} back at ${APP}.`,
     ])
     expect(held.err).toEqual([
-      `bun run rollback:gardens stopped part way: ${STATE}/state.json: the disk refused this move. Only the steps printed above were done; Tend Gardens starts again as it stands.`,
+      `bun run rollback:local stopped part way: ${STATE}/state.json: the disk refused this move. Only the steps printed above were done; Tend starts again as it stands.`,
     ])
     const files = held.bench.files
     expect(text(await files.read(`${APP}/Contents/Info.plist`))).toContain(`<string>${B}</string>`)
@@ -259,13 +259,13 @@ describe("bun run rollback:gardens (from apps/cli/src/rollback.ts)", () => {
     await held.bench.files.writePrivate(`${ASIDE}/state.json`, encoded("an earlier rollback's"))
     await appAt(held.bench, ROLLED_BACK, B)
     expect(await rolled(held, ["--yes"])).toBe(0)
-    expect(held.out.at(-1)).toBe(`Restored the state document Tend Gardens ${A} kept; the one Tend Gardens ${B} wrote is beside it in ${ASIDE}.~2~.`)
-    expect(held.out).toContain(`Returned Tend Gardens ${A} to ${APP}; Tend Gardens ${B} is at ${DATA}/installs/rolled-back/Tend Gardens-${B}.app.~2~.`)
+    expect(held.out.at(-1)).toBe(`Restored the state document Tend ${A} kept; the one Tend ${B} wrote is beside it in ${ASIDE}.~2~.`)
+    expect(held.out).toContain(`Returned Tend ${A} to ${APP}; Tend ${B} is at ${DATA}/installs/rolled-back/Tend-${B}.app.~2~.`)
     expect(text(await held.bench.files.read(`${ASIDE}/state.json`))).toBe("an earlier rollback's")
   })
 })
 
-describe("what bun run rollback:gardens refuses, each in its words", () => {
+describe("what bun run rollback:local refuses, each in its words", () => {
   const refused = async (held: Bench, args: readonly string[] = ["--yes"]): Promise<readonly string[]> => {
     const before = await tree(held.bench.files, "/")
     const code = await rolled(held, args)
@@ -276,13 +276,13 @@ describe("what bun run rollback:gardens refuses, each in its words", () => {
   }
 
   test("an argument other than --yes", async () => {
-    expect(await refused(await benched(), ["--force"])).toEqual(["2", "bun run rollback:gardens takes only --yes, not --force."])
+    expect(await refused(await benched(), ["--force"])).toEqual(["2", "bun run rollback:local takes only --yes, not --force."])
   })
 
   test("a machine that is not a Mac", async () => {
     const held = await benched()
     const code = await rolled(held, [], { ...ASKED, machine: { ...ASKED.machine, platform: "linux" } })
-    expect([code, ...held.err]).toEqual([2, "bun run rollback:gardens runs on the Mac where Tend Gardens is installed, and this machine is linux on arm64."])
+    expect([code, ...held.err]).toEqual([2, "bun run rollback:local runs on the Mac where Tend is installed, and this machine is linux on arm64."])
   })
 
   test("nothing kept", async () => {
@@ -321,32 +321,32 @@ describe("what bun run rollback:gardens refuses, each in its words", () => {
     const held = await benched()
     const index = JSON.parse(text(await held.bench.files.read(`${STATE}/state.json`))) as Record<string, unknown>
     await held.bench.files.writePrivate(`${STATE}/state.json`, encoded(JSON.stringify({ ...index, build: A })))
-    expect(await refused(held)).toEqual(["1", `The state document was written by Tend Gardens ${A}, which is not newer than ${A}; there is nothing to roll back.`])
+    expect(await refused(held)).toEqual(["1", `The state document was written by Tend ${A}, which is not newer than ${A}; there is nothing to roll back.`])
   })
 
   test("a kept document of another build than its slot names", async () => {
     const held = await benched()
     const index = JSON.parse(text(await held.bench.files.read(`${SLOT}/state.json`))) as Record<string, unknown>
     await held.bench.files.writePrivate(`${SLOT}/state.json`, encoded(JSON.stringify({ ...index, build: "0.1.3+0000000" })))
-    expect(await refused(held)).toEqual(["1", `${SLOT}/state.json was written by Tend Gardens 0.1.3+0000000, not ${A}.`])
+    expect(await refused(held)).toEqual(["1", `${SLOT}/state.json was written by Tend 0.1.3+0000000, not ${A}.`])
   })
 
   test("no kept app", async () => {
     const held = await benched()
     await held.bench.files.remove(PREVIOUS)
-    expect(await refused(held)).toEqual(["1", `There is no previous Tend Gardens at ${PREVIOUS}.`])
+    expect(await refused(held)).toEqual(["1", `There is no previous Tend at ${PREVIOUS}.`])
   })
 
   test("a kept app of another build than the kept document", async () => {
     const held = await benched()
     await appAt(held.bench, PREVIOUS, "0.1.3+0000000")
-    expect(await refused(held)).toEqual(["1", `${PREVIOUS} is Tend Gardens 0.1.3+0000000, not ${A}, which kept the state document.`])
+    expect(await refused(held)).toEqual(["1", `${PREVIOUS} is Tend 0.1.3+0000000, not ${A}, which kept the state document.`])
   })
 
   test("a kept app that names no build", async () => {
     const held = await benched()
     await held.bench.files.writeAtomic(`${PREVIOUS}/Contents/Info.plist`, encoded("<plist></plist>"))
-    expect(await refused(held)).toEqual(["1", `${PREVIOUS} is Tend Gardens of no stated build, not ${A}, which kept the state document.`])
+    expect(await refused(held)).toEqual(["1", `${PREVIOUS} is Tend of no stated build, not ${A}, which kept the state document.`])
   })
 })
 

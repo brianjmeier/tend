@@ -9,7 +9,7 @@ import { filesUnder, mtreeOf, pack, planOf, sdkDigest, SOURCE_FOLDERS, type Aske
 import { SDK_FIXTURE, wholeSdk } from "./sdk-fixture"
 
 const REPO = "/checkout"
-const OUT = "/checkout/.cache/gardens/build"
+const OUT = "/checkout/.cache/tend/build"
 const BUN = "/opt/bun/bin/bun"
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"], ["TMPDIR", "/tmp/someone"]] as const
 const ASKED: Asked = { repo: REPO, out: OUT, bun: BUN, dirty: false }

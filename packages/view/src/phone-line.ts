@@ -173,7 +173,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     unconfirmed,
     leaving: `Asking the Mac to remove ${it} from its list.`,
     tooBig: `${it} sends at most ${LINE_REQUEST_BYTES_BOUND / (1024 * 1024)} MB to the Mac at once`,
-    homeElsewhere: { title: "Home is not started on the Mac yet", words: `Start it there: open Tend Gardens on the Mac and press “Start Home here”. ${It} opens the garden by itself once Home is there.` },
+    homeElsewhere: { title: "Home is not started on the Mac yet", words: `Start it there: open Tend on the Mac and press “Start Home here”. ${It} opens the garden by itself once Home is there.` },
     appearance: `On ${A_DEVICE[device]}, Tend follows the ${device}'s own light and dark.`,
     outdated,
     pairing,

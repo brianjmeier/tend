@@ -2,9 +2,9 @@ import { isAbsolute } from "node:path"
 
 export type Daemon = { readonly kind: "ready"; readonly socket: string; readonly credential: string } | { readonly kind: "refused"; readonly why: string }
 
-export const SOCKET = "TEND_GARDENS_SOCKET"
+export const SOCKET = "TEND_DEV_SOCKET"
 
-export const CREDENTIAL = "TEND_GARDENS_CREDENTIAL"
+export const CREDENTIAL = "TEND_DEV_CREDENTIAL"
 
 const problemOf = (name: string, value: string | undefined): string | null => {
   if (value === undefined || value.length === 0) return `${name} is not set; give the absolute path of the daemon's ${name === SOCKET ? "socket" : "app credential file"}`

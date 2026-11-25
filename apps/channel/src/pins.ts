@@ -4,15 +4,15 @@ export type Pin = { readonly path: string; readonly pattern: RegExp }
 
 export const PINS: readonly Pin[] = [
   { path: "packages/world/src/install.ts", pattern: /^(export const VERSION_PIN = ")([^"]+)(")/m },
-  { path: "native/shell/Cargo.toml", pattern: /^(\[package\]\nname = "tend-gardens"\nversion = ")([^"]+)(")/m },
-  { path: "native/shell/Cargo.lock", pattern: /^(name = "tend-gardens"\nversion = ")([^"]+)(")/m },
+  { path: "native/shell/Cargo.toml", pattern: /^(\[package\]\nname = "tend-window"\nversion = ")([^"]+)(")/m },
+  { path: "native/shell/Cargo.lock", pattern: /^(name = "tend-window"\nversion = ")([^"]+)(")/m },
 ]
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/
 
-export const releaseSubject = (version: string): string => `chore(release): gardens ${version}`
+export const releaseSubject = (version: string): string => `chore(release): tend ${version}`
 
-export const releaseTag = (version: string): string => `gardens-v${version}`
+export const releaseTag = (version: string): string => `v${version}`
 
 export const pinnedIn = (pin: Pin, text: string): string | null => pin.pattern.exec(text)?.[2] ?? null
 

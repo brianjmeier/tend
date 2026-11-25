@@ -72,7 +72,7 @@ impl HoldLines {
 }
 
 const HOLD_UNAVAILABLE: &str = "The hosting daemon could not be reached for the update safety check.";
-const HOLD_UNREADABLE: &str = "The hosting daemon answered the update hold with something Tend Gardens cannot read.";
+const HOLD_UNREADABLE: &str = "The hosting daemon answered the update hold with something Tend cannot read.";
 const HOLD_SILENT: &str = "The hosting daemon stopped answering while the update waited.";
 
 enum HoldBody {

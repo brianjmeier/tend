@@ -5,7 +5,7 @@ import type { UpdateSnapshot, UpdatesPort } from "./updates"
 const failureWords = (error: unknown): string => {
   if (error instanceof Error && error.message !== "") return error.message
   if (typeof error === "string" && error !== "") return error
-  return "Tend Gardens could not complete the update request."
+  return "Tend could not complete the update request."
 }
 
 export type Followed = { readonly snapshot: UpdateSnapshot | null; readonly failure: string | null; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void }

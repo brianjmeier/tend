@@ -1,6 +1,6 @@
 {
   "identifier": "updates",
-  "description": "Only the main window follows, installs and switches to a newer build of Tend Gardens, and compares its own build with the daemon's.",
+  "description": "Only the main window follows, installs and switches to a newer build of Tend, and compares its own build with the daemon's.",
   "windows": [
     "main"
   ],

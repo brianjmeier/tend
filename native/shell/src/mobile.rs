@@ -19,6 +19,6 @@ fn run() {
                 app.state::<Opened>().keep(urls);
             }
         }),
-        Err(error) => eprintln!("Tend Gardens did not start: {error}"),
+        Err(error) => eprintln!("Tend did not start: {error}"),
     }
 }

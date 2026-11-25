@@ -118,7 +118,7 @@ test("Retry asks the shell to prepare again, and a refused press says why", asyn
 test("the panel names the kept previous build, with no press to go back to it", async () => {
   const world = fixture({ ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" })
   const view = render(<UpdateSettings port={world.port} />)
-  await view.findByText("alpha.85 is kept: bun run rollback:gardens")
+  await view.findByText("alpha.85 is kept: bun run rollback:local")
   expect(view.getByText("alpha.86 is running")).toBeTruthy()
   expect(view.queryByRole("button")).toBeNull()
 })
@@ -159,7 +159,7 @@ test("a build on its way shows its progress in the settings row and nothing on t
 test("a daemon that is down on a fresh build names the kept build in the slot, and an up one does not", async () => {
   const world = fixture({ ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" })
   const view = render(<UpdateSlot port={world.port} daemon="down" />)
-  expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept: bun run rollback:gardens")
+  expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept: bun run rollback:local")
   view.rerender(<UpdateSlot port={world.port} daemon="up" />)
   await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
 })
@@ -226,7 +226,7 @@ test("a window and a daemon of two builds show the banner and no garden, after t
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await waitFor(() => expect(daemon.asked.length).toBe(3))
-  expect((await view.findByRole("alert")).textContent).toBe("This app runs Tend Gardens 0.1.1+aaaaaaaaaaaa; the Tend Gardens it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+  expect((await view.findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the Tend it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
   expect(view.queryByText("the garden")).toBeNull()
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await view.findByText("the garden")

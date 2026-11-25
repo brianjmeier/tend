@@ -25,7 +25,7 @@ use tauri::{
         config::{Csp, DisabledCspModificationKind},
     },
 };
-use tend_gardens::{
+use tend_window::{
     page::{MAIN, own_page},
     place::{Place, Told},
     window::{self, Shell},

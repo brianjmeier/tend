@@ -169,7 +169,7 @@ pub async fn serve_requests<B: Backend>(listener: tokio::net::UnixListener, reas
                 tokio::spawn(answer_request(stream, reasons.clone(), owner.clone()));
             }
             Err(error) => {
-                eprintln!("[tend gardens] the update-check socket stopped accepting: {error}");
+                eprintln!("[tend] the update-check socket stopped accepting: {error}");
                 return;
             }
         }
@@ -179,7 +179,7 @@ pub async fn serve_requests<B: Backend>(listener: tokio::net::UnixListener, reas
 pub async fn drive_checks<F: Future<Output = Result<Snapshot, String>>>(check: impl Fn() -> F, mut reasons: mpsc::Receiver<CheckReason>) {
     while let Some(reason) = reasons.recv().await {
         if let Err(message) = check().await {
-            eprintln!("[tend gardens] the update check ({reason:?}) did not start: {message}");
+            eprintln!("[tend] the update check ({reason:?}) did not start: {message}");
         }
     }
 }
@@ -205,7 +205,7 @@ pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf, pl
     tauri::async_runtime::spawn(async move {
         match bind_pokes(&poke_socket) {
             Ok(listener) => serve_requests(listener, reasons, served).await,
-            Err(error) => eprintln!("[tend gardens] {} could not be opened: {error}", poke_socket.display()),
+            Err(error) => eprintln!("[tend] {} could not be opened: {error}", poke_socket.display()),
         }
     });
     tauri::async_runtime::spawn(drive_checks(

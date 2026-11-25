@@ -65,7 +65,7 @@ impl<B: Backend> State<B> {
     pub(crate) fn advance(&mut self) -> Result<(), String> {
         if self.view.revision >= 9_007_199_254_740_991 {
             self.closed = true;
-            return Err("The update status counter is exhausted. Restart Tend Gardens.".into());
+            return Err("The update status counter is exhausted. Restart Tend.".into());
         }
         self.view.revision += 1;
         Ok(())

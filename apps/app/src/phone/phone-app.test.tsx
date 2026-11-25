@@ -121,7 +121,7 @@ const keptOf = (keep: MemoryKeep) => {
 
 const tooLong = (link: string): string => `${link}&pad=${"a".repeat(PAIRING_LINK_MAX_BYTES)}`
 
-const NOT_A_LINK = "tend-gardens://pair?relay=https%3A%2F%2Frelay.test&route=short&code=ABCD2345&seal=x"
+const NOT_A_LINK = "tend://pair?relay=https%3A%2F%2Frelay.test&route=short&code=ABCD2345&seal=x"
 
 const offer = () => {
   const sheet = document.querySelector<HTMLElement>("[data-phone-offer]")

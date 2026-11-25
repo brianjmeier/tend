@@ -7,8 +7,8 @@ import { DEVICES, deviceOf, openOn, startOn, type Device } from "./simulator"
 
 const REPO = "/checkout"
 const XCRUN = "/usr/bin/xcrun"
-const APP = `${REPO}/native/shell/gen/apple/build/arm64-sim/Tend Gardens.app`
-const LINK = "tend-gardens://pair?relay=ws%3A%2F%2F127.0.0.1%3A8787&route=made-up&code=ABCDEFGH&seal=made-up"
+const APP = `${REPO}/native/shell/gen/apple/build/arm64-sim/Tend.app`
+const LINK = "tend://pair?relay=ws%3A%2F%2F127.0.0.1%3A8787&route=made-up&code=ABCDEFGH&seal=made-up"
 const IPHONE = deviceOf("iphone")!
 const IPAD = deviceOf("ipad")!
 const NEW_UDID = "11111111-2222-3333-4444-555555555555"
@@ -46,7 +46,7 @@ const benched = async (setup: Setup) => {
   bench.env.set("PATH", "/usr/bin:/bin")
   bench.env.set("HOME", "/Users/someone")
   bench.env.set("SIMCTL_CHILD_SECRET", "not handed on")
-  await bench.files.writeAtomic(`${REPO}/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: "Tend Gardens", identifier: "dev.tend.gardens" })))
+  await bench.files.writeAtomic(`${REPO}/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: "Tend", identifier: "dev.tend.app" })))
   if (setup.built) await bench.files.writeAtomic(`${APP}/Info.plist`, encoded("built"))
   const ran: Command[] = []
   const processes: Processes = {
@@ -72,11 +72,11 @@ const why = (answer: { readonly kind: string; readonly why?: string }): string =
   return answer.why
 }
 
-describe("Tend Gardens' own simulator devices", () => {
-  test("are an iPhone and an iPad, named as Tend Gardens' own", () => {
+describe("Tend's own simulator devices", () => {
+  test("are an iPhone and an iPad, named as Tend's own", () => {
     expect(DEVICES.map((device: Device) => [device.key, device.name, device.type])).toEqual([
-      ["iphone", "Tend Gardens iPhone", "iPhone 17"],
-      ["ipad", "Tend Gardens iPad", "iPad Air 11-inch (M3)"],
+      ["iphone", "Tend iPhone", "iPhone 17"],
+      ["ipad", "Tend iPad", "iPad Air 11-inch (M3)"],
     ])
     expect(deviceOf("android")).toBeNull()
   })
@@ -86,14 +86,14 @@ describe("starting the app in a simulator", () => {
   test("a device that is not there is made on the newest iOS runtime that has its kind, then booted, given the app, and the app started", async () => {
     const { ran, world } = await benched(SETUP)
     const answer = await startOn(world, { repo: REPO, xcrun: XCRUN, device: IPAD })
-    expect(answer).toEqual({ kind: "started", name: "Tend Gardens iPad", udid: NEW_UDID, made: true })
+    expect(answer).toEqual({ kind: "started", name: "Tend iPad", udid: NEW_UDID, made: true })
     expect(argsOf(ran)).toEqual([
       [XCRUN, "simctl", "list", "devices", "--json"],
       [XCRUN, "simctl", "list", "runtimes", "--json"],
-      [XCRUN, "simctl", "create", "Tend Gardens iPad", "com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M3-", "com.apple.CoreSimulator.SimRuntime.iOS-26-5"],
+      [XCRUN, "simctl", "create", "Tend iPad", "com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M3-", "com.apple.CoreSimulator.SimRuntime.iOS-26-5"],
       [XCRUN, "simctl", "bootstatus", NEW_UDID, "-b"],
       [XCRUN, "simctl", "install", NEW_UDID, APP],
-      [XCRUN, "simctl", "launch", "--terminate-running-process", NEW_UDID, "dev.tend.gardens"],
+      [XCRUN, "simctl", "launch", "--terminate-running-process", NEW_UDID, "dev.tend.app"],
     ])
     for (const cmd of ran) expect(cmd.env).toEqual([["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"]])
   })
@@ -101,11 +101,11 @@ describe("starting the app in a simulator", () => {
   test("a device that is there is used as it is, and only a device of that exact name", async () => {
     const listed = [
       { name: "iPhone 17", udid: "99999999-0000-0000-0000-000000000000", state: "Booted", isAvailable: true },
-      { name: "Tend Gardens iPhone", udid: "77777777-0000-0000-0000-000000000000", state: "Shutdown", isAvailable: false },
-      { name: "Tend Gardens iPhone", udid: HELD_UDID, state: "Shutdown", isAvailable: true },
+      { name: "Tend iPhone", udid: "77777777-0000-0000-0000-000000000000", state: "Shutdown", isAvailable: false },
+      { name: "Tend iPhone", udid: HELD_UDID, state: "Shutdown", isAvailable: true },
     ]
     const { ran, world } = await benched({ ...SETUP, listed })
-    expect(await startOn(world, { repo: REPO, xcrun: XCRUN, device: IPHONE })).toEqual({ kind: "started", name: "Tend Gardens iPhone", udid: HELD_UDID, made: false })
+    expect(await startOn(world, { repo: REPO, xcrun: XCRUN, device: IPHONE })).toEqual({ kind: "started", name: "Tend iPhone", udid: HELD_UDID, made: false })
     expect(argsOf(ran).map((args) => args[2])).toEqual(["list", "bootstatus", "install", "launch"])
     expect(argsOf(ran).slice(1).every((args) => args.includes(HELD_UDID))).toBe(true)
   })
@@ -118,24 +118,24 @@ describe("starting the app in a simulator", () => {
 
   test("refuses, naming what there is, when no iOS runtime offers the device's kind", async () => {
     const { world } = await benched(SETUP)
-    const odd: Device = { key: "iphone", name: "Tend Gardens iPhone", type: "iPhone 3G" }
+    const odd: Device = { key: "iphone", name: "Tend iPhone", type: "iPhone 3G" }
     expect(why(await startOn(world, { repo: REPO, xcrun: XCRUN, device: odd }))).toBe(
-      "No iOS runtime on this Mac offers an iPhone 3G to make Tend Gardens iPhone from. iOS 26.5 offers iPhone 17 Pro, iPhone 17, iPad Pro 13-inch (M5), iPad Air 11-inch (M3); iOS 18.4 offers iPhone 16, iPad Air 11-inch (M2).",
+      "No iOS runtime on this Mac offers an iPhone 3G to make Tend iPhone from. iOS 26.5 offers iPhone 17 Pro, iPhone 17, iPad Pro 13-inch (M5), iPad Air 11-inch (M3); iOS 18.4 offers iPhone 16, iPad Air 11-inch (M2).",
     )
   })
 
   test("says which step failed and what simctl said", async () => {
     const { world } = await benched({ ...SETUP, failing: "bootstatus" })
-    expect(why(await startOn(world, { repo: REPO, xcrun: XCRUN, device: IPHONE }))).toBe("Tend Gardens iPhone did not boot: simctl bootstatus failed: Unable to boot device in current state")
+    expect(why(await startOn(world, { repo: REPO, xcrun: XCRUN, device: IPHONE }))).toBe("Tend iPhone did not boot: simctl bootstatus failed: Unable to boot device in current state")
   })
 })
 
 describe("opening a link in the app in a simulator", () => {
-  const booted = [{ name: "Tend Gardens iPhone", udid: HELD_UDID, state: "Booted", isAvailable: true }]
+  const booted = [{ name: "Tend iPhone", udid: HELD_UDID, state: "Booted", isAvailable: true }]
 
-  test("hands a tend-gardens link to the booted device, which opens it in the app", async () => {
+  test("hands a tend link to the booted device, which opens it in the app", async () => {
     const { ran, world } = await benched({ ...SETUP, listed: booted })
-    expect(await openOn(world, { xcrun: XCRUN, device: IPHONE, link: LINK })).toEqual({ kind: "opened", name: "Tend Gardens iPhone", udid: HELD_UDID })
+    expect(await openOn(world, { xcrun: XCRUN, device: IPHONE, link: LINK })).toEqual({ kind: "opened", name: "Tend iPhone", udid: HELD_UDID })
     expect(argsOf(ran)).toEqual([
       [XCRUN, "simctl", "list", "devices", "--json"],
       [XCRUN, "simctl", "openurl", HELD_UDID, LINK],
@@ -144,17 +144,17 @@ describe("opening a link in the app in a simulator", () => {
 
   test("refuses a link of another scheme, before touching a simulator", async () => {
     const { ran, world } = await benched({ ...SETUP, listed: booted })
-    for (const link of ["https://example.com/pair", "tend://pair?code=ABCDEFGH", "not a link"]) {
-      expect(why(await openOn(world, { xcrun: XCRUN, device: IPHONE, link }))).toBe(`${JSON.stringify(link)} is not a tend-gardens:// link, and the app opens only those.`)
+    for (const link of ["https://example.com/pair", "tendy://pair?code=ABCDEFGH", "not a link"]) {
+      expect(why(await openOn(world, { xcrun: XCRUN, device: IPHONE, link }))).toBe(`${JSON.stringify(link)} is not a tend:// link, and the app opens only those.`)
     }
     expect(ran).toEqual([])
   })
 
   test("refuses a device that is not there or not booted, and says how to start it", async () => {
     const missing = await benched(SETUP)
-    expect(why(await openOn(missing.world, { xcrun: XCRUN, device: IPHONE, link: LINK }))).toBe("Tend Gardens iPhone is not running: start it with bun run start:phone-sim iphone.")
+    expect(why(await openOn(missing.world, { xcrun: XCRUN, device: IPHONE, link: LINK }))).toBe("Tend iPhone is not running: start it with bun run start:phone-sim iphone.")
     const shut = await benched({ ...SETUP, listed: [{ ...booted[0]!, state: "Shutdown" }] })
-    expect(why(await openOn(shut.world, { xcrun: XCRUN, device: IPHONE, link: LINK }))).toBe("Tend Gardens iPhone is not running: start it with bun run start:phone-sim iphone.")
+    expect(why(await openOn(shut.world, { xcrun: XCRUN, device: IPHONE, link: LINK }))).toBe("Tend iPhone is not running: start it with bun run start:phone-sim iphone.")
     expect(argsOf(shut.ran).map((args) => args[2])).toEqual(["list"])
   })
 })

@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use tend_gardens::door::{self, Called, Door, Ended, Route};
+use tend_window::door::{self, Called, Door, Ended, Route};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{UnixListener, UnixStream},

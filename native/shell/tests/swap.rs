@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tend_gardens::{
+use tend_window::{
     door::Door,
     update_hold::{HOLD_KEEPALIVE, hold_when_idle},
     update_stager::running_build_id,

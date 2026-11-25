@@ -6,10 +6,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>dev.tend.gardens</string>
+			<string>dev.tend.app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>tend-gardens</string>
+				<string>tend</string>
 			</array>
 		</dict>
 	</array>

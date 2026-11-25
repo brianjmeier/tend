@@ -1,6 +1,6 @@
 use std::{path::PathBuf, process::ExitCode};
 
-use tend_gardens::{
+use tend_window::{
     door::{self, LINE_BOUND, Route},
     place::{Told, door_of, read_place},
 };
