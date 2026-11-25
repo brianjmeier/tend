@@ -24,9 +24,9 @@ targets:
 `
 
 const GOOD_INFO = {
-  CFBundleIdentifier: "dev.tend.app",
+  CFBundleIdentifier: "dev.tend.window",
   CFBundleName: "Tend",
-  CFBundleURLTypes: [{ CFBundleURLName: "dev.tend.app", CFBundleURLSchemes: ["tend"] }],
+  CFBundleURLTypes: [{ CFBundleURLName: "dev.tend.window", CFBundleURLSchemes: ["tend"] }],
   NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
   UIDeviceFamily: [1, 2],
   "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
@@ -48,7 +48,7 @@ const benched = async (setup: Setup): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START)
   for (const [name, value] of ENV) bench.env.set(name, value)
   const write = (path: string, text: string) => bench.files.writeAtomic(path, encoded(text))
-  await write(`${SHELL}/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.app" }))
+  await write(`${SHELL}/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" }))
   await write(`${REPO}/.cache/tend/page/index.html`, "<!doctype html>")
   await write(`${SHELL}/icons/icon.png`, "the leaf")
   await write(CLI, "the Tauri CLI")
@@ -59,7 +59,7 @@ const benched = async (setup: Setup): Promise<Bench> => {
       ran.push(cmd)
       const [first, second] = cmd.args
       if (cmd.program === PLUTIL) return said(setup.plist, 0, "")
-      if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend\nIdentifier=dev.tend.app\nSignature=adhoc\nTeamIdentifier=${setup.signedFor}\n`)
+      if (cmd.program === CODESIGN) return said("", 0, `Executable=${APP}/Tend\nIdentifier=dev.tend.window\nSignature=adhoc\nTeamIdentifier=${setup.signedFor}\n`)
       if (first !== CLI) return said("", 127, `${cmd.program} was not expected`)
       if (second === "ios" && cmd.args[2] === "init") {
         if (setup.fails.init) return said("", 1, "xcodegen is missing")
@@ -189,7 +189,7 @@ describe("the build for the iOS simulator", () => {
 })
 
 describe("what the built Info.plist must say", () => {
-  const CONF = { name: "Tend", identifier: "dev.tend.app" }
+  const CONF = { name: "Tend", identifier: "dev.tend.window" }
 
   test("the app's Info.plist as built passes", () => {
     expect(infoRefusals(GOOD_INFO, CONF)).toEqual([])
@@ -197,13 +197,13 @@ describe("what the built Info.plist must say", () => {
 
   test("each thing the app needs is named when it is missing", () => {
     expect(infoRefusals({ UIDeviceFamily: [1, 2] }, CONF)).toEqual([
-      "its bundle id is not dev.tend.app",
+      "its bundle id is not dev.tend.window",
       "its name is not Tend",
       "it does not register the tend link, so a pairing link would not open it",
       "it does not allow local networking, so the simulator could not reach a relay on this Mac",
       "it does not let the iPad turn to UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight",
     ])
-    expect(infoRefusals({ ...GOOD_INFO, CFBundleIdentifier: "dev.michiadas.tend.mobile" }, CONF)).toEqual(["its bundle id is not dev.tend.app"])
+    expect(infoRefusals({ ...GOOD_INFO, CFBundleIdentifier: "dev.michiadas.tend.mobile" }, CONF)).toEqual(["its bundle id is not dev.tend.window"])
     expect(infoRefusals({ ...GOOD_INFO, CFBundleURLTypes: [{ CFBundleURLSchemes: ["tendy"] }] }, CONF)).toEqual(["it does not register the tend link, so a pairing link would not open it"])
     expect(infoRefusals({ ...GOOD_INFO, NSAppTransportSecurity: { NSAllowsLocalNetworking: false } }, CONF)).toEqual(["it does not allow local networking, so the simulator could not reach a relay on this Mac"])
     expect(infoRefusals({ ...GOOD_INFO, UIDeviceFamily: [1] }, CONF)).toEqual(["it is not built for both the iPhone and the iPad"])

@@ -13,7 +13,7 @@ import { CODE, DAEMON_ENV, homeStarted, MAIN, sender } from "./daemon"
 
 const A = BuildId.spelled("0.1.0+aaaaaaa")
 const B = BuildId.spelled("0.1.1+bbbbbbb")
-const CONF = { name: "Tend", identifier: "dev.tend.app" }
+const CONF = { name: "Tend", identifier: "dev.tend.window" }
 const REPO = `${import.meta.dir}/../..`
 
 const roots: string[] = []

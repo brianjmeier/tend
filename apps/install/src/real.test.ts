@@ -43,7 +43,7 @@ beforeAll(async () => {
   const app = `${repo}/.cache/tend/build/${build}/Tend.app/Contents`
   await mkdir(`${app}/MacOS`, { recursive: true })
   await mkdir(`${app}/Resources/code/roles`, { recursive: true })
-  await writeFile(`${app}/Info.plist`, infoPlist({ name: "Tend", identifier: "dev.tend.app" }, build))
+  await writeFile(`${app}/Info.plist`, infoPlist({ name: "Tend", identifier: "dev.tend.window" }, build))
   await script(`${app}/MacOS/tend-daemon`, "exit 0\n")
   await writeFile(`${app}/Resources/code/roles/builder.ts`, "export default 1\n")
   await mkdir(`${root}/tools`)
@@ -83,7 +83,7 @@ describe("bun run install:local on real files under a scratch home, with launchc
     await mkdir(`${dest}/Contents`, { recursive: true })
     await writeFile(`${dest}/Contents/Info.plist`, infoPlist({ name: "Tend", identifier: "com.example.other" }, "x"))
     const done = await place(realWorld(), scratch.asked, (line) => said.push(line), { app: `${scratch.asked.repo}/.cache/tend/build/${scratch.build}/Tend.app`, build: scratch.build })
-    expect(done).toEqual({ kind: "failed", why: `${dest} is not Tend (dev.tend.app), so it was left as it is and nothing was installed.` })
+    expect(done).toEqual({ kind: "failed", why: `${dest} is not Tend (dev.tend.window), so it was left as it is and nothing was installed.` })
     expect(await readFile(`${dest}/Contents/Info.plist`, "utf8")).toContain("com.example.other")
     await rm(dest, { recursive: true })
   })

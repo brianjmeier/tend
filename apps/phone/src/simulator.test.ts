@@ -46,7 +46,7 @@ const benched = async (setup: Setup) => {
   bench.env.set("PATH", "/usr/bin:/bin")
   bench.env.set("HOME", "/Users/someone")
   bench.env.set("SIMCTL_CHILD_SECRET", "not handed on")
-  await bench.files.writeAtomic(`${REPO}/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: "Tend", identifier: "dev.tend.app" })))
+  await bench.files.writeAtomic(`${REPO}/native/shell/tauri.conf.json`, encoded(JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" })))
   if (setup.built) await bench.files.writeAtomic(`${APP}/Info.plist`, encoded("built"))
   const ran: Command[] = []
   const processes: Processes = {
@@ -93,7 +93,7 @@ describe("starting the app in a simulator", () => {
       [XCRUN, "simctl", "create", "Tend iPad", "com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M3-", "com.apple.CoreSimulator.SimRuntime.iOS-26-5"],
       [XCRUN, "simctl", "bootstatus", NEW_UDID, "-b"],
       [XCRUN, "simctl", "install", NEW_UDID, APP],
-      [XCRUN, "simctl", "launch", "--terminate-running-process", NEW_UDID, "dev.tend.app"],
+      [XCRUN, "simctl", "launch", "--terminate-running-process", NEW_UDID, "dev.tend.window"],
     ])
     for (const cmd of ran) expect(cmd.env).toEqual([["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"]])
   })

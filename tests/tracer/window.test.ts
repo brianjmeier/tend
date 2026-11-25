@@ -73,7 +73,7 @@ afterAll(async () => {
 
 describe("the packed app's daemon, reached by the shell's bridge with no window", () => {
   test("the app is the packed build's, and signed so codesign verifies it deep and strict", async () => {
-    expect(app.endsWith(`/${appName({ name: "Tend", identifier: "dev.tend.app" })}`)).toBe(true)
+    expect(app.endsWith(`/${appName({ name: "Tend", identifier: "dev.tend.window" })}`)).toBe(true)
     const verified = Bun.spawnSync(["/usr/bin/codesign", "--verify", "--deep", "--strict", app], { stdout: "pipe", stderr: "pipe" })
     expect([verified.exitCode, verified.stderr.toString()]).toEqual([0, ""])
     expect(JSON.parse(await readFile(`${app}/Contents/Resources/${PLACE}`, "utf8"))).toEqual({ data: "Library/Application Support/dev.tend", socket: "daemon.sock", credential: "credentials/app" })

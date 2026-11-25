@@ -38,13 +38,12 @@ still say "Tend Gardens" and the old commands.
 | Was | Is |
 |---|---|
 | "Tend Gardens", `/Applications/Tend Gardens.app` | "Tend", `/Applications/Tend.app` |
-| `dev.tend.gardens` | `dev.tend.app` |
+| `dev.tend.gardens` | `dev.tend.window` |
 | `tend-gardens` (the window's program), `tend_gardens` | `tend-window`, `tend_window` |
 | `tend-gardens://` | `tend://` |
 | `bun run install:gardens` | `bun run install:local` |
 | `bun run rollback:gardens` | `bun run rollback:local` |
 | `.cache/gardens/…` | `.cache/tend/…` |
-| `http://127.0.0.1:5197/latest.json` | `http://127.0.0.1:5197/tend-latest.json` |
 | `Tend-Gardens-<version>-macos-arm64.app.tar.gz` | `Tend-<version>-macos-arm64.app.tar.gz` |
 | tag `gardens-v<version>`, `chore(release): gardens <version>` | tag `v<version>`, `chore(release): tend <version>` |
 | `TEND_GARDENS_SOCKET`, `TEND_GARDENS_CREDENTIAL` | `TEND_DEV_SOCKET`, `TEND_DEV_CREDENTIAL` |

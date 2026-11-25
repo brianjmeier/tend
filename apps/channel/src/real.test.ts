@@ -148,7 +148,7 @@ describe("the artifact (from tooling/release/local-channel.ts releaseLocal)", ()
     expect(made.exitCode).toBe(0)
     const pubkey = (await readFile(`${keys}/test.key.pub`, "utf8")).trim()
     await mkdir(`${repo}/native/shell`, { recursive: true })
-    await writeFile(`${repo}/native/shell/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.app", plugins: { updater: { pubkey } } }))
+    await writeFile(`${repo}/native/shell/tauri.conf.json`, JSON.stringify({ productName: "Tend", identifier: "dev.tend.window", plugins: { updater: { pubkey } } }))
     const app = `${repo}/.cache/tend/build/0.1.1+0123456789ab/Tend.app`
     await mkdir(`${app}/Contents/MacOS`, { recursive: true })
     await writeFile(`${app}/Contents/MacOS/tend-window`, "the window\n")

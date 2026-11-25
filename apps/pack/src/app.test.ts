@@ -13,7 +13,7 @@ const CODESIGN = "/usr/bin/codesign"
 const APP = `${AT}/Tend.app`
 const ENV = [["PATH", "/usr/bin:/bin"], ["HOME", "/Users/someone"]] as const
 const ASKED: AppAsked = { repo: REPO, cargo: CARGO, codesign: CODESIGN }
-const CONF = { name: "Tend", identifier: "dev.tend.app" }
+const CONF = { name: "Tend", identifier: "dev.tend.window" }
 
 const encoded = (text: string): Uint8Array => new TextEncoder().encode(text)
 
@@ -87,7 +87,7 @@ describe("the app the build command makes", () => {
     expect(JSON.parse(await read(bench, `${contents}/Resources/place.json`))).toEqual({ data: "Library/Application Support/dev.tend", socket: "daemon.sock", credential: "credentials/app" })
     expect(await read(bench, `${contents}/Resources/icon.icns`)).toBe("an icon")
     const plist = await read(bench, `${contents}/Info.plist`)
-    expect([plistValue(plist, "CFBundleIdentifier"), plistValue(plist, "CFBundleExecutable"), plistValue(plist, "CFBundleName"), plistValue(plist, BUILD_KEY)]).toEqual(["dev.tend.app", "tend-window", "Tend", "abc1234"])
+    expect([plistValue(plist, "CFBundleIdentifier"), plistValue(plist, "CFBundleExecutable"), plistValue(plist, "CFBundleName"), plistValue(plist, BUILD_KEY)]).toEqual(["dev.tend.window", "tend-window", "Tend", "abc1234"])
   })
 
   test("the window is built by cargo in release from the shell's crate into the cache, then the app is signed ad hoc and verified deep and strict", async () => {

@@ -10,7 +10,7 @@ const HOME = "/Users/someone"
 const REPO = "/checkout"
 const APPS = "/Applications"
 const UID = 501
-const CONF = { name: "Tend", identifier: "dev.tend.app" }
+const CONF = { name: "Tend", identifier: "dev.tend.window" }
 const PACKED = `${REPO}/.cache/tend/build/abc1234/Tend.app`
 const DEST = `${APPS}/Tend.app`
 const AGENT = launchAgentOf(HOME)
@@ -278,7 +278,7 @@ describe("what bun run install:local refuses", () => {
     const held = await benched()
     await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist({ name: "Tend", identifier: "com.example.other" }, "x")))
     await held.bench.files.writeAtomic(`${DEST}/Contents/kept.txt`, encoded("someone else's"))
-    expect(await installed(held)).toEqual({ kind: "failed", why: `${DEST} is not Tend (dev.tend.app), so it was left as it is and nothing was installed.` })
+    expect(await installed(held)).toEqual({ kind: "failed", why: `${DEST} is not Tend (dev.tend.window), so it was left as it is and nothing was installed.` })
     expect(text(await held.bench.files.read(`${DEST}/Contents/kept.txt`))).toBe("someone else's")
     const bare = await benched()
     await bare.bench.files.writeAtomic(`${DEST}/notes.txt`, encoded("not an app"))
@@ -319,7 +319,7 @@ describe("bun run install:local remove", () => {
     const held = await benched()
     await held.bench.files.writeAtomic(`${DEST}/Contents/Info.plist`, encoded(infoPlist({ name: "Other", identifier: "com.example.other" }, "x")))
     expect(await removed(held)).toEqual({ kind: "done" })
-    expect(held.said).toContain(`${DEST} is not Tend (dev.tend.app), so it was left as it is.`)
+    expect(held.said).toContain(`${DEST} is not Tend (dev.tend.window), so it was left as it is.`)
     expect(await held.bench.files.kind(`${DEST}/Contents/Info.plist`)).toEqual({ kind: "file" })
   })
 })

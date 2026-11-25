@@ -149,12 +149,12 @@ heard: keep the shelf".
    ```sh
    xcrun simctl launch $U com.apple.mobilesafari
    bun tests/by-hand/phone-in-the-simulator.ts say "$scratch" "Said on the Mac while the phone was away"
-   xcrun simctl launch $U dev.tend.app
+   xcrun simctl launch $U dev.tend.window
    ```
 
    The conversation holds the new words, with no pairing screen in between.
-   Then `xcrun simctl terminate $U dev.tend.app` and `xcrun simctl launch
-   $U dev.tend.app`: the app opens on the list, the Builder marked, still
+   Then `xcrun simctl terminate $U dev.tend.window` and `xcrun simctl launch
+   $U dev.tend.window`: the app opens on the list, the Builder marked, still
    paired. `read` still lists one phone.
 
 7. **The relay stopped, and started again.**
@@ -218,7 +218,7 @@ done on the Mac." (it should not be drawn at all).
 
 ```sh
 pkill -f "ios_webkit_debug_proxy -s"
-xcrun simctl terminate <device id> dev.tend.app
+xcrun simctl terminate <device id> dev.tend.window
 xcrun simctl shutdown <device id>
 bun tests/by-hand/phone-in-the-simulator.ts down "$scratch"
 rm -r "$scratch"
