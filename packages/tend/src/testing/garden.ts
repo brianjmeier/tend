@@ -19,6 +19,7 @@ import {
   ThreadId,
   tidiedName,
   withProposal,
+  locked,
   ResultId,
   TendyId,
   writeAt,
@@ -143,6 +144,7 @@ export type Garden = RoleBook & Holding & {
   press(garden: TendyId): Tend
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   board(tendy: TendyId): GardenBoard
+  lock(tendy: TendyId): Answer
   proposedName(tendy: TendyId): string | null
   advance(ms: number): Promise<readonly Looked[]>
   settle(): Promise<void>
@@ -1116,6 +1118,12 @@ export const garden = (planted: Planted): Garden => {
     press,
     pressOn,
     board: boardOf,
+    lock: (tendy) => {
+      const changed = locked(boardOf(tendy), { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
+      if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
+      boards.set(tendy, changed.board)
+      return done("locked", tendy)
+    },
     proposedName: (tendy) => proposals.get(tendy) ?? null,
     advance,
     settle,

@@ -358,7 +358,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`draw ${tendy} ${region} ${view.kind} by ${makerWords(made)}`)
       return done("drawn", region)
     },
-    pressHeld: (tendy, sent, inputOf) => heldPress(tendy, c.drawn === null ? null : drawnPresses({ view: c.drawn, drawnBy: { kind: "unknown" } }), sent, inputOf),
+    pressHeld: (tendy, sent, inputOf) => heldPress(tendy, drawnPresses(c.drawn === null ? null : { view: c.drawn, drawnBy: { kind: "unknown" } }), sent, inputOf),
     keepPressed: async () => undefined,
     say: async (to, words, pressed) => {
       c.events.push(`said ${to} ${words} pressed as ${pressed.label}`)

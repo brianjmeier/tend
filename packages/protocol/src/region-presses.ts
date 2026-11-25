@@ -17,7 +17,7 @@ export const boardShownOf = (board: GardenBoard, catalogue: Catalogue, read: (so
 
 export type RowPress = { readonly within: readonly string[]; readonly row: number; readonly source: string; readonly press: Press }
 
-export type RegionPresses = { readonly kind: "listed"; readonly presses: readonly RowPress[] } | { readonly kind: "drawn" } | { readonly kind: "none" }
+export type RegionPresses = { readonly kind: "listed"; readonly presses: readonly RowPress[] } | { readonly kind: "drawn" } | { readonly kind: "unkept" } | { readonly kind: "none" }
 
 const listedRows = (region: Region, given: Params, shown: BoardShown, within: readonly string[]): readonly RowPress[] => {
   if (!bindsSource(region) || shapeOfComponent(region.component) !== "list") return []
@@ -36,9 +36,14 @@ const rowsWithin = (region: Region, given: Params, shown: BoardShown, within: re
   return inReadingOrder(component.regions).flatMap((inner) => rowsWithin(inner, passed, shown, [...within, inner.id], [...through, region.component]))
 }
 
+const keptOn = (board: GardenBoard, region: string): boolean =>
+  board.template.regions.some((one) => one.id === region) && !board.proposals.some((proposal) => proposal.edit.kind === "add" && proposal.edit.region.id === region)
+
 export const pressesIn = (shown: BoardShown, region: string): RegionPresses => {
   const found = shownRegions(shown.board).find((one) => one.id === region)
-  if (found === undefined || shown.troubles.some((one) => one.region === region)) return { kind: "none" }
+  if (found === undefined) return { kind: "none" }
+  if (!keptOn(shown.board, region)) return { kind: "unkept" }
+  if (shown.troubles.some((one) => one.region === region)) return { kind: "none" }
   if (bindsSource(found) && coreSourceOf(found.source.name) !== null) return { kind: "drawn" }
   return { kind: "listed", presses: rowsWithin(found, {}, shown, [], []) }
 }

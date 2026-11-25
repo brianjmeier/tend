@@ -696,6 +696,11 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
   return (
     <>
       <RegionHeading title={title} count={view.items.length} voice="quiet" end={<span className={cx(FACT, "truncate")}>{view.from}</span>} />
+      {view.unpressed === null ? null : (
+        <p data-unpressed className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">
+          {view.unpressed}
+        </p>
+      )}
       {view.items.map((item) => (
         <div key={item.id} data-list-row={item.id} className="grid grid-cols-[70px_minmax(0,1fr)_auto] items-baseline gap-x-2 border-t border-line py-2 text-ui">
           <span className={FACT}>{item.id}</span>

@@ -157,7 +157,7 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench
+type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -243,7 +243,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
-  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => sourcesOnly(CORE_SOURCES), touched: changes.touch })
+  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => loadedCatalogue(registry.toolkits()), touched: changes.touch })
   const listingOf = (garden: TendyId, board: GardenBoard): BoardShown => boardShownOf(board, loadedCatalogue(registry.toolkits()), (sources) => looking.readings(garden, sources))
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
@@ -351,7 +351,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     await scopes.dispose()
     await writer.close()
   }
-  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, send, stop }
+  return { roster, home, talks, asks, calls, looking, writer, held, settings, writeSetting, commenting, drawing, layouts, send, stop }
   }
   let up = await boot()
   stops.push(() => up.stop())
@@ -453,6 +453,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     },
     drawnOn: async (tendy) => up.drawing.drawn().filter((one) => one.by === tendy).map((one) => ({ region: one.region, view: one.view, made: one.made })),
     board: (tendy) => shownBoard(up.writer.doc(), tendy, starter(tendy)),
+    lock: async (tendy) => {
+      const changed = await up.layouts.lock({ kind: "tendy", tendy })
+      return changed.kind === "changed" ? done("locked", tendy) : refused("invalid", changed.reasons.join(" "))
+    },
     proposedName: (tendy) => up.roster.lines().find((line) => line.id === tendy)?.proposedName ?? null,
     comment: (letter, key) => up.commenting.deliver(PERSON, letter, key),
     letters: async (tendy) => sent.filter((one, at) => one.to === tendy && (one.key === null || sent.findIndex((first) => first.key === one.key) === at)).map((one) => one.body),

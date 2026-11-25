@@ -185,7 +185,7 @@ export const draws = ({ writer, place, live, touched, report, shownOn }: DrawsOp
         .find((one) => one.region === given.region)
       const shown = boardOf(writer.doc(), tendy)
       const drawing = fill === undefined ? null : { view: fill.view, drawnBy: fill.made }
-      return heldPress(placed.name, shown === null ? null : regionPresses(shownOn(tendy, shown.board), given.region, drawing), given, inputOf)
+      return heldPress(placed.name, shown === null ? { kind: "nothing" } : regionPresses(shownOn(tendy, shown.board), given.region, drawing), given, inputOf)
     },
     read: (tendy, page) => {
       const placed = place(tendy)

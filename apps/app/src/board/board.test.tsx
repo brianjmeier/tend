@@ -417,7 +417,7 @@ describe("a garden's board", () => {
   })
 
   test("a region fed a shape its component does not show says so, inside the region", () => {
-    drawn(withView(HOME_BOARD, "running", { shape: "list", view: { from: "databases", items: [], on: { board: { kind: "home" }, region: RegionId.spelled("running") } } }))
+    drawn(withView(HOME_BOARD, "running", { shape: "list", view: { from: "databases", items: [], on: { board: { kind: "home" }, region: RegionId.spelled("running") }, unpressed: null } }))
 
     expect(within(region("running")).getByRole("alert").textContent).toBe("Always running could not draw: garden.running sent list, and always-running shows running.")
   })

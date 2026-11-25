@@ -79,7 +79,7 @@ contract.pressing(pressingFake)
 
 const listingFake: MakeListingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
-  return { ...pressingOf(g), advance: g.advance, reading: g.reading }
+  return { ...pressingOf(g), advance: g.advance, reading: g.reading, lock: async (tendy) => g.lock(tendy) }
 }
 
 contract.listedPresses(listingFake)

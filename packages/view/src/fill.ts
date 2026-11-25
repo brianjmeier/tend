@@ -92,7 +92,9 @@ export const staysWords = (leaves: Leaves): string => {
   return "Nothing of it stays."
 }
 
-type Place = { readonly at: (within: readonly string[], row: number) => PressShown | null; readonly on: PressedOn }
+type Place = { readonly at: (within: readonly string[], row: number) => PressShown | null; readonly on: PressedOn; readonly unpressed: string | null }
+
+const UNLOCKED = "These rows can be pressed once you lock the layout."
 
 const placeKey = (within: readonly string[], row: number): string => JSON.stringify([within, row])
 
@@ -302,7 +304,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const decoded = decodeWith(listed, read.value)
     if (decoded.kind === "refused") return null
     const items = decoded.value.items.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index) }))
-    return { shape: "list", view: { from: decoded.value.from, items, on: place.on } }
+    const pressable = decoded.value.items.some((row) => row.press !== null)
+    return { shape: "list", view: { from: decoded.value.from, items, on: place.on, unpressed: pressable ? place.unpressed : null } }
   }
 
   const readTrouble = (region: Region, given: Params): string | null => {
@@ -346,7 +349,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const presses = pressesIn({ board, troubles: owner.troubles, components: owner.components, readings: owner.readings ?? [] }, region.id)
     const numbered = presser()
     const placed = new Map(presses.kind === "listed" ? presses.presses.map((one) => [placeKey(one.within, one.row), numbered(one.press)]) : [])
-    return { at: (within, row) => placed.get(placeKey(within, row)) ?? null, on: { board: subject, region: RegionId.spelled(region.id) } }
+    return { at: (within, row) => placed.get(placeKey(within, row)) ?? null, on: { board: subject, region: RegionId.spelled(region.id) }, unpressed: presses.kind === "unkept" ? UNLOCKED : null }
   }
 
   const boardTrouble = (region: Region, why: string | null): string | null => {

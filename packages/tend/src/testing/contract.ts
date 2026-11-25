@@ -2985,7 +2985,7 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
   })
 }
 
-export type ListingBench = PressingBench & Pick<Bench, "advance" | "reading">
+export type ListingBench = PressingBench & Pick<Bench, "advance" | "reading"> & { lock(tendy: TendyId): Promise<Answer> }
 
 export type MakeListingBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<ListingBench>
 
@@ -3075,6 +3075,17 @@ export const listedPresses = (make: MakeListingBench): void => {
         [],
       ])
       expect(refusedSaying(answers[1]!, "the input is not the one drawn")).toEqual(["invalid", true])
+    })
+
+    test("a region the Tendy proposed holds no press while the change waits on the person, and nothing runs; once the layout is locked its rows run", async () => {
+      const { b, tend, own } = await kept()
+      const more = RegionId.spelled("more")
+      const proposed = await tend.propose({ kind: "add", region: { id: "more", title: null, area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } } })
+      await b.advance(MINUTE)
+      const waiting = await b.pressOn(own, { ...pressing(0, "top/a"), region: more })
+      const locking = await b.lock(own)
+      const locked = await b.pressOn(own, { ...pressing(0, "top/a"), region: more })
+      expect([proposed.kind, refusedSaying(waiting, "until the layout is locked"), locking.kind, locked, shelf.ran]).toEqual(["done", ["invalid", true], "done", done("opened", { item: "top/a", drawnBy: byLedger }), ["top/a"]])
     })
 
     test("a press on a row inside a component is found by its place among every press the region shows, through the components it shows, in reading order, with what each region gave", async () => {

@@ -12,11 +12,13 @@ export type InputOf = (tool: string) => ToolInputSchema | null
 
 export type Placed = { readonly press: Press; readonly drawnBy: Maker }
 
-export type Shown = readonly Placed[] | null
+export type Shown = { readonly kind: "placed"; readonly placed: readonly Placed[] } | { readonly kind: "nothing" } | { readonly kind: "unkept" }
 
 export type Drawing = { readonly view: View; readonly drawnBy: Maker } | null
 
-export const drawnPresses = (drawing: Drawing): Shown => (drawing === null ? null : pressesOf(drawing.view).map((press) => ({ press, drawnBy: drawing.drawnBy })))
+const NOTHING: Shown = { kind: "nothing" }
+
+export const drawnPresses = (drawing: Drawing): Shown => (drawing === null ? NOTHING : { kind: "placed", placed: pressesOf(drawing.view).map((press) => ({ press, drawnBy: drawing.drawnBy })) })
 
 const publisherOf = (source: string): Maker => {
   const named = CallName.parse(source)
@@ -25,9 +27,10 @@ const publisherOf = (source: string): Maker => {
 
 export const regionPresses = (shown: BoardShown, region: RegionId, drawing: Drawing): Shown => {
   const presses = pressesIn(shown, region)
-  if (presses.kind === "none") return null
+  if (presses.kind === "none") return NOTHING
+  if (presses.kind === "unkept") return presses
   if (presses.kind === "drawn") return drawnPresses(drawing)
-  return presses.presses.map((one) => ({ press: one.press, drawnBy: publisherOf(one.source) }))
+  return { kind: "placed", placed: presses.presses.map((one) => ({ press: one.press, drawnBy: publisherOf(one.source) })) }
 }
 
 const AGAIN = "it was drawn again since, so press it again from the board"
@@ -69,9 +72,10 @@ const inputHeld = (press: Press, schema: ToolInputSchema, sent: Json): Filled =>
 }
 
 export const heldPress = (name: string, shown: Shown, sent: Sent, inputOf: InputOf): PressHeld => {
-  if (shown === null) return refusing(`${name}'s board shows nothing drawn in ${sent.region} now, so it holds no press to make`)
-  const placed = shown[sent.at]
-  const held = shown
+  if (shown.kind === "nothing") return refusing(`${name}'s board shows nothing drawn in ${sent.region} now, so it holds no press to make`)
+  if (shown.kind === "unkept") return refusing(`${sent.region} on ${name}'s board is a change to the layout that waits on the person, so its rows hold no press until the layout is locked`)
+  const held = shown.placed
+  const placed = held[sent.at]
   if (placed === undefined) return refusing(`${sent.region} on ${name}'s board holds ${held.length === 1 ? "1 press" : `${held.length} presses`} now, and none at ${sent.at}: ${AGAIN}`)
   const press = placed.press
   if (press.label !== sent.label) return refusing(`${sent.region} on ${name}'s board shows "${press.label}" at ${sent.at} now, not "${sent.label}": ${AGAIN}`)

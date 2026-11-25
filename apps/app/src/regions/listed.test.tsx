@@ -22,6 +22,7 @@ const listOf = (rows: readonly { readonly id: string; readonly press: Press | nu
     from: "made up for the example",
     items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press) })),
     on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
+    unpressed: null,
   }
 }
 
@@ -66,6 +67,11 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     const shownOn = listed(listOf([{ id: "#12", press: opening(12) }]), { "boards.press": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "it was drawn again since, so press it again from the board" } }) })
     fireEvent.click(buttonNamed(shownOn, "Open #12"))
     await waitFor(() => expect(shownOn.querySelector("[data-list-row='#12'] [data-press-refused]")?.textContent).toBe("it was drawn again since, so press it again from the board"))
+  })
+
+  test("a list whose rows hold no press now says why above its rows, in Tend's words", () => {
+    const shownOn = listed({ ...listOf([{ id: "#12", press: null }]), unpressed: "These rows can be pressed once you lock the layout." }, {})
+    expect([shownOn.querySelector("[data-unpressed]")?.textContent ?? null, shownOn.querySelectorAll("[data-list-row] button").length]).toEqual(["These rows can be pressed once you lock the layout.", 0])
   })
 
   test("a row's press keeps a finger's height on a touch screen and wraps whole", () => {
