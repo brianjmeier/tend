@@ -17,3 +17,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 ## Comments
 
 - 2026-11-22: the advisor's one tool is a part handed to it, and the question is raised on the Fixer, the Tendy nearest the trouble. EX-2 in the plan.
+- 2026-11-25: built, reviewed by an agent that did not build it, and on `main`. Rounds are commits with a blocking review. The hold rests on the question having been asked, not on the advisor being alive, so nothing the Fixer calls lifts it; a gone advisor is replaced at the next look. You lift a hold by answering or by ending the Fixer: taking the toolkit off the garden does not lift one already kept. EX-2 in the plan.

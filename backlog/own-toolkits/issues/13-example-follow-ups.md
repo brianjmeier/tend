@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `toolkits/pr/owes.ts:65`, `toolkits/tickets/index.ts:227`. Needs OWN-01 and OWN-02.
 
 ## Comments
+
+- 2026-11-25: built, reviewed by an agent that did not build it, and on `main`. The queue is the toolkit's own store, one per garden, shown through the source `follow-ups.open`, not `tickets.file`. A Builder whose result is not done gives its tickets back to the front; a done one drops them. EX-3 in the plan.

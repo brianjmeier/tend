@@ -380,6 +380,25 @@ Built, reviewed by an agent that did not build it, and on `main`.
 | S4 | A ruling Tend cannot read is a refusal that stands. | Leaving it: it was weighed as an allow, on `main` too. | A toolkit of your own runs without type checks. Failing open on a typo in a supervisor is a real hole and the guard is a few lines. | `rulingOf` in `packages/tend/src/ports.ts`. |
 | S5 | Safety's refusals that come from your settings still stand until you speak. | Marking them as resting on what they read. | The old behaviour, and it fails closed. Changing it is cheap for refusals by rule, and would ask the reviewer again for the others. | One word per supervisor in `toolkits/safety-rules`. |
 
+## Four examples in your folder's shape (EX-2, EX-3, EX-4, EX-6)
+
+Built by two builders, each reviewed by an agent that did not build it
+("fix first" both times), fixed, read by me, and on `main`. They are
+examples under `tests/own`: no shipped role carries them.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| E1 | What you approve is a value: the plan, and each ticket apart. | One text with the tickets joined in, and escaping the joins. | Four ways of writing a plan made you approve one split and start another. Escaping is a rule every later writer must keep; a value has no joins. The card shows each ticket on its own. | `Approval` in `tests/own/toolkits/approval/index.ts`. |
+| E2 | A ticket is claimed by its brief, for a minute, and a Builder found on that brief is taken up. | Claiming by the ticket's text alone, for good. | The same ticket under another approved plan started nothing, and a restart between the claim and the start left a ticket claimed for good. The cost is the bookkeeping, and a start slower than a minute can give a second Builder. | HAND-5 replaces it. |
+| E3 | A start that does not answer done releases its claim and is not counted. | Counting every start that did not refuse. | A queued start was reported as started and its ticket never got a Builder. | `started` in `tests/own/toolkits/project/index.ts`. |
+| E4 | Step-back's hold rests on the question having been asked. A gone advisor is replaced. | Lifting the hold when the advisor is gone; or refusing the Fixer's `garden.end`. | The Fixer could end its advisor and push. Refusing `garden.end` is one call of several that could do it; resting the hold on the question covers all of them. The cost: a held Fixer can only be freed by your answer or by ending it. | `waiting` in `tests/own/toolkits/step-back/index.ts`. |
+| E5 | The proposal is written before the question is raised. | Raising the question first. | The other order could lift the hold with no question ever shown. This one can ask you twice after a crash. | `asked` in the same file. |
+| E6 | Rounds are commits that drew a blocking review. | Counting reviews. | Two reviewers blocking one commit is one round. | `blockedHeads`. |
+| E7 | Follow-ups keeps its queue in its own store, shown as a source with its component. | `tickets.file`, as the ticket said. | `tickets.file` files in Linear and needs your key, and an example has to run with none. A queue you can see on a board is the point. The cost: these are not tickets in Linear. | The listener in `tests/own/toolkits/follow-ups/index.ts`. |
+| E8 | A Builder whose result is not done gives its tickets back to the front. | Dropping a batch once its Builder started. | A Builder that fixed nothing lost ten tickets. The cost: a done Builder that fixed part of its batch still loses the rest. | `ended` in the same file. |
+| E9 | The three workarounds for "started once, and handed" land as reviewed, and one new block, HAND-5, removes them. | Fixing each example's race in the example; or holding the examples for HAND-5. | It was the same kind of finding in three lanes (LOOP-1, EX-2, EX-4), so I stepped back: a toolkit can start once by key or start handed, and no call does both. That is one addition in core, general, and names no toolkit. The examples are safe as they are, with the limits their notes name. | HAND-5 in the plan. |
+| E10 | The four landed stacked, on a second whole run (7703 pass, 0 fail). The first had five failures. | A run per lane; or landing on the first run with the five passing alone. | The five were four two-daemon cases and one phone client case, none in the examples, and each passed 3 of 3 alone. A builder's tracer runs were loading the Mac during the first run. With nothing else running, the same commit passed whole. | — |
+
 ## A listener that says it failed (found by the review of PR-7 and PR-8)
 
 | # | Decided | Over | Why | To change it |

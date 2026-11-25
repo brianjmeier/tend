@@ -1,10 +1,10 @@
 # Your own toolkits: the build plan
 
 Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
-what gets built: sixteen modules, fifty-five blocks. Built so far: NAME-1,
+what gets built: sixteen modules, fifty-six blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, EX-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, EX-1, EX-2, EX-3, EX-4, EX-6, PR-1, PR-2, PR-3, PR-4, PR-5, the
 letter of PR-6, PR-7, PR-8, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1, VAL-2 and VAL-3. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -799,6 +799,25 @@ not a block yet: how a checkout is pointed at its database
     did not name. With none of them alive it is one row on the board of
     the Tendy the code acts as.
 - **Needs:** HAND-1. **Ticket:** OWN-04.
+
+### HAND-5. A handed start can be once
+
+- **Changes:** a toolkit can start a Tendy once by key and hand it a
+  part in the one call. A second such start answers with the Tendy the
+  first one started, and hands nothing twice. Today a toolkit can start
+  once by key (`startOnce`) or start handed (`startHanded`), and no call
+  does both; underneath, the daemon drops a key that comes with a hand,
+  and the fake garden keeps it.
+- **Why:** three toolkits built around it, each its own way: LOOP-1
+  claims a Reviewer and lets the claim run out, EX-2 starts once and
+  hands in a second step, EX-4 keeps claims by brief and takes up
+  Builders it finds. Each has a moment where a second Tendy can start.
+- **Proves:** on both benches, two starts with one key and one hand
+  give one Tendy holding the part once; the second answers with the
+  first's Tendy; a restart between them changes nothing. Then LOOP-1,
+  EX-2 and EX-4 are rewritten on it and their own proofs still hold.
+- **Check:** the `handing` suite of the contract.
+- **Needs:** HAND-1.
 
 ## Loops
 
@@ -2044,15 +2063,42 @@ Added on 24 November, found while VAL-1 was built.
 ### EX-2. Step back
 
 - **Changes:** `tests/own/toolkits/step-back` and `tests/own/roles/advisor`.
-  As the Fixer, a listener counts the heads that drew a blocking review; at
-  the setting's number it starts an advisor inside its own garden, once
-  (inside, so the hand is one level down), and hands it
-  the part whose one tool takes its proposal. A supervisor refuses that
-  Fixer's pushes with words until the proposal is in. The proposal is put
-  to the person as the Fixer's question: here, later, or wider.
-- **Proves:** nothing at two rounds; one advisor at three; a push refused,
-  then allowed; one ask; a Tendy that does not carry it is never refused.
-- **Check:** `tests/own/toolkits/step-back/index.test.ts`.
+  As the Fixer, a listener counts the commits that drew a blocking review.
+  At the setting's number it starts one advisor inside its own garden
+  (inside, so the hand is one level down), keeps the record at once, and
+  hands it the part whose one tool takes its proposal. A supervisor
+  refuses that Fixer's pushes with words until the proposal is in and has
+  been put to the person. The Fixer's next look puts it to the person,
+  once, as the Fixer's question: here, later, or wider.
+- **Proves:** nothing at two commits; commits counted, not reviews; one
+  advisor at three; the setting; a push refused, then allowed after the
+  question; one ask for two proposals; an empty proposal refused; an
+  advisor ended by the Fixer or by you is replaced and the push stays
+  held; the hold survives a restart, a raised setting and a role change;
+  a failed hand is retried; a garden that does not carry it is never
+  refused; the stock Fixer carries it.
+- **Check:** `tests/own/toolkits/step-back/index.test.ts`; the contract
+  row "a refusal that rests on what it read is weighed again on the very
+  same call".
+- **Built on 25 November,** reviewed by an agent that did not build it.
+  - **The hold rests on the question having been asked,** not on the
+    advisor being alive. The first build lifted it when the advisor was
+    gone, and the Fixer may end its own advisor. Now nothing the Fixer
+    can call lifts it, and an advisor gone with no proposal is replaced
+    at the next look.
+  - **The way out is yours:** answer the question, or end the Fixer. A
+    supervisor hears every Tendy of its garden, so taking the toolkit
+    off the garden does not lift a hold already kept.
+  - **Each step fails closed.** The record is written right after the
+    start. The proposal is written before the question is raised, so a
+    crash between the two leaves the push held and the next look asks.
+  - **It costs four GitHub reads an hour** for each pull request a Fixer
+    holds, about an eighth more than the stock Fixer makes.
+  - **Left:** a crash between raising the question and marking it asked
+    asks you twice. A held Fixer whose role is changed stops looking, so
+    a gone advisor is then never replaced and the hold stays until you
+    end the Fixer. The advisor is started once by key and handed its
+    part in a second step, which HAND-5 makes one.
 - **Needs:** EX-1, CARRY-2, HAND-1, VAL-2 (its "a push refused, then
   allowed" is the same call asked again, so its supervisor says its
   refusal rests on what it read). **Ticket:** OWN-12.
@@ -2060,26 +2106,74 @@ Added on 24 November, found while VAL-1 was built.
 ### EX-3. Follow-ups
 
 - **Changes:** `tests/own/toolkits/follow-ups`. As the Fixer, a listener
-  files each follow-up `pr.owes` reports as a ticket, once. At ten open, or
-  after a day with no new one, it starts one Builder on up to thirty.
+  files each follow-up `pr.owes` reports, once for the garden's life, into
+  one queue per garden. The queue is the list source `follow-ups.open`,
+  shown by the component `follow-ups.queue`. At ten open, or after a day
+  with no new one, it starts one Builder beside the Fixer on up to thirty.
+  A Builder that ends with its result not done gives its tickets back to
+  the front of the queue; one that leaves done drops them.
 - **Proves:** the cases of the old `follow-up-queue.test.ts`, read from
   `backup/main-before-gardens`: three filed once; the tenth starts a build;
-  quiet at 23 hours and at 24; the cap.
+  quiet at 23 hours and at 24; the cap. And: tickets given back when you
+  end the Builder and when its result is not done; a done Builder drops
+  its batch; two Fixers of one garden start one Builder on all ten; the
+  stock Fixer carries it.
 - **Check:** `tests/own/toolkits/follow-ups/index.test.ts`.
+- **Built on 25 November,** reviewed by an agent that did not build it.
+  - **The queue is the toolkit's own store,** not `tickets.file`, which
+    files in Linear and needs your key. The example has to run with
+    none.
+  - **A started batch is kept with its Builder.** The first build forgot
+    a batch the moment its Builder started, so a Builder that fixed
+    nothing lost ten tickets.
+  - **Left:** a done Builder that fixed only part of its batch loses the
+    rest. The giving back runs when the Builder ends, and the daemon
+    runs that only for toolkits in use: if no Fixer carrying follow-ups
+    is alive then, the batch stays with nobody. Two Fixers writing the
+    queue at one moment are proven one after another only. A queue is
+    kept per machine since VAL-3, so Fixers of one garden on two
+    machines would keep two.
 - **Needs:** EX-1, CARRY-2. **Ticket:** OWN-13.
 
 ### EX-4. A project garden
 
 - **Changes:** `tests/own/roles/planner` and
   `tests/own/toolkits/project`. Its `start` starts a planner and hands it
-  the part whose tool takes the approved plan with its tickets. That call
-  starts one Builder per ticket through `review-loop.start`, unchanged, so
-  each is reviewed.
+  the part whose tool takes the plan with its tickets. A plan you have
+  not approved is put up for your press (EX-6). An approved one starts
+  one Builder per ticket through `review-loop.start`, unchanged, so each
+  is reviewed.
 - **Proves:** a plan of three tickets gives three Builders, once each,
   though the planner hands the same plan in twice. Each Builder's review
   runs apart from the others'. The head of the garden takes one turn.
+  And: a plan with no ticket, or one ticket twice, is refused in words; a
+  ticket whose Builder did not start is started on the next hand-in; the
+  planner is told how many started and which did not, and why.
 - **Check:** `tests/own/toolkits/project/index.test.ts`; a ninth scenario
   in `tests/acceptance`.
+- **Built on 25 November,** with EX-6, reviewed by an agent that did not
+  build it.
+  - **A ticket is claimed by its brief,** the plan and the ticket
+    together, with when it was claimed and, once started, its Builder. A
+    claim with no Builder frees itself after a minute. Before starting,
+    the project takes up a Builder already started under the head on
+    that very brief.
+  - **Why so much bookkeeping:** `review-loop.start` hands its Builder a
+    part, and a handed start cannot be once by key on the daemon. HAND-5
+    removes most of it.
+  - **A start that does not answer done releases its claim** and is not
+    counted. The first build told the planner "3 Builders started" when
+    one had only been queued, and that ticket never got one.
+  - **An approval is not spent:** the same approved plan handed in again
+    starts what is still missing.
+  - **Left:** a start that takes longer than a minute can be claimed
+    again and get a second Builder, as in LOOP-1. A claim that has its
+    Builder holds for good, so a ticket whose Builder ended is never
+    started again. A Tendy you start by hand on the very same brief
+    would be taken up as the ticket's Builder. The claim cases run on
+    the fake garden; on the daemon only the scenario where all goes
+    right. A planner's role must pick `approval.ask`, or its plan is
+    refused in words.
 - **Needs:** EX-1, LOOP-1. **Ticket:** OWN-14.
 
 ### EX-6. Only you approve
@@ -2089,7 +2183,19 @@ Added on 24 November, found while VAL-1 was built.
   approval Brian named, kept as an example and in no shipped code.
 - **Proves:** an agent that calls the first tool is refused and told to put
   up the press; your press runs it; Safety rests an allow on that press.
+  And: a press a supervisor refused, a press still waiting, and a press of
+  another tool with the same input each approve nothing.
 - **Check:** `tests/own/toolkits/approval/index.test.ts`.
+- **Built on 25 November,** with EX-4.
+  - **What you approve is a value, not a text:** the plan, and each
+    ticket apart. The card shows the plan and each ticket on its own
+    card ("1 of 3"). The first build joined them into one text, and four
+    ways of writing a plan made you approve one split and start another.
+  - **`approvedOn` is the one question code asks:** was there a press of
+    `approval.approve`, that ran, with this very value.
+  - **Left:** it reads the last 200 presses on the asker's board and
+    says no past them. A Safety verdict that cites a press is proven on
+    the fake garden, not through the real gate (PRESS-3's gap).
 - **Needs:** EX-1, PRESS-3, DRAW-2.
 
 ### EX-7. One list of pull requests, shown by two roles

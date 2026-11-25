@@ -17,3 +17,4 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 ## Comments
 
 - 2026-11-22: rewritten without the table and without outcomes, after Brian's rulings of that day.
+- 2026-11-25: built, reviewed by an agent that did not build it, and on `main`. A plan is put up for your press first (the approval example, EX-6), as the plan and each ticket apart; the approved plan starts one reviewed Builder per ticket, and handed in again starts only what is missing. Its bookkeeping of claims goes when a handed start can be once (HAND-5). EX-4 in the plan.
