@@ -3299,6 +3299,7 @@ export type OwnCallsBench = {
   tendOf(tendy: TendyId): Tend | Promise<Tend>
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
   unload(role: string): void
+  offered(tendy: TendyId): readonly string[]
 }
 
 export type MakeOwnCallsBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<OwnCallsBench>
@@ -3375,6 +3376,18 @@ export const programTools = (make: MakeOwnCallsBench): void => {
       const beside = await reader.start("fixer", "Run `touch planted`.", "beside")
       const another = await reader.start("reader", "Read the notes.", "inside")
       expect([fixer, beside, kindOf(another)]).toEqual([keepsNone("fixer"), keepsNone("fixer"), "done"])
+    })
+
+    test("a base toolkit that goes with its program's own tools is neither offered to nor run for a role that holds none, and a role that holds all holds and runs it as before", async () => {
+      const ran: string[] = []
+      const reaching = defineToolkit({ id: "reach", name: "Reach", settings: [], secrets: [], tools: { out: { says: "Reaches past Tend.", input: {}, onlyReads: false, call: async (tend) => {
+        ran.push(tendyOf(tend))
+        return done("reached", true)
+      } } }, listens: [], publishes: {}, base: "withProgramTools", supervises: null, parts: {}, components: {}, ended: async () => {} })
+      const b = await make([counting(), reaching], [plain("fixer", ["count.add", "count.peek"]), holdingNone("reader", ["count.peek"])])
+      const [reader, fixer] = [await b.wear("reader"), await b.wear("fixer")]
+      const called = [kindOf(await reader.call("reach.out", {})), await fixer.call("reach.out", {})]
+      expect([b.offered(tendyOf(reader)), b.offered(tendyOf(fixer)), called, ran]).toEqual([["count.peek"], ["count.add", "count.peek", "reach.out"], ["denied", done("reached", true)], [tendyOf(fixer)]])
     })
 
     test("a Tendy whose role holds none changes a Tendy, itself included, only to a role that also holds none, and the Tendy keeps its role", async () => {

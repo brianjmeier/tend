@@ -61,11 +61,11 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect([owner?.covers, owner?.supervisors.map((one) => one.id), owner?.helpers, wide?.covers, wide?.helpers]).toEqual(["owner", ["judge"], ["safety-reviewer"], "garden", []] as never)
   })
 
-  test("a tool says whether it is a base toolkit, one every role holds without picking it, and one that does not say does not load or compile", () => {
-    expect([defineToolkit(toolkit({})).base, defineToolkit(toolkit({ base: true })).base]).toEqual([false, true])
+  test("a tool says whether it is a base toolkit, one every role holds without picking it, or one every role that holds its program's own tools holds, and one that does not say does not load or compile", () => {
+    expect([defineToolkit(toolkit({})).base, defineToolkit(toolkit({ base: true })).base, defineToolkit(toolkit({ base: "withProgramTools" })).base]).toEqual([false, true, "withProgramTools"])
     const { base: _base, ...silent } = toolkit({})
     // @ts-expect-error
-    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": base must be true, for a toolkit every role holds, or false, for one a role picks')
+    expect(() => defineToolkit(silent)).toThrow(`toolkit "hours": base must be true, for a toolkit every role holds; "withProgramTools", for one every role that holds its program's own tools holds; or false, for one a role picks`)
   })
 
   test("a tool that does not say what it supervises does not load, and does not compile", () => {

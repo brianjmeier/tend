@@ -11,7 +11,7 @@ import { type Listener } from "../../../../../packages/tend/src/declare"
 import { defineRole, type Role } from "../../../../../packages/tend/src/role"
 import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
 import { type Toolkit } from "../../../../../packages/tend/src/toolkit"
-import { baseCalls, holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
+import { holdingBase, startersOf } from "../../../../../packages/tend/src/helpers"
 import { ListenerId } from "../../../../../packages/tend/src/ids"
 import { openPicksOf, programToolsFor, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
@@ -60,8 +60,7 @@ const PERSON: Hand = { kind: "person" }
 const registryOf = (given: readonly Toolkit[], roles: readonly Role[], unloaded: ReadonlySet<RoleId>): Registry => {
   const toolkits = withBoards(given)
   const byToolkit = new Map(toolkits.map((toolkit) => [toolkit.id, toolkit]))
-  const base = baseCalls(toolkits)
-  const byRole = new Map(roles.map((role) => [role.id, holdingBase(role, base)]))
+  const byRole = new Map(roles.map((role) => [role.id, holdingBase(role, toolkits)]))
   return {
     role: (id) => (unloaded.has(id) ? null : (byRole.get(id) ?? null)),
     roles: () => roles.filter((role) => !unloaded.has(role.id)).map((role, slot): RoleInfo => ({ id: role.id, name: role.id, slot, pickable: startersOf(toolkits, role.id).length === 0 && openPicksOf({ role: (id) => byRole.get(id) ?? null, toolkit: (id) => byToolkit.get(id) ?? null }, role).length === 0 })),
@@ -156,7 +155,7 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload">
+type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -429,6 +428,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     unload: (role) => {
       unloaded.add(RoleId.spelled(role))
     },
+    offered: (tendy) => up.roster.roster().entries.filter((one) => one.id === tendy).flatMap((entry) => up.held.holds(entry).tools.map((one) => one.call)),
     advance,
     acted: async () => {
       await Promise.allSettled([...w.thens])

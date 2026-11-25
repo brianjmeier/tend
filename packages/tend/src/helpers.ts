@@ -1,21 +1,23 @@
 import type { RoleId } from "../../protocol/src/index"
 import type { Role } from "./role"
-import type { Toolkit } from "./toolkit"
+import type { Base, Toolkit } from "./toolkit"
 import { callName, toolkitOf, type ToolName, type CallName, type ToolkitId } from "./ids"
 
-export const baseCalls = (toolkits: Iterable<Toolkit>): readonly CallName[] =>
-  [...toolkits]
-    .filter((one) => one.base)
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .flatMap((one) => Object.keys(one.tools).map((tool) => callName(one.id, tool as ToolName)))
+const callsIn = (toolkits: readonly Toolkit[]): readonly CallName[] =>
+  [...toolkits].sort((a, b) => a.id.localeCompare(b.id)).flatMap((one) => Object.keys(one.tools).map((tool) => callName(one.id, tool as ToolName)))
 
-export const holdingBase = (role: Role, base: readonly CallName[]): Role => ({ ...role, tools: [...role.tools, ...base] })
+const holdsBase = (role: Role, toolkit: Toolkit): boolean => toolkit.base === true || (toolkit.base === "withProgramTools" && role.programTools === "all")
 
-export const pickedFromBase = (role: Role, base: readonly CallName[]): readonly CallName[] => role.tools.filter((call) => base.includes(call))
+export const holdingBase = (role: Role, toolkits: Iterable<Toolkit>): Role => ({ ...role, tools: [...role.tools, ...callsIn([...toolkits].filter((one) => holdsBase(role, one)))] })
 
-export const basePickWords = (role: RoleId, call: CallName): string => `${role} picks ${call}, and ${toolkitOf(call)} is a base toolkit: every role holds all of it without picking it`
+const holdersOf = (base: Base): string => (base === true ? "every role" : "every role that holds its program's own tools")
 
-export const baseCarryWords = (role: RoleId, toolkit: ToolkitId): string => `${role} carries ${toolkit}, and ${toolkit} is a base toolkit: every role holds all of it without carrying it`
+export const basePicks = (role: Role, toolkits: Iterable<Toolkit>): readonly string[] => {
+  const base = [...toolkits].filter((one) => one.base !== false)
+  return role.tools.flatMap((call) => base.filter((one) => one.id === toolkitOf(call)).map((one) => `${role.id} picks ${call}, and ${one.id} is a base toolkit: ${holdersOf(one.base)} holds all of it without picking it`))
+}
+
+export const baseCarryWords = (role: RoleId, toolkit: Toolkit): string => `${role} carries ${toolkit.id}, and ${toolkit.id} is a base toolkit: ${holdersOf(toolkit.base)} holds all of it without carrying it`
 
 export const startersOf = (toolkits: Iterable<Toolkit>, role: RoleId): readonly ToolkitId[] =>
   [...toolkits].filter((one) => one.supervises !== null && one.supervises.helpers.includes(role)).map((one) => one.id).sort()

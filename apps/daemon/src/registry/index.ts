@@ -3,7 +3,7 @@ import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../..
 import type { Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
-import { baseCalls, baseCarryWords, basePickWords, holdingBase, pickedFromBase, startersOf } from "../../../../packages/tend/src/helpers"
+import { baseCarryWords, basePicks, holdingBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { openOfCall, openPicksOf, roleHeld, toolOfCall, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
 import { boardRefusal, componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
 import { callName, sourceName, toolkitOf, type CallName, type ToolkitId, type ToolName } from "../../../../packages/tend/src/ids"
@@ -171,7 +171,7 @@ const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: read
 const carryRefusal = (toolkits: ReadonlyMap<string, Toolkit>, role: RoleId, id: ToolkitId): readonly string[] => {
   const carried = toolkits.get(id)
   if (carried === undefined) return [`${role} carries ${id}, which no toolkit is: the closest is ${closest(id, toolkits.keys()).join(", ")}`]
-  return carried.base ? [baseCarryWords(role, id)] : []
+  return carried.base === false ? [] : [baseCarryWords(role, carried)]
 }
 
 const toolkitsIn = (toolkits: ReadonlyMap<string, Toolkit>) => ({ toolkit: (id: ToolkitId): Toolkit | null => toolkits.get(id) ?? null })
@@ -229,13 +229,12 @@ export const loadRegistry = async (files: Files, load: Load, folders: readonly s
     const unbound = [...toolkits.values()].flatMap((toolkit) => componentRefusals(toolkit, catalogue).map((why) => `${foundToolkits.get(toolkit.id)?.path ?? `the toolkit ${toolkit.id} the daemon provides`}: ${why}`))
     if (unbound.length > 0) throw new Refused(unbound.join("; "))
     const found = await loaded(files, load, layouts.map((layout) => ({ code: layout.code, at: layout.roles })), ROLE)
-    const base = baseCalls(toolkits.values())
-    const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, base)]))
+    const roles = new Map([...found].map(([id, one]) => [id, holdingBase(one.value, toolkits.values())]))
     if (!roles.has(GARDENER)) throw new Refused(noGardener(layouts))
     const tool = (call: CallName): Tool | null => toolOfCall(toolkitsIn(toolkits), call)
     const unknown = [...found.values()].flatMap(({ path, value }) => value.tools.filter((call) => tool(call) === null && openOfCall(toolkitsIn(toolkits), call) === null).map((call) => `${path}: ${value.id} picks ${call}, which no toolkit has`))
     if (unknown.length > 0) throw new Refused(unknown.join("; "))
-    const held = [...found.values()].flatMap(({ path, value }) => pickedFromBase(value, base).map((call) => `${path}: ${basePickWords(value.id, call)}`))
+    const held = [...found.values()].flatMap(({ path, value }) => basePicks(value, toolkits.values()).map((why) => `${path}: ${why}`))
     if (held.length > 0) throw new Refused(held.join("; "))
     const carried = [...found.values()].flatMap(({ path, value }) => value.carries.flatMap((id) => carryRefusal(toolkits, value.id, id).map((why) => `${path}: ${why}`)))
     if (carried.length > 0) throw new Refused(carried.join("; "))

@@ -93,6 +93,8 @@ export type ComponentDeclaration = readonly WrittenRegion[] | { readonly params:
 
 export type ComponentsDeclaration = { readonly [name: string]: ComponentDeclaration }
 
+export type Base = true | false | "withProgramTools"
+
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
   readonly name: string
@@ -102,7 +104,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly opens: { readonly [name: string]: OpenTool }
   readonly listens: readonly Listener[]
   readonly publishes: readonly Published[]
-  readonly base: boolean
+  readonly base: Base
   readonly supervises: Supervising | null
   readonly parts: { readonly [name: string]: Part }
   readonly components: Components
@@ -131,7 +133,7 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly tools: { readonly [Name in keyof A]: ToolDeclaration<A[Name]> | OpenTool<A[Name]> }
   readonly listens: Listening<Ls>
   readonly publishes: { readonly [name: string]: PublishDeclaration }
-  readonly base: boolean
+  readonly base: Base
   readonly supervises: SupervisingDeclaration<Ss> | null
   readonly parts: { readonly [Part in keyof Ps]: PartDeclaration<Ps[Part]> }
   readonly components: ComponentsDeclaration
@@ -150,7 +152,7 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const opens = Object.fromEntries(openNames.map((name) => [name, declaredOpen(name, declaredAs(name) as OpenTool, fault)]))
     const listens = listensOf(declaration.listens, fault)
     const publishes = publishesOf(declaration.publishes, fault)
-    const base = typeof declaration.base === "boolean" ? declaration.base : fault("base", "must be true, for a toolkit every role holds, or false, for one a role picks")
+    const base = typeof declaration.base === "boolean" || declaration.base === "withProgramTools" ? declaration.base : fault("base", "must be true, for a toolkit every role holds; \"withProgramTools\", for one every role that holds its program's own tools holds; or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
     const parts = partsOf(declaration.parts, { toolkit: id, opens }, fault)
     const components = componentsOf(declaration.components, id, fault)

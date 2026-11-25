@@ -49,7 +49,7 @@ const picked = (code: Code, call: CallName): HeldTool => ({ call, tool: toolOfCa
 
 export const toolsHeld = (held: Held): readonly { readonly call: CallName; readonly tool: Described }[] => held.tools.flatMap(({ call, tool }) => (tool === null ? [] : [{ call, tool }]))
 
-const pickedFrom = (code: Code, toolkit: ToolkitId): HeldFrom => (code.toolkit(toolkit)?.base === true ? { kind: "base" } : { kind: "role" })
+const pickedFrom = (code: Code, toolkit: ToolkitId): HeldFrom => ((code.toolkit(toolkit)?.base ?? false) === false ? { kind: "role" } : { kind: "base" })
 
 const carryFrom = (carrying: Carrying): HeldFrom => (carrying.from.kind === "garden" ? { kind: "garden", at: carrying.from.at } : { kind: "role" })
 

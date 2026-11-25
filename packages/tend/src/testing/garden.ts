@@ -96,7 +96,7 @@ import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pressEndedOf, regionPresses, regionRefusal, type Drawing, type InputOf, type Sent } from "../press"
-import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
+import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -275,19 +275,18 @@ const AUTOMATIONS = SettingId.spelled("automations")
 export const garden = (planted: Planted): Garden => {
   const fake = fakeWorld(FAKE_START)
   const toolkits = unique("toolkit", withBoards(planted.toolkits)) as Map<ToolkitId, Toolkit>
-  const base = baseCalls(toolkits.values())
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
   given.forEach((role) =>
-    pickedFromBase(role, base).forEach((call) => {
-      throw new Error(basePickWords(role.id, call))
+    basePicks(role, toolkits.values()).forEach((why) => {
+      throw new Error(why)
     }),
   )
   given.forEach((role) => {
     const unstarted = boardRefusal(role, componentCatalogue(toolkits.values()))
     if (unstarted !== null) throw new Error(unstarted)
   })
-  const roles = new Map([...given].map(([id, role]) => [id, holdingBase(role, base)]))
+  const roles = new Map([...given].map(([id, role]) => [id, holdingBase(role, toolkits.values())]))
   const declaredSettings = (): Map<SettingId, { readonly default: Json; readonly control: Control; readonly refuses: Refuses }> =>
     new Map([
       [AUTOMATIONS, { default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing }] as const,

@@ -46,7 +46,7 @@ export const mcpProxyToolkit = (proxying: McpProxy): Toolkit =>
     },
     listens: [],
     publishes: {},
-    base: true,
+    base: "withProgramTools",
     supervises: null,
     parts: {},
     components: {},
