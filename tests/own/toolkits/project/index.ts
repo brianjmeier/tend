@@ -33,7 +33,7 @@ const resumedWords = (resumed: number): string => (resumed === 1 ? "1 ticket who
 const failedWords = (failed: readonly string[]): string => `${tickets(failed.length)} did not start (${[...new Set(failed)].join("; ")}): hand the plan in again to start ${failed.length === 1 ? "it" : "them"}.`
 
 export const buildingWords = (building: Building): string =>
-  [startedWords(building.started), building.had === 0 ? "" : hadWords(building.had), building.resumed === 0 ? "" : resumedWords(building.resumed), building.failed.length === 0 ? "" : failedWords(building.failed)].filter((words) => words !== "").join(" ")
+  [building.started === 0 && building.resumed > 0 ? "" : startedWords(building.started), building.had === 0 ? "" : hadWords(building.had), building.resumed === 0 ? "" : resumedWords(building.resumed), building.failed.length === 0 ? "" : failedWords(building.failed)].filter((words) => words !== "").join(" ")
 
 const REGION = "canvas"
 

@@ -261,7 +261,7 @@ describe("a ticket whose start a hand-in began and never finished", () => {
     const meanwhile = await plan(PLAN, shelf)
     const later = await plan(PLAN, shelf)
     expect([meanwhile, later, builders().map((one) => one.brief)]).toEqual([
-      done("building", buildingWords({ started: 0, had: 0, resumed: 1, failed: [] })),
+      done("building", "1 ticket whose start an earlier hand-in began has its Builder now."),
       done("building", "No Builder started. 1 ticket had its Builder already."),
       [briefOf(PLAN, TICKETS[0]!)],
     ] as never)
@@ -277,7 +277,7 @@ describe("a ticket whose start a hand-in began and never finished", () => {
     const after = await plan(PLAN, TICKETS)
     expect([first, later, after, builders().length]).toEqual([
       done("building", buildingWords({ started: 3, had: 0, resumed: 0, failed: [] })),
-      done("building", buildingWords({ started: 0, had: 2, resumed: 1, failed: [] })),
+      done("building", "2 tickets had their Builder already. 1 ticket whose start an earlier hand-in began has its Builder now."),
       done("building", "No Builder started. 3 tickets had their Builder already."),
       3,
     ] as never)
