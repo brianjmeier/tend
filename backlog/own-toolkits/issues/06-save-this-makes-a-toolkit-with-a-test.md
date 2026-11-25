@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `packages/tend/src/testing/index.ts`, `roles/builder/index.ts`. Needs OWN-01 and the examples.
 
 ## Comments
+
+- 2026-11-25: stage one is built and on `main`: a toolkit in your folder type-checks and runs its test against the SDK the installed app carries, with nothing else installed. The skill on the Builder is stage two, not started. SAVE-1 in the plan.

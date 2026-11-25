@@ -365,6 +365,9 @@ any of the four.
   - **A link out of your folder is never handed.** A link that points
     outside the folder is left out, and the far side is told nothing of
     where it pointed.
+  - **Since SAVE-1's stage one** the handed folder holds the
+    `tsconfig.json` Tend made, and never `.tend`: the far daemon makes
+    its own link to the SDK it carries.
   - **A hand-off that fails** is shown on that machine's row in words and
     is one health report. The row clears on the next hand-off that works.
   - **On the linked machine,** settings shows the folder as what was
@@ -2463,7 +2466,60 @@ Added on 24 November, found while VAL-1 was built.
 - **Agents that draw know the rule** from DRAW-1 on, in the words of the
   tools that draw; this skill says how keeping is done.
 - **Check:** a test that a toolkit in a scratch folder outside the tree
-  type-checks and runs its own test against `tend/testing`.
+  type-checks and runs its own test against `tend/testing`:
+  `tests/tracer/your-folder-sdk.test.ts`.
+- **Stage one, built on 25 November: the SDK reachable from your
+  folder.** Reviewed by an agent that did not build it ("fix first"),
+  fixed to two invariants, read by me. The skill and the rest of this
+  block are stage two, not started.
+  - **The app carries the SDK as its own source files,** inside its code
+    folder on the Mac and in the Linux archive: `packages/tend`,
+    `packages/protocol` and `packages/world`, the root `tsconfig.json`,
+    the type packages for Bun and Node, and the least of TypeScript that
+    type-checks (its compiler and its `lib` files, with its licence).
+    355 files, 13.7 MB, 2.4 MB compressed. Nothing is generated, so
+    what a test runs against cannot differ from what was built. A
+    digest of those files is compiled into each daemon.
+  - **What Tend puts in your folder is the same on every machine:**
+    `tsconfig.json`, three lines that extend `./.tend/sdk/tsconfig.json`,
+    made only when there is none and never written again. It is safe to
+    commit. This machine's part is `.tend/`: a link `.tend/sdk` to the
+    SDK this daemon holds, and a `.gitignore` that hides the folder from
+    git. Tend does not watch `.tend` or hand it to a linked machine;
+    each machine makes its own. The first build wrote this machine's
+    path into `tsconfig.json`, and two machines sharing the folder each
+    rewrote the other's.
+  - **Nothing about that decides whether your folder loads.** A
+    read-only folder, a carried SDK that is not the daemon's, or a
+    `tsconfig.json` of your own that does not extend Tend's each leave
+    the folder loaded with words beside it in Settings ("Loaded, but
+    …"). The first build refused the folder in the first two cases.
+    When the carried SDK is not the daemon's, the link is removed, so a
+    test fails to find `tend` rather than pass against another SDK, and
+    the words say to install Tend again.
+  - **A test runs with nothing installed:**
+    `BUN_BE_BUN=1 <app>/Contents/MacOS/tend-daemon test`, from the
+    folder. The daemon program is Bun, and with that variable set it
+    acts as `bun`. **Type-checking too:**
+    `BUN_BE_BUN=1 <app>/Contents/MacOS/tend-daemon .tend/sdk/node_modules/typescript/lib/tsc.js -p .`
+    Your editor type-checks as soon as the link is there.
+  - **`tend/testing` is refused at load, in words,** when a toolkit or a
+    role imports it: it is for their tests.
+  - **The proof** compiles the real daemon with the digest in a scratch
+    folder, names a folder outside the tree, and with only `/usr/bin`
+    and `/bin` on the path sees the folder load, the type-check pass
+    and the test pass. Then it breaks each: a type error, a wrong
+    expectation, one carried type file dropped, and one byte of the
+    carried SDK changed.
+  - **The wire changed:** a loaded folder's reading carries its notes.
+    An older page or phone is told the versions differ.
+  - **Left:** two daemons on one machine that name the same folder take
+    the link from each other; it costs no rebuild. Each build of your
+    folder hashes the carried SDK again. Nothing ran on a real linked
+    machine. Nothing yet hands an agent the daemon program's path, and
+    the examples in `tests/own` are not carried by the app: both are
+    stage two's. If your folder already holds a `.tend` folder of your
+    own, Tend writes its `.gitignore` over one that is there.
 - **Needs:** EX-5. **Ticket:** OWN-06.
 
 ## Documents

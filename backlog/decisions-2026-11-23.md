@@ -473,6 +473,21 @@ you if policy cannot seal the frame, and it could not.
 | Z6 | The bed is a check of its own, `bun run test:seal`, named in `AGENTS.md` for a change to the window's policy, its navigation rule or the frame script. | Part of `bun run test:shell`. | It opens a window. On a Mac loaded with two other suites it once waited past its limit. The policy and the frame script ship today and only the bed guards them, so it has to be named somewhere a person changing them will read. `AGENTS.md` is yours: it is one line. | Remove the line. |
 | Z7 | Stage two waits on you. | Picking a framing and building on. | It is the plan's own stop, and the choice trades one protection for another: see "Yours to rule" in the block. My lean is the scheme of its own, because it gives a page a policy Tend writes instead of the window's, and I will have the three measured on the bed before you choose. | — |
 
+## The SDK reachable from your folder (SAVE-1, stage one)
+
+Built, reviewed by an agent that did not build it ("fix first"), fixed,
+read by me, and on `main`. Stage two, the skill, is not started.
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| I1 | The app carries the SDK's own source files. | A bundle with declaration files; or a bundle plus sources for types. | Bun runs the sources and the type-checker reads them as their own types, so there is one form and nothing to disagree. The cost is size: see I4. | `sdkFilesIn` in `apps/pack/src/index.ts`. |
+| I2 | What Tend puts in your folder is the same on every machine: a `tsconfig.json` it makes once and never rewrites, and a `.tend/` folder for this machine's link that git, the watch and the hand-off never see. | A `tsconfig.json` holding this machine's path, as first built. | Your folder is a git checkout on more than one machine. The reviewer ran two daemons on one folder: each rewrote the other's file, git showed it changed on both, and the pointer could name another daemon's SDK. The cost: one dot folder and a link in your folder. | `apps/daemon/src/loader/sdk.ts`. |
+| I3 | Nothing about the pointer or the carried SDK decides whether your folder loads; what went wrong stands beside a loaded folder in words. | Refusing the folder, as first built. | The load never reads the carried SDK. A read-only folder loaded before and was refused after, and a damaged install would have stopped your own toolkits. The cost: the wire's mark moved for one new field. | The `notes` of a folder's reading. |
+| I4 | The app carries the least of TypeScript that type-checks: 9.4 MB, 1.6 MB compressed. I set the limit at 12 MB before it was measured. | Saying "use your editor, or install TypeScript". | An agent writing a toolkit against an SDK it has never seen needs the type-check, and Bun's build checks no types. The app grows by about 2.4 MB compressed in all. | Drop TypeScript from the carried list; the proof then needs the tree's. |
+| I5 | A `tsconfig.json` of your own is never touched. If it does not extend Tend's, Settings says so beside the loaded folder for as long as that is true. | Silence; or writing into your file. | The file is yours, and a test that runs against another SDK than the one that loads the toolkit is the thing this block exists to prevent. The cost: the note stays until you add one line or remove your file. | `NOT_EXTENDED` in `sdk.ts`. |
+| I6 | A far machine's daemon is started with `BUN_BE_BUN` unset. | Leaving the far login's environment as it is. | With that variable set, the daemon program is `bun` and never starts as a daemon. It is one word in the launcher. | `laneCommand` in `packages/pipe/src/ssh.ts`. |
+| I7 | Landed after one independent review and a fix round I read. | A second independent review. | The round built the shape the reviewer had already tried and measured, each fix red first where the builder could show it. The first whole run failed one case in 7,819, the Stop race fixed as T2 and T3; the run after it was 7,815 pass, 0 fail, and the build passed. | — |
+
 ## A listener that says it failed (found by the review of PR-7 and PR-8)
 
 | # | Decided | Over | Why | To change it |
