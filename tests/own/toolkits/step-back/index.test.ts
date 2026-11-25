@@ -44,6 +44,8 @@ const idOf = (tend: Tend): TendyId => {
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 
+const PR_WRITES_BEFORE_THE_RECORD = 2
+
 const HELD = `step-back refused push.push: ${heldWords(LINK, 3)}`
 
 const plantedWith = async (fixer: typeof FIXER, carried: boolean, reads: number) => {
@@ -177,13 +179,13 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect([restarted, raised, whyOf(await pushed())]).toEqual([HELD, HELD, HELD])
   })
 
-  test("a hand that fails leaves the push held from the start, and the next look hands the same advisor its part and starts no other", async () => {
+  test("an advisor whose record fails to be kept is kept at the next look: the same advisor, holding its part once, the push then held, and no other started", async () => {
     const { g, look, pushed, advisors, proposing } = await planted(true)
-    g.breakOnce("hand", 0)
+    g.breakOnce("keep", PR_WRITES_BEFORE_THE_RECORD)
     await look(3)
-    const unhanded = [advisors().length, proposing(advisors()[0]!.tendy), whyOf(await pushed())]
+    const unkept = [advisors().length, (await g.keys("step-back")).length, proposing(advisors()[0]!.tendy)]
     await look(3)
-    expect([unhanded, advisors().length, proposing(advisors()[0]!.tendy)]).toEqual([[1, [], HELD], 1, ["step-back.propose"]] as never)
+    expect([unkept, advisors().length, (await g.keys("step-back")).length, proposing(advisors()[0]!.tendy), whyOf(await pushed())]).toEqual([[1, 0, ["step-back.propose"]], 1, 1, ["step-back.propose"], HELD] as never)
   })
 
   test("a Fixer in a garden that does not carry step-back is never refused and gets no advisor, however many commits drew a blocking review", async () => {

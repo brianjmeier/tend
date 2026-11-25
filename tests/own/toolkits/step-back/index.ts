@@ -79,8 +79,7 @@ const alive = (tend: Tend, tendy: string): boolean => getTendy(tend.roster(), te
 
 const workOf = (tend: Tend, at: Kept): readonly Work[] => {
   if (at.kept.proposal !== null) return at.kept.asked ? [] : [{ kind: "ask", at }]
-  const advising = alive(tend, at.kept.advisor) && tend.holds(at.kept.advisor as TendyId).includes("advisor")
-  return advising ? [] : [{ kind: "advise", at }]
+  return alive(tend, at.kept.advisor) ? [] : [{ kind: "advise", at }]
 }
 
 const looking = async (tend: Tend): Promise<readonly Work[] | null> => {
@@ -94,13 +93,11 @@ const looking = async (tend: Tend): Promise<readonly Work[] | null> => {
   return work.length === 0 ? null : work
 }
 
-const handTo = async (tend: Tend, advisor: TendyId): Promise<Outcome> => (tend.holds(advisor).includes("advisor") ? SETTLED : outcomeOf(await tend.hand(advisor, "advisor")))
-
 const advised = async (tend: Tend, key: string, held: Pull, rounds: number, once: string): Promise<Outcome> => {
-  const started = valueOf(await tend.startOnce(once, "advisor", briefOf(held.link), "inside"), "started", text)
+  const started = valueOf(await tend.startHandedOnce(once, "advisor", briefOf(held.link), ["advisor"]), "started", text)
   if (started.kind !== "value") return outcomeOf(started)
   const kept = await tend.store.put(key, { pull: held, rounds, advisor: started.value, proposal: null, asked: false })
-  return kept.kind === "written" ? handTo(tend, started.value as TendyId) : UNKEPT
+  return kept.kind === "written" ? SETTLED : UNKEPT
 }
 
 const counted = async (tend: Tend, me: TendyId, held: Pull): Promise<Outcome> => {
@@ -112,8 +109,7 @@ const counted = async (tend: Tend, me: TendyId, held: Pull): Promise<Outcome> =>
   return rounds >= most.value ? advised(tend, keyOf(me, held.link), held, rounds, `advisor for ${held.link}`) : SETTLED
 }
 
-const readvised = (tend: Tend, at: Kept): Promise<Outcome> =>
-  alive(tend, at.kept.advisor) ? handTo(tend, at.kept.advisor as TendyId) : advised(tend, at.key, at.kept.pull, at.kept.rounds, `advisor for ${at.kept.pull.link} after ${at.kept.advisor}`)
+const readvised = (tend: Tend, at: Kept): Promise<Outcome> => advised(tend, at.key, at.kept.pull, at.kept.rounds, `advisor for ${at.kept.pull.link} after ${at.kept.advisor}`)
 
 const asked = async (tend: Tend, me: TendyId, at: Kept, proposal: string): Promise<Outcome> => {
   const name = getTendy(tend.roster(), me)?.name ?? me
