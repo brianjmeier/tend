@@ -11,6 +11,9 @@
     "types": [
       "bun"
     ],
+    "typeRoots": [
+      "./node_modules/@types"
+    ],
     "paths": {
       "tend": [
         "./packages/tend/src/index.ts"

@@ -4,7 +4,8 @@ import { BuildId } from "../../../packages/protocol/src/index"
 import { ISOLATE_FLAG } from "./isolate/index"
 import { buildOf, itselfOf, modeOf, runsAgain, versionOf, type Itself } from "./itself"
 
-const COMPILED: Itself = { kind: "compiled", file: "/opt/tend/builds/abc1234/tend-daemon", build: BuildId.spelled("abc1234") }
+const SDK = "5d41402abc4b2a76b9719d911017c592"
+const COMPILED: Itself = { kind: "compiled", file: "/opt/tend/builds/abc1234/tend-daemon", build: BuildId.spelled("abc1234"), sdk: SDK }
 const SOURCE: Itself = { kind: "source", runtime: "/usr/local/bin/bun", entry: "/checkout/apps/daemon/src/tend-daemon.ts" }
 
 describe("how this program runs itself again", () => {
@@ -22,21 +23,23 @@ describe("how this program runs itself again", () => {
     ])
   })
 
-  test("a program whose main module sits in the compiled file's own folder is compiled, and carries the build compiled into it", () => {
-    expect(itselfOf({ execPath: "/opt/tend/builds/abc1234/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234" })).toEqual(COMPILED)
+  test("a program whose main module sits in the compiled file's own folder is compiled, and carries the build and the digest of the SDK compiled into it", () => {
+    expect(itselfOf({ execPath: "/opt/tend/builds/abc1234/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234", sdk: SDK })).toEqual(COMPILED)
   })
 
   test("a program run by bun from a file on disk is from source, and its entry is that file", () => {
-    expect(itselfOf({ execPath: "/usr/local/bin/bun", main: "/checkout/apps/daemon/src/tend-daemon.ts", built: null })).toEqual(SOURCE)
+    expect(itselfOf({ execPath: "/usr/local/bin/bun", main: "/checkout/apps/daemon/src/tend-daemon.ts", built: null, sdk: null })).toEqual(SOURCE)
   })
 
-  test("a compiled file with no build name, or a name that is not a build's, is refused in words", () => {
+  test("a compiled file with no build name, a name that is not a build's, or no digest of the SDK it carries, is refused in words", () => {
     expect([
-      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: null }),
-      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "next 7" }),
+      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: null, sdk: SDK }),
+      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "next 7", sdk: SDK }),
+      itselfOf({ execPath: "/x/tend-daemon", main: "/$bunfs/root/tend-daemon", built: "abc1234", sdk: null }),
     ]).toEqual([
       "/x/tend-daemon was compiled without a build name: build it with bun run build",
       "/x/tend-daemon was compiled as next 7, which is not a build's name: 1 to 64 letters, digits, '.', '-', '_' or '+'",
+      "/x/tend-daemon was compiled without the digest of the SDK it carries: build it with bun run build",
     ])
   })
 })

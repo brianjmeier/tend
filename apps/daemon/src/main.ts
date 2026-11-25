@@ -22,6 +22,7 @@ import { readShips, SHIPS_FLAG } from "./machines/placer"
 import { MANIFEST } from "../../pack/src/index"
 import { CREDENTIAL_FLAG, MACHINE_FLAG } from "./machines/start"
 import { realBuild } from "./loader/real"
+import { pointsAt, type HeldSdk } from "./loader/sdk"
 import { fileSecretStore } from "./settings/real"
 import { createDaemonRuntime, DaemonStartupInterrupted } from "./scope/daemon-runtime"
 import { daemonStop, type Ending } from "./scope/stop"
@@ -74,6 +75,9 @@ const flagsOf = (args: readonly string[], itself: Itself): Flags | string => {
   const own = read.get(OWN_FLAG) ?? ""
   return { ...flags, here: { kind: "linked", machine, own: own === "" ? null : resolve(own) } }
 }
+
+const heldSdkOf = (itself: Itself, code: string): HeldSdk =>
+  itself.kind === "compiled" ? { kind: "carried", root: resolve(code), digest: itself.sdk } : { kind: "tree", root: resolve(itself.entry, "../../../..") }
 
 export const runDaemon = async (args: readonly string[], itself: Itself): Promise<void> => {
   const world = realWorld()
@@ -187,7 +191,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       adapters: ADAPTERS,
       helper: { command: helper.program, args: helper.args },
       isolate: runsAgain(itself, [ISOLATE_FLAG]),
-      build: realBuild(`${resolve(flags.under)}/builds`, { tend: tendSdk }),
+      build: realBuild(`${resolve(flags.under)}/builds`, { modules: { tend: tendSdk }, point: pointsAt(world.files, heldSdkOf(itself, flags.code)) }),
       report,
       repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env)),
       worktrees: `${resolve(flags.under)}/worktrees`,

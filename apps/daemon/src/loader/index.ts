@@ -22,7 +22,7 @@ export type Code = {
 
 type Built = { readonly kind: "built"; readonly modules: ReadonlyMap<string, unknown> } | { readonly kind: "refused"; readonly why: string }
 
-export type Build = (code: string, entries: readonly string[], signal: AbortSignal) => Promise<Built>
+export type Build = (folder: Folder, entries: readonly string[], signal: AbortSignal) => Promise<Built>
 
 export type Loaded = { readonly kind: "loaded"; readonly code: Code } | { readonly kind: "refused"; readonly why: string }
 
@@ -85,7 +85,7 @@ const fingerprintIn = async (files: World["files"], folders: readonly string[], 
 
 const builtIn = async (files: World["files"], build: Build, folder: Folder, signal: AbortSignal): Promise<Built> => {
   try {
-    return await build(folder.path, await entries(files, folder), signal)
+    return await build(folder, await entries(files, folder), signal)
   } catch (error) {
     return { kind: "refused", why: thrownWords(error) }
   }

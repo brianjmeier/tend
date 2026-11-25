@@ -35,7 +35,7 @@ export const ARCHIVE = ".tar.gz"
 
 export const archiveName = (system: string): string => `${system}${ARCHIVE}`
 
-const TARGETS = [
+export const TARGETS = [
   { folder: "macos-arm64", target: "bun-darwin-arm64" },
   { folder: "linux-x64", target: "bun-linux-x64" },
 ] as const
@@ -50,6 +50,14 @@ const TEST = /\.test\.ts$/
 
 const DIRTY = "-dirty"
 
+export const SDK_CONFIG = "tsconfig.json"
+
+const SDK_SOURCES = ["packages/tend/src", "packages/protocol/src", "packages/world/src"] as const
+
+const SDK_TYPES = ["node_modules/@types/bun", "node_modules/bun-types", "node_modules/@types/node", "node_modules/undici-types"] as const
+
+const DECLARED = /(\.d\.ts|\/package\.json)$/
+
 export const filesUnder = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> => {
   const found: string[] = []
   for (const path of await files.list(folder)) {
@@ -58,6 +66,25 @@ export const filesUnder = async (files: Files, folder: string, keep: (path: stri
     if (kind === "file" && keep(path)) found.push(path)
   }
   return found
+}
+
+const filesIn = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> =>
+  (await files.kind(folder)).kind === "folder" ? filesUnder(files, folder, keep) : []
+
+export const sdkFilesIn = async (files: Files, root: string): Promise<readonly string[]> => {
+  const found = (await files.kind(`${root}/${SDK_CONFIG}`)).kind === "file" ? [`${root}/${SDK_CONFIG}`] : []
+  for (const folder of SDK_SOURCES) found.push(...(await filesIn(files, `${root}/${folder}`, (path) => !TEST.test(path))))
+  for (const folder of SDK_TYPES) found.push(...(await filesIn(files, `${root}/${folder}`, (path) => DECLARED.test(path))))
+  return found.map((path) => path.slice(root.length + 1)).sort()
+}
+
+export const sdkDigest = async (files: Files, root: string): Promise<string> => {
+  const hasher = new Bun.CryptoHasher("sha256")
+  for (const path of await sdkFilesIn(files, root)) {
+    const bytes = await files.read(`${root}/${path}`)
+    hasher.update(`${path}\n${bytes.length}\n`).update(bytes)
+  }
+  return hasher.digest("hex")
 }
 
 export const SYSTEMS: readonly string[] = TARGETS.map(({ folder }) => folder)
@@ -126,6 +153,14 @@ export const changedOf = async (processes: Processes, env: readonly (readonly [s
   return { kind: "read", value: changed }
 }
 
+export const daemonCompile = (repo: string, bun: string, env: readonly (readonly [string, string])[], build: string, sdk: string, target: string, outfile: string): Command => ({
+  program: bun,
+  args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--outfile", outfile, `${repo}/${ENTRY}`],
+  cwd: repo,
+  env,
+  stdin: new Uint8Array(),
+})
+
 export const DIGEST_SCRATCH = ".source-index"
 
 export const buildNamed = (version: string, digest: string, dirty: boolean): { readonly kind: "named"; readonly build: BuildId } | { readonly kind: "refused"; readonly why: string } => {
@@ -145,21 +180,14 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   if (named.kind === "refused") return named
   const build = named.build
   const at = `${asked.out}/${build}`
-  const compiles = TARGETS.map(({ folder, target }) => ({
-    folder,
-    command: {
-      program: asked.bun,
-      args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--outfile", `${at}/${folder}/${PROGRAM}`, `${asked.repo}/${ENTRY}`],
-      cwd: asked.repo,
-      env,
-      stdin: new Uint8Array(),
-    },
-  }))
+  const sdk = await sdkDigest(world.files, asked.repo)
+  const compiles = TARGETS.map(({ folder, target }) => ({ folder, command: daemonCompile(asked.repo, asked.bun, env, build, sdk, target, `${at}/${folder}/${PROGRAM}`) }))
   const copies: Copy[] = []
   for (const folder of CODE_FOLDERS) {
     const from = `${asked.repo}/${folder}`
     for (const path of await filesUnder(world.files, from, (path) => !TEST.test(path))) copies.push({ from: path, to: `${at}/code/${folder}${path.slice(from.length)}` })
   }
+  for (const path of await sdkFilesIn(world.files, asked.repo)) copies.push({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` })
   return { kind: "planned", plan: { build, at, compiles, copies } }
 }
 

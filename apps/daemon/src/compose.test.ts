@@ -37,6 +37,7 @@ import type { ThisMachine } from "./machines/here"
 import { FAR_LISTED, LISTED_WAIT_MS } from "./machines/listings"
 import { ANYTHING, LadderName, NO_PROGRAM_CHOSEN, REST, stampOf } from "./models/index"
 import { realBuild } from "./loader/real"
+import { pointsAt } from "./loader/sdk"
 import { TOKEN_VARIABLE } from "./runs/index"
 import { partKey } from "./runtime/stores"
 import { beforeSlotOf, keptWords, openBuildWriter, openWriter, parsePartKey, type PartKey } from "./state/index"
@@ -59,7 +60,7 @@ const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-
 
 const ACCEPTANCE = resolve(import.meta.dir, "../../../tests/acceptance/code")
 const ROOT = resolve(import.meta.dir, "../../..")
-const SDK = { tend: tendSdk }
+const SDK = { modules: { tend: tendSdk }, point: pointsAt(realWorld().files, { kind: "tree", root: ROOT }) }
 const imported: Build = async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) })
 const HELPER = { command: "/stand-in/bun", args: ["/stand-in/helper/main.ts"] }
 const ISOLATE: IsolateCommand = { program: process.execPath, args: [resolve(import.meta.dir, "tend-daemon.ts"), ISOLATE_FLAG] }

@@ -11,10 +11,10 @@ export const VERSION_FLAG = "--version"
 export const BUILD_FLAG = "--build"
 
 export type Itself =
-  | { readonly kind: "compiled"; readonly file: string; readonly build: BuildId }
+  | { readonly kind: "compiled"; readonly file: string; readonly build: BuildId; readonly sdk: string }
   | { readonly kind: "source"; readonly runtime: string; readonly entry: string }
 
-export type Seen = { readonly execPath: string; readonly main: string; readonly built: string | null }
+export type Seen = { readonly execPath: string; readonly main: string; readonly built: string | null; readonly sdk: string | null }
 
 export type Again = { readonly program: string; readonly args: readonly string[] }
 
@@ -32,7 +32,8 @@ export const itselfOf = (seen: Seen): Itself | string => {
   if (seen.built === null) return `${seen.execPath} was compiled without a build name: build it with bun run build`
   const build = BuildId.parse(seen.built)
   if (build.kind === "refused") return `${seen.execPath} was compiled as ${seen.built}, which is not a build's name: ${BUILD_GRAMMAR}`
-  return { kind: "compiled", file: seen.execPath, build: build.id }
+  if (seen.sdk === null) return `${seen.execPath} was compiled without the digest of the SDK it carries: build it with bun run build`
+  return { kind: "compiled", file: seen.execPath, build: build.id, sdk: seen.sdk }
 }
 
 export const runsAgain = (itself: Itself, mode: readonly string[]): Again =>

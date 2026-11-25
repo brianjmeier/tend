@@ -3,14 +3,17 @@ import { join, relative } from "node:path"
 
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Build } from "./index"
+import type { Point } from "./sdk"
 
-export type Sdk = Readonly<Record<string, Readonly<Record<string, unknown>>>>
+export type Sdk = { readonly modules: Readonly<Record<string, Readonly<Record<string, unknown>>>>; readonly point: Point }
 
 const HELD = "tend.sdk"
 
 const NAMESPACE = "tend-sdk"
 
 const NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+const unheld = (specifier: string): string => `${specifier} is not loaded with a toolkit or a role: they import from "tend", and "tend/testing" is for their tests`
 
 const sourceOf = (specifier: string, module: Readonly<Record<string, unknown>>): string =>
   [
@@ -50,17 +53,25 @@ const pruned = async (outdir: string, roots: Map<string, string>): Promise<void>
 
 export const realBuild = (outdir: string, sdk: Sdk): Build => {
   const roots = new Map<string, string>()
-  const sources = new Map(Object.entries(sdk).map(([specifier, module]) => [specifier, sourceOf(specifier, module)]))
+  const sources = new Map(Object.entries(sdk.modules).map(([specifier, module]) => [specifier, sourceOf(specifier, module)]))
   const plugin: Bun.BunPlugin = {
     name: "tend-sdk",
     setup(build) {
-      build.onResolve({ filter: /^tend(\/.*)?$/ }, (args) => (sources.has(args.path) ? { namespace: NAMESPACE, path: args.path } : undefined))
+      build.onResolve({ filter: /^tend(\/.*)?$/ }, (args) => {
+        if (!sources.has(args.path)) throw new Error(unheld(args.path))
+        return { namespace: NAMESPACE, path: args.path }
+      })
       build.onLoad({ filter: /.*/, namespace: NAMESPACE }, (args) => ({ contents: sources.get(args.path) ?? "", loader: "js" }))
     },
   }
-  return async (root, entries, signal) => {
+  return async (folder, entries, signal) => {
+    if (folder.kind === "yours") {
+      const pointed = await sdk.point(folder.path)
+      if (pointed.kind === "refused") return pointed
+    }
     if (entries.length === 0) return { kind: "built", modules: new Map() }
-    Reflect.set(globalThis, Symbol.for(HELD), sdk)
+    const root = folder.path
+    Reflect.set(globalThis, Symbol.for(HELD), sdk.modules)
     const name = Bun.hash(root).toString(36)
     const placed = join(outdir, name)
     roots.set(name, root)

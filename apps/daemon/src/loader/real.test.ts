@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -9,8 +9,10 @@ import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadCode } from "./index"
 import { realBuild } from "./real"
+import { pointerText, pointsAt, type HeldSdk } from "./sdk"
 
-const SDK = { tend: sdk }
+const TREE: HeldSdk = { kind: "tree", root: resolve(import.meta.dir, "../../../..") }
+const SDK = { modules: { tend: sdk }, point: pointsAt(realWorld().files, TREE) }
 const never = new AbortController().signal
 const folders: string[] = []
 
@@ -50,7 +52,7 @@ const helper = (says: string): string => `export const says = ${JSON.stringify(s
 type Shelf = { readonly default: { readonly id: string; readonly tools: { readonly count: { readonly says: string } } }; readonly marker: unknown }
 
 const built = async (build: ReturnType<typeof realBuild>, entry: string): Promise<Shelf> => {
-  const answer = await build(entry.slice(0, entry.indexOf("/toolkits/")), [entry], never)
+  const answer = await build({ kind: "shipped", path: entry.slice(0, entry.indexOf("/toolkits/")) }, [entry], never)
   if (answer.kind === "refused") throw new Error(answer.why)
   return answer.modules.get(entry) as Shelf
 }
@@ -86,7 +88,7 @@ describe("the real build", () => {
     await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
     const held = { ...sdk, defineToolkit: (tool: unknown) => ({ ...(tool as object), heldBy: "the running program" }) }
-    const shelf = await built(realBuild(join(root, "builds"), { tend: held }), entry)
+    const shelf = await built(realBuild(join(root, "builds"), { ...SDK, modules: { tend: held } }), entry)
     const outputs = (await readdir(join(root, "builds"), { recursive: true, withFileTypes: true })).filter((one) => one.isFile())
     const texts = await Promise.all(outputs.map((one) => readFile(join(one.parentPath, one.name), "utf8")))
     expect([shelf.marker === held.defineToolkit, shelf.default]).toMatchObject([true, { heldBy: "the running program" }])
@@ -98,8 +100,55 @@ describe("the real build", () => {
     const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, `${TOOL}export { garden } from "tend/testing"\n`)
     await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
-    const answer = await realBuild(join(root, "builds"), SDK)(join(root, "code"), [entry], never)
+    const answer = await realBuild(join(root, "builds"), SDK)({ kind: "shipped", path: join(root, "code") }, [entry], never)
     expect(answer.kind === "refused" ? answer.why.includes("tend/testing") : answer.kind).toBe(true)
+  })
+
+  test("a folder of yours that is built is pointed at the SDK the daemon runs, and a pointer already right is not written again", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const build = realBuild(join(root, "builds"), SDK)
+    const yours = { kind: "yours", path: join(root, "code") } as const
+    const first = await build(yours, [entry], never)
+    const written = await stat(join(root, "code/tsconfig.json"))
+    await Bun.sleep(20)
+    const second = await build(yours, [entry], never)
+    expect([first.kind, second.kind, await readFile(join(root, "code/tsconfig.json"), "utf8"), (await stat(join(root, "code/tsconfig.json"))).mtimeMs]).toEqual(["built", "built", pointerText(TREE.root), written.mtimeMs])
+  })
+
+  test("a toolkit of yours that imports tend/testing is refused in words, though your folder's tsconfig points tend/testing at the SDK's files: a loaded toolkit gets tend alone, from the daemon", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, `${TOOL}export { garden } from "tend/testing"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    const answer = await realBuild(join(root, "builds"), SDK)({ kind: "yours", path: join(root, "code") }, [entry], never)
+    expect(answer.kind === "refused" ? answer.why : answer.kind).toContain('tend/testing is not loaded with a toolkit or a role: they import from "tend", and "tend/testing" is for their tests')
+  })
+
+  test("a tsconfig.json of your own is left as it is, and one naming an SDK that is not on this machine, as a folder handed to another machine does, still builds against the tend the daemon holds", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    const yours = `{ "extends": "/Applications/Elsewhere.app/Contents/Resources/code/tsconfig.json" }\n`
+    await writeFile(entry, `${TOOL}export { defineToolkit as marker } from "tend"\n`)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await writeFile(join(root, "code/tsconfig.json"), yours)
+    const answer = await realBuild(join(root, "builds"), SDK)({ kind: "yours", path: join(root, "code") }, [entry], never)
+    const shelf = answer.kind === "built" ? (answer.modules.get(entry) as Shelf) : null
+    expect([shelf?.marker === sdk.defineToolkit, await readFile(join(root, "code/tsconfig.json"), "utf8")]).toEqual([true, yours])
+  })
+
+  test("an SDK carried beside the daemon that is not the one it was built with refuses your folder before anything of it is built", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await mkdir(join(root, "app/code"), { recursive: true })
+    await writeFile(join(root, "app/code/tsconfig.json"), "{}\n")
+    const carried: HeldSdk = { kind: "carried", root: join(root, "app/code"), digest: "another" }
+    const answer = await realBuild(join(root, "builds"), { ...SDK, point: pointsAt(realWorld().files, carried) })({ kind: "yours", path: join(root, "code") }, [entry], never)
+    expect([answer.kind === "refused" ? answer.why : answer.kind, await readdir(join(root, "builds")).catch(() => [])]).toEqual([expect.stringContaining(`the SDK carried in ${join(root, "app/code")} is not the one this daemon was built with`), []])
   })
 
   test("a tool in a folder of its own is built from its index.ts with the files beside it, and answered under that path", async () => {
@@ -155,7 +204,7 @@ describe("the real build", () => {
     const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, TOOL)
     await writeFile(join(root, "code/lib/says.ts"), "export const says = ")
-    const answer = await realBuild(join(root, "builds"), SDK)(join(root, "code"), [entry], never)
+    const answer = await realBuild(join(root, "builds"), SDK)({ kind: "shipped", path: join(root, "code") }, [entry], never)
     expect(answer.kind === "refused" ? answer.why.includes("/code/lib/says.ts:") : answer.kind).toBe(true)
   })
 
