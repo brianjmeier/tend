@@ -324,8 +324,8 @@ describe("bun run install:local remove", () => {
   })
 })
 
-describe("the installed Tend", () => {
-  test("is never named: no path the install or remove touches, and no word of any command, is its label, its app or one of its folders", async () => {
+describe("the older Tend", () => {
+  test("is never named: no path the install or remove touches, and no word of any command, names michiadas or sits in one of its folders", async () => {
     const held = await benched({ loaded: true, drains: 2 })
     await installed(held)
     await removed(held)
