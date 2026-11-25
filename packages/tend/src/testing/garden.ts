@@ -95,7 +95,7 @@ import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWord
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
-export type Breakable = "keep" | "mail" | "changeRole" | "hand" | "takeBack" | "end"
+export type Breakable = "keep" | "mail" | "changeRole" | "hand" | "takeBack" | "end" | "onMachine"
 export type RoleChanged = { readonly tendy: TendyId; readonly role: RoleId; readonly by: Hand }
 export type Started = { readonly by: Hand; readonly tendy: TendyId; readonly role: RoleId; readonly brief: string; readonly place: Place; readonly once: string | null }
 export type Ended = { readonly tendy: TendyId; readonly why: string }
@@ -668,6 +668,7 @@ export const garden = (planted: Planted): Garden => {
       return answer
     },
     onMachine: async (_tend, machine, call, input) => {
+      if (brokeOnce("onMachine")) return BROKE
       const tool = toolAt(call)
       if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
       kept.ranOn.push({ machine, call, input })
