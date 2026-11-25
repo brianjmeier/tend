@@ -31,5 +31,5 @@ export const filesBuild = (files: Files): Build => async (_code, entries) => {
       return { kind: "refused", why: `${entry}: ${error instanceof Error ? error.message : String(error)}` }
     }
   }
-  return { kind: "built", modules }
+  return { kind: "built", modules, notes: [] }
 }

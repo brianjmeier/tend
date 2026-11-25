@@ -15,7 +15,7 @@ describe("your folder, as the machine that loads it reads it", () => {
     expect([
       decodes({ kind: "unnamed", from: "here" }),
       decodes({ kind: "loading", from: "here", folder: "/Users/you/tend-code" }),
-      decodes({ kind: "current", from: "here", folder: "/Users/you/tend-code", roles: ["lighter"], toolkits: ["Lamp"] }),
+      decodes({ kind: "current", from: "here", notes: [], folder: "/Users/you/tend-code", roles: ["lighter"], toolkits: ["Lamp"] }),
       decodes({ kind: "refused", from: "here", folder: "/Users/you/tend-code", why: "/Users/you/tend-code/roles/lighter.ts: lighter picks lamp.off, which no toolkit has", roles: [], toolkits: [], shipped: { roles: ["gardener"], toolkits: ["Pull requests"] } }),
     ]).toEqual([true, true, true, true])
   })
@@ -23,13 +23,21 @@ describe("your folder, as the machine that loads it reads it", () => {
   test("says whether the folder was named on this machine or handed to it from the machine you sit at, and refuses a reading that says neither", () => {
     expect([
       decodes({ kind: "unnamed", from: "handed" }),
-      decodes({ kind: "current", from: "handed", folder: "/Users/you/tend-code", roles: ["lighter"], toolkits: [] }),
+      decodes({ kind: "current", from: "handed", notes: [], folder: "/Users/you/tend-code", roles: ["lighter"], toolkits: [] }),
       decodes({ kind: "unnamed" }),
       decodes({ kind: "loading", from: "somewhere", folder: "/Users/you/tend-code" }),
     ]).toEqual([true, true, false, false])
   })
 
+  test("a loaded folder carries the words that stand beside it, none or several, and a reading without them is refused", () => {
+    expect([
+      decodes({ kind: "current", from: "here", notes: ["the SDK carried in /Applications/Tend.app/Contents/Resources/code is not the one this daemon was built with, so .tend/sdk is not set and a test in your folder cannot run: install Tend again"], folder: "/mine", roles: [], toolkits: [] }),
+      decodes({ kind: "current", from: "here", folder: "/mine", roles: [], toolkits: [] }),
+      decodes({ kind: "current", from: "here", notes: [3], folder: "/mine", roles: [], toolkits: [] }),
+    ]).toEqual([true, false, false])
+  })
+
   test("refuses a reading that names no folder while it loads, or a refusal without its words", () => {
-    expect([decodes({ kind: "loading" }), decodes({ kind: "refused", from: "here", folder: "/mine", roles: [], toolkits: [], shipped: { roles: [], toolkits: [] } }), decodes({ kind: "current", from: "here", folder: "/mine", roles: ["Not An Id"], toolkits: [] })]).toEqual([false, false, false])
+    expect([decodes({ kind: "loading" }), decodes({ kind: "refused", from: "here", folder: "/mine", roles: [], toolkits: [], shipped: { roles: [], toolkits: [] } }), decodes({ kind: "current", from: "here", notes: [], folder: "/mine", roles: ["Not An Id"], toolkits: [] })]).toEqual([false, false, false])
   })
 })

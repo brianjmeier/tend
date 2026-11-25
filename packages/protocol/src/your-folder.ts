@@ -10,7 +10,7 @@ export type YourFolderFrom = "here" | "handed"
 export type YourFolder =
   | { readonly kind: "unnamed"; readonly from: YourFolderFrom }
   | { readonly kind: "loading"; readonly from: YourFolderFrom; readonly folder: string }
-  | { readonly kind: "current"; readonly from: YourFolderFrom; readonly folder: string; readonly roles: readonly RoleId[]; readonly toolkits: readonly string[] }
+  | { readonly kind: "current"; readonly from: YourFolderFrom; readonly notes: readonly string[]; readonly folder: string; readonly roles: readonly RoleId[]; readonly toolkits: readonly string[] }
   | { readonly kind: "refused"; readonly from: YourFolderFrom; readonly folder: string; readonly why: string; readonly roles: readonly RoleId[]; readonly toolkits: readonly string[]; readonly shipped: FolderNames }
 
 export const yourFolderOn = struct<YourFolderOn>({ machine: text })
@@ -22,6 +22,6 @@ const yourFolderFrom = words<YourFolderFrom>(["here", "handed"])
 export const yourFolder = union<YourFolder>({
   unnamed: { from: yourFolderFrom },
   loading: { from: yourFolderFrom, folder: text },
-  current: { from: yourFolderFrom, folder: text, roles: list(RoleId), toolkits: list(text) },
+  current: { from: yourFolderFrom, notes: list(text), folder: text, roles: list(RoleId), toolkits: list(text) },
   refused: { from: yourFolderFrom, folder: text, why: text, roles: list(RoleId), toolkits: list(text), shipped: folderNames },
 })

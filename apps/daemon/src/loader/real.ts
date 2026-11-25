@@ -65,11 +65,8 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     },
   }
   return async (folder, entries, signal) => {
-    if (folder.kind === "yours") {
-      const pointed = await sdk.point(folder.path)
-      if (pointed.kind === "refused") return pointed
-    }
-    if (entries.length === 0) return { kind: "built", modules: new Map() }
+    const notes = folder.kind === "yours" ? await sdk.point(folder.path) : []
+    if (entries.length === 0) return { kind: "built", modules: new Map(), notes }
     const root = folder.path
     Reflect.set(globalThis, Symbol.for(HELD), sdk.modules)
     const name = Bun.hash(root).toString(36)
@@ -92,6 +89,6 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       }
     }
     await sweep(into, new Set(built.outputs.map((output) => output.path)))
-    return { kind: "built", modules }
+    return { kind: "built", modules, notes }
   }
 }

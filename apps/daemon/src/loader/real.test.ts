@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -147,7 +147,7 @@ describe("the real build", () => {
     expect([shelf?.marker === sdk.defineToolkit, await readFile(join(root, "code/tsconfig.json"), "utf8")]).toEqual([true, yours])
   })
 
-  test("an SDK carried beside the daemon that is not the one it was built with refuses your folder before anything of it is built", async () => {
+  test("an SDK carried beside the daemon that is not the one it was built with does not decide the load: your folder builds against the daemon's tend, and the build says what happened", async () => {
     const root = await scratch()
     const entry = join(root, "code/toolkits/shelf.ts")
     await writeFile(entry, TOOL)
@@ -156,7 +156,21 @@ describe("the real build", () => {
     await writeFile(join(root, "app/code/tsconfig.json"), "{}\n")
     const carried: HeldSdk = { kind: "carried", root: join(root, "app/code"), digest: "another" }
     const answer = await realBuild(join(root, "builds"), { ...SDK, point: pointsAt(realWorld().files, carried) })({ kind: "yours", path: join(root, "code") }, [entry], never)
-    expect([answer.kind === "refused" ? answer.why : answer.kind, await readdir(join(root, "builds")).catch(() => [])]).toEqual([expect.stringContaining(`the SDK carried in ${join(root, "app/code")} is not the one this daemon was built with`), []])
+    expect(answer.kind === "built" ? [answer.modules.has(entry), answer.notes] : answer).toEqual([true, [expect.stringContaining(`the SDK carried in ${join(root, "app/code")} is not the one this daemon was built with`)]])
+  })
+
+  test("a folder of yours Tend may not write in loads as it did, and the build says it could not be readied for tests", async () => {
+    const root = await scratch()
+    const entry = join(root, "code/toolkits/shelf.ts")
+    await writeFile(entry, TOOL)
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts."))
+    await chmod(join(root, "code"), 0o555)
+    try {
+      const answer = await realBuild(join(root, "builds"), SDK)({ kind: "yours", path: join(root, "code") }, [entry], never)
+      expect(answer.kind === "built" ? [answer.modules.has(entry), answer.notes] : answer).toEqual([true, [expect.stringMatching(/^your folder could not be readied for tests: /)]])
+    } finally {
+      await chmod(join(root, "code"), 0o755)
+    }
   })
 
   test("a tool in a folder of its own is built from its index.ts with the files beside it, and answered under that path", async () => {

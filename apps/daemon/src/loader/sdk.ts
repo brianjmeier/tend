@@ -1,19 +1,21 @@
-import type { Files } from "../../../../packages/world/src/index"
+import { thrownWords, type Files } from "../../../../packages/world/src/index"
 import { sdkDigest } from "../../../pack/src/index"
 
 export type HeldSdk = { readonly kind: "tree"; readonly root: string } | { readonly kind: "carried"; readonly root: string; readonly digest: string }
 
-export type Pointed = { readonly kind: "ready" } | { readonly kind: "refused"; readonly why: string }
-
-export type Point = (folder: string) => Promise<Pointed>
+export type Point = (folder: string) => Promise<readonly string[]>
 
 export const MACHINE_PART = ".tend"
 
-export const POINTER_TEXT = `${JSON.stringify({ extends: `./${MACHINE_PART}/sdk/tsconfig.json`, include: ["toolkits", "roles"] }, null, 2)}\n`
+const EXTENDED = `./${MACHINE_PART}/sdk/tsconfig.json`
+
+export const POINTER_TEXT = `${JSON.stringify({ extends: EXTENDED, include: ["toolkits", "roles"] }, null, 2)}\n`
+
+export const NOT_EXTENDED = `your tsconfig.json does not extend ${EXTENDED}, so a test in your folder may type-check and run against another SDK than the one that loads it`
+
+const EXTENDS = /"extends"\s*:\s*(\[[^\]]*)?"\.\/\.tend\/sdk\/tsconfig\.json"/
 
 const IGNORED = "*\n"
-
-const READY: Pointed = { kind: "ready" }
 
 const decoder = new TextDecoder()
 
@@ -23,7 +25,7 @@ const mismatch = async (files: Files, held: HeldSdk): Promise<string | null> => 
   if (held.kind === "tree") return null
   const found = await sdkDigest(files, held.root).catch(() => null)
   if (found === held.digest) return null
-  return `the SDK carried in ${held.root} is not the one this daemon was built with, so your folder is not loaded: a test in it would run against another SDK than the one that loads it`
+  return `the SDK carried in ${held.root} is not the one this daemon was built with, so ${MACHINE_PART}/sdk is not set and a test in your folder cannot run: install Tend again`
 }
 
 const linked = async (files: Files, link: string, root: string): Promise<void> => {
@@ -40,22 +42,33 @@ const ignored = async (files: Files, path: string): Promise<void> => {
   if (there !== IGNORED) await files.writeAtomic(path, encoder.encode(IGNORED))
 }
 
-const pointer = async (files: Files, part: string, path: string): Promise<void> => {
-  if ((await files.kind(path)).kind !== "missing") return
+const pointer = async (files: Files, part: string, path: string): Promise<readonly string[]> => {
+  if ((await files.kind(path)).kind !== "missing") return EXTENDS.test(decoder.decode(await files.read(path))) ? [] : [NOT_EXTENDED]
   const made = `${part}/tsconfig.json.new`
   await files.writeAtomic(made, encoder.encode(POINTER_TEXT))
   if ((await files.placeNew(made, path)).kind === "taken") await files.remove(made)
+  return []
+}
+
+const readied = async (files: Files, held: HeldSdk, folder: string): Promise<readonly string[]> => {
+  const part = `${folder}/${MACHINE_PART}`
+  const why = await mismatch(files, held)
+  if (why !== null) {
+    await files.remove(`${part}/sdk`)
+    return [why]
+  }
+  await linked(files, `${part}/sdk`, held.root)
+  await ignored(files, `${part}/.gitignore`)
+  return pointer(files, part, `${folder}/tsconfig.json`)
 }
 
 export const pointsAt =
   (files: Files, held: HeldSdk): Point =>
   async (folder) => {
-    if (folder === held.root || folder.startsWith(`${held.root}/`)) return READY
-    const why = await mismatch(files, held)
-    if (why !== null) return { kind: "refused", why }
-    const part = `${folder}/${MACHINE_PART}`
-    await linked(files, `${part}/sdk`, held.root)
-    await ignored(files, `${part}/.gitignore`)
-    await pointer(files, part, `${folder}/tsconfig.json`)
-    return READY
+    if (folder === held.root || folder.startsWith(`${held.root}/`)) return []
+    try {
+      return await readied(files, held, folder)
+    } catch (error) {
+      return [`your folder could not be readied for tests: ${thrownWords(error)}`]
+    }
   }

@@ -25,8 +25,20 @@ describe("your folder, as the settings page says it", () => {
     ])
   })
 
+  test("loaded with words beside it, it says them after Loaded, and still names what came from it", () => {
+    const view = read({ kind: "current", from: "here", notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json", "the SDK carried in /code is not this daemon's"], folder: FOLDER, roles: roles("lighter"), toolkits: [] })
+    expect(view).toEqual({
+      tone: "noted",
+      words: "Loaded, but your tsconfig.json does not extend ./.tend/sdk/tsconfig.json; and the SDK carried in /code is not this daemon's.",
+      lines: [
+        { label: "Roles from your folder", names: "lighter" },
+        { label: "Toolkits from your folder", names: "none" },
+      ],
+    })
+  })
+
   test("loaded, it names the roles and toolkits that came from it, none when one kind is missing; loaded with nothing in it, it says so", () => {
-    expect([read({ kind: "current", from: "here", folder: FOLDER, roles: roles("greeter", "lighter"), toolkits: [] }), read({ kind: "current", from: "here", folder: FOLDER, roles: [], toolkits: [] })]).toEqual([
+    expect([read({ kind: "current", from: "here", notes: [], folder: FOLDER, roles: roles("greeter", "lighter"), toolkits: [] }), read({ kind: "current", from: "here", notes: [], folder: FOLDER, roles: [], toolkits: [] })]).toEqual([
       {
         tone: "quiet",
         words: "Loaded.",
@@ -67,8 +79,8 @@ describe("your folder, as the settings page says it", () => {
     expect([
       read({ kind: "unnamed", from: "handed" }),
       read({ kind: "loading", from: "handed", folder: FOLDER }),
-      read({ kind: "current", from: "handed", folder: FOLDER, roles: roles("lighter"), toolkits: [] }),
-      read({ kind: "current", from: "handed", folder: FOLDER, roles: [], toolkits: [] }),
+      read({ kind: "current", from: "handed", notes: [], folder: FOLDER, roles: roles("lighter"), toolkits: [] }),
+      read({ kind: "current", from: "handed", notes: [], folder: FOLDER, roles: [], toolkits: [] }),
       read({ kind: "refused", from: "handed", folder: FOLDER, why, roles: [], toolkits: [], shipped }),
     ]).toEqual([
       { tone: "quiet", words: "Nothing is handed from the machine you sit at.", lines: [] },

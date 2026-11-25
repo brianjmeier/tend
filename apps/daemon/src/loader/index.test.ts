@@ -59,7 +59,7 @@ const fakeBuild = (files: Files): Builds => {
           return { kind: "refused", why: `${entry}: ${(error as Error).message}` }
         }
       }
-      return { kind: "built", modules }
+      return { kind: "built", modules, notes: [] }
     } finally {
       running -= 1
     }
@@ -119,7 +119,7 @@ describe("the loader", () => {
   test("starts with the registry loadRegistry answers for the same code", async () => {
     const stop = new AbortController()
     const world = realWorld()
-    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))) }), async () => [ACCEPTANCE], [], stop.signal)
+    const loaded = await loadCode(world, async (_code, entries) => ({ kind: "built", modules: new Map(await Promise.all(entries.map(async (entry) => [entry, await import(entry)] as const))), notes: [] }), async () => [ACCEPTANCE], [], stop.signal)
     stop.abort()
     const direct = await loadRegistry(world.files, (path) => import(path), [ACCEPTANCE], [])
     if (loaded.kind === "refused" || direct.kind === "refused") throw new Error("the acceptance code did not load")
@@ -524,10 +524,10 @@ describe("the loader asks which folders on every beat", () => {
 
 describe("your folder's .tend, which is this machine's alone", () => {
   test("another daemon setting the link in .tend, and .tend's other files, cost no build: the loader never watches .tend", async () => {
-    const { files, clock, builds, code, stop } = await planted({ "/mine/toolkits/lamp.ts": toolkitFile("lamp", ["light"], null), "/mine/tsconfig.json": "{}\n" }, [], ["/code", "/mine"])
+    const { files, clock, builds, code, stop } = await planted({ "/mine/toolkits/lamp.ts": toolkitFile("lamp", ["light"], null), "/mine/tsconfig.json": `{ "extends": "./.tend/sdk/tsconfig.json" }\n` }, [], ["/code", "/mine"])
     await beat(clock)
     const before = builds.seen.length
-    expect(await pointsAt(files, { kind: "tree", root: "/another/checkout" })("/mine")).toEqual({ kind: "ready" })
+    expect(await pointsAt(files, { kind: "tree", root: "/another/checkout" })("/mine")).toEqual([])
     for (let beats = 0; beats < 3; beats += 1) await beat(clock)
     stop.abort()
     expect([builds.seen.length, await files.kind("/mine/.tend/sdk"), code.state().kind]).toEqual([before, { kind: "symlink", to: "/another/checkout" }, "current"])

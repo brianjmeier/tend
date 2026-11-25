@@ -68,6 +68,8 @@ type Seen = {
   readonly mistyped: Ran
   readonly expectedWrong: Ran
   readonly swapped: unknown
+  readonly unlinked: string
+  readonly swappedRun: Ran
 }
 
 const ran = async (cmd: readonly string[], cwd: string, env: Readonly<Record<string, string | undefined>>): Promise<Ran> => {
@@ -137,11 +139,13 @@ const told = async (root: string): Promise<Seen> => {
 
     await appendFile(`${code}/packages/tend/src/answers.ts`, "\n")
     await writeFile(`${own}/roles/lighter.ts`, `${LIGHTER}\n`)
-    const swapped = await yoursOnceIt((read) => kindOf(read) === "refused" && JSON.stringify(read).includes("the SDK carried in"))
+    const swapped = await yoursOnceIt((read) => kindOf(read) === "current" && JSON.stringify(read).includes("the SDK carried in"))
+    const unlinked = await readlink(`${own}/.tend/sdk`).then(() => "linked", () => "unlinked")
+    const swappedRun = await testRun()
 
     daemon.kill("SIGTERM")
     await daemon.exited
-    return { code, own, listed, pointer, link, git, yours: current, typed, ran: tested, mistyped, expectedWrong, swapped }
+    return { code, own, listed, pointer, link, git, yours: current, typed, ran: tested, mistyped, expectedWrong, swapped, unlinked, swappedRun }
   } finally {
     daemon.kill("SIGKILL")
   }
@@ -186,6 +190,8 @@ describe("the tracer: a toolkit in a folder outside the tree type-checks and run
     expect([seen.expectedWrong.code, seen.expectedWrong.said]).toEqual([1, expect.stringContaining(" 1 fail")])
   })
 
-  test("an SDK in the code folder that is not the one the daemon was compiled with refuses your folder in words", () => {
-    expect(seen.swapped).toMatchObject({ kind: "refused", why: expect.stringContaining(`the SDK carried in ${seen.code} is not the one this daemon was built with`) })
-  })})
+  test("an SDK in the code folder that is not the one the daemon was compiled with does not decide the load: your folder stays loaded with the words beside it, .tend/sdk is removed, and the test cannot reach the SDK at all", () => {
+    expect(seen.swapped).toMatchObject({ kind: "current", roles: ["lighter"], notes: [`the SDK carried in ${seen.code} is not the one this daemon was built with, so .tend/sdk is not set and a test in your folder cannot run: install Tend again`] })
+    expect([seen.unlinked, seen.swappedRun.code, seen.swappedRun.said]).toEqual(["unlinked", 1, expect.stringContaining("Cannot find package 'tend'")])
+  })
+})

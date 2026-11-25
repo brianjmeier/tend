@@ -2,7 +2,7 @@ import type { FolderNames, YourFolder } from "../../protocol/src/index"
 
 export type YourFolderReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly folder: YourFolder } | { readonly kind: "refused"; readonly why: string }
 
-export type YourFolderTone = "quiet" | "working" | "refused"
+export type YourFolderTone = "quiet" | "noted" | "working" | "refused"
 
 export type YourFolderLine = { readonly label: string; readonly names: string }
 
@@ -26,6 +26,7 @@ const stillRunning = (names: FolderNames): readonly YourFolderLine[] => (holdsNo
 const namedView = (folder: Exclude<YourFolder, { readonly kind: "unnamed" }>, loading: string): YourFolderView => {
   if (folder.kind === "loading") return { tone: "working", words: loading, lines: [] }
   if (folder.kind === "refused") return { tone: "refused", words: `Refused: ${folder.why}`, lines: [...stillRunning(folder), ownStillRunning(folder.shipped)] }
+  if (folder.notes.length > 0) return { tone: "noted", words: `Loaded, but ${folder.notes.join("; and ")}.`, lines: holdsNothing(folder) ? [] : linesOf(folder, "Roles from your folder", "Toolkits from your folder") }
   if (holdsNothing(folder)) return { tone: "quiet", words: "Loaded, and it holds no toolkit or role yet.", lines: [] }
   return { tone: "quiet", words: "Loaded.", lines: linesOf(folder, "Roles from your folder", "Toolkits from your folder") }
 }

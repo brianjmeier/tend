@@ -145,7 +145,7 @@ describe("the tracer: the daemon is told where your folder is", () => {
   })
 
   test("the machine answers what came from your folder: nothing named, then its role and toolkit by name, then nothing named again", () => {
-    expect([seen.yoursBefore, seen.yoursAfter, seen.yoursCleared]).toEqual([{ kind: "unnamed", from: "here" }, { kind: "current", from: "here", folder: `${root}/own`, roles: ["lighter"], toolkits: ["Lamp"] }, { kind: "unnamed", from: "here" }])
+    expect([seen.yoursBefore, seen.yoursAfter, seen.yoursCleared]).toEqual([{ kind: "unnamed", from: "here" }, { kind: "current", from: "here", notes: [], folder: `${root}/own`, roles: ["lighter"], toolkits: ["Lamp"] }, { kind: "unnamed", from: "here" }])
   })
 
   test("a file written for an older Tend, lacking a field every role has, refuses your folder in words naming the file and the field; what ran from it and the shipped folder still runs", () => {

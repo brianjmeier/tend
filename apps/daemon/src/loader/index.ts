@@ -4,7 +4,7 @@ import type { ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { entries, foldersOf, holdsCode, loadRegistry, type CameFrom, type Folder, type Registry } from "../registry/index"
 
-export type FolderState = { readonly folder: Folder; readonly kind: "current" } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
+export type FolderState = { readonly folder: Folder; readonly kind: "current"; readonly notes: readonly string[] } | { readonly folder: Folder; readonly kind: "refused"; readonly why: string }
 
 export type FolderLine = FolderState & { readonly holds: FolderNames; readonly toolkits: readonly ToolkitId[] }
 
@@ -20,7 +20,7 @@ export type Code = {
   watch(heard: (registry: Registry) => void, signal: AbortSignal): void
 }
 
-type Built = { readonly kind: "built"; readonly modules: ReadonlyMap<string, unknown> } | { readonly kind: "refused"; readonly why: string }
+type Built = { readonly kind: "built"; readonly modules: ReadonlyMap<string, unknown>; readonly notes: readonly string[] } | { readonly kind: "refused"; readonly why: string }
 
 export type Build = (folder: Folder, entries: readonly string[], signal: AbortSignal) => Promise<Built>
 
@@ -104,6 +104,8 @@ const joinedWith = async (files: World["files"], before: ReadonlyMap<string, unk
   }
 }
 
+const notesOf = (built: Built): readonly string[] => (built.kind === "built" ? built.notes : [])
+
 const attempt = async (files: World["files"], build: Build, paths: readonly string[], provided: readonly Toolkit[], signal: AbortSignal): Promise<Attempt> => {
   const builds: { readonly folder: Folder; readonly built: Built }[] = []
   for (const folder of foldersOf(paths)) {
@@ -116,14 +118,14 @@ const attempt = async (files: World["files"], build: Build, paths: readonly stri
   if (joined.kind === "refused") return joined
   const alone = joined.served
   const joinedPaths = [shipped.folder.path]
-  const folders: FolderState[] = [{ folder: shipped.folder, kind: "current" }]
+  const folders: FolderState[] = [{ folder: shipped.folder, kind: "current", notes: notesOf(shipped.built) }]
   for (const { folder, built } of yours) {
     const tried = await joinedWith(files, joined.modules, built, [...joinedPaths, folder.path], provided)
     if (tried.kind === "refused") folders.push({ folder, kind: "refused", why: tried.why })
     if (tried.kind === "loaded") {
       joined = tried
       joinedPaths.push(folder.path)
-      folders.push({ folder, kind: "current" })
+      folders.push({ folder, kind: "current", notes: notesOf(built) })
     }
   }
   return { kind: "joined", joined: { served: joined.served, alone, folders } }

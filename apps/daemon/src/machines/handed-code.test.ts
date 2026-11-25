@@ -48,7 +48,7 @@ const gated = (files: Files): Gate => {
       const spec = JSON.parse(new TextDecoder().decode(await files.read(entry))) as { readonly role: string }
       modules.set(entry, { default: defineRole({ id: spec.role, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } }) })
     }
-    return { kind: "built", modules }
+    return { kind: "built", modules, notes: [] }
   }
   return {
     build,

@@ -1138,6 +1138,7 @@
   "code.yours": {
     "kind": "current",
     "from": "handed",
+    "notes": [],
     "folder": "/Users/you/tend-code",
     "roles": [
       "lighter"
