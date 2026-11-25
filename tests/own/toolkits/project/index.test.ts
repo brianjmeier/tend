@@ -119,6 +119,16 @@ describe("project.plan, the planner's plan handed in", () => {
     expect([answer, builders(), last === undefined ? null : pressIn(last.view as View)?.input]).toEqual([{ kind: "done", done: { asked: ASKED_FIRST } }, [], { what: approvalOf(PLAN, changed) }] as never)
   })
 
+  test("what the project keeps of a planner's tickets is gone once that planner ends", async () => {
+    const { g, planner: started, plan, approve } = await projectGarden()
+    await plan(PLAN, TICKETS)
+    await approve()
+    await plan(PLAN, TICKETS)
+    const kept = await g.keys("project")
+    await g.leave(started)
+    expect([kept.length, await g.keys("project")]).toEqual([1, []])
+  })
+
   test("a plan with no tickets is refused in words, and nothing is put up", async () => {
     const { g, planner: started, plan } = await projectGarden()
     expect([kindOf(await plan(PLAN, [])), g.record().draws.filter((one) => one.on === started)]).toEqual([`invalid: ${NO_TICKETS}`, []])
