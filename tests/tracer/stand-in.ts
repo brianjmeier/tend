@@ -2,6 +2,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 
 import { lines } from "../../packages/programs/src/lines"
+import { SKILL_ASKED, skillFile, skillSaid } from "../../packages/programs/src/stand-in-kit"
 
 type Flags = {
   readonly listing: boolean
@@ -11,6 +12,8 @@ type Flags = {
   readonly hooks: readonly Hooked[]
   readonly prompts: boolean
   readonly builtIn: boolean
+  readonly guidance: string
+  readonly plugins: string | null
 }
 
 type Hooked = { readonly matcher: RegExp; readonly command: string; readonly args: readonly string[]; readonly timeoutMs: number; readonly blocks: boolean }
@@ -98,7 +101,7 @@ const flagsOf = (args: readonly string[]): Flags => {
   if (seen.has("--settings") !== seen.has("--dangerously-skip-permissions")) refuse("the permission prompts are skipped exactly when a hook is set")
   if (seen.has("--permission-prompt-tool") && seen.get("--permission-prompt-tool") !== "stdio") refuse("the permission prompt tool is stdio")
   if (seen.has("--tools") && seen.get("--tools") !== "") refuse("--tools is given only as the empty list, offering no built-in tool")
-  return { listing: seen.has(LISTING), mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null), prompts: seen.get("--permission-prompt-tool") === "stdio", builtIn: !seen.has("--tools") }
+  return { listing: seen.has(LISTING), mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null), prompts: seen.get("--permission-prompt-tool") === "stdio", builtIn: !seen.has("--tools"), guidance: seen.get("--append-system-prompt") ?? "", plugins: seen.get("--plugin-dir") ?? null }
 }
 
 const hooksOf = (settings: string | null): readonly Hooked[] => {
@@ -435,6 +438,8 @@ const main = async (): Promise<void> => {
     if (mcpProxyCall !== null) return calledMcpProxy(mcpProxyCall[1]!, mcpProxyCall[2]!)
     const give = GIVE.exec(text.trim())
     if (give !== null) return gave(give[1]!, give[2]!)
+    const skill = SKILL_ASKED.exec(text.trim())?.[1] ?? null
+    if (skill !== null) return skillSaid(skill, flags.guidance, skillFile(flags.builtIn && flags.plugins !== null ? `${flags.plugins}/skills/${skill}` : null))
     const offered = flags.builtIn || UNOFFERED.test(text.trim())
     const edit = EDIT.exec(text.trim().replace(UNOFFERED, ""))
     if (edit !== null) return offered ? edited(edit[1]!, edit[2]!, edit[3]!) : `I hold no tool that edits files, so I did not edit ${edit[1]!}.`

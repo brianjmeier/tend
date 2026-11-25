@@ -280,7 +280,13 @@ describe("Pi launched through the world", () => {
   test("for a role that holds none of its program's own tools, leaves out Pi's built-in tools, as its --help documents --no-builtin-tools, and keeps Tend's add-on, which registers Tend's tools and sends every other call to the gate", async () => {
     const none = await launchedOn(fake(), plan({ programTools: "none" }))
     const all = await launchedOn(fake(), plan({}))
-    expect([none.args.includes("--no-builtin-tools"), all.args.includes("--no-builtin-tools"), flag(none.args, "--extension")]).toEqual([true, false, ["/runs/run-1/tend.ts"]])
+    expect([none.args.includes("--no-builtin-tools"), all.args.includes("--no-builtin-tools"), flag(none.args, "--extension")[0]]).toEqual([true, false, "/runs/run-1/tend.ts"])
+  })
+
+  test("for a role that holds none of its program's own tools, loads no extension of the person's and none of Pi's built-in ones but Tend's add-on and Pi's mcp extension, which connects the server the add-on registers, as Pi's --help documents --no-extensions keeping explicit ones", async () => {
+    const none = await launchedOn(fake(), plan({ programTools: "none" }))
+    const all = await launchedOn(fake(), plan({ programTools: "all" }))
+    expect([none.args.includes("--no-extensions"), flag(none.args, "--extension"), all.args.includes("--no-extensions"), flag(all.args, "--extension")]).toEqual([true, ["/runs/run-1/tend.ts", "builtin:mcp"], false, ["/runs/run-1/tend.ts"]])
   })
 
   test("its first events say what was launched and the conversation it opens, the one named on its command line", async () => {

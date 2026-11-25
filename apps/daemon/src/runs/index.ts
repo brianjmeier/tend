@@ -80,6 +80,8 @@ const CREDENTIAL_BYTES = 32
 
 const briefed = (brief: string): readonly string[] => (brief.trim() === "" ? [] : [`Your brief: ${brief}`])
 
+const skillInWords = (skill: Skill): string => `Your skill ${skill.name}, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${skill.body}`
+
 export const runs = (options: RunsOptions): Runs => {
   const { world, adapters, machine, entries, scope, report, under, socket, helper, opened, fresh } = options
   const records: RunRecord[] = []
@@ -120,8 +122,8 @@ export const runs = (options: RunsOptions): Runs => {
     return {
       cwd,
       folder: await folderOf(run),
-      guidance: { items: [...guidance.items, ...briefed(launching.brief)] },
-      skills: launching.skills,
+      guidance: { items: [...guidance.items, ...briefed(launching.brief), ...(launching.programTools === "none" ? launching.skills.map(skillInWords) : [])] },
+      skills: launching.programTools === "none" ? [] : launching.skills,
       route: launching.route,
       ...helpers(token, program),
       resume: resumeOf(going),

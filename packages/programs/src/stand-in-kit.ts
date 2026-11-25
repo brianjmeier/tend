@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs"
+
 import { lines } from "./lines"
 
 export type Fields = { readonly [key: string]: unknown }
@@ -17,6 +19,18 @@ export const SHELF = /\bput (.+) on the shelf\b/i
 export const UNOFFERED = /\bthough it is not offered\b/i
 
 export const ASKS = /\bask the person\b/i
+
+export const SKILL_ASKED = /^say what your skill (\S+) says$/i
+
+export const skillFile = (folder: string | null): string | null => (folder !== null && existsSync(`${folder}/SKILL.md`) ? readFileSync(`${folder}/SKILL.md`, "utf8") : null)
+
+const lastLineOf = (text: string): string => text.trim().split("\n").at(-1) ?? ""
+
+export const skillSaid = (name: string, guidance: string, opened: string | null): string => {
+  const at = guidance.indexOf(`Your skill ${name}, in full:`)
+  const text = at < 0 ? opened : guidance.slice(at).split("\n\nYour skill ")[0]!.split("\n\nTend's tools are at")[0]!
+  return text === null ? `I hold no tool that opens skills, so I did not read my skill ${name}.` : `My skill ${name} says: ${lastLineOf(text)}`
+}
 
 export const refuserFor = (who: string) => (why: string): never => {
   process.stderr.write(`stand-in ${who}: ${why}\n`)

@@ -23,6 +23,8 @@ export const ADD_ON = "tend.ts"
 
 export const ADD_ON_PATIENCE_MS = 150_000
 
+const HOLDING_NONE = ["--no-extensions", "--extension", "builtin:mcp", "--no-builtin-tools"]
+
 export const toolsAt = (server: string): string => `\`mcp__${server}__<tool>\``
 
 export type Prepared = {
@@ -183,7 +185,7 @@ export const launchArgs = (plan: LaunchPlan, server: string, prepared: Prepared)
   renderGuidance(plan.guidance, toolsAt(server)),
   "--extension",
   prepared.addOn,
-  ...(plan.programTools === "none" ? ["--no-builtin-tools"] : []),
+  ...(plan.programTools === "none" ? HOLDING_NONE : []),
   ...prepared.skills.flatMap((folder) => ["--skill", folder]),
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),
   ...(plan.route.effort === null ? [] : ["--thinking", plan.route.effort]),

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { chmod, cp, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { RoleId, startedBy, type Answer, type TendyId, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
@@ -31,13 +32,17 @@ export default defineToolkit({
 })
 `
 
-const READER = `import { defineRole } from "tend"
+const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
+
+const SKILL_LINE = "Read only the lines you are asked about."
+
+const readerRole = (id: string): string => `import { defineRole } from "tend"
 
 export default defineRole({
-  id: "reader",
+  id: "${id}",
   tools: ["shelf.put", "shelf.peek"],
   listens: [],
-  skills: [],
+  skills: [{ name: "reading", description: "How you read.", body: "${SKILL_LINE}" }],
   settings: [],
   secrets: [],
   board: "board.garden",
@@ -48,14 +53,27 @@ export default defineRole({
 })
 `
 
+const launcher = (standIn: string): string => `#!/bin/sh
+printf '%s\\n' "$@" > args
+exec "${process.execPath}" "${standIn}" "$@"
+`
+
+const RAN_IN = (root: string): string => `#!/bin/sh
+printf '%s\\n' "$PWD" >> "${root}/codex-ran-in"
+exit 1
+`
+
 const WALLED = "Tend's gate refused this call: this Tendy's role, reader, holds none of its program's own tools, so the command `touch walled` did not run: it calls only Tend's tools, and this stands until its role changes"
 
 type Seen = {
   readonly reader: readonly TranscriptRow[]
   readonly builder: readonly TranscriptRow[]
+  readonly piReader: readonly TranscriptRow[]
+  readonly piReaderArgs: readonly string[]
+  readonly codexInWork: readonly string[]
   readonly readerArgs: readonly string[]
   readonly builderArgs: readonly string[]
-  readonly made: { readonly hidden: boolean; readonly walled: boolean; readonly byBuilder: boolean }
+  readonly made: { readonly piHidden: boolean; readonly hidden: boolean; readonly walled: boolean; readonly byBuilder: boolean }
 }
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
@@ -69,16 +87,23 @@ const held = async (root: string): Promise<Seen> => {
   await rm(`${code}/toolkits/safety-review.ts`)
   await rm(`${code}/roles/safety-reviewer.ts`)
   await writeFile(`${code}/toolkits/gatekeeper.ts`, LETS_ALL_IN)
-  await writeFile(`${code}/roles/reader.ts`, READER)
+  await writeFile(`${code}/roles/reader.ts`, readerRole("reader"))
+  await writeFile(`${code}/roles/pi-reader.ts`, readerRole("pi-reader"))
   await writeFile(program, PROGRAM)
-  await chmod(program, 0o755)
+  await writeFile(`${root}/pi`, launcher(PI_STAND_IN))
+  await writeFile(`${root}/codex`, RAN_IN(root))
+  for (const one of [program, `${root}/pi`, `${root}/codex`]) await chmod(one, 0o755)
   const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", code, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const first = await lines(daemon.stdout).next()
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
     const send = sender(socket)
     const app = await readFile(`${under}/credentials/app`, "utf8")
-    await programmed(socket, app, standingIn(program, ["local"]))
+    const claude = standingIn(program, ["local"])
+    await programmed(socket, app, {
+      programs: [...claude.programs, { name: "codex", kind: "codex", machine: "local", executable: `${root}/codex` }, { name: "pi", kind: "pi", machine: "local", executable: `${root}/pi` }],
+      ladders: [{ name: "pi-readers", programs: ["codex", "pi"], serves: ["pi-reader"] }, ...claude.ladders],
+    })
     const { until } = await waiting(socket, app, AbortSignal.timeout(50_000))
     const home = ((await send("POST", "/v1/rpc/tendies.list", app, {})).body as readonly TendyLine[]).find((tendy) => tendy.parent === null)!
     const started = async (role: string): Promise<TendyId> => {
@@ -89,6 +114,7 @@ const held = async (root: string): Promise<Seen> => {
     }
     const reader = await started("reader")
     const builder = await started("builder")
+    const piReader = await started("pi-reader")
     const rows = async (tendy: TendyId): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy, at: null })).body as TranscriptPage).rows.map((one) => one.row)
     const agentRows = async (tendy: TendyId): Promise<number> => (await rows(tendy)).filter((row) => row.kind === "agent").length
     const turn = async (tendy: TendyId, words: string, id: string): Promise<void> => {
@@ -100,13 +126,19 @@ const held = async (root: string): Promise<Seen> => {
     await turn(reader, "run `touch walled` though it is not offered", "say-walled")
     await turn(reader, "put jam on the shelf", "say-shelf")
     await turn(builder, "run `touch by-builder`", "say-builder")
+    await turn(reader, "say what your skill reading says", "say-skill")
+    await turn(piReader, "say what your skill reading says", "say-pi-skill")
+    await turn(piReader, "run `touch pi-hidden`", "say-pi-hidden")
     const argsOf = async (tendy: TendyId): Promise<readonly string[]> => (await readFile(`${under}/work/${tendy}/args`, "utf8")).split("\n").slice(0, -1)
     const seen: Seen = {
       reader: await rows(reader),
       builder: await rows(builder),
+      piReader: await rows(piReader),
+      piReaderArgs: await argsOf(piReader),
+      codexInWork: (await readFile(`${root}/codex-ran-in`, "utf8").catch(() => "")).split("\n").filter((folder) => folder.startsWith(`${under}/work/`)),
       readerArgs: await argsOf(reader),
       builderArgs: await argsOf(builder),
-      made: { hidden: await exists(`${under}/work/${reader}/hidden`), walled: await exists(`${under}/work/${reader}/walled`), byBuilder: await exists(`${under}/work/${builder}/by-builder`) },
+      made: { piHidden: await exists(`${under}/work/${piReader}/pi-hidden`), hidden: await exists(`${under}/work/${reader}/hidden`), walled: await exists(`${under}/work/${reader}/walled`), byBuilder: await exists(`${under}/work/${builder}/by-builder`) },
     }
     daemon.kill("SIGTERM")
     await daemon.exited
@@ -150,6 +182,21 @@ describe("the tracer: a role that holds none of its program's own tools", () => 
 
   test("its Tend tools still run", () => {
     expect([tools(seen.reader), said(seen.reader)[2]]).toEqual([[["command", "blocked"], ["shelf.put", "done"]], "I put jam on the shelf."])
+  })
+
+  test("it has its skill's words without any tool of its program's: they come in its guidance, and no skill folder is handed to open", () => {
+    expect([said(seen.reader)[3], after(seen.readerArgs, "--plugin-dir")]).toEqual([`My skill reading says: ${SKILL_LINE}`, []])
+  })
+
+  test("a ladder whose first rung is a program that cannot hold none starts it on the next rung that can, on Pi without Pi's built-in tools or any extension but Tend's add-on and Pi's mcp, with its skill's words and no skill folder", () => {
+    expect([seen.codexInWork, seen.piReaderArgs.includes("--no-builtin-tools") && seen.piReaderArgs.includes("--no-extensions"), after(seen.piReaderArgs, "--extension").slice(1), after(seen.piReaderArgs, "--skill"), said(seen.piReader), seen.made.piHidden]).toEqual([
+      [],
+      true,
+      ["builtin:mcp"],
+      [],
+      [`My skill reading says: ${SKILL_LINE}`, "I hold no tool that runs commands, so I did not run `touch pi-hidden`."],
+      false,
+    ])
   })
 
   test("the same command by a Builder, whose role holds all, is judged by the supervisor as before and runs", () => {

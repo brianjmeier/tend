@@ -1,10 +1,13 @@
 #!/usr/bin/env bun
 import { lines } from "../lines"
-import { ASKS, COMMAND, isFields, refuserFor, UNOFFERED, type Fields } from "../stand-in-kit"
+import { ASKS, COMMAND, isFields, refuserFor, SKILL_ASKED, skillFile, skillSaid, UNOFFERED, type Fields } from "../stand-in-kit"
 
 const VALUED = new Set(["--mode", "--append-system-prompt", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
 const REQUIRED = ["--mode", "--append-system-prompt", "--extension", "--session-id"]
 const NO_BUILT_IN = "--no-builtin-tools"
+const NO_EXTENSIONS = "--no-extensions"
+const SWITCHES = new Set([NO_BUILT_IN, NO_EXTENSIONS])
+const MCP_EXTENSION = "builtin:mcp"
 const LISTING = "--no-session"
 const LISTING_ARGS = ["--mode", "rpc", LISTING, "--no-context-files", "--no-skills"]
 const MODELS = [
@@ -40,16 +43,23 @@ const answerModels = async (): Promise<void> => {
 }
 
 const handed: string[] = []
+const extensions: string[] = []
 
 const flagsOf = (args: readonly string[]): Map<string, string> => {
   const seen = new Map<string, string>()
-  for (let at = 0; at < args.length; at += args[at] === NO_BUILT_IN ? 1 : 2) {
+  for (let at = 0; at < args.length; at += SWITCHES.has(args[at] ?? "") ? 1 : 2) {
     const flag = args[at] ?? ""
-    const value = flag === NO_BUILT_IN ? "" : args[at + 1]
-    if ((flag !== NO_BUILT_IN && !VALUED.has(flag)) || value === undefined) refuse(`Pi takes no ${JSON.stringify(flag)} here`)
+    const value = SWITCHES.has(flag) ? "" : args[at + 1]
+    if ((!SWITCHES.has(flag) && !VALUED.has(flag)) || value === undefined) refuse(`Pi takes no ${JSON.stringify(flag)} here`)
     if (flag === "--skill") handed.push(value!)
-    else seen.set(flag, value!)
+    if (flag === "--extension") extensions.push(value!)
+    seen.set(flag, value!)
   }
+  const files = extensions.filter((one) => !one.startsWith("builtin:"))
+  if (files.length !== 1) refuse(`Pi here takes one extension file, Tend's add-on, not ${JSON.stringify(files)}`)
+  if (extensions.some((one) => one.startsWith("builtin:") && one !== MCP_EXTENSION)) refuse(`the only built-in extension Pi here loads is ${MCP_EXTENSION}`)
+  if (seen.has(NO_EXTENSIONS) && !extensions.includes(MCP_EXTENSION)) refuse(`with ${NO_EXTENSIONS}, the servers an extension registers connect only when ${MCP_EXTENSION} is named`)
+  seen.set("--extension", files[0]!)
   for (const flag of REQUIRED) if (!seen.has(flag)) refuse(`${flag} is missing`)
   if (seen.get("--mode") !== "rpc") refuse("the mode is rpc")
   return seen
@@ -178,6 +188,12 @@ const main = async (): Promise<void> => {
     messages += 1
     const call = `call_stand_in_${calls}`
     const input = { command: COMMAND.exec(message)?.[1] ?? "true" }
+    const skill = SKILL_ASKED.exec(message.trim())?.[1] ?? null
+    if (skill !== null) {
+      const folder = flags.has(NO_BUILT_IN) ? null : (handed.find((one) => one.split("/").at(-1) === skill) ?? null)
+      written(`stand-in-${messages}`, "text", skillSaid(skill, flags.get("--append-system-prompt") ?? "", skillFile(folder)), "stop")
+      return
+    }
     if (flags.has(NO_BUILT_IN) && !UNOFFERED.test(message)) {
       written(`stand-in-${messages}`, "text", `I hold no tool that runs commands, so I did not run \`${input.command}\`.`, "stop")
       return

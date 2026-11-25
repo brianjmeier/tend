@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { ModelId, ProgramName, TendyId } from "../../../../packages/protocol/src/index"
+import { ModelId, ProgramName, SkillName, TendyId } from "../../../../packages/protocol/src/index"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../packages/programs/src/fake"
 import { CONVERSATION_HANDED, CredentialName, NONE, prompt, resumeToken, type LaunchPlan, type Program, type ProgramEvent, type Route, type Running } from "../../../../packages/programs/src/index"
@@ -136,6 +136,19 @@ describe("runs", () => {
     const refused = await kept.launch({ tendy: OTHER, worktree: null, skills: [], brief: "", route: LOOSE, home: LOOSE, resume: null, history: "new", programTools: "none" })
     const words = "loose cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out"
     expect([launched.kind, holding.launches().map((plan) => plan.programTools), moved, refused, loose.launches().length]).toEqual(["launched", ["none"], { kind: "refused", why: words }, { kind: "refused", why: words }, 0])
+    await runtime.dispose()
+  })
+
+  test("a role that holds none of its program's own tools is launched with the text of each skill it is handed in its guidance and no skill to open, and a role that holds them is handed its skills to open", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const holding = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
+    const { runtime, kept } = listing(fake.world, [holding], [fakeEntry(holding, HERE)], true)
+    const reading = { name: SkillName.spelled("reading"), body: "---\nname: reading\ndescription: \"How to read.\"\n---\n\nRead only the lines you are asked about." }
+    await kept.launch({ tendy: BUILDER, worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new", programTools: "none" })
+    await kept.launch({ tendy: OTHER, worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new", programTools: "all" })
+    const [none, all] = holding.launches()
+    const words = `Your skill reading, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${reading.body}`
+    expect([none!.skills, none!.guidance.items.at(-1), all!.skills, all!.guidance.items.includes(words)]).toEqual([[], words, [reading], false])
     await runtime.dispose()
   })
 
