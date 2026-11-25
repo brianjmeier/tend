@@ -175,7 +175,7 @@ export const sshPipe = (world: Pick<World, "processes" | "clock" | "env">, confi
   }
 
   const laneCommand = (lane: Lane): string =>
-    ["/bin/sh", "-c", `printf 'tend-ready\\n'; exec "$@"`, "tend-lane", ...config.remote, lane].map(shellWord).join(" ")
+    ["/bin/sh", "-c", `printf 'tend-ready\\n'; unset BUN_BE_BUN; exec "$@"`, "tend-lane", ...config.remote, lane].map(shellWord).join(" ")
 
   return {
     open: async (machine, lane, signal) => {

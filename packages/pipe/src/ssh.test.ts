@@ -91,10 +91,19 @@ describe("a lane is its own ssh", () => {
 
     const ran = made.fake.processes.ran()
     expect(ran.map((cmd) => cmd.args)).toEqual([
-      [...OPTIONS, "--", HOST, `'/bin/sh' '-c' 'printf '"'"'tend-ready\\n'"'"'; exec "$@"' 'tend-lane' 'tend-far' 'it'"'"'s here' 'control'`],
-      [...OPTIONS, "--", HOST, `'/bin/sh' '-c' 'printf '"'"'tend-ready\\n'"'"'; exec "$@"' 'tend-lane' 'tend-far' 'it'"'"'s here' 'bulk'`],
+      [...OPTIONS, "--", HOST, `'/bin/sh' '-c' 'printf '"'"'tend-ready\\n'"'"'; unset BUN_BE_BUN; exec "$@"' 'tend-lane' 'tend-far' 'it'"'"'s here' 'control'`],
+      [...OPTIONS, "--", HOST, `'/bin/sh' '-c' 'printf '"'"'tend-ready\\n'"'"'; unset BUN_BE_BUN; exec "$@"' 'tend-lane' 'tend-far' 'it'"'"'s here' 'bulk'`],
     ])
     expect(ran[0]?.env).toEqual([["HOME", "/home/someone"], ["PATH", "/usr/bin:/bin"]])
+  })
+
+  test("the far end runs without BUN_BE_BUN, though the far login sets it, so a compiled daemon there runs as itself and not as bun", async () => {
+    const made = bench({ devbox: HOST }, ["/bin/sh", "-c", 'printf "BUN_BE_BUN %s" "${BUN_BE_BUN-unset}"'])
+    made.fake.processes.script("/usr/bin/ssh", { kind: "runs" })
+    await openedOn(made, "control", null)
+    const remote = made.fake.processes.ran()[0]!.args.at(-1)!
+    const far = Bun.spawn(["/bin/sh", "-c", remote], { env: { PATH: "/usr/bin:/bin", BUN_BE_BUN: "1" }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    expect([await new Response(far.stdout).text(), await far.exited]).toEqual(["tend-ready\nBUN_BE_BUN unset", 0])
   })
 
   test("an open answers only after the ready line, which may come in pieces, and what follows it is the channel's first bytes", async () => {
