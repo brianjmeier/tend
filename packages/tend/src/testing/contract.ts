@@ -870,6 +870,34 @@ export const supervisors = (make: MakeBench): void => {
       expect(lead.roster().entries.map((entry) => entry.id)).not.toContain(helped[0])
       expect(peersOf(home.roster(), tendyOf(child)).map((peer) => peer.id)).not.toContain(helped[0])
     })
+
+    test("a refusal that rests on what it read is weighed again on the very same call, which runs once another Tendy's call changed what it read, with no word from the person", async () => {
+      const shut: SupervisorDeclaration<unknown> = {
+        id: "shut",
+        when: async (tend, call) => (call.gated.kind === "tool" && call.gated.call === "count.add" && (await tend.store.get("lifted")) !== true ? true : null),
+        then: async () => ({ kind: "refuse", reason: "the lid is shut", stands: "while what it read is so" }),
+      }
+      const lid = defineToolkit({
+        id: "lid",
+        name: "Lid",
+        settings: [],
+        secrets: [],
+        tools: { lift: { says: "Lifts the lid.", input: {}, onlyReads: false, call: async (tend) => done("lifted", (await tend.store.put("lifted", true)).kind) } },
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: { covers: "owner", supervisors: [shut], helpers: [] },
+        parts: {},
+        components: {},
+        ended: async () => {},
+      })
+      const b = await make([counting(), lid], [plain("builder", ["count.add"]), plain("keeper", ["lid.lift"])])
+      const builder = await b.wear("builder")
+      const keeper = await b.wear("keeper")
+      const refused = await builder.call("count.add", {})
+      const lifted = await keeper.call("lid.lift", {})
+      expect([ownWords(refused), lifted, await builder.call("count.add", {})]).toEqual(["lid refused count.add: the lid is shut", done("lifted", "written"), done("count", 1)])
+    })
   })
 }
 
