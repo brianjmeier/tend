@@ -1,0 +1,223 @@
+# What each example is for
+
+This folder is laid out as your folder: toolkits in `tests/own/toolkits`, roles in `tests/own/roles`.
+The tree's tests load it through the real loader beside the shipped folder (`tests/own/index.test.ts`), so each example runs as a toolkit of yours would.
+Each entry says what goes wrong when agents do it by prose, what code decides, what an agent still does, and how to put it on a role of a garden.
+Paths are from the root of the repository. To use an example, you copy it into your folder; Tend never loads `tests/own` itself.
+
+## Greeting: the smallest toolkit
+
+**The situation.** An agent asked in prose to greet someone words it a little differently each time, and its board is whatever its role happens to start with. A tool says the greeting once, and a component says the board once.
+
+**What code decides.**
+- The tool `greeting.greet` in `tests/own/toolkits/greeting/index.ts` makes the greeting from `tests/own/toolkits/greeting/words.ts`.
+- The component `greeting.desk`, in the same file, is a board of three regions: "Needs you", the conversation, and "Held here". `greeting.wide` and `greeting.tall` show a smaller component, `greeting.note`, in two different places.
+- The role in `tests/own/roles/greeter.ts` picks `greeting.greet` and `messages.mail`, with a skill that says when to use each. The role in `tests/own/roles/welcomer.ts` picks the tool alone. Both start from `greeting.desk`.
+
+**What an agent still does.** The Greeter decides whom to greet, and mails the greeting on.
+
+**How to put it on a role of a garden.**
+1. Copy the folder `tests/own/toolkits/greeting` into the `toolkits` folder of your folder, and `tests/own/roles/greeter.ts` into its `roles` folder.
+2. Point Tend at your folder: Settings, This machine, "Your folder of toolkits/ and roles/".
+3. Start a Tendy with the role greeter in a garden. Its board shows "Needs you", the conversation and "Held here".
+4. To give another role that board, choose `greeting.desk` for it in the garden's settings, under "The board each role starts from here".
+
+## Notes: a source and a component that take parameters
+
+**The situation.** Two lists on one board differ by one word, here the kind of note. Without parameters you write the list twice, or ask an agent to keep two drawings current.
+
+**What code decides.**
+- The source `notes.kept` in `tests/own/toolkits/notes/index.ts` takes a `kind` and reads its rows for the garden whose board shows it.
+- The component `notes.kind` takes a `kind` and passes it on to the source. The component `notes.desk` shows it twice: "To do" and "Done".
+- The rules for parameters have one owner, `packages/protocol/src/garden-template.ts`: a parameter left out, or one the component does not take, is refused where the region is written.
+
+**What an agent still does.** Nothing. Code reads the rows.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/notes` into the `toolkits` folder of your folder.
+2. Point Tend at your folder, as for Greeting.
+3. In the garden's settings, under "The board each role starts from here", choose `notes.desk` for a role. A Gardener or a Builder can also show `notes.kind` on its board with `board.show`, giving it a kind.
+4. The board shows "To do" and "Done", each listing its own row for that garden.
+
+**Know before you rely on it.** The rows are made up: one row per kind, naming the garden. A role's own board and "The board each role starts from here" cannot give a component parameters, so a component that takes them goes inside one that gives them, as `notes.desk` does.
+
+## Presses: a press, a kept card, a page
+
+**The situation.** An agent that writes "shall I merge #42?" waits for you to type yes, and its next step rests on how it reads your reply. A press is a control Tend draws: pressing it calls the tool with you as the caller.
+
+**What code decides.**
+- `tests/own/toolkits/presses/index.ts` holds four tools a press can run: `presses.merge` answers merged, `presses.release` waits for a release window, `presses.close` is refused, `presses.comment` answers commented.
+- Its listener `draw` draws one card, once, in the `canvas` region: a press for each of those tools, a grid with a press on its row, and one of every kind a drawing holds.
+- `tests/own/toolkits/presses/kept.ts` keeps a card and a page. The tools `presses.card` and `presses.handoff` draw them into a region the caller names, so kept UI is a file beside the tool its press runs.
+- `drawerOf` in `packages/tend/src/press.ts` says who made a drawing. The line above it reads "drawn by the Presses toolkit".
+
+**What an agent still does.** It decides when to put the kept card or page up, and in which region.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/presses` into the `toolkits` folder of your folder.
+2. Point Tend at your folder.
+3. In the garden's settings, under "Toolkits each role carries here", add "Presses" to a role. Its Tendies there are listed every tool of the toolkit, and its listener runs as them.
+4. The card "Pull request #42 is ready" shows in a `canvas` region. Ask one of those Tendies to call `presses.card` with a region of its board: the card "Pull request #42 is ready to merge" shows with the press "Merge #42", and your press runs `presses.merge` as you.
+
+**Know before you rely on it.** Every tool is made up and changes nothing. The listener draws its card once on a machine, and never again after.
+
+## Holds: a value you set that a supervisor reads
+
+**The situation.** You want merges held in a garden, and in the gardens below it, while a release goes out. Told in prose, an agent can forget the hold, or decide it no longer applies.
+
+**What code decides.**
+- The supervisor `hold` in `tests/own/toolkits/holds/index.ts` refuses `holds.merge` while any value named `merge-hold` in reach is on. It reads the value with `values.read`. A garden above that is hosted on another machine and cannot be read counts as on.
+- Its refusal says it rests on what it read, so once you set the value off, the very same call is asked again and runs (`standsOf` in `packages/tend/src/ports.ts`).
+- The value is kept by the shipped toolkit `toolkits/values`, which every role holds. Only a set of the value, by whoever its maker said may set it, moves the supervisor from refuse to allow.
+
+**What an agent still does.** A Tendy makes the value with `values.make`: its name, a toggle, and that you alone set it. The Tendy that merges decides what to merge. Nothing it calls lifts the hold.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/holds` into the `toolkits` folder of your folder. Its merge is made up: put your own merge in place of `holds.merge`.
+2. Point Tend at your folder.
+3. In the garden's settings, under "Toolkits each role carries here", add "Holds" to the role that merges.
+4. Ask the Tendy that heads the garden, or a garden above it, to make the value `merge-hold` with `values.make`: a toggle, set by the person, in a region of its board.
+5. Its board shows the value's card, "drawn by the Values toolkit", with the press that sets it. While it is on, a merge is refused in words that say where to turn it off.
+
+**Know before you rely on it.** A value is a hold, never a grant: code may rest on one only to be stricter. Home's own board has no region a Tendy can fill, so Home cannot make a value; a garden one level down can.
+
+## Approval: only you approve
+
+**The situation.** An agent told "wait for the person's approval of the plan" can decide it has it, or read a yes into a reply. Here, only your press approves.
+
+**What code decides.**
+- The tool `approval.approve` in `tests/own/toolkits/approval/index.ts` refuses every caller but you, in words that tell an agent to put the press up instead.
+- `approval.ask` draws the card from `tests/own/toolkits/approval/card.ts`: what is approved, each of its parts on a card of its own ("1 of 3"), and the press "Approve".
+- `approvedOn` answers the one question code asks: was there a press of `approval.approve` that ran, with this very value. What you approve is a value, so a plan split another way is another approval.
+
+**What an agent still does.** It writes what is to be approved, puts it up with `approval.ask`, and waits to be told.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/approval` into the `toolkits` folder of your folder.
+2. Point Tend at your folder.
+3. Let a role ask: list `approval.ask` in the `tools` of a role in your folder, as `tests/own/roles/planner.ts` does, or add "Approval" to the role under "Toolkits each role carries here" in the garden's settings.
+4. The asker's board shows "Waiting for your approval" with "Approve". Your press runs `approval.approve`, and the asker is mailed what you approved.
+5. Code of yours that must wait for you imports `approvedOn` from the toolkit, as `tests/own/toolkits/project/index.ts` does.
+
+**Know before you rely on it.** `approvedOn` reads the last 200 presses on the asker's board and says no past them. That Safety rests an allow on your press is proven on the fake garden only; no test takes it through the real gate yet.
+
+## Pulls: one list, two roles, a press on each row
+
+**The situation.** In Brian's words, one list "can also replace things like the Reviewers list of prs ... The same component maybe is also used by Fixers." Without a press on a row, an agent draws a copy of the list with presses on it, and the copy goes stale.
+
+**What code decides.**
+- The source `pulls.waiting` in `tests/own/toolkits/pulls/index.ts` takes `which`, review or fix. Each row it reads carries a press, "Open #12", that names `pulls.open`.
+- The component `pulls.list` takes `which` and shows the source. `pulls.reviews` and `pulls.fixes` are two boards to start from, each giving it one word.
+- `pulls.open` refuses every caller but you. The daemon runs a row's press only if its own current reading holds that press at that place (`pressesIn` in `packages/protocol/src/region-presses.ts`).
+
+**What an agent still does.** Nothing for the list. Tendies still review and fix the pull requests on it.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/pulls` into the `toolkits` folder of your folder, and `tests/own/roles/pull-reviewer.ts` and `tests/own/roles/pull-fixer.ts` into its `roles` folder.
+2. Point Tend at your folder.
+3. Start a Tendy with the role pull-reviewer and one with pull-fixer. For a role of your own, choose `pulls.reviews` or `pulls.fixes` for it under "The board each role starts from here".
+4. The first board shows "Waiting on a review" with #12 and #14, the second "Owe a fix" with #9. Your press on a row runs `pulls.open` as you, with no agent step.
+
+**Know before you rely on it.** The rows are made up, and `pulls.open` opens nothing. A read that failed keeps its last rows, says why, and holds no press. Every machine you link must run the same build of Tend.
+
+## Review loop: a toolkit that hands parts
+
+**The situation.** Brian: "Builder finishes and ends with a tool call with the result, if that result is ready for review the code reacts and spawns the reviewer." Prose that tells a Builder to find a Reviewer, or a Reviewer to mail the Builder, ties the two roles together, and "a builder that will not have a reviewer (totally possible) should not be told to call that tool or have it."
+
+**What code decides.**
+- `review-loop.start` in `tests/own/toolkits/review-loop/index.ts` starts a Builder and hands it the part `author`.
+- The author's tool `review-loop.handIn` starts one Reviewer beside the Builder, or tells the same one the work changed.
+- The part `reviewer` fills the open tools `review.work` and `review.post`, declared in `toolkits/review`. A verdict on work that changed since the Reviewer read it is refused.
+- On approve the Builder becomes a Fixer and is handed the part `fixer`, whose listener `ready` marks its pull request ready once its checks are green. After three rounds no fourth starts, and one question is raised on the Builder.
+- The letters are in `tests/own/toolkits/review-loop/words.ts`, from Tend, naming no Tendy. `bun run check-deps` refuses a role file that imports another role or names one (`tooling/check-boundaries.ts`).
+
+**What an agent still does.** The Builder builds and hands its work in. The Reviewer reads it and posts approve or ask for changes. The head of the garden takes one turn, the one that starts the loop.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/review-loop/index.ts` and `tests/own/toolkits/review-loop/words.ts` into a folder `review-loop` in the `toolkits` folder of your folder.
+2. Point Tend at your folder.
+3. In the garden's settings, under "Toolkits each role carries here", add "Review loop" to the role that heads the garden.
+4. That head starts a Builder with `review-loop.start`, giving it the brief. When the Builder hands its work in, a Reviewer shows beside it.
+5. For reviews of pull requests, choose the repository under the Reviewer's settings.
+
+**Know before you rely on it.** From the install after Tend Gardens 0.1.2, the stock Builder holds no review: a Builder started any other way is reviewed by nothing. Approved work with no pull request tells you once, and nothing leaves draft.
+
+## Project: a project garden
+
+**The situation.** You give a garden one brief and want a plan you approve, then one Builder per ticket, each reviewed. In Brian's words, the head of the garden "just decides that we are going to run the review loop and then can forget, the loop just runs".
+
+**What code decides.**
+- `project.start` in `tests/own/toolkits/project/index.ts` starts a planner and hands it the part `planner`, whose tool `project.plan` takes the plan and its tickets.
+- A plan you have not approved is put up with `approval.ask` and starts nothing. An approved one, checked with `approvedOn` from `tests/own/toolkits/approval/index.ts`, starts one Builder per ticket through `review-loop.start`, so each is reviewed apart from the others.
+- A plan with no ticket, or with one ticket twice, is refused in words. The planner is told how many Builders started, and which did not and why.
+
+**What an agent still does.** The planner, `tests/own/roles/planner.ts`, writes the plan and its tickets. Each Builder builds its ticket, and each Reviewer reviews one Builder's work. The head takes one turn.
+
+**How to put it on a role of a garden.** These are the steps `tests/acceptance/scenarios/project-garden.ts` takes.
+1. Copy `tests/own/toolkits/project`, `tests/own/toolkits/approval` and the review loop's two files into the `toolkits` folder of your folder, and `tests/own/roles/planner.ts` into its `roles` folder.
+2. Point Tend at your folder.
+3. In the garden's settings, under "Toolkits each role carries here", add "Project" and "Review loop" to the role that heads the garden.
+4. Ask the head to start the project. It calls `project.start` with the brief, and a planner starts inside its garden.
+5. The planner's board shows "Waiting for your approval": the plan, and each ticket on a card of its own. Press "Approve". The planner hands the plan in again, and one Builder per ticket starts in the head's garden.
+
+**Know before you rely on it.** A planner's role must pick `approval.ask`, or its plan is refused in words. An approval is not spent: the same approved plan handed in again starts what is still missing.
+
+## Step back: when a review keeps finding more
+
+**The situation.** A pull request's review asks for changes commit after commit, each finding of one kind, and the Fixer patches each one. Told in prose to step back when it sees a pattern, an agent in the middle of a review rarely does.
+
+**What code decides.**
+- The listener `look` in `tests/own/toolkits/step-back/index.ts` runs as the Fixer every fifteen minutes and counts, for each pull request it holds, the commits that drew a blocking review. It counts commits: two reviews of one commit are one round.
+- At the number in the setting `step-back.rounds`, it starts one advisor inside the Fixer's own garden and hands it the part `advisor`, whose one tool `step-back.propose` takes the proposal.
+- A supervisor refuses the Fixer's `push.push` until the proposal is in and put to you. The Fixer's next look puts it to you once, as the Fixer's question: here, later, or wider.
+
+**What an agent still does.** The advisor, `tests/own/roles/advisor.ts`, reads the pull request with `pr.view` and `pr.diff`, changes nothing, and proposes a design. You answer where it goes.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/step-back` into the `toolkits` folder of your folder, and `tests/own/roles/advisor.ts` into its `roles` folder.
+2. Point Tend at your folder.
+3. In the garden's settings, under "Toolkits each role carries here", add "Step back" to the Fixer.
+4. To change how many commits it takes, set "Step back once this many commits of a pull request drew a blocking review" in the garden's settings. It is 3 until you change it.
+5. When it steps in, the Fixer's pushes wait. Once the proposal is in, you are asked, as the Fixer's question, where it should take the advisor's design, with the advisor's words quoted and three answers: Here, Later, Wider.
+
+**Know before you rely on it.** The hold covers `push.push` only: a push from the program's own shell falls to Safety, as every command does. You lift a hold by answering, or by ending the Fixer; taking step-back off the garden does not lift one already kept. Each held pull request costs four GitHub reads an hour.
+
+## Follow-ups: what an approved pull request leaves behind
+
+**The situation.** An approved pull request leaves follow-ups. A Fixer told in prose to file them somewhere forgets some, or starts a Builder for each one.
+
+**What code decides.**
+- The listener `file` in `tests/own/toolkits/follow-ups/index.ts` runs as the Fixer every fifteen minutes. It files each follow-up `pr.owes` reports, once for the garden's life, into one queue per garden kept in the toolkit's own store.
+- The source `follow-ups.open` lists the queue, and the component `follow-ups.queue` shows it.
+- At ten open, or after a day with no new one, it starts one Builder beside the Fixer on up to thirty. A Builder that ends with its result not done gives its follow-ups back to the front of the queue; one that leaves done takes them with it.
+
+**What an agent still does.** The Builder fixes its batch in one pull request, opened as a draft.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/follow-ups` into the `toolkits` folder of your folder.
+2. Point Tend at your folder.
+3. In the garden's settings, under "Toolkits each role carries here", add "Follow-ups" to the Fixer.
+4. To see the queue, choose `follow-ups.queue` for a role under "The board each role starts from here", or ask a Gardener or a Builder to show it with `board.show`. It reads "Follow-ups waiting for a Builder".
+
+**Know before you rely on it.** The queue is the toolkit's own, and nothing is filed in Linear. A done Builder that fixed part of its batch loses the rest. A quiet day starts a Builder only while a Fixer of that garden still looks, and each machine keeps its own queue.
+
+## The reader: comments read before the Fixer is told
+
+This one ships with Tend, in `toolkits/pr` and `roles/reader`.
+
+**The situation.** Every comment and review thread on a pull request reaches the Fixer as something it owes, and the Fixer spends a turn on each, the ones that need nothing included. The words are a stranger's, and some tell an agent what to do.
+
+**What code decides.**
+- The setting `pr.readFirst` is off. With it on, `toolkits/pr/owes.ts` gives comments and threads as unread until a verdict is kept for them.
+- The Fixer's own look, in `roles/fixer/index.ts`, hands what is unread to `pr.read`. `toolkits/pr/reading.ts` then starts one reader per pull request inside the Fixer's own garden and hands it the part `reader`, or mails it that more wait.
+- The part fills `pr.unread` and `pr.judge` for the role in `roles/reader/index.ts`. `pr.judge` keeps a verdict only on the finding `pr.unread` last showed.
+- A verdict of needs-change or needs-answer reaches the Fixer as a debt, with the reader's sentence quoted under it. A verdict of nothing wakes no one. A finding with no verdict after ten minutes is owed to the Fixer, marked "not read in time".
+
+**What an agent still does.** The reader judges each finding as needs-change, needs-answer or nothing, with why in one sentence. The Fixer acts on what it owes.
+
+**How to put it on a role of a garden.**
+1. Nothing to copy: the stock Fixer already looks for it.
+2. In the garden's settings, turn on "Comments and threads wait for a reader's verdict before the Fixer is told of them".
+3. When a Fixer's pull request has something unread, a reader shows inside the Fixer's garden, and ends after its last verdict.
+
+**Know before you rely on it.** The setting is not recommended yet: the reader keeps its program's own tools, reading files and a shell, each behind Safety. Replies under a thread are not shown to the reader, only its opening words.

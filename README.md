@@ -49,6 +49,7 @@ role's code, and Tend core has never heard of them.
 | `apps/pack`, `install`, `channel` | Build, install and update |
 | `packages` | The wire, the world (clock, files, processes, network), the SDK, one adapter per agent program |
 | `roles`, `toolkits` | The roles and toolkits that ship with Tend |
+| `tests/own` | Example toolkits and roles, laid out as your own folder: [what each one is for, and how to put it on a role](tests/own/README.md) |
 | `tests/acceptance` | The finish line of the plan |
 | `tooling` | The three checks behind `bun run check-deps` |
 | `apps/site` | The landing page |
