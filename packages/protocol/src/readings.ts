@@ -4,13 +4,13 @@ import { coreSourceOf } from "./garden-starter-boards"
 import { press, type Press } from "./view"
 import { bindsSource, declaredComponentOf, expandedBoard, givenIn, givenTo, sourceKey, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
 
-export type SourceRead = { readonly kind: "read"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }
+export type SourceRead = { readonly kind: "read"; readonly value: Json } | { readonly kind: "kept"; readonly value: Json; readonly why: string } | { readonly kind: "failed"; readonly why: string }
 
 export type Reading = { readonly source: SourceBinding; readonly read: SourceRead }
 
 const sourceBinding = struct<SourceBinding>({ name: text, params: dict(text, text) })
 
-const sourceRead: Decoder<SourceRead> = union<SourceRead>({ read: { value: json }, failed: { why: text } })
+const sourceRead: Decoder<SourceRead> = union<SourceRead>({ read: { value: json }, kept: { value: json, why: text }, failed: { why: text } })
 
 export const reading = struct<Reading>({ source: sourceBinding, read: sourceRead })
 

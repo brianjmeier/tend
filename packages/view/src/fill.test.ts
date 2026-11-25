@@ -933,7 +933,7 @@ describe("a region of a source or a component that takes parameters", () => {
   const shows = (id: string, component: ComponentId, row: number, params: Readonly<Record<string, string>>): Region => ({ id, title: null, area: at(1, row, 12), component, params }) as Region
   const rows = (from: string): Json => ({ from, items: [{ id: from, title: from, end: "", word: null, tone: "plain" }] })
   const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, items: [{ id: from, title: from, end: "", word: null, tone: "plain", press: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) }, unpressed: null } })
-  const readOf = (kind: string, read: { readonly kind: "read"; readonly value: Json } | { readonly kind: "failed"; readonly why: string }) => ({ source: { name: "notes.kept", params: { kind } }, read })
+  const readOf = (kind: string, read: { readonly kind: "read"; readonly value: Json } | { readonly kind: "kept"; readonly value: Json; readonly why: string } | { readonly kind: "failed"; readonly why: string }) => ({ source: { name: "notes.kept", params: { kind } }, read })
   const mossWith = (regions: readonly Region[], readings: Data["tendies"][number]["readings"], machine: string): Data => ({
     ...data,
     tendies: data.tendies.map((each) =>
@@ -1006,6 +1006,15 @@ describe("a region of a source or a component that takes parameters", () => {
       `devbox runs an older Tend, so it does not read ${LEASES} for this board: update Tend there.`,
       "asks",
     ])
+  })
+
+  test("a reading kept from before a read that failed draws the rows it read last with no press, under the failure's words", () => {
+    const opening = (pr: number) => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: null })
+    const read: Json = { from: "todo", items: [{ id: "a", title: "a", end: "", word: null, tone: "plain", press: opening(12) }] }
+    const why = "notes.kept could not be read: the shelf is locked"
+    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "kept", value: read, why })], "local"), opened(MOSS))
+    const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: unknown }[]; readonly unpressed: string | null } }
+    expect([shown.view.items.map((item) => [item.id, item.press]), shown.view.unpressed]).toEqual([[["a", null]], `${why}. These are the rows it read last, and they hold no press until it reads again.`])
   })
 
   test("a region that waits on the person as a change to the layout draws its rows with no press, and says they can be pressed once the layout is locked", () => {

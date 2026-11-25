@@ -3015,7 +3015,11 @@ export const listedPresses = (make: MakeListingBench): void => {
       publishes: { items: { shape: "list", every: MINUTE, params: ["shelf"], read: async (_tend, params) => {
         if (shelf.failing.includes(params.shelf ?? "")) throw new Error(`the ${params.shelf} shelf is locked`)
         return { from: params.shelf ?? "", items: shelf.items.map((item) => `${params.shelf ?? ""}/${item}`).map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item) })) }
-      } } },
+      } },
+        all: { shape: "list", every: MINUTE, read: async () => {
+          if (shelf.failing.includes("all")) throw new Error("the whole ledger is locked")
+          return { from: "all", items: shelf.items.map((item) => ({ id: `all/${item}`, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(`all/${item}`) })) }
+        } } },
       base: false,
       supervises: null,
       parts: {},
@@ -3030,16 +3034,18 @@ export const listedPresses = (make: MakeListingBench): void => {
           ],
         },
         stacked: [{ id: "shelves", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "ledger.both" }],
+        whole: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.all", params: {} } }],
       },
       ended: async () => {},
     })
     const keeper = defineRole({ id: "keeper", tools: ["ledger.open"], listens: [], skills: [], settings: [], secrets: [], board: "ledger.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })
     const stacker = defineRole({ id: "stacker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.stacked", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const counter = defineRole({ id: "counter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.whole", helpers: [], carries: [], worksIn: { kind: "folder" } })
     const kept = async (role = "keeper") => {
       shelf.items = ["a", "b"]
       shelf.ran = []
       shelf.failing = []
-      const b = await make([ledger], [keeper, stacker])
+      const b = await make([ledger], [keeper, stacker, counter])
       const tend = await b.wear(role)
       await b.advance(MINUTE)
       return { b, tend, own: tendyOf(tend) }
@@ -3089,6 +3095,18 @@ export const listedPresses = (make: MakeListingBench): void => {
       const at = (place: number, item: string): Sent => ({ region: RegionId.spelled("shelves"), at: place, label: `Open ${item}`, tool: "ledger.open", input: { item } })
       const answers = [await b.pressOn(own, at(2, "low/a")), await b.pressOn(own, at(2, "low/c")), await b.pressOn(own, at(1, "top/d"))]
       expect([answers.slice(0, 2).map((one) => refusedSaying(one, "press it again from the board")), answers[2], shelf.ran]).toEqual([[["invalid", true], ["invalid", true]], done("opened", { item: "top/d", drawnBy: byLedger }), ["top/d"]])
+    })
+
+    test("a source read once for everyone whose last read failed keeps the rows it read last, and they hold no press until it reads again", async () => {
+      const { b, own } = await kept("counter")
+      const before = await b.pressOn(own, pressing(0, "all/a"))
+      shelf.failing = ["all"]
+      await b.advance(MINUTE)
+      const failed = await b.pressOn(own, pressing(0, "all/a"))
+      shelf.failing = []
+      await b.advance(MINUTE)
+      const again = await b.pressOn(own, pressing(0, "all/a"))
+      expect([before.kind, refusedSaying(failed, "none at 0"), again.kind, shelf.ran]).toEqual(["done", ["invalid", true], "done", ["all/a", "all/a"]])
     })
 
     test("a region the Tendy proposed holds no press while the change waits on the person, and nothing runs; once the layout is locked its rows run", async () => {

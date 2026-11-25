@@ -36,6 +36,7 @@ import {
   type RoleId,
   type RoleInfo,
   type Shape,
+  type SourceRead,
   type Subject,
   type TendyId,
   type View,
@@ -95,6 +96,11 @@ export const staysWords = (leaves: Leaves): string => {
 type Place = { readonly at: (within: readonly string[], row: number) => PressShown | null; readonly on: PressedOn; readonly unpressed: string | null }
 
 const UNLOCKED = "These rows can be pressed once you lock the layout."
+
+const unpressedOf = (read: SourceRead, pressable: boolean, place: Place): string | null => {
+  if (read.kind === "kept") return `${read.why}. These are the rows it read last, and they hold no press until it reads again.`
+  return pressable ? place.unpressed : null
+}
 
 const placeKey = (within: readonly string[], row: number): string => JSON.stringify([within, row])
 
@@ -304,8 +310,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const decoded = decodeWith(listed, read.value)
     if (decoded.kind === "refused") return null
     const items = decoded.value.items.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index) }))
-    const pressable = decoded.value.items.some((row) => row.press !== null)
-    return { shape: "list", view: { from: decoded.value.from, items, on: place.on, unpressed: pressable ? place.unpressed : null } }
+    const unpressed = unpressedOf(read, decoded.value.items.some((row) => row.press !== null), place)
+    return { shape: "list", view: { from: decoded.value.from, items, on: place.on, unpressed } }
   }
 
   const readTrouble = (region: Region, given: Params): string | null => {

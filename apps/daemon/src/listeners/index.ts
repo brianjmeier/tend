@@ -4,7 +4,7 @@ import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/
 import type { Published } from "../../../../packages/tend/src/toolkit"
 import { sourceName, type CallName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Isolate, MadeBy, RosterEntry, TendyLookup } from "../../../../packages/tend/src/ports"
-import { keptWords, readSource, runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
+import { keptWords, lateReadWords, readSource, unreadWords, runThen, runWhen, TOOL_DEADLINE_MS, withTend, wordsOf, type Look, type Opening, type Tend } from "../../../../packages/tend/src/tend"
 import type { ListenerSource } from "../../../../packages/tend/src/work"
 import { nowAt, stampOf, within, type World } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -183,6 +183,12 @@ const gardenReadings = (code: Registry, shown: readonly Shown[]): readonly Garde
     }),
   )
 
+const unreadOf = (named: string, answer: Read): string | null => {
+  if (answer.kind === "read") return null
+  if (answer.kind === "late") return lateReadWords(named)
+  return unreadWords(named, answer.error)
+}
+
 const lateWords = (named: string): Error => new Error(`${named} ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`)
 
 const titleOf = (unit: Listening): string => `${unit.named} looking as ${unit.looker.entry.name}`
@@ -215,6 +221,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const running = new Set<string>()
   const failing = new Set<string>()
   const values = new Map<string, Held>()
+  const unread = new Map<string, string>()
   const kept = new Map<string, KeptRead>()
   const unheard = new Set<string>()
   let stopped = false
@@ -377,10 +384,18 @@ export const listeners = (options: ListenersOptions): Listeners => {
     )
     const answer = await within(clock, TOOL_DEADLINE_MS, reading, (): Read => ({ kind: "late" }))
     if (units.get(unit.key) === undefined) return
+    if (answer.kind === "read") keep(unit.named, answer.value)
+    markRead(unit.named, unreadOf(unit.named, answer))
     if (answer.kind === "late") report(`${unit.named} was not read in time, so its last value is kept`, lateWords(unit.named))
     if (answer.kind === "failed") report(`${unit.named} could not be read, so its last value is kept`, answer.error)
-    if (answer.kind === "read") keep(unit.named, answer.value)
     arm(unit.key, last)
+  }
+
+  const markRead = (name: string, why: string | null): void => {
+    if ((unread.get(name) ?? null) === why) return
+    if (why === null) unread.delete(name)
+    if (why !== null) unread.set(name, why)
+    touched()
   }
 
   const readFor = async (unit: GardenReading, last: number): Promise<void> => {
@@ -420,7 +435,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
         return read === undefined ? [] : [read.reading]
       }
       const held = values.get(source.name)
-      return held === undefined ? [] : [{ source, read: { kind: "read", value: held.line.value } }]
+      const why = unread.get(source.name)
+      if (held === undefined) return why === undefined ? [] : [{ source, read: { kind: "failed", why } }]
+      return [{ source, read: why === undefined ? { kind: "read", value: held.line.value } : { kind: "kept", value: held.line.value, why } }]
     })
   }
 

@@ -308,6 +308,7 @@ export const garden = (planted: Planted): Garden => {
   const lastLook = new Map<string, number>()
   const running = new Map<string, Promise<void>>()
   const published = new Map<string, Json>()
+  const unread = new Map<string, string>()
   const readings = new Map<string, SourceRead>()
   const showings = new Map<string, object>()
   const inFlight = new Map<object, Promise<void>>()
@@ -882,13 +883,20 @@ export const garden = (planted: Planted): Garden => {
     return last === undefined ? null : { view: last.view, drawnBy: last.made }
   }
 
+  const everyoneRead = (name: string): SourceRead | null => {
+    const value = published.get(name)
+    const why = unread.get(name)
+    if (value === undefined) return why === undefined ? null : { kind: "failed", why }
+    return why === undefined ? { kind: "read", value } : { kind: "kept", value, why }
+  }
+
   const shownOf = (tendy: TendyId): BoardShown =>
     boardShownOf(boardOf(tendy), { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) }, (sources) =>
       sources.flatMap((source): readonly Reading[] => {
         const own = readings.get(`read:${tendy}:${sourceKey(source)}`)
         if (own !== undefined) return [{ source, read: own }]
-        const everyone = published.get(source.name)
-        return everyone === undefined ? [] : [{ source, read: { kind: "read", value: everyone } }]
+        const everyone = everyoneRead(source.name)
+        return everyone === null ? [] : [{ source, read: everyone }]
       }),
     )
 
@@ -999,7 +1007,10 @@ export const garden = (planted: Planted): Garden => {
 
   const lookAt = async (unit: Unit): Promise<Looked | null> => {
     if (unit.kind === "publish") {
-      published.set(unit.name, await withTend(unit.opening, unit.read))
+      const read = await readSource(fake.clock, unit.name, unit.opening, unit.read)
+      if (read.kind === "read") published.set(unit.name, read.value)
+      if (read.kind === "read") unread.delete(unit.name)
+      if (read.kind !== "read") unread.set(unit.name, read.why)
       return null
     }
     if (unit.kind === "reading") {
