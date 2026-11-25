@@ -49,6 +49,7 @@ const GIVE = /^give the person (\/\S+) labelled "([^"]+)"$/i
 const EDIT = /^edit (\/\S+) replacing "([^"]+)" with "([^"]*)"$/i
 const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
+const WAIT_SILENT = /^wait in silence until stopped$/i
 const MCP_PROXY_SEARCH = /^search the MCP tools for "([^"]*)"$/i
 const MCP_PROXY_CALL = /^call the MCP tool (\S+) with (\{.*\})$/i
 
@@ -480,6 +481,10 @@ const main = async (): Promise<void> => {
       streamed({ type: "message_start", message: { id: "msg_stand_in_usage", type: "message", role: "assistant", content: [], model: STAND_IN_MODEL, usage: { input_tokens: 900, cache_creation_input_tokens: 100, cache_read_input_tokens: 11_000, output_tokens: 1 } } })
       written("text", "My usage is on the line.")
       say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: "My usage is on the line.", usage: { input_tokens: 900, output_tokens: 12 }, total_cost_usd: 0.0412, modelUsage: { [STAND_IN_MODEL]: { contextWindow: 200_000 } } })
+      return
+    }
+    if (WAIT_SILENT.test(text.trim())) {
+      waiting = true
       return
     }
     if (WAIT.test(text.trim())) {

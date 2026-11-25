@@ -63,7 +63,7 @@ const ran = async (root: string): Promise<Seen> => {
     }
 
     const hosting = await call("tendies.hosting", { tendy: builder })
-    await call("tendies.say", { tendy: builder, words: "wait until stopped", id: SayId.spelled("say-75"), goes: "now", files: [] })
+    await call("tendies.say", { tendy: builder, words: "wait in silence until stopped", id: SayId.spelled("say-75"), goes: "now", files: [] })
     const working = await until("the Builder at work", stateOf, (state) => state.kind === "working")
     const stopped = await call("tendies.stop", { tendy: builder })
     const idle = await until("the Builder idle", stateOf, (state) => state.kind === "idle")
@@ -103,7 +103,7 @@ describe("the tracer: the person stops a Builder's turn on a real daemon and let
   })
 
   test("while its turn runs, tendies.stop answers that it is stopping and hands back the words no answer had begun on", () => {
-    expect([seen.working.kind, seen.stopped]).toEqual(["working", { kind: "stopped", stopping: true, withdrawn: [{ words: "wait until stopped", files: [] }] }])
+    expect([seen.working.kind, seen.stopped]).toEqual(["working", { kind: "stopped", stopping: true, withdrawn: [{ words: "wait in silence until stopped", files: [] }] }])
   })
 
   test("the Builder returns to idle and its transcript ends with the Stopped note", () => {

@@ -134,6 +134,12 @@ describe("the stand-in speaks Claude Code's lines", () => {
     expect(out.map(shapeOf).slice(0, 5)).toEqual(["system:init", "user:text", "assistant:thinking", "assistant:text", "result:success"])
   })
 
+  test("'wait in silence until stopped' stays in its turn and begins no answer, until an interrupt ends the turn", async () => {
+    const all = await turnOf("wait in silence until stopped")
+    expect(streamOf(all)).toEqual([])
+    expect(whole(all).map(shapeOf)).toEqual(["system:init", "user:text", "control_response:", "result:error_during_execution"])
+  })
+
   test("'wait until stopped' stays in its turn, thinking, until an interrupt, which cuts its thinking short and ends the turn as Claude Code does", async () => {
     const all = await turnOf("wait until stopped")
     expect(streamOf(all)).toEqual(["message_start", "content_block_start", "content_block_delta:Waiting ", "content_block_delta:to ", "content_block_delta:be ", "content_block_delta:stopped."])
