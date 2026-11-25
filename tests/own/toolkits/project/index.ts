@@ -1,6 +1,6 @@
 import { decodeWith, defineToolkit, done, list, refused, text, type Answer, type Json, type Tend, type TendyId } from "tend"
 
-import { approvedOn } from "../approval/index"
+import { approvedOn, type Approval } from "../approval/index"
 
 export const ASKED_FIRST = "Your plan is up on your board for the person to approve, as you handed it in. When you are told they approved it, hand the same plan in again with `project.plan`, and one Builder starts on each ticket."
 
@@ -14,9 +14,7 @@ export const buildingWords = (started: number): string => (started === 0 ? "Ever
 
 const REGION = "canvas"
 
-const numbered = (tickets: readonly string[]): string => tickets.map((ticket, at) => `${at + 1}. ${ticket}`).join("\n")
-
-export const approvalOf = (plan: string, tickets: readonly string[]): string => `${plan}\n\n## Tickets\n\n${numbered(tickets)}`
+export const approvalOf = (plan: string, tickets: readonly string[]): Approval => ({ what: plan, items: [...tickets] })
 
 export const briefOf = (plan: string, ticket: string): string => `${ticket}\n\nIt is one ticket of this plan:\n\n${plan}`
 
@@ -61,9 +59,9 @@ const planned = async (tend: Tend, input: { readonly plan: string; readonly tick
   const head = whoOf(owner)
   if (planner === null || head === null) return NOT_A_TENDY
   if (input.tickets.length === 0) return refused("invalid", NO_TICKETS)
-  const what = approvalOf(input.plan, input.tickets)
-  if (await approvedOn(tend, planner, what)) return building(owner, `${head}/${planner}`, input.plan, input.tickets)
-  const asked = await tend.call("approval.ask", { region: REGION, what })
+  const approval = approvalOf(input.plan, input.tickets)
+  if (await approvedOn(tend, planner, approval)) return building(owner, `${head}/${planner}`, input.plan, input.tickets)
+  const asked = await tend.call("approval.ask", { region: REGION, what: approval.what, items: [...approval.items] })
   return asked.kind === "done" ? done("asked", ASKED_FIRST) : asked
 }
 

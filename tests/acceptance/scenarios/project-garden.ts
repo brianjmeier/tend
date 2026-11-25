@@ -72,9 +72,9 @@ export const projectGarden: Scenario = {
 
     const plan = () => callAs(home, planner.id, "project.plan", { plan: PLAN, tickets: TICKETS })
     expect(doneWith(await plan(), "asked")).toBe(ASKED_FIRST)
-    const what = approvalOf(PLAN, TICKETS)
-    expect(await callAs(home, planner.id, "approval.approve", { what })).toMatchObject({ kind: "refused" })
-    const pressing = home.call("boards.press", { board: { kind: "tendy", tendy: planner.id }, region: "canvas" as never, at: 0, label: "Approve", tool: "approval.approve", input: { what } }, PERSON)
+    const approval = approvalOf(PLAN, TICKETS)
+    expect(await callAs(home, planner.id, "approval.approve", { what: approval.what, items: [...approval.items] })).toMatchObject({ kind: "refused" })
+    const pressing = home.call("boards.press", { board: { kind: "tendy", tendy: planner.id }, region: "canvas" as never, at: 0, label: "Approve", tool: "approval.approve", input: { what: approval.what, items: [...approval.items] } }, PERSON)
     const pressed: { answer: Answer | null } = { answer: null }
     void pressing.then((answer) => {
       pressed.answer = answer

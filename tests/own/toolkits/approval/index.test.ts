@@ -3,21 +3,23 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, done, ListenerId, refused, ToolkitId, type Answer, type GatedCall, type Json, type RoleId, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type MakePressingBench } from "tend/testing"
 
+import { pressesOf, undrawnIn } from "../../../../packages/protocol/src/index"
+
 import { pressingDaemon } from "../../../../apps/daemon/src/runtime/test-support/bench"
 import safetyRulesToolkit, { safetyRules } from "../../../../toolkits/safety-rules/index"
 import { POLL_MS } from "../../../../toolkits/safety-rules/review"
-import approval, { approvedLetter, approvedOn, ASKED, ONLY_THE_PERSON } from "./index"
+import approval, { approvedLetter, approvedOn, ASKED, ONLY_THE_PERSON, type Approval } from "./index"
 import { approvalCard } from "./card"
 
 const ASKER = defineRole({ id: "asker", tools: ["approval.ask", "approval.approve"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
 
-const WHAT = "Ship the shelf on Friday, after the lid is fixed."
+const WHAT = { what: "Ship the shelf on Friday.", items: ["Fix the lid.", "Ship it."] }
 
-const OTHER = "Ship the lamp on Monday."
+const OTHER = { what: "Ship the lamp on Monday.", items: [] }
 
 const CANVAS = "canvas"
 
-const APPROVE = (what: string) => ({ region: CANVAS as never, at: 0, label: "Approve", tool: "approval.approve", input: { what } })
+const APPROVE = (approval: Approval) => ({ region: CANVAS as never, at: 0, label: "Approve", tool: "approval.approve", input: { what: approval.what, items: [...approval.items] } })
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
@@ -51,12 +53,12 @@ for (const [bench, make] of BENCHES)
 
     test("an agent that calls approval.approve is refused, in words that tell it to put up the press with approval.ask", async () => {
       const { asker } = await asked()
-      expect(await asker.call("approval.approve", { what: WHAT })).toEqual(refused("denied", ONLY_THE_PERSON))
+      expect(await asker.call("approval.approve", APPROVE(WHAT).input)).toEqual(refused("denied", ONLY_THE_PERSON))
     })
 
     test("approval.ask draws what is asked with its press on the asker's board, as the Approval toolkit, and the person's press runs it: the asker is told in a line that press said, never typed", async () => {
       const { b, asker, own } = await asked()
-      const shown = await asker.call("approval.ask", { region: CANVAS, what: WHAT })
+      const shown = await asker.call("approval.ask", { region: CANVAS, ...APPROVE(WHAT).input })
       const drawn = await b.drawnOn(own)
       const pressed = await b.pressOn(own, APPROVE(WHAT))
       const told = await asker.told(own)
@@ -64,14 +66,14 @@ for (const [bench, make] of BENCHES)
       expect([shown, drawn, pressed, said]).toEqual([
         done("asked", ASKED),
         [{ region: CANVAS, view: approvalCard(WHAT), made: { kind: "toolkit", toolkit: ToolkitId.spelled("approval") } }],
-        done("approved", WHAT),
+        done("approved", APPROVE(WHAT).input),
         [[approvedLetter(WHAT), "Approve"]],
       ] as never)
     })
 
     test("what was approved is read from the person's press: not before it, and never for another thing than the one pressed", async () => {
       const { b, asker, own } = await asked()
-      await asker.call("approval.ask", { region: CANVAS, what: WHAT })
+      await asker.call("approval.ask", { region: CANVAS, ...APPROVE(WHAT).input })
       const before = await approvedOn(asker, own, WHAT)
       await b.pressOn(own, APPROVE(WHAT))
       expect([before, await approvedOn(asker, own, WHAT), await approvedOn(asker, own, OTHER)]).toEqual([false, true, false])
@@ -108,12 +110,12 @@ describe("Safety rests an allow on the person's press of an approval", () => {
     const g = garden({ toolkits: [reviewing, approval], roles: [ASKER, AIDE] })
     const asker = g.wear("asker")
     const own = tendyOf(asker)
-    await asker.call("approval.ask", { region: CANVAS, what: OTHER })
+    await asker.call("approval.ask", { region: CANVAS, ...APPROVE(OTHER).input })
     await g.pressOn(own, APPROVE(OTHER))
-    await asker.call("approval.ask", { region: CANVAS, what: WHAT })
+    await asker.call("approval.ask", { region: CANVAS, ...APPROVE(WHAT).input })
     await g.pressOn(own, APPROVE(WHAT))
     const before = g.record().mails.length
-    const answer = asker.call("approval.approve", { what: WHAT })
+    const answer = asker.call("approval.approve", APPROVE(WHAT).input)
     await settle(() => g.record().mails.length > before)
     const check = g.record().mails.at(-1)!
     const id = /The check's id:\n`+\n(.+)\n/.exec(check.body)?.[1] ?? ""
@@ -123,15 +125,32 @@ describe("Safety rests an allow on the person's press of an approval", () => {
 
   test("the asker's own call of the very approval the person pressed is shown to Safety's reviewer with that press, and an allow citing it stands; the tool still answers the asker that only the person approves", async () => {
     const { g, own, answer, body, verdict } = await reviewed()
-    const kept = await verdict({ tendy: own, tool: "approval.approve", input: JSON.stringify({ what: WHAT }) })
+    const kept = await verdict({ tendy: own, tool: "approval.approve", input: JSON.stringify(APPROVE(WHAT).input) })
     g.clock.advance(POLL_MS)
-    expect([body.includes(`approval.approve with ${JSON.stringify({ what: WHAT })}`), body.includes(`approval.approve with ${JSON.stringify({ what: OTHER })}`), kept.kind, await answer]).toEqual([true, false, "done", refused("denied", ONLY_THE_PERSON)] as never)
+    expect([body.includes(`approval.approve with ${JSON.stringify(APPROVE(WHAT).input)}`), body.includes(`approval.approve with ${JSON.stringify(APPROVE(OTHER).input)}`), kept.kind, await answer]).toEqual([true, false, "done", refused("denied", ONLY_THE_PERSON)] as never)
   })
 
   test("an allow citing the person's press of another approval is refused: a press is their word only for the call it ran", async () => {
     const { own, verdict } = await reviewed()
-    expect(whyOf(await verdict({ tendy: own, tool: "approval.approve", input: JSON.stringify({ what: OTHER }) }))).toBe(
-      `a press is the person's word only for the call it ran, and approval.approve with ${JSON.stringify({ what: OTHER })} is not the call this check is of: cite a press that ran this very call, or refuse`,
+    expect(whyOf(await verdict({ tendy: own, tool: "approval.approve", input: JSON.stringify(APPROVE(OTHER).input) }))).toBe(
+      `a press is the person's word only for the call it ran, and approval.approve with ${JSON.stringify(APPROVE(OTHER).input)} is not the call this check is of: cite a press that ran this very call, or refuse`,
     )
+  })
+})
+
+describe("the card the person approves from", () => {
+  test("shows what is approved and each of its parts apart, each part on a card of its own, in kinds the board draws, and its press fixes that very value", () => {
+    const card = approvalCard({ what: "Tidy up.\n\n## Tickets\n\n1. Delete the old shelf.", items: ["Build the shelf.", "Build the lamp."] })
+    const list = card.kind === "card" ? card.items.find((item) => item.kind === "list") : undefined
+    const parts = list?.kind === "list" ? list.items.map((item) => (item.kind === "card" ? item.items.map((one) => (one.kind === "heading" ? one.text : one.kind === "prose" ? one.markdown : one.kind)) : item.kind)) : null
+    expect([undrawnIn(card), card.kind === "card" ? card.items.map((item) => item.kind) : card.kind, parts, pressesOf(card).map((press) => press.input)]).toEqual([
+      [],
+      ["heading", "prose", "list", "press"],
+      [
+        ["1 of 2", "Build the shelf."],
+        ["2 of 2", "Build the lamp."],
+      ],
+      [{ what: "Tidy up.\n\n## Tickets\n\n1. Delete the old shelf.", items: ["Build the shelf.", "Build the lamp."] }],
+    ] as never)
   })
 })

@@ -84,7 +84,7 @@ describe("project.plan, the planner's plan handed in", () => {
     const drawn = g.record().draws.filter((one) => one.on === started).map((one) => [one.made, pressIn(one.view as View)])
     expect([answer, drawn, builders()]).toEqual([
       { kind: "done", done: { asked: ASKED_FIRST } },
-      [[{ kind: "toolkit", toolkit: "approval" }, { label: "Approve", tool: "approval.approve", input: { what: approvalOf(PLAN, TICKETS) } }]],
+      [[{ kind: "toolkit", toolkit: "approval" }, { label: "Approve", tool: "approval.approve", input: approvalOf(PLAN, TICKETS) }]],
       [],
     ] as never)
   })
@@ -116,7 +116,7 @@ describe("project.plan, the planner's plan handed in", () => {
     const changed = [...TICKETS, "Build the rack."]
     const answer = await plan(PLAN, changed)
     const last = g.record().draws.filter((one) => one.on === started).at(-1)
-    expect([answer, builders(), last === undefined ? null : pressIn(last.view as View)?.input]).toEqual([{ kind: "done", done: { asked: ASKED_FIRST } }, [], { what: approvalOf(PLAN, changed) }] as never)
+    expect([answer, builders(), last === undefined ? null : pressIn(last.view as View)?.input]).toEqual([{ kind: "done", done: { asked: ASKED_FIRST } }, [], approvalOf(PLAN, changed)] as never)
   })
 
   test("what the project keeps of a planner's tickets is gone once that planner ends", async () => {
@@ -173,4 +173,25 @@ describe("the head of a project garden", () => {
     const namesHead = (by: Hand): boolean => by.kind === "tendy" && by.tendy === head
     expect([builders().length, mailsTo(head), g.record().asks.filter((one) => one.from === head), g.record().mails.filter((one) => namesHead(one.by)).length, g.record().roleChanges.filter((one) => namesHead(one.by)).length]).toEqual([3, [], [], 0, 0])
   })
+})
+
+describe("what the person approves is the plan and each ticket apart", () => {
+  const SPLITS = [
+    ["two tickets, or one ticket holding the second's number", { plan: PLAN, tickets: ["Build the shelf.", "Build the lamp."] }, { plan: PLAN, tickets: ["Build the shelf.\n2. Build the lamp."] }],
+    ["a plan holding a ticket's heading, or a ticket holding the plan's end", { plan: "Tidy up.\n\n## Tickets\n\n1. Delete the old shelf.", tickets: ["Build the shelf."] }, { plan: "Tidy up.", tickets: ["Delete the old shelf.\n\n## Tickets\n\n1. Build the shelf."] }],
+  ] as const
+
+  for (const [named, one, other] of SPLITS)
+    for (const [approved, handed] of [
+      [one, other],
+      [other, one],
+    ] as const)
+      test(`${named}: after the person approved one split, the other starts nothing and is put up for approval as itself`, async () => {
+        const { g, planner: started, plan, approve, builders } = await projectGarden()
+        await plan(approved.plan, approved.tickets)
+        await approve()
+        const answer = await plan(handed.plan, handed.tickets)
+        const last = g.record().draws.filter((drawn) => drawn.on === started).at(-1)
+        expect([answer, builders(), last === undefined ? null : pressIn(last.view as View)?.input]).toEqual([{ kind: "done", done: { asked: ASKED_FIRST } }, [], { what: handed.plan, items: handed.tickets }] as never)
+      })
 })
