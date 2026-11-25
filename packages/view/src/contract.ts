@@ -76,8 +76,8 @@ export const dataContract = (name: string, make: () => Data): void => {
       data.machines.forEach((one) => expectDecodes(machineEntry, one))
     })
 
-    test("a call that waits names its id, procedure, what it is about, machine, since when, hand and why it was refused, and never what it carries", () => {
-      data.waiting.forEach((one) => expect(Object.keys(one).sort()).toEqual(["about", "at", "hand", "id", "machine", "procedure", "refused"]))
+    test("a call that waits names its id, procedure, what it is about, machine, since when, hand, who wrote it and why it was refused, and never what it carries", () => {
+      data.waiting.forEach((one) => expect(Object.keys(one).sort()).toEqual(["about", "at", "from", "hand", "id", "machine", "procedure", "refused"]))
     })
 
     test("the machines name the one the daemon runs on first and once, each machine once, and every machine a Tendy runs on", () => {

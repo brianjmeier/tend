@@ -102,6 +102,7 @@ const waitingOn = (id: string, procedure: WaitingCall["procedure"], about: Waiti
   machine: "devbox",
   at: "2026-11-11T11:28:00.000Z",
   hand: { kind: "person" },
+  from: { kind: "person" },
   refused,
 })
 

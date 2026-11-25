@@ -1,9 +1,12 @@
 import {
   ABOUT_NOTHING,
+  aboutKept,
   answer as answerCodec,
   closest,
   decodeWith,
   hand as handCodec,
+  letterFrom,
+  letterFromWords,
   list,
   mailAbout,
   SayId,
@@ -87,7 +90,7 @@ const answerOf = (to: TendyId, delivered: Delivered): Answer => {
 
 const senderWords = (by: Hand, name: string): string => (by.kind !== "tendy" || name === by.tendy ? name : `${name} (${by.tendy})`)
 
-const lettered = (by: Hand, name: string, about: MailAbout): string => (about.kind === "page" ? `the script of your page "${about.page}" in ${about.region}, not the person` : senderWords(by, name))
+const PERSON = "the person"
 
 const undelivered = (to: string, why: string): string => `Your mail to ${to} was not delivered: ${why}.`
 
@@ -136,10 +139,7 @@ export const mail = (options: MailOptions): Mail => {
     return resolved.kind === "entry" ? { kind: "address", tendy: resolved.entry.id } : resolved
   }
 
-  const senderName = (from: Hand): string => {
-    if (from.kind === "tendy") return lookup.get(from.tendy)?.name ?? from.tendy
-    return from.kind === "tend" ? "Tend" : "the person"
-  }
+  const senderName = (from: Hand): string => letterFromWords(letterFrom(from, ABOUT_NOTHING), { person: PERSON, tendy: (tendy) => lookup.get(tendy)?.name ?? tendy })
 
   type Framed = { readonly words: string; readonly letter: string }
 
@@ -242,8 +242,8 @@ export const mail = (options: MailOptions): Mail => {
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
-    const kept = by.kind === "tend" ? about : ABOUT_NOTHING
-    const delivering = (): Promise<Answer> => here(by, lettered(by, from, kept), entry.id, body, kept)
+    const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: () => senderWords(by, from) })
+    const delivering = (): Promise<Answer> => here(by, named, entry.id, body, aboutKept(by, about))
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 

@@ -70,7 +70,7 @@ describe("a program's question, seen as an ask", () => {
   })
 
   test("a dismissal waiting for a link holds the card as an answer does", () => {
-    const call: WaitingCall = { id: "call-d", procedure: "asks.dismiss", about: { kind: "kept", what: "ask", id: "ask-group" }, machine: "devbox", at: new Date(FIXTURE_NOW).toISOString(), hand: { kind: "person" }, refused: null }
+    const call: WaitingCall = { id: "call-d", procedure: "asks.dismiss", about: { kind: "kept", what: "ask", id: "ask-group" }, machine: "devbox", at: new Date(FIXTURE_NOW).toISOString(), hand: { kind: "person" }, from: { kind: "person" }, refused: null }
     expect(viewsOf({ ...holding([GROUP]), waiting: [call] }, WREN)[0]?.waitsFor).toBe("devbox")
   })
 })

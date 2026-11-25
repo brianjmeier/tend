@@ -1,6 +1,6 @@
 import { useContext, useState, type ReactNode } from "react"
 
-import { ABOUT_NOTHING, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, NO_EDITS, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, NO_EDITS, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
@@ -22,8 +22,8 @@ export type NameOf = (hand: Extract<Hand, { kind: "tendy" }>) => string
 const gistOf = (body: string): string => body.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
 
 function Party({ from, nameOf }: { readonly from: Hand; readonly nameOf: NameOf }) {
-  if (from.kind === "tendy") return <span className="font-mono text-fact text-ink">{nameOf(from)}</span>
-  return <span className="text-ink">{from.kind === "person" ? "you" : "Tend"}</span>
+  const words = letterFromWords(letterFrom(from, ABOUT_NOTHING), { person: "you", tendy: (tendy) => nameOf({ kind: "tendy", tendy }) })
+  return <span className={from.kind === "tendy" ? "font-mono text-fact text-ink" : "text-ink"}>{words}</span>
 }
 
 const NO_CAPTION: Caption = { kind: "none" }
@@ -149,7 +149,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
         {STEER_NOW}
       </Press>
     ) : null
-  const shown: MailAbout = from.kind === "tend" ? about : ABOUT_NOTHING
+  const shown = aboutKept(from, about)
   switch (shown.kind) {
     case "nothing":
       return (

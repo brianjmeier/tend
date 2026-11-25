@@ -1,4 +1,4 @@
-import type { Address, Hand, Kept, KeptName, TendyId, WaitingCall } from "../../protocol/src/index"
+import { letterFromWords, type Address, type Kept, type KeptName, type LetterFrom, type TendyId, type WaitingCall } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, type Data } from "./index"
 
 type Named = { readonly to: string; readonly from: string }
@@ -50,13 +50,9 @@ const toOf = (data: Data, call: WaitingCall): string => {
   return tendy === null ? A_TENDY : nameIn(data, tendy)
 }
 
-const fromOf = (data: Data, hand: Hand): string => {
-  if (hand.kind === "person") return "you"
-  if (hand.kind === "tend") return "Tend"
-  return nameIn(data, hand.tendy)
-}
+const fromOf = (data: Data, from: LetterFrom): string => letterFromWords(from, { person: "you", tendy: (tendy) => nameIn(data, tendy) })
 
-export const waitingWords = (data: Data, call: WaitingCall): string => WORDS[call.procedure]({ to: toOf(data, call), from: fromOf(data, call.hand) })
+export const waitingWords = (data: Data, call: WaitingCall): string => WORDS[call.procedure]({ to: toOf(data, call), from: fromOf(data, call.from) })
 
 export const procedureWords = (procedure: KeptName, to: string): string => WORDS[procedure]({ to, from: "you" })
 

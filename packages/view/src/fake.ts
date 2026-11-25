@@ -215,7 +215,7 @@ export const fixture = (): Data => ({
     },
   ],
   waiting: [
-    { id: "call-1", procedure: "tendies.say", about: { kind: "tendy", tendy: REED }, machine: "devbox", at: "2026-11-11T11:25:00.000Z", hand: { kind: "person" }, refused: null },
+    { id: "call-1", procedure: "tendies.say", about: { kind: "tendy", tendy: REED }, machine: "devbox", at: "2026-11-11T11:25:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null },
     {
       id: "call-2",
       procedure: "tendies.rename",
@@ -223,6 +223,7 @@ export const fixture = (): Data => ({
       machine: "devbox",
       at: "2026-11-11T11:26:00.000Z",
       hand: { kind: "person" },
+      from: { kind: "person" },
       refused: { kind: { kind: "gone" }, why: "t-reed has ended on devbox" },
     },
   ],
@@ -252,7 +253,7 @@ export const fromDevboxFixture = (): Data => ({
   ],
 })
 
-const waitOn = (id: string, procedure: WaitingCall["procedure"], about: WaitingCall["about"], at: string): WaitingCall => ({ id, procedure, about, machine: "devbox", at, hand: { kind: "person" }, refused: null })
+const waitOn = (id: string, procedure: WaitingCall["procedure"], about: WaitingCall["about"], at: string): WaitingCall => ({ id, procedure, about, machine: "devbox", at, hand: { kind: "person" }, from: { kind: "person" }, refused: null })
 
 export const waitingFixture = (): Data => {
   const data = fixture()

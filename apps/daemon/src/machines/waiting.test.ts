@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { decodeWith, TendyId, type Hand, type Json } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, decodeWith, PageId, RegionId, TendyId, type Hand, type Json, type MailAbout } from "../../../../packages/protocol/src/index"
 import { decoded } from "../../../../packages/protocol/test-support/decoded"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -91,7 +91,7 @@ type Bench = {
   waits: Waits
   writer: Writer
   mail(to: TendyId, body: string): Promise<unknown>
-  mailAs(by: Hand, to: TendyId, body: string): Promise<unknown>
+  mailAs(by: Hand, to: TendyId, body: string, about: MailAbout): Promise<unknown>
   say(to: TendyId, words: string): Promise<unknown>
   stop(to: TendyId): Promise<unknown>
   follow(): void
@@ -155,10 +155,10 @@ const bench = async (start: Start): Promise<Bench> => {
     linkNow: null,
     waits: waitsOn(opened.writer),
     writer: opened.writer,
-    mail: (to, body) => b.mailAs({ kind: "tendy", tendy: FERN }, to, body),
-    mailAs: (by, to, body) => {
+    mail: (to, body) => b.mailAs({ kind: "tendy", tendy: FERN }, to, body, ABOUT_NOTHING),
+    mailAs: (by, to, body, about) => {
       const handler = route(table, options()).find((one) => one.name === "mail.deliver")!
-      return handler.run({ to, from: "quiet fern", body, key: `key-${body}`, about: { kind: "nothing" } }, { kind: "runtime", hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }> }, life.signal)
+      return handler.run({ to, from: "quiet fern", body, key: `key-${body}`, about }, { kind: "runtime", hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }> }, life.signal)
     },
     say: (to, words) => route(table, options()).find((one) => one.name === "tendies.say")!.run({ tendy: to, words, id: nextSay(), goes: "now", files: [] }, { kind: "app" }, life.signal),
     stop: (to) => route(table, options()).find((one) => one.name === "tendies.stop")!.run({ tendy: to }, { kind: "app" }, life.signal),
@@ -400,7 +400,7 @@ const refusedLate = async (by: "person" | "tendy" | "tend"): Promise<Bench> => {
   const b = await bench("down")
   if (by === "person") await b.say(FAR, "first")
   if (by === "tendy") await b.mail(FAR, "first")
-  if (by === "tend") await b.mailAs({ kind: "tend" }, FAR, "first")
+  if (by === "tend") await b.mailAs({ kind: "tend" }, FAR, "first", ABOUT_NOTHING)
   await b.mail(FAR, "second")
   b.follow()
   b.plan.push("refuse")
@@ -479,8 +479,19 @@ describe("the list", () => {
     const b = await bench("down")
     const before = b.touches.length
     await b.say(FAR, "the secret words")
-    expect(b.waits.listed()).toEqual([{ id: "id-1", procedure: "tendies.say", about: { kind: "tendy", tendy: FAR }, machine: devbox, at: AT, hand: { kind: "person" }, refused: null }])
+    expect(b.waits.listed()).toEqual([{ id: "id-1", procedure: "tendies.say", about: { kind: "tendy", tendy: FAR }, machine: devbox, at: AT, hand: { kind: "person" }, from: { kind: "person" }, refused: null }])
     expect([JSON.stringify(b.waits.listed()).includes("secret"), b.touches.length > before]).toEqual([false, true])
+  })
+
+  test("names who wrote a kept letter, so mail a page's script wrote is listed as that script's and never as Tend's own, and a Tendy's that says it is about a page as that Tendy's", async () => {
+    const b = await bench("down")
+    const page: MailAbout = { kind: "page", page: PageId.spelled("plan"), region: RegionId.spelled("canvas") }
+    await b.mailAs({ kind: "tend" }, FAR, "from the page", page)
+    await b.mailAs({ kind: "tendy", tendy: FERN }, FAR, "from fern", page)
+    expect(b.waits.listed().map((one) => one.from)).toEqual([
+      { kind: "page", page: PageId.spelled("plan"), region: RegionId.spelled("canvas") },
+      { kind: "tendy", tendy: FERN },
+    ])
   })
 
   test(`holds at most ${WAITING_AT_MOST} calls for a machine: past it a kept call is refused in words that say how many wait, and nothing is dropped`, async () => {

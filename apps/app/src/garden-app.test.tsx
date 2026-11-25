@@ -698,7 +698,7 @@ describe("the garden shell on the daemon's data", () => {
       client.show({
         ...fixture(),
         asks: [ask, ...fixture().asks.slice(1)],
-        waiting: [{ id: "call-d", procedure: "asks.dismiss", about: { kind: "kept", what: "ask", id: ask.id }, machine: "devbox", at: "2026-11-11T11:29:00.000Z", hand: { kind: "person" }, refused: null }],
+        waiting: [{ id: "call-d", procedure: "asks.dismiss", about: { kind: "kept", what: "ask", id: ask.id }, machine: "devbox", at: "2026-11-11T11:29:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }],
       }),
     )
     expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
@@ -751,7 +751,7 @@ describe("the garden shell on the daemon's data", () => {
     const ask = fixture().asks[0]!
     const answering = (refused: WaitingCall["refused"]): Data => ({
       ...fixture(),
-      waiting: [{ id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: ask.id }, machine: "devbox", at: "2026-11-11T11:29:00.000Z", hand: { kind: "person" }, refused }],
+      waiting: [{ id: "call-9", procedure: "asks.answer", about: { kind: "kept", what: "ask", id: ask.id }, machine: "devbox", at: "2026-11-11T11:29:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused }],
     })
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "asks.answer": () => waiting("call-9", "devbox") } })
     const card = () => region("asks").querySelector(`[data-ask="${ask.id}"]`) as HTMLElement

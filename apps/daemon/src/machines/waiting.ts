@@ -1,4 +1,4 @@
-import { about, at, closest, decodeWith, hand, json, KEPT_NAMES, list, nullable, refusal as refusalCodec, struct, text, words, type Address, type Answer, type At, type Decoder, type Hand, type Json, type KeptName, type Refusal, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, about, at, closest, decodeWith, hand, json, KEPT_NAMES, letterFrom, mailing, list, nullable, refusal as refusalCodec, struct, text, words, type Address, type Answer, type At, type Decoder, type Hand, type Json, type KeptName, type LetterFrom, type MailAbout, type Refusal, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { done, refusal, refused, type Refusing } from "../../../../packages/tend/src/answers"
 import { nowAt, sleep, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
@@ -83,7 +83,18 @@ const storedOf = (writer: Writer, report: Report): readonly Stored[] => {
   return []
 }
 
-const lineOf = ({ input: _input, ...line }: Waiting): WaitingCall => line
+const letterAbout = (procedure: KeptName, input: Json): MailAbout => {
+  if (procedure !== "mail.deliver") return ABOUT_NOTHING
+  const read = decodeWith(mailing, input)
+  return read.kind === "decoded" ? read.value.about : ABOUT_NOTHING
+}
+
+const writtenBy = (call: Waiting): LetterFrom => letterFrom(call.hand, letterAbout(call.procedure, call.input))
+
+const lineOf = (call: Waiting): WaitingCall => {
+  const { input: _input, ...line } = call
+  return { ...line, from: writtenBy(call) }
+}
 
 export const openWaits = (options: WaitsOptions): Waits => {
   const { writer, clock, link, tell, touched, report } = options

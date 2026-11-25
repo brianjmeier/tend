@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, KEPT_NAMES, TendyId, ThreadId, type Address, type Hand, type KeptName, type WaitingCall } from "../../protocol/src/index"
+import { ABOUT_NOTHING, AskId, KEPT_NAMES, letterFrom, PageId, RegionId, TendyId, ThreadId, type Address, type Hand, type KeptName, type WaitingCall } from "../../protocol/src/index"
 import { fixture } from "./fake"
 import { tendyOfCall, waitingWords } from "./waiting"
 
@@ -11,7 +11,7 @@ const TIDAL_WREN = TendyId.spelled("t-tidal-wren")
 
 const toFern: Address = { kind: "tendy", tendy: FERN }
 
-const callOf = (procedure: KeptName, about: Address, hand: Hand): WaitingCall => ({ id: `call-${procedure}`, procedure, about, machine: "devbox", at: "2026-11-11T11:25:00.000Z", hand, refused: null })
+const callOf = (procedure: KeptName, about: Address, hand: Hand): WaitingCall => ({ id: `call-${procedure}`, procedure, about, machine: "devbox", at: "2026-11-11T11:25:00.000Z", hand, from: letterFrom(hand, ABOUT_NOTHING), refused: null })
 
 const person: Hand = { kind: "person" }
 
@@ -67,6 +67,12 @@ describe("the words for a call that waits", () => {
     expect(waitingWords(data, callOf("asks.answer", { kind: "kept", what: "ask", id: "ask-gone" }, person))).toBe("An answer to a Tendy's ask")
     expect(waitingWords(data, callOf("mail.deliver", toFern, { kind: "tend" }))).toBe("Mail from Tend to fern")
     expect(waitingWords(data, callOf("mail.deliver", toFern, person))).toBe("Mail from you to fern")
+  })
+
+  test("mail a page's script wrote is named as that script, never as Tend's own words or yours", () => {
+    const page = { kind: "page" as const, page: PageId.spelled("plan"), region: RegionId.spelled("canvas") }
+    const call: WaitingCall = { ...callOf("mail.deliver", toFern, { kind: "tend" }), from: letterFrom({ kind: "tend" }, page) }
+    expect(waitingWords(data, call)).toBe('Mail from the script of the page "plan" in canvas to fern')
   })
 
   test("the Tendy a call is for is the one it addresses, the one an ask is from, or the one a thread is on; none for anything else", () => {

@@ -154,7 +154,7 @@ describe("the tracer: a page whose script runs reaches out only through the pres
     const page = seen.rows.filter((row) => row.kind === "mail" && row.about.kind === "page")
     expect(page).toEqual([expect.objectContaining({ kind: "mail", from: { kind: "tend" }, about: { kind: "page", page: "pick", region: "canvas" } })])
     expect(seen.rows.some((row) => row.kind === "person" && row.words.includes(TOLD))).toBe(false)
-    expect(agentWords(seen.rows)).toContain(`I heard: Mail from the script of your page "pick" in canvas, not the person:\n\n${TOLD}`)
+    expect(agentWords(seen.rows)).toContain(`I heard: Mail from the script of the page "pick" in canvas:\n\n${TOLD}`)
   })
 
   test("the press the page declared runs only from the person's press on Tend's own control, and reaches the Builder as a pressed line, never typed", () => {

@@ -2,6 +2,7 @@ import { at, decodeWith, dict, empty, flag, isRecord, json, list, nullable, refi
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
 import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
+import { letterFromCodec, type LetterFrom } from "./letter-from"
 import { filter, boardFilter } from "./filters"
 import { decodeEdit } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
@@ -427,9 +428,9 @@ export type KeptName = { readonly [N in ProcedureName]: (typeof PROCEDURES)[N]["
 
 export const KEPT_NAMES: readonly KeptName[] = (Object.keys(PROCEDURES) as ProcedureName[]).filter((name): name is KeptName => PROCEDURES[name].silent === "kept")
 
-export type WaitingCall = { readonly id: string; readonly procedure: KeptName; readonly about: Address; readonly machine: string; readonly at: At; readonly hand: Hand; readonly refused: Refusal | null }
+export type WaitingCall = { readonly id: string; readonly procedure: KeptName; readonly about: Address; readonly machine: string; readonly at: At; readonly hand: Hand; readonly from: LetterFrom; readonly refused: Refusal | null }
 
-export const waitingCall = struct<WaitingCall>({ id: text, procedure: words<KeptName>(KEPT_NAMES), about, machine: text, at, hand, refused: nullable(refusal) })
+export const waitingCall = struct<WaitingCall>({ id: text, procedure: words<KeptName>(KEPT_NAMES), about, machine: text, at, hand, from: letterFromCodec, refused: nullable(refusal) })
 
 export type InputOf<N extends ProcedureName> = (typeof PROCEDURES)[N] extends { readonly input: Decoder<infer I> } ? I : never
 

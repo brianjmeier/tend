@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { ProgramName, TendyId } from "../../../../packages/protocol/src/index"
-import { CLOSES, handOffText, OPENS, type HandOffWhy } from "./hand-off"
+import { PageId, ProgramName, RegionId, TendyId } from "../../../../packages/protocol/src/index"
+import { CLOSES, handOffText, OPENS, rowText, type HandOffWhy } from "./hand-off"
 import type { TurnRow } from "./transcript"
 
 const CLAUDE = ProgramName.spelled("work-claude")
@@ -98,6 +98,18 @@ describe("a hand-off is the Tendy's rows as text inside one envelope", () => {
     const made = handOffText(rows, MOVED, FILE, HAND_OFF_BYTES)
     expect([HAND_OFF_BYTES, made.whole !== null, bodyOf(made.text).length < 300, bodyOf(made.text).at(-1)?.startsWith("The person: 299 ")]).toEqual([262_144, true, true, true])
     expect(handOffText(rows.slice(0, 200), MOVED, FILE, HAND_OFF_BYTES).whole).toBeNull()
+  })
+})
+
+describe("a letter in a hand-off", () => {
+  const PAGE = { kind: "page" as const, page: PageId.spelled("plan"), region: RegionId.spelled("canvas") }
+
+  test("from a page's script is named as that script, never as Tend's own words or the person's", () => {
+    expect(rowText({ kind: "mail", from: { kind: "tend" }, words: "the second layout", about: PAGE })).toBe('Mail from the script of the page "plan" in canvas: the second layout')
+  })
+
+  test("from a Tendy that says it is about a page is named as that Tendy", () => {
+    expect(rowText({ kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled("t-peer") }, words: "the second layout", about: PAGE })).toBe("Mail from the Tendy t-peer: the second layout")
   })
 })
 

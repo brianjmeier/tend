@@ -656,6 +656,7 @@ describe("calls that wait for a link", () => {
     machine: "devbox",
     at: "2026-11-11T11:28:00.000Z",
     hand: { kind: "person" },
+    from: { kind: "person" },
     refused,
   })
   const unknown: WaitingCall = { ...SAY, id: "call-gone", about: { kind: "tendy", tendy: TendyId.spelled("t-gone") } }

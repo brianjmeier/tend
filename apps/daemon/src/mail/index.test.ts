@@ -439,7 +439,7 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     await home.mail.deliver(TEND, { ...letter(MOSS, "picked", "k-1"), from: "Tend", about })
     await home.mail.deliver(by(FERN), { ...letter(MOSS, "forged", "k-2"), about })
     await settle()
-    expect(program.deliveries().map((one) => one.text)).toEqual(['Mail from the script of your page "plan" in canvas, not the person:\n\npicked', "Mail from quiet fern (t-fern):\n\nforged"])
+    expect(program.deliveries().map((one) => one.text)).toEqual(['Mail from the script of the page "plan" in canvas:\n\npicked', "Mail from quiet fern (t-fern):\n\nforged"])
   })
 
   test("what a letter is about is kept only in Tend's hand: a Tendy's letter claiming comments, a reply or a page is kept as plain mail from that Tendy", async () => {

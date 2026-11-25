@@ -1,4 +1,4 @@
-import { nullable, ProgramName, struct, text, union, type Hand } from "../../../../packages/protocol/src/index"
+import { letterFrom, letterFromWords, nullable, ProgramName, struct, text, union, type Naming } from "../../../../packages/protocol/src/index"
 import type { TurnRow } from "./transcript"
 
 export const HAND_OFF_BYTES = 256 * 1024
@@ -39,18 +39,14 @@ const isStartOver = (row: TurnRow): boolean => row.kind === "startedOver"
 export const sinceStartOver = (rows: readonly TurnRow[]): readonly TurnRow[] =>
   rows.slice(rows.reduce((from, row, at) => (isStartOver(row) ? at + 1 : from), 0))
 
-const handWords = (hand: Hand): string => {
-  if (hand.kind === "person") return "the person"
-  if (hand.kind === "tend") return "Tend"
-  return `the Tendy ${hand.tendy}`
-}
+const HISTORY_NAMING: Naming = { person: "the person", tendy: (tendy) => `the Tendy ${tendy}` }
 
 export const rowText = (row: TurnRow): string | null => {
   if (row.kind === "person") return `The person: ${row.words}`
   if (row.kind === "agent") return `You: ${row.words}`
   if (row.kind === "thinking") return null
   if (row.kind === "tool") return `Tool ${row.tool}: ${row.outcome.kind}`
-  if (row.kind === "mail") return `Mail from ${handWords(row.from)}: ${row.words}`
+  if (row.kind === "mail") return `Mail from ${letterFromWords(letterFrom(row.from, row.about), HISTORY_NAMING)}: ${row.words}`
   if (row.kind === "startedOver" || row.kind === "wentBack") return null
   if (row.kind === "switched") return `Note: ${row.caveats.join(" ")}`
   if (row.kind === "compacted") return row.summary.kind === "said" ? `Note: The program compacted its context: ${row.summary.words}` : null
