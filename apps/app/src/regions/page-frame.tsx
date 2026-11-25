@@ -120,16 +120,17 @@ function ScriptedFrame({ title, body, nonce, on, tendyName }: { readonly title: 
   }, [call, body, on.board, on.region])
 
   const reaches = body.presses.length > 0 || body.tells
+  const cards = asked.flatMap((at) => {
+    const press = shown[at]
+    return press === undefined ? [] : [<PressCard key={at} press={press} on={on} />]
+  })
   return (
     <>
       <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} data-scripted="" className={FRAME} />
       {reaches ? (
         <AsksArea>
           <AskedLine declared={body.presses.length} asked={asked.length} />
-          {asked.map((at) => {
-            const press = shown[at]
-            return press === undefined ? null : <PressCard key={at} press={press} on={on} />
-          })}
+          {cards}
           <ToldLine told={told} tendyName={tendyName} />
         </AsksArea>
       ) : null}

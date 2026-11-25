@@ -4010,13 +4010,13 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
     await pair.stop()
     expect(sent.body).toEqual({ sent: 1 })
-    expect(delivered[0]).toStartWith('Mail from Tend:\n\nThe person left a comment on your page "plan".')
+    expect(delivered[0]).toStartWith('Mail from Tend, with comments on a page:\n\nThe person left a comment on your page "plan".')
     expect([replied, resolved]).toEqual([done("replied", thread!), done("resolved", thread!)])
     expect(after.map((one) => [one.tendy, one.body, one.replies.map((reply) => [reply.from, reply.body]), one.resolved?.by ?? null])).toEqual([[far, "Which Friday?", [[{ kind: "tendy", tendy: far }, "The 20th."]], { kind: "tendy", tendy: far }]])
     expect(parts.map((held) => held.includes(partKey(["comments", far])))).toEqual([false, true])
   })
 
-  test("the person's comment and reply, sent at Home to its page on devbox, are written on devbox as letters from Tend that carry what each is about, while its program hears them framed as before", async () => {
+  test("the person's comment and reply, sent at Home to its page on devbox, are written on devbox as letters from Tend that carry what each is about, and its program hears each named as Tend's with what it carries", async () => {
     const pair = await linkedPairOn(await boardCode(), BUILT, FAKE_REPO, "yolo", "dialing")
     const { far, token } = await farBuilder(pair, "yolo")
     await paged(pair, token)
@@ -4026,7 +4026,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     await until(async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail"), (rows) => rows.length > 0)
     await rpc(pair.home, "comments.reply", pair.home.app, { thread: thread!, body: "The 20th." })
     const mails = await until(async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail"), (rows) => rows.length > 1)
-    const heard = await until(async () => pair.far().program.deliveries().map((one) => one.text).filter((text) => text.startsWith("Mail from Tend:")), (seen) => seen.length > 1)
+    const heard = await until(async () => pair.far().program.deliveries().map((one) => one.text).filter((text) => text.startsWith("Mail from Tend, with")), (seen) => seen.length > 1)
     const atHome = await mailRows(pair.home, far)
     await pair.stop()
     const about = { id: thread!, page: PLAN, on: comment.on, body: "Which Friday?" }
@@ -4034,7 +4034,8 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
       [{ kind: "tend" }, { kind: "comments", threads: [about] }],
       [{ kind: "tend" }, { kind: "reply", thread: about, reply: "The 20th." }],
     ])
-    expect(mails.map((row) => (row.kind === "mail" ? `Mail from Tend:\n\n${row.words}` : ""))).toEqual(heard)
+    const carried = (kind: string): string => (kind === "comments" ? "Tend, with comments on a page" : "Tend, with a reply on a comment")
+    expect(mails.map((row) => (row.kind === "mail" ? `Mail from ${carried(row.about.kind)}:\n\n${row.words}` : ""))).toEqual(heard)
     expect(atHome).toEqual(mails)
   })
 
