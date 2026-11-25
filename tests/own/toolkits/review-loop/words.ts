@@ -2,6 +2,8 @@ import { stampOf, type Trouble } from "tend"
 
 export const ROUNDS_AT_MOST = 3
 
+export const UNREADABLE_LOOP = "the review loop could not read what it keeps for your work, so nothing was handed in: it is not in the shape the loop writes. The person ends this Builder and starts its work again with review-loop.start"
+
 const ANSWER_WITHIN_MS = 24 * 60 * 60 * 1000
 
 export const REVIEW_BRIEF = "Review the work you are handed. Read it with `review.work`, and post your review with `review.post`."

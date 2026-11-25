@@ -1,8 +1,8 @@
 import { decodeWith, defineToolkit, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
-import { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble } from "./words"
+import { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
-export { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble } from "./words"
+export { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export const READY_LOOK_MS = 120_000
 
@@ -66,11 +66,24 @@ const loopIn = (raw: Json | null): Loop | null => {
 
 const keptAt = async (owner: Tend, key: string): Promise<Loop | null> => loopIn(await owner.store.get(key))
 
-const changed = async (owner: Tend, key: string, change: (now: Loop) => Loop): Promise<boolean> =>
-  (await owner.store.update(key, (raw) => {
+type Read = { readonly kind: "none" } | { readonly kind: "loop"; readonly loop: Loop } | { readonly kind: "unreadable" }
+
+const readOf = (raw: Json | null): Read => {
+  if (raw === null) return { kind: "none" }
+  const loop = loopIn(raw)
+  return loop === null ? { kind: "unreadable" } : { kind: "loop", loop }
+}
+
+const changed = async (owner: Tend, key: string, change: (now: Loop) => Loop): Promise<boolean> => {
+  const wrote = { now: false }
+  const written = await owner.store.update(key, (raw) => {
     const now = loopIn(raw)
-    return now === null ? raw : change(now)
-  })).kind === "written"
+    if (now === null) return raw
+    wrote.now = true
+    return change(now)
+  })
+  return written.kind === "written" && wrote.now
+}
 
 const keep = async (owner: Tend, key: string, kept: Loop): Promise<boolean> => (await owner.store.put(key, kept)).kind === "written"
 
@@ -154,15 +167,22 @@ const handIn = async (tend: Tend, words: string, said: string, owner: Tend): Pro
   if (handed.kind === "neither") return refused("invalid", NOT_A_PULL_REQUEST)
   const pull = handed.kind === "pull" ? handed.pull : null
   const key = keyOf(head, builder)
-  const before = (await keptAt(owner, key)) ?? freshLoop(words)
+  const read = readOf(await owner.store.get(key))
+  if (read.kind === "unreadable") return refused("invalid", UNREADABLE_LOOP)
+  const before = read.kind === "loop" ? read.loop : freshLoop(words)
   if (before.rounds >= ROUNDS_AT_MOST) return askOnce(owner, key, builder, before)
   const claims: Claim[] = []
+  const unread = { now: false }
   const written = await owner.store.update(key, (raw) => {
-    const was = loopIn(raw) ?? freshLoop(words)
+    const now = readOf(raw)
+    unread.now = now.kind === "unreadable"
+    if (now.kind === "unreadable") return raw
+    const was = now.kind === "loop" ? now.loop : freshLoop(words)
     const claim = claimOf(owner, builder, was)
     claims.push(claim)
     return { ...was, rounds: was.rounds + 1, work: words, pull, starting: claim.kind === "start" ? claim.starting.key : was.starting }
   })
+  if (unread.now) return refused("invalid", UNREADABLE_LOOP)
   const claim = claims.at(-1)
   if (written.kind !== "written" || claim === undefined) return KEPT_NOTHING
   return claim.kind === "tell" ? told(owner, claim.reviewer) : startedFor(owner, key, builder, claim.starting)
@@ -323,7 +343,8 @@ const readyThen = async (tend: Tend, _seen: unknown, owner: Tend): Promise<Outco
 
 const spent = (tend: Tend, key: string, kept: Loop | null, tendy: TendyId): boolean => {
   const [head, builder] = key.split("/") as [TendyId, TendyId]
-  if (head === tendy || kept === null) return true
+  if (head === tendy) return true
+  if (kept === null) return builder === tendy
   if (builder === tendy) return !alive(tend, kept.reviewer)
   return kept.reviewer === tendy && getTendy(tend.roster(), builder) === null
 }

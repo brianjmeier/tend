@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, type Answer, type Hand, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, refused, type Answer, type Hand, type Json, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Breakable } from "tend/testing"
 
 import builder from "../../../../roles/builder/index"
@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
-import reviewLoop, { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble } from "./index"
+import reviewLoop, { approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } })
 
@@ -229,6 +229,50 @@ describe("review-loop.handIn, the Builder's work handed in", () => {
       [roundsTrouble(entry(built)!.name, 0).context],
       true,
     ] as never)
+  })
+})
+
+describe("a record of a loop the loop cannot read", () => {
+  const OLD_SHAPE = { reviewer: null, starting: 1_700_000_000_000, rounds: 2, read: null, work: WORK, asked: false, pull: null, approved: null, noted: false, posted: null, told: false, warned: null, settled: false, drafts: {} }
+
+  const spoiling = (head: TendyId): Toolkit =>
+    ({
+      ...reviewLoop,
+      tools: {
+        ...reviewLoop.tools,
+        spoil: { says: "Keeps a loop in an older shape.", input: { builder: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly builder: string }) => ((await tend.store.put(`${head}/${input.builder}`, OLD_SHAPE)).kind === "written" ? done("kept", true) : refused("unreachable", "not kept")) },
+      },
+    }) as Toolkit
+
+  const spoiled = async () => {
+    const planted = loopGarden()
+    const { g, head } = planted
+    g.swap({ kind: "toolkit", toolkit: spoiling(head) })
+    g.swap({ kind: "role", role: defineRole({ id: "lead", tools: ["pr.startReviewer", "review-loop.spoil"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" } }) })
+    return planted
+  }
+
+  test("a hand-in that finds it is refused in words that say so and what to do, starts no Reviewer, and leaves it as it was, so the next hand-in is refused too", async () => {
+    const { lead, start, reviewers, handIn } = await spoiled()
+    const built = await start("Build the shelf.")
+    expect((await lead.call("review-loop.spoil", { builder: built })).kind).toBe("done")
+    const first = await handIn(built, WORK)
+    const second = await handIn(built, `${LINK} at def5678.`)
+    expect([kindOf(first), kindOf(second), reviewers().length]).toEqual([`invalid: ${UNREADABLE_LOOP}`, `invalid: ${UNREADABLE_LOOP}`, 0])
+  })
+
+  test("is removed when its own Builder ends, and not when another Tendy of the garden ends", async () => {
+    const { g, lead, start, handIn, reviewerOf } = await spoiled()
+    const built = await start("Build the shelf.")
+    const other = await start("Build the lamp.")
+    await handIn(other, WORK)
+    await lead.call("review-loop.spoil", { builder: built })
+    const key = `${idOf(lead)}/${built}`
+    await g.leave(reviewerOf(0))
+    await g.leave(other)
+    const afterOthers = (await g.keys("review-loop")).includes(key)
+    await g.leave(built)
+    expect([afterOthers, (await g.keys("review-loop")).includes(key)]).toEqual([true, false])
   })
 })
 
