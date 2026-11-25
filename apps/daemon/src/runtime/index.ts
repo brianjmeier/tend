@@ -32,7 +32,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, wordsOf, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -43,7 +43,7 @@ import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../stat
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
-import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
+import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, partRefusal, programToolRefusal, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
@@ -148,12 +148,6 @@ const UNWORN = RoleId.spelled("unworn")
 const TEND: Hand = { kind: "tend" }
 
 const notWired = (verb: string): Answer => refused("unreachable", `${verb} is not wired in the daemon yet`)
-
-const nobodyRuled = (over: readonly Over[], name: string): string => {
-  if (over.length === 0) return `no toolkit supervises ${name}'s calls, so nobody judges what its program runs by itself: add a toolkit that supervises, and it can run`
-  const toolkits = [...new Set(over.map((one) => one.toolkit))]
-  return `${toolkits.join(", ")} ${toolkits.length === 1 ? "supervises" : "supervise"} ${name}, but ${toolkits.length === 1 ? "rules" : "rule"} on nothing its program runs by itself, so nobody judged this`
-}
 
 const NOT_ITS_TENDY = refused("denied", DRAWN_BY_ITS_TENDY)
 
@@ -513,6 +507,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {
     const entry = getTendy(lookup.now(), tendy)
     if (entry === null) return { kind: "refuse", reason: `no Tendy ${tendy} is on the roster, so nobody may make this call` }
+    const holdsNone = programToolRefusal(registry(), entry, gated)
+    if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
     const caller = tendyCaller(entry)
     const check = CheckId.spelled(`check-${world.ids.mint()}`)
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])

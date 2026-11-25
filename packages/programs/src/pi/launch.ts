@@ -183,6 +183,7 @@ export const launchArgs = (plan: LaunchPlan, server: string, prepared: Prepared)
   renderGuidance(plan.guidance, toolsAt(server)),
   "--extension",
   prepared.addOn,
+  ...(plan.programTools === "none" ? ["--no-builtin-tools"] : []),
   ...prepared.skills.flatMap((folder) => ["--skill", folder]),
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),
   ...(plan.route.effort === null ? [] : ["--thinking", plan.route.effort]),

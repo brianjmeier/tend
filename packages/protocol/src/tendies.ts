@@ -18,6 +18,8 @@ export type Skill = { readonly name: SkillName; readonly body: string }
 
 export const skill = struct<Skill>({ name: SkillName, body: text })
 
+export type ProgramTools = "all" | "none"
+
 export type ResultMark = { readonly id: ResultId; readonly outcome: string; readonly at: At }
 
 export const resultMark = struct<ResultMark>({ id: ResultId, outcome: text, at })

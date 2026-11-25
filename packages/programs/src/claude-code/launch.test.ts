@@ -19,8 +19,11 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   mcp: { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
+  programTools: "all",
   ...change,
 })
+
+const flag = (args: readonly string[], name: string): readonly string[] => args.flatMap((arg, at) => (arg === name ? [args[at + 1] ?? ""] : []))
 
 describe("a launch's argument list", () => {
   test("is the tracer's launch line, asking for each part as it is written, with Tend's server named for the launch", () => {
@@ -48,6 +51,12 @@ describe("a launch's argument list", () => {
     expect(resumed.slice(-6)).toEqual(["--model", "claude-haiku-5-5", "--effort", "low", "--resume", "conversation-1"])
     const forked = launchArgs(plan({ resume: { kind: "fork", token: resumeToken("conversation-1") } }), SERVER)
     expect(forked.slice(-3)).toEqual(["--resume", "conversation-1", "--fork-session"])
+  })
+
+  test("for a role that holds none of its program's own tools, offers none of Claude Code's built-in tools, as its --help documents --tools \"\", and keeps Tend's server and the hook that refuses whatever else is called", () => {
+    const none = launchArgs(plan({ programTools: "none" }), SERVER)
+    const all = launchArgs(plan({}), SERVER)
+    expect([flag(none, "--tools"), flag(all, "--tools"), flag(none, "--allowedTools"), none.includes("--settings")]).toEqual([[""], [], [`mcp__${SERVER}`], true])
   })
 
   test("never carries a credential or a secret", () => {

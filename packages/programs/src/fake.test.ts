@@ -45,6 +45,7 @@ const plan = (withHook: Hook | null): LaunchPlan => ({
   mcp: { command: HELPER, args: ["mcp"], env: {} },
   hook: withHook,
   resume: null,
+  programTools: "all",
 })
 
 const BLOCKING: Capabilities = { ...NONE, blockingHook: true }

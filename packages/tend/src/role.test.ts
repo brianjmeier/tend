@@ -16,6 +16,7 @@ const role = (change: Partial<RoleDeclaration>): RoleDeclaration => ({
   helpers: ["builder"],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
   ...change,
 })
 
@@ -89,6 +90,14 @@ describe("defineRole checks the declaration when the file loads", () => {
     const { carries: _carries, ...silent } = role({})
     // @ts-expect-error
     expect(() => defineRole(silent)).toThrow('role "builder": carries must be a list of the toolkits the role carries whole: [] when it carries none')
+  })
+
+  test("a role says whether its Tendies hold all of their program's own tools or none of them, and one that does not say is refused in words naming the field and both spellings", () => {
+    expect([defineRole(role({})).programTools, defineRole(role({ programTools: "none" })).programTools]).toEqual(["all", "none"])
+    const { programTools: _programTools, ...silent } = role({})
+    // @ts-expect-error
+    expect(() => defineRole(silent)).toThrow('role "builder": programTools must say which of its program\'s own tools (reading files, a shell, the web) the role holds: "all", or "none" for a role whose Tendies call only Tend\'s tools')
+    expect(() => defineRole(role({ programTools: "some" as never }))).toThrow('role "builder": programTools must say which of its program\'s own tools')
   })
 
   test("a skill must be named in the skill grammar and say something", () => {

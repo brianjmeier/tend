@@ -54,7 +54,7 @@ const registryOf = (toolkits: readonly Toolkit[], roles: readonly Role[]): Regis
 }
 
 const declaring = (id: string, tools: readonly string[], listens: readonly ListenerDeclaration<unknown>[]): Role =>
-  defineRole({ id, tools, listens, skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens, skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const picking = (id: string, tools: readonly string[]): Role => declaring(id, tools, [])
 
@@ -718,7 +718,7 @@ const notes = (shelf: Shelf): Toolkit =>
     ended: async () => {},
   })
 
-const stockerRole = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["notes"], worksIn: { kind: "folder" } })
+const stockerRole = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: ["notes"], worksIn: { kind: "folder" }, programTools: "all" })
 
 const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picking(GARDENER, []), stockerRole])
 
@@ -831,7 +831,7 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
 
   test("a Tendy carrying another toolkit starting reads every shown binding again only when it is next due", async () => {
     const shelf = shelved()
-    const jarrer = defineRole({ id: "jarrer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const jarrer = defineRole({ id: "jarrer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
     const carrying: Setup = { ...YOLO, carried: [{ role: RoleId.spelled("jarrer"), toolkit: ToolkitId.spelled("jars"), at: HOME }] }
     const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null), stocker]), registryOf([notes(shelf), jars], [picking(GARDENER, []), stockerRole, jarrer]), carrying)
     d.show([{ garden: HOME, sources: [kept("todo")] }])

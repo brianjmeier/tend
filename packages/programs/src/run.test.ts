@@ -16,6 +16,7 @@ const plan = (folder: string, resume: Resume | null): LaunchPlan => ({
   mcp: { command: "/tend/helper", args: ["mcp"], env: {} },
   hook: null,
   resume,
+  programTools: "all",
 })
 
 const run = (id: string, tendy: TendyId, folder: string, ended: RunEnd | null): Run => ({

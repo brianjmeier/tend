@@ -33,6 +33,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
+  programTools: "all",
   ...change,
 })
 
@@ -274,6 +275,12 @@ describe("Pi launched through the world", () => {
     expect(flag(bench.args, "--thinking")).toEqual(["high"])
     expect(flag(bench.args, "--model")).toEqual([])
     expect(bench.w.processes.ran()[0]?.cwd).toBe("/work/tendy")
+  })
+
+  test("for a role that holds none of its program's own tools, leaves out Pi's built-in tools, as its --help documents --no-builtin-tools, and keeps Tend's add-on, which registers Tend's tools and sends every other call to the gate", async () => {
+    const none = await launchedOn(fake(), plan({ programTools: "none" }))
+    const all = await launchedOn(fake(), plan({}))
+    expect([none.args.includes("--no-builtin-tools"), all.args.includes("--no-builtin-tools"), flag(none.args, "--extension")]).toEqual([true, false, ["/runs/run-1/tend.ts"]])
   })
 
   test("its first events say what was launched and the conversation it opens, the one named on its command line", async () => {

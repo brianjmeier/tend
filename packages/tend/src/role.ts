@@ -1,4 +1,4 @@
-import { ComponentId, isOneWord, RoleId, SkillName, type SettingId, type Skill } from "../../protocol/src/index"
+import { ComponentId, isOneWord, RoleId, SkillName, type ProgramTools, type SettingId, type Skill } from "../../protocol/src/index"
 import { declared, listed, listensOf, once, oneLine, ownedBy, spelledAs, words, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ToolkitId } from "./ids"
 
@@ -21,6 +21,7 @@ export type Role = {
   readonly board: RoleBoard
   readonly helpers: readonly RoleId[]
   readonly worksIn: WorksIn
+  readonly programTools: ProgramTools
 }
 
 export type SkillDeclaration = { readonly name: string; readonly description: string; readonly body: string }
@@ -36,6 +37,7 @@ export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[]> 
   readonly helpers: readonly string[]
   readonly carries: readonly string[]
   readonly worksIn: WorksInDeclaration
+  readonly programTools: ProgramTools
 }
 
 const skillFile = (name: string, description: string, body: string): string => `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`
@@ -62,6 +64,10 @@ const worksInOf = (worksIn: unknown, settings: readonly SettingDecl[], fault: Fa
   if (own === undefined) return fault("worksIn.repository", `${String(declared.repository)} is none of the role's own repository settings: declare it in settings with a control of { kind: "repository" }`)
   return { kind: "worktree", repository: own.id }
 }
+
+const PROGRAM_TOOLS_WORDS = 'must say which of its program\'s own tools (reading files, a shell, the web) the role holds: "all", or "none" for a role whose Tendies call only Tend\'s tools'
+
+const programToolsOf = (said: unknown, fault: Fault): ProgramTools => (said === "all" || said === "none" ? said : fault("programTools", PROGRAM_TOOLS_WORDS))
 
 const SUPERVISING_IS_A_TOOLKITS = "is a toolkit's to declare, never a role's: a toolkit says what it supervises in its own supervises, and every role holds it"
 
@@ -99,5 +105,6 @@ export const defineRole = <const Ls extends readonly unknown[]>(declaration: Rol
       board: boardOf(declaration, fault),
       helpers,
       worksIn: worksInOf(declaration.worksIn, settings, fault),
+      programTools: programToolsOf(declaration.programTools, fault),
     }
   })

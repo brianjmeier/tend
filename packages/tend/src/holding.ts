@@ -2,7 +2,7 @@ import { closest, declaredIn, RoleId, type Answer, type CarryFault, type Carryin
 import { refused } from "./answers"
 import type { Listener } from "./declare"
 import { callName, toolkitOf, toolOf, type CallName, type PartName, type ToolkitId, type ToolName } from "./ids"
-import { getTendy, tendyCaller, type Caller, type Roster, type RosterEntry } from "./ports"
+import { getTendy, tendyCaller, type Caller, type Gated, type Roster, type RosterEntry } from "./ports"
 import type { Role } from "./role"
 import { withTend, type Opening, type Tend } from "./tend"
 import type { OpenTool, Tool } from "./tool"
@@ -186,6 +186,13 @@ export const holding = (code: () => Code, carried: (entry: RosterEntry) => reado
       return now.toolkit(toolkitOf(call))?.base === true && toolOfCall(now, call)?.onlyReads === true
     },
   }
+}
+
+const ownCallWords = (gated: Exclude<Gated, { readonly kind: "tool" }>): string => (gated.kind === "command" ? `the command \`${gated.line}\`` : `its ${gated.tool}`)
+
+export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry, gated: Gated): string | null => {
+  if (gated.kind === "tool" || code.role(entry.role)?.programTools !== "none") return null
+  return `this Tendy's role, ${entry.role}, holds none of its program's own tools, so ${ownCallWords(gated)} did not run: it calls only Tend's tools, and this stands until its role changes`
 }
 
 export const callsOf = (toolkit: Toolkit): readonly CallName[] =>

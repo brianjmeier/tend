@@ -21,7 +21,7 @@ const registryOf = (loaded: Loaded): Registry => {
   return loaded.registry
 }
 
-const carrying = (id: string, tools: readonly string[], carries: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" } })
+const carrying = (id: string, tools: readonly string[], carries: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all" })
 
 const bare = (id: string, tools: readonly string[]) => carrying(id, tools, [])
 
@@ -105,7 +105,7 @@ describe("the registry", () => {
 
   test("a role a supervising toolkit lists as a helper is one a started Tendy cannot wear; one only a role lists still is", async () => {
     const watch = supervisingToolkit("watch", ["aide"])
-    const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: ["lead"], carries: [], worksIn: { kind: "folder" } })
+    const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: ["lead"], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
     const { files, load } = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/toolkits/watch.ts": { default: watch }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/aide.ts": { default: bare("aide", []) }, "/code/roles/lead.ts": { default: lead } })
     const registry = registryOf(await loadRegistry(files, load, ["/code"], []))
     expect(registry.roles().map((role): readonly (string | boolean)[] => [role.id, role.pickable])).toEqual([["aide", false], ["lead", true], ["gardener", true]])
@@ -309,7 +309,7 @@ describe("the registry", () => {
 
   test("refuses a component that binds a source no loaded toolkit publishes, and a role that names a component nothing declares, naming each file", async () => {
     const unbound = await planted({ "/code/toolkits/board.ts": { default: boardKit({ garden: [{ id: "landable", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("shelf.landed") }] }) }, "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) } })
-    const unnamed = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.gardn", helpers: [], carries: [], worksIn: { kind: "folder" } }) } })
+    const unnamed = await planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.gardn", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) } })
     expect([await loadRegistry(unbound.files, unbound.load, ["/code"], []), await loadRegistry(unnamed.files, unnamed.load, ["/code"], [])]).toEqual([
       { kind: "refused", why: `${BOARD_FILE}: the component board.garden binds shelf.landed in its region "landable", which no loaded toolkit publishes: the closest are garden.tendy, garden.tendies, garden.asks` },
       { kind: "refused", why: "/code/roles/keeper.ts: keeper starts its board from board.gardn, which no toolkit declares: the closest are board.garden" },
@@ -336,7 +336,7 @@ describe("the registry", () => {
   })
 
   test("a role whose board names what every object answers to but no toolkit declares, as board.constructor, is refused at load like any name nothing declares", async () => {
-    const keeper = (board: string) => planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" } }) } })
+    const keeper = (board: string) => planted({ "/code/toolkits/shelf.ts": { default: shelf }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) } })
     const names = ["board.constructor", "board.toString", "board.hasOwnProperty"]
     const read = await Promise.all(names.map(async (board) => {
       const { files, load } = await keeper(board)
@@ -416,7 +416,7 @@ describe("the registry", () => {
       defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60_000, params: ["kind"], read: async () => [] } }, base: false, supervises: null, parts: {}, components: components as never, ended: async () => {} })
     const kind = { params: ["kind"], regions: [listed("{kind}")] }
     const loading = async (components: object, keeper: string): Promise<string> => {
-      const { files, load } = await planted({ "/code/toolkits/notes.ts": { default: notes(components) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: keeper, helpers: [], carries: [], worksIn: { kind: "folder" } }) } })
+      const { files, load } = await planted({ "/code/toolkits/notes.ts": { default: notes(components) }, "/code/roles/gardener.ts": { default: bare(GARDENER, []) }, "/code/roles/keeper.ts": { default: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: keeper, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) } })
       const answer = await loadRegistry(files, load, ["/code"], [])
       return answer.kind === "refused" ? answer.why : answer.kind
     }

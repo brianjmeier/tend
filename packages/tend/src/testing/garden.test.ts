@@ -10,10 +10,10 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? answer.done[name] ?? null : null)
 
 const role = (id: string, tools: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 describe("a garden planted with a role whose board it cannot start", () => {
-  const keeper = (board: string): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" } })
+  const keeper = (board: string): Role => defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
   test("is refused in the words the daemon's registry uses at load; a role naming one of the board toolkit's components needs no board toolkit planted, as the daemon always loads it", () => {
     expect(() => garden({ toolkits: [], roles: [keeper("shelf.desk")] })).toThrow("keeper starts its board from shelf.desk, which no toolkit declares: the closest are")

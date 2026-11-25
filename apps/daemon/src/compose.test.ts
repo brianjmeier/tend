@@ -1442,6 +1442,7 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
 })
 `
 
@@ -1941,7 +1942,7 @@ export default defineToolkit({
 
 const plainRole = (id: string, tools: readonly string[]): string => `import { defineRole } from "tend"
 
-export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 `
 
 describe("the composed daemon starts a supervisor's helper", () => {
@@ -4390,7 +4391,7 @@ export default defineToolkit({
     const nothing = await scratch()
     await mkdir(`${yours}/Hx7Qa2Lm9P/roles`, { recursive: true })
     await writeFile(`${yours}/handed`, `Hx7Qa2Lm9P\n${"a".repeat(64)}\n/named at home\n`)
-    await writeFile(`${yours}/Hx7Qa2Lm9P/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })\n`)
+    await writeFile(`${yours}/Hx7Qa2Lm9P/roles/lighter.ts`, `import { defineRole } from ${JSON.stringify(resolve(ROOT, "packages/tend/src/index.ts"))}\nexport default defineRole({ id: "lighter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })\n`)
     const seenOn = async (own: string | null) => {
       const daemon = await socketOf(await composedAs({ kind: "linked", machine: DEVBOX, credential: mintLinkCredential(realWorld()), askToStop: () => {}, own }, under, []), under)
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
@@ -4524,6 +4525,7 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "worktree", repository: "keeper.repository" },
+  programTools: "all",
 })
 `
 
@@ -5039,6 +5041,7 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
 })
 `
 
@@ -6097,6 +6100,7 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
 })
 `
 
@@ -6291,6 +6295,7 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
 })
 `
 
@@ -6427,6 +6432,7 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
 })
 `
 
@@ -7895,6 +7901,7 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
 })
 `
 
@@ -8295,7 +8302,7 @@ describe("devbox reads a value of a garden above it at Home across the link, at 
 
   const roleOf = (id: string, tools: readonly string[]): string => `import { defineRole } from "tend"
 
-export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 `
 
   const holdCode = async (): Promise<string> => {

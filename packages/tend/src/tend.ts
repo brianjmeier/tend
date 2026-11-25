@@ -455,4 +455,10 @@ export const hear = async (over: readonly Over[], gated: GatedCall, supervisors:
   return rulings.filter((one): one is Ruled => one !== null)
 }
 
+export const nobodyRuled = (over: readonly Over[], name: string): string => {
+  if (over.length === 0) return `no toolkit supervises ${name}'s calls, so nobody judges what its program runs by itself: add a toolkit that supervises, and it can run`
+  const toolkits = [...new Set(over.map((one) => one.toolkit))]
+  return `${toolkits.join(", ")} ${toolkits.length === 1 ? "supervises" : "supervise"} ${name}, but ${toolkits.length === 1 ? "rules" : "rule"} on nothing its program runs by itself, so nobody judged this`
+}
+
 export const refusedBy = (by: ToolkitId, call: CallName, reason: string): Answer => refused("denied", `${by} refused ${call}: ${reason}`)

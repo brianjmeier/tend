@@ -47,6 +47,7 @@ export const CAN: Capabilities = {
   blockingHook: true,
   toolsListChanged: true,
   compact: false,
+  holdsNone: true,
 }
 
 export const CODE_FOLDER = "/code"

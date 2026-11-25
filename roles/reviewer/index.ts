@@ -21,4 +21,5 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "worktree", repository: "reviewer.repository" },
+  programTools: "all",
 })

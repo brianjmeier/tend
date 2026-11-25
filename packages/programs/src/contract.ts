@@ -83,6 +83,7 @@ const planIn = (program: Program, route: Route, root: string): LaunchPlan => ({
   mcp: mcp(),
   hook: gated(program.can()) ? hook() : null,
   resume: null,
+  programTools: "all",
 })
 
 type Opened = {

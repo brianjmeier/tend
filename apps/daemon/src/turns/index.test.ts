@@ -49,6 +49,7 @@ const plan = (n: number, can: Capabilities): LaunchPlan => ({
   mcp: { command: HELPER, args: ["mcp"], env: {} },
   hook: gated(can) ? { command: HELPER, args: ["hook"], env: {} } : null,
   resume: null,
+  programTools: "all",
 })
 
 type Counted = { readonly running: Running; stops(): number; readonly end: AbortController }

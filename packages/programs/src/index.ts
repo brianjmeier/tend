@@ -1,4 +1,4 @@
-import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type Refusal, type TendyId, type Skill, type WidgetPlacement } from "../../protocol/src/index"
+import { GRAMMAR, idKind, passes, type At, type Fact, type FileEdit, type GateAnswer, type Hand, type Id, type Json, type ModelId, type ProgramCall, type ProgramCommand, type ProgramName, type ProgramTools, type Refusal, type TendyId, type Skill, type WidgetPlacement } from "../../protocol/src/index"
 import type { KINDS } from "./entries"
 
 export type CredentialName = Id<"CredentialName">
@@ -18,6 +18,7 @@ export type Capabilities = {
   readonly blockingHook: boolean
   readonly toolsListChanged: boolean
   readonly compact: boolean
+  readonly holdsNone: boolean
 }
 
 export const NONE: Capabilities = {
@@ -29,7 +30,11 @@ export const NONE: Capabilities = {
   blockingHook: false,
   toolsListChanged: false,
   compact: false,
+  holdsNone: false,
 }
+
+export const holdsNoneRefusal = (program: string): string =>
+  `${program} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out`
 
 export const gated = (can: Capabilities): boolean => can.blockingHook || can.ownApprovalAsks
 
@@ -105,6 +110,7 @@ export type LaunchPlan = {
   readonly mcp: McpServer
   readonly hook: Hook | null
   readonly resume: Resume | null
+  readonly programTools: ProgramTools
 }
 
 export type LaunchRefusal =

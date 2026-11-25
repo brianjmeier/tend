@@ -30,6 +30,7 @@ import {
   type ComponentId,
   type Control,
   type GardenBoard,
+  type GateAnswer,
   type Reading,
   type Hand,
   type HeldPage,
@@ -55,7 +56,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, openPicksOf, partRefusal, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
+import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, openPicksOf, partRefusal, programToolRefusal, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -82,12 +83,13 @@ import {
   type ArchivedEntry,
   type Allowed,
   type Caller,
+  type Gated,
   type GatedCall,
   type MadeBy,
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, withTend, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -146,6 +148,7 @@ export type Garden = RoleBook & Holding & {
   readonly isolate: FakeIsolate
   wear(role: string): Tend
   tendOf(tendy: TendyId): Tend
+  own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
   press(garden: TendyId): Tend
   pressOn(tendy: TendyId, sent: Sent): Promise<Answer>
   board(tendy: TendyId): GardenBoard
@@ -184,7 +187,7 @@ const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], 
 
 export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_TOOLKIT.id) ? toolkits : [...toolkits, BOARD_TOOLKIT])
 
-const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const CLOSED: Written = { kind: "closed" }
 
@@ -648,6 +651,19 @@ export const garden = (planted: Planted): Garden => {
     const weighed = weigh(await hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, machine), [], one.toolkit, machine)))
     if (weighed.kind === "refused") return refusedBy(weighed.by, call, weighed.reason)
     return release({ ...held, allowed: weighed.allowed })
+  }
+
+  const own = async (tendy: TendyId, gated: Gated): Promise<GateAnswer> => {
+    const entry = getTendy(roster.roster(), tendy)
+    if (entry === null) return { kind: "refuse", reason: `no Tendy ${tendy} is on the roster, so nobody may make this call` }
+    const holdsNone = programToolRefusal(code, entry, gated)
+    if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
+    const over = supervisorsOver(roster.roster(), supervising(), tendy)
+    const call: GatedCall = { check: `check-${mint()}` as CheckId, caller: tendyCaller(entry), gated, at: at(), madeBy: { kind: "caller" } }
+    const heard = await hear(over, call, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, entry.machine), [], one.toolkit, entry.machine))
+    if (heard.length === 0) return { kind: "refuse", reason: nobodyRuled(over, entry.name) }
+    const weighed = weigh(heard)
+    return weighed.kind === "refused" ? { kind: "refuse", reason: `${weighed.by} refused it: ${weighed.reason}` } : { kind: "allow" }
   }
 
   const supervisorOf = (tend: Tend, to: TendyId): ToolkitId | null => {
@@ -1128,6 +1144,7 @@ export const garden = (planted: Planted): Garden => {
       return tendOf(plant(worn.id, HOME, null))
     },
     tendOf,
+    own,
     press,
     pressOn,
     board: boardOf,

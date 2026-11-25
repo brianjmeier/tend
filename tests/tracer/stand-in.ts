@@ -10,6 +10,7 @@ type Flags = {
   readonly fork: boolean
   readonly hooks: readonly Hooked[]
   readonly prompts: boolean
+  readonly builtIn: boolean
 }
 
 type Hooked = { readonly matcher: RegExp; readonly command: string; readonly args: readonly string[]; readonly timeoutMs: number; readonly blocks: boolean }
@@ -27,7 +28,7 @@ type Server = {
 
 const VERSION = "2.1.300 (Claude Code)"
 const SWITCHES = new Set(["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config", "--fork-session", "--dangerously-skip-permissions", "--no-session-persistence", "--safe-mode"])
-const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings", "--plugin-dir", "--permission-prompt-tool"])
+const VALUED = new Set(["--input-format", "--output-format", "--append-system-prompt", "--mcp-config", "--allowedTools", "--model", "--effort", "--resume", "--settings", "--plugin-dir", "--permission-prompt-tool", "--tools"])
 const REQUIRED = ["-p", "--verbose", "--include-partial-messages", "--replay-user-messages", "--strict-mcp-config", "--append-system-prompt", "--mcp-config", "--allowedTools"]
 const LISTING = "--no-session-persistence"
 const LISTING_ONLY = ["-p", "--verbose", "--input-format", "--output-format", "--safe-mode", LISTING]
@@ -47,6 +48,7 @@ const PLAN = /^show the person a plan$/i
 const THROUGH_TEND = /^ask through Tend "([^"]+)"$/i
 const GIVE = /^give the person (\/\S+) labelled "([^"]+)"$/i
 const EDIT = /^edit (\/\S+) replacing "([^"]+)" with "([^"]*)"$/i
+const UNOFFERED = /\s+though it is not offered$/i
 const HEARD = /^Mail from Tend:\n\n\[tend answer\] [^\n]*\n\d+\. [^\n]* → ([^\n]+)/
 const WAIT = /^wait until stopped$/i
 const WAIT_SILENT = /^wait in silence until stopped$/i
@@ -95,7 +97,8 @@ const flagsOf = (args: readonly string[]): Flags => {
   if (seen.get("--input-format") !== "stream-json" || seen.get("--output-format") !== "stream-json") refuse("input and output are stream-json")
   if (seen.has("--settings") !== seen.has("--dangerously-skip-permissions")) refuse("the permission prompts are skipped exactly when a hook is set")
   if (seen.has("--permission-prompt-tool") && seen.get("--permission-prompt-tool") !== "stdio") refuse("the permission prompt tool is stdio")
-  return { listing: seen.has(LISTING), mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null), prompts: seen.get("--permission-prompt-tool") === "stdio" }
+  if (seen.has("--tools") && seen.get("--tools") !== "") refuse("--tools is given only as the empty list, offering no built-in tool")
+  return { listing: seen.has(LISTING), mcpConfig: seen.get("--mcp-config") ?? "", resume: seen.get("--resume") ?? null, fork: seen.has("--fork-session"), hooks: hooksOf(seen.get("--settings") ?? null), prompts: seen.get("--permission-prompt-tool") === "stdio", builtIn: !seen.has("--tools") }
 }
 
 const hooksOf = (settings: string | null): readonly Hooked[] => {
@@ -432,10 +435,11 @@ const main = async (): Promise<void> => {
     if (mcpProxyCall !== null) return calledMcpProxy(mcpProxyCall[1]!, mcpProxyCall[2]!)
     const give = GIVE.exec(text.trim())
     if (give !== null) return gave(give[1]!, give[2]!)
-    const edit = EDIT.exec(text.trim())
-    if (edit !== null) return edited(edit[1]!, edit[2]!, edit[3]!)
+    const offered = flags.builtIn || UNOFFERED.test(text.trim())
+    const edit = EDIT.exec(text.trim().replace(UNOFFERED, ""))
+    if (edit !== null) return offered ? edited(edit[1]!, edit[2]!, edit[3]!) : `I hold no tool that edits files, so I did not edit ${edit[1]!}.`
     if (thing !== null) return shelved(thing)
-    if (line !== null) return ran(line)
+    if (line !== null) return offered ? ran(line) : `I hold no tool that runs commands, so I did not run \`${line}\`.`
     if (question !== null) return asked(question, text)
     if (PLAN.test(text.trim())) return planned()
     if (ASKS.test(text)) return asked("Go on?", text)

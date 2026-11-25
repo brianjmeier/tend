@@ -11,4 +11,5 @@ export default defineRole({
   helpers: ["reviewer"],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
 })

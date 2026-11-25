@@ -40,6 +40,8 @@ export const hookSettings = (server: string, hook: Hook): string => {
 const gating = (plan: LaunchPlan, server: string): readonly string[] =>
   plan.hook === null ? [] : ["--settings", hookSettings(server, plan.hook), "--dangerously-skip-permissions"]
 
+const builtIn = (plan: LaunchPlan): readonly string[] => (plan.programTools === "none" ? ["--tools", ""] : [])
+
 const resumed = (plan: LaunchPlan): readonly string[] => {
   if (plan.resume === null) return []
   if (plan.resume.kind === "fork") return ["--resume", plan.resume.token, "--fork-session"]
@@ -79,6 +81,7 @@ export const launchArgs = (plan: LaunchPlan, server: string): readonly string[] 
   `mcp__${server}`,
   "--permission-prompt-tool",
   "stdio",
+  ...builtIn(plan),
   ...gating(plan, server),
   ...plugged(plan),
   ...(plan.route.model === null ? [] : ["--model", plan.route.model]),

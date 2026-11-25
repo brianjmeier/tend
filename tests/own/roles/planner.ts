@@ -11,4 +11,5 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "folder" },
+  programTools: "all",
 })

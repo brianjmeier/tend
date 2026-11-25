@@ -55,6 +55,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       mcp: { command: process.execPath, args: [`${folder}/mcp.ts`], env: {} },
       hook: { command: "/nonexistent/tend-helper", args: ["hook"], env: {} },
       resume: null,
+      programTools: "all",
     }
     await world.files.createDirAll(plan.cwd)
     const program = ADAPTERS["claude-code"].make({ world, homes: `${folder}/homes` }, { kind: "claude-code", name: CLAUDE_CODE, machine: localMachine(), executable: STAND_IN, on: true })

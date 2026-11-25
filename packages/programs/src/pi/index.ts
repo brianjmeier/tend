@@ -13,7 +13,7 @@ import { translate } from "./translate"
 
 export const PI = ProgramName.spelled("pi")
 
-const CAN: Capabilities = { ...NONE, steer: true, followUp: true, fork: true, blockingHook: true, toolsListChanged: true, compact: true }
+const CAN: Capabilities = { ...NONE, steer: true, followUp: true, fork: true, blockingHook: true, toolsListChanged: true, compact: true, holdsNone: true }
 
 export type PiOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
 

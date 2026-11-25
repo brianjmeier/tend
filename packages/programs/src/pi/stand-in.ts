@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 import { lines } from "../lines"
-import { ASKS, COMMAND, isFields, refuserFor, type Fields } from "../stand-in-kit"
+import { ASKS, COMMAND, isFields, refuserFor, UNOFFERED, type Fields } from "../stand-in-kit"
 
 const VALUED = new Set(["--mode", "--append-system-prompt", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
 const REQUIRED = ["--mode", "--append-system-prompt", "--extension", "--session-id"]
+const NO_BUILT_IN = "--no-builtin-tools"
 const LISTING = "--no-session"
 const LISTING_ARGS = ["--mode", "rpc", LISTING, "--no-context-files", "--no-skills"]
 const MODELS = [
@@ -42,10 +43,10 @@ const handed: string[] = []
 
 const flagsOf = (args: readonly string[]): Map<string, string> => {
   const seen = new Map<string, string>()
-  for (let at = 0; at < args.length; at += 2) {
+  for (let at = 0; at < args.length; at += args[at] === NO_BUILT_IN ? 1 : 2) {
     const flag = args[at] ?? ""
-    const value = args[at + 1]
-    if (!VALUED.has(flag) || value === undefined) refuse(`Pi takes no ${JSON.stringify(flag)} here`)
+    const value = flag === NO_BUILT_IN ? "" : args[at + 1]
+    if ((flag !== NO_BUILT_IN && !VALUED.has(flag)) || value === undefined) refuse(`Pi takes no ${JSON.stringify(flag)} here`)
     if (flag === "--skill") handed.push(value!)
     else seen.set(flag, value!)
   }
@@ -177,6 +178,10 @@ const main = async (): Promise<void> => {
     messages += 1
     const call = `call_stand_in_${calls}`
     const input = { command: COMMAND.exec(message)?.[1] ?? "true" }
+    if (flags.has(NO_BUILT_IN) && !UNOFFERED.test(message)) {
+      written(`stand-in-${messages}`, "text", `I hold no tool that runs commands, so I did not run \`${input.command}\`.`, "stop")
+      return
+    }
     if (WIDGET.test(message)) say({ type: "extension_ui_request", id: `widget-${messages}`, method: "setWidget", ...PLAN_WIDGET })
     written(`thinking-${messages}`, "thinking", `Reading what was asked: ${message.trim().split("\n")[0]!.slice(0, 60)}`, "toolUse")
     say({ type: "tool_execution_start", toolCallId: call, toolName: "bash", args: input })

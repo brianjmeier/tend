@@ -6,7 +6,7 @@ import { garden } from "tend/testing"
 import presses from "./index"
 import { HANDOFF, MERGE_CARD } from "./kept"
 
-const MERGER = defineRole({ id: "merger", tools: ["presses.card", "presses.handoff"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const MERGER = defineRole({ id: "merger", tools: ["presses.card", "presses.handoff"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const PRESSES = { kind: "toolkit", toolkit: ToolkitId.spelled("presses") }
 

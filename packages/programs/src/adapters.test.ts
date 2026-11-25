@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { memFiles } from "../../world/src/fake"
+import { ProgramName } from "../../protocol/src/index"
+import { FAKE_START, fakeWorld, memFiles } from "../../world/src/fake"
+import { localMachine } from "../../world/src/index"
 import { ADAPTERS, programsFound } from "./adapters"
 import { KINDS } from "./entries"
 
@@ -27,6 +29,18 @@ describe("the accounts each adapter's program takes", () => {
     expect([signedIn("claude-code"), signedIn("codex")]).toEqual([
       { file: ".credentials.json", elsewhere: { file: ".claude.json", key: "oauthAccount" } },
       { file: "auth.json", elsewhere: null },
+    ])
+  })
+})
+
+describe("a role that holds none of its program's own tools", () => {
+  test("runs on Claude Code and Pi, whose every own call waits on Tend's gate and whose built-in tools a launch leaves out, and not on Codex or OpenCode, which run some of theirs without asking the gate", () => {
+    const made = { world: fakeWorld(FAKE_START).world, homes: "/homes" }
+    expect(KINDS.map((kind) => [kind, ADAPTERS[kind].make(made, { kind, name: ProgramName.spelled(kind), machine: localMachine(), executable: `/bin/${kind}`, on: true }).can().holdsNone])).toEqual([
+      ["claude-code", true],
+      ["pi", true],
+      ["codex", false],
+      ["opencode", false],
     ])
   })
 })

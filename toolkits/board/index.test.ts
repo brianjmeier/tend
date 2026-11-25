@@ -10,7 +10,7 @@ import board, { DRAWN_BY_A_TENDY } from "./index"
 const MINUTE = 60_000
 
 const role = (id: string, tools: readonly string[]) =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove"]), role("blind", [])] })
 

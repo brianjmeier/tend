@@ -19,7 +19,7 @@ type Verdict = "admitted" | Refusal
 type Made = { readonly caller: Caller; readonly answers: { readonly [call: string]: Answer } }
 
 const carrying = (id: string, tools: readonly string[], carries: readonly string[]): Role =>
-  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all" })
 
 const role = (id: string, tools: readonly string[]): Role => carrying(id, tools, [])
 

@@ -65,6 +65,7 @@ const plan = (): LaunchPlan => {
     mcp: { command: HELPER, args: ["mcp"], env: {} },
     hook: null,
     resume: null,
+    programTools: "all",
   }
 }
 

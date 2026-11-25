@@ -122,7 +122,7 @@ const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
 
 const inWorktrees = (registry: Registry): Registry =>
-  changed(registry, BUILDER, (role) => ({ ...role, settings: [{ id: REPOSITORY, label: "Repository", default: "", control: { kind: "text", trims: false }, refuses: refusesNothing }], worksIn: { kind: "worktree", repository: REPOSITORY } }))
+  changed(registry, BUILDER, (role) => ({ ...role, settings: [{ id: REPOSITORY, label: "Repository", default: "", control: { kind: "text", trims: false }, refuses: refusesNothing }], worksIn: { kind: "worktree", repository: REPOSITORY }, programTools: "all" }))
 
 const worktreeSetup = (): Setup => {
   const repo = fakeRepo()
@@ -521,6 +521,27 @@ describe("the roster", () => {
       [["board", `${nameIn(b, tendy)}'s board could not be read`]],
     ])
     await b.stop()
+  })
+
+  test("a role that holds none of its program's own tools starts on a program that can hold none with a plan that says so, and on one that cannot is refused in words naming its role, the program and why, launching nothing and writing nothing", async () => {
+    const holdsNone = changed(REGISTRY, BUILDER, (role) => ({ ...role, programTools: "none" }))
+    const holding = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...STEERS, holdsNone: true }, registry: holdsNone })
+    await builderUnder(holding, holding.roster.root()!)
+    const plans = holding.program.launches().map((plan) => plan.programTools)
+    await holding.stop()
+    const loose = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: holdsNone })
+    const revision = loose.writer.doc().revision
+    const refused = await loose.roster.start({ name: null, role: BUILDER, parent: loose.roster.root()!, brief: "", machine: "local", route: null }, PERSON, null, [])
+    const why = refused.kind === "refused" ? refused.refusal.why : ""
+    expect([plans, refused.kind, why.replace(/^\S+ /, "NAME "), loose.program.launches().length, loose.roster.lines().length, loose.writer.doc().revision]).toEqual([
+      ["none"],
+      "refused",
+      `NAME was not started in the role builder: ${STAND_IN} cannot run a Tendy whose role holds none of its program's own tools: not every one of its own tools waits on Tend's gate, and it has no launch that leaves them all out`,
+      0,
+      1,
+      revision,
+    ])
+    await loose.stop()
   })
 
   test("a start runs on the route models resolves for its role, and one models refuses is refused in models' words, launching nothing and writing nothing", async () => {
@@ -2264,6 +2285,18 @@ describe("the person changes any Tendy's role", () => {
     await b.stop()
     expect([taken.kind, during, said.kind]).toEqual(["done", [true, 1], "queued"])
     expect([plans.length, plans[1]!.skills, plans[1]!.resume, b.program.deliveries().map((one) => one.text)]).toEqual([2, REGISTRY.role(FIXER)!.skills, { kind: "continue", token }, ["first", `${NOTICE}\n\nand this`]])
+  })
+
+  test("a Tendy changed to a role that holds none of its program's own tools is launched again with a plan that says so, its run ended for the new role", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...STEERS, holdsNone: true }, registry: changed(REGISTRY, FIXER, (role) => ({ ...role, programTools: "none" })) })
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await named(b, tendy)
+    const taken = await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+    await b.roster.say({ tendy, words: "and now", id: sayOf("and now"), goes: "now", files: [] }, [])
+    while (b.program.launches().length < 2) await settle()
+    const plans = b.program.launches().map((plan) => plan.programTools)
+    await b.stop()
+    expect([taken.kind, plans]).toEqual(["done", ["all", "none"]])
   })
 
   test("a role changed while its program is launched again waits for that launch and ends it, so its next words reach the Fixer's program", async () => {

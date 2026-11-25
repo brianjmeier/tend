@@ -11,7 +11,7 @@ import { POLL_MS } from "../../../../toolkits/safety-rules/review"
 import approval, { approvedLetter, approvedOn, ASKED, ONLY_THE_PERSON, type Approval } from "./index"
 import { approvalCard } from "./card"
 
-const ASKER = defineRole({ id: "asker", tools: ["approval.ask", "approval.approve"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const ASKER = defineRole({ id: "asker", tools: ["approval.ask", "approval.approve"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const WHAT = { what: "Ship the shelf on Friday.", items: ["Fix the lid.", "Ship it."] }
 
@@ -75,7 +75,7 @@ const lookalike = defineToolkit({
   ended: async () => {},
 })
 
-const LOOKER = defineRole({ id: "looker", tools: ["lookalike.ask"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const LOOKER = defineRole({ id: "looker", tools: ["lookalike.ask"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
@@ -180,7 +180,7 @@ const reviewing = {
   },
 } satisfies Toolkit
 
-const AIDE = defineRole({ id: "aide", tools: ["safety-rules.verdict"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const AIDE = defineRole({ id: "aide", tools: ["safety-rules.verdict"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const settle = async (until: () => boolean): Promise<void> => {
   for (let turn = 0; turn < 5_000 && !until(); turn += 1) await Promise.resolve()

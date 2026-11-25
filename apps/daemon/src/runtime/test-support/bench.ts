@@ -48,7 +48,7 @@ import { fakeSecretStore } from "../../settings/fake"
 import { declarationsOf, settingsOn } from "../../settings/index"
 import { gardenWrite, keptIn, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts } from "../../settings/tend"
 
-const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const GARDENER_ROLE = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
@@ -156,7 +156,7 @@ export type KeepingBench = ValuesBench & {
   keys(toolkit: string): Promise<readonly string[]>
 }
 
-type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock">
+type DaemonBench = NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -195,7 +195,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const scopes = createDaemonRuntime()
   const life = new AbortController()
   const changes = pulse()
-  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, world)
   const talks = conversations(world, `${UNDER}/conversations`, attached(world, `${UNDER}/conversations`).prepare, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench", () => {})
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({ world, adapters: fakeAdapters(() => program), machine, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => talks.open(tendy, running, able, limits), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder) })
@@ -424,6 +424,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       return tendOf(tendy)
     },
     tendOf,
+    own: (tendy, gated) => up.calls.judge(tendy, gated, null),
     advance,
     acted: async () => {
       await Promise.allSettled([...w.thens])
@@ -512,3 +513,5 @@ export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkit
 export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<KeepingBench> => daemon(toolkits, roles)
 
 export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles)

@@ -19,6 +19,7 @@ const plan = (): LaunchPlan => ({
   mcp: { command: "/opt/tend/helper", args: ["mcp"], env: { TEND_TENDY_TOKEN: TOKEN } },
   hook: null,
   resume: null,
+  programTools: "all",
 })
 
 const run = async (w: FakeWorld, words: string): Promise<{ readonly program: ReturnType<typeof fakeProgram>; readonly events: ProgramEvent[] }> => {

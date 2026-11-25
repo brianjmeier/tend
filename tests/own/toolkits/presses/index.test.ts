@@ -5,7 +5,7 @@ import { garden } from "tend/testing"
 
 import presses from "./index"
 
-const SHOWER = defineRole({ id: "shower", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["presses"], worksIn: { kind: "folder" } })
+const SHOWER = defineRole({ id: "shower", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["presses"], worksIn: { kind: "folder" }, programTools: "all" })
 
 const timesLeftIn = (view: View): readonly View[] => {
   if (view.kind === "timeLeft") return [view]

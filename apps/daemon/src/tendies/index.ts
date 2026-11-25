@@ -614,11 +614,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
     launching.set(entry.id, placed)
-    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: [...role.skills, ...skillsHanded(registry(), asked.handed)], brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" })
+    const launched = await runs.launch({ tendy: entry.id, worktree: placed.worktree, skills: [...role.skills, ...skillsHanded(registry(), asked.handed)], brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new", programTools: role.programTools })
     if (launched.kind === "refused") {
       await releasing(placed)
       launching.delete(entry.id)
-      return { kind: "refused", refusal: refusal("unreachable", launched.why) }
+      return { kind: "refused", refusal: refusal("unreachable", `${entry.name} was not started in the role ${role.id}: ${launched.why}`) }
     }
     const written = launching.get(entry.id)!
     try {
@@ -776,6 +776,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       home: route.routes.home,
       resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program },
       history,
+      programTools: role.programTools,
     })
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
     await keepHeld(entry.id)

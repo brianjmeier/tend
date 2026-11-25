@@ -206,4 +206,5 @@ export default defineRole({
   helpers: [],
   carries: [],
   worksIn: { kind: "worktree", repository: "fixer.repository" },
+  programTools: "all",
 })

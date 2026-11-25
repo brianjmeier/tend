@@ -30,6 +30,7 @@ const planIn = (folder: string, server: string): LaunchPlan => ({
   mcp: { command: process.execPath, args: [server], env: { TEND_TENDY_TOKEN: TOKEN } },
   hook: null,
   resume: null,
+  programTools: "all",
 })
 
 const standIn = (folder: string): Program => ADAPTERS["claude-code"].make({ world: realWorld(), homes: `${folder}/homes` }, { name: CLAUDE_CODE, kind: "claude-code", machine: localMachine(), executable: STAND_IN, on: true })

@@ -1,4 +1,4 @@
-import { contract, garden, type Bench, type Garden, type MakeBench, type MakeCommentingBench, type MakeNamingBench, type MakeListingBench, type MakePressingBench, type MakeProposingBench, type PressingBench } from "tend/testing"
+import { contract, garden, type Bench, type Garden, type MakeBench, type MakeCommentingBench, type MakeNamingBench, type MakeListingBench, type MakeOwnCallsBench, type MakePressingBench, type MakeProposingBench, type PressingBench } from "tend/testing"
 
 const benchOf = (g: Garden): Bench => ({
   home: g.home,
@@ -41,6 +41,14 @@ contract.results(fake)
 contract.asks(fake)
 contract.gardens(fake)
 contract.handing(fake)
+
+const owning: MakeOwnCallsBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  const { wear, tendOf } = benchOf(g)
+  return { wear, tendOf, own: g.own }
+}
+
+contract.programTools(owning)
 
 const naming: MakeNamingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })

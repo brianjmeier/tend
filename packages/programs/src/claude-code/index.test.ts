@@ -29,6 +29,7 @@ const plan = (): LaunchPlan => ({
   mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
   hook: HOOK,
   resume: null,
+  programTools: "all",
 })
 
 const printing = (w: FakeWorld, version: string): void => {

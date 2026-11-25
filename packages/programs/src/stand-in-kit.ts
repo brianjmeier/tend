@@ -14,6 +14,8 @@ export const COMMAND = /\brun (?:the shell command )?`([^`]+)`/i
 
 export const SHELF = /\bput (.+) on the shelf\b/i
 
+export const UNOFFERED = /\bthough it is not offered\b/i
+
 export const ASKS = /\bask the person\b/i
 
 export const refuserFor = (who: string) => (why: string): never => {

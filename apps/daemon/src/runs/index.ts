@@ -1,7 +1,7 @@
-import type { Hand, ProgramName, Skill, TendyId } from "../../../../packages/protocol/src/index"
+import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import { chosenEntry, type ProgramEntry } from "../../../../packages/programs/src/entries"
-import { gated, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
+import { gated, holdsNoneRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import { nowAt, tokenOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -35,6 +35,7 @@ export type Launching = {
   readonly home: Route
   readonly resume: Holding | null
   readonly history: History
+  readonly programTools: ProgramTools
 }
 
 export type History = "new" | "kept" | "wentBack"
@@ -124,6 +125,7 @@ export const runs = (options: RunsOptions): Runs => {
       route: launching.route,
       ...helpers(token, program),
       resume: resumeOf(going),
+      programTools: launching.programTools,
     }
   }
 
@@ -182,6 +184,7 @@ export const runs = (options: RunsOptions): Runs => {
   }
 
   const opening = async (id: RunId, tendy: TendyId, program: Program, plan: LaunchPlan, token: string, home: Route, leftFrom: Route | null, why: HandOffWhy | null): Promise<Launched> => {
+    if (plan.programTools === "none" && !program.can().holdsNone) return { kind: "refused", why: holdsNoneRefusal(program.name) }
     const launched = await started(id, tendy, program, plan, token, home, leftFrom)
     if (launched.kind === "not-started" && plan.resume !== null) return reopened(tendy, program, plan, home, leftFrom, launched.why)
     if (launched.kind === "not-started") return { kind: "refused", why: `${program.name} did not start: ${launched.why}` }

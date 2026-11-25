@@ -45,6 +45,7 @@ const planIn = (folder: string, server: string): LaunchPlan => ({
   mcp: { command: process.execPath, args: [server], env: { TEND_TENDY_TOKEN: TOKEN } },
   hook: null,
   resume: null,
+  programTools: "all",
 })
 
 type Line = { readonly [key: string]: unknown }

@@ -92,4 +92,5 @@ export default defineRole({
   helpers: ["builder"],
   carries: [],
   worksIn: { kind: "worktree", repository: "builder.repository" },
+  programTools: "all",
 })

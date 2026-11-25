@@ -27,11 +27,11 @@ export default defineToolkit({
 
 const LIGHTER = `import { defineRole } from "tend"
 
-export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 `
 
 const OLDER = `import { defineRole } from "tend"
-export default defineRole({ id: "older", tools: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "older", tools: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], worksIn: { kind: "folder" }, programTools: "all" })
 `
 
 const READS = 200

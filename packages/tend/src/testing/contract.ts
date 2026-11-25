@@ -14,6 +14,7 @@ import {
   type AskId,
   type BoardEdit,
   type Covers,
+  type Gated,
   type Hand,
   type Json,
   type ListenerDeclaration,
@@ -29,7 +30,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type Letter, type Maker, type Params, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
+import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type Params, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS } from "../tend"
@@ -129,7 +130,10 @@ const MINUTE = 60_000
 type Declared = { readonly listens: readonly ListenerDeclaration<unknown>[] }
 
 const declaredRole = (id: string, tools: readonly string[], declared: Declared, helpers: readonly string[], carries: readonly string[]): Role =>
-  defineRole({ id, tools, listens: declared.listens, skills: [], settings: [], secrets: [], board: "board.garden", helpers, carries, worksIn: { kind: "folder" } })
+  defineRole({ id, tools, listens: declared.listens, skills: [], settings: [], secrets: [], board: "board.garden", helpers, carries, worksIn: { kind: "folder" }, programTools: "all" })
+
+const holdingNone = (id: string, tools: readonly string[]): Role =>
+  defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "none" })
 
 const helpedBy = (id: string, tools: readonly string[], declared: Declared, helpers: readonly string[]): Role => declaredRole(id, tools, declared, helpers, [])
 
@@ -594,7 +598,7 @@ export const published = (make: MakeBench): void => {
         },
         ended: async () => {},
       })
-      const stocker = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })
+      const stocker = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
       const b = await make([notes], [stocker])
       const one = tendyOf(await b.wear("stocker"))
       const two = tendyOf(await b.wear("stocker"))
@@ -628,7 +632,7 @@ export const published = (make: MakeBench): void => {
         },
         ended: async () => {},
       })
-      return { notes, stocker: defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" } }) }
+      return { notes, stocker: defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" }) }
     }
 
     test("a binding a board newly shows is read at once, with no advance of the clock", async () => {
@@ -1442,7 +1446,7 @@ export const boardStarts = (make: MakeProposingBench): void => {
       },
       ended: async () => {},
     })
-    const desked = (id: string, board: string): Role => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const desked = (id: string, board: string): Role => defineRole({ id, tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
     test("a pair naming a component that takes parameters is refused when written, since a board a role starts from is given none", async () => {
       const b = await make([desks], [desked("planner", "desks.plain")])
@@ -3173,10 +3177,10 @@ export const listedPresses = (make: MakeListingBench): void => {
       },
       ended: async () => {},
     })
-    const keeper = defineRole({ id: "keeper", tools: ["ledger.open"], listens: [], skills: [], settings: [], secrets: [], board: "ledger.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })
-    const stacker = defineRole({ id: "stacker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.stacked", helpers: [], carries: [], worksIn: { kind: "folder" } })
-    const miner = defineRole({ id: "miner", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.mine", helpers: [], carries: [], worksIn: { kind: "folder" } })
-    const counter = defineRole({ id: "counter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.whole", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const keeper = defineRole({ id: "keeper", tools: ["ledger.open"], listens: [], skills: [], settings: [], secrets: [], board: "ledger.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    const stacker = defineRole({ id: "stacker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.stacked", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    const miner = defineRole({ id: "miner", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.mine", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    const counter = defineRole({ id: "counter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.whole", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
     const kept = async (role = "keeper") => {
       shelf.items = ["a", "b"]
       shelf.ran = []
@@ -3286,6 +3290,51 @@ export const listedPresses = (make: MakeListingBench): void => {
         ],
         ["low/a", "top/b"],
       ])
+    })
+  })
+}
+
+export type OwnCallsBench = {
+  wear(role: string): Tend | Promise<Tend>
+  tendOf(tendy: TendyId): Tend | Promise<Tend>
+  own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
+}
+
+export type MakeOwnCallsBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<OwnCallsBench>
+
+export const programTools = (make: MakeOwnCallsBench): void => {
+  describe("a role that holds none of its program's own tools", () => {
+    const COMMAND: Gated = { kind: "command", line: "touch planted", cwd: "/work" }
+    const READ: Gated = { kind: "program", tool: "Read", input: { file_path: "/work/notes.md" }, callKind: "read", subject: "/work/notes.md", cwd: "/work" }
+    const bench = (heard: string[]): Promise<OwnCallsBench> =>
+      make([counting(), supervising("safety", "owner", [heardBy("everything", heard, { kind: "allow", reason: "fine", words: null })], [])], [plain("fixer", ["count.add", "count.peek"]), holdingNone("reader", ["count.peek"])])
+    const holdsNone = (call: string): GateAnswer => ({ kind: "refuse", reason: `this Tendy's role, reader, holds none of its program's own tools, so ${call} did not run: it calls only Tend's tools, and this stands until its role changes` })
+
+    test("its own calls, a command and a file read, are refused before any supervisor is heard, in words that say its role holds none, and its Tend tools still run", async () => {
+      const heard: string[] = []
+      const b = await bench(heard)
+      const reader = await b.wear("reader")
+      const answers = [await b.own(tendyOf(reader), COMMAND), await b.own(tendyOf(reader), READ)]
+      expect([answers, heard]).toEqual([[holdsNone("the command `touch planted`"), holdsNone("its Read")], []])
+      expect(await reader.call("count.peek", {})).toEqual(done("count", null))
+    })
+
+    test("the same calls by a Tendy whose role holds all of them are judged as before", async () => {
+      const heard: string[] = []
+      const b = await bench(heard)
+      const fixer = await b.wear("fixer")
+      expect([await b.own(tendyOf(fixer), COMMAND), await b.own(tendyOf(fixer), READ), heard]).toEqual([{ kind: "allow" }, { kind: "allow" }, ["everything", "everything"]])
+    })
+
+    test("a Tendy whose role is changed to one that holds none is refused its next own call", async () => {
+      const heard: string[] = []
+      const b = await bench(heard)
+      const lead = await b.wear("fixer")
+      const child = field(await lead.start("fixer", "Fix the cups.", "inside"), "started") as TendyId
+      const before = await b.own(child, COMMAND)
+      const changed = await lead.changeRole(child, "reader")
+      const after = await b.own(child, COMMAND)
+      expect([before, changed, after, heard]).toEqual([{ kind: "allow" }, done("role", "reader"), holdsNone("the command `touch planted`"), ["everything"]])
     })
   })
 }
