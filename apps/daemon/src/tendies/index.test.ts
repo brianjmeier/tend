@@ -3,7 +3,7 @@ import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
 import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, ProgramName, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Region, type Until, SayId } from "../../../../packages/protocol/src/index"
-import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
+import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
@@ -3341,15 +3341,20 @@ describe("a turn cut off by a restart", () => {
     for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle()
   }
 
-  const midTurn = async (fake: FakeWorld, setup: Setup = OPEN): Promise<{ readonly b: Bench; readonly tendy: TendyId }> => {
+  const HELPER_HELD: readonly Step[] = [{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }]
+  const STILL_RUNNING: readonly Step[] = [{ kind: "say", text: "on it" }, { kind: "pause" }]
+
+  const midTurnOf = async (fake: FakeWorld, setup: Setup, steps: readonly Step[]): Promise<{ readonly b: Bench; readonly tendy: TendyId }> => {
     const b = await bench(fake, setup)
     const tendy = await unbriefedUnder(b, b.roster.root()!)
-    b.program.play([{ kind: "say", text: "on it" }, { kind: "agent", name: "helper" }])
+    b.program.play(steps)
     await b.roster.say({ tendy, words: "build the shelf", id: sayOf("build the shelf"), goes: "now", files: [] }, [])
     await working(b.roster, tendy)
     await until(() => (turnOf(b, tendy) as { kind: string } | null)?.kind === "running")
     return { b, tendy }
   }
+
+  const midTurn = (fake: FakeWorld, setup: Setup = OPEN): Promise<{ readonly b: Bench; readonly tendy: TendyId }> => midTurnOf(fake, setup, HELPER_HELD)
 
   test("a Tendy's record says resting until its turn starts, running from when it started, and resting again once the turn ends", async () => {
     const fake = fakeWorld(FAKE_START)
@@ -3371,7 +3376,7 @@ describe("a turn cut off by a restart", () => {
 
   test("a stop by a hand clears it at once, while the stopped turn is still winding down, so a restart then does not carry it on", async () => {
     const fake = fakeWorld(FAKE_START)
-    const { b, tendy } = await midTurn(fake)
+    const { b, tendy } = await midTurnOf(fake, OPEN, STILL_RUNNING)
     b.program.refuseStop("the program is mid-call")
     await b.roster.stop(tendy, PERSON)
     await until(() => (turnOf(b, tendy) as { kind: string }).kind === "resting")
