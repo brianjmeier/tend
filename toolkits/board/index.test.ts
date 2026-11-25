@@ -209,6 +209,34 @@ describe("board.add, board.show, board.move and board.remove", () => {
     ] as never)
   })
 
+  test("show gives a component that takes parameters what it takes, as name=value pairs joined by &, and a parameter missing or not taken is refused where the region is written", async () => {
+    const shelf = defineToolkit({
+      id: "shelf",
+      name: "Shelf",
+      settings: [],
+      secrets: [],
+      tools: {},
+      listens: [],
+      publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: async () => ({ from: "shelf", items: [] }) } },
+      base: false,
+      supervises: null,
+      parts: {},
+      components: { kind: { params: ["kind"], regions: [{ id: "list", title: null, area: AREA, component: "bound-list", source: { name: "shelf.kept", params: { kind: "{kind}" } } }] } },
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [board, shelf], roles: [role("drawer", ["board.show"])] })
+    const drawer = g.wear("drawer")
+    const given = await drawer.call("board.show", { region: "todo", component: "shelf.kind", params: "kind=to%20do", ...AREA })
+    const answers = [await drawer.call("board.show", { region: "bare", component: "shelf.kind", ...AREA }), await drawer.call("board.show", { region: "more", component: "shelf.kind", params: "kind=todo&sort=oldest", ...AREA }), await drawer.call("board.show", { region: "twice", component: "shelf.kind", params: "kind=a&kind=b", ...AREA })]
+    const waiting = g.board(tendyOf(drawer.caller.who)).proposals
+    expect([given, waiting.map((one) => one.edit)]).toEqual([done("proposed", waiting[0]!.id), [{ kind: "add", region: { id: "todo", title: null, area: AREA, component: "shelf.kind", params: { kind: "to do" } } }]] as never)
+    expect(answers.map(whyOf)).toEqual([
+      'The proposal does not apply: Region "bare": shelf.kind needs kind. Missing: kind.',
+      'The proposal does not apply: Region "more": shelf.kind needs kind. Not taken: sort.',
+      "params names kind twice: give each parameter once, as name=value pairs joined by &",
+    ])
+  })
+
   test("show refuses a name nothing declares by listing the declared ones, at most twelve with a count of the rest, and tells a name with no toolkit the <toolkit>.<name> form", async () => {
     const many = defineToolkit({ id: "many", name: "Many", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`c${String(index).padStart(2, "0")}`, []])), ended: async () => {} })
     const g = garden({ toolkits: [board, many], roles: [role("drawer", ["board.show"])] })

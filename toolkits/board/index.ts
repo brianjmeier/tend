@@ -19,6 +19,8 @@ const paramsOf = (written: string): Params => {
   return twice === undefined ? { kind: "params", params: Object.fromEntries(pairs) } : { kind: "twice", name: twice }
 }
 
+const givenTwice = (name: string): Answer => refused("invalid", `params names ${name} twice: give each parameter once, as name=value pairs joined by &`)
+
 const handName = (roster: Roster, hand: Hand): string => {
   if (hand.kind === "tendy") return getTendy(roster, hand.tendy)?.name ?? hand.tendy
   if (hand.kind === "person") return "the person"
@@ -82,20 +84,23 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const read = paramsOf(input.params ?? "")
-        if (read.kind === "twice") return refused("invalid", `params names ${read.name} twice: give each parameter once, as name=value pairs joined by &`)
+        if (read.kind === "twice") return givenTwice(read.name)
         const area = { column: input.column, row: input.row, columns: input.columns, rows: input.rows }
         return tend.propose({ kind: "add", region: { id: input.region, title: input.title ?? null, area, component: input.component, source: { name: input.source, params: read.params } } })
       },
     },
     show: {
-      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component and its area on the 12-column grid, and no source, since the component's own regions bind theirs. A component Tend draws, with the source it shows, is added with board.add instead. The person locks or drops it. ${RULE}`,
-      input: { region: "string", title: { type: "string", optional: true }, component: "string", ...AREA },
+      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component, the parameters it takes, and its area on the 12-column grid, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. A component Tend draws, with the source it shows, is added with board.add instead. The person locks or drops it. ${RULE}`,
+      input: { region: "string", title: { type: "string", optional: true }, component: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
         const named = ComponentId.parse(input.component)
         if (named.kind === "refused") return refused("invalid", `component ${JSON.stringify(input.component)} names no toolkit: a component a toolkit declares is written <toolkit>.<name>, as board.garden`)
+        const read = paramsOf(input.params ?? "")
+        if (read.kind === "twice") return givenTwice(read.name)
         const area = { column: input.column, row: input.row, columns: input.columns, rows: input.rows }
-        return tend.propose({ kind: "add", region: { id: input.region, title: input.title ?? null, area, component: named.id } })
+        const shown = { id: input.region, title: input.title ?? null, area, component: named.id }
+        return tend.propose({ kind: "add", region: Object.keys(read.params).length === 0 ? shown : { ...shown, params: read.params } })
       },
     },
     move: {
