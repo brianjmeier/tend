@@ -15,7 +15,7 @@ const REPO = resolve(import.meta.dir, "../..")
 
 const SAVER = `import { defineRole } from "tend"
 
-export default defineRole({ id: "saver", tools: ["saving.where", "board.component"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "saver", tools: ["saving.where", "board.component"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 `
 
 const LAMP = (owner: string, lit: string): string => `import { defineToolkit, done } from "tend"
@@ -43,7 +43,7 @@ import { garden } from "tend/testing"
 
 import lamp from "./index"
 
-const lighter = defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const lighter = defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 test("the lamp of an owner the fake garden makes up is lit", async () => {
   const g = garden({ toolkits: [lamp], roles: [lighter] })
@@ -73,7 +73,7 @@ export default defineToolkit({
 
 const KEEPER = `import { defineRole } from "tend"
 
-export default defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "kept.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "kept.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 `
 
 const NOTES = { id: "notes", title: "Kept notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "notes" } } }
@@ -95,6 +95,7 @@ type Where = {
   readonly folder: string
   readonly state: State
   readonly namesThisGarden: readonly { readonly file: string; readonly words: readonly string[] }[]
+  readonly unread: readonly string[]
   readonly typeCheck: string
   readonly test: string
   readonly examples: { readonly folder: string; readonly readme: string; readonly typeCheck: string; readonly test: string }
@@ -286,13 +287,14 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
         folder: seen.own,
         state: { kind: "refused", why: `${seen.own} holds neither toolkits/ nor roles/: your folder holds one of them or both` },
         namesThisGarden: [],
+        unread: [],
         typeCheck: `BUN_BE_BUN=1 '${program}' '${seen.code}/node_modules/typescript/lib/tsc.js' -p '${seen.own}'`,
-        test: `cd '${seen.own}' && BUN_BE_BUN=1 '${program}' test`,
+        test: `(cd -- '${seen.own}' && BUN_BE_BUN=1 '${program}' test)`,
         examples: {
           folder: `${seen.code}/tests/own`,
           readme: `${seen.code}/tests/own/README.md`,
           typeCheck: `BUN_BE_BUN=1 '${program}' '${seen.code}/node_modules/typescript/lib/tsc.js' -p '${seen.code}/tests/own'`,
-          test: `cd '${seen.code}/tests/own' && BUN_BE_BUN=1 '${program}' test`,
+          test: `(cd -- '${seen.code}/tests/own' && BUN_BE_BUN=1 '${program}' test)`,
         },
       },
     ])

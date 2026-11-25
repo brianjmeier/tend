@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 
 import { defineRole, done, refused, type RoleId, type YourFolder } from "tend"
 import { FAKE_SDK, garden } from "tend/testing"
 
 import { FAKE_PROGRAM } from "../../packages/world/src/fake"
-import saving, { HANDED, namings, NO_FOLDER, READING, testLine, typeCheckLine } from "./index"
+import { realWorld } from "../../packages/world/src/real"
+import saving, { HANDED, lookedIn, namings, NO_FOLDER, READING, testLine, thisGarden, typeCheckLine } from "./index"
 
-const saver = defineRole({ id: "saver", tools: ["saving.where"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+const saver = defineRole({ id: "saver", tools: ["saving.where"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
 const FOLDER = "/Users/someone/My Tend"
 
@@ -22,7 +23,7 @@ const EXAMPLES = {
   folder: `${FAKE_SDK}/tests/own`,
   readme: `${FAKE_SDK}/tests/own/README.md`,
   typeCheck: `BUN_BE_BUN=1 '${FAKE_PROGRAM}' '${FAKE_SDK}/node_modules/typescript/lib/tsc.js' -p '${FAKE_SDK}/tests/own'`,
-  test: `cd '${FAKE_SDK}/tests/own' && BUN_BE_BUN=1 '${FAKE_PROGRAM}' test`,
+  test: `(cd -- '${FAKE_SDK}/tests/own' && BUN_BE_BUN=1 '${FAKE_PROGRAM}' test)`,
 }
 
 describe("saving.where answers where what is saved goes on this machine, and the lines that check it", () => {
@@ -33,8 +34,9 @@ describe("saving.where answers where what is saved goes on this machine, and the
         folder: FOLDER,
         state: { kind: "loaded", notes: ["your tsconfig.json does not extend ./.tend/sdk/tsconfig.json"], toolkits: ["Lamp"], roles: ["lighter"] },
         namesThisGarden: [],
+        unread: [],
         typeCheck: `BUN_BE_BUN=1 '${FAKE_PROGRAM}' '${FAKE_SDK}/node_modules/typescript/lib/tsc.js' -p '${FOLDER}'`,
-        test: `cd '${FOLDER}' && BUN_BE_BUN=1 '${FAKE_PROGRAM}' test`,
+        test: `(cd -- '${FOLDER}' && BUN_BE_BUN=1 '${FAKE_PROGRAM}' test)`,
         examples: EXAMPLES,
       }),
     )
@@ -79,15 +81,41 @@ describe("saving.where answers where what is saved goes on this machine, and the
     ])
   })
 
-  test("a line run as given reaches a folder whose name holds a space and a quote", async () => {
+  test("a Tendy that ended under the saver is a name of this garden too, and a path of one character is not one", () => {
+    const here = thisGarden({ entries: [] }, ["Fern"], "/sdk", "/mine", "/")
+    expect([here, namings(here, [{ file: "a.ts", text: 'import { done } from "tend"\nconst who = "Fern"' }])]).toEqual([{ names: ["Fern"], paths: ["/mine", "/sdk"] }, [{ file: "a.ts", words: ["Fern"] }]])
+  })
+
+  test("a file that cannot be read is answered by name beside the ones that were, and the rest is still looked in", async () => {
+    const root = await mkdtemp(`${tmpdir()}/tend-saving-`)
+    await mkdir(`${root}/toolkits/lamp`, { recursive: true })
+    await writeFile(`${root}/toolkits/lamp/index.ts`, "export const lit = true\n")
+    await writeFile(`${root}/toolkits/lamp/locked.ts`, "export const locked = true\n")
+    await chmod(`${root}/toolkits/lamp/locked.ts`, 0o000)
+    try {
+      expect(await lookedIn(realWorld().files, root)).toEqual({ saved: [{ file: "toolkits/lamp/index.ts", text: "export const lit = true\n" }], unread: ["toolkits/lamp/locked.ts"] })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("a line run as given reaches a folder whose name holds a space and a quote, or starts with a dash, and leaves the shell where it was", async () => {
     const root = await mkdtemp(`${tmpdir()}/tend-saving-`)
     const folder = `${root}/it's my folder`
     await mkdir(folder)
+    await mkdir(`${root}/-x`)
     await writeFile(`${folder}/test`, "")
+    await writeFile(`${root}/-x/test`, "")
     try {
-      const child = Bun.spawn(["/bin/sh", "-c", testLine("/bin/ls", folder)], { env: { PATH: "/usr/bin:/bin" }, stdout: "pipe", stderr: "pipe" })
-      const [said, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
-      expect([said, code]).toEqual(["test\n", 0])
+      const ran = async (line: string): Promise<readonly [string, number]> => {
+        const child = Bun.spawn(["/bin/sh", "-c", `${line}; pwd`], { cwd: root, env: { PATH: "/usr/bin:/bin" }, stdout: "pipe", stderr: "pipe" })
+        return Promise.all([new Response(child.stdout).text(), child.exited])
+      }
+      const there = await realpath(root)
+      expect([await ran(testLine("/bin/ls", folder)), await ran(testLine("/bin/ls", "-x"))]).toEqual([
+        [`test\n${there}\n`, 0],
+        [`test\n${there}\n`, 0],
+      ])
     } finally {
       await rm(root, { recursive: true, force: true })
     }

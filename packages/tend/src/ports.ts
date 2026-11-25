@@ -130,6 +130,8 @@ export const inReach = (roster: Roster, who: Hand): RosterEntry[] => {
   return own === null ? [] : [own, ...peersOf(roster, who.tendy)]
 }
 
+export const reaches = (roster: Roster, who: Hand, tendy: TendyId): boolean => inReach(roster, who).some((entry) => entry.id === tendy)
+
 export type Over = { readonly toolkit: ToolkitId; readonly owner: TendyId; readonly covers: Covers }
 
 export const seenBy = (roster: Roster, who: Hand): Roster => (who.kind === "tendy" ? { entries: roster.entries.filter((entry) => entry.helping === null || entry.id === who.tendy) } : roster)

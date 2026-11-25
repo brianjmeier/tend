@@ -83,8 +83,13 @@ const fingerprintIn = async (files: World["files"], folders: readonly string[], 
   return found
 }
 
+const TENDS_OWN = [".tend", "tsconfig.json"]
+
+const holdsNothingOfYours = async (files: World["files"], path: string): Promise<boolean> =>
+  (await files.kind(path)).kind === "folder" && (await files.list(path)).every((one) => TENDS_OWN.includes(nameOf(one)))
+
 const readiedAnyway = async (files: World["files"], build: Build, folder: Folder, why: string, signal: AbortSignal): Promise<Built> => {
-  if (folder.kind === "yours" && (await files.kind(folder.path)).kind === "folder") await build(folder, [], signal)
+  if (folder.kind === "yours" && (await holdsNothingOfYours(files, folder.path))) await build(folder, [], signal)
   return { kind: "refused", why }
 }
 

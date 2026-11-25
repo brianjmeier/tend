@@ -71,6 +71,7 @@ import {
   judgedAs,
   actsFor,
   personCaller,
+  reaches,
   seenBy,
   standsIn,
   supervisorCaller,
@@ -822,7 +823,7 @@ export const garden = (planted: Planted): Garden => {
       kept.threads[kept.threads.indexOf(found.thread)] = { ...found.thread, resolved: resolved ? { by: tend.caller.who, at: at() } : null }
       return answer
     },
-    board: (tend, tendy) => (getTendy(seenBy(roster.roster(), tend.caller.who), tendy) === null ? { kind: "refused", why: unseenBoardWords(tendy) } : { kind: "board", regions: boardOf(tendy).template.regions }),
+    board: (tend, tendy) => (reaches(roster.roster(), tend.caller.who, tendy) ? { kind: "board", regions: boardOf(tendy).template.regions } : { kind: "refused", why: unseenBoardWords(tendy) }),
     code: async () => codeHere.now,
     threads: (tend) => kept.threads.filter((one) => tend.caller.who.kind === "tendy" && one.tendy === tend.caller.who.tendy),
     listen: async (tend, listener) => {

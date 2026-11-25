@@ -32,7 +32,7 @@ const fieldsOf = (value: unknown): readonly string[] => {
 }
 
 const answeredFields = async (): Promise<readonly string[]> => {
-  const answer = await whereOf("/p", { sdk: "/s", yours: { kind: "current", from: "here", folder: "/f", notes: [], roles: [], toolkits: [] } }, async () => [{ file: "x", words: [] }])
+  const answer = await whereOf("/p", { sdk: "/s", yours: { kind: "current", from: "here", folder: "/f", notes: [], roles: [], toolkits: [] } }, async () => ({ namings: [{ file: "x", words: [] }], unread: [] }))
   if (answer.kind !== "done") throw new Error("saving.where refused a loaded folder")
   return fieldsOf(answer.done)
 }

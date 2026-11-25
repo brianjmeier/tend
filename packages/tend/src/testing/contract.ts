@@ -1500,10 +1500,10 @@ export const boardReads = (make: MakeProposingBench): void => {
       },
       ended: async () => {},
     })
-    const reader = defineRole({ id: "reader", tools: ["desks.read"], listens: [], skills: [], settings: [], secrets: [], board: "desks.plain", helpers: [], carries: [], worksIn: { kind: "folder" } })
-    const writer = defineRole({ id: "writer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "desks.wide", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const reader = defineRole({ id: "reader", tools: ["desks.read"], listens: [], skills: [], settings: [], secrets: [], board: "desks.plain", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
+    const writer = defineRole({ id: "writer", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "desks.wide", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
-    test("its own board and a peer's are read as their regions are now, a garden's new start included, and a Tendy it cannot see is refused in words", async () => {
+    test("its own board and a peer's are read as their regions are now, a garden's new start included, and the garden above it and a Tendy that is not there are refused in words", async () => {
       const b = await make([desks], [reader, writer])
       const one = await b.wear("reader")
       const other = await b.wear("writer")
@@ -1512,11 +1512,13 @@ export const boardReads = (make: MakeProposingBench): void => {
       await b.startFrom(b.home, "reader", "desks.wide")
       const moved = await one.call("desks.read", { tendy: tendyOf(one) })
       const unseen = await one.call("desks.read", { tendy: "t-nobody" })
-      expect([own, peer, moved, unseen]).toEqual([
+      const above = await one.call("desks.read", { tendy: b.home })
+      expect([own, peer, moved, unseen, above]).toEqual([
         done("regions", desks.components.plain!.regions as unknown as Json),
         done("regions", desks.components.wide!.regions as unknown as Json),
         done("regions", desks.components.wide!.regions as unknown as Json),
         refused("invalid", unseenBoardWords("t-nobody" as TendyId)),
+        refused("invalid", unseenBoardWords(b.home)),
       ])
     })
   })

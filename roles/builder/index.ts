@@ -53,7 +53,7 @@ const SAVING = `When the person asks you to save something that worked, it becom
 
 4. Write the toolkit in \`toolkits\` and any role in \`roles\` of the \`folder\` it answers. Beside each toolkit write \`index.test.ts\`: it replays what happened in a fake garden, \`garden\` from \`tend/testing\`, with other names and numbers than this garden's, as \`toolkits/notes/index.test.ts\` does.
 
-5. Run \`typeCheck\`, then \`test\`, from your own shell, exactly as \`saving.where\` gives them. Fix and run them again until both pass. Then call \`saving.where\` again: until its \`state\` is loaded, with no notes, and \`namesThisGarden\` is empty, fix what it says and run both lines again.
+5. Run \`typeCheck\`, then \`test\`, from your own shell, exactly as \`saving.where\` gives them. Fix and run them again until both pass. Then call \`saving.where\` again: until its \`state\` is loaded, with no notes, and \`namesThisGarden\` and \`unread\` are empty, fix what it says and run both lines again. A word it lists that is not this garden's, as when a Tendy is called by an everyday word, stays: name it to the person.
 
 6. Only then tell the person it is saved: each file, what each part became, how to put it on a role as the examples' readme says, and what you left out and why.`
 

@@ -7,7 +7,7 @@ import { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { defineRole, defineToolkit } from "../../../../packages/tend/src/index"
 import { fakeWorld, FAKE_START, type ManualClock } from "../../../../packages/world/src/fake"
-import type { Files } from "../../../../packages/world/src/index"
+import { nameOf, type Files } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { loadRegistry, type Registry } from "../registry/index"
 import { BEAT_MS, loadCode, type Build, type Code, type CodeState } from "./index"
@@ -520,9 +520,10 @@ describe("the loader asks which folders on every beat", () => {
     stop.abort()
     expect([before, refusalsIn(loaded.code.state())]).toEqual([["/later does not exist: your folder holds toolkits/, roles/ or both"], ["/later holds neither toolkits/ nor roles/: your folder holds one of them or both"]])
   })
-  test("a folder named that holds neither toolkits/ nor roles/ is readied for tests before it is refused, so the lines that check it work as soon as something is written; a folder that is not there is left uncreated", async () => {
+  test("an empty folder named is readied for tests before it is refused, so the lines that check it work as soon as something is written; a folder that holds something else, and one that is not there, are left as they are", async () => {
     const { fake } = await sown()
     await fake.files.createDirAll("/empty")
+    await fake.files.writeAtomic("/documents/taxes.pdf", new TextEncoder().encode("yours"))
     const point = pointsAt(fake.files, { kind: "tree", root: "/sdk" })
     const plain = fakeBuild(fake.files).build
     const build: Build = async (folder, entries, signal) => {
@@ -530,13 +531,14 @@ describe("the loader asks which folders on every beat", () => {
       return plain(folder, entries, signal)
     }
     const stop = new AbortController()
-    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, build, async () => ["/code", "/empty", "/later"], [], stop.signal)
+    const loaded = await loadCode({ files: fake.files, clock: fake.clock }, build, async () => ["/code", "/empty", "/documents", "/later"], [], stop.signal)
     stop.abort()
     if (loaded.kind === "refused") throw new Error(loaded.why)
-    expect([refusalsIn(loaded.code.state()), await fake.files.kind("/empty/.tend/sdk"), (await fake.files.kind("/empty/tsconfig.json")).kind, (await fake.files.kind("/later")).kind]).toEqual([
-      ["/empty holds neither toolkits/ nor roles/: your folder holds one of them or both", "/later does not exist: your folder holds toolkits/, roles/ or both"],
+    expect([refusalsIn(loaded.code.state()), await fake.files.kind("/empty/.tend/sdk"), (await fake.files.kind("/empty/tsconfig.json")).kind, (await fake.files.list("/documents")).map(nameOf), (await fake.files.kind("/later")).kind]).toEqual([
+      ["/empty holds neither toolkits/ nor roles/: your folder holds one of them or both", "/documents holds neither toolkits/ nor roles/: your folder holds one of them or both", "/later does not exist: your folder holds toolkits/, roles/ or both"],
       { kind: "symlink", to: "/sdk" },
       "file",
+      ["taxes.pdf"],
       "missing",
     ])
   })

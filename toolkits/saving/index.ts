@@ -16,11 +16,11 @@ const quoted = (word: string): string => `'${word.replaceAll("'", `'"'"'`)}'`
 
 export const typeCheckLine = (program: string, sdk: string, folder: string): string => `BUN_BE_BUN=1 ${quoted(program)} ${quoted(`${sdk}/${TYPESCRIPT}`)} -p ${quoted(folder)}`
 
-export const testLine = (program: string, folder: string): string => `cd ${quoted(folder)} && BUN_BE_BUN=1 ${quoted(program)} test`
+export const testLine = (program: string, folder: string): string => `(cd -- ${quoted(folder)} && BUN_BE_BUN=1 ${quoted(program)} test)`
 
-type Named = Extract<YourFolder, { readonly folder: string }>
+type Chosen = Extract<YourFolder, { readonly folder: string }>
 
-const stateOf = (yours: Named): Json => {
+const stateOf = (yours: Chosen): Json => {
   if (yours.kind === "loading") return { kind: "reading", words: READING }
   if (yours.kind === "refused") return { kind: "refused", why: yours.why }
   return { kind: "loaded", notes: yours.notes, toolkits: yours.toolkits, roles: yours.roles }
@@ -32,9 +32,11 @@ export type Saved = { readonly file: string; readonly text: string }
 
 export type Naming = { readonly file: string; readonly words: readonly string[] }
 
-export const thisGarden = (roster: Roster, sdk: string, folder: string, home: string | null): ThisGarden => ({
-  names: [...new Set(roster.entries.filter((entry) => entry.parent !== null).map((entry) => entry.name))],
-  paths: [...new Set([folder, sdk, ...(home === null ? [] : [home]), ...roster.entries.flatMap((entry) => (entry.worktree === null ? [] : [entry.worktree]))])],
+const A_PLACE = 2
+
+export const thisGarden = (roster: Roster, ended: readonly string[], sdk: string, folder: string, home: string | null): ThisGarden => ({
+  names: [...new Set([...roster.entries.filter((entry) => entry.parent !== null).map((entry) => entry.name), ...ended])],
+  paths: [...new Set([folder, sdk, ...(home === null ? [] : [home]), ...roster.entries.flatMap((entry) => (entry.worktree === null ? [] : [entry.worktree]))])].filter((path) => path.length >= A_PLACE),
 })
 
 const escaped = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -53,28 +55,43 @@ const kept = (path: string): boolean => {
   return !name.startsWith(".") && name !== "node_modules"
 }
 
-const filesUnder = async (tend: Tend, path: string): Promise<readonly string[]> => {
-  const found = await tend.world.files.kind(path)
-  if (found.kind === "file") return [path]
-  if (found.kind !== "folder") return []
-  const inside = (await tend.world.files.list(path)).filter(kept)
-  return (await Promise.all(inside.map((one) => filesUnder(tend, one)))).flat()
+type Files = Tend["world"]["files"]
+
+type Found = { readonly kind: "read"; readonly saved: Saved } | { readonly kind: "unread"; readonly file: string }
+
+const foundUnder = async (files: Files, folder: string, path: string): Promise<readonly Found[]> => {
+  const file = path.slice(folder.length + 1)
+  try {
+    const found = await files.kind(path)
+    if (found.kind === "file") return [{ kind: "read", saved: { file, text: new TextDecoder().decode(await files.read(path)) } }]
+    if (found.kind !== "folder") return []
+    const inside = (await files.list(path)).filter(kept)
+    return (await Promise.all(inside.map((one) => foundUnder(files, folder, one)))).flat()
+  } catch {
+    return [{ kind: "unread", file }]
+  }
 }
 
-const savedIn = async (tend: Tend, folder: string): Promise<readonly Saved[]> => {
-  const paths = (await Promise.all(SAVED_IN.map((part) => filesUnder(tend, `${folder}/${part}`)))).flat()
-  return Promise.all(paths.map(async (path) => ({ file: path.slice(folder.length + 1), text: new TextDecoder().decode(await tend.world.files.read(path)) })))
+export type Looked = { readonly saved: readonly Saved[]; readonly unread: readonly string[] }
+
+export const lookedIn = async (files: Files, folder: string): Promise<Looked> => {
+  const found = (await Promise.all(SAVED_IN.map((part) => foundUnder(files, folder, `${folder}/${part}`)))).flat()
+  return { saved: found.flatMap((one) => (one.kind === "read" ? [one.saved] : [])), unread: found.flatMap((one) => (one.kind === "unread" ? [one.file] : [])) }
 }
 
-export const whereOf = async (program: string, code: CodeHere, named: (folder: string) => Promise<readonly Naming[]>): Promise<Answer> => {
+export type Named = { readonly namings: readonly Naming[]; readonly unread: readonly string[] }
+
+export const whereOf = async (program: string, code: CodeHere, named: (folder: string) => Promise<Named>): Promise<Answer> => {
   const { sdk, yours } = code
   if (yours.from === "handed") return refused("denied", HANDED)
   if (yours.kind === "unnamed") return refused("invalid", NO_FOLDER)
   const examples = `${sdk}/${EXAMPLES}`
+  const looked = await named(yours.folder)
   return done("here", {
     folder: yours.folder,
     state: stateOf(yours),
-    namesThisGarden: await named(yours.folder),
+    namesThisGarden: looked.namings,
+    unread: looked.unread,
     typeCheck: typeCheckLine(program, sdk, yours.folder),
     test: testLine(program, yours.folder),
     examples: { folder: examples, readme: `${examples}/README.md`, typeCheck: typeCheckLine(program, sdk, examples), test: testLine(program, examples) },
@@ -89,12 +106,16 @@ export default defineToolkit({
   tools: {
     where: {
       says:
-        "Answers, for this machine, where what you save goes: the person's folder; what Settings says of it now (loaded, with any notes, and the toolkits and roles it holds, or refused, and why); each file under its toolkits and roles that still names a Tendy or a path of this garden, with the words it names; the exact line that type-checks it and the exact line that runs its tests, to run as given from your own shell; and the folder of examples the app carries, with its README and the same two lines for it. Call it before you write, and again after.",
+        "Answers, for this machine, where what you save goes: the person's folder; what Settings says of it now (loaded, with any notes, and the toolkits and roles it holds, or refused, and why); each file under its toolkits and roles that still names a Tendy you can see, one that ended under you, or a path of this garden, with the words it names, and each it could not read; the exact line that type-checks it and the exact line that runs its tests, to run as given from your own shell; and the folder of examples the app carries, with its README and the same two lines for it. Call it before you write, and again after.",
       input: {},
       onlyReads: true,
       call: async (tend) => {
         const code = await tend.code()
-        return whereOf(tend.world.program, code, async (folder) => namings(thisGarden(tend.roster(), code.sdk, folder, tend.world.env.var("HOME")), await savedIn(tend, folder)))
+        return whereOf(tend.world.program, code, async (folder) => {
+          const looked = await lookedIn(tend.world.files, folder)
+          const here = thisGarden(tend.roster(), tend.archived().map((one) => one.name), code.sdk, folder, tend.world.env.var("HOME"))
+          return { namings: namings(here, looked.saved), unread: looked.unread }
+        })
       },
     },
   },
