@@ -149,6 +149,11 @@ describe("a letter a page's script wrote", () => {
     fireEvent.click(view.getByRole("button", { name: /Written by the script of the page/ }))
     expect([view.container.querySelector("[data-letter-page]")?.textContent, view.container.querySelector("[data-turn='person']")]).toEqual(["The person picked the second layout", null])
   })
+
+  test("in any hand but Tend's, mail about a page is shown as that hand's message, never as the page's", () => {
+    const view = held(<Entry n={0} row={{ ...told, from: { kind: "tendy", tendy: FERN } }} nameOf={nameOf} edit={null} />, null)
+    expect([headings(view.container), view.container.querySelector("[data-letter-page]") !== null]).toEqual([["Message fromquiet fernThe person picked the second layout"], false])
+  })
 })
 
 const queuedLetter = (key: string, words: string, about: MailAbout, onSteer: (() => void) | null): Mine => ({ kind: "letter", key, from: { kind: "tendy", tendy: FERN }, words, about, onSteer })

@@ -1,6 +1,6 @@
 import { useContext, useState, type ReactNode } from "react"
 
-import { decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, NO_EDITS, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, NO_EDITS, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
@@ -149,7 +149,8 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
         {STEER_NOW}
       </Press>
     ) : null
-  switch (about.kind) {
+  const shown: MailAbout = about.kind === "page" && from.kind !== "tend" ? ABOUT_NOTHING : about
+  switch (shown.kind) {
     case "nothing":
       return (
         <FoldedTurn icon="inbox" verb="Message from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
@@ -158,9 +159,9 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "comments":
       return (
-        <FoldedTurn icon="comment" verb={commentsOn(about.threads.length)} party={<PageName pages={about.threads.map((thread) => thread.page)} />} gist={gistOf(about.threads[0]?.body ?? "")} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="comment" verb={commentsOn(shown.threads.length)} party={<PageName pages={shown.threads.map((thread) => thread.page)} />} gist={gistOf(shown.threads[0]?.body ?? "")} word={word} action={action} open={open} onToggle={toggle}>
           <ol className="my-1 flex list-none flex-col gap-2 p-0" data-letter-comments="">
-            {about.threads.map((thread) => (
+            {shown.threads.map((thread) => (
               <li key={thread.id} className="flex min-w-0 flex-col gap-0.5">
                 <Place thread={thread} />
                 <Markdown text={thread.body} drawnIn="row" />
@@ -171,17 +172,17 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "reply":
       return (
-        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[about.thread.page]} />} gist={gistOf(about.reply)} word={word} action={action} open={open} onToggle={toggle}>
-          <Place thread={about.thread} />
+        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[shown.thread.page]} />} gist={gistOf(shown.reply)} word={word} action={action} open={open} onToggle={toggle}>
+          <Place thread={shown.thread} />
           <p className="my-1 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-letter-recalled="">
-            {about.thread.body}
+            {shown.thread.body}
           </p>
-          <Markdown text={about.reply} drawnIn="row" />
+          <Markdown text={shown.reply} drawnIn="row" />
         </FoldedTurn>
       )
     case "page":
       return (
-        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[about.page]} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[shown.page]} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
           <p className="my-1 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]" data-letter-page="">
             {words}
           </p>
