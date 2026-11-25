@@ -1265,8 +1265,8 @@ review-loop                       started by a call; belongs to the Tendy that c
     the one write before the look records it, and the look would then
     report a fault on each look. A take that lands between the look's
     read and its start is proven on the fake garden only. When GitHub
-    is out, Home is told once per failing stretch, and the words read
-    "crashed: pr.orphans crashed:". The fake garden refuses the person
+    is out, Home is told once per failing stretch. Its words said
+    "crashed" twice until 25 November. The fake garden refuses the person
     ending a Tendy someone else started, and the daemon allows it.
 - **Needs:** PR-7.
 
@@ -1328,9 +1328,13 @@ review-loop                       started by a call; belongs to the Tendy that c
     `tests/own` has the region "Held here". Seen on a scratch daemon
     with four Tendies and three listeners, wide, narrow and dark; a
     failure line and another machine's Tendies by tests only.
-  - **Left:** a failure's kept words still name the listener by its
-    dotted id ("follow-ups.due crashed: …") under a row that names it
-    in words; a role's plural adds an "s". **Demo owed.**
+  - **Fixed on 25 November:** a failure's kept words named the
+    listener by its dotted id under a row that names it in words. A
+    crash now carries only what went wrong, and each place that shows it
+    names who crashed: the row reads "5m ago it crashed: …".
+  - **Left:** a failure kept before that fix reads "it crashed:
+    follow-ups.due crashed: …" until that listener fails again; a
+    role's plural adds an "s". **Demo owed.**
 - **Ticket for BOARD-1 and BOARD-2:** OWN-05.
 
 ## Components
