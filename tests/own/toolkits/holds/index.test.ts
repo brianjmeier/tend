@@ -51,11 +51,18 @@ describe("holds, a toolkit of your own that reads a value its garden's Tendy mad
     expect(await fixer.call("holds.merge", { pr: 9 })).toEqual(done("merged", 9))
   })
 
-  test("a garden above hosted on another machine is not read, so merges stay held even with every value here off", async () => {
+  test("a garden above hosted on another machine is read there: its hold refuses a merge here until the person sets it off; when that machine does not answer, merges stay held even with every value off", async () => {
     const { g, lead, fixer } = await planted()
-    expect(whyOf(await turnOff(g, lead))).toBe("done")
     g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === tendyOf(lead))!, machine: "devbox" as never })
-    expect(await fixer.call("holds.merge", { pr: 7 })).toEqual(refused("denied", `holds refused holds.merge: a garden above is hosted on another machine and was not read, so a ${HOLD} there may be on: merges stay held`))
+    const held = await fixer.call("holds.merge", { pr: 7 })
+    expect(whyOf(await turnOff(g, lead))).toBe("done")
+    const merged = await fixer.call("holds.merge", { pr: 7 })
+    g.breakOnce("onMachine", 0)
+    expect([held, merged, await fixer.call("holds.merge", { pr: 8 })]).toEqual([
+      refused("denied", `holds refused holds.merge: ${HELD}`),
+      done("merged", 7),
+      refused("denied", `holds refused holds.merge: a garden above is hosted on another machine and was not read, so a ${HOLD} there may be on: merges stay held`),
+    ])
   })
 
   test("a read that is refused holds, whatever kind of refusal it is: with no values toolkit to read, the merge stays held", async () => {
