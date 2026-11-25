@@ -3010,12 +3010,23 @@ export const listedPresses = (make: MakeListingBench): void => {
             return done("opened", { item: input.item, drawnBy: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.drawnBy : null })
           },
         },
+        close: {
+          says: "Closes an item, for the person alone.",
+          input: { item: "string" },
+          onlyReads: false,
+          call: async (tend, input) => {
+            if (tend.caller.kind !== "person") return refused("denied", ONLY_THE_PERSON)
+            shelf.ran.push(`closed ${input.item}`)
+            return done("closed", input.item)
+          },
+        },
       },
       listens: [],
       publishes: { items: { shape: "list", every: MINUTE, params: ["shelf"], read: async (_tend, params) => {
         if (shelf.failing.includes(params.shelf ?? "")) throw new Error(`the ${params.shelf} shelf is locked`)
         return { from: params.shelf ?? "", items: shelf.items.map((item) => `${params.shelf ?? ""}/${item}`).map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item) })) }
       } },
+        mine: { shape: "list", every: MINUTE, params: ["shelf"], read: async (tend) => ({ from: "mine", items: [{ id: tend.caller.garden, title: "Read for this garden", end: "", word: null, tone: "plain", press: opening(tend.caller.garden) }] }) },
         all: { shape: "list", every: MINUTE, read: async () => {
           if (shelf.failing.includes("all")) throw new Error("the whole ledger is locked")
           return { from: "all", items: shelf.items.map((item) => ({ id: `all/${item}`, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(`all/${item}`) })) }
@@ -3034,18 +3045,20 @@ export const listedPresses = (make: MakeListingBench): void => {
           ],
         },
         stacked: [{ id: "shelves", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "ledger.both" }],
+        mine: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.mine", params: { shelf: "top" } } }],
         whole: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.all", params: {} } }],
       },
       ended: async () => {},
     })
     const keeper = defineRole({ id: "keeper", tools: ["ledger.open"], listens: [], skills: [], settings: [], secrets: [], board: "ledger.desk", helpers: [], carries: [], worksIn: { kind: "folder" } })
     const stacker = defineRole({ id: "stacker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.stacked", helpers: [], carries: [], worksIn: { kind: "folder" } })
+    const miner = defineRole({ id: "miner", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.mine", helpers: [], carries: [], worksIn: { kind: "folder" } })
     const counter = defineRole({ id: "counter", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "ledger.whole", helpers: [], carries: [], worksIn: { kind: "folder" } })
     const kept = async (role = "keeper") => {
       shelf.items = ["a", "b"]
       shelf.ran = []
       shelf.failing = []
-      const b = await make([ledger], [keeper, stacker, counter])
+      const b = await make([ledger], [keeper, stacker, counter, miner])
       const tend = await b.wear(role)
       await b.advance(MINUTE)
       return { b, tend, own: tendyOf(tend) }
@@ -3073,18 +3086,20 @@ export const listedPresses = (make: MakeListingBench): void => {
       const { b, own } = await kept()
       const answers = [
         await b.pressOn(own, { ...pressing(0, "top/a"), tool: "ledger.close" }),
+        await b.pressOn(own, { ...pressing(0, "top/a"), label: "Close top/a", tool: "ledger.close" }),
         await b.pressOn(own, { ...pressing(0, "top/a"), input: { item: "top/b" } }),
         await b.pressOn(own, pressing(2, "top/c")),
       ]
       expect([answers.map((one) => refusedSaying(one, "press it again from the board")), shelf.ran]).toEqual([
         [
           ["invalid", true],
+          ["invalid", true],
           ["invalid", false],
           ["invalid", true],
         ],
         [],
       ])
-      expect(refusedSaying(answers[1]!, "the input is not the one drawn")).toEqual(["invalid", true])
+      expect(refusedSaying(answers[2]!, "the input is not the one drawn")).toEqual(["invalid", true])
     })
 
     test("an inner region whose reading failed holds no press and is skipped in the numbering, and the region beside it keeps its own", async () => {
@@ -3107,6 +3122,22 @@ export const listedPresses = (make: MakeListingBench): void => {
       await b.advance(MINUTE)
       const again = await b.pressOn(own, pressing(0, "all/a"))
       expect([before.kind, refusedSaying(failed, "none at 0"), again.kind, shelf.ran]).toEqual(["done", ["invalid", true], "done", ["all/a", "all/a"]])
+    })
+
+    test("a row another garden read is not pressed from this board, though both boards show the same source with the same parameters", async () => {
+      const { b, own } = await kept("miner")
+      const other = tendyOf(await b.wear("miner"))
+      await b.advance(MINUTE)
+      const answers = [await b.pressOn(own, pressing(0, other)), await b.pressOn(other, pressing(0, own))]
+      const mine = [await b.pressOn(own, pressing(0, own)), await b.pressOn(other, pressing(0, other))]
+      expect([answers.map((one) => refusedSaying(one, "press it again from the board")), mine, shelf.ran]).toEqual([
+        [
+          ["invalid", true],
+          ["invalid", true],
+        ],
+        [done("opened", { item: own, drawnBy: byLedger }), done("opened", { item: other, drawnBy: byLedger })],
+        [own, other],
+      ])
     })
 
     test("a region the Tendy proposed holds no press while the change waits on the person, and nothing runs; once the layout is locked its rows run", async () => {
