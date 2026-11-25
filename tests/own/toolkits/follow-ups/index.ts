@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, doneAll, isRecord, json, list, nullable, outcomeOf, refusal, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, defineToolkit, isRecord, json, list, nullable, outcomeOf, own, refusal, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 export const LOOK_MS = 15 * 60_000
 
@@ -8,15 +8,19 @@ export const QUIET_MS = 24 * 60 * 60_000
 
 export const MOST = 30
 
+const SHOWN_EVERY_MS = 60_000
+
 type Pull = { readonly owner: string; readonly repo: string; readonly number: number; readonly link: string }
 
 type Debt = { readonly owes: string; readonly to: string; readonly id: string; readonly why: string }
 
 type Ticket = { readonly id: string; readonly pull: string; readonly why: string }
 
-type Batch = { readonly number: number; readonly tickets: readonly Ticket[]; readonly by: string }
+type Claim = { readonly number: number; readonly tickets: readonly Ticket[]; readonly by: string }
 
-type Queue = { readonly open: readonly Ticket[]; readonly filed: readonly string[]; readonly last: number; readonly batches: number; readonly starting: Batch | null }
+type Batch = { readonly number: number; readonly tickets: readonly Ticket[]; readonly builder: string }
+
+type Queue = { readonly open: readonly Ticket[]; readonly filed: readonly string[]; readonly last: number; readonly batches: number; readonly starting: Claim | null; readonly building: readonly Batch[] }
 
 const pull = struct<Pull>({ owner: text, repo: text, number: whole, link: text })
 
@@ -24,11 +28,20 @@ const debt = struct<Debt>({ owes: text, to: text, id: text, why: text })
 
 const ticket = struct<Ticket>({ id: text, pull: text, why: text })
 
-const queue = struct<Queue>({ open: list(ticket), filed: list(text), last: whole, batches: whole, starting: nullable(struct<Batch>({ number: whole, tickets: list(ticket), by: text })) })
+const queue = struct<Queue>({
+  open: list(ticket),
+  filed: list(text),
+  last: whole,
+  batches: whole,
+  starting: nullable(struct<Claim>({ number: whole, tickets: list(ticket), by: text })),
+  building: list(struct<Batch>({ number: whole, tickets: list(ticket), builder: text })),
+})
 
-const EMPTY: Queue = { open: [], filed: [], last: 0, batches: 0, starting: null }
+const EMPTY: Queue = { open: [], filed: [], last: 0, batches: 0, starting: null, building: [] }
 
 const SETTLED: Outcome = { kind: "settled" }
+
+const UNKEPT: Outcome = { kind: "failed", refusal: refusal("unreachable", "follow-ups could not keep what it filed, so it files again on its next look") }
 
 const QUEUE = "queue "
 
@@ -61,38 +74,35 @@ const reported = async (tend: Tend, held: Pull): Promise<Reported> => {
   return { kind: "tickets", tickets: followUpsOf(owed.value).map((one) => ({ id: `${held.link} ${one.id}`, pull: held.link, why: `${one.why} (${one.id})` })) }
 }
 
-type Filed = { readonly kind: "filed"; readonly batch: Batch | null } | { readonly kind: "unkept" }
+type Filed = { readonly kind: "filed"; readonly claim: Claim | null } | { readonly kind: "unkept" }
 
 const file = async (tend: Tend, tickets: readonly Ticket[], me: TendyId): Promise<Filed> => {
   const now = tend.world.clock.now()
-  const claimed: { batch: Batch | null } = { batch: null }
+  const claimed: { claim: Claim | null } = { claim: null }
   const written = await tend.store.update(keyOf(tend.caller.garden), (raw) => {
     const was = queueIn(raw) ?? EMPTY
     const fresh = tickets.filter((one) => !was.filed.includes(one.id))
     const filed = { open: [...was.open, ...fresh], filed: [...was.filed, ...fresh.map((one) => one.id)], last: fresh.length > 0 ? now : was.last }
     if (was.starting !== null) {
-      claimed.batch = was.starting.by === me ? was.starting : null
+      claimed.claim = was.starting.by === me ? was.starting : null
       return { ...was, ...filed }
     }
     if (!due(filed.open.length, filed.last, now)) return { ...was, ...filed }
     const starting = { number: was.batches + 1, tickets: filed.open.slice(0, MOST), by: me }
-    claimed.batch = starting
-    return { ...filed, open: filed.open.slice(MOST), batches: starting.number, starting }
+    claimed.claim = starting
+    return { ...was, ...filed, open: filed.open.slice(MOST), batches: starting.number, starting }
   })
-  return written.kind === "written" ? { kind: "filed", batch: claimed.batch } : { kind: "unkept" }
+  return written.kind === "written" ? { kind: "filed", claim: claimed.claim } : { kind: "unkept" }
 }
 
-const UNKEPT: Outcome = { kind: "failed", refusal: refusal("unreachable", "follow-ups could not keep what it filed, so it files again on its next look") }
-
-const startOn = async (tend: Tend, batch: Batch): Promise<Outcome> => {
-  const key = keyOf(tend.caller.garden)
-  const started = await tend.startOnce(`follow-ups #${batch.number} in ${tend.caller.garden}`, "builder", briefOf(batch.tickets), "beside")
-  if (started.kind !== "done") return outcomeOf(started)
-  const cleared = await tend.store.update(key, (raw) => {
+const startOn = async (tend: Tend, claim: Claim): Promise<Outcome> => {
+  const started = valueOf(await tend.startOnce(`follow-ups #${claim.number} in ${tend.caller.garden}`, "builder", briefOf(claim.tickets), "beside"), "started", text)
+  if (started.kind !== "value") return outcomeOf(started)
+  const kept = await tend.store.update(keyOf(tend.caller.garden), (raw) => {
     const was = queueIn(raw)
-    return was !== null && was.starting?.number === batch.number ? { ...was, starting: null } : raw
+    return was === null || was.starting?.number !== claim.number ? raw : { ...was, starting: null, building: [...was.building, { number: claim.number, tickets: claim.tickets, builder: started.value }] }
   })
-  return cleared.kind === "written" ? SETTLED : UNKEPT
+  return kept.kind === "written" ? SETTLED : UNKEPT
 }
 
 const looking = async (tend: Tend): Promise<readonly Pull[] | null> => {
@@ -109,13 +119,23 @@ const fileThen = async (tend: Tend, pulls: readonly Pull[]): Promise<Outcome> =>
   const read = await Promise.all(pulls.map((one) => reported(tend, one)))
   const filed = await file(tend, read.flatMap((one) => (one.kind === "tickets" ? one.tickets : [])), me)
   if (filed.kind === "unkept") return UNKEPT
-  const started = filed.batch === null ? SETTLED : await startOn(tend, filed.batch)
+  const started = filed.claim === null ? SETTLED : await startOn(tend, filed.claim)
   const fault = read.find((one) => one.kind === "fault")
   if (started.kind !== "settled" || fault === undefined) return started
   return outcomeOf(fault.answer)
 }
 
+const fixedBy = (tend: Tend, builder: TendyId): boolean => tend.archived().find((one) => one.id === builder)?.result?.outcome === "done"
+
+const endedIn = (was: Queue, tendy: TendyId, fixed: boolean): Queue => {
+  const given = was.starting?.by === tendy ? was.starting.tickets : []
+  const built = was.building.filter((one) => one.builder === tendy)
+  const back = fixed ? [] : built.flatMap((one) => one.tickets)
+  return { ...was, open: [...given, ...back, ...was.open], starting: given.length > 0 ? null : was.starting, building: was.building.filter((one) => one.builder !== tendy) }
+}
+
 const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
+  const fixed = fixedBy(tend, tendy)
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(QUEUE))
   await Promise.all(
     keys.map((key) =>
@@ -123,30 +143,27 @@ const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
         ? tend.store.remove(key)
         : tend.store.update(key, (raw) => {
             const was = queueIn(raw)
-            return was === null || was.starting?.by !== tendy ? raw : { ...was, open: [...was.starting.tickets, ...was.open], starting: null }
+            return was === null ? raw : endedIn(was, tendy, fixed)
           }),
     ),
   )
 }
+
+const openList = async (tend: Tend): Promise<Json> => ({ from: "follow-ups", items: (await queueOf(tend)).open.map((one) => ({ id: one.id, title: one.why, end: one.pull, word: null, tone: "plain" })) })
 
 export default defineToolkit({
   id: "follow-ups",
   name: "Follow-ups",
   settings: [],
   secrets: [],
-  tools: {
-    open: {
-      says: "The follow-ups filed in your garden that no Builder was started on yet: each with its pull request and why it is owed.",
-      input: {},
-      onlyReads: true,
-      call: async (tend) => doneAll({ open: (await queueOf(tend)).open.map((one) => ({ pull: one.pull, why: one.why })) }),
-    },
-  },
+  tools: {},
   listens: [{ id: "file", every: LOOK_MS, when: looking, then: fileThen }],
-  publishes: {},
+  publishes: { open: { shape: "list", every: SHOWN_EVERY_MS, params: [], read: openList } },
   base: false,
   supervises: null,
   parts: {},
-  components: {},
+  components: {
+    queue: [{ id: "open", title: "Follow-ups waiting for a Builder", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("follow-ups.open") }],
+  },
   ended,
 })
