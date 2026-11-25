@@ -68,7 +68,7 @@ const reads = (g: Garden): number => g.world.http.sent().length
 describe("the look for an open pull request nobody holds", () => {
   test("a pull request whose holder ended, and which owes something, gets one Fixer inside the garden, recorded as its holder, and the garden's conversation is not woken for it", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     const [fixer] = fixers(g)
     expect([fixers(g).map((one) => one.brief), g.roster.roster().entries.find((one) => one.id === fixer!.tendy)?.parent, await heldBy(g, fixer!.tendy), toHome(g)]).toEqual([
@@ -81,7 +81,7 @@ describe("the look for an open pull request nobody holds", () => {
 
   test("a second look starts nothing and says nothing", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     await look(g, [owing()])
     expect([fixers(g).length, toHome(g).length]).toEqual([1, 0])
@@ -89,7 +89,7 @@ describe("the look for an open pull request nobody holds", () => {
 
   test("a pull request that owes nothing starts nothing, and is looked at again on the next look", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const before = reads(g)
     await look(g, [clean()])
     await look(g, [owing()])
@@ -105,10 +105,10 @@ describe("the look for an open pull request nobody holds", () => {
 
   test("a Fixer the look started that ends in turn is a new orphaning: one more Fixer, and no more", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     const first = fixers(g)[0]!.tendy
-    await g.leave(first)
+    await g.leave(first, { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     await look(g, [owing()])
     const second = fixers(g)[1]?.tendy ?? null
@@ -117,7 +117,7 @@ describe("the look for an open pull request nobody holds", () => {
 
   test("a pull request GitHub says is merged is dropped: no Fixer, and the next look asks nothing", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [merged()])
     const before = reads(g)
     expect([await look(g, [owing()]), reads(g) - before, fixers(g)]).toEqual([["nothing"], 0, []])
@@ -125,7 +125,7 @@ describe("the look for an open pull request nobody holds", () => {
 
   test("a pull request GitHub cannot find is dropped the same way", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [status(404, [], "")])
     const before = reads(g)
     expect([await look(g, [owing()]), reads(g) - before]).toEqual([["nothing"], 0])
@@ -133,7 +133,7 @@ describe("the look for an open pull request nobody holds", () => {
 
   test("a read of GitHub that fails is the look's failure, starts nothing, and the next look with GitHub reachable starts the one Fixer", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [status(502, [], "")])
     const outcomes = (await g.acted()).filter((one) => one.listener === "orphans").map((one) => one.outcome)
     const startedOnFault = fixers(g).length
@@ -143,7 +143,7 @@ describe("the look for an open pull request nobody holds", () => {
 
   test("a Fixer that cannot be started: the garden's conversation says once why, and no later look says it again", async () => {
     const g = planted(true, false)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     await look(g, [owing()])
     expect([fixers(g), toHome(g)]).toEqual([[], [unstartedWords(ONE, CI_OWED, "no role is called fixer")]])
@@ -167,14 +167,14 @@ describe("the look for an open pull request nobody holds", () => {
 
   test("a garden whose own Tendy holds no pr has no look", async () => {
     const g = planted(false, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const before = reads(g)
     expect([await look(g, [owing()]), reads(g) - before, fixers(g)]).toEqual([[], 0, []])
   })
 
   test("with automations off in the garden the look does not run", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     g.automate(g.home, "off")
     const before = reads(g)
     await look(g, [owing()])
@@ -199,7 +199,7 @@ describe("a take that lands between the look's read of GitHub and its start of a
       }),
     }
     const g = plantedWith(racing, true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const takes = g.wear("builder")
     taker.tend = takes
     await look(g, [owing()])
@@ -217,12 +217,12 @@ describe("a take that lands between the look's read of GitHub and its start of a
 describe("a Fixer started for a pull request that ends before its holding is kept", () => {
   test("its start hands it back on the next look, which records it as the holder though it has ended; the look after counts its end as an orphaning and starts one more, and no more", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     g.breakOnce({ keep: "pr" }, 1)
     await look(g, [owing()])
     const first = fixers(g)[0]?.tendy ?? null
     const unkept = first === null ? null : await heldBy(g, first)
-    if (first !== null) await g.leave(first)
+    if (first !== null) await g.leave(first, { kind: "tendy", tendy: g.home })
     const counted: number[] = []
     for (const _ of [1, 2, 3]) {
       await look(g, [owing()])
@@ -268,7 +268,7 @@ describe("takes one Tendy makes at once", () => {
     const second = await taker.call("pr.take", THREE)
     gate.open()
     const kept = [await first, second].filter((one) => one.kind === "done").length
-    await g.leave(idOf(taker))
+    await g.leave(idOf(taker), { kind: "tendy", tendy: g.home })
     await look(g, [owing(), owing()])
     expect([kept, fixers(g).length]).toEqual([1, 1])
   })
@@ -285,7 +285,7 @@ describe("takes one Tendy makes at once", () => {
 
   test("a take that loses over a dead holder's orphaning leaves its garden as it was: the Fixer starts in that garden", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const lead = g.wear("builder")
     const started = await lead.start("builder", "Take a pull request.", "inside")
     const inner = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
@@ -303,7 +303,7 @@ describe("a Fixer the look started has spent its take", () => {
 
   test("it holds the pull request it was started for, and a take of another is refused, naming that one", async () => {
     const g = planted(true, true)
-    await g.leave(idOf(await openedBy(g, "builder")))
+    await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     const fixer = g.tendOf(fixers(g)[0]!.tendy)
     const refused = await fixer.call("pr.take", { owner: "o", repo: "r", number: 2 })

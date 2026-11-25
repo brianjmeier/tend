@@ -65,7 +65,7 @@ describe("claims", () => {
     const fixer = g.wear("fixer")
     const reviewer = g.wear("reviewer")
     await claimFor(fixer, 30)
-    await g.leave(fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : g.home)
+    await g.leave(fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : g.home, { kind: "tendy", tendy: g.home })
     expect(doneOf(await claimFor(reviewer, 5)).yours).toBe(true)
   })
 

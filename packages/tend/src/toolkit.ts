@@ -1,4 +1,4 @@
-import { ComponentId, declaredIn, isRecord, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Answer, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
+import { ComponentId, declaredIn, isRecord, paramsRefusal, writtenRegionFaults, RoleId, SHAPES, type Answer, type Hand, type Json, type BoundRegion, type DeclaredComponent, type DeclaredRegion, type Params, type Region, type Shape, type Skill, type TendyId } from "../../protocol/src/index"
 import type { Outcome } from "./answers"
 import { declared, fn, listed, listensOf, often, once, oneLine, ownedBy, spelledAs, type Fault, type Listener, type Listening, type SecretDecl, type SecretDeclaration, type SettingDecl, type SettingDeclaration } from "./declare"
 import { CallName, ListenerId, PartName, PublishedName, toolkitOf, ToolkitId, toolOf } from "./ids"
@@ -95,6 +95,8 @@ export type ComponentsDeclaration = { readonly [name: string]: ComponentDeclarat
 
 export type Base = true | false | "withProgramTools"
 
+export type Ending = { readonly tendy: TendyId; readonly by: Hand }
+
 export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly id: ToolkitId
   readonly name: string
@@ -108,7 +110,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly supervises: Supervising | null
   readonly parts: { readonly [name: string]: Part }
   readonly components: Components
-  ended(tend: Tend, tendy: TendyId): Promise<void>
+  ended(tend: Tend, ending: Ending): Promise<void>
 }
 
 export type SupervisorDeclaration<T> = {
@@ -137,7 +139,7 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly supervises: SupervisingDeclaration<Ss> | null
   readonly parts: { readonly [Part in keyof Ps]: PartDeclaration<Ps[Part]> }
   readonly components: ComponentsDeclaration
-  readonly ended: (tend: Tend, tendy: TendyId) => Promise<void>
+  readonly ended: (tend: Tend, ending: Ending) => Promise<void>
 }
 
 export const defineToolkit = <const A extends ToolInputs, const Ls extends readonly unknown[], const Ss extends readonly unknown[], const Ps extends PartInputs>(declaration: ToolkitDeclaration<A, Ls, Ss, Ps>): Toolkit<A> =>

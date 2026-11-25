@@ -171,7 +171,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
   test("a reviewer that leaves while the check waits is a refusal that says so, and the next check starts a new one", async () => {
     const { g, planner } = bench()
     const first = await checking(g, planner, "cup")
-    await g.leave(first.reviewer)
+    await g.leave(first.reviewer, { kind: "person" })
     expect(why(await polled(g, first.answer, 2))).toBe(`safety-rules refused shelf.put: Its reviewer ${first.reviewer} left before it answered, so the call is refused; the next check starts a new reviewer.`)
     const next = await checking(g, planner, "plate")
     expect(next.reviewer).not.toBe(first.reviewer)
@@ -195,7 +195,7 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     await verdict(g, reviewer, allow(check, []))
     await polled(g, answer, 4)
-    await g.leave(id)
+    await g.leave(id, { kind: "person" })
     const left = g.roster.roster().entries.some((one) => one.id === reviewer)
     expect([g.record().ends.map((one) => one.tendy), left]).toEqual([[reviewer], false])
   })

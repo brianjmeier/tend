@@ -141,7 +141,7 @@ describe("admit, beside the fake garden", () => {
     const { g, port } = planted()
     const builder = g.wear("builder")
     const left = entryIn(g, tendyOf(builder))
-    await g.leave(left.id)
+    await g.leave(left.id, { kind: "person" })
     const never = tendyCaller({ ...left, id: TendyId.spelled("t-never") })
     const verdicts = [ask(port, builder.caller, "shelf.put"), ask(port, never, "shelf.put")]
     expect(verdicts.map(kindOf)).toEqual(["unknown", "unknown"])
@@ -213,7 +213,7 @@ describe("admit, beside the fake garden", () => {
   test("a toolkit, wearing no role, is admitted to every call, as the garden admits it", async () => {
     const { g, port, byTool } = planted()
     const builder = g.wear("builder")
-    await g.leave(tendyOf(builder))
+    await g.leave(tendyOf(builder), { kind: "person" })
     const made = byTool[0]!
     expect(made.caller.kind).toBe("toolkit")
     const verdicts = ["shelf.put", "shelf.count"].map((call) => ask(port, made.caller, call))
@@ -406,7 +406,7 @@ describe("the one rule, on the fake garden", () => {
     const { g } = planted()
     const builder = g.wear("builder")
     const id = tendyOf(builder)
-    await g.leave(id)
+    await g.leave(id, { kind: "person" })
     const answer = await builder.call("shelf.put", { item: "jam" })
     expect(fromGarden(answer)).toEqual({ kind: { kind: "unknown", closest: [g.home] }, why: `no Tendy ${id} is on the roster` })
   })

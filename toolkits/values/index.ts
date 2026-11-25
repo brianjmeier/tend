@@ -379,7 +379,7 @@ export default defineToolkit({
   supervises: null,
   parts: {},
   components: {},
-  ended: async (tend, tendy) => {
+  ended: async (tend, { tendy }) => {
     await tend.store.remove(tendy)
   },
 })

@@ -502,7 +502,7 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
     const { g } = planted()
     const fixer = g.wear("fixer")
     await gateAs(fixer, "preview", "deploy")
-    await g.leave(fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : g.home)
+    await g.leave(fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : g.home, { kind: "tendy", tendy: g.home })
     shows(g, DRAFT, passing("deploy"))
     expect(doneOf(await keepAs(g.press(g.home))).troubles).toEqual(["the lifted preview gate was not told to its setter: it has ended"])
   })

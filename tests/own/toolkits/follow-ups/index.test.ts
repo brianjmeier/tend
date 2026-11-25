@@ -118,7 +118,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
       await look(START_AT)
       await look(START_AT + 1)
       const first = starts()[0]!.tendy
-      if (ending === "the person ends it with no result") await g.leave(first)
+      if (ending === "the person ends it with no result") await g.leave(first, { kind: "person" })
       else {
         await g.tendOf(first).leaveResult("stuck", "The shelf's tests do not run here.")
         expect((await lead.end(first, "stuck")).kind).toBe("done")

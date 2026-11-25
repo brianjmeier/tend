@@ -57,7 +57,7 @@ export default defineToolkit({
       { id: "landable", title: "May merge", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own(`pr.${LANDABLE}`) },
     ],
   },
-  ended: async (tend, tendy) => {
+  ended: async (tend, { tendy }) => {
     await endClaims(tend, tendy)
     await endHoldings(tend, tendy)
     await endReviewing(tend, tendy)

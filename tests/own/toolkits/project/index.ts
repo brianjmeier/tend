@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, dict, done, hexOf, nullable, refused, struct, text, valueOf, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { decodeWith, defineToolkit, dict, done, hexOf, nullable, refused, struct, text, valueOf, type Answer, type Ending, type Json, type Tend, type TendyId } from "tend"
 
 import { approvedOn, type Approval } from "../approval/index"
 
@@ -134,7 +134,7 @@ const planned = async (tend: Tend, input: { readonly plan: string; readonly tick
   return asked.kind === "done" ? done("asked", ASKED_FIRST) : asked
 }
 
-const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
+const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const keys = (await tend.store.keys()).filter((key) => key.split("/").includes(tendy))
   await Promise.all(keys.map((key) => tend.store.remove(key)))
 }

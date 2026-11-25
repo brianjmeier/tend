@@ -204,6 +204,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     rename: async () => refused("unreachable", "no Tendy is renamed on the listeners bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on the listeners bench"),
     archived: () => [],
+    endedBy: () => null,
     resultOf: async () => refused("unreachable", "no result is read on the listeners bench"),
     setting: () => null,
     mail: async (_from, to) => done("mailed", to),

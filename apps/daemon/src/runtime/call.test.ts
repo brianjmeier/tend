@@ -12,6 +12,7 @@ import { toolOfCall } from "../../../../packages/tend/src/holding"
 import { startersOf } from "../../../../packages/tend/src/helpers"
 import type { Admit, Gated, GatedCall, Ruling, RosterEntry } from "../../../../packages/tend/src/ports"
 import { TOOL_DEADLINE_MS, withTend, type Tend } from "../../../../packages/tend/src/tend"
+import type { Ending } from "../../../../packages/tend/src/toolkit"
 import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/tend/src/testing/fakes"
 import { garden } from "../../../../packages/tend/src/testing/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -44,7 +45,7 @@ type Control = {
   safety: Safety
   held: Promise<void>
   bySupervisor: (tend: Tend) => Promise<void>
-  byTool: (tend: Tend) => Promise<void>
+  byTool: (tend: Tend, ending: Ending) => Promise<void>
   root: TendyId | null
   drawn: View | null
 }
@@ -107,7 +108,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     supervises: null,
     parts: {},
     components: {},
-    ended: async (tend) => c.byTool(tend),
+    ended: async (tend, ending) => c.byTool(tend, ending),
   })
   const probe = defineToolkit({
     id: "probe",
@@ -335,6 +336,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     rename: async () => refused("unreachable", "no Tendy is renamed on this bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on this bench"),
     archived: () => [],
+    endedBy: () => null,
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: (garden, id) => (id === CHOSEN ? { chosen: garden === HOME ? "blue" : null, default: "grey" } : null),
     mail: async (from, to, body) => {
@@ -570,7 +572,7 @@ describe("one admission rule, on the garden and on the runtime", () => {
     const onRuntime = [await nested, await call(b, "shelf.peek", {})]
     const g = garden(planted(control()))
     const tend = g.wear("builder")
-    await g.leave(ofTendy(tend))
+    await g.leave(ofTendy(tend), { kind: "person" })
     const onGarden = await tend.call("shelf.peek", {})
     expect([...onRuntime, onGarden].map(kindOf)).toEqual(["unknown", "unknown", "unknown"])
     expect(onRuntime.map(whyOf)).toEqual([`no Tendy ${BUILDER} is on the roster`, `no Tendy ${BUILDER} is on the roster`])
@@ -619,7 +621,7 @@ describe("one admission rule, on the garden and on the runtime", () => {
       const g = garden(planted(c))
       const tend = g.wear("builder")
       await tend.call("shelf.peek", {})
-      await g.leave(ofTendy(tend))
+      await g.leave(ofTendy(tend), { kind: "person" })
     })
     expect(onRuntime).toEqual(onGarden)
     expect(onRuntime).toEqual(["supervisor", "done", "denied", "toolkit", "done", "done"])
@@ -1154,7 +1156,7 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     b.roster.remove(BUILDER)
     await flush()
     await b.calls.stop()
-    expect([ran, b.reports, keptIn(b)]).toEqual([[`ended in ${HOME}`], [FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME }]])
+    expect([ran, b.reports, keptIn(b)]).toEqual([[`ended in ${HOME}`], [FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME, by: { kind: "tend" } }]])
   })
 
   test("one that has not returned by the deadline counts as not finished: it is reported, kept to run again, and holds nothing back when the daemon stops", async () => {
@@ -1165,7 +1167,7 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     b.fake.clock.advance(TOOL_DEADLINE_MS)
     await flush()
     await b.calls.stop()
-    expect([b.reports, keptIn(b)]).toEqual([[FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME }]])
+    expect([b.reports, keptIn(b)]).toEqual([[FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME, by: { kind: "tend" } }]])
   })
 
   test("the daemon stopping with the clock unmoved does not wait on one that never returns: the Tend it was handed ends, and it is kept to run again", async () => {
@@ -1180,7 +1182,7 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     const stopping = b.calls.stop().then(() => "stopped")
     await flush()
     const stopped = await Promise.race([stopping, Promise.resolve("still waiting")])
-    expect([stopped, handed.map((one) => one.aborted), b.reports, keptIn(b)]).toEqual(["stopped", [true], [FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME }]])
+    expect([stopped, handed.map((one) => one.aborted), b.reports, keptIn(b)]).toEqual(["stopped", [true], [FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME, by: { kind: "tend" } }]])
   })
 
   test("a kept one runs again when a link connects, and is dropped once it returns", async () => {
@@ -1301,6 +1303,21 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     const kept = keptIn(b) as readonly { readonly tendy: string }[]
     expect([kept.length, kept[0]?.tendy, kept.at(-1)?.tendy]).toEqual([UNFINISHED_AT_MOST, "t-old-1", BUILDER])
     expect(b.reports).toEqual([FAILED, `shelf.ended for t-old-0 is no longer run again: ${UNFINISHED_AT_MOST} ended hooks that did not finish are kept, as many as this daemon keeps`])
+  })
+
+  test("one kept before a daemon kept who ended its Tendy runs again as ended by Tend's own hand", async () => {
+    const before = await bench(asIs)
+    await before.writer.commit(() => new Map([[UNFINISHED, [{ tool: "shelf", tendy: BUILDER, garden: HOME }]]]))
+    const b = await before.restart((toolkits) => toolkits)
+    const heard: Ending[] = []
+    b.c.byTool = async (_tend, ending) => {
+      heard.push(ending)
+    }
+    const { stop } = following(b)
+    await flush()
+    stop.abort()
+    await b.calls.stop()
+    expect([heard, keptIn(b), b.reports]).toEqual([[{ tendy: BUILDER, by: { kind: "tend" } }], null, []])
   })
 
   test("one whose tool is no longer loaded is dropped with a report, and nothing runs", async () => {

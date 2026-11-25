@@ -62,7 +62,7 @@ import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
-import { defineToolkit, type Toolkit } from "../toolkit"
+import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
 import { toolOf, callName, sourceName, toolkitOf, CallName, type ToolName, type ListenerId, type PartName, type ToolkitId } from "../ids"
 import {
   coveredFor,
@@ -168,7 +168,7 @@ export type Garden = RoleBook & Holding & {
   choose(id: string, value: Json): void
   automate(garden: TendyId, automations: Automations): void
   write(field: Setting, value: Json): void
-  leave(tendy: TendyId): Promise<void>
+  leave(tendy: TendyId, by: Hand): Promise<void>
   endTurn(tendy: TendyId): void
   restart(): void
   breakOnce(what: Breakable, after: number): void
@@ -187,6 +187,8 @@ const HOST: MachineId = parseMachineId("mac") as MachineId
 
 const HOME = TendyId.spelled("t-home")
 const UNWORN = "unworn" as RoleId
+
+const ENDED_BY_TEND: Hand = { kind: "tend" }
 
 export const FAKE_SDK = "/opt/tend/code"
 
@@ -537,22 +539,25 @@ export const garden = (planted: Planted): Garden => {
 
   const archive = new Map<TendyId, { readonly entry: ArchivedEntry; readonly helping: ToolkitId | null }>()
 
-  const endNow = (tendy: TendyId, why: string): readonly TendyId[] => {
-    const helpers = roster
+  const helpersEnded = (tendy: TendyId, why: string): readonly Ending[] =>
+    roster
       .roster()
       .entries.filter((entry) => entry.parent === tendy && entry.helping !== null)
-      .flatMap((helper) => endNow(helper.id, `${tendy}, which it stands under, ended`))
+      .flatMap((helper) => endNow(helper.id, why, ENDED_BY_TEND))
+
+  const endNow = (tendy: TendyId, why: string, by: Hand): readonly Ending[] => {
+    const helpers = helpersEnded(tendy, `${tendy}, which it stands under, ended`)
     const entry = entryOf(tendy)
     archive.set(tendy, { entry: { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, endedAt: at(), why, result: entry.result, deletion: null }, helping: entry.helping })
     roster.remove(tendy)
     handed.delete(tendy)
     forget(tendy)
     kept.ends.push({ tendy, why })
-    return [...helpers, tendy]
+    return [...helpers, { tendy, by }]
   }
 
-  const hearEnded = async (gone: readonly TendyId[], caller: Caller, machine: MachineId): Promise<void> => {
-    await Promise.all(gone.flatMap((id) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id, machine), [], toolkit.id, machine), (tend) => toolkit.ended(tend, id)))))
+  const hearEnded = async (gone: readonly Ending[], caller: Caller, machine: MachineId): Promise<void> => {
+    await Promise.all(gone.flatMap((ending) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id, machine), [], toolkit.id, machine), (tend) => toolkit.ended(tend, ending)))))
   }
 
   const renameNow = (tend: Tend, tendy: TendyId, asked: string): Answer => {
@@ -725,7 +730,7 @@ export const garden = (planted: Planted): Garden => {
       if (!mayEnd(tend, tendy)) return refused("denied", `${tendy} stands outside the caller's own garden`)
       const caller = toolkitCaller(standsIn(entryOf(tendy)))
       const on = machineOf(tendy)
-      await hearEnded(endNow(tendy, why), caller, on)
+      await hearEnded(endNow(tendy, why, tend.caller.who), caller, on)
       return done("ended", tendy)
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
@@ -1199,16 +1204,13 @@ export const garden = (planted: Planted): Garden => {
       if (refusal !== null) throw new Error(`${field.id} cannot take that value: ${refusal}`)
       choose(field.id, written)
     },
-    leave: async (tendy) => {
+    leave: async (tendy, by) => {
       const left = getTendy(roster.roster(), tendy)
       if (left === null) return
-      const helpers = roster
-        .roster()
-        .entries.filter((entry) => entry.parent === tendy && entry.helping !== null)
-        .flatMap((helper) => endNow(helper.id, `${left.name}, which it stands under, ended`))
+      const helpers = helpersEnded(tendy, `${left.name}, which it stands under, ended`)
       roster.remove(tendy)
       forget(tendy)
-      await hearEnded([...helpers, tendy], toolkitCaller(standsIn(left)), left.machine)
+      await hearEnded([...helpers, { tendy, by }], toolkitCaller(standsIn(left)), left.machine)
     },
     endTurn: (tendy) => {
       const entry = entryOf(tendy)

@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, isRecord, json, list, nullable, outcomeOf, own, refusal, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, defineToolkit, isRecord, json, list, nullable, outcomeOf, own, refusal, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 export const LOOK_MS = 15 * 60_000
 
@@ -134,7 +134,7 @@ const endedIn = (was: Queue, tendy: TendyId, fixed: boolean): Queue => {
   return { ...was, open: [...given, ...back, ...was.open], starting: given.length > 0 ? null : was.starting, building: was.building.filter((one) => one.builder !== tendy) }
 }
 
-const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
+const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const fixed = fixedBy(tend, tendy)
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(QUEUE))
   await Promise.all(

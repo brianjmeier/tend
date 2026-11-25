@@ -65,6 +65,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     rename: async () => refused("unreachable", "no Tendy is renamed on this bench"),
     proposeDeletion: async () => refused("unreachable", "no deletion is proposed on this bench"),
     archived: () => [],
+    endedBy: () => null,
     resultOf: async () => refused("unreachable", "no result is read on this bench"),
     setting: () => null,
     mail: async (from, to) => done("mailed", { from: from.kind, to }),

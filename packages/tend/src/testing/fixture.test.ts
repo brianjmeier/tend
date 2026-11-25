@@ -83,6 +83,6 @@ test("a Tendy that leaves gives its database back", async () => {
   const builder = g.wear("builder")
   const other = g.wear("builder")
   await builder.call("databases.lease", {})
-  await g.leave(tendyOf(builder.caller.who))
+  await g.leave(tendyOf(builder.caller.who), { kind: "person" })
   expect(await other.call("databases.lease", {})).toEqual(done("database", "db-1"))
 })

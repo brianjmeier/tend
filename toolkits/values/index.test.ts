@@ -568,7 +568,7 @@ describe("a read whose gardens change while it reads", () => {
         await lead.call("values.make", HOLD)
         const asked = asker.call("values.probe", { garden: tendyOf(lead) })
         for (const _turn of Array.from({ length: turns })) await Promise.resolve()
-        await g.leave(tendyOf(lead))
+        await g.leave(tendyOf(lead), { kind: "person" })
         const answer = await asked
         const gardens = answer.kind === "done" && Array.isArray(answer.done["gardens"]) ? answer.done["gardens"] : []
         return gardens.some((one) => fieldOf(one, "garden") === tendyOf(lead) && JSON.stringify(fieldOf(one, "values")) === "[]") ? `after ${turns} turns: answered as holding nothing` : "held or unhosted"
@@ -617,7 +617,7 @@ describe("a value ends with its garden", () => {
     const other = g.wear("lead")
     await lead.call("values.make", HOLD)
     await other.call("values.make", HOLD)
-    await g.leave(tendyOf(lead))
+    await g.leave(tendyOf(lead), { kind: "person" })
     expect(await g.keys("values")).toEqual([tendyOf(other)])
   })
 })

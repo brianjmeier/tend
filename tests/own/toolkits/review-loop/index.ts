@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, defineToolkit, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
@@ -364,7 +364,7 @@ const spent = (tend: Tend, key: string, kept: Loop | null, tendy: TendyId): bool
   return kept.reviewer === tendy && getTendy(tend.roster(), builder) === null
 }
 
-const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
+const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const keys = await tend.store.keys()
   const kept = await Promise.all(keys.map(async (key) => [key, await keptAt(tend, key)] as const))
   await Promise.all(kept.filter(([key, loop]) => spent(tend, key, loop, tendy)).map(([key]) => tend.store.remove(key)))

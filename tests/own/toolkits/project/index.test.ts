@@ -137,7 +137,7 @@ describe("project.plan, the planner's plan handed in", () => {
     await approve()
     await plan(PLAN, TICKETS)
     const kept = await g.keys("project")
-    await g.leave(started)
+    await g.leave(started, { kind: "person" })
     expect([kept.length, await g.keys("project")]).toEqual([1, []])
   })
 

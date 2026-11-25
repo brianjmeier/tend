@@ -1,4 +1,4 @@
-import { defineToolkit, done, refused, refusesNothing, succeeded, text, type Answer, type Json, type Output, type Tend } from "tend"
+import { defineToolkit, done, refused, refusesNothing, succeeded, text, type Answer, type Ending, type Json, type Output, type Tend } from "tend"
 
 const SCRIPT = "tunnels.script"
 const HOST = "tunnels.host"
@@ -117,7 +117,7 @@ const refusalWords = (answer: Answer): string => (answer.kind === "refused" ? an
 
 const listedIn = (answer: Answer): readonly Listed[] => (answer.kind === "done" && Array.isArray(answer.done.tunnels) ? (answer.done.tunnels as readonly Listed[]) : [])
 
-const closeOpenedBy = async (tend: Tend, tendy: string): Promise<void> => {
+const closeOpenedBy = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const machine = rootMachine(tend)
   if (machine === null) return
   const listed = await tend.onMachine(machine, LIST_HERE, {})

@@ -1,4 +1,4 @@
-import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, whole, words, type Answer, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
 import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
@@ -365,7 +365,7 @@ const watch = async (tend: Tend, seen: Lease): Promise<Outcome> => {
   return SETTLED
 }
 
-const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
+const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const own = (await leasesIn(tend))[tendy] ?? null
   if (own === null) return
   await change(tend, (leases) => [withLease(leases, tendy, { ...own, state: { kind: "leaving" } }), null])

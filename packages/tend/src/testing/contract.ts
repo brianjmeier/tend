@@ -14,6 +14,7 @@ import {
   type AskId,
   type BoardEdit,
   type Covers,
+  type Ending,
   type Gated,
   type Hand,
   type Json,
@@ -340,7 +341,7 @@ export const listeners = (make: MakeBench): void => {
 
     test("a toolkit only a garden's setting carries publishes its values and hears a Tendy it was carried for end, as a toolkit a role picks does", async () => {
       const endedFor: TendyId[] = []
-      const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: {}, listens: [], publishes: { lit: { shape: "list", every: MINUTE, read: async () => ["on"] } }, base: false, supervises: null, parts: {}, components: {}, ended: async (_tend, tendy) => {
+      const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: {}, listens: [], publishes: { lit: { shape: "list", every: MINUTE, read: async () => ["on"] } }, base: false, supervises: null, parts: {}, components: {}, ended: async (_tend, { tendy }) => {
         endedFor.push(tendy)
       } })
       const b = await make([lamp], [plain("planner", [])])
@@ -991,6 +992,38 @@ export const tendies = (make: MakeBench): void => {
       const byItsStarter = kindOf(await child.end(beside, "planned"))
       const stays = child.roster().entries.some((entry) => entry.id === beside)
       expect([byItsStarter, stays, kindOf(await lead.end(deeper, "planned")), await lead.end(beside, "planned")]).toEqual(["denied", true, "denied", done("ended", beside)])
+    })
+
+    test("a toolkit's ended hook hears whose hand ended the Tendy: a Tendy's end of one in its garden names that Tendy, and the person's end says the person", async () => {
+      const heard: Ending[] = []
+      const door = defineToolkit({
+        id: "door",
+        name: "Door",
+        settings: [],
+        secrets: [],
+        tools: {
+          open: { says: "Starts a planner inside.", input: {}, onlyReads: false, call: (tend) => tend.start("planner", "Plan the week.", "inside") },
+          shut: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: (tend, input) => tend.end(input.tendy as TendyId, "planned") },
+        },
+        listens: [],
+        publishes: {},
+        base: false,
+        supervises: null,
+        parts: {},
+        components: {},
+        ended: async (_tend, ending) => {
+          heard.push(ending)
+        },
+      })
+      const b = await make([door], [plain("planner", ["door.open", "door.shut"])])
+      const lead = await b.wear("planner")
+      const byLead = field(await lead.call("door.open", {}), "started") as TendyId
+      const byPerson = field(await b.press("door.open", {}), "started") as TendyId
+      await lead.call("door.shut", { tendy: byLead })
+      await b.press("door.shut", { tendy: byPerson })
+      await b.advance(MINUTE)
+      const of = (tendy: TendyId): Hand | null => heard.find((one) => one.tendy === tendy)?.by ?? null
+      expect([of(byLead), of(byPerson)]).toEqual([{ kind: "tendy", tendy: tendyOf(lead) }, { kind: "person" }])
     })
   })
 }

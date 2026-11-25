@@ -175,7 +175,7 @@ export default defineToolkit({
   },
   parts: {},
   components: {},
-  ended: (tend, tendy) => reviewerEnded(tend, tendy),
+  ended: (tend, { tendy }) => reviewerEnded(tend, tendy),
 })
 
 export const safetyRules = {

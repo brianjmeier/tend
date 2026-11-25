@@ -37,7 +37,7 @@ const fakeHolding: contract.MakeHoldingBench = async (toolkits, roles) => {
     choose: g.choose,
     endByPerson: async (tendy) => {
       noted()
-      await g.leave(tendy)
+      await g.leave(tendy, { kind: "tendy", tendy: g.home })
       return done("ended", tendy)
     },
     restore,

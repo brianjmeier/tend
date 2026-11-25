@@ -597,7 +597,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await read(owed.tend, THREAD)
     const taken = await second.call("pr.take", ONE_PR)
     const refused = await read(second, THREAD)
-    await owed.g.leave(owed.me)
+    await owed.g.leave(owed.me, { kind: "tendy", tendy: owed.g.home })
     const retaken = await second.call("pr.take", ONE_PR)
     await read(second, THREAD)
     const parentOf = (tendy: TendyId | undefined) => owed.g.roster.roster().entries.find((one) => one.id === tendy)?.parent

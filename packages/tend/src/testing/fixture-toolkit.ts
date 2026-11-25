@@ -83,7 +83,7 @@ export default defineToolkit({
   supervises: null,
   parts: {},
   components: {},
-  ended: async (tend, tendy) => {
+  ended: async (tend, { tendy }) => {
     await changeLeases(tend, (held) => held.filter((one) => one.tendy !== tendy))
   },
 })

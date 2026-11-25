@@ -65,7 +65,7 @@ describe("the person is told once at the bar", () => {
     await fixer.call("pr.take", { owner: "o", repo: "r", number: 1 })
     const listed = await look(g, pull(1, 1))
     if (fixer.caller.who.kind !== "tendy") throw new Error("the Fixer is not a Tendy")
-    await g.leave(fixer.caller.who.tendy)
+    await g.leave(fixer.caller.who.tendy, { kind: "tendy", tendy: g.home })
     await g.advance(60_000)
     expect([listed, g.published(`pr.${LANDABLE}`)]).toEqual([line(1), NONE])
   })

@@ -84,7 +84,7 @@ const hours = defineToolkit({
   supervises: null,
   parts: {},
   components: {},
-  ended: async (tend, tendy) => {
+  ended: async (tend, { tendy }) => {
     await tend.store.put("ended", { tendy, who: tend.caller.who.kind, garden: tend.caller.garden, role: tend.caller.role })
   },
 })
@@ -373,7 +373,7 @@ describe("Tendies", () => {
     const g = planted()
     const lead = g.wear("planner")
     const tendy = await startedBy(lead, "planner", "Plan the week.")
-    await g.leave(tendy)
+    await g.leave(tendy, { kind: "person" })
     expect(g.roster.roster().entries.map((entry) => entry.id)).not.toContain(tendy)
     expect(await lead.call("hours.ended", {})).toEqual(done("ended", { tendy, who: "tend", garden: tendyOf(lead), role: null }))
   })
@@ -399,7 +399,7 @@ describe("Tendies", () => {
     const lead = g.wear("planner")
     const tendy = await startedBy(lead, "planner", "Plan the week.")
     expect(await lead.mail(tendy, "which days?")).toEqual(done("mailed", tendy))
-    await g.leave(tendy)
+    await g.leave(tendy, { kind: "person" })
     expect(kindOf(await lead.mail(tendy, "still there?"))).toBe("gone")
     expect(kindOf(await lead.mail("t-404" as TendyId, "hello?"))).toBe("unknown")
     const told = await lead.told(tendy)
@@ -471,7 +471,7 @@ describe("listeners, draws and the repository", () => {
       return g.advance(60_000)
     }
     expect(await gone((_g, lead, tendy) => lead.end(tendy, "planned"))).toEqual([])
-    expect(await gone((g, _lead, tendy) => g.leave(tendy))).toEqual([])
+    expect(await gone((g, _lead, tendy) => g.leave(tendy, { kind: "person" }))).toEqual([])
   })
 
   test("a restart forgets every listener's run in flight, as a daemon that stopped and started again does, and keeps what the stores hold", async () => {
@@ -745,7 +745,7 @@ describe("a supervisor's helpers", () => {
     supervises: null,
     parts: {},
     components: {},
-    ended: async (tend, tendy) => {
+    ended: async (tend, { tendy }) => {
       const entries = tend.roster().entries
       const helpers = entries.filter((one) => one.helping !== null)
       const ended = await Promise.all(helpers.map(async (one) => (field(await tend.end(one.id, "its Tendy left"), "ended") as string | null) ?? "refused"))

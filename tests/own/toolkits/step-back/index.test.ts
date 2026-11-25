@@ -162,7 +162,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
       const first = advisors()[0]!.tendy
       const before = whyOf(await pushed())
       if (ending === "the Fixer ends its advisor with garden.end") expect((await g.tendOf(started).call("garden.end", { of: first, why: "done with it" })).kind).toBe("done")
-      else await g.leave(first)
+      else await g.leave(first, { kind: "person" })
       const whileGone = whyOf(await pushed())
       await look(3)
       await look(3)
@@ -232,7 +232,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
     const { g, started, look } = await planted(true)
     await look(3)
     const kept = (await g.keys("step-back")).length
-    await g.leave(started)
+    await g.leave(started, { kind: "person" })
     expect([kept, await g.keys("step-back")]).toEqual([1, []])
   })
 

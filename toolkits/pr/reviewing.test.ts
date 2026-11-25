@@ -138,7 +138,7 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
   test("a Reviewer that ends leaves no record of its pull request behind, and its lead's other Reviewer keeps its own", async () => {
     const { g, lead, id } = await onPull()
     const other = startedOf(await lead.call("pr.startReviewer", { ...ONE, number: 2 }))
-    await g.leave(id)
+    await g.leave(id, { kind: "tendy", tendy: g.home })
     expect((await g.keys("pr")).filter((key) => key.startsWith("reviewing/"))).toEqual([`reviewing/${idOf(lead)}/${other}`])
   })
 

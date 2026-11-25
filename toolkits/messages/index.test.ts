@@ -76,7 +76,7 @@ describe("messages.mail", () => {
     const g = planted()
     const talker = g.wear("talker")
     const other = tendyOf(g.wear("quiet"))
-    await g.leave(other)
+    await g.leave(other, { kind: "person" })
     expect(kindOf(await talker.call("messages.mail", { to: other, body: "still there?" }))).toBe("gone")
     expect(g.record().mails).toEqual([])
   })

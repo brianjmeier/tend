@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, isRecord, list, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Ask, type Automations, type AskId, type At, type BoardEdit, type GateAnswer, type Hand, type InputField, type Json, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -73,6 +73,7 @@ export type RuntimeOptions = {
   readonly rename: (by: Hand, tendy: TendyId, name: string) => Promise<Answer>
   readonly proposeDeletion: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly archived: () => readonly ArchivedEntry[]
+  readonly endedBy: (tendy: TendyId) => Hand | null
   readonly takeRole: (tendy: TendyId, role: RoleId, by: Hand, madeBy: MadeBy) => Promise<Answer>
   readonly leaveResult: (tendy: TendyId, outcome: string, words: string) => Promise<Answer>
   readonly resultOf: (tendy: TendyId) => Promise<Answer>
@@ -137,9 +138,13 @@ export const START_KEY_TOO_LONG = `the key is too long to keep: a start is kept 
 
 export const UNFINISHED_AT_MOST = 256
 
-type Unfinished = { readonly tool: ToolkitId; readonly tendy: TendyId; readonly garden: TendyId }
+type Unfinished = { readonly tool: ToolkitId; readonly tendy: TendyId; readonly garden: TendyId; readonly by: Hand }
 
-const unfinishedCodec = list(struct<Unfinished>({ tool: { decode: (value, where, refuse) => text.decode(value, where, refuse) as ToolkitId }, tendy: TendyIdCodec, garden: TendyIdCodec }))
+const ENDED_BEFORE_HANDS_WERE_KEPT: Hand = { kind: "tend" }
+
+const unfinishedOne = struct<Unfinished>({ tool: { decode: (value, where, refuse) => text.decode(value, where, refuse) as ToolkitId }, tendy: TendyIdCodec, garden: TendyIdCodec, by: handCodec })
+
+const unfinishedCodec = list<Unfinished>({ decode: (value, where, refuse) => unfinishedOne.decode(isRecord(value) && !Object.hasOwn(value, "by") ? { ...value, by: ENDED_BEFORE_HANDS_WERE_KEPT } : value, where, refuse) })
 
 const sameEnding = (one: Unfinished, other: Unfinished): boolean => one.tool === other.tool && one.tendy === other.tendy
 
@@ -177,7 +182,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, keepPressed, say, page, propose, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, keepPressed, say, page, propose, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -578,7 +583,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       () => Promise.reject(new Error(`${one.tool}.ended did not return within ${TOOL_DEADLINE_MS / 1000} s`)),
       () => (life.signal.aborted ? Promise.reject(life.signal.reason) : new Promise<never>(() => {})),
     )
-    const running = Promise.resolve().then(() => toolkit.ended(opened.tend, one.tendy))
+    const running = Promise.resolve().then(() => toolkit.ended(opened.tend, { tendy: one.tendy, by: one.by }))
     void running.finally(() => runningEnds.delete(key)).catch(() => undefined)
     try {
       await Promise.race([running, late])
@@ -603,8 +608,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const ending = (left: Known): void => {
     const code = registry()
+    const by = endedBy(left.entry.id) ?? TEND
     new Set([...left.held, ...toolkitsInUse(code, holding, lookup.now().entries)]).forEach((id) => {
-      if (code.toolkit(id) !== null) tracked({ tool: id, tendy: left.entry.id, garden: standsIn(left.entry) })
+      if (code.toolkit(id) !== null) tracked({ tool: id, tendy: left.entry.id, garden: standsIn(left.entry), by })
     })
   }
 

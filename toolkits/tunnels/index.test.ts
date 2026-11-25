@@ -220,7 +220,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
     await other.call("tunnels.tunnel", { port: 4000 })
     await builder.call("tunnels.tunnel", { port: 5000 })
     const before = processes.ran().length
-    await g.leave(opener!)
+    await g.leave(opener!, { kind: "person" })
     expect(processes.ran().slice(before).map((one) => one.args)).toEqual([["ls"], ["stop", "3000"], ["stop", "5000"]])
     expect(g.record().ranOn.slice(3).map((one) => [one.machine, one.call, one.input])).toEqual([["mac", "tunnels.listHere", {}], ["mac", "tunnels.closeHere", { port: 3000 }], ["mac", "tunnels.closeHere", { port: 5000 }]])
   })
@@ -228,7 +228,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
   test("a Tendy that opened none closes nothing", async () => {
     const { g, builder, processes } = withRemote()
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":4000 PID 2\n", ""))
-    await g.leave(builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : g.home)
+    await g.leave(builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : g.home, { kind: "person" })
     expect(processes.ran().map((one) => one.args)).toEqual([["ls"]])
   })
 
@@ -236,7 +236,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
     const { g, builder, processes } = withRemote()
     processes.scriptArgs("tunnel", ["ls"], ends(2, "", "ssh: connect to host work.example: Connection refused"))
     const opener = builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : g.home
-    const left = await g.leave(opener).then(() => "left", (error: unknown) => (error instanceof Error ? error.message : String(error)))
+    const left = await g.leave(opener, { kind: "person" }).then(() => "left", (error: unknown) => (error instanceof Error ? error.message : String(error)))
     expect(left).toBe(`the tunnels ${opener} opened stay up on mac: tunnel ls failed: ssh: connect to host work.example: Connection refused`)
   })
 })

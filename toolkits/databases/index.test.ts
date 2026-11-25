@@ -655,7 +655,7 @@ describe("release and ended", () => {
   test("a Tendy that ends takes its database with it, and leaves nothing behind", async () => {
     const { g, tendy } = await readyOne("db")
     const before = ranCount(g)
-    await g.leave(tendy)
+    await g.leave(tendy, { kind: "person" })
     expect(argsSince(g, before)).toEqual(takenDown(tendy))
     expect((await g.world.files.kind(workdirOf(tendy))).kind).toBe("missing")
     await look(g, IDLE_LOOK_MS)
@@ -843,7 +843,7 @@ describe("the checkout's env file", () => {
 
   test("a Tendy that ends takes the block out", async () => {
     const { g, tendy } = await readyWith(NO_SEED, "db")
-    await g.leave(tendy)
+    await g.leave(tendy, { kind: "person" })
     expect(await read(g, envPathOf(tendy))).toBe(ENV_BEFORE)
   })
 
@@ -1027,7 +1027,7 @@ describe("what a Tendy that is gone still holds", () => {
   test("a lease left leaving by a removal that failed when its Tendy ended is removed by the other Tendies' listeners, at once, with no crash", async () => {
     const { g, tendy } = await twoWith()
     g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], ends(1, "", "Error: the docker daemon is not answering\n"))
-    const left = await g.leave(tendy).then(
+    const left = await g.leave(tendy, { kind: "person" }).then(
       () => "removed",
       (error: unknown) => (error instanceof Error ? error.message : String(error)),
     )
@@ -1048,7 +1048,7 @@ describe("what a Tendy that is gone still holds", () => {
   test("its port block is free again for the next one", async () => {
     const { g, tendy, others } = await twoWith()
     g.world.processes.scriptOnce("supabase", ["stop", "--no-backup"], ends(1, "", "Error: no answer\n"))
-    await g.leave(tendy).catch(() => undefined)
+    await g.leave(tendy, { kind: "person" }).catch(() => undefined)
     await look(g, BUILD_LOOK_MS)
     const next = await placed(g, others[0]!, PROJECT)
     notUpOnce(g, next)

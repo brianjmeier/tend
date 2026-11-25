@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, done, flag, getTendy, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, stampOf, struct, text, valueOf, whole, type Answer, type GatedCall, type Json, type Outcome, type Tend, type TendyId, type Trouble } from "tend"
+import { decodeWith, defineToolkit, done, flag, getTendy, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, stampOf, struct, text, valueOf, whole, type Answer, type Ending, type GatedCall, type Json, type Outcome, type Tend, type TendyId, type Trouble } from "tend"
 
 export const ROUNDS = "step-back.rounds"
 
@@ -186,7 +186,7 @@ const waiting = async (tend: Tend, call: GatedCall): Promise<Stepping | null> =>
   return (await keptFor(tend, tend.caller.owner)).map((one) => one.kept).find((one) => !one.asked) ?? null
 }
 
-const ended = async (tend: Tend, tendy: TendyId): Promise<void> => {
+const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   await Promise.all((await keptFor(tend, tendy)).map((one) => tend.store.remove(one.key)))
 }
 

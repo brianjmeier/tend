@@ -295,6 +295,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
+    endedBy: (tendy) => roster.endedBy(tendy),
     takeRole: (tendy, role, by, madeBy) => roster.takeRole({ tendy, role }, by, madeBy),
     leaveResult: (tendy, outcome, words) => roster.leaveResult(tendy, outcome, words),
     resultOf: async (tendy) => roster.resultOf(tendy),

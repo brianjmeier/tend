@@ -167,6 +167,7 @@ export type Tendies = {
   lines(): readonly TendyLine[]
   archived(): readonly ArchivedLine[]
   archivedEntries(): readonly ArchivedEntry[]
+  endedBy(tendy: TendyId): Hand | null
   data(): Data
   follow(signal: AbortSignal): Promise<void>
   cut(): readonly Cut[]
@@ -1539,6 +1540,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const archivedEntries = (): readonly ArchivedEntry[] =>
     shelved().map((record) => ({ id: record.id, name: record.name, role: record.role, parent: record.parent, endedAt: record.endedAt, why: record.life.kind === "kept" ? record.life.why : null, result: record.result, deletion: record.deletion }))
 
+  const endedBy = (tendy: TendyId): Hand | null => {
+    const record = records.get(tendy)
+    return record?.kind === "ended" ? record.endedBy : null
+  }
+
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
 
@@ -1633,6 +1639,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     lines: () => alive().map(line),
     archived,
     archivedEntries,
+    endedBy,
     data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], deletions: archived().filter((line) => line.deletion !== null) }),
     follow,
     cut,
