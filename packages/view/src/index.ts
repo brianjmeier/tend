@@ -30,9 +30,9 @@ import {
   type WaitingCall,
   type WorkState,
 } from "../../protocol/src/index"
-import type { Piece, PressedOn } from "./press"
+import type { Piece, PressedOn, PressShown } from "./press"
 
-export { openFieldsOf, piecesOf, sentOf, SHORT_INPUT, undrawnWords, VALUE_CHARS, type GridHead, type GridLine, type Leaf, type OpenField, type OpenFields, type Piece, type PressedOn, type PressShown, type Runs, type Sendable, type Typed } from "./press"
+export { openFieldsOf, piecesOf, presser, sentOf, SHORT_INPUT, undrawnWords, VALUE_CHARS, type GridHead, type GridLine, type Leaf, type OpenField, type OpenFields, type Piece, type PressedOn, type Presser, type PressShown, type Runs, type Sendable, type Typed } from "./press"
 export { unseenEscaped } from "../../protocol/src/index"
 
 export type Tendy = Omit<TendyLine, "result" | "turns"> & {
@@ -189,9 +189,9 @@ export type RunningItem = { readonly name: string; readonly line: string; readon
 
 export type RunningView = { readonly items: readonly RunningItem[] }
 
-export type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: LineTone }
+export type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: LineTone; readonly press: PressShown | null }
 
-export type ListView = { readonly from: string; readonly items: readonly ListItem[] }
+export type ListView = { readonly from: string; readonly items: readonly ListItem[]; readonly on: PressedOn }
 
 export type Drawing =
   | { readonly kind: "view"; readonly pieces: readonly Piece[]; readonly on: PressedOn }

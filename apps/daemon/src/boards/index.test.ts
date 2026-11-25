@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { bindsSource, ComponentId, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RoleId, shownRegions, TendyId, ToolkitId, withProposal, type GardenBoard, type Json, type ListenerRan, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
+import { bindsSource, ComponentId, CORE_SOURCES, GARDENER, parseTemplate, troublesOf, PROPOSALS_PER_BOARD, RegionId, RoleId, shownRegions, TendyId, ToolkitId, withProposal, type GardenBoard, type Json, type ListenerRan, type Proposer, type Region, type Catalogue, type Subject } from "../../../../packages/protocol/src/index"
 import { holding, NOTHING_HELD, type Code, type Handed, type Held, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { PartName } from "../../../../packages/tend/src/ids"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
@@ -540,7 +540,7 @@ describe("the stock board a Fixer gets", () => {
     const data = fixture()
     const owner = data.tendies[1]!
     const shown = fillBoard({ kind: "tendy", tendy: owner.id }, board, { ...data, tendies: data.tendies.map((each) => (each.id === owner.id ? { ...each, readings: [{ source: { name: "pr.landable", params: {} }, read: { kind: "read" as const, value: MAY_MERGE } }] } : each)) }, FIXTURE_NOW)
-    expect(shown.regions.find((one) => one.region.id === "landable")?.view).toEqual({ shape: "list", view: MAY_MERGE })
+    expect(shown.regions.find((one) => one.region.id === "landable")?.view).toEqual({ shape: "list", view: { from: MAY_MERGE.from, items: MAY_MERGE.items.map((item) => ({ ...item, press: null })), on: { board: { kind: "tendy", tendy: owner.id }, region: RegionId.spelled("landable") } } })
   })
 })
 

@@ -60,6 +60,13 @@ const runsOf = (press: Press): Runs => {
 
 type Counter = { next: number }
 
+export type Presser = (press: Press) => PressShown
+
+export const presser = (): Presser => {
+  const counter: Counter = { next: 0 }
+  return (press) => shown(press, counter)
+}
+
 const shown = (press: Press, counter: Counter): PressShown => {
   const at = counter.next
   counter.next += 1

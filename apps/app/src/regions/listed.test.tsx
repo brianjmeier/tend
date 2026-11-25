@@ -1,0 +1,75 @@
+import "../../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, waitFor } from "@testing-library/react"
+
+import { RegionId, TendyId, type Press } from "../../../../packages/protocol/src/index"
+import { presser, type ListView } from "../../../../packages/view/src/index"
+import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { drawnWith } from "../../test-support/boards"
+import { PressCallContext } from "./press"
+import { RENDERS } from "./regions"
+
+afterEach(cleanup)
+
+const OTTER = TendyId.spelled("t-dusk-otter")
+
+const opening = (pr: number): Press => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: "play" })
+
+const listOf = (rows: readonly { readonly id: string; readonly press: Press | null }[]): ListView => {
+  const numbered = presser()
+  return {
+    from: "made up for the example",
+    items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press) })),
+    on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
+  }
+}
+
+const listed = (view: ListView, script: Script) => {
+  const call = fakeClient({ live: [], reachable: true, script, stream: [] }).call
+  const List = RENDERS["bound-list"]
+  return drawnWith(
+    <PressCallContext.Provider value={call}>
+      <List title="Waiting on a review" view={view} />
+    </PressCallContext.Provider>,
+  ).view.container
+}
+
+const buttonNamed = (shownOn: HTMLElement, label: string): HTMLButtonElement => [...shownOn.querySelectorAll("button")].find((one) => one.textContent === label)!
+
+describe("a press on a row of a list a toolkit's source reads", () => {
+  test("shows the source's label and under it, in Tend's words, the tool and the input it runs; a row with no press shows none", () => {
+    const shownOn = listed(listOf([{ id: "#12", press: opening(12) }, { id: "#9", press: null }, { id: "#14", press: opening(14) }]), {})
+    const rows = [...shownOn.querySelectorAll("[data-list-row]")]
+    expect(rows.map((row) => [row.getAttribute("data-list-row"), row.querySelector("[data-press] bdi")?.textContent ?? null, row.querySelector("[data-runs]")?.textContent ?? null])).toEqual([
+      ["#12", "Open #12", 'Runs pulls.open with {"pr":12}'],
+      ["#9", null, null],
+      ["#14", "Open #14", 'Runs pulls.open with {"pr":14}'],
+    ])
+  })
+
+  test("sends boards.press with the board, the list's region, the row's place among the list's presses, its label, its tool and its input", async () => {
+    const sent: unknown[] = []
+    const script: Script = {
+      "boards.press": (input) => {
+        sent.push(input)
+        return answered({ kind: "done", done: { opened: 14 } })
+      },
+    }
+    const shownOn = listed(listOf([{ id: "#12", press: opening(12) }, { id: "#9", press: null }, { id: "#14", press: opening(14) }]), script)
+    fireEvent.click(buttonNamed(shownOn, "Open #14"))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent).toEqual([{ board: { kind: "tendy", tendy: OTTER }, region: "waiting", at: 1, label: "Open #14", tool: "pulls.open", input: { pr: 14 } }])
+  })
+
+  test("a refused press shows the refusal's words under it, in its row", async () => {
+    const shownOn = listed(listOf([{ id: "#12", press: opening(12) }]), { "boards.press": () => answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "it was drawn again since, so press it again from the board" } }) })
+    fireEvent.click(buttonNamed(shownOn, "Open #12"))
+    await waitFor(() => expect(shownOn.querySelector("[data-list-row='#12'] [data-press-refused]")?.textContent).toBe("it was drawn again since, so press it again from the board"))
+  })
+
+  test("a row's press keeps a finger's height on a touch screen and wraps whole", () => {
+    const button = listed(listOf([{ id: "#12", press: opening(12) }]), {}).querySelector("[data-list-row] button")!
+    expect([button.className.includes("touch:min-h-11"), button.className.includes("whitespace-normal")]).toEqual([true, true])
+  })
+})
