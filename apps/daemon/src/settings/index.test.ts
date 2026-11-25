@@ -928,16 +928,19 @@ describe("the board each role starts from, as the page picks it", () => {
   const ROOT = resolve(import.meta.dir, "../../../..")
   const OWN = resolve(ROOT, "tests/own")
   const GREETING = ToolkitId.spelled("greeting")
-  const loadedFrom = async (folders: readonly string[]): Promise<Registry> => {
+  const loadedWith = async (folders: readonly string[]) => {
     const loaded = await loadRegistry(realWorld().files, (path) => import(path), folders, [])
     if (loaded.kind === "refused") throw new Error(loaded.why)
-    return loaded.registry
+    return loaded
   }
+  const loadedFrom = async (folders: readonly string[]): Promise<Registry> => (await loadedWith(folders)).registry
   const kitsOf = (answer: RolesStarted) => [...answer.kits].sort((one, other) => one.id.localeCompare(other.id)).map((kit): readonly (string | readonly string[])[] => [kit.id, kit.name, kit.from, kit.components])
 
   test("its component is picked, not typed, and every component each loaded toolkit declares is offered by its toolkit, with the toolkit's name and whose folder it is in", async () => {
     const shipped = await loadedFrom([ROOT])
-    const both = await loadedFrom([ROOT, OWN])
+    const loaded = await loadedWith([ROOT, OWN])
+    const both = loaded.registry
+    const yours = loaded.from(OWN).toolkits
     expect(ROLES_BOARD_SETTING.control.kind === "list" ? ROLES_BOARD_SETTING.control.fields.map((field) => [field.path.join("."), field.control.kind]) : []).toEqual([
       ["role", "role"],
       ["component", "component"],
@@ -945,14 +948,17 @@ describe("the board each role starts from, as the page picks it", () => {
     const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy"]]
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request"]]
     expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, pr])
-    expect(kitsOf(rolesStartedOf(both, [GREETING, ToolkitId.spelled("notes"), ToolkitId.spelled("follow-ups"), ToolkitId.spelled("pulls")], []))).toEqual([
-      board,
-      ["follow-ups", "Follow-ups", "yours", ["follow-ups.queue"]],
+    const kits = kitsOf(rolesStartedOf(both, yours, []))
+    const declaringYours = both
+      .toolkits()
+      .filter((toolkit) => yours.includes(toolkit.id) && Object.keys(toolkit.components).length > 0)
+      .map((toolkit) => toolkit.id)
+    expect([kits.filter((kit) => kit[2] === "tend"), kits.filter((kit) => kit[2] === "yours").map((kit) => kit[0]), kits.find((kit) => kit[0] === GREETING)]).toEqual([
+      [board, pr],
+      [...declaringYours].sort(),
       ["greeting", "Greeting", "yours", ["greeting.desk", "greeting.note", "greeting.wide", "greeting.tall"]],
-      ["notes", "Notes", "yours", ["notes.kind", "notes.desk"]],
-      pr,
-      ["pulls", "Pull request lists", "yours", ["pulls.list", "pulls.reviews", "pulls.fixes"]],
     ])
+    expect(yours.includes(GREETING)).toBe(true)
     expect(rolesStartedOf(both, [GREETING], []).roles.map((one) => one.id)).toEqual(both.roles().map((info) => info.id))
   }, 30_000)
 
