@@ -37,4 +37,10 @@ describe("the presses a board's region holds", () => {
   test("only the region's own trouble empties it", () => {
     expect([labels(shownWith([], [])), labels(shownWith([{ region: "shelves", why: "the board's own trouble" }], []))]).toEqual([["Open top/a", "Open top/b", "Open low/a", "Open low/b"], "none"])
   })
+
+  test("only a region bound to a drawing or a canvas holds the presses drawn on it; a region bound to another of Tend's own sources holds none", () => {
+    const bound = (id: string, source: string): Region => ({ id, title: null, area: at(1), component: "drawn", source: { name: source, params: {} } }) as Region
+    const shown: BoardShown = { board: lockedBoard({ id: "garden", regions: [bound("drawing", "garden.drawing"), bound("canvas", "garden.canvas"), bound("tendies", "garden.tendies")] }), troubles: [], components: [], readings: [] }
+    expect(["drawing", "canvas", "tendies"].map((region) => pressesIn(shown, region).kind)).toEqual(["drawn", "drawn", "none"])
+  })
 })

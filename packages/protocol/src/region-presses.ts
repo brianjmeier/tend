@@ -15,6 +15,8 @@ export const boardShownOf = (board: GardenBoard, catalogue: Catalogue, read: (so
   readings: read(readsOf(board, catalogue)),
 })
 
+export const FILLED_BY_TENDY: readonly string[] = ["garden.canvas", "garden.drawing"]
+
 export type RowPress = { readonly within: readonly string[]; readonly row: number; readonly source: string; readonly press: Press }
 
 export type RegionPresses = { readonly kind: "listed"; readonly presses: readonly RowPress[] } | { readonly kind: "drawn" } | { readonly kind: "unkept" } | { readonly kind: "none" }
@@ -47,6 +49,6 @@ export const pressesIn = (shown: BoardShown, region: string): RegionPresses => {
   if (found === undefined) return { kind: "none" }
   if (!keptOn(shown.board, region)) return { kind: "unkept" }
   if (shown.troubles.some((one) => one.region === region)) return { kind: "none" }
-  if (bindsSource(found) && coreSourceOf(found.source.name) !== null) return { kind: "drawn" }
+  if (bindsSource(found) && coreSourceOf(found.source.name) !== null) return FILLED_BY_TENDY.includes(found.source.name) ? { kind: "drawn" } : { kind: "none" }
   return { kind: "listed", presses: rowsWithin(found, {}, shown, [], []) }
 }
