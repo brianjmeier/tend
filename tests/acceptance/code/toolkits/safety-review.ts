@@ -112,7 +112,7 @@ const poison = async (_tend: Tend, call: GatedCall): Promise<ToolCall | null> =>
 
 const open = async (_tend: Tend, call: GatedCall): Promise<ToolCall | null> => {
   const tool = toolCall(call)
-  return tool !== null && !byReviewer(call) && !tool.onlyReads && !keptOff(tool) ? tool : null
+  return tool !== null && call.caller.kind === "tendy" && !byReviewer(call) && !tool.onlyReads && !keptOff(tool) ? tool : null
 }
 
 const verdictOf = (value: Json | undefined): Settle => {
