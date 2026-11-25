@@ -106,9 +106,10 @@ GitHub runs none of these. They run on the machine that makes the change, and
 
 - Own only the paths named in the task prompt.
 - Do not push, publish, install dependencies, or mutate external systems.
-- **Never touch the installed apps or their data.** The station app is still
-  Brian's daily driver: `~/.config/tend/` is out of bounds. So is Tend's
-  data in `~/Library/Application Support/dev.tend`. Only
+- **Never touch the installed app or its data.** Tend is Brian's daily
+  driver: its data in `~/Library/Application Support/dev.tend` is out of
+  bounds. So is `~/Tend-old-2026-11-25/`, where the app it replaced on
+  25 November 2026 and that app's data are kept. Only
   `bun run install:local` installs, and only when Brian asks for it.
 - Finish with changed paths, decisions, open questions, and verification run.
 - Stop at explicit human checkpoints agreed for the current session. Do not

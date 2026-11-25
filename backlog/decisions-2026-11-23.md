@@ -571,6 +571,22 @@ What I decided:
 | RN12 | Three blocks built before the rename wait behind the switch: a page's own scripts sealed (PAGE-1 stage two), a pull request left alone, the relay carried by the app. | Landing them first. | None is needed to use the app, and each needs its review and a whole run. | — |
 | RN13 | Landed after one independent review and fixes I made. | A second review. | The review found the install, update and rollback path sound and three names or sentences wrong; each fix is a line. The whole run before the fixes: 7,891 pass, 9 todo, 0 fail in 477 files, and the build made. After them: types and boundaries clean, and the 514 tests of the folders they touch pass. | — |
 
+The switch, done on 25 November:
+
+| # | Done | How to undo it |
+|---|---|---|
+| RS1 | "Tend Gardens" 0.1.1 was removed from the Mac with its own `remove` command. Its data in `~/Library/Application Support/dev.tend` was kept and is what Tend uses now. | Not undone: 0.1.1 to 0.1.3 are still in `~/dev/tend/.cache/gardens/updates`. |
+| RS2 | The old app's three launch agents were stopped: its daemon, the Day Preview's daemon and its update server. No session was running under either daemon. | Move their five files back from the archive into `~/Library/LaunchAgents` and load them. |
+| RS3 | Moved into `~/Tend-old-2026-11-25/`, each under the path it came from: `/Applications/Tend.app`, the Day Preview app, `~/.config/tend`, `~/.local/state/tend`, the two folders under `~/Library/Application Support` and the launch agents' files. `~/.local/share/dev.michiadas.tend` did not exist on the Mac. | Move each back to the path it sits under. `/Applications/Tend.app` is the new app now, so that one goes back under another name. |
+| RS4 | Tend 0.1.4 was installed with `bun run install:local`: `/Applications/Tend.app`, identifier `dev.tend.window`, its daemon answering. Tagged `v0.1.4`. | `bun run install:local remove`. |
+| RS5 | On the devbox: six sessions the old Tend had left running since 10 November were stopped, with its memory timer and three Ogidoc processes run from its folders. Its folders (30 GB), its two programs in `~/.local/bin` and its service file were moved into `~/Tend-old-2026-11-25/` there. | Move each back. The stopped sessions are gone. |
+| RS6 | On the devbox, on your word ("go but also delete all the containers and volumes"): all 190 containers and all 91 volumes were deleted. Free disk went from 5.6 GB to 28 GB. Images and networks were left. | Cannot be undone. |
+
+Not done, and yours: opening Tend and going through Home's set-up; naming
+your folder in Settings; linking the devbox from the app, which installs
+the new daemon there; deleting the old phone app before pairing the new
+one; a model for Pi, whose OpenCode Go key expired on 25 November.
+
 ## What you answered on 25 November
 
 Your words, each on a line of my list of what waited on you.
