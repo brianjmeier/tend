@@ -945,12 +945,13 @@ describe("the board each role starts from, as the page picks it", () => {
     const board = ["board", "Board", "tend", ["board.home", "board.garden", "board.blank", "board.agent", "board.code-tendy"]]
     const pr = ["pr", "Pull requests", "tend", ["pr.pull-request"]]
     expect(kitsOf(rolesStartedOf(shipped, [], []))).toEqual([board, pr])
-    expect(kitsOf(rolesStartedOf(both, [GREETING, ToolkitId.spelled("notes"), ToolkitId.spelled("follow-ups")], []))).toEqual([
+    expect(kitsOf(rolesStartedOf(both, [GREETING, ToolkitId.spelled("notes"), ToolkitId.spelled("follow-ups"), ToolkitId.spelled("pulls")], []))).toEqual([
       board,
       ["follow-ups", "Follow-ups", "yours", ["follow-ups.queue"]],
       ["greeting", "Greeting", "yours", ["greeting.desk", "greeting.note", "greeting.wide", "greeting.tall"]],
       ["notes", "Notes", "yours", ["notes.kind", "notes.desk"]],
       pr,
+      ["pulls", "Pull request lists", "yours", ["pulls.list", "pulls.reviews", "pulls.fixes"]],
     ])
     expect(rolesStartedOf(both, [GREETING], []).roles.map((one) => one.id)).toEqual(both.roles().map((info) => info.id))
   }, 30_000)
