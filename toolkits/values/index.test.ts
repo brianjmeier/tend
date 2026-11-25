@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, defineToolkit, doneAll, getTendy, refused, ToolkitId, type Answer, type Json, type Tend, type TendyId, type View } from "tend"
+import { actsFor, defineRole, defineToolkit, done, doneAll, getTendy, refused, ToolkitId, type Answer, type Json, type Ruling, type Tend, type TendyId, type View } from "tend"
 import { contract, garden, type Garden, type MakeValuesBench } from "tend/testing"
 
 import { startedBy } from "../../packages/protocol/src/index"
@@ -427,6 +427,69 @@ describe("a garden above hosted on another machine", () => {
     )
     const byTendy = await lead.call("values.readHere", { name: "merge-hold", machine: "devbox", gardens: [tendyOf(lead)] })
     expect([kindOf(byTendy), whyOf(byTendy)]).toEqual(["denied", "values.readHere is run by values.read, in Tend's hand, on the machine that hosts the gardens above: call values.read"])
+  })
+})
+
+describe("code that runs on one machine for a garden hosted on another", () => {
+  const keeper = defineToolkit({
+    id: "keeper",
+    name: "Keeper",
+    settings: [],
+    secrets: [],
+    tools: { merge: { says: "Merges a pull request, made up for the test.", input: { pr: "number" }, onlyReads: false, call: async (_tend, input) => done("merged", input.pr) } },
+    listens: [],
+    publishes: {},
+    base: false,
+    supervises: {
+      covers: "garden",
+      supervisors: [
+        {
+          id: "above",
+          when: async (tend, call) => (call.gated.kind === "tool" && call.gated.call === "keeper.merge" && tend.caller.kind === "supervisor" && tend.caller.owner !== actsFor(call.caller) ? true : null),
+          then: async (tend): Promise<Ruling> => {
+            const read = await tend.call("values.read", { name: "merge-hold" })
+            const values = read.kind === "done" ? read.done["values"] : null
+            const unread = read.kind === "done" ? read.done["unread"] : null
+            const free = Array.isArray(values) && Array.isArray(unread) && unread.length === 0 && values.every((one) => fieldOf(one, "setting") === "off")
+            return free ? { kind: "allow", reason: "no merge-hold is on above", words: null } : { kind: "refuse", reason: "a merge-hold above is on or unread", stands: "while what it read is so" }
+          },
+        },
+      ],
+      helpers: [],
+    },
+    parts: {},
+    components: {},
+    ended: async () => {},
+  })
+
+  const kept = () => garden({ toolkits: [values, deck, keeper], roles: [role("lead"), defineRole({ id: "fixer", tools: ["keeper.merge"], listens: [], skills: [], settings: [], secrets: [], board: "deck.values", helpers: [], carries: [], worksIn: { kind: "folder" } })] })
+
+  const moved = (g: Garden, tendy: TendyId): Tend => {
+    g.roster.put({ ...getTendy(g.roster.roster(), tendy)!, machine: "devbox" as never })
+    return g.tendOf(tendy)
+  }
+
+  const heldThenRun = async (g: Garden, lead: Tend, fixer: Tend): Promise<readonly Answer[]> => {
+    await lead.call("values.make", HOLD)
+    const held = await fixer.call("keeper.merge", { pr: 7 })
+    await g.pressOn(tendyOf(lead), { region: "holds" as never, at: 0, label: "Turn off", tool: "values.set", input: { name: "merge-hold", to: "off" } })
+    return [held, await fixer.call("keeper.merge", { pr: 7 })]
+  }
+
+  const HELD = refused("denied", "keeper refused keeper.merge: a merge-hold above is on or unread")
+
+  test("a supervisor over a Tendy on devbox, opened for the lead's garden on the Mac, reads the lead's hold on the Mac and never as absent", async () => {
+    const g = kept()
+    const lead = g.wear("lead")
+    const fixer = moved(g, startedBy(await lead.start("fixer", "merge what the lead says", "inside"))!)
+    expect(await heldThenRun(g, lead, fixer)).toEqual([HELD, done("merged", 7)])
+  })
+
+  test("the same in a chain from the Mac to devbox and back: the supervisor on the Mac, opened for the lead's garden on devbox, reads the lead's hold on devbox", async () => {
+    const g = kept()
+    const lead = moved(g, tendyOf(g.wear("lead")))
+    const fixer = g.tendOf(startedBy(await lead.start("fixer", "merge what the lead says", "inside"))!)
+    expect(await heldThenRun(g, lead, fixer)).toEqual([HELD, done("merged", 7)])
   })
 })
 

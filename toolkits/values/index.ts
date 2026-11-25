@@ -119,7 +119,7 @@ const walkedUp = (roster: Roster, from: TendyId, below: RosterEntry | null, seen
 
 const reachOf = (tend: Tend): Reach => {
   const walked = walkedUp(tend.roster(), actsFor(tend.caller), null, [])
-  return walked.kind === "lost" ? walked : { kind: "reached", host: walked.gardens[0]!.machine, gardens: walked.gardens }
+  return walked.kind === "lost" ? walked : { kind: "reached", host: tend.machine, gardens: walked.gardens }
 }
 
 const word = (words: string): View => ({ kind: "word", words, tone: "calm" })
