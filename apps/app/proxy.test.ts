@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test"
 
 import { answerOf, isRefused } from "../../packages/client/src/index"
-import { bearerOf, daemonOf, endsWith, fromThePage, unreached, type Asked } from "./proxy"
+import { bearerOf, CREDENTIAL, daemonOf, endsWith, SOCKET, fromThePage, unreached, type Asked } from "./proxy"
 import { installUnder } from "../../packages/world/src/install"
 
 describe("where the page's /v1 goes", () => {
+  test("is named by variables of its own, never the TEND_SOCKET or TEND_SESSION_TOKEN the older Tend hands its agents", () => {
+    expect([SOCKET, CREDENTIAL]).toEqual(["TEND_DEV_SOCKET", "TEND_DEV_CREDENTIAL"])
+    expect(daemonOf({ TEND_SOCKET: installUnder("/tmp/t").socket, TEND_SESSION_TOKEN: "/tmp/t/credentials/app" }).kind).toBe("refused")
+  })
+
   test("both the socket and the credential file are named, as absolute paths", () => {
     expect(daemonOf({ TEND_DEV_SOCKET: installUnder("/tmp/t").socket, TEND_DEV_CREDENTIAL: "/tmp/t/credentials/app" })).toEqual({
       kind: "ready",

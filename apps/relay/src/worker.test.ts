@@ -47,10 +47,11 @@ const wokenDoor = (sockets: readonly HeldSocket[]): RouteDoor =>
     storage: { setAlarm: async () => {}, deleteAlarm: async () => {} },
   })
 
-test("the Worker's settings name a door of its own and its code, and nothing of an account, a domain or a person", async () => {
+test("the Worker's settings name a door of its own, never the older Tend's tend-door, and its code, and nothing of an account, a domain or a person", async () => {
   const { files } = realWorld()
   const settings = Bun.TOML.parse(new TextDecoder().decode(await files.read(`${RELAY}/wrangler.toml`))) as Record<string, unknown>
   expect(settings.name).toBe("tend-relay")
+  expect(settings.name).not.toBe("tend-door")
   expect(await files.kind(resolve(RELAY, String(settings.main)))).toEqual({ kind: "file" })
   expect(Object.keys(settings).sort()).toEqual(["compatibility_date", "durable_objects", "main", "migrations", "name"])
   expect(settings.durable_objects).toEqual({ bindings: [{ name: "ROUTES", class_name: "RouteDoor" }] })
