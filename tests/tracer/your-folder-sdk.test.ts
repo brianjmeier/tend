@@ -3,7 +3,7 @@ import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeF
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 
-import { daemonCompile, sdkDigest, sdkFilesIn, TARGETS } from "../../apps/pack/src/index"
+import { daemonCompile, sdkDigest, sdkFilesIn, TARGETS, TSC } from "../../apps/pack/src/index"
 import { POINTER_TEXT } from "../../apps/daemon/src/loader/sdk"
 import { lines } from "../../packages/programs/src/lines"
 import { installUnder, VERSION_PIN } from "../../packages/world/src/install"
@@ -12,13 +12,13 @@ import { CODE, DAEMON_ENV, sender } from "./daemon"
 
 const REPO = resolve(import.meta.dir, "../..")
 
-const TSC = `${REPO}/node_modules/typescript/bin/tsc`
+const LAMP = (onlyReads: string): string => `import { basename } from "node:path"
 
-const LAMP = (onlyReads: string): string => `import { defineToolkit, done } from "tend"
+import { defineToolkit, done } from "tend"
 
 export default defineToolkit({
   id: "lamp",
-  name: "Lamp",
+  name: basename("/toolkits/Lamp"),
   settings: [],
   secrets: [],
   tools: { lit: { says: "Says whether the lamp is lit.", input: {}, onlyReads: ${onlyReads}, call: async () => done("lit", true) } },
@@ -88,9 +88,11 @@ const told = async (root: string): Promise<Seen> => {
   const under = `${root}/u`
   await cp(CODE, code, { recursive: true })
   const carried = await sdkFilesIn(files, REPO)
-  for (const path of carried) await files.writeAtomic(`${code}/${path}`, await files.read(`${REPO}/${path}`))
+  const digested = await sdkDigest(files, REPO)
+  if (carried.kind === "refused" || digested.kind === "refused") throw new Error("the tree's SDK is not whole")
+  for (const path of carried.paths) await files.writeAtomic(`${code}/${path}`, await files.read(`${REPO}/${path}`))
   const target = TARGETS.find((one) => one.folder === (process.platform === "darwin" ? "macos-arm64" : "linux-x64"))!.target
-  const compiled = await realWorld().processes.run(daemonCompile(REPO, process.execPath, [["PATH", process.env.PATH ?? ""], ["HOME", root]], `${VERSION_PIN}+sdkproof`, await sdkDigest(files, REPO), target, `${app}/tend-daemon`), null)
+  const compiled = await realWorld().processes.run(daemonCompile(REPO, process.execPath, [["PATH", process.env.PATH ?? ""], ["HOME", root]], `${VERSION_PIN}+sdkproof`, digested.digest, target, `${app}/tend-daemon`), null)
   if (compiled.exit.kind !== "code" || compiled.exit.code !== 0) throw new Error(`the daemon did not compile: ${new TextDecoder().decode(compiled.stderr)}`)
   await mkdir(`${own}/toolkits/lamp`, { recursive: true })
   await mkdir(`${own}/roles`, { recursive: true })
@@ -125,7 +127,7 @@ const told = async (root: string): Promise<Seen> => {
     await rm(`${own}/.git`, { recursive: true, force: true })
 
     const person = { PATH: "/usr/bin:/bin", HOME: root, BUN_BE_BUN: "1" }
-    const typeCheck = (): Promise<Ran> => ran([process.execPath, TSC, "-p", own], own, { PATH: "/usr/bin:/bin", HOME: root })
+    const typeCheck = (): Promise<Ran> => ran([`${app}/tend-daemon`, `.tend/sdk/${TSC}`, "-p", "."], own, person)
     const testRun = (): Promise<Ran> => ran([`${app}/tend-daemon`, "test"], own, person)
     const typed = await typeCheck()
     const tested = await testRun()
@@ -174,7 +176,7 @@ describe("the tracer: a toolkit in a folder outside the tree type-checks and run
     expect(seen.git.split("\n").filter((line) => line !== "").sort()).toEqual(["!! .tend/", "?? roles/", "?? toolkits/", "?? tsconfig.json"])
   })
 
-  test("the folder type-checks against the SDK's own types and Bun's, all from the code folder, with no node_modules of its own", () => {
+  test("the folder type-checks with the TypeScript the app carries, run by the daemon itself as bun, against the SDK's own types, Bun's and Node's, all from the code folder, with no node_modules of its own and no bun or node on the PATH", () => {
     expect(seen.typed).toEqual({ code: 0, said: "" })
   })
 
@@ -183,7 +185,7 @@ describe("the tracer: a toolkit in a folder outside the tree type-checks and run
   })
 
   test("a type error in the toolkit turns the type-check red, naming the file", () => {
-    expect([seen.mistyped.code, seen.mistyped.said]).toEqual([2, expect.stringContaining("toolkits/lamp/index.ts(8,")])
+    expect([seen.mistyped.code, seen.mistyped.said]).toEqual([2, expect.stringContaining("toolkits/lamp/index.ts(10,")])
   })
 
   test("a wrong expectation turns the test red", () => {

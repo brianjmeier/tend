@@ -52,11 +52,35 @@ const DIRTY = "-dirty"
 
 export const SDK_CONFIG = "tsconfig.json"
 
-const SDK_SOURCES = ["packages/tend/src", "packages/protocol/src", "packages/world/src"] as const
+type Needed = { readonly found: RegExp; readonly named: string }
 
-const SDK_TYPES = ["node_modules/@types/bun", "node_modules/bun-types", "node_modules/@types/node", "node_modules/undici-types"] as const
+type Part = { readonly folder: string; readonly keep: RegExp; readonly needs: readonly Needed[] }
 
-const DECLARED = /(\.d\.ts|\/package\.json)$/
+const SOURCE: Needed = { found: /\.ts$/, named: "TypeScript source" }
+
+const MANIFESTED: Needed = { found: /^package\.json$/, named: "package.json" }
+
+const DECLARATIONS: Needed = { found: /\.d\.ts$/, named: ".d.ts" }
+
+const DECLARED = /^(package\.json|LICENSE|.*\.d\.ts)$/
+
+const declared = (folder: string): Part => ({ folder, keep: DECLARED, needs: [MANIFESTED, DECLARATIONS] })
+
+const SDK_PARTS: readonly Part[] = [
+  ...["packages/tend/src", "packages/protocol/src", "packages/world/src"].map((folder) => ({ folder, keep: /^(?!.*\.test\.ts$)/, needs: [SOURCE] })),
+  ...["node_modules/@types/bun", "node_modules/bun-types", "node_modules/@types/node", "node_modules/undici-types"].map(declared),
+  {
+    folder: "node_modules/typescript",
+    keep: /^(package\.json|LICENSE\.txt|ThirdPartyNoticeText\.txt|lib\/_?tsc\.js|lib\/lib(\.[^/]+)?\.d\.ts)$/,
+    needs: [MANIFESTED, DECLARATIONS, { found: /^lib\/tsc\.js$/, named: "lib/tsc.js" }, { found: /^lib\/_tsc\.js$/, named: "lib/_tsc.js" }, { found: /^LICENSE\.txt$/, named: "LICENSE.txt" }],
+  },
+]
+
+export const TSC = "node_modules/typescript/lib/tsc.js"
+
+export type Carried = { readonly kind: "carried"; readonly paths: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+
+export type SdkDigest = { readonly kind: "digest"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
 
 export const filesUnder = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> => {
   const found: string[] = []
@@ -71,20 +95,38 @@ export const filesUnder = async (files: Files, folder: string, keep: (path: stri
 const filesIn = async (files: Files, folder: string, keep: (path: string) => boolean): Promise<readonly string[]> =>
   (await files.kind(folder)).kind === "folder" ? filesUnder(files, folder, keep) : []
 
-export const sdkFilesIn = async (files: Files, root: string): Promise<readonly string[]> => {
-  const found = (await files.kind(`${root}/${SDK_CONFIG}`)).kind === "file" ? [`${root}/${SDK_CONFIG}`] : []
-  for (const folder of SDK_SOURCES) found.push(...(await filesIn(files, `${root}/${folder}`, (path) => !TEST.test(path))))
-  for (const folder of SDK_TYPES) found.push(...(await filesIn(files, `${root}/${folder}`, (path) => DECLARED.test(path))))
-  return found.map((path) => path.slice(root.length + 1)).sort()
+const partIn = async (files: Files, root: string, part: Part): Promise<Carried> => {
+  const folder = `${root}/${part.folder}`
+  const paths = (await filesIn(files, folder, (path) => part.keep.test(path.slice(folder.length + 1)))).map((path) => path.slice(folder.length + 1))
+  const missing = part.needs.filter((need) => !paths.some((path) => need.found.test(path))).map((need) => need.named)
+  if (missing.length > 0) return { kind: "refused", why: `${folder} holds no ${missing.join(" and no ")} as a plain file, so the SDK cannot be carried whole` }
+  return { kind: "carried", paths: paths.map((path) => `${part.folder}/${path}`) }
 }
 
-export const sdkDigest = async (files: Files, root: string): Promise<string> => {
+export const sdkFilesIn = async (files: Files, root: string): Promise<Carried> => {
+  if ((await files.kind(`${root}/${SDK_CONFIG}`)).kind !== "file") return { kind: "refused", why: `${root}/${SDK_CONFIG} is not a plain file, so the SDK cannot be carried whole` }
+  const found = [SDK_CONFIG]
+  for (const part of SDK_PARTS) {
+    const carried = await partIn(files, root, part)
+    if (carried.kind === "refused") return carried
+    found.push(...carried.paths)
+  }
+  return { kind: "carried", paths: found.sort() }
+}
+
+const digestOf = async (files: Files, root: string, paths: readonly string[]): Promise<string> => {
   const hasher = new Bun.CryptoHasher("sha256")
-  for (const path of await sdkFilesIn(files, root)) {
+  for (const path of paths) {
     const bytes = await files.read(`${root}/${path}`)
     hasher.update(`${path}\n${bytes.length}\n`).update(bytes)
   }
   return hasher.digest("hex")
+}
+
+export const sdkDigest = async (files: Files, root: string): Promise<SdkDigest> => {
+  const carried = await sdkFilesIn(files, root)
+  if (carried.kind === "refused") return carried
+  return { kind: "digest", digest: await digestOf(files, root, carried.paths) }
 }
 
 export const SYSTEMS: readonly string[] = TARGETS.map(({ folder }) => folder)
@@ -180,14 +222,16 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   if (named.kind === "refused") return named
   const build = named.build
   const at = `${asked.out}/${build}`
-  const sdk = await sdkDigest(world.files, asked.repo)
+  const carried = await sdkFilesIn(world.files, asked.repo)
+  if (carried.kind === "refused") return carried
+  const sdk = await digestOf(world.files, asked.repo, carried.paths)
   const compiles = TARGETS.map(({ folder, target }) => ({ folder, command: daemonCompile(asked.repo, asked.bun, env, build, sdk, target, `${at}/${folder}/${PROGRAM}`) }))
   const copies: Copy[] = []
   for (const folder of CODE_FOLDERS) {
     const from = `${asked.repo}/${folder}`
     for (const path of await filesUnder(world.files, from, (path) => !TEST.test(path))) copies.push({ from: path, to: `${at}/code/${folder}${path.slice(from.length)}` })
   }
-  for (const path of await sdkFilesIn(world.files, asked.repo)) copies.push({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` })
+  for (const path of carried.paths) copies.push({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` })
   return { kind: "planned", plan: { build, at, compiles, copies } }
 }
 

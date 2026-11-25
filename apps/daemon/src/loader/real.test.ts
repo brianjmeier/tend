@@ -335,7 +335,7 @@ describe("the real build", () => {
     }
     const world = { files: realWorld().files, clock: fakeWorld(FAKE_START).clock }
     const stop = new AbortController()
-    const loaded = await loadCode(world, realBuild(join(root, "builds"), SDK), async () => [join(root, "code"), ...cases.map((one) => one.folder)], [], stop.signal)
+    const loaded = await loadCode(world, realBuild(join(root, "builds"), { ...SDK, point: async () => [] }), async () => [join(root, "code"), ...cases.map((one) => one.folder)], [], stop.signal)
     stop.abort()
     if (loaded.kind === "refused") throw new Error(`the code did not load: ${loaded.why}`)
     const states = new Map(loaded.code.state().folders.map((folder) => [folder.folder.path, folder]))

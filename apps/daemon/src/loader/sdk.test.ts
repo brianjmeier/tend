@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { FileError, type Files } from "../../../../packages/world/src/index"
 import { sdkDigest } from "../../../pack/src/index"
+import { wholeSdk } from "../../../pack/src/sdk-fixture"
 import { NOT_EXTENDED, pointsAt, POINTER_TEXT, type HeldSdk } from "./sdk"
 
 const CODE = "/Applications/Tend.app/Contents/Resources/code"
@@ -15,13 +16,16 @@ const textAt = async (files: Files, path: string): Promise<string | null> => ((a
 
 const benched = async (): Promise<Files> => {
   const { files } = fakeWorld(FAKE_START)
-  await files.writeAtomic(`${CODE}/tsconfig.json`, encoded("{}\n"))
-  await files.writeAtomic(`${CODE}/packages/tend/src/index.ts`, encoded("export const one = 1\n"))
+  await wholeSdk(files, CODE)
   await files.writeAtomic(`${MINE}/toolkits/lamp.ts`, encoded("export default 1\n"))
   return files
 }
 
-const carried = async (files: Files): Promise<HeldSdk> => ({ kind: "carried", root: CODE, digest: await sdkDigest(files, CODE) })
+const carried = async (files: Files): Promise<HeldSdk> => {
+  const digested = await sdkDigest(files, CODE)
+  if (digested.kind === "refused") throw new Error(digested.why)
+  return { kind: "carried", root: CODE, digest: digested.digest }
+}
 
 const writesOf = (files: Files): { readonly files: Files; readonly written: string[] } => {
   const written: string[] = []
@@ -89,6 +93,16 @@ describe("your folder is pointed at the SDK the daemon runs", () => {
     expect([await pointsAt(files, held)(MINE), await files.kind(`${MINE}/.tend/sdk`), await files.kind(`${MINE}/tsconfig.json`)]).toEqual([
       [`the SDK carried in ${CODE} is not the one this daemon was built with, so .tend/sdk is not set and a test in your folder cannot run: install Tend again`],
       { kind: "missing" },
+      { kind: "missing" },
+    ])
+  })
+
+  test("an SDK carried beside the daemon that is no longer whole is said in the same words, and the link is not set", async () => {
+    const files = await benched()
+    const held = await carried(files)
+    await files.remove(`${CODE}/node_modules/typescript/lib/tsc.js`)
+    expect([await pointsAt(files, held)(MINE), await files.kind(`${MINE}/.tend/sdk`)]).toEqual([
+      [`the SDK carried in ${CODE} is not the one this daemon was built with, so .tend/sdk is not set and a test in your folder cannot run: install Tend again`],
       { kind: "missing" },
     ])
   })
