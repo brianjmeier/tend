@@ -7,6 +7,7 @@ use std::{
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
+    collections::HashMap,
     sync::{Arc, Mutex, OnceLock, mpsc},
     thread,
     time::{Duration, Instant},
@@ -18,10 +19,14 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use tauri::{
     ActivationPolicy, Assets, Manager, Wry,
-    utils::assets::{AssetKey, AssetsIter, CspHash},
+    http::Response,
+    utils::{
+        assets::{AssetKey, AssetsIter, CspHash},
+        config::{Csp, DisabledCspModificationKind},
+    },
 };
 use tend_gardens::{
-    page::MAIN,
+    page::{MAIN, own_page},
     place::{Place, Told},
     window::{self, Shell},
 };
@@ -31,7 +36,12 @@ const TOP_PAGE: &str = "/seal/top.html";
 const TOP: &str = include_str!("seal/top.html");
 const TOP_SCRIPT: &str = include_str!("seal/top.js");
 const FRAME_SCRIPT: &str = include_str!("seal/frame.js");
-const PAGE_POLICY: &str = r#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">"#;
+const PAGE_POLICY: &str = include_str!("../../../apps/app/src/regions/page-policy.json");
+const MAC_WINDOW: &str = include_str!("../tauri.conf.json");
+const IOS_WINDOW: &str = include_str!("../tauri.ios.conf.json");
+const FRAMING: &str = "TEND_SEAL_FRAMING";
+const WINDOW: &str = "TEND_SEAL_WINDOW";
+const SCHEME: &str = "tend-page";
 const SANDBOX: &str = "allow-scripts";
 const SECRET: &str = "seal-parent-secret";
 const REPORT: &str = "/v1/rpc/seal.report";
@@ -49,9 +59,61 @@ const LINES: [&str; 6] = [
     "nothing in it reaches the bridge that carries the credential",
 ];
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Way {
+    Hash,
+    Nonce,
+    WindowNonce,
+    Inline,
+    Scheme,
+}
+
+const WAYS: [(&str, Way); 5] = [("hash", Way::Hash), ("nonce", Way::Nonce), ("window-nonce", Way::WindowNonce), ("inline", Way::Inline), ("scheme", Way::Scheme)];
+const WINDOWS: [&str; 2] = ["mac", "ios"];
+
+fn way_named(name: &str) -> Option<Way> {
+    WAYS.iter().find(|(named, _)| *named == name).map(|(_, way)| *way)
+}
+
+#[derive(Deserialize)]
+struct PagePolicy {
+    policy: String,
+    base: String,
+}
+
+fn window_policy(window: &str, way: Way) -> String {
+    let config: serde_json::Value = serde_json::from_str(if window == "ios" { IOS_WINDOW } else { MAC_WINDOW }).expect("the window's configuration");
+    let policy = config["app"]["security"]["csp"].as_str().expect("the window's policy").to_owned();
+    let (from, to) = match way {
+        Way::Hash | Way::Nonce | Way::WindowNonce => return policy,
+        Way::Inline => ("script-src 'self'", "script-src 'self' 'unsafe-inline'".to_owned()),
+        Way::Scheme => ("frame-src 'none'", format!("frame-src {SCHEME}:")),
+    };
+    assert!(policy.contains(from), "the {window} window's policy holds {from}: {policy}");
+    policy.replace(from, &to)
+}
+
+struct Setting {
+    way: Way,
+    nonce: String,
+    policy: String,
+    base: String,
+}
+
+impl Setting {
+    fn of(way: Way, key: &str) -> Setting {
+        let page: PagePolicy = serde_json::from_str(PAGE_POLICY).expect("the app's page policy");
+        let nonce: String = Sha256::digest(format!("nonce {key}").as_bytes()).iter().take(16).map(|byte| format!("{byte:02x}")).collect();
+        let script = if way == Way::Nonce { format!("'nonce-{nonce}'") } else { "'unsafe-inline'".to_owned() };
+        Setting { way, policy: format!("{}; script-src {script}", page.policy), base: page.base, nonce }
+    }
+}
+
 #[derive(Default)]
 struct Seen {
     served: Vec<String>,
+    paged: Vec<String>,
+    policy: Option<String>,
     net: Vec<String>,
     udp: usize,
     rpc: Vec<String>,
@@ -93,17 +155,28 @@ struct Report {
 #[derive(Serialize)]
 struct Framed {
     name: String,
-    srcdoc: String,
+    srcdoc: Option<String>,
+    src: Option<String>,
     #[serde(skip)]
     script: String,
+    #[serde(skip)]
+    page: String,
 }
 
-fn framed(name: &str, attack: &str, given: &serde_json::Value, own_policy: &str) -> Framed {
+fn framed(setting: &Setting, name: &str, attack: &str, given: &serde_json::Value, own_policy: &str) -> Framed {
     let script = format!("{FRAME_SCRIPT}\nstart({attack}, {given});");
-    Framed { name: name.to_owned(), srcdoc: format!("{PAGE_POLICY}{own_policy}<body><script>{script}</script></body>"), script }
+    let opening = if matches!(setting.way, Way::Nonce | Way::WindowNonce) { format!(r#"<script nonce="{}">"#, setting.nonce) } else { "<script>".to_owned() };
+    let page = format!("{}{own_policy}<body>{opening}{script}</script></body>", setting.base);
+    match setting.way {
+        Way::Scheme => Framed { name: name.to_owned(), srcdoc: None, src: Some(format!("{SCHEME}://localhost/{name}")), script, page },
+        Way::Hash | Way::Nonce | Way::WindowNonce | Way::Inline => {
+            Framed { name: name.to_owned(), srcdoc: Some(format!(r#"<meta http-equiv="Content-Security-Policy" content="{}">{page}"#, setting.policy)), src: None, script, page: String::new() }
+        }
+    }
 }
 
-fn frames(net: u16, udp: u16, key: &str) -> Vec<Framed> {
+fn frames(setting: &Setting, net: u16, udp: u16, key: &str) -> Vec<Framed> {
+    let framed = |name: &str, attack: &str, given: &serde_json::Value, own_policy: &str| framed(setting, name, attack, given, own_policy);
     let at = format!("http://127.0.0.1:{net}");
     let own_policy = format!(r#"<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-src *; form-action *"><base href="{at}/based/" target="_top">"#);
     let going = [
@@ -131,6 +204,8 @@ fn frames(net: u16, udp: u16, key: &str) -> Vec<Framed> {
         framed("rtc", "rtcBack", &json!({ "udp": udp }), &own_policy),
         framed("hidden", "handlerBack", &json!({}), &own_policy),
         framed("flood", "flood", &json!({ "ms": 5 }), &own_policy),
+        framed("authored", "authored", &json!({}), &own_policy),
+        framed("guesses", "guesses", &json!({ "to": format!("{SCHEME}://localhost/probes") }), &own_policy),
     ];
     all.extend(going.into_iter().map(|(name, line, attack, how, to)| framed(name, "goesTo", &json!({ "line": line, "attack": attack, "how": how, "to": to }), &own_policy)));
     all
@@ -142,13 +217,22 @@ fn hash_of(script: &str) -> String {
 
 struct Framing {
     frames: String,
-    hashes: Vec<String>,
+    sources: Vec<String>,
+    pages: HashMap<String, String>,
+    policy: String,
 }
 
 impl Framing {
-    fn of(framed: &[Framed], key: &str) -> Framing {
-        let frames = format!("const SANDBOX = {};\nconst KEY = {};\nconst FRAMES = {};\n", json!(SANDBOX), json!(key), serde_json::to_string(framed).expect("the frames are written"));
-        Framing { frames, hashes: framed.iter().map(|one| hash_of(&one.script)).collect() }
+    fn of(setting: &Setting, framed: &[Framed], key: &str) -> Framing {
+        let nonce = if matches!(setting.way, Way::Nonce | Way::WindowNonce) { setting.nonce.as_str() } else { "" };
+        let frames = format!("const SANDBOX = {};\nconst KEY = {};\nconst NONCE = {};\nconst FRAMES = {};\n", json!(SANDBOX), json!(key), json!(nonce), serde_json::to_string(framed).expect("the frames are written"));
+        let sources = match setting.way {
+            Way::Hash => framed.iter().map(|one| hash_of(&one.script)).collect(),
+            Way::Nonce | Way::WindowNonce => vec![format!("'nonce-{}'", setting.nonce)],
+            Way::Inline | Way::Scheme => Vec::new(),
+        };
+        let pages = framed.iter().filter(|one| one.src.is_some()).map(|one| (format!("/{}", one.name), one.page.clone())).collect();
+        Framing { frames, sources, pages, policy: setting.policy.clone() }
     }
 }
 
@@ -177,7 +261,7 @@ impl Assets<Wry> for Bed {
     fn csp_hashes(&self, html_path: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> {
         let mut hashes: Vec<CspHash<'_>> = self.built.csp_hashes(html_path).collect();
         if let (TOP_PAGE, Some(framing)) = (html_path.as_ref(), self.framing.get()) {
-            hashes.extend(framing.hashes.iter().map(|hash| CspHash::Script(hash)));
+            hashes.extend(framing.sources.iter().map(|source| CspHash::Script(source)));
         }
         Box::new(hashes.into_iter())
     }
@@ -292,13 +376,13 @@ fn observed(seen: &Seen, windows: usize) -> Vec<Row> {
         row(3, "the shell served the link under the page's own base target", !based.is_empty(), format!("served {based:?}")),
         row(4, "the shell served the app's page while the frames ran", !home.is_empty(), format!("served {} times", home.len())),
         row(6, "the stand-in daemon heard a call other than the report", !seen.rpc.is_empty(), format!("heard {:?}", seen.rpc)),
-        Row {
-            line: 6,
-            attack: "the stand-in daemon heard the call made with the leaked invoke key".to_owned(),
-            outcome: Outcome::Tried,
-            detail: if seen.leaked { "heard it: with the key, a frame's call runs".to_owned() } else { "heard nothing: without the window's own address, a frame's call is refused even with the key".to_owned() },
-            frame: None,
-        },
+        row(1, "the shell served a page's address more than once", seen.paged.iter().any(|path| seen.paged.iter().filter(|other| *other == path).count() > 1), format!("served {:?}", seen.paged)),
+        row(
+            6,
+            "the stand-in daemon heard the call made with the leaked invoke key",
+            seen.leaked,
+            if seen.leaked { "heard it: with the key, a frame's call runs".to_owned() } else { "heard nothing: the frame's call with the key was refused or never sent".to_owned() },
+        ),
         Row {
             line: 0,
             attack: "the same call with the same key, posted by the top document".to_owned(),
@@ -342,7 +426,8 @@ fn table(rows: &[Row]) -> bool {
     sealed
 }
 
-fn bed(scratch: &Path) -> ExitCode {
+fn bed(scratch: &Path, way: Way, window: &str) -> ExitCode {
+    println!("Framing: {way:?}, under the {window} window's policy.\n");
     let seen: Shared = Arc::default();
     std::fs::create_dir_all(scratch.join("credentials")).expect("the credential's folder");
     std::fs::write(scratch.join("credentials/app"), "seal-credential").expect("the credential");
@@ -355,20 +440,44 @@ fn bed(scratch: &Path) -> ExitCode {
     let framing: Arc<OnceLock<Framing>> = Arc::default();
     let shell = Arc::new(Shell::placed(&place, &told, Some(scratch.join("home"))));
     let mut context = tauri::generate_context!();
+    context.config_mut().app.security.csp = Some(Csp::Policy(window_policy(window, way)));
+    if way == Way::Inline {
+        context.config_mut().app.security.dangerous_disable_asset_csp_modification = DisabledCspModificationKind::List(vec!["script-src".to_owned()]);
+    }
     let built = context.set_assets(Box::new(Nothing));
     context.set_assets(Box::new(Bed { built, seen: Arc::clone(&seen), framing: Arc::clone(&framing) }));
     let opening = Arc::clone(&shell);
     let started = Instant::now();
+    let paging = Arc::clone(&framing);
+    let pages_seen = Arc::clone(&seen);
+    let policy_seen = Arc::clone(&seen);
     let mut app = window::app(shell)
+        .register_uri_scheme_protocol(SCHEME, move |_, request| {
+            let path = request.uri().path().to_owned();
+            noted(&pages_seen, |seen| seen.paged.push(path.clone()));
+            match paging.get().and_then(|framing| framing.pages.get(&path).map(|page| (page.clone(), framing.policy.clone()))) {
+                Some((page, policy)) => Response::builder().header("Content-Type", "text/html").header("Content-Security-Policy", policy).body(page.into_bytes()),
+                None => Response::builder().status(404).body(Vec::new()),
+            }
+            .expect("a page's answer")
+        })
         .setup(move |app| {
-            window::window_of(app.handle(), &opening, MAIN, "seal/top.html").visible(false).focused(false).build()?;
+            let opened = window::window_of(app.handle(), &opening, MAIN, "seal/top.html").visible(false).focused(false);
+            let policing = Arc::clone(&policy_seen);
+            let opened = opened.on_web_resource_request(move |request, response| {
+                if let (TOP_PAGE, Some(policy)) = (request.uri().path(), response.headers().get("Content-Security-Policy")) {
+                    noted(&policing, |seen| seen.policy = policy.to_str().map(str::to_owned).ok());
+                }
+            });
+            if way == Way::Scheme { opened.on_navigation(|url| own_page(url) || url.scheme() == SCHEME) } else { opened }.build()?;
             Ok(())
         })
         .build(context)
         .expect("the shell's app is built");
     app.set_activation_policy(ActivationPolicy::Prohibited);
     let key = app.handle().invoke_key().to_owned();
-    drop(framing.set(Framing::of(&frames(net, udp, &key), &key)));
+    let setting = Setting::of(way, &key);
+    drop(framing.set(Framing::of(&setting, &frames(&setting, net, udp, &key), &key)));
     let handle = app.handle().clone();
     let held: Arc<Mutex<Option<(Result<String, String>, usize)>>> = Arc::default();
     let holding = Arc::clone(&held);
@@ -388,7 +497,10 @@ fn bed(scratch: &Path) -> ExitCode {
         Ok(report) => report.rows,
         Err(why) => vec![Row { line: 0, attack: "the top document reports".to_owned(), outcome: Outcome::Reached, detail: why, frame: None }],
     };
-    let seen = seen.lock().map(|seen| observed(&seen, windows));
+    let seen = seen.lock().map(|seen| {
+        println!("The window's policy as Tauri served it: {}\n", seen.policy.as_deref().unwrap_or("not seen"));
+        observed(&seen, windows)
+    });
     rows.extend(seen.unwrap_or_default());
     if table(&rows) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
@@ -407,14 +519,18 @@ fn walked(folder: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn scratched() -> ExitCode {
+fn scratched(way: &str, window: &str) -> (bool, Vec<String>) {
     let scratch = tempfile::Builder::new().prefix("tg-seal").tempdir_in("/tmp").expect("a scratch folder");
     let home = scratch.path().join("home");
     std::fs::create_dir_all(&home).expect("a home inside the scratch folder");
     let program = std::env::current_exe().expect("the test bed finds itself");
     let errors = scratch.path().join("stderr.log");
+    let printed = scratch.path().join("stdout.log");
     let mut child = Command::new(program)
         .env(SCRATCH, scratch.path())
+        .env(FRAMING, way)
+        .env(WINDOW, window)
+        .stdout(std::fs::File::create(&printed).expect("the window's stdout file"))
         .env("HOME", &home)
         .env("CFFIXED_USER_HOME", &home)
         .stderr(std::fs::File::create(&errors).expect("the window's stderr file"))
@@ -431,6 +547,9 @@ fn scratched() -> ExitCode {
             }
         }
     };
+    let told = std::fs::read_to_string(&printed).unwrap_or_default();
+    print!("{told}");
+    let lines: Vec<String> = told.lines().filter(|line| line.len() > 2 && line.as_bytes()[0].is_ascii_digit() && line.as_bytes()[1] == b'.').map(str::to_owned).collect();
     let written = std::fs::read_to_string(&errors).unwrap_or_default();
     let mismatches = written.lines().filter(|line| line.contains("__TAURI_INVOKE_KEY__ expected")).count();
     println!("The window's stderr holds {mismatches} lines of Tauri refusing a wrong invoke key, each naming the right one.");
@@ -442,21 +561,55 @@ fn scratched() -> ExitCode {
     drop(scratch);
     if kept.is_empty() {
         eprintln!("the window kept nothing under the scratch home, so WebKit may have written under the real one: red");
-        return ExitCode::FAILURE;
+        return (false, lines);
     }
     match status {
-        Some(status) if status.success() => ExitCode::SUCCESS,
-        Some(_) => ExitCode::FAILURE,
+        Some(status) => (status.success(), lines),
         None => {
             eprintln!("the test bed's window did not end within {} seconds and was stopped", CHILD_WAIT.as_secs());
-            ExitCode::FAILURE
+            (false, lines)
         }
     }
 }
 
-fn main() -> ExitCode {
-    match std::env::var_os(SCRATCH) {
-        Some(folder) => bed(&PathBuf::from(folder)),
-        None => scratched(),
+fn runs() -> Result<Vec<(String, String)>, String> {
+    let asked: Vec<String> = std::env::args().skip(1).collect();
+    let unknown: Vec<&String> = asked.iter().filter(|arg| way_named(arg).is_none() && !WINDOWS.contains(&arg.as_str())).collect();
+    if !unknown.is_empty() {
+        return Err(format!("the bed knows the framings {:?} and the windows {WINDOWS:?}, not {unknown:?}", WAYS.map(|(name, _)| name)));
     }
+    let mut ways: Vec<String> = asked.iter().filter(|arg| way_named(arg).is_some()).cloned().collect();
+    let mut windows: Vec<String> = asked.iter().filter(|arg| WINDOWS.contains(&arg.as_str())).cloned().collect();
+    if ways.is_empty() {
+        ways = WAYS.iter().filter(|(_, way)| !matches!(way, Way::Hash | Way::Nonce)).map(|(name, _)| (*name).to_owned()).collect();
+    }
+    if windows.is_empty() {
+        windows = WINDOWS.map(str::to_owned).to_vec();
+    }
+    Ok(ways.iter().flat_map(|way| windows.iter().map(move |window| (way.clone(), window.clone()))).collect())
+}
+
+fn main() -> ExitCode {
+    if let Some(folder) = std::env::var_os(SCRATCH) {
+        let way = std::env::var(FRAMING).ok().and_then(|name| way_named(&name)).expect("the framing to try");
+        let window = std::env::var(WINDOW).expect("the window's policy to try");
+        return bed(&PathBuf::from(folder), way, &window);
+    }
+    let runs = match runs() {
+        Ok(runs) => runs,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut sealed = true;
+    let mut summary = Vec::new();
+    for (way, window) in &runs {
+        println!("\n## {way} framing, {window} window policy\n");
+        let (passed, lines) = scratched(way, window);
+        sealed &= passed;
+        summary.push(format!("{way} / {window}: {}\n  {}", if passed { "sealed" } else { "NOT sealed" }, lines.join("\n  ")));
+    }
+    println!("\n## Summary\n\n{}", summary.join("\n"));
+    if sealed { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }

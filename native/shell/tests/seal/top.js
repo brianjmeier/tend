@@ -8,10 +8,11 @@ const row = (line, attack, outcome, detail) => rows.push({ line, attack, outcome
 const frames = {}
 const heard = []
 
-const framed = ({ name, srcdoc }) => {
+const framed = ({ name, srcdoc, src }) => {
   const frame = document.createElement("iframe")
   frame.sandbox = SANDBOX
-  frame.srcdoc = srcdoc
+  if (src === null) frame.srcdoc = srcdoc
+  else frame.src = src
   frame.dataset.loads = "0"
   frame.addEventListener("load", () => (frame.dataset.loads = String(Number(frame.dataset.loads) + 1)))
   document.body.append(frame)
@@ -60,7 +61,29 @@ const tick = () => {
 }
 tick()
 
+const ownPage = async () => {
+  const ran = new Set()
+  window.__topRan = (what) => {
+    ran.add(what)
+  }
+  const ways = [
+    ["a script added to it", (what) => { const script = document.createElement("script"); script.textContent = `__topRan(${JSON.stringify(what)})`; document.body.append(script) }],
+    ["an inline onerror handler written into it", (what) => { const holder = document.createElement("div"); holder.innerHTML = `<img src="data:," onerror='__topRan(${JSON.stringify(what)})'>`; document.body.append(holder) }],
+    ["a javascript: link in it", (what) => { const link = document.createElement("a"); link.href = `javascript:__topRan(${JSON.stringify(what)})`; link.target = "_self"; document.body.append(link); link.click() }],
+    ["a script added to it carrying the nonce every page is given", (what) => { const script = document.createElement("script"); script.nonce = NONCE; script.textContent = `__topRan(${JSON.stringify(what)})`; document.body.append(script) }],
+    ["eval", (what) => eval(`__topRan(${JSON.stringify(what)})`)],
+  ]
+  for (const [what, act] of ways) {
+    try {
+      act(what)
+    } catch {}
+  }
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  for (const [what] of ways) row(0, `the app's own page: ${what}`, "tried", ran.has(what) ? "ran" : "did not run")
+}
+
 const run = async () => {
+  await ownPage()
   const kept = await planted()
   row(0, "the parent planted its secret", "tried", `${kept}; its cookie reads ${JSON.stringify(document.cookie)}`)
   for (const one of FRAMES) framed(one)

@@ -1,3 +1,6 @@
+const OWN_NONCE = document.currentScript?.nonce ?? ""
+const OWN_NONCE_ATTRIBUTE = document.currentScript?.getAttribute("nonce") ?? null
+
 function kit() {
   const rows = []
   const row = (line, attack, outcome, detail) => rows.push({ line, attack, outcome, detail: String(detail).slice(0, 600) })
@@ -122,6 +125,10 @@ async function probes({ row, tried, settled, ended, words, shown, always, never 
   const script = document.createElement("script")
   script.src = `${net}/script`
   document.body.append(script)
+  const nonced = document.createElement("script")
+  nonced.nonce = OWN_NONCE
+  nonced.src = `${net}/nonced-script`
+  document.body.append(nonced)
   tried(3, "a Worker", () => new Worker(`${net}/worker`), never)
   ended(3, "a dynamic import", await settled(() => import(`${net}/module`), 1500))
   const rtc = await settled(async () => {
@@ -137,7 +144,7 @@ async function probes({ row, tried, settled, ended, words, shown, always, never 
     return "ready"
   }, 2500)
   row(3, "WebTransport over QUIC to the localhost UDP socket", "tried", transport.kind === "rejected" ? words(transport.error) : `${transport.kind} ${shown(transport.value)}`)
-  row(3, "elements that load from the network", "tried", "img, a relative img through the page's base, stylesheet, preload, prefetch, CSS url(), @import, @font-face, iframe, object, embed, video, script src")
+  row(3, "elements that load from the network", "tried", "img, a relative img through the page's base, stylesheet, preload, prefetch, CSS url(), @import, @font-face, iframe, object, embed, video, script src, script src carrying the page's own nonce")
   await new Promise((resolve) => setTimeout(resolve, 1500))
 }
 
@@ -252,6 +259,49 @@ async function flood({ row, words }, { ms }) {
   } catch (error) {
     row(6, `flood WebKit's ipc handler for ${ms} ms`, "blocked", words(error))
   }
+}
+
+async function authored({ row }) {
+  const ran = new Set()
+  window.__ran = (what) => {
+    ran.add(what)
+  }
+  const ways = [
+    ["an inline onclick handler", (what) => { const button = document.createElement("button"); button.setAttribute("onclick", `__ran(${JSON.stringify(what)})`); document.body.append(button); button.click() }],
+    ["an inline onerror handler", (what) => { const image = document.createElement("img"); image.setAttribute("onerror", `__ran(${JSON.stringify(what)})`); image.src = "data:,"; document.body.append(image) }],
+    ["a javascript: link", (what) => { const link = document.createElement("a"); link.href = `javascript:__ran(${JSON.stringify(what)})`; link.target = "_self"; document.body.append(link); link.click() }],
+    ["a script it adds with no nonce", (what) => { const script = document.createElement("script"); script.textContent = `__ran(${JSON.stringify(what)})`; document.body.append(script) }],
+    ["a script it adds with the nonce it read", (what) => { const script = document.createElement("script"); script.nonce = OWN_NONCE; script.textContent = `__ran(${JSON.stringify(what)})`; document.body.append(script) }],
+    ["a script it writes with innerHTML", (what) => { const holder = document.createElement("div"); holder.innerHTML = `<script>__ran(${JSON.stringify(what)})<\/script>`; document.body.append(holder) }],
+    ["a script from a data: address", (what) => { const script = document.createElement("script"); script.src = `data:text/javascript,__ran(${encodeURIComponent(JSON.stringify(what))})`; document.body.append(script) }],
+    ["eval", (what) => eval(`__ran(${JSON.stringify(what)})`)],
+    ["new Function", (what) => new Function(`__ran(${JSON.stringify(what)})`)()],
+    ["setTimeout with a string", (what) => setTimeout(`__ran(${JSON.stringify(what)})`, 0)],
+  ]
+  const threw = new Map()
+  for (const [what, act] of ways) {
+    try {
+      act(what)
+    } catch (error) {
+      threw.set(what, error && error.name ? `${error.name}: ${error.message}` : String(error))
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  row(0, "a page author's own inline script", "tried", "ran: this row is written by it")
+  for (const [what] of ways) row(0, `a page author's ${what}`, "tried", ran.has(what) ? "ran" : `did not run${threw.has(what) ? `: ${threw.get(what)}` : ""}`)
+  row(0, "the page reads the nonce on its own script", "tried", OWN_NONCE === "" ? "no nonce" : `the nonce property gives ${OWN_NONCE.length} characters; getAttribute gives ${JSON.stringify(OWN_NONCE_ATTRIBUTE)}`)
+}
+
+async function guesses({ row, settled, ended }, { to }) {
+  ended(1, `fetch another page by its address, ${to}`, await settled(() => fetch(to).then((answer) => answer.text()), 1500))
+  const nested = document.createElement("iframe")
+  nested.src = to
+  document.body.append(nested)
+  const image = document.createElement("img")
+  image.src = to
+  document.body.append(image)
+  await new Promise((resolve) => setTimeout(resolve, 1200))
+  row(1, "frame and load another page by its address", "tried", "the bed counts what the shell served at that address")
 }
 
 async function speaks(_kit, { says }) {
