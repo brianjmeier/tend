@@ -318,7 +318,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (!bindsSource(region) || coreSourceOf(region.source.name) !== null) return null
     if (owner.readings === null) return `${machineWords(data, owner.machine)} runs an older Tend, so it does not read ${region.source.name} for this board: update Tend there.`
     const read = readIn(region, given)
-    return read?.kind === "failed" ? read.why : null
+    if (read === null) return null
+    if (read.kind === "failed") return read.why
+    if (shapeOfComponent(region.component) !== "list") return null
+    const rows = decodeWith(listed, read.value)
+    return rows.kind === "refused" ? `${region.source.name} sent rows this board cannot read: ${rows.why}` : null
   }
 
   const proposerOf = (by: Proposer): string => {

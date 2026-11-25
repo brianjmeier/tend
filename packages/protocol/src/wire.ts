@@ -17,11 +17,13 @@ import lineAsk from "../fixtures/line-ask.json"
 import lineTold from "../fixtures/line-told.json"
 import linkState from "../fixtures/link-state.json"
 import listedSetting from "../fixtures/listed-setting.json"
+import listed from "../fixtures/listed.json"
 import liveLine from "../fixtures/live-line.json"
 import machineLink from "../fixtures/machine-link.json"
 import machineReports from "../fixtures/machine-reports.json"
 import memoryFloor from "../fixtures/memory-floor.json"
 import personLine from "../fixtures/person-line.json"
+import reading from "../fixtures/reading.json"
 import procedureAnswers from "../fixtures/procedure-answers.json"
 import procedureInputs from "../fixtures/procedure-inputs.json"
 import refusalRecord from "../fixtures/refusal-record.json"
@@ -72,11 +74,13 @@ export const WIRE_SHAPES: Readonly<Record<string, unknown>> = {
   "line-told": lineTold,
   "link-state": linkState,
   "listed-setting": listedSetting,
+  listed,
   "live-line": liveLine,
   "machine-link": machineLink,
   "machine-reports": machineReports,
   "memory-floor": memoryFloor,
   "person-line": personLine,
+  reading,
   "refusal-record": refusalRecord,
   "role-info": roleInfo,
   "setting-choice": settingChoice,

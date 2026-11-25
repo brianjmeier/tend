@@ -1,0 +1,5 @@
+[
+  { "source": { "name": "pulls.waiting", "params": { "which": "review" } }, "read": { "kind": "read", "value": { "from": "made up for the example", "items": [] } } },
+  { "source": { "name": "ledger.all", "params": {} }, "read": { "kind": "kept", "value": { "from": "all", "items": [] }, "why": "ledger.all could not be read: the whole ledger is locked" } },
+  { "source": { "name": "pulls.waiting", "params": { "which": "merged" } }, "read": { "kind": "failed", "why": "pulls.waiting could not be read: which is \"review\" or \"fix\", not \"merged\"" } }
+]

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, AskId, ComponentId, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
+import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
@@ -1006,6 +1006,13 @@ describe("a region of a source or a component that takes parameters", () => {
       `devbox runs an older Tend, so it does not read ${LEASES} for this board: update Tend there.`,
       "asks",
     ])
+  })
+
+  test("a reading that does not read as a list is that region in trouble, in the words of what it could not read", () => {
+    const value: Json = { from: "todo", items: [{ id: 3, title: "a", end: "", word: null, tone: "plain" }] }
+    const unread = decodeWith(listed, value)
+    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "read", value })], "local"), opened(MOSS))
+    expect([unread.kind, listIn(moss, "todo", ["list"])]).toEqual(["refused", `notes.kept sent rows this board cannot read: ${unread.kind === "refused" ? unread.why : ""}`])
   })
 
   test("a reading kept from before a read that failed draws the rows it read last with no press, under the failure's words", () => {

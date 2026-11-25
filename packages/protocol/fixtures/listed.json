@@ -1,0 +1,9 @@
+[
+  {
+    "from": "made up for the example",
+    "items": [
+      { "id": "#12", "title": "Rename the settings page", "end": "", "word": null, "tone": "plain", "press": { "label": "Open #12", "tool": "pulls.open", "input": { "pr": 12 }, "open": [], "glyph": "play" } },
+      { "id": "#9", "title": "Show the time in the corner", "end": "2 h", "word": "owes a fix", "tone": "warn", "press": null }
+    ]
+  }
+]

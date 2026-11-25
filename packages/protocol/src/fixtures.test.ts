@@ -13,6 +13,7 @@ import { lineAsk, lineTold } from "./phone"
 import { machineLink, machineReports, memoryFloor, storageLine } from "./machines"
 import { PROCEDURES, type ProcedureName } from "./procedures"
 import { listedSetting, settingChoice } from "./settings"
+import { listed, reading } from "./readings"
 import { holdLine, linkState, workState } from "./state"
 import { cursor, personLine, transcriptPage, transcriptRow } from "./transcript"
 import { fill, view } from "./view"
@@ -57,6 +58,8 @@ const SHAPES: readonly (readonly [string, Decoder<never>])[] = [
   ["live-line", liveLine],
   ["line-ask", lineAsk],
   ["line-told", lineTold],
+  ["listed", listed],
+  ["reading", reading],
 ] as never
 
 const sentAgain = <T>(decoder: Decoder<T>, value: unknown): unknown => {
