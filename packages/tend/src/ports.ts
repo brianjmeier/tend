@@ -33,6 +33,7 @@ export type ArchivedEntry = {
   readonly role: RoleId
   readonly parent: TendyId | null
   readonly endedAt: At
+  readonly endedBy: Hand
   readonly why: string | null
   readonly result: TendyResult | null
   readonly deletion: Deletion | null

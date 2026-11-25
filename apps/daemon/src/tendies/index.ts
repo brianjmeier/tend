@@ -1538,7 +1538,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const archived = (): readonly ArchivedLine[] => shelved().map(archivedLine)
 
   const archivedEntries = (): readonly ArchivedEntry[] =>
-    shelved().map((record) => ({ id: record.id, name: record.name, role: record.role, parent: record.parent, endedAt: record.endedAt, why: record.life.kind === "kept" ? record.life.why : null, result: record.result, deletion: record.deletion }))
+    shelved().map((record) => ({ id: record.id, name: record.name, role: record.role, parent: record.parent, endedAt: record.endedAt, endedBy: record.endedBy, why: record.life.kind === "kept" ? record.life.why : null, result: record.result, deletion: record.deletion }))
 
   const endedBy = (tendy: TendyId): Hand | null => {
     const record = records.get(tendy)

@@ -539,6 +539,11 @@ export const garden = (planted: Planted): Garden => {
 
   const archive = new Map<TendyId, { readonly entry: ArchivedEntry; readonly helping: ToolkitId | null }>()
 
+  const archiveNow = (tendy: TendyId, why: string, by: Hand): void => {
+    const entry = entryOf(tendy)
+    archive.set(tendy, { entry: { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, endedAt: at(), endedBy: by, why, result: entry.result, deletion: null }, helping: entry.helping })
+  }
+
   const helpersEnded = (tendy: TendyId, why: string): readonly Ending[] =>
     roster
       .roster()
@@ -547,8 +552,7 @@ export const garden = (planted: Planted): Garden => {
 
   const endNow = (tendy: TendyId, why: string, by: Hand): readonly Ending[] => {
     const helpers = helpersEnded(tendy, `${tendy}, which it stands under, ended`)
-    const entry = entryOf(tendy)
-    archive.set(tendy, { entry: { id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, endedAt: at(), why, result: entry.result, deletion: null }, helping: entry.helping })
+    archiveNow(tendy, why, by)
     roster.remove(tendy)
     handed.delete(tendy)
     forget(tendy)
@@ -1208,6 +1212,7 @@ export const garden = (planted: Planted): Garden => {
       const left = getTendy(roster.roster(), tendy)
       if (left === null) return
       const helpers = helpersEnded(tendy, `${left.name}, which it stands under, ended`)
+      archiveNow(tendy, "it left", by)
       roster.remove(tendy)
       forget(tendy)
       await hearEnded([...helpers, { tendy, by }], toolkitCaller(standsIn(left)), left.machine)
