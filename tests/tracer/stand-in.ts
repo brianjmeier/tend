@@ -58,6 +58,8 @@ const WAIT_SILENT = /^wait in silence until stopped$/i
 const MCP_PROXY_SEARCH = /^search the MCP tools for "([^"]*)"$/i
 const MCP_PROXY_CALL = /^call the MCP tool (\S+) with (\{.*\})$/i
 const TEND_CALL = /^call the Tend tool (\S+) with (\{.*\})$/i
+const SCRIPTED = /^draw the scripted page (\S+) in (\S+), whose press "([^"]+)" mails (\S+) "([^"]+)"$/i
+const SCRIPTED_HTML = `<p>Which layout?</p><button id="second">The second</button><script>document.getElementById("second").addEventListener("click", () => tend.tell("The person picked the second layout"))</script>`
 
 const USAGE = /^say your usage$/i
 
@@ -418,6 +420,14 @@ const main = async (): Promise<void> => {
     return `I found ${(Array.isArray(tools) ? tools : []).map((tool) => String(fieldsOf(tool).name)).join(", ")}.`
   }
 
+  const drewScripted = async ([, page, region, label, to, body]: RegExpExecArray): Promise<string> => {
+    const presses = JSON.stringify([{ label, tool: "messages.mail", input: { to, body }, open: [], glyph: null }])
+    const drawn = await called("board_scripted", { region, page, html: SCRIPTED_HTML, presses, tells: true })
+    if (drawn.kind === "missing") return "I have no board_scripted tool, so I drew nothing."
+    if (drawn.kind === "refused") return `I could not draw ${page}: ${drawn.why}`
+    return drawn.failed ? `Tend refused ${page}: ${String(fieldsOf(drawn.said.refusal).why ?? drawn.text)}` : `I drew ${page} in ${region}.`
+  }
+
   const calledMcpProxy = async (target: string, input: string): Promise<string> => {
     const answered = await called("mcp_proxy_call", { target, arguments: input })
     if (answered.kind === "missing") return "I have no mcp_proxy_call tool, so I called nothing."
@@ -448,6 +458,8 @@ const main = async (): Promise<void> => {
     if (tendCall !== null) return calledTend(tendCall[1]!, tendCall[2]!)
     const give = GIVE.exec(text.trim())
     if (give !== null) return gave(give[1]!, give[2]!)
+    const scripted = SCRIPTED.exec(text.trim())
+    if (scripted !== null) return drewScripted(scripted)
     const skill = SKILL_ASKED.exec(text.trim())?.[1] ?? null
     if (skill !== null) return skillSaid(skill, flags.guidance, skillFile(flags.builtIn && flags.plugins !== null ? `${flags.plugins}/skills/${skill}` : null))
     const offered = flags.builtIn || UNOFFERED.test(text.trim())
