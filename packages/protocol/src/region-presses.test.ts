@@ -1,0 +1,40 @@
+import { describe, expect, test } from "bun:test"
+
+import type { Json } from "./decode"
+import { lockedBoard, type RegionTrouble } from "./garden-board"
+import type { Region } from "./garden-template"
+import type { ComponentId } from "./ids"
+import { pressesIn, type BoardShown } from "./region-presses"
+
+const at = (row: number) => ({ column: 1, row, columns: 12, rows: 1 })
+
+const BOTH = "ledger.both" as ComponentId
+
+const SHELF = "ledger.shelf" as ComponentId
+
+const rows = (shelf: string): Json => ({ from: shelf, items: ["a", "b"].map((item) => ({ id: `${shelf}/${item}`, title: item, end: "", word: null, tone: "plain", press: { label: `Open ${shelf}/${item}`, tool: "ledger.open", input: { item: `${shelf}/${item}` }, open: [], glyph: null } })) })
+
+const shownWith = (troubles: readonly RegionTrouble[], inside: readonly RegionTrouble[]): BoardShown => ({
+  board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, area: at(1), component: BOTH } as Region] }),
+  troubles,
+  components: [
+    { id: BOTH, params: [], regions: [{ id: "low", title: null, area: at(2), component: SHELF, params: { shelf: "low" } } as Region, { id: "top", title: null, area: at(1), component: SHELF, params: { shelf: "top" } } as Region], troubles: inside },
+    { id: SHELF, params: ["shelf"], regions: [{ id: "items", title: null, area: at(1), component: "bound-list", source: { name: "ledger.items", params: { shelf: "{shelf}" } } }], troubles: [] },
+  ],
+  readings: ["low", "top"].map((shelf) => ({ source: { name: "ledger.items", params: { shelf } }, read: { kind: "read", value: rows(shelf) } })),
+})
+
+const labels = (shown: BoardShown): readonly string[] | string => {
+  const presses = pressesIn(shown, "shelves")
+  return presses.kind === "listed" ? presses.presses.map((one) => one.press.label) : presses.kind
+}
+
+describe("the presses a board's region holds", () => {
+  test("an inner region in trouble holds no press and is skipped in the numbering, and the region beside it keeps its own", () => {
+    expect(labels(shownWith([], [{ region: "low", why: "ledger.shelf is declared by no toolkit loaded now" }]))).toEqual(["Open top/a", "Open top/b"])
+  })
+
+  test("only the region's own trouble empties it", () => {
+    expect([labels(shownWith([], [])), labels(shownWith([{ region: "shelves", why: "the board's own trouble" }], []))]).toEqual([["Open top/a", "Open top/b", "Open low/a", "Open low/b"], "none"])
+  })
+})

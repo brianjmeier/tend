@@ -33,7 +33,10 @@ const rowsWithin = (region: Region, given: Params, shown: BoardShown, within: re
   const component = shown.components.find((one) => one.id === region.component)
   if (component === undefined || through.includes(region.component)) return []
   const passed = givenTo(givenIn(region), given)
-  return inReadingOrder(component.regions).flatMap((inner) => rowsWithin(inner, passed, shown, [...within, inner.id], [...through, region.component]))
+  const troubled = new Set(component.troubles.map((one) => one.region))
+  return inReadingOrder(component.regions)
+    .filter((inner) => !troubled.has(inner.id))
+    .flatMap((inner) => rowsWithin(inner, passed, shown, [...within, inner.id], [...through, region.component]))
 }
 
 const keptOn = (board: GardenBoard, region: string): boolean =>

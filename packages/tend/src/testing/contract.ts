@@ -2992,7 +2992,7 @@ export type MakeListingBench = (toolkits: readonly Toolkit[], roles: readonly Ro
 export const listedPresses = (make: MakeListingBench): void => {
   describe("a press on a row a toolkit's source reads", () => {
     const LIST = RegionId.spelled("list")
-    const shelf = { items: ["a", "b"], ran: [] as string[] }
+    const shelf = { items: ["a", "b"], ran: [] as string[], failing: [] as string[] }
     const opening = (item: string) => ({ label: `Open ${item}`, tool: "ledger.open", input: { item }, open: [], glyph: null })
     const ledger = defineToolkit({
       id: "ledger",
@@ -3012,7 +3012,10 @@ export const listedPresses = (make: MakeListingBench): void => {
         },
       },
       listens: [],
-      publishes: { items: { shape: "list", every: MINUTE, params: ["shelf"], read: async (_tend, params) => ({ from: params.shelf ?? "", items: shelf.items.map((item) => `${params.shelf ?? ""}/${item}`).map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item) })) }) } },
+      publishes: { items: { shape: "list", every: MINUTE, params: ["shelf"], read: async (_tend, params) => {
+        if (shelf.failing.includes(params.shelf ?? "")) throw new Error(`the ${params.shelf} shelf is locked`)
+        return { from: params.shelf ?? "", items: shelf.items.map((item) => `${params.shelf ?? ""}/${item}`).map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item) })) }
+      } } },
       base: false,
       supervises: null,
       parts: {},
@@ -3035,6 +3038,7 @@ export const listedPresses = (make: MakeListingBench): void => {
     const kept = async (role = "keeper") => {
       shelf.items = ["a", "b"]
       shelf.ran = []
+      shelf.failing = []
       const b = await make([ledger], [keeper, stacker])
       const tend = await b.wear(role)
       await b.advance(MINUTE)
@@ -3075,6 +3079,16 @@ export const listedPresses = (make: MakeListingBench): void => {
         [],
       ])
       expect(refusedSaying(answers[1]!, "the input is not the one drawn")).toEqual(["invalid", true])
+    })
+
+    test("an inner region whose reading failed holds no press and is skipped in the numbering, and the region beside it keeps its own", async () => {
+      const { b, own } = await kept("stacker")
+      shelf.failing = ["low"]
+      shelf.items = ["c", "d"]
+      await b.advance(MINUTE)
+      const at = (place: number, item: string): Sent => ({ region: RegionId.spelled("shelves"), at: place, label: `Open ${item}`, tool: "ledger.open", input: { item } })
+      const answers = [await b.pressOn(own, at(2, "low/a")), await b.pressOn(own, at(2, "low/c")), await b.pressOn(own, at(1, "top/d"))]
+      expect([answers.slice(0, 2).map((one) => refusedSaying(one, "press it again from the board")), answers[2], shelf.ran]).toEqual([[["invalid", true], ["invalid", true]], done("opened", { item: "top/d", drawnBy: byLedger }), ["top/d"]])
     })
 
     test("a region the Tendy proposed holds no press while the change waits on the person, and nothing runs; once the layout is locked its rows run", async () => {
