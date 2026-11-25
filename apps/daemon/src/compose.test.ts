@@ -8218,6 +8218,81 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
   }, 90_000)
 })
 
+describe("devbox reads a value of a garden above it at Home across the link, at the time of the read", () => {
+  const HOLD_WORDS = "merges are held while merge-hold is on in this garden or a garden above it: the person turns it off on the board of the garden that holds it"
+  const UNREAD_WORDS = "a garden above is hosted on another machine and was not read, so a merge-hold there may be on: merges stay held"
+
+  const roleOf = (id: string, tools: readonly string[]): string => `import { defineRole } from "tend"
+
+export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+`
+
+  const holdCode = async (): Promise<string> => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await rm(`${code}/toolkits/safety-review.ts`)
+    await rm(`${code}/roles/safety-reviewer.ts`)
+    await writeFile(`${code}/toolkits/values.ts`, await readFile(join(ROOT, "toolkits/values/index.ts"), "utf8"))
+    await writeFile(`${code}/toolkits/holds.ts`, await readFile(join(ROOT, "tests/own/toolkits/holds/index.ts"), "utf8"))
+    await writeFile(`${code}/roles/lead.ts`, roleOf("lead", []))
+    await writeFile(`${code}/roles/merger.ts`, roleOf("merger", ["holds.merge"]))
+    return code
+  }
+
+  const startedAs = async (pair: Severable, role: string, parent: TendyId, machine: string): Promise<TendyId> => {
+    const started = startedBy(await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role, parent, brief: "", machine, route: null }))
+    if (started === null) throw new Error(`no ${role} was started on ${machine}`)
+    await listedOn(pair.home, started)
+    return started
+  }
+
+  const heldPair = async () => {
+    const pair = await linkedPairOn(await holdCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing", "dialing")
+    const lead = await startedAs(pair, "lead", await homeOf(pair.home), "local")
+    const merger = await startedAs(pair, "merger", lead, "devbox")
+    await until(async () => [pair.home.program.launches().length, pair.far().program.launches().length], (launched) => launched.every((one) => one > 0))
+    const made = await rpcAnswer(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "values.make", input: { name: "merge-hold", label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", region: "canvas" } })
+    if (made.kind !== "done") throw new Error(`the lead made no hold: ${JSON.stringify(made)}`)
+    const mergeOn = async (pr: number): Promise<string> => {
+      const body = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "holds.merge", input: { pr } })).body
+      return kindOfBody(body) === "done" ? "merged" : whyOfBody(body).replace("holds refused holds.merge: ", "").split("\n\n")[0]!
+    }
+    const press = async (label: string, to: string): Promise<string> => {
+      const pressed = await rpcAnswer(pair.home, "boards.press", pair.home.app, { board: { kind: "tendy", tendy: lead }, region: "canvas", at: 0, label, tool: "values.set", input: { name: "merge-hold", to } })
+      return pressed.kind === "refused" ? pressed.refusal.why : pressed.kind
+    }
+    return { pair, lead, merger, mergeOn, press }
+  }
+
+  test("a hold set on at Home refuses a merge on devbox below it; the person's press at Home lets the very merge run; set on again it refuses at once; and Home keeps the value, devbox none", async () => {
+    const { pair, mergeOn, press } = await heldPair()
+    const held = await mergeOn(7)
+    const off = await press("Turn off", "off")
+    const merged = await mergeOn(7)
+    const on = await press("Turn on", "on")
+    const heldAgain = await mergeOn(8)
+    const parts = [await partsOf(pair.home), await partsOf(pair.far())].map((held) => held.some((part) => part.startsWith(partKey(["tools", "values"]))))
+    await pair.stop()
+    expect([held, off, merged, on, heldAgain]).toEqual([HOLD_WORDS, "done", "merged", "done", HOLD_WORDS])
+    expect(parts).toEqual([true, false])
+    expect(pair.reports).toEqual([])
+  }, 60_000)
+
+  test("with the link down, a merge on devbox stays held though the hold at Home is off, in words that say a garden above was not read; once the link is back it runs", async () => {
+    const { pair, mergeOn, press } = await heldPair()
+    const off = await press("Turn off", "off")
+    const merged = await mergeOn(7)
+    await cutOff(pair)
+    await longer(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
+    const whileCut = await mergeOn(8)
+    pair.mend()
+    await longer(async () => (await firstData(pair.far())).data.machines, (machines) => machines.every((one) => one.kind !== "notConnected"))
+    const back = await mergeOn(8)
+    await pair.stop()
+    expect([off, merged, whileCut, back]).toEqual(["done", "merged", UNREAD_WORDS, "merged"])
+  }, 90_000)
+})
+
 describe("what Safety learned from the person is settings on gardens", () => {
   const PEERS_ALLOWED = { tend: { tend: { allow: ["garden.peers*"] } } }
   const UNTIL = "2099-01-01T00:00:00.000Z"
