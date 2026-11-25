@@ -200,6 +200,11 @@ export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry,
   return `this Tendy's role, ${entry.role}, holds none of its program's own tools, so ${ownCallWords(gated)} did not run: it calls only Tend's tools, and this stands until its role changes`
 }
 
+export const givenRoleRefusal = (code: Pick<Code, "role">, by: RoleId, role: RoleId): Answer | null => {
+  if (programToolsOf(code, by) === "all" || programToolsOf(code, role) === "none") return null
+  return refused("denied", `a Tendy wearing ${by} holds none of its program's own tools, so it starts, or changes a Tendy to, only a role that also holds none, and ${role} holds them`)
+}
+
 export const notOnRoster = (tendy: TendyId): string => `no Tendy ${tendy} is on the roster, so nobody may make this call`
 
 export const stillHeld = (code: Pick<Code, "role">, roster: Roster, tendy: TendyId, gated: Gated): GateAnswer => {

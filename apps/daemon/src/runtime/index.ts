@@ -43,7 +43,7 @@ import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../stat
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
-import { belowRefusal, handedBy, handerCaller, handRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
+import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
@@ -387,6 +387,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return runTool(toolkitHand(over, toolkitOf(call), { kind: "caller" }), call, tool, input, signal)
   }
 
+  const roleNow = (tendy: TendyId): RoleId => getTendy(lookup.now(), tendy)?.role ?? UNWORN
+
   const startHanded = async (by: Extract<Hand, { readonly kind: "tendy" }>, role: RoleId, brief: string, toolkit: ToolkitId, parts: readonly PartName[], once: string | null): Promise<Answer> => {
     const missing = parts.flatMap((part) => partRefusal(registry(), toolkit, part) ?? [])
     if (missing[0] !== undefined) return missing[0]
@@ -425,6 +427,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       if (caller.kind === "supervisor") return startHelper(caller.toolkit, caller.owner, role, brief, once)
       if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief, null, [], pressedOf(tend.madeBy), null) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, place, once, null, pressedOf(tend.madeBy), [])
       if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy, a supervisor or the person")
+      const given = givenRoleRefusal(registry(), roleNow(caller.who.tendy), role)
+      if (given !== null) return given
       const parent = place === "beside" ? caller.garden : caller.who.tendy
       if (handing !== null) return startHanded(caller.who, role, brief, handing.toolkit, handing.parts, once)
       if (once === null) return start(caller.who, parent, role, brief, null, [], null, null)
@@ -440,8 +444,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       const own = actsFor(tend.caller)
       return archived().filter((one) => one.parent === own)
     },
-    takeRole: async (tend, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (tendy) => takeRole(tendy, role, tend.caller.who, tend.madeBy)),
-    changeRole: async (tend, tendy, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), () => takeRole(tendy, role, tend.caller.who, tend.madeBy)),
+    takeRole: async (tend, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (tendy) => givenRoleRefusal(registry(), roleNow(tendy), role) ?? takeRole(tendy, role, tend.caller.who, tend.madeBy)),
+    changeRole: async (tend, tendy, role) => asTendy(tend.caller, refused("denied", ROLE_TAKEN_BY_ITS_TENDY), (by) => givenRoleRefusal(registry(), roleNow(by), role) ?? takeRole(tendy, role, tend.caller.who, tend.madeBy)),
     leaveResult: async (tend, outcome, words) => asTendy(tend.caller, refused("denied", RESULT_LEFT_BY_ITS_TENDY), (tendy) => leaveResult(tendy, outcome, words)),
     resultOf: (_tend, tendy) => resultOf(tendy),
     proposeName: async (tend, name) => asTendy(tend.caller, refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (tendy) => proposeName(tendy, name)),

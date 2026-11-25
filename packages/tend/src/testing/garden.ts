@@ -56,7 +56,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
+import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, queued, refused, type Outcome } from "../answers"
 import { refusesNothing, type Listener, type Refuses } from "../declare"
 import { defineRole, type Role } from "../role"
@@ -183,6 +183,7 @@ export type Planted = { readonly toolkits: readonly Toolkit[]; readonly roles: r
 const HOST: MachineId = parseMachineId("mac") as MachineId
 
 const HOME = TendyId.spelled("t-home")
+const UNWORN = "unworn" as RoleId
 
 const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: BOARD_COMPONENTS, ended: async () => {} })
 
@@ -487,8 +488,12 @@ export const garden = (planted: Planted): Garden => {
     return place === "beside" ? caller.garden : (askerOf(caller.who) ?? caller.garden)
   }
 
+  const roleNow = (tendy: TendyId): RoleId => getTendy(roster.roster(), tendy)?.role ?? UNWORN
+
   const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Answer => {
     const by = tend.caller.who
+    const given = tend.caller.kind === "tendy" && by.kind === "tendy" ? givenRoleRefusal(code, roleNow(by.tendy), role) : null
+    if (given !== null) return given
     const parent = parentOf(tend.caller, place)
     const hander = tend.caller.who
     const handedAtStart = handing === null || hander.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: hander.tendy }))
@@ -582,6 +587,8 @@ export const garden = (planted: Planted): Garden => {
   const takeRoleNow = (tend: Tend, tendy: TendyId | null, role: RoleId): Answer => {
     const who = tend.caller.who
     if (who.kind !== "tendy") return refused("denied", ROLE_TAKEN_BY_ITS_TENDY)
+    const given = givenRoleRefusal(code, roleNow(who.tendy), role)
+    if (given !== null) return given
     const asked = getTendy(roster.roster(), tendy ?? who.tendy)
     if (asked === null) return refused("gone", `${tendy} has ended or never was`)
     if (asked.id !== who.tendy && !oneLevelDown(who, asked)) return refused("denied", `${asked.name}'s role is changed by the person, by ${asked.name} itself or by the Tendy one level above it`)

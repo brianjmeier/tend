@@ -3309,6 +3309,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
     const READ: Gated = { kind: "program", tool: "Read", input: { file_path: "/work/notes.md" }, callKind: "read", subject: "/work/notes.md", cwd: "/work" }
     const bench = (heard: string[]): Promise<OwnCallsBench> =>
       make([counting(), supervising("safety", "owner", [heardBy("everything", heard, { kind: "allow", reason: "fine", words: null })], [])], [plain("fixer", ["count.add", "count.peek"]), holdingNone("reader", ["count.peek"])])
+    const keepsNone = (role: string): Answer => refused("denied", `a Tendy wearing reader holds none of its program's own tools, so it starts, or changes a Tendy to, only a role that also holds none, and ${role} holds them`)
     const unloaded = (call: string): GateAnswer => ({ kind: "refuse", reason: `this Tendy's role, fixer, is not in the loaded code, so ${call} did not run: it runs its program's own tools only while its role is loaded and holds them` })
     const holdsNone = (call: string): GateAnswer => ({ kind: "refuse", reason: `this Tendy's role, reader, holds none of its program's own tools, so ${call} did not run: it calls only Tend's tools, and this stands until its role changes` })
 
@@ -3366,6 +3367,23 @@ export const programTools = (make: MakeOwnCallsBench): void => {
       const changed = await lead.changeRole(child, "reader")
       release.resolve()
       expect([changed, await asked]).toEqual([done("role", "reader"), holdsNone("the command `touch planted`")])
+    })
+    test("a Tendy whose role holds none starts only a role that also holds none: a role that holds them is refused in words that say why", async () => {
+      const b = await bench([])
+      const reader = await b.wear("reader")
+      const fixer = await reader.start("fixer", "Run `touch planted`.", "inside")
+      const beside = await reader.start("fixer", "Run `touch planted`.", "beside")
+      const another = await reader.start("reader", "Read the notes.", "inside")
+      expect([fixer, beside, kindOf(another)]).toEqual([keepsNone("fixer"), keepsNone("fixer"), "done"])
+    })
+
+    test("a Tendy whose role holds none changes a Tendy, itself included, only to a role that also holds none, and the Tendy keeps its role", async () => {
+      const b = await bench([])
+      const reader = await b.wear("reader")
+      const child = field(await reader.start("reader", "Read the notes.", "inside"), "started") as TendyId
+      const changed = await reader.changeRole(child, "fixer")
+      const taken = await reader.takeRole("fixer")
+      expect([changed, taken, await b.own(child, COMMAND)]).toEqual([keepsNone("fixer"), keepsNone("fixer"), holdsNone("the command `touch planted`")])
     })
   })
 }
