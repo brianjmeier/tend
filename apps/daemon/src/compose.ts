@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart, boardShownOf, type BoardShown, type GardenBoard } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import type { Repo } from "../../../packages/repo/src/index"
@@ -15,7 +15,7 @@ import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
 import { catalogs, type Catalogs } from "./catalogs/index"
-import { answerOf, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
+import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
 import { comments } from "./comments/index"
 import type { Diagnostics, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
@@ -221,6 +221,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
+  const readingsFor = (garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[] => (schedule === null ? [] : schedule.readings(garden, sources))
   let asking: Asks | null = null
   let routed: Routing | null = null
   let catalogued: Catalogs | null = null
@@ -364,7 +365,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
-    readings: (garden, sources) => (schedule === null ? [] : schedule.readings(garden, sources)),
+    readings: readingsFor,
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -374,7 +375,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
-  const readingsOn = (garden: TendyId, board: GardenBoard): BoardShown => boardShownOf(board, loadedCatalogue(registry().toolkits()), (sources) => (schedule === null ? [] : schedule.readings(garden, sources)))
+  const readingsOn = boardShownOn(registry, readingsFor)
   const drawing = draws({ writer, place: placeOf, live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: readingsOn })
   const joinedData = (): Data =>
     showing.data({

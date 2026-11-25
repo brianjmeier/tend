@@ -1,7 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, boardShownOf, RoleId, SayId, sourceKey, startedBy, type Answer, type BoardShown, type GardenBoard, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
-import { sourcesOnly } from "../../../../../packages/protocol/test-support/garden-boards"
+import { ABOUT_NOTHING, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, RoleId, SayId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -24,14 +23,14 @@ import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentin
 import { FAKE_START, fakeWorld } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
-import { answerOf, boards, boardsShown, shownBoard } from "../../boards/index"
+import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
 import { draws } from "../../draws/index"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, LadderName, models, REST, type Ladder } from "../../models/index"
-import { loadedCatalogue, type Registry } from "../../registry/index"
+import { loadedCatalogue, toolkitsInUse, type Registry } from "../../registry/index"
 import { runs } from "../../runs/index"
 import { createDaemonRuntime } from "../../scope/daemon-runtime"
 import { pulse } from "../../serve/pulse"
@@ -243,8 +242,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
-  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => loadedCatalogue(registry.toolkits()), touched: changes.touch })
-  const listingOf = (garden: TendyId, board: GardenBoard): BoardShown => boardShownOf(board, loadedCatalogue(registry.toolkits()), (sources) => looking.readings(garden, sources))
+  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch })
+  const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))
   const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"

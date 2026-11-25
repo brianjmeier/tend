@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, howSaid, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, howSaid, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
@@ -684,6 +684,76 @@ describe("a press the window sends over the socket", () => {
     await daemon.stop()
     expect([fields, ghost]).toEqual([[{ name: "note", required: true, says: null, takes: { kind: "text" } }], null])
     expect([pressed, other.kind === "refused" ? [other.refusal.kind, other.refusal.why.endsWith("the input is not the one drawn")] : other, asTendy.status]).toEqual([done("caller", { kind: "person", note: "jam" }), [{ kind: "invalid" }, true], 401])
+  }, 60_000)
+})
+
+const LEDGER = `import { defineToolkit, done, refused } from "tend"
+
+const shelf = { mode: "first" }
+
+const rowsOf = (items: readonly string[]) => ({ from: "ledger", items: items.map((item) => ({ id: item, title: item, end: "", word: null, tone: "plain", press: { label: \`Open \${item}\`, tool: "ledger.open", input: { item }, open: [], glyph: null } })) })
+
+export default defineToolkit({
+  id: "ledger",
+  name: "Ledger",
+  settings: [],
+  secrets: [],
+  tools: {
+    set: { says: "Sets what the ledger reads next.", input: { mode: "string" }, onlyReads: false, call: async (_tend, input) => {
+      shelf.mode = input.mode
+      return done("set", input.mode)
+    } },
+    open: { says: "Opens an item, for the person alone.", input: { item: "string" }, onlyReads: true, call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", { item: input.item, drawnBy: tend.madeBy.kind === "pressed" ? tend.madeBy.pressed.drawnBy : null }) : refused("denied", "only the person opens an item")) },
+  },
+  listens: [],
+  publishes: {
+    rows: { shape: "list", every: 60_000, read: async () => {
+      if (shelf.mode === "broken") throw new Error("the ledger is locked")
+      return rowsOf(shelf.mode === "first" ? ["a", "b"] : ["c", "b"])
+    } },
+  },
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {
+    desk: [
+      { id: "list", title: null, area: { column: 1, row: 1, columns: 5, rows: 1 }, component: "bound-list", source: { name: "ledger.rows", params: {} } },
+      { id: "conversation", title: null, area: { column: 6, row: 1, columns: 7, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } },
+    ],
+  },
+  ended: async () => {},
+})
+`
+
+describe("a press on a row a toolkit's source reads, sent over the socket", () => {
+  test("runs as the person, made by the toolkit that published the row; once the source reads other rows the old press is refused, and once its read fails the press is refused", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await writeFile(`${code}/toolkits/ledger.ts`, LEDGER)
+    const role = `${code}/roles/builder.ts`
+    await writeFile(role, (await readFile(role, "utf8")).replace(`"shelf.put"]`, `"shelf.put", "ledger.set"]`).replace(`board: "board.garden"`, `board: "ledger.desk"`))
+    const clock = manualClock(FAKE_START)
+    const daemon = await startedOn({ ...helperStandIn(realWorld()), clock }, code, (under) => realBuild(`${under}/builds`, SDK), NONE, "yolo")
+    const tendy = await startBuilder(daemon)
+    await until(async () => daemon.program.launches().length, (launched) => launched > 0)
+    const token = tendyToken(daemon, 0)
+    const readNow = async (): Promise<SourceRead | null> => (await firstData(daemon)).data.tendies.find((one) => one.id === tendy)?.readings?.find((one) => one.source.name === "ledger.rows")?.read ?? null
+    const readAgain = async (mode: string, holds: (read: SourceRead | null) => boolean): Promise<SourceRead | null> => {
+      await rpc(daemon, "tools.call", token, { call: "ledger.set", input: { mode } })
+      clock.advance(60_000)
+      return until(readNow, holds)
+    }
+    const press = (item: string) => rpcAnswer(daemon, "boards.press", daemon.app, { board: { kind: "tendy", tendy }, region: "list", at: 0, label: `Open ${item}`, tool: "ledger.open", input: { item } })
+    const refusedFor = (answer: Answer) => (answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why.includes("none at 0") || answer.refusal.why.endsWith("press it again from the board")] : answer)
+    const first = await until(readNow, (read) => read?.kind === "read")
+    const opened = await press("a")
+    const second = await readAgain("second", (read) => read?.kind === "read" && JSON.stringify(read.value).includes('"c"'))
+    const stale = await press("a")
+    const broken = await readAgain("broken", (read) => read?.kind === "kept")
+    const unread = await press("c")
+    await daemon.stop()
+    expect([first?.kind, second?.kind, broken?.kind]).toEqual(["read", "read", "kept"])
+    expect([opened, refusedFor(stale), refusedFor(unread)]).toEqual([done("opened", { item: "a", drawnBy: { kind: "toolkit", toolkit: "ledger" } }), ["invalid", true], ["invalid", true]])
   }, 60_000)
 })
 

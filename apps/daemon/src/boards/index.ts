@@ -1,4 +1,5 @@
 import {
+  boardShownOf,
   CORE_SOURCES,
   decodeGardenBoard,
   decodeWith,
@@ -9,6 +10,7 @@ import {
   withProposal,
   type Answer,
   type BoardChanged,
+  type BoardShown,
   type BoardEdit,
   type Changed,
   type Decoder,
@@ -17,6 +19,7 @@ import {
   type Proposed,
   type Proposer,
   type Catalogue,
+  type Reading,
   type SourceBinding,
   type HeldToolkit,
   type ListenerRan,
@@ -30,7 +33,7 @@ import type { Code, Held as Holds } from "../../../../packages/tend/src/holding"
 import { sourceName, type ToolkitId } from "../../../../packages/tend/src/ids"
 import { componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
 import { nowAt, thrownWords, type World } from "../../../../packages/world/src/index"
-import { type Registry } from "../registry/index"
+import { loadedCatalogue, type Registry } from "../registry/index"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -101,6 +104,13 @@ export const catalogueOf = (registry: Registry, inUse: readonly ToolkitId[]): Ca
   },
   components: componentCatalogue(registry.toolkits()),
 })
+
+export type ShownOn = (garden: TendyId, board: GardenBoard) => BoardShown
+
+export const boardShownOn =
+  (registry: () => Registry, readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]): ShownOn =>
+  (garden, board) =>
+    boardShownOf(board, loadedCatalogue(registry().toolkits()), (sources) => readings(garden, sources))
 
 export const heldShown = (code: Pick<Code, "toolkit">, held: Holds, ran: readonly ListenerRan[], looking: Looking): TendyHolds => ({
   toolkits: [...new Set(held.why.map((one) => one.toolkit))].flatMap((id): readonly HeldToolkit[] => {
