@@ -334,9 +334,10 @@ fn table(rows: &[Row]) -> bool {
         let number = u8::try_from(at + 1).unwrap_or(0);
         let reached = rows.iter().filter(|row| row.line == number && row.outcome == Outcome::Reached).count();
         let blocked = rows.iter().filter(|row| row.line == number && row.outcome == Outcome::Blocked).count();
-        let green = reached == 0 && blocked > 0;
+        let framed = rows.iter().filter(|row| row.line == number && row.frame.is_some()).count();
+        let green = reached == 0 && blocked > 0 && framed > 0;
         sealed &= green;
-        println!("{number}. {line}: {} ({blocked} blocked, {reached} reached)", if green { "green" } else { "red" });
+        println!("{number}. {line}: {} ({blocked} blocked, {reached} reached, {framed} rows from a frame)", if green { "green" } else { "red" });
     }
     sealed
 }

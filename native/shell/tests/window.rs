@@ -100,3 +100,13 @@ fn the_window_stays_on_the_apps_own_page() {
         assert!(!own_page(&parsed(text)), "{text}");
     }
 }
+
+#[test]
+fn the_window_frames_nothing_but_a_pages_words_on_the_mac_and_on_the_phone() {
+    for config in ["tauri.conf.json", "tauri.ios.conf.json"] {
+        let read = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(config)).expect("the window's configuration");
+        let parsed: serde_json::Value = serde_json::from_str(&read).expect("configuration as JSON");
+        let policy = parsed["app"]["security"]["csp"].as_str().expect("a policy");
+        assert!(policy.split(';').any(|rule| rule.trim() == "frame-src 'none'"), "{config}: {policy}");
+    }
+}
