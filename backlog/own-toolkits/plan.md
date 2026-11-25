@@ -2171,7 +2171,7 @@ Added on 24 November, found while VAL-1 was built.
     It opens the shell's own window, hidden, under a scratch home, frames
     pages that attack each line of "Sealed means", and hears what gets
     out on a stand-in daemon, a localhost listener and a UDP socket. It
-    takes about twelve seconds and needs no person. A line is green only
+    takes about seventy seconds and needs no person. A line is green only
     when nothing got through and a frame reported on it. It is not part
     of `test:shell`: on a loaded Mac the window can take longer than the
     bed waits.
@@ -2203,19 +2203,47 @@ Added on 24 November, found while VAL-1 was built.
       its own scripts to its top page's policy, which a page written
       while Tend runs cannot have. So the seal is proven on a framing
       that cannot ship.
-    - The bed tests its own copy of the page policy, not the app's, and
-      only the Mac's window policy. Nothing ran on iOS.
+    - The bed tested its own copy of the page policy, not the app's,
+      and only the Mac's window policy. Both are mended: the page policy
+      is one file the app and the bed read
+      (`apps/app/src/regions/page-policy.json`), and the bed runs each
+      framing under the Mac's and the phone's window policy. Nothing ran
+      in iOS's own WebKit: the phone's policy was tried in the Mac's.
     - The removal of WebRTC is a list of names. A network API a later
       WebKit adds stays open until it is on the list.
-  - **Yours to rule:** how a page's own script is allowed to run. A
-    nonce Tend adds to each script (inline handlers such as `onclick`
-    would not run). Inline scripts allowed on the whole window (this
-    weakens the app's own page). Or a document the shell serves under a
-    scheme of its own with its own policy (Tauri counts such a scheme as
-    local, so one of the two locks on the bridge goes). Each changes
-    what the six lines mean, and the bed has to be green under the one
-    chosen, with the app's real page policy, on the Mac and on iOS,
-    before a page runs a script.
+  - **Ruled on 25 November: the nonce on the window.** Brian, on the
+    lean below: "agreed, I would heavily base this on something like
+    Docs / Artifacts." Stage two builds the nonce, and takes its shape
+    for what a page is and may do from how Claude's Artifacts and
+    document pages work: one sealed page of HTML, a written contract of
+    what it may load and call, and anything beyond drawing reached
+    through a capability the host grants, never the network. That
+    reading of his sentence is mine; stage two starts by writing the
+    contract down for him to read.
+  - **How a page's own script is allowed to run.** The
+    three ways were measured on the bed, each framing a page written
+    while Tend runs, with the app's own page policy, under the Mac's
+    and the phone's window policy. All six lines are green for each of
+    the three below. They differ in what they cost.
+
+    | Way | A page author can no longer write | The app's own page loses | Tend has to build |
+    |---|---|---|---|
+    | **A nonce on the window.** Tend makes one per load of the app's page, names it in the window's script policy, and writes it on each script of a page. | Inline handlers (`onclick`), `javascript:` links. `addEventListener` replaces them. | One nonce that every page can read. A page cannot touch the app's page, so it can use it only on scripts of its own. | The nonce, through Tauri's hook for the window's policy; the app writes it on a page's scripts. |
+    | **Inline scripts allowed on the whole window.** | Nothing. | Everything inline: a script, a handler or a `javascript:` link that reaches the app's own page runs. | A policy change, and turning off Tauri's own edits of the script policy, without which WebKit ignores the allowance. |
+    | **A document the shell serves under a scheme of its own,** with a policy the shell writes. | Nothing. | Nothing measured. | A page server in the shell that holds each page's words under an address nobody can guess. Tauri counts the scheme as local, so the bridge's second lock goes: with the frame script off, a call with a leaked key ran. The frame script becomes the only lock there. |
+
+    A fourth was tried and is not safe: a nonce named in the page's own
+    policy lets a script with that nonce load from any address, and it
+    reached the network.
+
+    My lean changed with the measurements, from the scheme to **the
+    nonce on the window**: the bridge keeps both locks, the app's page
+    gives up least, and nothing new runs in the shell. Its cost is that
+    an agent writing a page has to be told, in the words of the tool
+    that draws, that inline handlers do not run. Whichever you choose
+    has to be green in iOS's own WebKit before a page runs a script on
+    the phone, and that run needs a small phone app built round the
+    bed's pages: about a day, with no signing.
   - **Left:** a frame can still reach the clipboard, share, credentials,
     geolocation, notifications and speech recognition objects; none is a
     quiet way out, and each needs a look before scripts ship. A handler

@@ -471,7 +471,8 @@ you if policy cannot seal the frame, and it could not.
 | Z4 | The window reads only the status and the build of a daemon's health, and ignores the rest. | Reading every field strictly, as it did; or adding the new field as required, as the first fix did. | The strict read broke the update check on `main` the day the daemon gained a field, and the first fix would have refused your installed 0.1.2 daemon for lacking it, the one daemon an update most needs to see as older. The status word, the build's shape and the socket's place still say it is a Tend daemon. | `Health` in `native/shell/src/update_stager.rs`. |
 | Z5 | A seal line is green only when nothing got through and a frame reported on it. | Green on "nothing was heard" alone. | The reviewer stopped every frame from running and four lines still read green. | `table` in `native/shell/tests/seal.rs`. |
 | Z6 | The bed is a check of its own, `bun run test:seal`, named in `AGENTS.md` for a change to the window's policy, its navigation rule or the frame script. | Part of `bun run test:shell`. | It opens a window. On a Mac loaded with two other suites it once waited past its limit. The policy and the frame script ship today and only the bed guards them, so it has to be named somewhere a person changing them will read. `AGENTS.md` is yours: it is one line. | Remove the line. |
-| Z7 | Stage two waits on you. | Picking a framing and building on. | It is the plan's own stop, and the choice trades one protection for another: see "Yours to rule" in the block. My lean is the scheme of its own, because it gives a page a policy Tend writes instead of the window's, and I will have the three measured on the bed before you choose. | — |
+| Z7 | Stage two waits on you. | Picking a framing and building on. | It is the plan's own stop, and the choice trades one protection for another: see "Yours to rule" in the block. My lean was the scheme of its own. The three are measured now, and it changed to the nonce on the window: the bridge keeps both its locks and nothing new runs in the shell. The table is in the block. **You ruled it on 25 November: "agreed, I would heavily base this on something like Docs / Artifacts."** Stage two builds the nonce on the window and models a page on those. | — |
+| Z8 | The page's policy moved to one file that the app and the bed both read, and the bed now runs three framings under two window policies. Landed with no agent review. | Keeping the bed's own copy; or a review for it. | The reviewer of stage one named the copy as the bed's main weakness. The app draws the identical string and its frame test still pins it; the rest is the test bed. | `apps/app/src/regions/page-policy.json`. |
 
 ## The SDK reachable from your folder (SAVE-1, stage one)
 
@@ -507,8 +508,6 @@ each is reached:
 - Anything on the devbox beyond what you allowed: linking it from Tend
   Gardens, starting a Tendy there, handing it your folder.
 - Installing over, or touching, the daily Tend.
-- **How a page's own script is allowed to run** (PAGE-1, stage two). It
-  waits on you: see Z7 and the block's "Yours to rule".
 - **Plain `http` to a relay on your home network** (F38). Refused, as in
   the old app.
 - **One press, waiting now:** in Tend Gardens, Settings, "Refresh to
