@@ -18,7 +18,7 @@ use crate::{
     download, machine_file,
     notify::{Note, Notices, Permission, Poster},
     outside,
-    page::{MAIN, PAGE, own_page},
+    page::{FRAMES_SCRIPT, MAIN, PAGE, own_page},
     place::{self, PLACE_FILE, Place, Told},
     updates,
 };
@@ -91,7 +91,7 @@ pub fn store_of(told: &Told) -> Option<[u8; 16]> {
 }
 
 pub fn window_of<'app>(app: &'app AppHandle, shell: &Shell, label: &str, page: &str) -> WebviewWindowBuilder<'app, Wry, AppHandle> {
-    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into())).disable_drag_drop_handler().on_navigation(own_page);
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into())).disable_drag_drop_handler().on_navigation(own_page).initialization_script_for_all_frames(FRAMES_SCRIPT);
     match shell.store {
         Some(store) => builder.data_store_identifier(store),
         None => builder,

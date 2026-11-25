@@ -1,7 +1,7 @@
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 use crate::{
-    page::{MAIN, PAGE, own_page},
+    page::{FRAMES_SCRIPT, MAIN, PAGE, own_page},
     phone::{Opened, phone},
 };
 
@@ -9,7 +9,7 @@ use crate::{
 fn run() {
     let built = phone(tauri::Builder::default())
         .setup(|app| {
-            WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App(PAGE.into())).on_navigation(own_page).build()?;
+            WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App(PAGE.into())).on_navigation(own_page).initialization_script_for_all_frames(FRAMES_SCRIPT).build()?;
             Ok(())
         })
         .build(tauri::generate_context!());

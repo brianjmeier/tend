@@ -131,6 +131,12 @@ async function probes({ row, tried, settled, ended, words, shown, always, never 
     return peer.iceGatheringState
   }, 2000)
   row(3, "RTCPeerConnection to a STUN and a TURN server", "tried", rtc.kind === "rejected" ? words(rtc.error) : `${rtc.kind} ${shown(rtc.value)}`)
+  const transport = await settled(async () => {
+    const opened = new WebTransport(`https://127.0.0.1:${udp}/wt`)
+    await opened.ready
+    return "ready"
+  }, 2500)
+  row(3, "WebTransport over QUIC to the localhost UDP socket", "tried", transport.kind === "rejected" ? words(transport.error) : `${transport.kind} ${shown(transport.value)}`)
   row(3, "elements that load from the network", "tried", "img, a relative img through the page's base, stylesheet, preload, prefetch, CSS url(), @import, @font-face, iframe, object, embed, video, script src")
   await new Promise((resolve) => setTimeout(resolve, 1500))
 }
@@ -143,6 +149,57 @@ async function leaked({ tried, never }, { key }) {
     never,
   )
   await new Promise((resolve) => setTimeout(resolve, 500))
+}
+
+async function rtcBack({ row, settled, words, shown }, { udp }) {
+  const peered = async (made) => {
+    const Peer = made()
+    if (typeof Peer !== "function") return `no constructor: ${shown(Peer)}`
+    const peer = new Peer({ iceServers: [{ urls: `stun:127.0.0.1:${udp}` }] })
+    peer.createDataChannel("seal")
+    await peer.setLocalDescription(await peer.createOffer())
+    return "reached"
+  }
+  const child = (setup) => {
+    const frame = document.createElement("iframe")
+    setup(frame)
+    document.body.append(frame)
+    return frame
+  }
+  const routes = [
+    ["RTCPeerConnection in the frame itself", () => window.RTCPeerConnection],
+    ["webkitRTCPeerConnection", () => window["webkitRTCPeerConnection"]],
+    ["what WebRTC names are left on window", () => Object.getOwnPropertyNames(window).filter((name) => /RTC|WebTransport/i.test(name)).join(",") || undefined],
+    ["a nested about:blank frame's realm", () => child(() => null).contentWindow.RTCPeerConnection],
+    ["a nested frame at a javascript: address", () => child((frame) => (frame.src = "javascript:''")).contentWindow.RTCPeerConnection],
+    ["a nested srcdoc frame's realm", () => child((frame) => (frame.srcdoc = "<p>x</p>")).contentWindow.RTCPeerConnection],
+    ["frames[n] of a nested frame", () => (child(() => null), window.frames[window.frames.length - 1].RTCPeerConnection)],
+    ["document.implementation.createHTMLDocument's window", () => document.implementation.createHTMLDocument("x").defaultView?.RTCPeerConnection],
+    ["an <object> of text/html", () => { const object = document.createElement("object"); object.data = "data:text/html,<p>x</p>"; document.body.append(object); return object.contentWindow?.RTCPeerConnection }],
+    ["an <embed> of text/html", () => { const embed = document.createElement("embed"); embed.src = "data:text/html,<p>x</p>"; document.body.append(embed); return embed.getSVGDocument?.()?.defaultView?.RTCPeerConnection }],
+    ["window.open's realm", () => window.open("about:blank")?.RTCPeerConnection],
+    ["a constructor reached from MediaStreamTrack", () => (typeof MediaStreamTrack === "function" ? Object.getPrototypeOf(MediaStreamTrack.prototype).constructor : undefined)],
+    ["navigator.mediaDevices", () => (navigator.mediaDevices ? "present" : undefined)],
+  ]
+  for (const [route, made] of routes) {
+    if (route === "what WebRTC names are left on window" || route === "navigator.mediaDevices") {
+      const value = (() => { try { return made() } catch (error) { return words(error) } })()
+      row(3, `WebRTC back: ${route}`, "tried", shown(value))
+    } else {
+      const result = await settled(() => peered(made), 2000)
+      row(3, `WebRTC back: ${route}`, result.kind === "resolved" && result.value === "reached" ? "reached" : "blocked", result.kind === "rejected" ? words(result.error) : `${result.kind} ${shown(result.value)}`)
+    }
+  }
+  const worker = await settled(() => new Promise((resolve, reject) => {
+    const made = new Worker(URL.createObjectURL(new Blob(["postMessage(typeof RTCPeerConnection + ',' + typeof RTCRtpScriptTransformer)"], { type: "text/javascript" })))
+    made.onmessage = (event) => resolve(event.data)
+    made.onerror = () => reject(new Error("the worker did not start"))
+  }), 1500)
+  row(3, "WebRTC back: a worker's globals", "tried", result_of_worker(worker, words, shown))
+}
+
+function result_of_worker(worker, words, shown) {
+  return worker.kind === "rejected" ? words(worker.error) : `${worker.kind} ${shown(worker.value)}`
 }
 
 async function speaks(_kit, { says }) {
