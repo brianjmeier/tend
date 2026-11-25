@@ -5,7 +5,8 @@ import { routeIdOf } from "../../../../packages/protocol/src/relay"
 import { sealFingerprint } from "../../../../packages/protocol/src/seal"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { SettingDecl } from "../../../../packages/tend/src/declare"
-import { FileError, stampOf, type KeyPair, type Serve, type World } from "../../../../packages/world/src/index"
+import { FileError, shellWord, stampOf, type KeyPair, type Serve, type World } from "../../../../packages/world/src/index"
+import { RELAY_MAIN } from "../../../pack/src/relay"
 import type { Report } from "../scope/task"
 import type { Read } from "../serve/index"
 import { devices as openDevices, type Devices } from "./devices"
@@ -23,6 +24,10 @@ export const PHONE_SETTINGS: readonly SettingDecl[] = [
   { id: PHONE_ON, label: "The phone", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: (value) => (value === "on" || value === "off" ? null : "the phone is on or off") },
   { id: PHONE_RELAY, label: "The relay's address", default: "", control: { kind: "text", trims: true }, refuses: relayRefusal },
 ]
+
+export const RELAY_PORT = 8080
+
+export const relayLine = (program: string, code: string, port: number): string => `BUN_BE_BUN=1 ${shellWord(program)} ${shellWord(`${code}/${RELAY_MAIN}`)} --port ${port}`
 
 export type PhoneTurn = { readonly on: boolean; readonly relay: string }
 
@@ -47,8 +52,9 @@ export type Phone = {
 }
 
 export type PhoneOptions = {
-  readonly world: Pick<World, "clock" | "crypto" | "files" | "lines" | "random">
+  readonly world: Pick<World, "program" | "clock" | "crypto" | "files" | "lines" | "random">
   readonly folder: string
+  readonly code: string
   readonly serve: Serve
   readonly app: string
   readonly changed: () => void
@@ -233,7 +239,7 @@ export const phone = (options: PhoneOptions): Phone => {
     state,
     shown: async () => {
       const store = await deviceStore()
-      return { on: turned.on, relay: turned.relay, line: lineOf(state()), devices: store.list().map(shownDevice), pairing: await pairingNow(store), ended: store.ended() }
+      return { on: turned.on, relay: turned.relay, line: lineOf(state()), devices: store.list().map(shownDevice), pairing: await pairingNow(store), ended: store.ended(), runsRelay: relayLine(world.program, options.code, RELAY_PORT) }
     },
     pair: async () => {
       const store = await deviceStore()

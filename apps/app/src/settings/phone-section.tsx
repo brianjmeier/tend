@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+
+import README from "../../../relay/README.md?raw"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { SettingId, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { PHONE_ON_SETTING, PHONE_RELAY_SETTING, type Pairing, type PhoneShown } from "../../../../packages/protocol/src/phone"
-import { phoneView, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH, RELAY_RUN, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
+import { phoneView, RELAY_HTTPS, RELAY_REACH, RELAY_RUN, relayInstructions, type PhoneDeviceView, type PhonePairingView, type PhoneReading, type PhoneView, type RelayAdvice } from "../../../../packages/view/src/phone"
 import type { QrCode } from "../../../../packages/view/src/qr"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
+import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { useTimers } from "../kit/timers"
 import { noticeOf, outcomeOf } from "../outcome"
+import { Markdown } from "../transcript/markdown"
 import { Note } from "./note"
 import { PairingCode } from "./pairing-code"
 import { MARK, ROW } from "./row"
@@ -21,8 +25,6 @@ const QUIET_ZONE = 4
 
 export type Copy = { readonly kind: "clipboard"; readonly copy: (text: string) => Promise<void> } | { readonly kind: "none" }
 
-export type Opens = { readonly kind: "outside"; readonly open: (url: string) => void } | { readonly kind: "none" }
-
 export type PhoneCalls = {
   readonly state: () => Promise<PhoneShown | Refused | Waits>
   readonly write: (id: string, value: Json) => Promise<Answer | Refused | Waits>
@@ -30,17 +32,17 @@ export type PhoneCalls = {
   readonly revoke: (device: string) => Promise<Answer | Refused | Waits>
   readonly rekey: () => Promise<Answer | Refused | Waits>
   readonly copy: Copy
-  readonly opens: Opens
 }
 
-export const phoneCalls = (client: Client, machine: string, copy: Copy, opens: Opens): PhoneCalls => ({
+const INSTRUCTIONS = relayInstructions(README)
+
+export const phoneCalls = (client: Client, machine: string, copy: Copy): PhoneCalls => ({
   state: () => client.call("phone.state", { machine }),
   write: (id, value) => client.call("settings.writeOn", { machine, id: SettingId.spelled(id), path: [], value }),
   pair: () => client.call("phone.pair", { machine }),
   revoke: (device) => client.call("phone.revoke", { machine, device }),
   rekey: () => client.call("phone.rekey", { machine }),
   copy,
-  opens,
 })
 
 const usePhone = (read: () => Promise<PhoneShown | Refused | Waits>): { readonly reading: PhoneReading; readonly reread: () => Promise<void> } => {
@@ -180,36 +182,100 @@ function Rekey({ act, rekey }: { readonly act: (call: () => Promise<Answer | Ref
 
 const ADVICE = "m-0 break-words text-meta text-ink"
 
-function Instructions({ opens }: { readonly opens: Opens }) {
-  if (opens.kind === "none") return <p className="m-0 select-all break-all font-mono text-meta text-ink">{RELAY_INSTRUCTIONS}</p>
+function Instructions({ onClose }: { readonly onClose: () => void }) {
+  const root = useRef<HTMLDivElement | null>(null)
+  const trap = useOverlayFocus(root, "button", ALWAYS_RETURNS_FOCUS)
   return (
-    <Press kind="quiet" icon="external" onClick={() => opens.open(RELAY_INSTRUCTIONS)}>
-      How to run a relay
-    </Press>
-  )
-}
-
-function Advice({ advice, refused, opens }: { readonly advice: RelayAdvice | null; readonly refused: string | null; readonly opens: Opens }) {
-  const why = refused ?? (advice?.kind === "refused" ? advice.why : null)
-  if (why === null && advice === null) return null
-  return (
-    <div className="flex flex-col items-start gap-2 py-2">
-      {why === null ? (
-        <>
-          <p className={ADVICE}>{RELAY_REACH}</p>
-          <p className={ADVICE}>{RELAY_RUN}</p>
-          <code className="select-all rounded-press bg-card px-2 py-1 font-mono text-meta text-ink">{RELAY_COMMAND}</code>
-        </>
-      ) : (
-        <Note notice={{ words: why, tone: "error" }} />
-      )}
-      <p className={ADVICE}>{RELAY_HTTPS}</p>
-      <Instructions opens={opens} />
+    <div
+      ref={root}
+      tabIndex={-1}
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-scrim p-4"
+      onClick={onClose}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation()
+          onClose()
+          return
+        }
+        trap(event)
+      }}
+    >
+      <div role="dialog" aria-modal="true" aria-label="How to run a relay" data-relay-instructions="" className="flex max-h-[90dvh] w-full max-w-[720px] flex-col rounded-palette bg-surface shadow-pop" onClick={(event) => event.stopPropagation()}>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <strong className="text-pane-title text-ink">How to run a relay</strong>
+          <Press kind="quiet" icon="x" onClick={onClose}>
+            Close
+          </Press>
+        </div>
+        <div tabIndex={0} className="min-h-0 overflow-y-auto px-4 pb-4">
+          <Markdown text={INSTRUCTIONS} drawnIn="page" />
+        </div>
+      </div>
     </div>
   )
 }
 
-function Relay({ written, advice, opens, onSave }: { readonly written: string; readonly advice: RelayAdvice | null; readonly opens: Opens; readonly onSave: (relay: string) => Promise<string | null> }) {
+function HowTo() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Press kind="quiet" icon="read" onClick={() => setOpen(true)}>
+        How to run a relay
+      </Press>
+      {open ? <Instructions onClose={() => setOpen(false)} /> : null}
+    </>
+  )
+}
+
+function RunsRelay({ runs, copy }: { readonly runs: string; readonly copy: Copy }) {
+  const [said, setSaid] = useState<string | null>(null)
+  const [why, setWhy] = useState<string | null>(null)
+  const copied = (): void => {
+    if (copy.kind === "none") return
+    copy.copy(runs).then(
+      () => {
+        setWhy(null)
+        setSaid("Copied the line.")
+      },
+      () => setWhy("The clipboard refused."),
+    )
+  }
+  return (
+    <>
+      <code data-phone-runs="" className="block w-full select-all break-all rounded-press bg-card px-2 py-1 font-mono text-meta text-ink">
+        {runs}
+      </code>
+      {copy.kind === "clipboard" ? (
+        <Press kind="quiet" icon="copy" onClick={copied}>
+          Copy the line
+        </Press>
+      ) : null}
+      <Note notice={why === null ? null : { words: why, tone: "error" }} />
+      {why === null && said !== null ? <Note notice={{ words: said, tone: "info" }} /> : null}
+    </>
+  )
+}
+
+function Advice({ advice, refused, copy }: { readonly advice: RelayAdvice | null; readonly refused: string | null; readonly copy: Copy }) {
+  const why = refused ?? (advice?.kind === "refused" ? advice.why : null)
+  if (why === null && advice === null) return null
+  return (
+    <div className="flex flex-col items-start gap-2 py-2">
+      {why === null && advice?.kind === "unset" ? (
+        <>
+          <p className={ADVICE}>{RELAY_REACH}</p>
+          <p className={ADVICE}>{RELAY_RUN}</p>
+          <RunsRelay runs={advice.runs} copy={copy} />
+        </>
+      ) : null}
+      {why === null ? null : <Note notice={{ words: why, tone: "error" }} />}
+      <p className={ADVICE}>{RELAY_HTTPS}</p>
+      <HowTo />
+    </div>
+  )
+}
+
+function Relay({ written, advice, copy, onSave }: { readonly written: string; readonly advice: RelayAdvice | null; readonly copy: Copy; readonly onSave: (relay: string) => Promise<string | null> }) {
   const [draft, setDraft] = useState(written)
   const [refused, setRefused] = useState<string | null>(null)
   useEffect(() => setDraft(written), [written])
@@ -238,7 +304,7 @@ function Relay({ written, advice, opens, onSave }: { readonly written: string; r
           </Press>
         )}
       </div>
-      <Advice advice={advice} refused={refused} opens={opens} />
+      <Advice advice={advice} refused={refused} copy={copy} />
     </div>
   )
 }
@@ -290,7 +356,7 @@ export function PhoneSection({ calls, machine, now }: { readonly calls: PhoneCal
               {view.setting.on ? "Turn off" : "Turn on"}
             </Press>
           </div>
-          <Relay written={view.setting.relay} advice={view.relay} opens={calls.opens} onSave={saveRelay} />
+          <Relay written={view.setting.relay} advice={view.relay} copy={calls.copy} onSave={saveRelay} />
         </>
       )}
       {view.canPair ? (

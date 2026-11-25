@@ -26,3 +26,19 @@ export const SDK_FIXTURE: readonly string[] = [
 export const wholeSdk = async (files: Files, root: string): Promise<void> => {
   for (const path of SDK_FIXTURE) await files.writeAtomic(`${root}/${path}`, new TextEncoder().encode(`${path}\n`))
 }
+
+export const RELAY_CARRIED: readonly (readonly [string, string])[] = [
+  ["apps/relay/src/core.ts", 'import { decode } from "../../../packages/protocol/src/index"\nexport const core = decode\n'],
+  ["apps/relay/src/main.ts", 'import { realWorld } from "../../../packages/world/src/index"\nimport { startRelay } from "./program"\n'],
+  ["apps/relay/src/program.ts", 'import { core } from "./core.ts"\nimport { sleep } from "node:timers/promises"\nexport const startRelay = core\n'],
+]
+
+export const RELAY_LEFT: readonly (readonly [string, string])[] = [
+  ["apps/relay/src/worker.ts", 'import { core } from "./core"\nexport default core\n'],
+  ["apps/relay/src/core.test.ts", 'import { core } from "./core"\n'],
+  ["apps/relay/README.md", "# The Tend relay\n"],
+]
+
+export const wholeRelay = async (files: Files, root: string): Promise<void> => {
+  for (const [path, text] of [...RELAY_CARRIED, ...RELAY_LEFT]) await files.writeAtomic(`${root}/${path}`, new TextEncoder().encode(text))
+}

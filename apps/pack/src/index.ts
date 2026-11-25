@@ -2,6 +2,7 @@ import { BuildId, BUILD_GRAMMAR, buildOf } from "../../../packages/protocol/src/
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { handedOn, outputWords, succeeded, type Command, type Env, type Files, type Output, type Processes } from "../../../packages/world/src/index"
 import { sourceDigest } from "./digest"
+import { relayFilesIn } from "./relay"
 
 export type PackWorld = { readonly files: Files; readonly processes: Processes; readonly env: Env }
 
@@ -219,6 +220,17 @@ export const buildNamed = (version: string, digest: string, dirty: boolean): { r
 export const shippedFilesIn = async (files: Files, repo: string): Promise<readonly string[]> =>
   (await Promise.all(CODE_FOLDERS.map((folder) => filesUnder(files, `${repo}/${folder}`, (path) => !TEST.test(path))))).flat().map((path) => path.slice(repo.length + 1))
 
+export type Code = { readonly kind: "code"; readonly sdk: readonly string[]; readonly paths: readonly string[] } | { readonly kind: "refused"; readonly why: string }
+
+export const codeFilesIn = async (files: Files, repo: string): Promise<Code> => {
+  const sdk = await sdkFilesIn(files, repo)
+  if (sdk.kind === "refused") return sdk
+  const relay = await relayFilesIn(files, repo)
+  if (relay.kind === "refused") return relay
+  const paths = [...(await shippedFilesIn(files, repo)), ...sdk.paths]
+  return { kind: "code", sdk: sdk.paths, paths: [...paths, ...relay.paths.filter((path) => !paths.includes(path))] }
+}
+
 export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> => {
   const env = handedOn(world.env, HANDED_ON)
   const changed = await changedOf(world.processes, env, asked.repo)
@@ -230,11 +242,11 @@ export const planOf = async (world: PackWorld, asked: Asked): Promise<Planned> =
   if (named.kind === "refused") return named
   const build = named.build
   const at = `${asked.out}/${build}`
-  const carried = await sdkFilesIn(world.files, asked.repo)
-  if (carried.kind === "refused") return carried
-  const sdk = await digestOf(world.files, asked.repo, carried.paths)
+  const code = await codeFilesIn(world.files, asked.repo)
+  if (code.kind === "refused") return code
+  const sdk = await digestOf(world.files, asked.repo, code.sdk)
   const compiles = TARGETS.map(({ folder, target }) => ({ folder, command: daemonCompile(asked.repo, asked.bun, env, build, sdk, target, `${at}/${folder}/${PROGRAM}`) }))
-  const copies = [...(await shippedFilesIn(world.files, asked.repo)), ...carried.paths].map((path): Copy => ({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` }))
+  const copies = code.paths.map((path): Copy => ({ from: `${asked.repo}/${path}`, to: `${at}/code/${path}` }))
   return { kind: "planned", plan: { build, at, compiles, copies } }
 }
 

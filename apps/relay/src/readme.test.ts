@@ -5,7 +5,11 @@ import { resolve } from "node:path"
 import { ROUTE_FRAME_BOUND, ROUTE_PIPES_PER_ROUTE, ROUTE_UNADMITTED_PIPES, type RouteControl } from "../../../packages/protocol/src/relay"
 import { SEAL_STEP_ABOVE, SEAL_STEPS, SEAL_TAG_BYTES } from "../../../packages/protocol/src/seal"
 import { realWorld } from "../../../packages/world/src/real"
-import { phoneView, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH } from "../../../packages/view/src/phone"
+import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_REACH, RELAY_SHOWN, relayInstructions } from "../../../packages/view/src/phone"
+import { installForHome } from "../../../packages/world/src/install"
+import { daemonArguments } from "../../install/src/index"
+import { RELAY_MAIN } from "../../pack/src/relay"
+import { RELAY_PORT, relayLine } from "../../daemon/src/phone/index"
 import type { PhoneLine } from "../../../packages/protocol/src/phone"
 import { LINK_LADDER_MS, LINK_PING_MS } from "../../daemon/src/phone/link"
 import { TOLD } from "../../daemon/src/phone/told"
@@ -68,7 +72,7 @@ test("the settings' words the README quotes are the ones Tend shows", async () =
   const text = await readme()
   const shown = (line: PhoneLine, paired: number): string => {
     const devices = Array.from({ length: paired }, (_, at) => ({ id: `d-${at}`, name: "a phone", paired: "2026-11-24T09:00:00.000Z", seen: "2026-11-24T09:00:00.000Z" }))
-    return phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line, devices, pairing: null, ended: null } }, Date.parse("2026-11-24T09:00:00.000Z")).words
+    return phoneView({ kind: "read", shown: { on: true, relay: "https://relay.example.com", line, devices, pairing: null, ended: null, runsRelay: "" } }, Date.parse("2026-11-24T09:00:00.000Z")).words
   }
   const words = [
     shown({ kind: "up" }, 0),
@@ -106,10 +110,27 @@ test("each host answers its health as the README says", async () => {
   ])
 })
 
-test("what the phone's settings quote from these instructions is here: no relay run for you, the one command, https only and its two ways, and the address they open is this file's", async () => {
-  const text = await readme()
-  const own = sectionOf(text, "Run your own")
-  const https = own.slice(own.indexOf("Two ways to put `https` in front"))
+test("what the phone's settings say is here: no relay run for you, https only, and the two ways to put it in front", async () => {
+  const own = sectionOf(await readme(), "Run your own")
+  const https = own.slice(own.indexOf("### Put https in front"))
   const quoted = [RELAY_REACH.slice(RELAY_REACH.indexOf("Tend runs")), RELAY_HTTPS.slice(0, RELAY_HTTPS.indexOf(","))]
-  expect([quoted.filter((said) => !own.includes(said)), own.includes(`${RELAY_COMMAND}\n`) || own.includes(`${RELAY_COMMAND} `), ["Tailscale", "Caddy"].filter((way) => !RELAY_HTTPS.includes(way) || !https.includes(way)), RELAY_INSTRUCTIONS.endsWith("/apps/relay/README.md")]).toEqual([[], true, [], true])
+  expect([quoted.filter((said) => !own.includes(said)), ["Tailscale", "Caddy"].filter((way) => !RELAY_HTTPS.includes(way) || !https.includes(way))]).toEqual([[], []])
+})
+
+test("a computer of your own leads with the line the app gives, the installed Mac app's own, and keeps the line from a copy of the repository, which runs the same main file", async () => {
+  const own = (await Bun.file(README).text()).split("### A computer of your own")[1] ?? ""
+  const placed = installForHome("/Users/you", "macos")
+  const mac = placed.kind === "placed" ? daemonArguments("/Applications/Tend.app", placed.install) : []
+  const app = relayLine(mac[0]!, mac[4]!, RELAY_PORT)
+  const scripts = ((await Bun.file(resolve(REPOSITORY, "package.json")).json()) as { readonly scripts: Readonly<Record<string, string>> }).scripts
+  const fromRepository = `bun run relay --port ${RELAY_PORT}`
+  expect([own.indexOf(`\n${app}\n`) > 0, own.indexOf(`\n${app}\n`) < own.indexOf(`\n${fromRepository}\n`), scripts.relay]).toEqual([true, true, `bun ${RELAY_MAIN}`])
+})
+
+test("the instructions the app shows are this file's: each section it names is here and says something, and the routes it leaves out are here under the names it gives", async () => {
+  const text = await Bun.file(README).text()
+  const shown = relayInstructions(text)
+  const said = RELAY_SHOWN.map((heading) => shown.split(`## ${heading}\n`)[1]?.split("\n## ")[0]?.trim().length ?? 0)
+  const named = [...RELAY_ELSEWHERE.matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? "")
+  expect([said.filter((length) => length < 200), named.filter((heading) => !text.includes(`### ${heading}\n`)), named.length, shown.includes("bun run relay")]).toEqual([[], [], 2, false])
 })

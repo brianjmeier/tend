@@ -675,7 +675,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const why = updating.fence()
     return why === null ? start() : refused("invalid", why)
   }
-  const phoneHere = phone({ world, folder: `${under}/phone`, serve: (arrived) => door(arrived), app, changed: () => changes.touch(), report })
+  const phoneHere = phone({ world, folder: `${under}/phone`, code: sdk, serve: (arrived) => door(arrived), app, changed: () => changes.touch(), report })
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
       reading("roles.words", "app", async (input) => {

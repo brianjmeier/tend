@@ -8,9 +8,12 @@ import type { Answer, Json } from "../../../../packages/protocol/src/index"
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../../../packages/protocol/src/phone"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
-import { PhoneSection, type Copy, type Opens, type PhoneCalls } from "./phone-section"
+import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import { PhoneSection, phoneCalls, type Copy, type PhoneCalls } from "./phone-section"
 import { RELAY_IN_THE_CLEAR } from "../../../../packages/protocol/src/phone"
-import { RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH, RELAY_RUN } from "../../../../packages/view/src/phone"
+import { RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_REACH, RELAY_RUN, RELAY_SHOWN } from "../../../../packages/view/src/phone"
+import { WordsContext, type Words } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 
 afterEach(cleanup)
 
@@ -20,11 +23,11 @@ const PHONE: PhoneDevice = { id: "devicefingerprintabcdefghijklmno", name: "Bria
 
 const done = (said: string): Answer => ({ kind: "done", done: { [said]: true } as never })
 
-const opened: string[] = []
-const OUTSIDE: Opens = { kind: "outside", open: (url) => void opened.push(url) }
+const HERE = "BUN_BE_BUN=1 '/Applications/Tend.app/Contents/MacOS/tend-daemon' '/Applications/Tend.app/Contents/Resources/code/apps/relay/src/main.ts' --port 8080"
+const DEVBOX = "BUN_BE_BUN=1 '/home/someone/.local/lib/dev.tend/0.1.3+abc/tend-daemon' '/home/someone/.local/lib/dev.tend/0.1.3+abc/code/apps/relay/src/main.ts' --port 8080"
 
 const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy, relay = "http://127.0.0.1:8787") => {
-  let shown: PhoneShown = { on: line.kind !== "off", relay, line, devices, pairing: null, ended: null }
+  let shown: PhoneShown = { on: line.kind !== "off", relay, line, devices, pairing: null, ended: null, runsRelay: HERE }
   const sent: string[] = []
   const calls: PhoneCalls = {
     state: async () => shown,
@@ -50,7 +53,6 @@ const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy,
       return done("rekeyed")
     },
     copy,
-    opens: OUTSIDE,
   }
   return { calls, sent }
 }
@@ -58,12 +60,18 @@ const keptPhone = (line: PhoneLine, devices: readonly PhoneDevice[], copy: Copy,
 const copied: string[] = []
 const CLIPBOARD: Copy = { kind: "clipboard", copy: async (text) => void copied.push(text) }
 
-const shownWith = async (calls: PhoneCalls) =>
+const opened: string[] = []
+
+const WORDS: Words = { open: (url) => void opened.push(url), copy: async (text) => void copied.push(text), file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
+
+const shownWith = async (calls: PhoneCalls, machine = "local") =>
   act(async () =>
     render(
-      <TimersContext.Provider value={manualClock(NOW)}>
-        <PhoneSection calls={calls} machine="local" now={NOW} />
-      </TimersContext.Provider>,
+      <WordsContext.Provider value={WORDS}>
+        <TimersContext.Provider value={manualClock(NOW)}>
+          <PhoneSection calls={calls} machine={machine} now={NOW} />
+        </TimersContext.Provider>
+      </WordsContext.Provider>,
     ),
   )
 
@@ -87,13 +95,50 @@ describe("the phone under a machine in settings", () => {
     expect([view.getByText("No relay is set.").textContent, sent]).toEqual(["No relay is set.", ['write phone.relay "https://relay.example"']])
   })
 
-  test("with no relay written, beside the address it says a phone reaches the machine through a relay that Tend does not run, the one command that starts one, https only, and one press opens the full instructions", async () => {
+  test("with no relay written, beside the address it says a phone reaches the machine through a relay that Tend does not run, the line the machine answered that runs one there with nothing else installed, to select and copy, and https only", async () => {
     const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
     const view = await shownWith(calls)
     const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
-    const said = [RELAY_REACH, RELAY_RUN, RELAY_COMMAND, RELAY_HTTPS].map((words) => relay.getByText(words).textContent)
-    await press(relay.getByRole("button", { name: "How to run a relay" }))
-    expect([said, view.getAllByText("No relay is set.").length, opened.at(-1)]).toEqual([[RELAY_REACH, RELAY_RUN, RELAY_COMMAND, RELAY_HTTPS], 1, RELAY_INSTRUCTIONS])
+    const said = [RELAY_REACH, RELAY_RUN, RELAY_HTTPS].map((words) => relay.getByText(words).textContent)
+    const line = view.container.querySelector("[data-phone-runs]")
+    await press(relay.getByRole("button", { name: "Copy the line" }))
+    expect([said, line?.textContent, line?.className.includes("select-all"), copied.at(-1), relay.getByText("Copied the line.").textContent, view.getAllByText("No relay is set.").length, view.container.textContent?.includes("repository")]).toEqual([
+      [RELAY_REACH, RELAY_RUN, RELAY_HTTPS],
+      HERE,
+      true,
+      HERE,
+      "Copied the line.",
+      1,
+      false,
+    ])
+  })
+
+  test("the line is the one the machine the section is about answered: under a linked machine, that machine's own", async () => {
+    const shownOn = (machine: string): PhoneShown => ({ on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, runsRelay: machine === "devbox" ? DEVBOX : HERE })
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "phone.state": (input) => answered(shownOn(input.machine)) } })
+    const here = await shownWith(phoneCalls(client, "local", CLIPBOARD), "local")
+    const local = here.container.querySelector("[data-phone-runs]")?.textContent
+    cleanup()
+    const there = await shownWith(phoneCalls(client, "devbox", CLIPBOARD), "devbox")
+    expect([local, there.container.querySelector("[data-phone-runs]")?.textContent, client.calls.filter((one) => one.name === "phone.state").map((one) => one.input)]).toEqual([HERE, DEVBOX, [{ machine: "local" }, { machine: "devbox" }]])
+  })
+
+  test("How to run a relay opens the instructions inside the app, the README's own sections and where the routes that need the repository are, opens nothing outside, and closes", async () => {
+    const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
+    const view = await shownWith(calls)
+    const before = opened.length
+    await press(within(view.container.querySelector("[data-phone-relay]") as HTMLElement).getByRole("button", { name: "How to run a relay" }))
+    const sheet = within(view.getByRole("dialog", { name: "How to run a relay" }))
+    const headings = sheet.getAllByRole("heading").map((one) => one.textContent)
+    const shown = [headings.filter((heading) => RELAY_SHOWN.some((one) => heading === one)), sheet.getByText(RELAY_ELSEWHERE).textContent, sheet.getByText("tailscale serve --bg 8080").textContent, opened.length - before]
+    await press(sheet.getByRole("button", { name: "Close" }))
+    expect([shown, view.queryByRole("dialog")]).toEqual([[[...RELAY_SHOWN], RELAY_ELSEWHERE, "tailscale serve --bg 8080", 0], null])
+  })
+
+  test("with a relay written and dialled, nothing about running one is shown: no line, no press", async () => {
+    const { calls } = keptPhone({ kind: "up" }, [], CLIPBOARD, "https://relay.example")
+    const view = await shownWith(calls)
+    expect([view.container.querySelector("[data-phone-runs]"), view.queryByText(RELAY_RUN), view.queryByText(RELAY_REACH), view.queryByRole("button", { name: "How to run a relay" }), view.getByText("Waiting for a phone.").textContent]).toEqual([null, null, null, null, "Waiting for a phone."])
   })
 
   test("off with no relay written, it says the phone is off, and the relay's advice is still there to follow", async () => {
@@ -121,11 +166,10 @@ describe("the phone under a machine in settings", () => {
     expect([relay.getByRole("alert").textContent, relay.getByText(RELAY_HTTPS).textContent, view.getAllByText(words).length]).toEqual([words, RELAY_HTTPS, 1])
   })
 
-  test("with nothing to open the instructions with, their address is there to copy instead of a press", async () => {
-    const { calls } = keptPhone({ kind: "no-relay" }, [], CLIPBOARD, "")
-    const view = await shownWith({ ...calls, opens: { kind: "none" } })
-    const relay = within(view.container.querySelector("[data-phone-relay]") as HTMLElement)
-    expect([relay.queryByRole("button", { name: "How to run a relay" }), relay.getByText(RELAY_INSTRUCTIONS).textContent]).toEqual([null, RELAY_INSTRUCTIONS])
+  test("with no clipboard handed in, the relay's line is still there to select, and no copy is offered", async () => {
+    const { calls } = keptPhone({ kind: "no-relay" }, [], { kind: "none" }, "")
+    const view = await shownWith(calls)
+    expect([view.container.querySelector("[data-phone-runs]")?.textContent, view.queryByRole("button", { name: "Copy the line" })]).toEqual([HERE, null])
   })
 
   test("pairing shows a code to scan, the code, the link, how long it works, and copies the link", async () => {

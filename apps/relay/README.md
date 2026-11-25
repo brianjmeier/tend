@@ -68,7 +68,11 @@ changes one bit of a frame, drops one, sends one twice or swaps two breaks the
 line at that frame, and nothing of it is served. A phone's proof is signed for
 one sealed line, so a relay cannot reuse it on another.
 
-The tests that hold this:
+A relay can refuse to carry a line, or drop it. Choose a relay you trust to
+stay up, not one you trust to keep secrets.
+
+### The tests that hold this
+
 
 - `apps/daemon/src/phone/relay-reads-nothing.test.ts` records every address a
   daemon or a phone dials and every frame a relay carries, on both doors. It
@@ -87,9 +91,6 @@ The tests that hold this:
   daemon's own keys", holds the proof to its line.
 - `packages/protocol/src/seal.test.ts`, "a welcome from another daemon, even a
   well-formed one, does not finish", holds the phone to its daemon.
-
-A relay can refuse to carry a line, or drop it. Choose a relay you trust to
-stay up, not one you trust to keep secrets.
 
 ## What each host keeps
 
@@ -144,15 +145,27 @@ front of it, both below.
 
 ### A computer of your own
 
-You need your copy of Tend's repository and Bun 1.4.2 or newer, and nothing
-else installed:
+Tend carries the relay, so on any computer where Tend runs, the relay runs
+with nothing else installed. In Tend's settings, under the computer that
+should run it, **The phone** shows the line that does, to copy: Tend's own
+program in Bun's mode, the relay it carries, and a port. On a Mac with Tend in
+`/Applications` it is:
 
 ```sh
-git clone <your copy of Tend's repository> tend && cd tend
+BUN_BE_BUN=1 '/Applications/Tend.app/Contents/MacOS/tend-daemon' '/Applications/Tend.app/Contents/Resources/code/apps/relay/src/main.ts' --port 8080
+```
+
+On a computer Tend links, the line names the build of Tend it runs, so copy it
+again after an update.
+
+With a copy of Tend's repository and Bun 1.4.2 or newer, the same relay runs
+from the repository's root:
+
+```sh
 bun run relay --port 8080
 ```
 
-It says `tend relay: listening on http://127.0.0.1:8080`, and it listens on
+Either way it says `tend relay: listening on http://127.0.0.1:8080`, and it listens on
 this computer only. In Tend, write the address it printed, exactly:
 `http://127.0.0.1:8080`. The relay checks a daemon's claim against that
 address, so `http://localhost:8080` is refused with "the claim does not own
@@ -173,6 +186,8 @@ can the iOS simulator on a Mac. A phone cannot. It reaches a relay only over
 The relay's address is a host with no path, such as
 `https://relay.example.com`, so the relay sits at the root of its host.
 
+### Put https in front
+
 **`--public-url`** is the address that phones and daemons use to reach the
 relay. A daemon signs its claim of a route for the address it dialled, and the
 relay checks the claim against its own address: the `--public-url` when one is
@@ -185,13 +200,14 @@ this computer dials, such as a container published on `127.0.0.1`. A relay
 told to listen beyond this computer (`--host 0.0.0.0`) refuses to start
 without one.
 
-Two ways to put `https` in front:
+There are two ways to put `https` in front.
 
 **A private network that hands out certificates.** With Tailscale, on a
-computer of your tailnet, with HTTPS certificates turned on for the tailnet:
+computer of your tailnet, with HTTPS certificates turned on for the tailnet,
+run the relay's line with `--public-url https://<computer>.<tailnet>.ts.net`
+at its end, then:
 
 ```sh
-bun run relay --port 8080 --public-url https://<computer>.<tailnet>.ts.net
 tailscale serve --bg 8080
 ```
 
@@ -209,8 +225,10 @@ relay.example.com
 reverse_proxy 127.0.0.1:8080
 ```
 
+Run the relay's line with `--public-url https://relay.example.com` at its end,
+then, in the folder of the `Caddyfile`:
+
 ```sh
-bun run relay --port 8080 --public-url https://relay.example.com
 caddy run
 ```
 

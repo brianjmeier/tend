@@ -14,17 +14,47 @@ export type PhoneDeviceView = { readonly id: string; readonly name: string; read
 
 export type PhoneSwitch = { readonly on: boolean; readonly relay: string }
 
-export type RelayAdvice = { readonly kind: "unset" } | { readonly kind: "refused"; readonly why: string }
+export type RelayAdvice = { readonly kind: "unset"; readonly runs: string } | { readonly kind: "refused"; readonly why: string }
 
 export const RELAY_REACH = "A phone reaches this machine through a relay. Tend runs no relay for you."
 
-export const RELAY_RUN = "Run one on a computer of your own, from a copy of Tend's repository:"
-
-export const RELAY_COMMAND = "bun run relay --port 8080"
+export const RELAY_RUN = "This line runs one on this machine, with nothing else to install:"
 
 export const RELAY_HTTPS = "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it."
 
-export const RELAY_INSTRUCTIONS = "https://github.com/brianjmeier/tend/blob/main/apps/relay/README.md"
+export const RELAY_SHOWN = ["Put https in front", "What a relay can see, and what it cannot", "Point Tend at it"] as const
+
+export const RELAY_ELSEWHERE = 'A container host and Cloudflare run the relay from a copy of Tend\'s repository: their steps are under "Any container host" and "Cloudflare" in its apps/relay/README.md.'
+
+type ReadmeLine = { readonly text: string; readonly heading: string | null }
+
+const FENCE = "```"
+
+const HEADING = /^#+ (.*)$/
+
+const readmeLines = (readme: string): readonly ReadmeLine[] => {
+  const lines: ReadmeLine[] = []
+  let fenced = false
+  for (const text of readme.split("\n")) {
+    const heading = fenced || text.startsWith(FENCE) ? null : HEADING.exec(text)
+    if (text.startsWith(FENCE)) fenced = !fenced
+    lines.push({ text, heading: heading === null ? null : heading[1]! })
+  }
+  return lines
+}
+
+const sectionOf = (lines: readonly ReadmeLine[], heading: string): readonly string[] => {
+  const start = lines.findIndex((line) => line.heading === heading)
+  if (start === -1) return []
+  const after = lines.slice(start + 1)
+  const end = after.findIndex((line) => line.heading !== null)
+  return [`## ${heading}`, ...(end === -1 ? after : after.slice(0, end)).map((line) => line.text)]
+}
+
+export const relayInstructions = (readme: string): string => {
+  const lines = readmeLines(readme)
+  return [...RELAY_SHOWN.flatMap((heading) => sectionOf(lines, heading)), RELAY_ELSEWHERE].join("\n")
+}
 
 export type PhoneView = {
   readonly tone: PhoneTone
@@ -58,7 +88,7 @@ const lineWords = (line: PhoneLine, paired: number): { readonly tone: PhoneTone;
 }
 
 const relayAdvice = (shown: PhoneShown, words: string): RelayAdvice | null => {
-  if (shown.relay === "") return { kind: "unset" }
+  if (shown.relay === "") return { kind: "unset", runs: shown.runsRelay }
   return shown.line.kind === "unusable-relay" ? { kind: "refused", why: words } : null
 }
 

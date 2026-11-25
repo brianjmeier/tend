@@ -47,7 +47,7 @@ import { daemonStop, STOP_GRACE_MS } from "./scope/stop"
 import { fakeSecretStore } from "./settings/fake"
 import { relayInProcess } from "../../relay/test-support/recording"
 import { sealedClient } from "./phone/test-support/phone"
-import { UNPAIRS_ITSELF } from "./phone/index"
+import { RELAY_PORT, relayLine, UNPAIRS_ITSELF } from "./phone/index"
 import { startRelay } from "../../relay/src/program"
 import type { SecretStore } from "./settings/index"
 import { fakeOAuthMcpServer, type FakeOAuthMcpServer, type FakeTool } from "./mcp-proxy/fake-server"
@@ -398,7 +398,7 @@ describe("the composed daemon, over its socket", () => {
     expect([asked.map((answer) => answer.status), shown.status, shown.body, unpaired.body]).toEqual([
       [401, 401, 401, 401, 401, 401],
       200,
-      { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null },
+      { on: false, relay: "", line: { kind: "off" }, devices: [], pairing: null, ended: null, runsRelay: relayLine(realWorld().program, ROOT, RELAY_PORT) },
       { kind: "refused", refusal: { kind: { kind: "invalid" }, why: UNPAIRS_ITSELF } },
     ])
   })

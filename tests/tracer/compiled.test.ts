@@ -9,6 +9,8 @@ import { startedBy, type Answer, type RoleInfo, type TendyLine, type TranscriptP
 import { installUnder } from "../../packages/world/src/install"
 import { realWorld } from "../../packages/world/src/real"
 import { programmed, sender, standingIn, type Sent, waiting, type Waiting } from "./daemon"
+import { RELAY_PORT, relayLine } from "../../apps/daemon/src/phone/index"
+import { freePort, relayRun, type RelayRun } from "./relay-run"
 
 const REPO = resolve(import.meta.dir, "../..")
 const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
@@ -30,6 +32,9 @@ type Seen = {
   readonly exit: number
   readonly left: readonly string[]
   readonly linux: { readonly bytes: number; readonly sha256: string; readonly kind: string }
+  readonly runsRelay: string
+  readonly relay: RelayRun
+  readonly relayPort: number
 }
 
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false)
@@ -134,6 +139,10 @@ const ran = async (root: string): Promise<Seen> => {
     const letters = async (): Promise<readonly string[]> => (await rowsOf(builder)).flatMap((row) => (row.kind === "mail" && row.words.includes(HEARD) ? [row.words] : []))
     const heard = await waits.until("the isolate's letter", letters, (seen) => seen.length > 0)
 
+    const runsRelay = ((await rpc("phone.state", app, { machine: "local" })).body as { readonly runsRelay: string }).runsRelay
+    const relayPort = freePort()
+    const relay = await relayRun(relayLine(`${work}/${PROGRAM}`, `${work}/code`, relayPort), relayPort, home)
+
     daemon.kill("SIGTERM")
     const exit = await daemon.exited
     const linux = packed.kind === "packed" ? await readFile(`${packed.at}/linux-x64/${PROGRAM}`) : new Uint8Array()
@@ -151,6 +160,9 @@ const ran = async (root: string): Promise<Seen> => {
       exit,
       left: await settledProcesses(root),
       linux: { bytes: linux.length, sha256: sha256Of(linux), kind: Bun.spawnSync(["file", "-b", `${packed.kind === "packed" ? packed.at : ""}/linux-x64/${PROGRAM}`]).stdout.toString() },
+      runsRelay,
+      relay,
+      relayPort,
     }
   } finally {
     daemon.kill("SIGKILL")
@@ -193,6 +205,11 @@ describe("the tracer: the one compiled file, copied away from the checkout, runs
   test("a listener's code runs in the isolated child the compiled file starts, calls a tool from there, and its letter reaches the Builder", () => {
     expect(seen.listening).toMatchObject({ status: 200, body: { kind: "done" } })
     expect(seen.letters.length >= 1).toBe(true)
+  })
+
+  test("the relay's line it answers is its own file in Bun's mode and the relay its code folder carries, and that line, with only /usr/bin and /bin on the PATH, runs the relay", () => {
+    expect(seen.runsRelay).toBe(relayLine(`${seen.work}/${PROGRAM}`, `${seen.work}/code`, RELAY_PORT))
+    expect([seen.relay.said, seen.relay.health, seen.relay.exit, seen.relay.after]).toEqual([`tend relay: listening on http://127.0.0.1:${seen.relayPort}`, '{"relay":"tend","routes":0}', 0, "no answer"])
   })
 
   test("it stops on SIGTERM with nothing of it left running", () => {

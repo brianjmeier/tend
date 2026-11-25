@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test"
 
 import type { CodeEnded, PhoneDevice, PhoneLine, PhoneShown } from "../../protocol/src/phone"
-import { phoneView, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS, RELAY_REACH, RELAY_RUN } from "./phone"
+import { phoneView, RELAY_ELSEWHERE, RELAY_HTTPS, RELAY_REACH, RELAY_RUN, RELAY_SHOWN, relayInstructions } from "./phone"
 
 const NOW = Date.parse("2026-11-23T10:00:00.000Z")
 const RELAY = "http://127.0.0.1:8787"
 const LINK = "tend://pair?relay=http%3A%2F%2F127.0.0.1%3A8787&route=abcdefghijklmnopqrstuvwxyz&code=ABCD2345&seal=abcdefghijklmnopqrstuvwxyz234567"
 
-const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null, ended: null })
+const RUNS = "BUN_BE_BUN=1 '/opt/tend/tend-daemon' '/opt/tend/code/apps/relay/src/main.ts' --port 8080"
+
+const shown = (line: PhoneLine, devices: readonly PhoneDevice[] = [], on = true): PhoneShown => ({ on, relay: RELAY, line, devices, pairing: null, ended: null, runsRelay: RUNS })
 
 const DEVICE: PhoneDevice = { id: "devicefingerprintabcdefghijklmno", name: "Brian's phone", paired: "2026-11-21T10:00:00.000Z", seen: "2026-11-23T09:57:00.000Z" }
 
@@ -45,16 +47,14 @@ describe("the phone, as a machine's settings say it", () => {
     ])
   })
 
-  test("with no relay written, on or off, it says how a phone reaches the machine, that Tend runs no relay, the one command that starts one, and where the full instructions are", () => {
+  test("with no relay written, on or off, it says how a phone reaches the machine, that Tend runs no relay, the line the machine answers that runs one there, and https only", () => {
     const unset = (on: boolean) => phoneView({ kind: "read", shown: { ...shown(on ? { kind: "no-relay" } : { kind: "off" }, [], on), relay: "" } }, NOW).relay
-    expect([unset(true), unset(false), RELAY_REACH, RELAY_RUN, RELAY_COMMAND, RELAY_HTTPS, RELAY_INSTRUCTIONS]).toEqual([
-      { kind: "unset" },
-      { kind: "unset" },
+    expect([unset(true), unset(false), RELAY_REACH, RELAY_RUN, RELAY_HTTPS]).toEqual([
+      { kind: "unset", runs: RUNS },
+      { kind: "unset", runs: RUNS },
       "A phone reaches this machine through a relay. Tend runs no relay for you.",
-      "Run one on a computer of your own, from a copy of Tend's repository:",
-      "bun run relay --port 8080",
+      "This line runs one on this machine, with nothing else to install:",
       "A phone reaches a relay only over https, so put Tailscale or Caddy in front of it.",
-      "https://github.com/brianjmeier/tend/blob/main/apps/relay/README.md",
     ])
   })
 
@@ -121,5 +121,49 @@ describe("the phone, as a machine's settings say it", () => {
     const pairing = { code: "ABCD2345", link: `${LINK}&relay=${"x".repeat(120)}`, ends: "2026-11-23T10:01:00.000Z" }
     const view = phoneView({ kind: "read", shown: { ...shown({ kind: "up" }), pairing } }, NOW).pairing
     expect([view?.scan, view?.ends]).toEqual([{ kind: "too-long" }, "The code works for 1 more minute."])
+  })
+})
+
+describe("the instructions for running a relay, as the app shows them", () => {
+  const README = [
+    "# The relay",
+    "",
+    "## Point Tend at it",
+    "",
+    "Write the address.",
+    "",
+    "## What a relay can see, and what it cannot",
+    "",
+    "Its length.",
+    "",
+    "```sh",
+    "# a comment, not a heading",
+    "```",
+    "",
+    "### The tests that hold this",
+    "",
+    "- a test",
+    "",
+    "## Run your own",
+    "",
+    "### Put https in front",
+    "",
+    "**Tailscale.**",
+    "",
+    "### Cloudflare",
+    "",
+    "Deploy it.",
+    "",
+  ].join("\n")
+
+  test("they are the README's sections the app names, in the app's order, each under a heading of one size, each ending at the next heading of any size; then where the routes that need the repository are", () => {
+    expect([RELAY_SHOWN, relayInstructions(README)]).toEqual([
+      ["Put https in front", "What a relay can see, and what it cannot", "Point Tend at it"],
+      ["## Put https in front", "", "**Tailscale.**", "", "## What a relay can see, and what it cannot", "", "Its length.", "", "```sh", "# a comment, not a heading", "```", "", "## Point Tend at it", "", "Write the address.", "", RELAY_ELSEWHERE].join("\n"),
+    ])
+  })
+
+  test("the routes that need the repository are named in one line, with no address of a relay", () => {
+    expect([RELAY_ELSEWHERE.split("\n").length, /https?:\/\//.test(RELAY_ELSEWHERE), RELAY_ELSEWHERE.includes('"Any container host"') && RELAY_ELSEWHERE.includes('"Cloudflare"')]).toEqual([1, false, true])
   })
 })

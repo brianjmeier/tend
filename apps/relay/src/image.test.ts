@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test"
-import { dirname, relative, resolve } from "node:path"
+import { resolve } from "node:path"
+
+import { realWorld } from "../../../packages/world/src/real"
+import { RELAY_MAIN, relayFilesIn } from "../../pack/src/relay"
 
 const RELAY = resolve(import.meta.dir, "..")
 const REPOSITORY = resolve(RELAY, "../..")
-const MAIN = "apps/relay/src/main.ts"
-const PLATFORM = /^(node|bun):/
 
 type Rule = { readonly include: boolean; readonly glob: Bun.Glob }
 
@@ -25,33 +26,6 @@ const copied = (lines: readonly string[]): readonly (readonly [string, string])[
     return [source!, destination!] as const
   })
 
-const transpiler = new Bun.Transpiler({ loader: "ts" })
-
-const fileOf = async (from: string, specifier: string): Promise<string | null> => {
-  const base = resolve(REPOSITORY, dirname(from), specifier)
-  const candidates = specifier.endsWith(".ts") ? [base] : [`${base}.ts`, resolve(base, "index.ts")]
-  const found = await Promise.all(candidates.map((path) => Bun.file(path).exists()))
-  const at = found.indexOf(true)
-  return at === -1 ? null : relative(REPOSITORY, candidates[at] ?? "")
-}
-
-const imported = async (): Promise<string[]> => {
-  const reached = new Set<string>()
-  const walk = async (path: string): Promise<void> => {
-    if (reached.has(path)) return
-    reached.add(path)
-    const text = await Bun.file(resolve(REPOSITORY, path)).text()
-    for (const { path: specifier } of transpiler.scanImports(text)) {
-      const file = specifier.startsWith(".") ? await fileOf(path, specifier) : null
-      if (file !== null) await walk(file)
-      else if (specifier.startsWith(".")) reached.add(`${path} imports ${specifier}, which is no file`)
-      else if (!PLATFORM.test(specifier)) reached.add(`node_modules/${specifier}`)
-    }
-  }
-  await walk(MAIN)
-  return [...reached].sort()
-}
-
 const held = async (): Promise<ReadonlySet<string>> => {
   const kept = await rules()
   const sources = copied(await recipe()).map(([source]) => source)
@@ -59,10 +33,11 @@ const held = async (): Promise<ReadonlySet<string>> => {
   return new Set(files.filter((path) => sources.some((source) => path.startsWith(`${source}/`)) && sent(path, kept)))
 }
 
-test("the relay's image holds exactly the files the relay imports, and the relay imports nothing from node_modules, so it starts with no install step", async () => {
+test("the relay's image holds exactly the files the relay imports, the list the app carries too, and the relay imports nothing from node_modules, so it starts with no install step", async () => {
   const image = [...(await held())].sort()
-  const reached = await imported()
-  expect([image, reached.filter((path) => path.includes("node_modules")), reached.includes(MAIN)]).toEqual([reached, [], true])
+  const carried = await relayFilesIn(realWorld().files, REPOSITORY)
+  const paths = carried.kind === "carried" ? [...carried.paths] : [carried.why]
+  expect([image, paths.includes(RELAY_MAIN)]).toEqual([paths, true])
 })
 
 test("the image copies each folder to the same path under one work folder, installs nothing, and runs the relay's program", async () => {
@@ -72,7 +47,7 @@ test("the image copies each folder to the same path under one work folder, insta
     lines.filter((line) => line.startsWith("WORKDIR ")),
     copied(lines).filter(([source, destination]) => destination !== `./${source}`),
     lines.filter((line) => line.startsWith("RUN ")),
-    run.includes(MAIN),
+    run.includes(RELAY_MAIN),
     run.includes("--host 0.0.0.0"),
   ]).toEqual([["WORKDIR /tend"], [], [], true, true])
 })

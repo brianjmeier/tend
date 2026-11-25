@@ -6,7 +6,7 @@ import type { Command, Output, Processes } from "../../../packages/world/src/ind
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { FIXED_DIGEST, scriptedDigest } from "./digest-fixture"
 import { filesUnder, mtreeOf, pack, planOf, sdkDigest, SOURCE_FOLDERS, type Asked, type PackWorld } from "./index"
-import { SDK_FIXTURE, wholeSdk } from "./sdk-fixture"
+import { RELAY_CARRIED, SDK_FIXTURE, wholeRelay, wholeSdk } from "./sdk-fixture"
 
 const REPO = "/checkout"
 const OUT = "/checkout/.cache/tend/build"
@@ -33,6 +33,7 @@ const benched = async (porcelain: string): Promise<FakeWorld> => {
   await bench.files.writeAtomic(`${REPO}/toolkits/shelf.test.ts`, encoded("test\n"))
   await bench.files.writeAtomic(`${REPO}/toolkits/pr/fixtures.ts`, encoded("export const one = 1\n"))
   await wholeSdk(bench.files, REPO)
+  await wholeRelay(bench.files, REPO)
   return bench
 }
 
@@ -73,6 +74,8 @@ const SDK_SHIPPED = /^code\/(node_modules|packages|tests|tsconfig\.json)/
 
 const SORTED_SDK = [...SDK_FIXTURE].sort()
 
+const RELAY_PATHS = RELAY_CARRIED.map(([path]) => path)
+
 const compileOf = (target: string, folder: string, build: string, sdk: string): Command => ({
   program: BUN,
   args: ["build", "--compile", `--target=${target}`, "--define", `TEND_BUILT_AS=${JSON.stringify(build)}`, "--define", `TEND_SDK_AS=${JSON.stringify(sdk)}`, "--outfile", `${OUT}/${build}/${folder}/tend-daemon`, `${REPO}/apps/daemon/src/tend-daemon.ts`],
@@ -99,6 +102,7 @@ describe("the build command's plan", () => {
           { from: `${REPO}/toolkits/pr/fixtures.ts`, to: `${OUT}/${NAME}/code/toolkits/pr/fixtures.ts` },
           { from: `${REPO}/toolkits/shelf.ts`, to: `${OUT}/${NAME}/code/toolkits/shelf.ts` },
           ...SORTED_SDK.map((path) => ({ from: `${REPO}/${path}`, to: `${OUT}/${NAME}/code/${path}` })),
+          ...RELAY_PATHS.map((path) => ({ from: `${REPO}/${path}`, to: `${OUT}/${NAME}/code/${path}` })),
         ],
       },
     })
@@ -127,7 +131,7 @@ describe("the build command's plan", () => {
     const answer = await planOf(bench.world, ASKED)
     const at = `${OUT}/${NAME}`
     const sdk = await sdkOf(bench)
-    expect(answer.kind === "planned" ? [answer.plan.copies.filter((copy) => !/\/code\/(roles|toolkits)\//.test(copy.to)), answer.plan.compiles.map((one) => one.command)] : answer).toEqual([
+    expect(answer.kind === "planned" ? [answer.plan.copies.filter((copy) => !/\/code\/(roles|toolkits|apps)\//.test(copy.to)), answer.plan.compiles.map((one) => one.command)] : answer).toEqual([
       [...carried].sort().map((path) => ({ from: `${REPO}/${path}`, to: `${at}/code/${path}` })),
       [compileOf("bun-darwin-arm64", "macos-arm64", NAME, sdk), compileOf("bun-linux-x64", "linux-x64", NAME, sdk)],
     ])
@@ -167,6 +171,22 @@ describe("the build command's plan", () => {
     expect([unmoved, await sdkOf(bench)]).toEqual([first, expect.not.stringMatching(first)])
   })
 
+  test("the code folder carries the relay's program, the files its main file imports, and no other file of the relay: its Worker, its tests and its README stay behind, and what it imports from the SDK is carried once", async () => {
+    const bench = await benched("")
+    const answer = await planOf(bench.world, ASKED)
+    const carried = answer.kind === "planned" ? answer.plan.copies.map((copy) => copy.to.slice(`${OUT}/${NAME}/code/`.length)) : []
+    expect([carried.filter((path) => path.startsWith("apps/")), carried.length - new Set(carried).size]).toEqual([RELAY_PATHS, 0])
+  })
+
+  test.each([
+    ["a package", 'import { Effect } from "effect"\n', "the relay's apps/relay/src/core.ts imports effect, which is not a file of Tend's repository, so the relay cannot be carried with nothing installed"],
+    ["a file that is not there", 'import { gone } from "./gone"\n', "the relay's apps/relay/src/core.ts imports ./gone, which is no file, so the relay cannot be carried"],
+  ])("a relay that imports %s is refused in words before anything compiles", async (_named, text, why) => {
+    const bench = await benched("")
+    await bench.files.writeAtomic(`${REPO}/apps/relay/src/core.ts`, encoded(text))
+    expect(await pack(compiling(bench, null), ASKED)).toEqual({ kind: "refused", why })
+  })
+
   test("a checkout git cannot name a tree in is refused in git's words", async () => {
     const bench = await benched("")
     bench.processes.scriptArgs("git", ["write-tree"], { kind: "ends", output: said("fatal: not a git repository", 128) })
@@ -184,6 +204,7 @@ describe("what the build command writes", () => {
       ["code/toolkits/pr/fixtures.ts", encoded("export const one = 1\n")],
       ["code/toolkits/shelf.ts", encoded("export default 2\n")],
       ...SDK_FIXTURE.map((path): readonly [string, Uint8Array] => [`code/${path}`, encoded(`${path}\n`)]),
+      ...RELAY_CARRIED.map(([path, text]): readonly [string, Uint8Array] => [`code/${path}`, encoded(text)]),
       ["linux-x64/tend-daemon", compiled("linux-x64")],
       ["macos-arm64/tend-daemon", compiled("macos-arm64")],
     ]
@@ -208,6 +229,10 @@ describe("what the build command writes", () => {
       "#mtree",
       "./tend-daemon type=file mode=0755 uid=0 gid=0 uname=root gname=root time=0.0 contents=macos-arm64/tend-daemon",
       "./code type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/apps type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/apps/relay type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      "./code/apps/relay/src type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
+      ...RELAY_PATHS.map((path) => `./code/${path} type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/${path}`),
       "./code/roles type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
       "./code/roles/builder type=dir mode=0755 uid=0 gid=0 uname=root gname=root time=0.0",
       "./code/roles/builder/index.ts type=file mode=0644 uid=0 gid=0 uname=root gname=root time=0.0 contents=code/roles/builder/index.ts",
@@ -237,7 +262,7 @@ describe("what the build command writes", () => {
     const answer = await pack(compiling(bench, "linux-x64"), ASKED)
     expect(answer.kind === "packed" ? [answer.failed, answer.manifest.files.map((one) => one.path).filter((path) => !SDK_SHIPPED.test(path))] : answer).toEqual([
       [{ folder: "linux-x64", why: "could not fetch the linux-x64 runtime" }],
-      ["code/roles/builder/index.ts", "code/toolkits/pr/fixtures.ts", "code/toolkits/shelf.ts", "macos-arm64/tend-daemon"],
+      [...RELAY_PATHS.map((path) => `code/${path}`), "code/roles/builder/index.ts", "code/toolkits/pr/fixtures.ts", "code/toolkits/shelf.ts", "macos-arm64/tend-daemon"],
     ])
   })
 
