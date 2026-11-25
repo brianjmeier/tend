@@ -866,3 +866,30 @@ describe("a break of a store", () => {
     expect(() => g.breakOnce({ keep: "lefty" }, 0)).toThrow("the garden holds no toolkit lefty whose store could break")
   })
 })
+
+describe("a handed start once by key, in the daemon's order", () => {
+  const shelf = (parts: readonly string[]): Toolkit =>
+    defineToolkit({
+      id: "shelf",
+      name: "Shelf",
+      settings: [],
+      secrets: [],
+      tools: { start: { says: "Starts a worker once by the key, holding the pen.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.startHandedOnce(input.key, "worker", "Do the work.", ["pen"]) } },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: Object.fromEntries(parts.map((part) => [part, { tools: { use: { says: "Uses the part.", input: {}, onlyReads: true, call: async () => done("used", part) } }, fills: {}, listens: [], skills: [], owes: null }])),
+      components: {},
+      ended: async () => {},
+    })
+
+  test("a part declared no more is refused before the key is read, as the daemon refuses it, though the key started a Tendy holding it", async () => {
+    const g = garden({ toolkits: [shelf(["pen"])], roles: [role("lead", ["shelf.start"]), role("worker", [])] })
+    const lead = g.wear("lead")
+    const first = await lead.call("shelf.start", { key: "desk-1" })
+    g.swap({ kind: "toolkit", toolkit: shelf([]) })
+    const again = await lead.call("shelf.start", { key: "desk-1" })
+    expect([first.kind, kindOf(again), why(again).startsWith("shelf has no part called pen")]).toEqual(["done", "unknown", true])
+  })
+})

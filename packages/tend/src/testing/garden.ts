@@ -485,6 +485,13 @@ export const garden = (planted: Planted): Garden => {
 
   const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Answer => {
     const by = tend.caller.who
+    const parent = parentOf(tend.caller, place)
+    const hander = tend.caller.who
+    const handedAtStart = handing === null || hander.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: hander.tendy }))
+    const briefed = roles.has(role) ? briefFor(role, brief, parent, handedAtStart) : null
+    if (briefed !== null) return briefed
+    const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
+    if (missing[0] !== undefined) return missing[0]
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
     const asked = onceOf(role, brief, place, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     const first = key === null ? undefined : keyed.get(key)
@@ -492,13 +499,6 @@ export const garden = (planted: Planted): Garden => {
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}`)
     const helper = helperRefusal(tend.caller, role)
     if (helper !== null) return helper
-    const parent = parentOf(tend.caller, place)
-    const hander = tend.caller.who
-    const handedAtStart = handing === null || hander.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: hander.tendy }))
-    const briefed = briefFor(role, brief, parent, handedAtStart)
-    if (briefed !== null) return briefed
-    const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
-    if (missing[0] !== undefined) return missing[0]
     const unfilled = unfilledRefusal(code, roleOf(role), handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     if (unfilled !== null) return unfilled
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
