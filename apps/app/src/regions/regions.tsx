@@ -46,6 +46,7 @@ import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
 import { Acting } from "./acting"
 import { DrawnPieces, PressCard } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
+import pagePolicy from "./page-policy.json"
 
 const useAct = () => useContext(Acting)
 
@@ -797,7 +798,7 @@ function Holds({ title, view }: { readonly title: string | null; readonly view: 
   )
 }
 
-const PAGE_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><base target="_blank">`
+const PAGE_POLICY = `<meta http-equiv="Content-Security-Policy" content="${pagePolicy.policy}">${pagePolicy.base}`
 
 const framed = (maker: string | null, page: string, html: string): ReactNode => (
   <iframe title={maker === null ? page : `${page}, by ${maker}`} sandbox="" srcDoc={`${PAGE_POLICY}${html}`} className="block min-h-[160px] w-full flex-1 border-0" />
