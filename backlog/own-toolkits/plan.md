@@ -4,7 +4,7 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty-seven blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, COMP-5, EX-1, EX-2, EX-3, EX-4, EX-6, EX-7, PR-1, PR-2, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, COMP-5, EX-1, EX-2, EX-3, EX-4, EX-6, EX-7, DOC-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
 letter of PR-6, PR-7, PR-8, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1, VAL-2 and VAL-3. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -2338,6 +2338,12 @@ Added on 24 November, found while VAL-1 was built.
   that plan's words: an ask's key, changing an ask, what it holds up, and
   where a Tendy stands.
 - **Check:** read by Brian.
+- **Written on 25 November,** and waiting for that read. The nine words
+  are in the gardens document's table, in the plan's own wording. Its
+  rules for how work moves keep their numbers: rule 4 says what it said
+  and what widened it, rule 6 the same. `AGENTS.md` says what a toolkit
+  holds in one sentence. The words of "a board, not a chat" are not in
+  it: that plan is not built.
 - **Needs:** the blocks it describes.
 
 ## Ruled after the review

@@ -416,6 +416,14 @@ examples under `tests/own`: no shipped role carries them.
 | E9 | The three workarounds for "started once, and handed" land as reviewed, and one new block, HAND-5, removes them. | Fixing each example's race in the example; or holding the examples for HAND-5. | It was the same kind of finding in three lanes (LOOP-1, EX-2, EX-4), so I stepped back: a toolkit can start once by key or start handed, and no call does both. That is one addition in core, general, and names no toolkit. The examples are safe as they are, with the limits their notes name. | HAND-5 in the plan. |
 | E10 | The four landed stacked, on a second whole run (7703 pass, 0 fail). The first had five failures. | A run per lane; or landing on the first run with the five passing alone. | The five were four two-daemon cases and one phone client case, none in the examples, and each passed 3 of 3 alone. A builder's tracer runs were loading the Mac during the first run. With nothing else running, the same commit passed whole. | — |
 
+## The product's own documents (DOC-1)
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| O1 | I wrote DOC-1 myself and pushed it with no agent review and no whole run. | A builder and a reviewer for it. | It changes two documents and no code, and its check is your read. | Say what reads wrong; it is three edits. |
+| O2 | A changed rule keeps its number and says what it said before and what changed it, with the date. | Rewriting the rule as if it had always read so. | The document already does this for the garden rule you corrected on 19 November, and an agent reading an old note that cites "rule 4" still finds it. | — |
+| O3 | `AGENTS.md` changed by one sentence. | Leaving the contract alone. | The block names it. It is your contract, so read that sentence first. | Revert the one sentence. |
+
 ## A listener that says it failed (found by the review of PR-7 and PR-8)
 
 | # | Decided | Over | Why | To change it |

@@ -35,6 +35,18 @@ Later, after the inversion: bring over the Rust port's module structure.
 | Role | What a Tendy is doing. The word the app uses. |
 | Scarf | How a role looks on a Tendy. Never a word the person has to learn. |
 | Board | How you see a garden. Not a separate concept from the garden. |
+| Tool | One thing an agent calls: `pr.view`. |
+| Toolkit | What a role's tools come from: tools, listeners, a supervisor, settings, a store, the sources it publishes, parts and components. `pr` is one. A way of working that is kept is a toolkit. |
+| Carry | A role carries a toolkit when every Tendy of that role in that garden gets all its tools and its listeners run as them. A garden may add to what its roles carry. |
+| Part | Tools, listeners and words a toolkit declares for one Tendy to hold: the author's part of a review, the reviewer's. |
+| Hand | A toolkit's code hands a part to one Tendy, one level below the Tendy it acts as. Only that Tendy is listed the part's tools. It can be taken back. |
+| Component | What sits in a region of a board, at any size. Tend ships some that draw themselves; a toolkit declares others. A role, a garden and another component pick one by name. |
+| Source | Data a toolkit publishes for a board to show. A region binds a component to a source. |
+| Press | A control Tend draws on a board that names a tool and an input. Pressing it calls the tool with you as the caller. An agent, a page or a source's row can ask for one; only Tend draws it. |
+| Value | A named piece of state a Tendy makes in its garden, with a control you set on the board. Tend gives it no meaning: the code that reads it does. |
+
+The words from Tool down were ruled on 20, 21 and 22 November, and
+[`../own-toolkits/plan.md`](../own-toolkits/plan.md) builds them.
 
 Station is retired as a word. It was doing three jobs:
 
@@ -279,14 +291,21 @@ that gets all cases covered."
 3. Nothing in core decides who receives work. No rule of the kind "it
    goes back where it came from" or "the nearest Tendy in that role".
 4. A listener, or the Tendy itself, may change that Tendy's own role,
-   judged as every call of that Tendy is. Never another Tendy's. The
-   person may change any.
+   judged as every call of that Tendy is. The person may change any.
+   Widened on 22 November: this line said "Never another Tendy's", and
+   Brian ruled "a parent may change the role of a Tendy one level
+   down". That is how a Reviewer's verdict turns the Builder into the
+   Fixer: the loop's code acts as the parent of both.
 5. A Tendy leaves a result, and a listener reads it. When a turn ends
    with no result, the listener tells the Tendy to leave one, so code
    catches what an agent forgets.
 6. Any Tendy may write a listener for itself while it runs. What
-   repeats, like the review loop, ships as a role's code or a template,
-   so nobody builds it twice. Every listener's calls are judged.
+   repeats, like the review loop, ships as a toolkit that hands each
+   Tendy its part, so nobody builds it twice. Every listener's calls
+   are judged. Changed on 22 November: this line said "as a role's code
+   or a template". A role's tool calls are decoupled from the loop it
+   is in: "The Reviewer does not message the Builder, it does not even
+   know there's one."
 7. Handing work to a role is not a primitive: the call and its waiting
    queue leave core.
 
