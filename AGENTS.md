@@ -96,6 +96,8 @@ paths with that prefix.
 - `bun run check-deps`
 - `bun run test` (Bun 1.4.2 or newer)
 - `bun run test:shell` for a change under `native/shell`
+- `bun run test:seal` for a change to the window's policy, its navigation
+  rule or `native/shell/src/frames.js`
 
 GitHub runs none of these. They run on the machine that makes the change, and
 `bun run install:gardens` runs them again before it builds.

@@ -2160,6 +2160,65 @@ Added on 24 November, found while VAL-1 was built.
   plan's, not his.
 - **Check:** the new WebKit test; a test beside
   `apps/app/src/regions/regions.tsx`. Demo.
+- **Stage one, built on 25 November: is a scripted frame sealed?**
+  Reviewed by an agent that did not build it. Nothing lets a page run
+  scripts yet, and stage two is not started: it waits on your ruling
+  below.
+  - **The test bed** is `bun run test:seal` (`native/shell/tests/seal.rs`).
+    It opens the shell's own window, hidden, under a scratch home, frames
+    pages that attack each line of "Sealed means", and hears what gets
+    out on a stand-in daemon, a localhost listener and a UDP socket. It
+    takes about twelve seconds and needs no person. A line is green only
+    when nothing got through and a frame reported on it. It is not part
+    of `test:shell`: on a loaded Mac the window can take longer than the
+    bed waits.
+  - **Window policy alone did not seal it.** Four lines held. Two did
+    not: WebRTC sent UDP packets out past every policy, and a frame
+    could call WebKit's message handler for Tauri's bridge. Tauri
+    refused each such call twice over (no key, and a frame's address is
+    not the window's), but a frame flooding it for a tenth of a second
+    stalled the window for over two minutes.
+  - **What closes both:** a script the window runs first in every frame
+    (`native/shell/src/frames.js`). In frames only, it removes WebRTC,
+    WebTransport and WebKit's message handler objects. All six lines are
+    green with it, on the Mac.
+  - **Two defects of today's window, found by the bed and fixed:**
+    framed pages were blank in the window and on the phone, because the
+    window's navigation rule refused every framed document; and a frame
+    could load the app's own page inside itself. The window's policy now
+    ends with `frame-src 'none'` on the Mac and on the phone.
+  - **A third, in the update check:** since 23 November a window built
+    from `main` could not read its own daemon's health, because the
+    daemon gained a field and the window refused any field it did not
+    know. Staging an update failed on it. The installed 0.1.2 predates
+    the field and is not affected. The window now reads the two fields
+    it uses, status and build.
+  - **Why stage two cannot start as the block was written:**
+    - A scripted page cannot be a plain `srcdoc` frame. Such a frame
+      takes on the window's own script policy, which allows only the
+      app's files. The bed gets round it by adding the hash of each of
+      its own scripts to its top page's policy, which a page written
+      while Tend runs cannot have. So the seal is proven on a framing
+      that cannot ship.
+    - The bed tests its own copy of the page policy, not the app's, and
+      only the Mac's window policy. Nothing ran on iOS.
+    - The removal of WebRTC is a list of names. A network API a later
+      WebKit adds stays open until it is on the list.
+  - **Yours to rule:** how a page's own script is allowed to run. A
+    nonce Tend adds to each script (inline handlers such as `onclick`
+    would not run). Inline scripts allowed on the whole window (this
+    weakens the app's own page). Or a document the shell serves under a
+    scheme of its own with its own policy (Tauri counts such a scheme as
+    local, so one of the two locks on the bridge goes). Each changes
+    what the six lines mean, and the bed has to be green under the one
+    chosen, with the app's real page policy, on the Mac and on iOS,
+    before a page runs a script.
+  - **Left:** a frame can still reach the clipboard, share, credentials,
+    geolocation, notifications and speech recognition objects; none is a
+    quiet way out, and each needs a look before scripts ship. A handler
+    of a page's message must check which frame sent it, never its
+    origin: every frame's origin is `null`. In-page `#anchor` links in a
+    page may be refused by the navigation rule now; not verified.
 - **Needs:** PRESS-2.
 
 ## Examples
