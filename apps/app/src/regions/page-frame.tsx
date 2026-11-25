@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react"
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { isRefused, isWaits, type Call, type Called } from "../../../../packages/client/src/index"
 import type { PageBody, Press } from "../../../../packages/protocol/src/index"
@@ -16,18 +16,59 @@ export const NO_NONCE = "This page's scripts do not run here: this window gives 
 
 const NO_TELLS = "This page was drawn without words to send its Tendy, so nothing was sent."
 
+export const TELL_PENDING = "The page's last words to its Tendy are still on their way, so these were not sent: send the next once tend.tell has answered."
+
+export const NOTHING_ASKED = "No press asked for yet."
+
+const ASKED = "The page asks you to press. Only your own click here runs it."
+
+export const ASKS_AREA = "flex h-32 flex-none flex-col gap-2 overflow-y-auto border-t border-line px-2 py-2"
+
 const labelsWords = (presses: readonly Press[]): string => (presses.length === 0 ? "no press for it to ask for" : `the presses ${presses.map((press) => `"${press.label}"`).join(", ")}`)
 
 const notDeclared = (label: string, presses: readonly Press[]): string => `The page asked for a press "${label}", and it was drawn with ${labelsWords(presses)}: nothing was shown.`
 
-const toldOutcome = (called: Called<"boards.tell">): string | null => {
-  if (isRefused(called)) return called.why
-  if (isWaits(called)) return `It waits until ${called.machine} can be reached, and was not sent.`
-  if (called.kind === "refused") return called.refusal.why
-  return null
+type Told = { readonly kind: "none" } | { readonly kind: "sent"; readonly words: string } | { readonly kind: "waiting"; readonly words: string; readonly waitsFor: string } | { readonly kind: "refused"; readonly why: string }
+
+const toldOf = (called: Called<"boards.tell">, words: string): Told => {
+  if (isRefused(called)) return { kind: "refused", why: called.why }
+  if (isWaits(called)) return { kind: "refused", why: `It waits until ${called.machine} can be reached, and was not sent.` }
+  if (called.kind === "refused") return { kind: "refused", why: called.refusal.why }
+  if (called.kind === "queued") return { kind: "waiting", words, waitsFor: called.condition.waitsFor }
+  return { kind: "sent", words }
 }
 
-type Told = { readonly kind: "none" } | { readonly kind: "sent"; readonly words: string } | { readonly kind: "refused"; readonly words: string }
+const refusalOf = (told: Told): string | null => (told.kind === "refused" ? told.why : null)
+
+function ToldLine({ told, tendyName }: { readonly told: Told; readonly tendyName: string }) {
+  switch (told.kind) {
+    case "none":
+      return null
+    case "sent":
+      return <p data-page-told="" className="m-0 text-meta text-muted">{`The page sent ${tendyName}, marked as written by its script: “${told.words}”`}</p>
+    case "waiting":
+      return <p data-page-told="" className="m-0 text-meta text-muted">{`The page's words wait for ${told.waitsFor}, and reach ${tendyName} then, marked as written by its script: “${told.words}”`}</p>
+    case "refused":
+      return (
+        <p role="alert" data-page-told-refused="" className="m-0 text-meta text-red">
+          {told.why}
+        </p>
+      )
+  }
+}
+
+function AskedLine({ declared, asked }: { readonly declared: number; readonly asked: number }) {
+  if (declared === 0) return null
+  return <p className="m-0 text-meta text-muted">{asked === 0 ? NOTHING_ASKED : ASKED}</p>
+}
+
+function AsksArea({ children }: { readonly children: ReactNode }) {
+  return (
+    <div data-page-asks="" className={ASKS_AREA}>
+      {children}
+    </div>
+  )
+}
 
 const useCall = (): Call => {
   const call = useContext(PressCallContext)
@@ -40,6 +81,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName }: { readonly title: 
   const frame = useRef<HTMLIFrameElement>(null)
   const [asked, setAsked] = useState<readonly number[]>([])
   const [told, setTold] = useState<Told>({ kind: "none" })
+  const telling = useRef(false)
   const framing = useMemo(() => scriptedFraming(body.html, nonce, new window.DOMParser()), [body.html, nonce])
   const shown: readonly PressShown[] = useMemo(() => {
     const showing = presser()
@@ -59,9 +101,11 @@ function ScriptedFrame({ title, body, nonce, on, tendyName }: { readonly title: 
     }
     const tellAsked = async (words: string): Promise<string | null> => {
       if (!body.tells) return NO_TELLS
-      const refused = toldOutcome(await call("boards.tell", { board: on.board, region: on.region, words }))
-      setTold(refused === null ? { kind: "sent", words } : { kind: "refused", words: refused })
-      return refused
+      if (telling.current) return TELL_PENDING
+      telling.current = true
+      const outcome = toldOf(await call("boards.tell", { board: on.board, region: on.region, words }).finally(() => (telling.current = false)), words)
+      setTold(outcome)
+      return refusalOf(outcome)
     }
     const handled = async (one: Asked): Promise<string | null> => (one.kind === "press" ? pressAsked(one.label) : tellAsked(one.words))
     const heard = (event: MessageEvent): void => {
@@ -75,24 +119,20 @@ function ScriptedFrame({ title, body, nonce, on, tendyName }: { readonly title: 
     return () => window.removeEventListener("message", heard)
   }, [call, body, on.board, on.region])
 
+  const reaches = body.presses.length > 0 || body.tells
   return (
     <>
       <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} data-scripted="" className={FRAME} />
-      {asked.length === 0 && told.kind === "none" ? null : (
-        <div data-page-asks="" className="flex flex-none flex-col gap-2 border-t border-line px-2 py-2">
-          {asked.length === 0 ? null : <p className="m-0 text-meta text-muted">The page asks you to press. Only your own click here runs it.</p>}
+      {reaches ? (
+        <AsksArea>
+          <AskedLine declared={body.presses.length} asked={asked.length} />
           {asked.map((at) => {
             const press = shown[at]
             return press === undefined ? null : <PressCard key={at} press={press} on={on} />
           })}
-          {told.kind === "sent" ? <p data-page-told="" className="m-0 text-meta text-muted">{`The page sent ${tendyName}, marked as written by its script: “${told.words}”`}</p> : null}
-          {told.kind === "refused" ? (
-            <p role="alert" data-page-told-refused="" className="m-0 text-meta text-red">
-              {told.words}
-            </p>
-          ) : null}
-        </div>
-      )}
+          <ToldLine told={told} tendyName={tendyName} />
+        </AsksArea>
+      ) : null}
     </>
   )
 }

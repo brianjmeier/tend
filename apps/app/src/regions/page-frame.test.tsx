@@ -8,7 +8,7 @@ import type { PressedOn } from "../../../../packages/view/src/index"
 import { answered, fakeClient, type FakeClient, type Script } from "../../../../packages/client/src/fake"
 import { drawnWith } from "../../test-support/boards"
 import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing"
-import { NO_NONCE, PageFrame, type FramedBody } from "./page-frame"
+import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, TELL_PENDING, type FramedBody } from "./page-frame"
 import { PressCallContext } from "./press"
 
 const NONCE = "8641975320"
@@ -114,7 +114,7 @@ describe("what a page's script asks", () => {
       { kind: "answer", id: 1, refused: 'The page asked for a press "Close it", and it was drawn with the presses "Ship it": nothing was shown.' },
       { kind: "answer", id: 2, refused: "This page was drawn without words to send its Tendy, so nothing was sent." },
     ])
-    expect([container.querySelector("[data-page-asks]") !== null, client.calls]).toEqual([false, []])
+    expect([container.querySelector("[data-page-asks] [data-press]") !== null, client.calls]).toEqual([false, []])
   })
 
   test("to tell its Tendy something sends the words through the daemon as the page's, and shows the person what was sent", async () => {
@@ -124,5 +124,48 @@ describe("what a page's script asks", () => {
     asks(frame.contentWindow!, { kind: "tell", words: "The second layout" }, 7)
     await waitFor(() => expect(heard).toEqual([{ kind: "answer", id: 7, refused: null }]))
     expect([client.calls, container.querySelector("[data-page-told]")?.textContent]).toEqual([[{ name: "boards.tell", input: { board: ON.board, region: ON.region, words: "The second layout" } }], "The page sent dusk otter, marked as written by its script: “The second layout”"])
+  })
+
+  test("to tell its Tendy something while its last words are still on their way is refused in words, and only the first is sent", async () => {
+    windowGives(NONCE)
+    const { client, frame } = framed(scripted([], true), { "boards.tell": () => answered({ kind: "done", done: { mailed: "t-otter" } }) })
+    const heard = answersTo(frame)
+    const release = client.holds()
+    asks(frame.contentWindow!, { kind: "tell", words: "the first" }, 1)
+    asks(frame.contentWindow!, { kind: "tell", words: "the second" }, 2)
+    await waitFor(() => expect(heard).toHaveLength(1))
+    expect(heard).toEqual([{ kind: "answer", id: 2, refused: TELL_PENDING }])
+    release()
+    await waitFor(() => expect(heard).toHaveLength(2))
+    expect([heard[1], client.calls.map((one) => (one.input as { readonly words: string }).words)]).toEqual([{ kind: "answer", id: 1, refused: null }, ["the first"]])
+  })
+
+  test("to tell a Tendy that sleeps keeps the words for it, answers the page that they wait, and shows the person what they wait for", async () => {
+    windowGives(NONCE)
+    const { container, frame } = framed(scripted([], true), { "boards.tell": () => answered({ kind: "queued", condition: { waitsFor: "t-otter to have a run on devbox", on: { kind: "tendy" } } }) })
+    const heard = answersTo(frame)
+    asks(frame.contentWindow!, { kind: "tell", words: "The second layout" }, 7)
+    await waitFor(() => expect(heard).toEqual([{ kind: "answer", id: 7, refused: null }]))
+    expect(container.querySelector("[data-page-told]")?.textContent).toBe("The page's words wait for t-otter to have a run on devbox, and reach dusk otter then, marked as written by its script: “The second layout”")
+  })
+})
+
+describe("the place for Tend's press under a page", () => {
+  test("is there before anything is asked whenever the page declares a press, and showing a press in it changes neither that place nor the frame", async () => {
+    windowGives(NONCE)
+    const { container, frame } = framed(scripted([SHIP], false), {})
+    const area = container.querySelector("[data-page-asks]")
+    const before = [area?.className, area?.textContent, frame.className]
+    asks(frame.contentWindow!, { kind: "press", label: "Ship it" }, 1)
+    await waitFor(() => expect(container.querySelector("[data-page-asks] [data-press]")).not.toBeNull())
+    expect(before).toEqual([ASKS_AREA, NOTHING_ASKED, frame.className])
+    expect([container.querySelector("[data-page-asks]") === area, area?.className, frame.className]).toEqual([true, ASKS_AREA, before[2]])
+    expect(["flex-none", "h-32", "overflow-y-auto"].map((one) => ASKS_AREA.split(" ").includes(one))).toEqual([true, true, true])
+  })
+
+  test("is not there for a page that declares no press and sends no words", () => {
+    windowGives(NONCE)
+    const { container } = framed(scripted([], false), {})
+    expect(container.querySelector("[data-page-asks]")).toBeNull()
   })
 })

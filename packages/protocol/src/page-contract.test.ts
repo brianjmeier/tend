@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test"
 
 import { mailAbout } from "./comments"
 import { decodeWith } from "./decode"
-import { PAGE_CONTRACT, PAGE_TOLD } from "./page-contract"
+import { INLINE_BYTES } from "./long-message"
+import { PAGE_CONTRACT, PAGE_TOLD, pageToldRefusal } from "./page-contract"
+import { boardTell } from "./procedures"
 import { pageBody } from "./view"
 
 describe("a page whose scripts run", () => {
@@ -24,5 +26,14 @@ describe("a page whose scripts run", () => {
 
   test("tells the agent that draws one, in the contract's own words, what does not run and the two ways out", () => {
     expect([PAGE_TOLD.includes("onclick"), PAGE_TOLD.includes("addEventListener"), PAGE_TOLD.includes(`through the object ${PAGE_CONTRACT.object}`)]).toEqual([true, true, true])
+  })
+
+  test("tells the agent that fonts do not load, how much a page may send and how often, and that words kept for a sleeping Tendy are kept, not delivered", () => {
+    expect([PAGE_TOLD.includes("Fonts do not load"), PAGE_TOLD.includes(`${INLINE_BYTES.toLocaleString("en-US")} bytes`), PAGE_TOLD.includes("one letter at a time"), PAGE_TOLD.includes("kept them for you while you sleep"), PAGE_TOLD.includes("delivered")]).toEqual([true, true, true, true, false])
+  })
+
+  test(`caps the words a page sends its Tendy at ${INLINE_BYTES} bytes on the wire, in words that say the limit`, () => {
+    const at = (words: string) => decodeWith(boardTell, { board: { kind: "tendy", tendy: "t-otter" }, region: "canvas", words }).kind
+    expect([at("é".repeat(INLINE_BYTES / 2)), at("é".repeat(INLINE_BYTES / 2 + 1)), pageToldRefusal("x".repeat(INLINE_BYTES + 1))]).toEqual(["decoded", "refused", `the words a page sends its Tendy are at most 16,384 bytes, and these are 16,385: nothing was sent`])
   })
 })
