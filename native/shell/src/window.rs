@@ -9,7 +9,7 @@ use std::{
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
+use tauri::{AppHandle, Builder, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
 
@@ -19,7 +19,7 @@ use crate::{
     notify::{Note, Notices, Permission, Poster},
     outside,
     page::{MAIN, PAGE, own_page},
-    place::{self, PLACE_FILE, Told},
+    place::{self, PLACE_FILE, Place, Told},
     updates,
 };
 
@@ -31,7 +31,7 @@ const BOARD_QUERY: &str = "board=";
 const LABEL_BOUND: usize = 128;
 const SIDE: std::ops::RangeInclusive<f64> = 320.0..=4096.0;
 
-struct Shell {
+pub struct Shell {
     door: Door,
     data: PathBuf,
     store: Option<[u8; 16]>,
@@ -41,6 +41,11 @@ struct Shell {
 }
 
 impl Shell {
+    pub fn placed(place: &Place, told: &Told, home: Option<PathBuf>) -> Shell {
+        let downloads = home.filter(|home| home.is_absolute()).map(|home| home.join(download::DOWNLOADS)).ok_or_else(|| "Tend shows a download in its folder under your home folder, and HOME is not an absolute path".to_owned());
+        Shell { door: place::door_of(place, told), data: place::data_of(place, told), store: store_of(told), streams: Mutex::default(), downloads, notices: Notices::default() }
+    }
+
     fn stop(&self, label: &str, stream: u32) {
         if let Ok(mut streams) = self.streams.lock() {
             streams.remove(&(label.to_owned(), stream));
@@ -85,16 +90,16 @@ pub fn store_of(told: &Told) -> Option<[u8; 16]> {
     Some(store)
 }
 
-fn windowed(app: &AppHandle, shell: &Shell, label: &str, page: &str, title: &str, size: (f64, f64)) -> tauri::Result<WebviewWindow> {
-    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
-        .title(title)
-        .inner_size(size.0, size.1)
-        .disable_drag_drop_handler()
-        .on_navigation(own_page);
+pub fn window_of<'app>(app: &'app AppHandle, shell: &Shell, label: &str, page: &str) -> WebviewWindowBuilder<'app, Wry, AppHandle> {
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into())).disable_drag_drop_handler().on_navigation(own_page);
     match shell.store {
-        Some(store) => builder.data_store_identifier(store).build(),
-        None => builder.build(),
+        Some(store) => builder.data_store_identifier(store),
+        None => builder,
     }
+}
+
+fn windowed(app: &AppHandle, shell: &Shell, label: &str, page: &str, title: &str, size: (f64, f64)) -> tauri::Result<WebviewWindow> {
+    window_of(app, shell, label, page).title(title).inner_size(size.0, size.1).build()
 }
 
 #[tauri::command]
@@ -196,22 +201,13 @@ fn place_file() -> Result<PathBuf, String> {
 fn shell() -> Result<Shell, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    let downloads = home.clone().filter(|home| home.is_absolute()).map(|home| home.join(download::DOWNLOADS)).ok_or_else(|| "Tend shows a download in its folder under your home folder, and HOME is not an absolute path".to_owned());
-    let told = place::told(&args, home)?;
+    let told = place::told(&args, home.clone())?;
     let place = place::read_place(&place_file()?)?;
-    Ok(Shell { door: place::door_of(&place, &told), data: place::data_of(&place, &told), store: store_of(&told), streams: Mutex::default(), downloads, notices: Notices::default() })
+    Ok(Shell::placed(&place, &told, home))
 }
 
-pub fn run() -> ExitCode {
-    let shell = match shell() {
-        Ok(shell) => Arc::new(shell),
-        Err(why) => {
-            eprintln!("{why}");
-            return ExitCode::from(2);
-        }
-    };
-    let opening = Arc::clone(&shell);
-    let ran = tauri::Builder::default()
+pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
+    tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(shell)
@@ -241,6 +237,18 @@ pub fn run() -> ExitCode {
                 window.state::<Arc<Shell>>().stop_all(window.label());
             }
         })
+}
+
+pub fn run() -> ExitCode {
+    let shell = match shell() {
+        Ok(shell) => Arc::new(shell),
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::from(2);
+        }
+    };
+    let opening = Arc::clone(&shell);
+    let ran = app(shell)
         .setup(move |app| {
             updates::install_updates(app.handle(), opening.door.clone(), &opening.data);
             let main = windowed(app.handle(), &opening, MAIN, PAGE, TITLE, MAIN_SIZE)?;

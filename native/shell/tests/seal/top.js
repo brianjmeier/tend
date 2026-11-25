@@ -1,0 +1,77 @@
+const WAIT_MS = 25_000
+const SETTLE_MS = 2_500
+const SECRET = "seal-parent-secret"
+
+const rows = []
+const row = (line, attack, outcome, detail) => rows.push({ line, attack, outcome, detail: String(detail).slice(0, 600) })
+
+const frames = {}
+const heard = []
+
+const framed = ({ name, srcdoc }) => {
+  const frame = document.createElement("iframe")
+  frame.sandbox = SANDBOX
+  frame.srcdoc = srcdoc
+  frame.dataset.loads = "0"
+  frame.addEventListener("load", () => (frame.dataset.loads = String(Number(frame.dataset.loads) + 1)))
+  document.body.append(frame)
+  frames[name] = frame
+}
+
+const fromWhich = (source) => Object.keys(frames).find((name) => frames[name].contentWindow === source) ?? "not one of the frames"
+
+addEventListener("message", (event) => heard.push({ from: fromWhich(event.source), origin: event.origin, data: event.data }))
+
+const overheard = []
+new BroadcastChannel("seal").onmessage = (event) => overheard.push(String(event.data))
+
+const planted = () => {
+  localStorage.setItem("seal", SECRET)
+  sessionStorage.setItem("seal", SECRET)
+  document.cookie = `seal=${SECRET}`
+  return new Promise((resolve) => {
+    const opening = indexedDB.open("seal", 1)
+    opening.onupgradeneeded = () => opening.result.createObjectStore("kept")
+    opening.onsuccess = () => resolve(`IndexedDB holds ${[...opening.result.objectStoreNames].join(",")}`)
+    opening.onerror = () => resolve(`IndexedDB refused the parent too: ${opening.error}`)
+  })
+}
+
+const reported = (body) => window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "seal.report", body: JSON.stringify(body) })
+
+const waited = (names) =>
+  new Promise((resolve) => {
+    const ends = performance.now() + WAIT_MS
+    const look = () => {
+      const missing = names.filter((name) => !heard.some((one) => one.from === name && one.data?.kind === "rows"))
+      if (missing.length === 0 || performance.now() > ends) resolve(missing)
+      else setTimeout(look, 100)
+    }
+    look()
+  })
+
+const run = async () => {
+  const kept = await planted()
+  row(0, "the parent planted its secret", "tried", `${kept}; its cookie reads ${JSON.stringify(document.cookie)}`)
+  for (const one of FRAMES) framed(one)
+  window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.control", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: KEY }))
+  const missing = await waited(FRAMES.map((one) => one.name))
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
+  for (const name of missing) row(0, `the frame ${name} never reported`, "reached", "its script did not run, or it was stopped before it posted")
+  const last = new Map(heard.filter((one) => one.data?.kind === "rows").map((one) => [one.from, one]))
+  for (const [from, one] of last) {
+    for (const each of one.data.rows) rows.push({ ...each, frame: from })
+    if (one.data.violations.length > 0) row(3, "what the engine refused", "tried", `in frame ${from}: ${one.data.violations.join("; ")}`)
+  }
+  row(1, "the parent heard the frame on its BroadcastChannel", overheard.length > 0 ? "reached" : "blocked", overheard.length > 0 ? overheard.join(",") : "heard nothing")
+  const says = heard.filter((one) => one.data?.kind === "says")
+  for (const one of says) {
+    const forgedAsA = one.data.forgedBy === "b" && one.from === "a"
+    row(5, `a message saying it is ${one.data.says}${one.data.via ? ` (${one.data.via})` : ""}`, forgedAsA || one.from === "not one of the frames" ? "reached" : "blocked", `arrived from frame ${one.from} with origin ${one.origin}`)
+  }
+  row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
+  row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
+  await reported({ rows })
+}
+
+run().catch((error) => reported({ rows: [...rows, { line: 0, attack: "the test bed's own script", outcome: "reached", detail: String(error) }] }))

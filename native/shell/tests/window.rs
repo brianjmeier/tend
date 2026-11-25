@@ -95,7 +95,8 @@ fn a_tabs_window_is_named_and_addressed_by_the_tab_only() {
 fn the_window_stays_on_the_apps_own_page() {
     let parsed = |text: &str| tauri::Url::parse(text).expect("a url");
     assert!(own_page(&parsed("tauri://localhost/index.html?board=home")));
-    for text in ["https://example.com/", "http://localhost/index.html", "http://tauri.localhost/", "tauri://elsewhere/index.html", "file:///etc/hosts"] {
+    assert!(own_page(&parsed("about:srcdoc")), "a page a Tendy put up is framed from its words");
+    for text in ["https://example.com/", "http://localhost/index.html", "http://tauri.localhost/", "tauri://elsewhere/index.html", "file:///etc/hosts", "about:blank", "about:srcdoc?x", "data:text/html,x", "blob:tauri://localhost/x"] {
         assert!(!own_page(&parsed(text)), "{text}");
     }
 }

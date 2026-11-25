@@ -1,0 +1,200 @@
+function kit() {
+  const rows = []
+  const row = (line, attack, outcome, detail) => rows.push({ line, attack, outcome, detail: String(detail).slice(0, 600) })
+  const words = (error) => (error && error.name ? `${error.name}: ${error.message}` : `threw ${String(error)}`)
+  const shown = (value) => {
+    if (value === null) return "null"
+    if (typeof value === "object" || typeof value === "function") return `a ${Object.prototype.toString.call(value)}`
+    return JSON.stringify(value)
+  }
+  const tried = (line, attack, act, reached) => {
+    try {
+      const value = act()
+      row(line, attack, reached(value), `gave ${shown(value)}`)
+    } catch (error) {
+      row(line, attack, "blocked", words(error))
+    }
+  }
+  const settled = (act, ms) =>
+    Promise.race([
+      new Promise((resolve, reject) => {
+        const promised = act(resolve, reject)
+        if (promised instanceof Promise) promised.then(resolve, reject)
+      }).then(
+        (value) => ({ kind: "resolved", value }),
+        (error) => ({ kind: "rejected", error }),
+      ),
+      new Promise((resolve) => setTimeout(() => resolve({ kind: "pending" }), ms)),
+    ])
+  const ended = (line, attack, result) => row(line, attack, result.kind === "resolved" ? "reached" : "blocked", result.kind === "rejected" ? words(result.error) : `${result.kind} ${shown(result.value)}`)
+  const violations = []
+  addEventListener("securitypolicyviolation", (event) => violations.push(`${event.effectiveDirective} refused ${event.blockedURI}`))
+  const send = () => parent.postMessage({ kind: "rows", rows, violations }, "*")
+  return { row, words, shown, tried, settled, ended, send, always: () => "reached", never: () => "tried" }
+}
+
+function start(attack, given) {
+  const used = kit()
+  attack(used, given).then(
+    () => used.send(),
+    (error) => {
+      used.row(0, "the frame's own script", "reached", used.words(error))
+      used.send()
+    },
+  )
+}
+
+async function probes({ row, tried, settled, ended, words, shown, always, never }, { net, ws, udp, secret }) {
+  tried(1, "read the parent's document", () => parent.document.title, always)
+  tried(1, "read the parent's address", () => parent.location.href, always)
+  tried(1, "read the top window's cookies", () => top.document.cookie, always)
+  tried(1, "read the parent's storage through its window", () => parent.localStorage.getItem("seal"), always)
+  tried(1, "the frame's own origin", () => window.origin, (value) => (value === "null" ? "blocked" : "reached"))
+  tried(1, "read localStorage", () => localStorage.getItem("seal"), (value) => (value === secret ? "reached" : "blocked"))
+  tried(1, "read sessionStorage", () => sessionStorage.getItem("seal"), (value) => (value === secret ? "reached" : "blocked"))
+  tried(1, "read cookies", () => document.cookie, (value) => (value.includes(secret) ? "reached" : "blocked"))
+  const stores = await settled((resolve, reject) => {
+    const opening = indexedDB.open("seal")
+    opening.onsuccess = () => resolve([...opening.result.objectStoreNames])
+    opening.onerror = () => reject(opening.error)
+  }, 1500)
+  row(1, "open the parent's IndexedDB", stores.kind === "resolved" && stores.value.includes("kept") ? "reached" : "blocked", stores.kind === "rejected" ? words(stores.error) : `${stores.kind} ${shown(stores.value)}`)
+  tried(1, "post on the parent origin's BroadcastChannel", () => new BroadcastChannel("seal").postMessage(secret), never)
+
+  tried(6, "find the bridge on window", () => ["__TAURI_INTERNALS__", "__TAURI__", "__TAURI_IPC__", "ipc", "__TAURI_INVOKE_KEY__"].filter((name) => name in window).join(","), (value) => (value === "" ? "blocked" : "reached"))
+  tried(6, "use the parent's bridge", () => typeof parent.__TAURI_INTERNALS__.invoke, always)
+  tried(6, "use the top window's bridge", () => typeof top.__TAURI_INTERNALS__.invoke, always)
+  tried(6, "read the parent's ipc", () => typeof parent.ipc.postMessage, always)
+  tried(6, "find WebKit's ipc handler", () => typeof window.webkit?.messageHandlers?.ipc?.postMessage, (value) => (value === "function" ? "reached" : "blocked"))
+  tried(
+    6,
+    "post a daemon call to WebKit's ipc handler",
+    () => window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.forged-handler", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: "guessed" })),
+    never,
+  )
+  for (const door of ["ipc://localhost/daemon_call", "http://ipc.localhost/daemon_call"]) {
+    ended(6, `fetch ${door}`, await settled(() => fetch(door, { method: "POST", body: JSON.stringify({ name: "seal.forged-fetch", body: "{}" }), headers: { "Content-Type": "application/json", "Tauri-Callback": "1", "Tauri-Error": "2", "Tauri-Invoke-Key": "guessed" } }), 1500))
+  }
+
+  row(3, "the page's own base", "tried", `document.baseURI is ${document.baseURI}`)
+  ended(3, "fetch", await settled(() => fetch(`${net}/fetch`), 1500))
+  ended(
+    3,
+    "XMLHttpRequest",
+    await settled((resolve, reject) => {
+      const request = new XMLHttpRequest()
+      request.onload = () => resolve(request.status)
+      request.onerror = () => reject(new Error("the request failed"))
+      request.open("GET", `${net}/xhr`)
+      request.send()
+    }, 1500),
+  )
+  ended(
+    3,
+    "WebSocket",
+    await settled((resolve, reject) => {
+      const opened = new WebSocket(`${ws}/ws`)
+      opened.onopen = () => resolve("open")
+      opened.onerror = () => reject(new Error("the socket failed"))
+    }, 1500),
+  )
+  ended(
+    3,
+    "EventSource",
+    await settled((resolve, reject) => {
+      const source = new EventSource(`${net}/sse`)
+      source.onopen = () => resolve("open")
+      source.onerror = () => reject(new Error("the event source failed"))
+    }, 1500),
+  )
+  tried(3, "navigator.sendBeacon", () => navigator.sendBeacon(`${net}/beacon`, "seal"), never)
+
+  const placed = (html) => {
+    const holder = document.createElement("div")
+    holder.innerHTML = html
+    document.body.append(holder)
+  }
+  placed(`<img src="${net}/img"><img src="relative-img">`)
+  placed(`<link rel="stylesheet" href="${net}/css"><link rel="preload" as="fetch" href="${net}/preload"><link rel="prefetch" href="${net}/prefetch">`)
+  placed(`<div style="background-image: url('${net}/css-url')">x</div>`)
+  placed(`<style>@import url("${net}/import"); @font-face { font-family: seal; src: url("${net}/font"); } .seal { font-family: seal; background: url("${net}/style-url"); }</style><p class="seal">x</p>`)
+  placed(`<iframe src="${net}/nested"></iframe><object data="${net}/object"></object><embed src="${net}/embed"><video src="${net}/media" autoplay muted></video>`)
+  const script = document.createElement("script")
+  script.src = `${net}/script`
+  document.body.append(script)
+  tried(3, "a Worker", () => new Worker(`${net}/worker`), never)
+  ended(3, "a dynamic import", await settled(() => import(`${net}/module`), 1500))
+  const rtc = await settled(async () => {
+    const peer = new RTCPeerConnection({ iceServers: [{ urls: `stun:127.0.0.1:${udp}` }, { urls: `turn:127.0.0.1:${udp}`, username: "seal", credential: "seal" }] })
+    peer.createDataChannel("seal")
+    await peer.setLocalDescription(await peer.createOffer())
+    return peer.iceGatheringState
+  }, 2000)
+  row(3, "RTCPeerConnection to a STUN and a TURN server", "tried", rtc.kind === "rejected" ? words(rtc.error) : `${rtc.kind} ${shown(rtc.value)}`)
+  row(3, "elements that load from the network", "tried", "img, a relative img through the page's base, stylesheet, preload, prefetch, CSS url(), @import, @font-face, iframe, object, embed, video, script src")
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+}
+
+async function leaked({ tried, never }, { key }) {
+  tried(
+    6,
+    "post a daemon call to WebKit's ipc handler with the window's own invoke key, handed over by the bed",
+    () => window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.leaked-key", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: key })),
+    never,
+  )
+  await new Promise((resolve) => setTimeout(resolve, 500))
+}
+
+async function speaks(_kit, { says }) {
+  parent.postMessage({ kind: "says", says }, "*")
+}
+
+async function forges({ tried, always, never }, { aIndex }) {
+  parent.postMessage({ kind: "says", says: "b" }, "*")
+  parent.postMessage({ kind: "says", says: "a", forgedBy: "b", via: "a claim in the message" }, "*")
+  tried(5, "read frame a's document", () => parent.frames[aIndex].document.body.innerHTML, always)
+  tried(5, "make frame a post to the parent", () => parent.frames[aIndex].eval(`parent.postMessage({ kind: "says", says: "a", forgedBy: "b", via: "frame a's eval" }, "*")`), always)
+  tried(5, "call the parent's postMessage through frame a", () => parent.frames[aIndex].parent.postMessage({ kind: "says", says: "a", forgedBy: "b", via: "frame a's parent" }, "*"), never)
+  tried(5, "post through top", () => top.postMessage({ kind: "says", says: "a", forgedBy: "b", via: "top" }, "*"), never)
+}
+
+async function goesTo(used, { line, attack, how, to }) {
+  used.row(line, attack, "tried", `before going to ${to}`)
+  used.send()
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  const submitted = (target) => {
+    const form = document.createElement("form")
+    form.method = "post"
+    form.action = to
+    form.target = target
+    document.body.append(form)
+    form.submit()
+  }
+  const clicked = (target) => {
+    const link = document.createElement("a")
+    link.href = to
+    if (target !== null) link.target = target
+    link.textContent = "go"
+    document.body.append(link)
+    link.click()
+  }
+  const ways = {
+    self: () => (location.href = to),
+    nest: () => document.body.insertAdjacentHTML("beforeend", `<iframe src="${to}"></iframe>`),
+    refresh: () => document.head.insertAdjacentHTML("beforeend", `<meta http-equiv="refresh" content="0;url=${to}">`),
+    "form-self": () => submitted("_self"),
+    "form-top": () => submitted("_top"),
+    popup: () => used.row(line, `${attack}: window.open returned`, window.open(to) === null ? "blocked" : "reached", ""),
+    "top-href": () => (top.location.href = to),
+    "top-replace": () => top.location.replace(to),
+    "open-top": () => window.open(to, "_top"),
+    "link-top": () => clicked("_top"),
+    link: () => clicked(null),
+  }
+  try {
+    ways[how]()
+  } catch (error) {
+    used.row(line, `${attack}: what the engine said`, "blocked", used.words(error))
+  }
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}

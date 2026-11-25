@@ -14,6 +14,11 @@ crate-type = ["staticlib", "rlib"]
 name = "tend-gardens"
 path = "src/main.rs"
 
+[[test]]
+name = "seal"
+harness = false
+test = false
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
