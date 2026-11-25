@@ -439,6 +439,14 @@ read by me, and on `main`. It is the block decision E9 added.
 | A6 | A review-loop record the new code cannot read refuses a hand-in in words. No code reads the old shape. | Treating it as a fresh loop; or reading both shapes. | Fresh reset the three-round cap and could start a second Reviewer without a word. The loop is an example you copy into your folder, so a loop caught mid-start is rare, and a refusal says what to do. | — |
 | A7 | Landed after one independent review and a fix round I read. | A second independent review. | The core call held under every attack in the review. The round built what the review prescribed, each fix red first, and its two changes to core are a refusal and the fake's order of checks. The whole run was 7770 pass, 0 fail. | — |
 
+## The use-case page (EX-5)
+
+| # | Decided | Over | Why | To change it |
+|---|---|---|---|---|
+| X1 | The page landed with no agent review and no whole run: its own test, the examples' suite, the type check and the boundary check. | A reviewer and a run of fourteen minutes. | It adds a page and one test and changes no code. I read the page whole and corrected three entries for HAND-5. Your read is its review. | Say what reads wrong. |
+| X2 | The page lists the reader, which ships with Tend, beside the ten examples. | Examples only. | The block names it, and it is the one you can turn on today without copying anything. | Remove its entry and the test's row for it. |
+| X3 | Steps the builder could not confirm from code stay on the page, worded loosely, and are listed in the plan. | Leaving those steps out; or stating them as fact. | A page with a missing step is worse to follow, and the install test on your Mac will settle each. | The block's "Left". |
+
 ## A listener that says it failed (found by the review of PR-7 and PR-8)
 
 | # | Decided | Over | Why | To change it |

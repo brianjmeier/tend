@@ -4,7 +4,7 @@ Written 21 November 2026. The why is in [`spec.md`](spec.md). This file is
 what gets built: sixteen modules, fifty-seven blocks. Built so far: NAME-1,
 NAME-2, NAME-3, LOAD-1, LOAD-2, LOAD-3, LOAD-4, MACH-1, PICK-1, PICK-2, PICK-3, PICK-4,
 CARRY-1,
-CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, HAND-5, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, COMP-5, EX-1, EX-2, EX-3, EX-4, EX-6, EX-7, DOC-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
+CARRY-2, CARRY-3, HAND-1, HAND-2, HAND-3, HAND-4, HAND-5, LOOP-1, LOOP-2, LOOP-3, PRESS-2, PRESS-3, COMP-1, COMP-2, COMP-3, COMP-4, COMP-5, EX-1, EX-2, EX-3, EX-4, EX-5, EX-6, EX-7, DOC-1, PR-1, PR-2, PR-3, PR-4, PR-5, the
 letter of PR-6, PR-7, PR-8, PRESS-1, DRAW-1, DRAW-2, DRAW-3, BOARD-1, BOARD-2, VAL-1, VAL-2 and VAL-3. Rewritten on 22 November around handing, after Brian's rulings of
 that day. Pressing was added the same evening, from his rulings on what a
 board can do as him, and Components after it. On 22 November the whole
@@ -1009,7 +1009,8 @@ review-loop                       started by a call; belongs to the Tendy that c
 
 - **Changes:** a part of the `pr` toolkit, `reader`, with two tools:
   `unread` (the next finding: who wrote it, where, their words) and `judge`
-  (a verdict and one sentence). A role, `reader`, with no tools of its own.
+  (a verdict and one sentence). A role, `reader`, that picks those two
+  and nothing else; only the part fills them.
   When a Fixer's pull request has something unread, the `pr` toolkit's
   code, as that Fixer, starts one reader inside the Fixer's own garden and
   hands it the part, once; the part's listener mails the reader when there
@@ -2188,7 +2189,9 @@ Added on 24 November, found while VAL-1 was built.
   fails to be written in leaves the push held and is written in at the
   next look; an advisor alive without its part is handed it again; the
   Fixer taking the advisor's key first leaves the push held; a garden
-  that does not carry it is never refused; the stock Fixer carries it.
+  that does not carry it is never refused; it works carried by the
+  stock Fixer, which you add it to in the garden's settings (the role
+  itself carries nothing).
 - **Check:** `tests/own/toolkits/step-back/index.test.ts`; the contract
   row "a refusal that rests on what it read is weighed again on the very
   same call".
@@ -2240,8 +2243,9 @@ Added on 24 November, found while VAL-1 was built.
   `backup/main-before-gardens`: three filed once; the tenth starts a build;
   quiet at 23 hours and at 24; the cap. And: tickets given back when you
   end the Builder and when its result is not done; a done Builder drops
-  its batch; two Fixers of one garden start one Builder on all ten; the
-  stock Fixer carries it.
+  its batch; two Fixers of one garden start one Builder on all ten; it
+  works carried by the stock Fixer, which you add it to in the garden's
+  settings.
 - **Check:** `tests/own/toolkits/follow-ups/index.test.ts`.
 - **Built on 25 November,** reviewed by an agent that did not build it.
   - **The queue is the toolkit's own store,** not `tickets.file`, which
@@ -2345,7 +2349,28 @@ Added on 24 November, found while VAL-1 was built.
   the situation, what code decides, what an agent still does, and how to put
   it on a role of a garden. `README.md` links it.
 - **Proves:** every path the page names is a file a test loads.
-- **Check:** a test that reads the page's paths and finds each.
+- **Check:** `tests/own/readme.test.ts`.
+- **Written on 25 November.** No agent reviewed it and no whole run was
+  made for it: it is a page and one test, and its check is your read.
+  - **Eleven entries:** the ten examples and the reader, which ships
+    with Tend. Each ends with "Know before you rely on it": the limits
+    this plan's "Left" notes hold, in the words of someone using it.
+  - **The test checks three things.** Every path on the page with a
+    slash in it is a file or folder that exists. Every toolkit and role
+    path on it is one the real loader loads. Every toolkit folder and
+    role file in `tests/own` is named on the page, so an example added
+    later without an entry goes red.
+  - **Written before HAND-5 landed and corrected after:** the loop's
+    start takes a key, the project starts each ticket once by a key,
+    and step-back keeps its hold before its advisor starts.
+  - **Left:** four steps could not be confirmed from code and are
+    worded loosely on the page: whose board the presses example's card
+    lands on, where the Fixer's question shows, whether the picker for
+    a new Tendy lists roles from your folder, and how you add a
+    component to a board that is already live (no gesture for it was
+    found in the page's code). The install test on your Mac settles
+    them. The test does not check that a sentence is true, only that
+    its paths are real.
 - **Ticket:** OWN-15.
 
 ## Saving

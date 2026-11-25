@@ -15,3 +15,5 @@ Spec: [Your own toolkits](../spec.md), built by [the plan](../plan.md)
 **Ref**: `tests/`, `README.md`. Needs OWN-12, OWN-13, OWN-14 and OWN-07.
 
 ## Comments
+
+- 2026-11-25: written and on `main`: `tests/own/README.md`, eleven entries, kept true to the tree by `tests/own/readme.test.ts`. Four of its steps wait on the install test. EX-5 in the plan.
