@@ -1,8 +1,10 @@
-import { defineToolkit, done, own } from "tend"
+import { defineToolkit, done, own, refused } from "tend"
 
 const MINUTE = 60_000
 
 export const MADE_UP = "made up for the example"
+
+export const OPENED_BY_THE_PERSON = "only the person opens a pull request, with the press on its row"
 
 const LISTS = ["review", "fix"] as const
 
@@ -39,7 +41,12 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    open: { says: `Opens a pull request for the person, ${MADE_UP}.`, input: { pr: "number" }, onlyReads: false, call: async (_tend, input) => done("opened", input.pr) },
+    open: {
+      says: `Opens a pull request for the person, ${MADE_UP}.`,
+      input: { pr: "number" },
+      onlyReads: false,
+      call: async (tend, input) => (tend.caller.kind === "person" ? done("opened", input.pr) : refused("denied", OPENED_BY_THE_PERSON)),
+    },
   },
   listens: [],
   publishes: {
