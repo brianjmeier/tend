@@ -34,7 +34,7 @@ export default defineToolkit({
 
 const LIGHTER = `import { defineRole } from "tend"
 
-export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" } })
+export default defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], programTools: "all", worksIn: { kind: "folder" } })
 `
 
 const LAMP_TEST = (lit: string): string => `import { expect, test } from "bun:test"
