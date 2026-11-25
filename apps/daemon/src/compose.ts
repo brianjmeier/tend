@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart, readsOf, type GardenBoard } from "../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, type RoleId, type TendyId, type TendyStart, boardShownOf, type BoardShown, type GardenBoard } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import type { Repo } from "../../../packages/repo/src/index"
@@ -47,7 +47,6 @@ import { mail } from "./mail/index"
 import { ANYTHING, LADDERS_LIST, laddersIn, laddersRefusal, models, type Ladder, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
 import { recents } from "./models/recents"
-import type { Listing } from "../../../packages/tend/src/press"
 import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
 import { runtime as callRuntime, type Runtime } from "./runtime/index"
@@ -375,11 +374,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) => sweepEvery(trees, () => roster.roster().entries.map((entry) => entry.id), world.clock, report, signal))
   const showing = shown({ machine, tendies: roster, far: farListings, elsewhere: farEntries, report })
   const placeOf = (tendy: TendyId): Place => roster.boardPlace(tendy)
-  const readingsOn = (garden: TendyId, board: GardenBoard): Listing => {
-    const catalogue = loadedCatalogue(registry().toolkits())
-    return { board, catalogue, readings: schedule === null ? [] : schedule.readings(garden, readsOf(board, catalogue)) }
-  }
-  const drawing = draws({ writer, place: placeOf, live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, listing: readingsOn })
+  const readingsOn = (garden: TendyId, board: GardenBoard): BoardShown => boardShownOf(board, loadedCatalogue(registry().toolkits()), (sources) => (schedule === null ? [] : schedule.readings(garden, sources)))
+  const drawing = draws({ writer, place: placeOf, live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: readingsOn })
   const joinedData = (): Data =>
     showing.data({
       asks: asking === null ? [] : asking.open(),

@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, readsOf, RoleId, SayId, sourceKey, startedBy, type Answer, type GardenBoard, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, CORE_SOURCES, GARDENER, HOLDS_NOTHING, pickedReply, ProgramName, boardShownOf, RoleId, SayId, sourceKey, startedBy, type Answer, type BoardShown, type GardenBoard, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { sourcesOnly } from "../../../../../packages/protocol/test-support/garden-boards"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE } from "../../../../../packages/programs/src/index"
@@ -31,7 +31,6 @@ import { draws } from "../../draws/index"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, LadderName, models, REST, type Ladder } from "../../models/index"
-import type { Listing } from "../../../../../packages/tend/src/press"
 import { loadedCatalogue, type Registry } from "../../registry/index"
 import { runs } from "../../runs/index"
 import { createDaemonRuntime } from "../../scope/daemon-runtime"
@@ -245,11 +244,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const asks = askOpening.asks
   asking = asks
   const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => sourcesOnly(CORE_SOURCES), touched: changes.touch })
-  const listingOf = (garden: TendyId, board: GardenBoard): Listing => {
-    const catalogue = loadedCatalogue(registry.toolkits())
-    return { board, catalogue, readings: looking.readings(garden, readsOf(board, catalogue)) }
-  }
-  const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, listing: listingOf })
+  const listingOf = (garden: TendyId, board: GardenBoard): BoardShown => boardShownOf(board, loadedCatalogue(registry.toolkits()), (sources) => looking.readings(garden, sources))
+  const drawing = draws({ writer, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), mail: send, touched: changes.touch, report })
   const lit = (): Automations => "on"
   const litFor = (tendy: TendyId): Automations => {

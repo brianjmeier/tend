@@ -1,0 +1,44 @@
+import { decodeWith } from "./decode"
+import { componentsShown, shownRegions, troublesOf, type GardenBoard, type ListedComponent, type RegionTrouble } from "./garden-board"
+import { coreSourceOf } from "./garden-starter-boards"
+import { bindsSource, givenIn, givenTo, inReadingOrder, shapeOfComponent, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
+import type { ComponentId } from "./ids"
+import { listed, readingOf, readsOf, type Reading } from "./readings"
+import type { Press } from "./view"
+
+export type BoardShown = { readonly board: GardenBoard; readonly troubles: readonly RegionTrouble[]; readonly components: readonly ListedComponent[]; readonly readings: readonly Reading[] }
+
+export const boardShownOf = (board: GardenBoard, catalogue: Catalogue, read: (sources: readonly SourceBinding[]) => readonly Reading[]): BoardShown => ({
+  board,
+  troubles: troublesOf(board, catalogue),
+  components: componentsShown(board, catalogue),
+  readings: read(readsOf(board, catalogue)),
+})
+
+export type RowPress = { readonly within: readonly string[]; readonly row: number; readonly source: string; readonly press: Press }
+
+export type RegionPresses = { readonly kind: "listed"; readonly presses: readonly RowPress[] } | { readonly kind: "drawn" } | { readonly kind: "none" }
+
+const listedRows = (region: Region, given: Params, shown: BoardShown, within: readonly string[]): readonly RowPress[] => {
+  if (!bindsSource(region) || shapeOfComponent(region.component) !== "list") return []
+  const read = readingOf(shown.readings, { name: region.source.name, params: givenTo(region.source.params, given) })
+  if (read === null || read.kind !== "read") return []
+  const rows = decodeWith(listed, read.value)
+  if (rows.kind === "refused") return []
+  return rows.value.items.flatMap((row, index) => (row.press === null ? [] : [{ within, row: index, source: region.source.name, press: row.press }]))
+}
+
+const rowsWithin = (region: Region, given: Params, shown: BoardShown, within: readonly string[], through: readonly ComponentId[]): readonly RowPress[] => {
+  if (bindsSource(region)) return coreSourceOf(region.source.name) === null ? listedRows(region, given, shown, within) : []
+  const component = shown.components.find((one) => one.id === region.component)
+  if (component === undefined || through.includes(region.component)) return []
+  const passed = givenTo(givenIn(region), given)
+  return inReadingOrder(component.regions).flatMap((inner) => rowsWithin(inner, passed, shown, [...within, inner.id], [...through, region.component]))
+}
+
+export const pressesIn = (shown: BoardShown, region: string): RegionPresses => {
+  const found = shownRegions(shown.board).find((one) => one.id === region)
+  if (found === undefined || shown.troubles.some((one) => one.region === region)) return { kind: "none" }
+  if (bindsSource(found) && coreSourceOf(found.source.name) !== null) return { kind: "drawn" }
+  return { kind: "listed", presses: rowsWithin(found, {}, shown, [], []) }
+}

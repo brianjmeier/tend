@@ -1,4 +1,4 @@
-import { bindsSource, coreSourceOf, declaredComponentOf, filledInput, givenIn, givenTo, inReadingOrder, readingOf, rowPressesIn, shapeOfComponent, shownRegions, troublesOf, type Catalogue, type Params, type Reading, type Region, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
+import { bindsSource, filledInput, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { CallName, toolkitOf } from "./ids"
 import { canonical, type Caller, type MadeBy } from "./ports"
@@ -16,35 +16,18 @@ export type Shown = readonly Placed[] | null
 
 export type Drawing = { readonly view: View; readonly drawnBy: Maker } | null
 
-export type Listing = { readonly board: GardenBoard; readonly catalogue: Catalogue; readonly readings: readonly Reading[] }
-
 export const drawnPresses = (drawing: Drawing): Shown => (drawing === null ? null : pressesOf(drawing.view).map((press) => ({ press, drawnBy: drawing.drawnBy })))
 
-const publisherOf = (source: string): Maker | null => {
+const publisherOf = (source: string): Maker => {
   const named = CallName.parse(source)
-  return named.kind === "id" ? { kind: "toolkit", toolkit: toolkitOf(named.id) } : null
+  return named.kind === "id" ? { kind: "toolkit", toolkit: toolkitOf(named.id) } : { kind: "unknown" }
 }
 
-const listedIn = (region: Region, given: Params, listing: Listing): readonly Placed[] => {
-  if (!bindsSource(region) || shapeOfComponent(region.component) !== "list") return []
-  const drawnBy = publisherOf(region.source.name)
-  const presses = rowPressesIn(readingOf(listing.readings, { name: region.source.name, params: givenTo(region.source.params, given) }))
-  return drawnBy === null || presses === null ? [] : presses.map((press) => ({ press, drawnBy }))
-}
-
-const shownWithin = (region: Region, given: Params, listing: Listing, through: readonly string[]): readonly Placed[] => {
-  if (bindsSource(region)) return coreSourceOf(region.source.name) === null ? listedIn(region, given, listing) : []
-  const component = declaredComponentOf(listing.catalogue, region.component)
-  if (component === null || through.includes(region.component)) return []
-  const passed = givenTo(givenIn(region), given)
-  return inReadingOrder(component.regions).flatMap((inner) => shownWithin(inner, passed, listing, [...through, region.component]))
-}
-
-export const regionPresses = (listing: Listing, region: RegionId, drawing: Drawing): Shown => {
-  const found = shownRegions(listing.board).find((one) => one.id === region)
-  if (found === undefined || troublesOf(listing.board, listing.catalogue).some((one) => one.region === region)) return null
-  if (bindsSource(found) && coreSourceOf(found.source.name) !== null) return drawnPresses(drawing)
-  return shownWithin(found, {}, listing, [])
+export const regionPresses = (shown: BoardShown, region: RegionId, drawing: Drawing): Shown => {
+  const presses = pressesIn(shown, region)
+  if (presses.kind === "none") return null
+  if (presses.kind === "drawn") return drawnPresses(drawing)
+  return presses.presses.map((one) => ({ press: one.press, drawnBy: publisherOf(one.source) }))
 }
 
 const AGAIN = "it was drawn again since, so press it again from the board"

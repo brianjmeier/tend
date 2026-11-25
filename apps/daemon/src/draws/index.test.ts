@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { CORE_SOURCES, lockedBoard, PageId, RegionId, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
+import { boardShownOf, CORE_SOURCES, lockedBoard, PageId, RegionId, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, type Place } from "../boards/index"
@@ -73,7 +73,7 @@ const openedOn = async (fake: FakeWorld, places: Map<TendyId, Place>, live: Tend
         touched += 1
       },
       report: (what) => reports.push(what),
-      listing: (_tendy, board) => ({ board, catalogue: sourcesOnly(CORE_SOURCES), readings: [] }),
+      shownOn: (_tendy, board) => boardShownOf(board, sourcesOnly(CORE_SOURCES), () => []),
     }),
     restart: async () => {
       await answer.writer.close()

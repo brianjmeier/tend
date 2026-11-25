@@ -11,6 +11,8 @@ import {
   letterWords,
   nameRefusal,
   readsOf,
+  boardShownOf,
+  type BoardShown,
   replyRefusal,
   replyWords,
   sourceKey,
@@ -90,7 +92,7 @@ import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSo
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pressEndedOf, regionPresses, regionRefusal, type Drawing, type InputOf, type Listing, type Sent } from "../press"
+import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pressEndedOf, regionPresses, regionRefusal, type Drawing, type InputOf, type Sent } from "../press"
 import { baseCalls, basePickWords, helperStartWords, holdingBase, notAHelperWords, pickedFromBase, startersOf } from "../helpers"
 
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
@@ -878,21 +880,19 @@ export const garden = (planted: Planted): Garden => {
     return last === undefined ? null : { view: last.view, drawnBy: last.made }
   }
 
-  const listingOf = (tendy: TendyId): Listing => {
-    const board = boardOf(tendy)
-    const catalogue = { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) }
-    const read = readsOf(board, catalogue).flatMap((source): readonly Reading[] => {
-      const own = readings.get(`read:${tendy}:${sourceKey(source)}`)
-      if (own !== undefined) return [{ source, read: own }]
-      const everyone = published.get(source.name)
-      return everyone === undefined ? [] : [{ source, read: { kind: "read", value: everyone } }]
-    })
-    return { board, catalogue, readings: read }
-  }
+  const shownOf = (tendy: TendyId): BoardShown =>
+    boardShownOf(boardOf(tendy), { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) }, (sources) =>
+      sources.flatMap((source): readonly Reading[] => {
+        const own = readings.get(`read:${tendy}:${sourceKey(source)}`)
+        if (own !== undefined) return [{ source, read: own }]
+        const everyone = published.get(source.name)
+        return everyone === undefined ? [] : [{ source, read: { kind: "read", value: everyone } }]
+      }),
+    )
 
   const pressOn = async (tendy: TendyId, sent: Sent): Promise<Answer> => {
     const entry = entryOf(tendy)
-    const held = heldPress(entry.name, regionPresses(listingOf(tendy), sent.region, drawnIn(tendy, sent.region)), sent, inputAt)
+    const held = heldPress(entry.name, regionPresses(shownOf(tendy), sent.region, drawnIn(tendy, sent.region)), sent, inputAt)
     if (held.kind === "refused") return held.answer
     const pressed: Pressed = { label: held.press.label, tool: held.press.tool, input: held.input, region: sent.region, drawnBy: held.drawnBy, at: at() }
     const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(() => brokeOnce("keep")), [], null, entry.machine)).tend.call(held.press.tool, held.input)

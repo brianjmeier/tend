@@ -6,6 +6,7 @@ import { piecesOf, type Piece } from "./press"
 import { fillBoard, homeKnownOf, staysWords, linkedWith, linkedWithout, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
+import { regionPresses } from "../../tend/src/press"
 
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
@@ -1005,5 +1006,23 @@ describe("a region of a source or a component that takes parameters", () => {
       `devbox runs an older Tend, so it does not read ${LEASES} for this board: update Tend there.`,
       "asks",
     ])
+  })
+
+  test("the page and the daemon number a region's presses alike, from the same board, troubles, components and readings", () => {
+    const opening = (item: string) => ({ label: `Open ${item}`, tool: "notes.open", input: { item }, open: [], glyph: null })
+    const two = (kind: string): Json => ({ from: kind, items: ["a", "b", "c"].map((one) => ({ id: `${kind}/${one}`, title: one, end: "", word: null, tone: "plain", press: one === "b" ? null : opening(`${kind}/${one}`) })) })
+    const data = mossWith([{ id: "shelves", title: null, area: at(1, 3, 12), component: PAIR } as Region, shows("todo", KIND, 4, { kind: "todo" })], [readOf("low", { kind: "read", value: two("low") }), readOf("top", { kind: "read", value: two("top") }), readOf("todo", { kind: "read", value: two("todo") })], "local")
+    const moss = data.tendies.find((each) => each.id === MOSS)!
+    const shown = { board: moss.board, troubles: moss.troubles, components: moss.components, readings: moss.readings ?? [] }
+    type Viewed = { readonly shape: string; readonly view: { readonly regions?: readonly { readonly view: Viewed | null }[]; readonly items?: readonly { readonly press: { readonly at: number; readonly label: string } | null }[] } } | null
+    const pageNumbers = (view: Viewed): readonly (readonly [number, string])[] => {
+      if (view === null) return []
+      if (view.shape === "component") return (view.view.regions ?? []).flatMap((one) => pageNumbers(one.view))
+      return (view.view.items ?? []).flatMap((item) => (item.press === null ? [] : [[item.press.at, item.press.label] as const]))
+    }
+    const page = (region: string) => [...pageNumbers(pairedOf(filled(data, opened(MOSS)), region).view as Viewed)].sort(([one], [other]) => one - other)
+    const daemon = (region: string) => (regionPresses(shown, RegionId.spelled(region), null) ?? []).map((placed, at) => [at, placed.press.label] as const)
+    expect([page("shelves"), page("todo")]).toEqual([daemon("shelves"), daemon("todo")])
+    expect(daemon("shelves").map(([, label]) => label)).toEqual(["Open top/a", "Open top/c", "Open low/a", "Open low/c"])
   })
 })

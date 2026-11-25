@@ -1,15 +1,11 @@
 import {
   at as atCodec,
   closest,
-  troublesOf,
-  readsOf,
   type Reading,
+  boardShownOf,
+  type BoardShown,
   type SourceBinding,
-  componentsShown,
-  type ListedComponent,
   lockedBoard,
-  type GardenBoard,
-  type RegionTrouble,
   decodeWith,
   deletion as deletionCodec,
   flag,
@@ -1523,12 +1519,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const rosterNow = (): Roster => ({ entries: alive().map(rosterEntry) })
 
 
-  const boardShown = (entry: Live): { readonly board: GardenBoard; readonly troubles: readonly RegionTrouble[]; readonly components: readonly ListedComponent[]; readonly readings: readonly Reading[] } => {
+  const boardShown = (entry: Live): BoardShown => {
     try {
       const code = registry()
       const board = shownBoardOr(writer.doc(), entry.id, () => startedBoard(code, entry.role, starts(entry.id)))
       const catalogue = loadedCatalogue(code.toolkits())
-      return { board, troubles: troublesOf(board, catalogue), components: componentsShown(board, catalogue), readings: options.readings(entry.id, readsOf(board, catalogue)) }
+      return boardShownOf(board, catalogue, (sources) => options.readings(entry.id, sources))
     } catch (error) {
       return { board: lockedBoard({ id: UNREAD_BOARD.id, regions: [UNREAD_BOARD] }), troubles: [{ region: UNREAD_BOARD.id, why: `${entry.name}'s board could not be read: ${thrownWords(error)}` }], components: [], readings: [] }
     }

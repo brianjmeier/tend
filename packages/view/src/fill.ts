@@ -4,6 +4,7 @@ import {
   expandedBoard,
   inReadingOrder,
   listed,
+  pressesIn,
   shapeOfComponent,
   decodeWith,
   givenIn,
@@ -76,7 +77,7 @@ import {
   type WaitingLine,
 } from "./index"
 import { ageOf } from "./age"
-import { piecesOf, presser, type PressedOn, type Presser } from "./press"
+import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
 import { askViewOf, askWhoOf } from "./asks"
 import { holdsViewOf } from "./holds"
 import { heardWords, machineWords } from "./machines"
@@ -91,7 +92,9 @@ export const staysWords = (leaves: Leaves): string => {
   return "Nothing of it stays."
 }
 
-type Place = { readonly numbered: Presser; readonly on: PressedOn }
+type Place = { readonly at: (within: readonly string[], row: number) => PressShown | null; readonly on: PressedOn }
+
+const placeKey = (within: readonly string[], row: number): string => JSON.stringify([within, row])
 
 const isWords = (said: string): boolean => said !== ""
 
@@ -293,12 +296,12 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const readIn = (region: BoundRegion, given: Params) => (owner.readings === null ? null : readingOf(owner.readings, { name: region.source.name, params: givenTo(region.source.params, given) }))
 
-  const publishedIn = (region: BoundRegion, given: Params, place: Place): SourceView | null => {
+  const publishedIn = (region: BoundRegion, given: Params, place: Place, within: readonly string[]): SourceView | null => {
     const read = readIn(region, given)
     if (read === null || read.kind === "failed" || shapeOfComponent(region.component) !== "list") return null
     const decoded = decodeWith(listed, read.value)
     if (decoded.kind === "refused") return null
-    const items = decoded.value.items.map((row): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: row.press === null ? null : place.numbered(row.press) }))
+    const items = decoded.value.items.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index) }))
     return { shape: "list", view: { from: decoded.value.from, items, on: place.on } }
   }
 
@@ -323,23 +326,28 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const shownComponents: ComponentCatalogue = Object.fromEntries(owner.components.map((one) => [one.id, { params: one.params, regions: one.regions }]))
 
-  const innerOf = (troubles: readonly RegionTrouble[], given: Params, place: Place) => (region: Region): BoardRegion => {
+  const innerOf = (troubles: readonly RegionTrouble[], given: Params, place: Place, within: readonly string[]) => (region: Region): BoardRegion => {
     const trouble = insideTrouble(region, troubles, listing) ?? readTrouble(region, given)
-    return { region, view: trouble === null ? viewIn(region, given, place) : null, trouble, proposals: [] }
+    return { region, view: trouble === null ? viewIn(region, given, place, [...within, region.id]) : null, trouble, proposals: [] }
   }
 
-  const shownIn = (id: ComponentId, given: Params, place: Place): SourceView | null => {
+  const shownIn = (id: ComponentId, given: Params, place: Place, within: readonly string[]): SourceView | null => {
     const component = listing.get(id)
     if (component === undefined) return null
-    return { shape: "component", view: { id, regions: inReadingOrder(component.regions).map(innerOf(component.troubles, given, place)) } }
+    return { shape: "component", view: { id, regions: inReadingOrder(component.regions).map(innerOf(component.troubles, given, place, within)) } }
   }
 
-  const viewIn = (region: Region, given: Params, place: Place): SourceView | null => {
-    if (!bindsSource(region)) return shownIn(region.component, givenTo(givenIn(region), given), place)
-    return coreSourceOf(region.source.name) === null ? publishedIn(region, given, place) : core(region)
+  const viewIn = (region: Region, given: Params, place: Place, within: readonly string[]): SourceView | null => {
+    if (!bindsSource(region)) return shownIn(region.component, givenTo(givenIn(region), given), place, within)
+    return coreSourceOf(region.source.name) === null ? publishedIn(region, given, place, within) : core(region)
   }
 
-  const pressedIn = (region: Region): Place => ({ numbered: presser(), on: { board: subject, region: RegionId.spelled(region.id) } })
+  const pressedIn = (region: Region): Place => {
+    const presses = pressesIn({ board, troubles: owner.troubles, components: owner.components, readings: owner.readings ?? [] }, region.id)
+    const numbered = presser()
+    const placed = new Map(presses.kind === "listed" ? presses.presses.map((one) => [placeKey(one.within, one.row), numbered(one.press)]) : [])
+    return { at: (within, row) => placed.get(placeKey(within, row)) ?? null, on: { board: subject, region: RegionId.spelled(region.id) } }
+  }
 
   const boardTrouble = (region: Region, why: string | null): string | null => {
     if (bindsSource(region)) return troubleIn(region) ?? why ?? readTrouble(region, {})
@@ -349,7 +357,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const regions: readonly BoardRegion[] = expandedBoard(shownRegions(board), shownComponents).regions.map(({ region, why }) => {
     const trouble = boardTrouble(region, why)
-    return { region, view: trouble === null ? viewIn(region, {}, pressedIn(region)) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
+    return { region, view: trouble === null ? viewIn(region, {}, pressedIn(region), []) : null, trouble, proposals: board.proposals.filter((proposal) => regionOf(proposal.edit) === region.id).map(proposalOf) }
   })
 
   const holdsConversation = regions.some(talks)
