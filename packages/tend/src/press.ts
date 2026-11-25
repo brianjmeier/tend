@@ -1,4 +1,4 @@
-import { bindsSource, filledInput, FILLED_BY_TENDY, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
+import { bindsSource, filledInput, FILLED_BY_TENDY, pressesIn, type BoardShown, inputFieldsOf, pressDrawnRefusal, pressesOf, progressRefusal, undrawnRefusal, type Answer, type FieldTakes, type GardenBoard, type InputField, type Json, type Maker, type PageBody, type Press, type PressEnded, type RegionId, type TendyId, type ToolkitId, type View } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { CallName, toolkitOf } from "./ids"
 import { canonical, type Caller, type MadeBy } from "./ports"
@@ -14,11 +14,11 @@ export type Placed = { readonly press: Press; readonly drawnBy: Maker }
 
 export type Shown = { readonly kind: "placed"; readonly placed: readonly Placed[] } | { readonly kind: "nothing" } | { readonly kind: "unkept" }
 
-export type Drawing = { readonly view: View; readonly drawnBy: Maker } | null
+export type Drawing = { readonly presses: readonly Press[]; readonly drawnBy: Maker } | null
 
 const NOTHING: Shown = { kind: "nothing" }
 
-export const drawnPresses = (drawing: Drawing): Shown => (drawing === null ? NOTHING : { kind: "placed", placed: pressesOf(drawing.view).map((press) => ({ press, drawnBy: drawing.drawnBy })) })
+export const drawnPresses = (drawing: Drawing): Shown => (drawing === null ? NOTHING : { kind: "placed", placed: drawing.presses.map((press) => ({ press, drawnBy: drawing.drawnBy })) })
 
 const publisherOf = (source: string): Maker => {
   const named = CallName.parse(source)
@@ -128,6 +128,20 @@ export const drawnRefusal = (view: View, inputOf: InputOf): string | null => {
 }
 
 const takenNames = (schema: ToolInputSchema | null): readonly string[] | null => (schema === null ? null : Object.keys(schema))
+
+const twiceLabelled = (presses: readonly Press[]): string | null => {
+  const labels = presses.map((press) => press.label)
+  const twice = labels.find((label, at) => labels.indexOf(label) !== at)
+  return twice === undefined ? null : `the page declares the press "${twice}" twice, and its script asks for a press by its label: give each press a label of its own`
+}
+
+export const pageRefusal = (body: PageBody, inputOf: InputOf): string | null => {
+  if (body.kind !== "scripted") return null
+  const wrong = [twiceLabelled(body.presses), ...body.presses.map((press) => pressDrawnRefusal(press, takenNames(inputOf(press.tool))))].find((words) => words !== null)
+  return wrong === undefined ? null : `${wrong}: nothing was drawn`
+}
+
+export const pagePresses = (body: PageBody): readonly Press[] => (body.kind === "scripted" ? body.presses : [])
 
 export const notLoadedWords = (label: string, tool: string): string => `"${label}" calls ${tool}, and no tool ${tool} is loaded here, so the press runs nothing`
 

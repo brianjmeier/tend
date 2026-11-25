@@ -75,6 +75,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[]) => {
     close: async () => refused("unreachable", "no asks in this test"),
     draw: async () => refused("unreachable", "no draws in this test"),
     pressHeld: () => ({ kind: "refused", answer: refused("unreachable", "no board is pressed in this test") }),
+    pageTell: async () => refused("unreachable", "no page sends words in this test"),
     keepPressed: async () => undefined,
     say: async () => refused("unreachable", "no words are said in this test"),
     page: async () => refused("unreachable", "no draws in this test"),

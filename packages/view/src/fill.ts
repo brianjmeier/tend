@@ -259,9 +259,10 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   )
 
   const drawingOf = (view: View, region: Region): Drawing => {
-    if (view.kind !== "page") return { kind: "view", pieces: piecesOf(view), on: { board: subject, region: RegionId.spelled(region.id) } }
+    const on = { board: subject, region: RegionId.spelled(region.id) }
+    if (view.kind !== "page") return { kind: "view", pieces: piecesOf(view), on }
     const held = data.pages.find((page) => page.tendy === view.tendy && page.page === view.page)
-    return held === undefined ? { kind: "unheld", page: view.page } : { kind: "page", tendy: view.tendy, page: view.page, format: held.format, revision: held.revision }
+    return held === undefined ? { kind: "unheld", page: view.page } : { kind: "page", tendy: view.tendy, page: view.page, format: held.format, revision: held.revision, on }
   }
 
   const makerOf = (made: Maker): string | null => {

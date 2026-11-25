@@ -325,6 +325,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.captureAnswer": kept("capture", "cap-1"),
   "boards.page": tendy("t-quiet-heron"),
   "boards.press": ROOT,
+  "boards.tell": ROOT,
   "boards.fields": ROOT,
   "boards.propose": ROOT,
   "boards.drop": ROOT,

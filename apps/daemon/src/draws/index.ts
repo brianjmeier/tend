@@ -1,6 +1,6 @@
-import { decodeWith, list, madeOrUnknown, maker, PageId, pageBody, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { decodeWith, list, madeOrUnknown, maker, PageId, pageBody, pressesOf, RegionId, struct, view as viewCodec, decodeView, whole, type Answer, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refusal, refused } from "../../../../packages/tend/src/answers"
-import { fillable, heldPress, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
+import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
 import { shownBoard, type Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -29,7 +29,10 @@ export type Draws = {
   pages(): readonly DrawnPage[]
   read(tendy: TendyId, page: PageId): PageHeld
   press(tendy: TendyId, sent: Sent, inputOf: InputOf): PressHeld
+  told(tendy: TendyId, region: RegionId): PageTold
 }
+
+export type PageTold = { readonly kind: "page"; readonly page: PageId } | { readonly kind: "refused"; readonly answer: Answer }
 
 export type PageHeld = { readonly kind: "held"; readonly read: PageRead } | { readonly kind: "refused"; readonly refusal: Refusal }
 
@@ -154,6 +157,15 @@ export const draws = ({ writer, place, live, touched, report, shownOn }: DrawsOp
     })
   }
 
+  const fillPresses = (tendy: TendyId, view: View): readonly Press[] => {
+    if (view.kind !== "page") return pressesOf(view)
+    const kept = sent()
+      .filter((one) => one.tendy === tendy)
+      .flatMap((one) => one.part.pages)
+      .find((one) => one.page === view.page)
+    return kept === undefined ? [] : pagePresses(kept.body)
+  }
+
   return {
     draw: async (tendy, region, drawn, made) => {
       const view = decodeView(drawn)
@@ -163,7 +175,7 @@ export const draws = ({ writer, place, live, touched, report, shownOn }: DrawsOp
       const read = decodeWith(pageBody, given)
       if (read.kind === "refused") return refused("invalid", `page ${page} is not a page body: ${read.why}`)
       const body = read.value
-      const chars = body.kind === "html" ? body.html.length : body.markdown.length
+      const chars = body.kind === "markdown" ? body.markdown.length : body.html.length
       if (chars > PAGE_CHARS) return refused("invalid", `page ${page} has ${chars} characters, and a page holds at most ${PAGE_CHARS}: split the page into smaller ones`)
       const view: View = { kind: "page", tendy, page }
       return fill(
@@ -184,8 +196,25 @@ export const draws = ({ writer, place, live, touched, report, shownOn }: DrawsOp
         .flatMap((one) => one.part.draws)
         .find((one) => one.region === given.region)
       const shown = boardOf(writer.doc(), tendy)
-      const drawing = fill === undefined ? null : { view: fill.view, drawnBy: fill.made }
+      const drawing = fill === undefined ? null : { presses: fillPresses(tendy, fill.view), drawnBy: fill.made }
       return heldPress(placed.name, shown === null ? { kind: "nothing" } : regionPresses(shownOn(tendy, shown.board), given.region, drawing), given, inputOf)
+    },
+    told: (tendy, region) => {
+      const placed = place(tendy)
+      if (placed.kind === "unknown") return { kind: "refused", answer: refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept here, so no page of its can send it words`) }
+      if (placed.kind === "ended") return { kind: "refused", answer: refused("gone", `${placed.name} has ended, so its pages send it nothing`) }
+      const fill = sent()
+        .filter((one) => one.tendy === tendy)
+        .flatMap((one) => one.part.draws)
+        .find((one) => one.region === region)
+      if (fill === undefined || fill.view.kind !== "page") return { kind: "refused", answer: refused("invalid", `${region} on ${placed.name}'s board holds no page now, so nothing in it can send ${placed.name} words`) }
+      const shown = fill.view.page
+      const kept = sent()
+        .filter((one) => one.tendy === tendy)
+        .flatMap((one) => one.part.pages)
+        .find((one) => one.page === shown)
+      if (kept === undefined || kept.body.kind !== "scripted" || !kept.body.tells) return { kind: "refused", answer: refused("denied", `page ${shown} in ${region} was not drawn to send ${placed.name} words, so nothing was sent`) }
+      return { kind: "page", page: shown }
     },
     read: (tendy, page) => {
       const placed = place(tendy)

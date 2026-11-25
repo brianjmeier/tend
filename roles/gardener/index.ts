@@ -14,7 +14,7 @@ const GARDENING = `You are the Tendy at the head of a garden. You oversee the wo
 
 export default defineRole({
   id: "gardener",
-  tools: ["messages.mail", "files.give", "board.page", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave"],
+  tools: ["messages.mail", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave"],
   listens: [],
   skills: [{ name: "gardening", description: "How the Tendy at the head of a garden works. Read it before your first action.", body: GARDENING }],
   settings: [],

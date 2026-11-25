@@ -183,6 +183,15 @@
       "why": "the lease ended"
     }
   },
+  "boards.tell": {
+    "kind": "refused",
+    "refusal": {
+      "kind": {
+        "kind": "denied"
+      },
+      "why": "page plan in canvas was not drawn to send Quiet Heron words, so nothing was sent"
+    }
+  },
   "boards.fields": [
     {
       "name": "lease",

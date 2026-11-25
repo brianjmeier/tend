@@ -781,7 +781,7 @@ describe("a garden's board", () => {
     const bodies = [{ tendy: BILLING, page: notes, revision: 1, body: { kind: "markdown" as const, markdown: "# Notes\n\nWe ship on Friday." } }]
     const paged = withView(gardenBoard(SAMPLE_SCENE, BILLING, startingBoard("garden").template), "canvas", {
       shape: "canvas",
-      view: { tendy: BILLING, drawn: { by: "Billing rewrite", maker: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, format: "markdown", revision: 1 } } },
+      view: { tendy: BILLING, drawn: { by: "Billing rewrite", maker: "Billing rewrite", drawing: { kind: "page", tendy: BILLING, page: notes, format: "markdown", revision: 1, on: { board: { kind: "tendy", tendy: BILLING }, region: "canvas" as never } } } },
     })
     const { view } = drawnWith(
       <CommentsGiven call={fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(bodies) }, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(bodies)} now={FIXTURE_NOW}>

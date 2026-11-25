@@ -280,7 +280,7 @@ describe("what a Tendy drew on its board", () => {
   test("a canvas shows the page its own Tendy paged into it by its format and revision, never its words, and a canvas nobody drew on stays empty", () => {
     const pages = [{ tendy: MOSS, page: NOTES, format: "markdown" as const, revision: 3 }]
     const moss = filled(drawnOn([paged(MOSS, CANVAS, NOTES)], pages), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "moss", maker: "moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 3 } } })
+    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "moss", maker: "moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 3, on: { board: opened(MOSS), region: RegionId.spelled("canvas") } } } })
     expect(viewOf(filled(drawnOn([], pages), opened(MOSS)), "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
   })
 
@@ -289,12 +289,12 @@ describe("what a Tendy drew on its board", () => {
     const moss = filled(others, opened(MOSS))
     expect(viewOf(moss, "canvas", "canvas").drawn).toBeNull()
     expect(pairedOf(moss, "plan").view).toBeNull()
-    expect(viewOf(filled(others, opened(REED)), "canvas", "canvas").drawn).toEqual({ by: "reed", maker: "reed", drawing: { kind: "page", tendy: REED, page: NOTES, format: "html", revision: 1 } })
+    expect(viewOf(filled(others, opened(REED)), "canvas", "canvas").drawn).toEqual({ by: "reed", maker: "reed", drawing: { kind: "page", tendy: REED, page: NOTES, format: "html", revision: 1, on: { board: opened(REED), region: RegionId.spelled("canvas") } } })
   })
 
   test("a drawing region shows a page its Tendy paged into it, by the page's format and revision", () => {
     const moss = filled(drawnOn([paged(MOSS, PLAN, NOTES)], [{ tendy: MOSS, page: NOTES, format: "markdown", revision: 7 }]), opened(MOSS))
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", maker: "moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 7 } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "moss", maker: "moss", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 7, on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
   test("a page drawn whose body the data does not hold is shown as missing, not as nothing", () => {

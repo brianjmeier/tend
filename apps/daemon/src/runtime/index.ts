@@ -47,7 +47,7 @@ import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src
 import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
-import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
+import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
 import { onceOf, startedAgain, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
@@ -86,6 +86,7 @@ export type RuntimeOptions = {
   readonly close: (by: Hand, ask: AskId, why: string, answeredElsewhere: string | null) => Promise<Answer>
   readonly draw: (tendy: TendyId, region: RegionId, view: View, made: Maker) => Promise<Answer>
   readonly pressHeld: (tendy: TendyId, sent: Sent, inputOf: InputOf) => PressHeld
+  readonly pageTell: (tendy: TendyId, region: RegionId, words: string) => Promise<Answer>
   readonly keepPressed: (tendy: TendyId, press: PressKept) => Promise<void>
   readonly say: (to: TendyId, words: string, pressed: Pressed) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody, made: Maker) => Promise<Answer>
@@ -110,6 +111,7 @@ export type Runtime = {
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   pressOn(board: Subject, sent: Sent, signal: AbortSignal | null): Promise<Answer>
+  tellOn(board: Subject, region: RegionId, words: string): Promise<Answer>
   fields(tool: string): readonly InputField[] | null
   run(call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   judge(tendy: TendyId, gated: Gated, signal: AbortSignal | null): Promise<GateAnswer>
@@ -182,7 +184,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, keepPressed, say, page, propose, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
+  const { world, machine, registry, lookup, admit, turns, safety, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, setting, mail, told, ask, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, board, code, comments, held, listened, automations, root, onMachine, give, owing } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -469,6 +471,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return drawer === null ? NOT_ITS_TENDY : draw(drawer.board, region, view, drawer.made)
     },
     page: async (tend, toolkit, region, id, body) => {
+      const wrong = pageRefusal(body, inputOf)
+      if (wrong !== null) return refused("invalid", wrong)
       const drawer = tend.caller.kind === "tendy" ? drawerOf(tend.caller, tend.madeBy, toolkit) : null
       return drawer === null ? NOT_ITS_TENDY : page(drawer.board, region, id, body, drawer.made)
     },
@@ -516,6 +520,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     await keepPressed(tendy, { pressed, ended })
     if (ended.kind === "ran") judged.pressed(tendy)
     return answer
+  }
+
+  const tellOn = async (board: Subject, region: RegionId, words: string): Promise<Answer> => {
+    const tendy = boardOf(board)
+    if (tendy === null) return refused("invalid", `a page sends words to the Tendy whose board it is on, and the ${board.kind} board ${board.kind === "home" ? "has no Home known to this daemon yet" : "holds none"}`)
+    return pageTell(tendy, region, words)
   }
 
   const judgeOwn = async (tendy: TendyId, gated: Gated, from: AbortSignal | null): Promise<GateAnswer> => {
@@ -637,6 +647,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       return called(personCaller(garden), call, input, { kind: "caller" }, signal)
     },
     pressOn,
+    tellOn,
     fields: (tool) => {
       const schema = inputOf(tool)
       return schema === null ? null : fieldsTaken(schema)

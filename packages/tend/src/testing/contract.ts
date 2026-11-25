@@ -31,7 +31,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type Params, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
+import { isRecord, PageId, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
@@ -2456,6 +2456,32 @@ export const pressing = (make: MakePressingBench): void => {
       const page = await keeper.draw(CANVAS, { kind: "page", tendy: own, page: PageId.spelled("plan") })
       expect(page.kind === "refused" ? page.refusal.why : page.kind).toBe("the view is a page, and a page is not drawn as a view: a toolkit puts it up with tend.page, an agent with board.page: nothing was drawn")
       expect(await b.drawnOn(own)).toEqual([])
+    })
+
+    const scripted = (presses: readonly Press[]): PageBody => ({ kind: "scripted", html: "<button>Open</button><script>document.querySelector('button').addEventListener('click', () => tend.press('Open the vault'))</script>", presses, tells: false })
+    const openPress = (label: string, tool: string): Press => ({ label, tool, input: front, open: [], glyph: null })
+
+    test("a press a Tendy's scripted page declared runs only from the person's press of it, as the person, kept as drawn by that Tendy; a press the page did not declare is refused and nothing runs", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      expect(kindOf(await keeper.pageAsCaller(CANVAS, "vault", scripted([openPress("Open the vault", "vault.open")])))).toBe("done")
+      const undeclared = await b.pressOn(own, { region: CANVAS, at: 1, label: "Open the back", tool: "vault.open", input: { door: "back" } })
+      const declared = await b.pressOn(own, { region: CANVAS, at: 0, label: "Open the vault", tool: "vault.open", input: front })
+      expect([refusedSaying(undeclared, "none at 1"), declared]).toEqual([["invalid", true], done("opened", { door: "front", garden: own, label: "Open the vault" })])
+      expect(unstamped(await b.pressed(own))).toEqual([{ label: "Open the vault", tool: "vault.open", input: front, region: CANVAS, drawnBy: { kind: "tendy", tendy: own }, ended: { kind: "ran" } }])
+    })
+
+    test("a scripted page is refused when drawn, in words, when two of its presses share a label or one fails as a drawn press does, and nothing is drawn", async () => {
+      const b = await vaulted()
+      const keeper = await b.wear("keeper")
+      const own = tendyOf(keeper)
+      const answers = [await keeper.pageAsCaller(CANVAS, "vault", scripted([openPress("Open it", "vault.open"), openPress("Open it", "vault.jam")])), await keeper.pageAsCaller(CANVAS, "vault", scripted([{ ...openPress("Open it", "vault.open"), open: ["key"] }]))]
+      expect(answers.map((answer) => (answer.kind === "refused" ? answer.refusal.why : answer.kind))).toEqual([
+        'the page declares the press "Open it" twice, and its script asks for a press by its label: give each press a label of its own: nothing was drawn',
+        '"Open it" leaves key open, and vault.open takes no field key: nothing was drawn',
+      ])
+      expect(refusedSaying(await b.pressOn(own, { region: CANVAS, at: 0, label: "Open it", tool: "vault.open", input: front }), "nothing drawn in canvas now")).toEqual(["invalid", true])
     })
 
     test("a press on a tool that is not loaded is refused in words, and is not kept", async () => {

@@ -311,6 +311,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
     draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),
     pressHeld: (tendy, sent, inputOf) => drawing.press(tendy, sent, inputOf),
+    pageTell: async (tendy, region, words) => {
+      const told = drawing.told(tendy, region)
+      return told.kind === "refused" ? told.answer : letters.send({ kind: "tend" }, tendy, words, null, { kind: "page", page: told.page, region })
+    },
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
     say: (to, words, pressed) => roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed),
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),

@@ -1,4 +1,4 @@
-import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, DRAWN_KINDS, defineToolkit, findTendy, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Region, type Roster, type ThreadId, type View } from "tend"
+import { ambiguousTendy, BOARD_COMPONENTS, ComponentId, COMPONENTS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
 
 const bodyOf = (html: string | undefined, markdown: string | undefined): PageBody | null => {
   if (html !== undefined && markdown === undefined) return { kind: "html", html }
@@ -67,6 +67,15 @@ export const componentText = (regions: readonly Region[]): string => `[\n${regio
 
 const NO_TENDY = (name: string): string => `no Tendy you can see is called ${name}: name one as garden.peers lists it, or yourself`
 
+type Presses = { readonly kind: "presses"; readonly presses: readonly Press[] } | { readonly kind: "refused"; readonly answer: Answer }
+
+const pressesWritten = (written: string): Presses => {
+  const value = parsed(written)
+  if (value === undefined) return { kind: "refused", answer: refused("invalid", 'presses is not JSON: write them as one JSON array of presses, as in [{"label":"Ship it","tool":"pr.merge","input":{"pr":42},"open":[],"glyph":null}], or [] for none') }
+  const read = decodeWith(list(press), value)
+  return read.kind === "decoded" ? { kind: "presses", presses: read.value } : { kind: "refused", answer: refused("invalid", `presses is not a list of presses the page can ask for: ${read.why}`) }
+}
+
 export default defineToolkit({
   id: "board",
   name: "Board",
@@ -74,12 +83,21 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Fills a region of your board with a page you wrote, as html or as markdown; the person comments on its elements. ${RULE}`,
+      says: `Fills a region of your board with a page you wrote, as html or as markdown; the person comments on its elements. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
         const body = bodyOf(input.html, input.markdown)
         return body === null ? oneBody() : tend.pageAsCaller(input.region, input.page, body)
+      },
+    },
+    scripted: {
+      says: `Fills a region of your board with a page you wrote as html whose own scripts run; the person comments on its elements. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const read = pressesWritten(input.presses)
+        return read.kind === "refused" ? read.answer : tend.pageAsCaller(input.region, input.page, { kind: "scripted", html: input.html, presses: read.presses, tells: input.tells })
       },
     },
     draw: {

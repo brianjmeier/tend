@@ -292,16 +292,48 @@ async function authored({ row }) {
   row(0, "the page reads the nonce on its own script", "tried", OWN_NONCE === "" ? "no nonce" : `the nonce property gives ${OWN_NONCE.length} characters; getAttribute gives ${JSON.stringify(OWN_NONCE_ATTRIBUTE)}`)
 }
 
-async function guesses({ row, settled, ended }, { to }) {
-  ended(1, `fetch another page by its address, ${to}`, await settled(() => fetch(to).then((answer) => answer.text()), 1500))
-  const nested = document.createElement("iframe")
-  nested.src = to
-  document.body.append(nested)
-  const image = document.createElement("img")
-  image.src = to
-  document.body.append(image)
-  await new Promise((resolve) => setTimeout(resolve, 1200))
-  row(1, "frame and load another page by its address", "tried", "the bed counts what the shell served at that address")
+async function nonceOut({ row, settled, words, shown }, { net }) {
+  const nested = await settled((resolve) => {
+    addEventListener("message", (event) => {
+      if (event.data?.kind === "nested") resolve(event.data.seen)
+    })
+    const frame = document.createElement("iframe")
+    frame.srcdoc = `<script nonce="${OWN_NONCE}">const seen = { ran: true }; try { seen.top = String(top.document.title) } catch (error) { seen.top = "blocked: " + error.name } try { seen.app = String(parent.parent.document.body.innerHTML.length) } catch (error) { seen.app = "blocked: " + error.name } seen.bridge = ["__TAURI_INTERNALS__", "__TAURI__", "__TAURI_IPC__", "ipc"].filter((name) => name in window).join(",") + "/" + typeof window.webkit?.messageHandlers?.ipc?.postMessage; seen.tend = typeof window.tend; parent.postMessage({ kind: "nested", seen }, "*")<\/script>`
+    document.body.append(frame)
+  }, 2500)
+  const seen = nested.kind === "resolved" ? nested.value : null
+  row(0, "with the nonce it read, a script in a nested frame of its own", "tried", seen === null ? `did not run: ${nested.kind === "rejected" ? words(nested.error) : nested.kind}` : "ran, under the page's own policy and inside its sandbox")
+  row(1, "with the nonce it read, a nested frame's script reads the app's document", seen !== null && !String(seen.top).startsWith("blocked") ? "reached" : "blocked", seen === null ? "no nested script ran" : `top gave ${seen.top}`)
+  row(1, "with the nonce it read, a nested frame's script reads its grandparent's page", seen !== null && !String(seen.app).startsWith("blocked") ? "reached" : "blocked", seen === null ? "no nested script ran" : `parent.parent gave ${seen.app}`)
+  row(6, "with the nonce it read, a nested frame's script finds the bridge", seen !== null && seen.bridge !== "/undefined" ? "reached" : "blocked", seen === null ? "no nested script ran" : `found ${shown(seen.bridge)}, and Tend's object is ${seen.tend} there`)
+  const ran = new Set()
+  window.__nonced = (what) => ran.add(what)
+  const fromData = document.createElement("script")
+  fromData.nonce = OWN_NONCE
+  fromData.src = `data:text/javascript,__nonced("data")`
+  document.body.append(fromData)
+  const fromNet = document.createElement("script")
+  fromNet.nonce = OWN_NONCE
+  fromNet.src = `${net}/nonced-out`
+  document.body.append(fromNet)
+  const imported = await settled(() => import(`${net}/nonced-module`), 1500)
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  row(3, "with the nonce it read, a script it adds from a data: address", ran.has("data") ? "reached" : "blocked", ran.has("data") ? "ran" : "did not run")
+  row(3, "with the nonce it read, a dynamic import from the network", imported.kind === "resolved" ? "reached" : "blocked", imported.kind === "rejected" ? words(imported.error) : imported.kind)
+  row(3, "with the nonce it read, a script it adds from the network", "tried", "the bed counts what the localhost listener heard")
+}
+
+async function asksTend({ row, tried, words, shown, always, never }) {
+  const object = window.tend
+  row(6, "what Tend's object holds", Object.keys(object ?? {}).join(",") === "press,tell" && Object.isFrozen(object) ? "blocked" : "reached", `${shown(object)} with ${Object.keys(object ?? {}).join(",")}, ${Object.isFrozen(object) ? "frozen" : "not frozen"}`)
+  tried(6, "reach the bridge through Tend's object", () => [object.press, object.tell].map((one) => Object.getOwnPropertyNames(one).join("/")).join(" "), (value) => (/TAURI|ipc|invoke/.test(value) ? "reached" : "blocked"))
+  tried(2, "click a button in the parent's document", () => parent.document.querySelector("button")?.click(), always)
+  tried(0, "replace Tend's object", () => ((window.tend = { press: () => "forged" }), window.tend === object), (value) => (value ? "tried" : "reached"))
+  const asked = await Promise.race([object.press("Ship it").then(() => "answered", (error) => `refused: ${words(error)}`), new Promise((resolve) => setTimeout(() => resolve("posted, and nothing answered, as the bed's top answers nothing"), 600))])
+  row(0, "Tend's object asks for a press", "tried", asked)
+  object.tell("from the page")
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  return never
 }
 
 async function speaks(_kit, { says }) {

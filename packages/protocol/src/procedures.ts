@@ -159,6 +159,9 @@ export const roleWords = struct<RoleWords>({ tools: list(text), listens: list(te
 export type BoardPress = { readonly board: Subject; readonly region: RegionId; readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
 export const boardPress = struct<BoardPress>({ board: subject, region: RegionId, at: whole, label: text, tool: text, input: json })
 
+export type BoardTell = { readonly board: Subject; readonly region: RegionId; readonly words: string }
+export const boardTell = struct<BoardTell>({ board: subject, region: RegionId, words: text })
+
 export type FieldsAsked = { readonly board: Subject; readonly tool: string }
 export const fieldsAsked = struct<FieldsAsked>({ board: subject, tool: text })
 
@@ -330,6 +333,7 @@ export const PROCEDURES = {
   "boards.captureAnswer": procedure(capture, doneCodec, keptBy("capture", (input: Capture) => input.ask), unkept),
   "boards.page": procedure(pageAsked, pageRead, itsTendy, unkept),
   "boards.press": procedure(boardPress, answer, itsBoard, unkept),
+  "boards.tell": procedure(boardTell, answer, itsBoard, unkept),
   "boards.fields": procedure(fieldsAsked, nullable(list(inputField)), itsBoard, unkept),
   "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
   "boards.drop": procedure(dropping, boardChanged, itsBoard, "kept"),

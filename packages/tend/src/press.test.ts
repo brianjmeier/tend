@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { RegionId, TendyId, type Json, type Maker, type Press, type View } from "../../protocol/src/index"
+import { pressesOf, RegionId, TendyId, type Json, type Maker, type Press, type View } from "../../protocol/src/index"
 import { done, queued, refused } from "./answers"
 import { drawnPresses, fieldsTaken, heldPress, pressEndedOf, type PressHeld, type Sent } from "./press"
 import type { ToolInputSchema } from "./tool-schema"
@@ -25,7 +25,7 @@ const drawn = (press: Press): View => ({ kind: "stack", items: [{ kind: "prose",
 
 const sent = (input: Json): Sent => ({ region: PLAN, at: 0, label: "Merge", tool: "pr.merge", input })
 
-const held = (press: Press, input: Json): PressHeld => heldPress("dusk otter", drawnPresses({ view: drawn(press), drawnBy: DRAWER }), sent(input), inputOf)
+const held = (press: Press, input: Json): PressHeld => heldPress("dusk otter", drawnPresses({ presses: pressesOf(drawn(press)), drawnBy: DRAWER }), sent(input), inputOf)
 
 const why = (answer: PressHeld): string => (answer.kind === "refused" && answer.answer.kind === "refused" ? answer.answer.refusal.why : `held ${JSON.stringify(answer)}`)
 
@@ -54,7 +54,7 @@ describe("a press with inputs its drawer left open", () => {
 
   test("is refused when its tool is not loaded, since nothing says what the open fields take", () => {
     const ghost: Press = { label: "Merge", tool: "ghost.merge", input: { pr: 1 }, open: ["method"], glyph: null }
-    const answer = heldPress("dusk otter", drawnPresses({ view: drawn(ghost), drawnBy: DRAWER }), { region: PLAN, at: 0, label: "Merge", tool: "ghost.merge", input: { pr: 1, method: "squash" } }, inputOf)
+    const answer = heldPress("dusk otter", drawnPresses({ presses: pressesOf(drawn(ghost)), drawnBy: DRAWER }), { region: PLAN, at: 0, label: "Merge", tool: "ghost.merge", input: { pr: 1, method: "squash" } }, inputOf)
     expect(why(answer)).toContain("no tool ghost.merge is loaded here")
   })
 

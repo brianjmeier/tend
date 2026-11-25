@@ -52,6 +52,7 @@ import {
   type TendyResult,
   type Thread,
   type View,
+  pressesOf,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
 import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
@@ -97,7 +98,7 @@ import { boardRefusal, componentCatalogue, startedBoard, startRefusal, toolkitSo
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pressEndedOf, regionPresses, regionRefusal, type Drawing, type InputOf, type Sent } from "../press"
+import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
 
@@ -330,6 +331,7 @@ export const garden = (planted: Planted): Garden => {
   const showings = new Map<string, object>()
   const inFlight = new Map<object, Promise<void>>()
   const kept = emptyRecord()
+  const fills = new Map<string, Drawing>()
   const boards = new Map<TendyId, GardenBoard>()
   const keyed = new Map<string, StartedOnce>()
   const sends = new Map<string, Answer>()
@@ -795,14 +797,18 @@ export const garden = (planted: Planted): Garden => {
       const offBoard = regionRefusal(entryOf(drawer.board).name, boardOf(drawer.board), region)
       if (offBoard !== null) return refused("invalid", offBoard)
       kept.draws.push({ by: tend.caller.who, on: drawer.board, region, view, made: drawer.made })
+      fills.set(`${drawer.board}\u0000${region}`, { presses: pressesOf(view), drawnBy: drawer.made })
       return done("drawn", region)
     },
     page: async (tend, toolkit, region, page, body) => {
+      const wrong = pageRefusal(body, inputAt)
+      if (wrong !== null) return refused("invalid", wrong)
       const drawer = tend.caller.kind === "tendy" ? drawerOf(tend.caller, tend.madeBy, toolkit) : null
       if (drawer === null) return refused("denied", DRAWN_BY_ITS_TENDY)
       const offBoard = regionRefusal(entryOf(drawer.board).name, boardOf(drawer.board), region)
       if (offBoard !== null) return refused("invalid", offBoard)
       kept.pages.push({ by: tend.caller.who, region, page, body, made: drawer.made })
+      fills.set(`${drawer.board}\u0000${region}`, { presses: pagePresses(body), drawnBy: drawer.made })
       return doneAll({ drawn: page, region })
     },
     propose: async (tend, edit) => {
@@ -922,10 +928,7 @@ export const garden = (planted: Planted): Garden => {
     return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(NEVER_BROKEN), [], null, machineOf(garden))).tend
   }
 
-  const drawnIn = (tendy: TendyId, region: RegionId): Drawing => {
-    const last = kept.draws.filter((one) => one.on === tendy && one.region === region).at(-1)
-    return last === undefined ? null : { view: last.view, drawnBy: last.made }
-  }
+  const drawnIn = (tendy: TendyId, region: RegionId): Drawing => fills.get(`${tendy}\u0000${region}`) ?? null
 
   const everyoneRead = (name: string): SourceRead | null => {
     const value = published.get(name)

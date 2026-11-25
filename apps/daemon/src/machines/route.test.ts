@@ -613,7 +613,7 @@ describe("with the link down, what each entry of the table says", () => {
     if (read.kind !== "read") return read.kind === "refused" ? read.error : read.kind
     return (read.answer as { readonly refusal?: { readonly kind: { readonly kind: string } } }).refusal?.kind.kind ?? "answered"
   }
-  const ON_A_TENDY: Readonly<Record<string, object>> = { "boards.propose": { board: { kind: "tendy", tendy: FAR } }, "boards.drop": { board: { kind: "tendy", tendy: FAR } }, "boards.discard": { board: { kind: "tendy", tendy: FAR } }, "boards.lock": { board: { kind: "tendy", tendy: FAR } }, "boards.press": { board: { kind: "tendy", tendy: FAR } } }
+  const ON_A_TENDY: Readonly<Record<string, object>> = { "boards.propose": { board: { kind: "tendy", tendy: FAR } }, "boards.drop": { board: { kind: "tendy", tendy: FAR } }, "boards.discard": { board: { kind: "tendy", tendy: FAR } }, "boards.lock": { board: { kind: "tendy", tendy: FAR } }, "boards.press": { board: { kind: "tendy", tendy: FAR } }, "boards.tell": { board: { kind: "tendy", tendy: FAR } } }
 
   test("every entry that says kept, about a Tendy on a machine whose link is down, answers that it waits and is on the list; every entry that says refused is refused in the machine's words and is not", async () => {
     const fixtures = JSON.parse(await Bun.file(new URL("../../../../packages/protocol/fixtures/procedure-inputs.json", import.meta.url)).text()) as Record<string, Record<string, unknown>>

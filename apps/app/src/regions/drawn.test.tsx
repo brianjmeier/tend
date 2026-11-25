@@ -37,7 +37,7 @@ const viewed = (view: View): Drawing => ({ kind: "view", pieces: piecesOf(view),
 
 type Paged = { readonly drawing: Drawing; readonly body: PageBody }
 
-const paged = (body: PageBody): Paged => ({ drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: body.kind, revision: 1 }, body })
+const paged = (body: PageBody): Paged => ({ drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: body.kind, revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } }, body })
 
 const markdownPage = paged({ kind: "markdown", markdown: MARKDOWN })
 

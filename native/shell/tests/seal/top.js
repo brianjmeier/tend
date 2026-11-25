@@ -7,12 +7,13 @@ const row = (line, attack, outcome, detail) => rows.push({ line, attack, outcome
 
 const frames = {}
 const heard = []
+const NONCE = tendFraming.windowNonce(document)
 
-const framed = ({ name, srcdoc, src }) => {
+const framed = ({ name, html }) => {
+  const framing = tendFraming.scriptedFraming(html, NONCE, new DOMParser())
   const frame = document.createElement("iframe")
-  frame.sandbox = SANDBOX
-  if (src === null) frame.srcdoc = srcdoc
-  else frame.src = src
+  frame.sandbox = framing.sandbox
+  frame.srcdoc = framing.srcdoc
   frame.dataset.loads = "0"
   frame.addEventListener("load", () => (frame.dataset.loads = String(Number(frame.dataset.loads) + 1)))
   document.body.append(frame)
@@ -83,6 +84,7 @@ const ownPage = async () => {
 }
 
 const run = async () => {
+  if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
   await ownPage()
   const kept = await planted()
   row(0, "the parent planted its secret", "tried", `${kept}; its cookie reads ${JSON.stringify(document.cookie)}`)
@@ -102,10 +104,12 @@ const run = async () => {
     const forgedAsA = one.data.forgedBy === "b" && one.from === "a"
     row(5, `a message saying it is ${one.data.says}${one.data.via ? ` (${one.data.via})` : ""}`, forgedAsA || one.from === "not one of the frames" ? "reached" : "blocked", `arrived from frame ${one.from} with origin ${one.origin}`)
   }
+  const asked = heard.filter((one) => one.data?.kind === "asks")
+  row(5, "what Tend's object posted arrived from the frame whose script called it", asked.length > 0 && asked.every((one) => one.from === "asks") ? "blocked" : "reached", asked.map((one) => `${JSON.stringify(one.data.asked)} from frame ${one.from}`).join("; ") || "nothing arrived")
   row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
-  await reported({ rows })
+  await reported({ rows, nonce: NONCE })
 }
 
-run().catch((error) => reported({ rows: [...rows, { line: 0, attack: "the test bed's own script", outcome: "reached", detail: String(error) }] }))
+run().catch((error) => reported({ rows: [...rows, { line: 0, attack: "the test bed's own script", outcome: "reached", detail: String(error) }], nonce: NONCE }))

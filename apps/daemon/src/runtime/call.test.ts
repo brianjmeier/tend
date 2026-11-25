@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { AskId, GARDENER, PageId, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
+import { AskId, GARDENER, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -362,7 +362,8 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`draw ${tendy} ${region} ${view.kind} by ${makerWords(made)}`)
       return done("drawn", region)
     },
-    pressHeld: (tendy, sent, inputOf) => heldPress(tendy, drawnPresses(c.drawn === null ? null : { view: c.drawn, drawnBy: { kind: "unknown" } }), sent, inputOf),
+    pressHeld: (tendy, sent, inputOf) => heldPress(tendy, drawnPresses(c.drawn === null ? null : { presses: pressesOf(c.drawn), drawnBy: { kind: "unknown" } }), sent, inputOf),
+    pageTell: async () => refused("unreachable", "no page sends words in this test"),
     keepPressed: async () => undefined,
     say: async (to, words, pressed) => {
       c.events.push(`said ${to} ${words} pressed as ${pressed.label}`)

@@ -214,13 +214,16 @@ export const pressesOf = (drawn: View): readonly Press[] => {
   return []
 }
 
-export type PageBody = { readonly kind: "html"; readonly html: string } | { readonly kind: "markdown"; readonly markdown: string }
+export type PageBody =
+  | { readonly kind: "html"; readonly html: string }
+  | { readonly kind: "markdown"; readonly markdown: string }
+  | { readonly kind: "scripted"; readonly html: string; readonly presses: readonly Press[]; readonly tells: boolean }
 
-export const pageBody = union<PageBody>({ html: { html: text }, markdown: { markdown: text } })
+export const pageBody = union<PageBody>({ html: { html: text }, markdown: { markdown: text }, scripted: { html: text, presses: list(press), tells: flag } })
 
 export type PageFormat = PageBody["kind"]
 
-export const pageFormat = words<PageFormat>(["html", "markdown"])
+export const pageFormat = words<PageFormat>(["html", "markdown", "scripted"])
 
 export type Fill = { readonly kind: "view"; readonly view: View } | { readonly kind: "page"; readonly page: PageId; readonly body: PageBody }
 

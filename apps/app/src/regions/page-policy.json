@@ -1,4 +1,0 @@
-{
-  "policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
-  "base": "<base target=\"_blank\">"
-}

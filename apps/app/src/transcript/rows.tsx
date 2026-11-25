@@ -179,6 +179,14 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
           <Markdown text={about.reply} drawnIn="row" />
         </FoldedTurn>
       )
+    case "page":
+      return (
+        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[about.page]} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
+          <p className="my-1 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]" data-letter-page="">
+            {words}
+          </p>
+        </FoldedTurn>
+      )
   }
 }
 

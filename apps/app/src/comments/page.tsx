@@ -313,7 +313,7 @@ export function CommentablePage({
   const turnOn = (): void => {
     if (!comments) return
     setMode(true)
-    if (body.kind === "html") onWhole()
+    if (body.kind !== "markdown") onWhole()
   }
   const turnOff = (): void => {
     setMode(false)
@@ -394,7 +394,7 @@ export function CommentablePage({
   )
 
   const overFrame =
-    body.kind === "html" ? (
+    body.kind !== "markdown" ? (
       <div className="flex-none" onKeyDown={onArrows}>
         {whole}
         <Spot spot={WHOLE} spots={spots} />
@@ -411,7 +411,7 @@ export function CommentablePage({
           {overFrame}
         </>,
       )}
-      {body.kind === "html" ? (
+      {body.kind !== "markdown" ? (
         frame
       ) : (
         <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: foot }} onKeyDown={onArrows}>

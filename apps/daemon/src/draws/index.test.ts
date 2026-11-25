@@ -453,3 +453,31 @@ const keptTwoCanvases = async (): Promise<Bench> => {
   await keepBoard(bench, FERN, boardOf([region("canvas", 1, "garden.canvas"), region("plan", 2, "garden.drawing")]))
   return bench
 }
+
+describe("what a page's script may send its Tendy", () => {
+  const scripted = (tells: boolean): PageBody => ({ kind: "scripted", html: "<p>Pick one</p>", presses: [], tells })
+
+  test("a region holding a scripted page drawn to send words names that page, and nothing else does: no page, a view, an html page, a page drawn without words, another Tendy's region", async () => {
+    const bench = await opened()
+    const told = () => [bench.draws.told(FERN, CANVAS), bench.draws.told(MOSS, CANVAS)].map((one) => (one.kind === "page" ? one.page : why(one.answer)))
+    const empty = told()
+    await bench.draws.draw(FERN, CANVAS, prose("one"), byTendy(FERN))
+    const view = told()
+    await bench.draws.page(FERN, CANVAS, NOTES, { kind: "html", html: "<p>x</p>" }, byTendy(FERN))
+    const html = told()
+    await bench.draws.page(FERN, CANVAS, NOTES, scripted(false), byTendy(FERN))
+    const silent = told()
+    await bench.draws.page(FERN, CANVAS, NOTES, scripted(true), byTendy(FERN))
+    const telling = told()
+    const none = "canvas on fern's board holds no page now, so nothing in it can send fern words"
+    const moss = "canvas on moss's board holds no page now, so nothing in it can send moss words"
+    const unsent = "page notes in canvas was not drawn to send fern words, so nothing was sent"
+    expect([empty, view, html, silent, telling]).toEqual([
+      [none, moss],
+      [none, moss],
+      [unsent, moss],
+      [unsent, moss],
+      [NOTES, moss],
+    ])
+  })
+})

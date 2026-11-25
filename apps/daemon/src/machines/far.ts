@@ -15,10 +15,15 @@ const failed = (why: string): Answered => Promise.resolve({ kind: "failed", why 
 
 export const callerOf = (by: Hand): Caller => (by.kind === "person" ? { kind: "app" } : { kind: "runtime", hand: by })
 
-const PRESS = "boards.press"
+const RELAYED_ONLY: Readonly<Record<string, (from: MachineId) => string>> = {
+  "boards.press": (from) => `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed`,
+  "boards.tell": (from) => `${from} sent a page's words in the person's hand, and a page sends its words only from the window that shows it, relayed by the machine the person sits at: nothing was sent`,
+}
 
-const unrelayed = (by: Hand, procedure: string, from: MachineId): string | null =>
-  by.kind === "person" && procedure === PRESS && from !== DIALING_MACHINE ? `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed` : null
+const unrelayed = (by: Hand, procedure: string, from: MachineId): string | null => {
+  const words = Object.hasOwn(RELAYED_ONLY, procedure) ? RELAYED_ONLY[procedure] : undefined
+  return by.kind === "person" && words !== undefined && from !== DIALING_MACHINE ? words(from) : null
+}
 
 export type RunsOn = (tendy: TendyId) => readonly MachineId[]
 

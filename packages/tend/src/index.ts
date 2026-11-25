@@ -59,7 +59,7 @@ export type {
   Weighed,
   Words,
 } from "./ports"
-export { BOARD_COMPONENTS, closest, ComponentId, COMPONENTS, own, onWords, decodeWith, decodedOr, dict, DRAWN_KINDS, flag, isRecord, json, kindRefusal, list, nullable, real, struct, text, decodeView, PRESS_LABEL_CHARS, unreadIn, unseenEscaped, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
+export { BOARD_COMPONENTS, closest, ComponentId, COMPONENTS, own, onWords, decodeWith, decodedOr, dict, DRAWN_KINDS, flag, isRecord, json, kindRefusal, list, nullable, PAGE_TOLD, press, real, struct, text, decodeView, PRESS_LABEL_CHARS, unreadIn, unseenEscaped, VIEW_DEPTH, viewTooDeep, whole, words } from "../../protocol/src/index"
 export type {
   Answer,
   Answered,
@@ -80,6 +80,7 @@ export type {
   Hand,
   Json,
   PageBody,
+  Press,
   Refusal,
   RefusalKind,
   ResultId,

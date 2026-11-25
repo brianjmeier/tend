@@ -507,6 +507,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     close: (by, ask, why, answeredElsewhere) => asks.close(by, ask, why, answeredElsewhere),
     draw: (tendy, region, view, made) => drawing.draw(tendy, region, view, made),
     pressHeld: (tendy, sent, inputOf) => drawing.press(tendy, sent, inputOf),
+    pageTell: async (tendy, region, words) => {
+      const told = drawing.told(tendy, region)
+      return told.kind === "refused" ? told.answer : letters.send(TEND, tendy, words, null, { kind: "page", page: told.page, region })
+    },
     keepPressed: (tendy, pressed) => roster.keepPressed(tendy, pressed),
     say: async (to, words, pressed) => (roster.known(to) ? roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed) : refused("unreachable", pressElsewhereWords(to))),
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
@@ -733,6 +737,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.discard", "app", (input) => layouts.discard(input.board)),
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),
+      procedure("boards.tell", "app", (input) => running.tellOn(input.board, input.region, input.words)),
       procedure("boards.fields", "app", async (input) => running.fields(input.tool)),
       reading("boards.page", "app", async (input) => {
         const held = drawing.read(input.tendy, input.page)

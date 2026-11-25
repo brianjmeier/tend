@@ -12,7 +12,7 @@ const MINUTE = 60_000
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all" })
 
-const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"]), role("blind", [])] })
+const planted = () => garden({ toolkits: [board], roles: [role("drawer", ["board.page", "board.scripted", "board.draw", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"]), role("blind", [])] })
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
 
@@ -64,7 +64,37 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "show", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "scripted", "show", "threads"])
+  })
+})
+
+describe("board.scripted", () => {
+  const html = "<button>Ship</button><script>document.querySelector('button').addEventListener('click', () => tend.press('Merge'))</script>"
+  const merge = { label: "Merge", tool: "board.threads", input: {}, open: [], glyph: null }
+
+  test("fills a region with a page whose scripts run, kept with the presses its script may ask for and whether it may send words", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const answer = await drawer.call("board.scripted", { region: "canvas", page: "plan", html, presses: JSON.stringify([merge]), tells: true })
+    expect(answer).toEqual(doneAll({ drawn: "plan", region: "canvas" }))
+    expect(g.record().pages).toEqual([{ by: drawer.caller.who, region: "canvas", page: "plan", body: { kind: "scripted", html, presses: [merge], tells: true }, made: { kind: "tendy", tendy: tendyOf(drawer.caller.who) } }] as never)
+  })
+
+  test("presses that are not JSON, or not a list of presses, are refused in words and nothing is drawn", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const answers = [await drawer.call("board.scripted", { region: "canvas", page: "plan", html, presses: "[{", tells: false }), await drawer.call("board.scripted", { region: "canvas", page: "plan", html, presses: JSON.stringify([{ label: "Merge" }]), tells: false })]
+    expect(answers.map((answer) => [kindOf(answer), whyOf(answer).split(":")[0]])).toEqual([
+      ["invalid", "presses is not JSON"],
+      ["invalid", "presses is not a list of presses the page can ask for"],
+    ])
+    expect(g.record().pages).toEqual([])
+  })
+
+  test("tells the agent what runs in the page, what is refused, and the two ways it reaches out, from the contract the app reads", () => {
+    const says = board.tools.scripted.says
+    expect([says.includes("addEventListener"), says.includes("tend.press(label)"), says.includes("tend.tell(words)"), says.includes("never as the person's")]).toEqual([true, true, true, true])
+    expect(board.tools.page.says).toContain("Its scripts do not run: a page whose scripts run is drawn with board.scripted.")
   })
 })
 

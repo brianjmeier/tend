@@ -58,6 +58,10 @@ const socket: readonly Handler[] = [
     ran.push({ name: "boards.press", as, input })
     return done("pressed", input.tool)
   }),
+  procedure("boards.tell", "app", async (input, as) => {
+    ran.push({ name: "boards.tell", as, input })
+    return done("sent", input.region)
+  }),
   reading("tools.call", "tendy", async (input, as) => {
     ran.push({ name: "tools.call", as, input })
     return { kind: "read", answer: done("called", "here") }
@@ -135,6 +139,17 @@ describe("a procedure forwarded over the link", () => {
       { kind: "answered", value: { kind: "read", answer: done("pressed", "notes.send") } },
     ])
     expect(ran.map((one) => [one.name, one.as])).toEqual([["boards.press", { kind: "app" }]])
+  })
+
+  test("a page's words in the person's hand are believed only as the relay of a window's call, like a press: from any other machine nothing is sent", async () => {
+    ran.length = 0
+    const tell = { board: { kind: "tendy", tendy: "t-ash" }, region: "canvas", words: "picked the second" }
+    const from = (sender: MachineId) => served(nobodyClaims).call("c-1", { kind: "person" }, "boards.tell", tell, new AbortController().signal, sender, LISTED)
+    expect([await from(devbox), await from(home)]).toEqual([
+      { kind: "failed", why: "devbox sent a page's words in the person's hand, and a page sends its words only from the window that shows it, relayed by the machine the person sits at: nothing was sent" },
+      { kind: "answered", value: { kind: "read", answer: done("sent", "canvas") } },
+    ])
+    expect(ran.map((one) => [one.name, one.as])).toEqual([["boards.tell", { kind: "app" }]])
   })
 
   test("one the daemon does not serve is refused in words, and nothing runs", async () => {

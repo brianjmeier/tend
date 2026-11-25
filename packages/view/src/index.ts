@@ -195,7 +195,7 @@ export type ListView = { readonly from: string; readonly items: readonly ListIte
 
 export type Drawing =
   | { readonly kind: "view"; readonly pieces: readonly Piece[]; readonly on: PressedOn }
-  | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number }
+  | { readonly kind: "page"; readonly tendy: TendyId; readonly page: PageId; readonly format: PageFormat; readonly revision: number; readonly on: PressedOn }
   | { readonly kind: "unheld"; readonly page: PageId }
 
 export type DrawingView = { readonly by: string; readonly maker: string | null; readonly drawing: Drawing }

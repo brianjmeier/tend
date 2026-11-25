@@ -101,6 +101,13 @@
       "database": "db-3"
     }
   },
+  "boards.tell": {
+    "board": {
+      "kind": "home"
+    },
+    "region": "canvas",
+    "words": "The person picked the second layout"
+  },
   "boards.fields": {
     "board": {
       "kind": "home"

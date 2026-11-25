@@ -1,6 +1,6 @@
 import { at, list, nullable, real, struct, text, union, type At } from "./decode"
 import { hand, type Hand } from "./answer"
-import { PageId, TendyId, ThreadId } from "./ids"
+import { PageId, RegionId, TendyId, ThreadId } from "./ids"
 import type { PageBody } from "./view"
 
 export type Point = { readonly x: number; readonly y: number }
@@ -68,8 +68,9 @@ export type MailAbout =
   | { readonly kind: "nothing" }
   | { readonly kind: "comments"; readonly threads: readonly ThreadAbout[] }
   | { readonly kind: "reply"; readonly thread: ThreadAbout; readonly reply: string }
+  | { readonly kind: "page"; readonly page: PageId; readonly region: RegionId }
 
-export const mailAbout = union<MailAbout>({ nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text } })
+export const mailAbout = union<MailAbout>({ nothing: {}, comments: { threads: list(threadAbout) }, reply: { thread: threadAbout, reply: text }, page: { page: PageId, region: RegionId } })
 
 export const ABOUT_NOTHING: MailAbout = { kind: "nothing" }
 

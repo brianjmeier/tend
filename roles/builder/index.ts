@@ -95,6 +95,7 @@ export default defineRole({
     "tendy.proposeName",
     "tickets.rows",
     "board.page",
+    "board.scripted",
     "board.threads",
     "board.reply",
     "board.resolve",

@@ -139,6 +139,18 @@ describe("a letter with a reply", () => {
   })
 })
 
+describe("a letter a page's script wrote", () => {
+  const told: TranscriptRow = { kind: "mail", from: { kind: "tend" }, words: "The person picked the second layout", about: { kind: "page", page: PLAN, region: "canvas" as never } }
+
+  test("folds to the page whose script wrote it, never to the person, and opened shows its words as words", () => {
+    const { places } = placesSeeing([PLAN])
+    const view = held(<Entry n={0} row={told} nameOf={nameOf} edit={null} />, places)
+    expect(headings(view.container)).toEqual(["Written by the script of the pageplanThe person picked the second layout"])
+    fireEvent.click(view.getByRole("button", { name: /Written by the script of the page/ }))
+    expect([view.container.querySelector("[data-letter-page]")?.textContent, view.container.querySelector("[data-turn='person']")]).toEqual(["The person picked the second layout", null])
+  })
+})
+
 const queuedLetter = (key: string, words: string, about: MailAbout, onSteer: (() => void) | null): Mine => ({ kind: "letter", key, from: { kind: "tendy", tendy: FERN }, words, about, onSteer })
 
 const queuedWords = (key: string, words: string): Mine => ({ kind: "words", key, words, carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: () => {}, onTakeBack: () => {} } })

@@ -46,7 +46,7 @@ import { PageFetched, type PageBar, type PageDrawing } from "../pages/shown"
 import { Acting } from "./acting"
 import { DrawnPieces, PressCard } from "./press"
 import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type Folds, type ListedLine } from "./lines"
-import pagePolicy from "./page-policy.json"
+import { PageFrame } from "./page-frame"
 
 const useAct = () => useContext(Acting)
 
@@ -798,16 +798,19 @@ function Holds({ title, view }: { readonly title: string | null; readonly view: 
   )
 }
 
-const PAGE_POLICY = `<meta http-equiv="Content-Security-Policy" content="${pagePolicy.policy}">${pagePolicy.base}`
-
-const framed = (maker: string | null, page: string, html: string): ReactNode => (
-  <iframe title={maker === null ? page : `${page}, by ${maker}`} sandbox="" srcDoc={`${PAGE_POLICY}${html}`} className="block min-h-[160px] w-full flex-1 border-0" />
-)
-
 function PageShown({ maker, drawing, bar }: { readonly maker: string | null; readonly drawing: PageDrawing; readonly bar: PageBar }) {
   return (
     <PageFetched drawing={drawing} bar={bar}>
-      {(body, above) => <CommentablePage tendy={drawing.tendy} page={drawing.page} body={body} bar={bar} above={above} frame={body.kind === "html" ? framed(maker, drawing.page, body.html) : null} />}
+      {(body, above) => (
+        <CommentablePage
+          tendy={drawing.tendy}
+          page={drawing.page}
+          body={body}
+          bar={bar}
+          above={above}
+          frame={body.kind === "markdown" ? null : <PageFrame title={maker === null ? drawing.page : `${drawing.page}, by ${maker}`} body={body} on={drawing.on} tendyName={maker ?? "its Tendy"} />}
+        />
+      )}
     </PageFetched>
   )
 }
@@ -897,7 +900,7 @@ function Canvas({ view }: { readonly view: CanvasView }) {
       </div>
     )
   const drawing = drawn.drawing
-  if (drawing.kind === "page" && drawing.format === "html")
+  if (drawing.kind === "page" && drawing.format !== "markdown")
     return (
       <div className="relative flex min-h-[420px] flex-1 in-data-[arranged=list]:min-h-0 flex-col" data-canvas={view.tendy}>
         <PageShown maker={drawn.maker} drawing={drawing} bar={(end, under) => <div className="px-4 pt-2">{pageBar(end, under)}</div>} />
