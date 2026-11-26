@@ -1,14 +1,13 @@
 import { z } from "zod/v4"
 
-import { lines, part, words } from "../../part"
+import { holdsOnly, lines, part, words } from "../../part"
 import { Column } from "../column/column"
 import { SIGNED } from "./board.signature"
 
 export const Board = part({
   name: "Board",
   description: "Columns side by side, each holding whatever is put in it. Stacks them when narrow.",
-  props: z.object({ name: words, children: z.array(Column.ref) }),
-  holds: [Column.name],
+  props: z.object({ name: words, children: holdsOnly(Column) }),
   signed: SIGNED,
   sample: {
     text: lines(

@@ -13,7 +13,11 @@ import { Stack } from "./parts/stack/stack"
 import { Text } from "./parts/text/text"
 import { Title } from "./parts/title/title"
 
-export const KIT: readonly Part[] = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column]
+const PARTS = [Stack, Section, Card, Title, Label, Text, Press, Badge, Board, Column] as const
+
+export type PartName = (typeof PARTS)[number]["name"]
+
+export const KIT: readonly Part[] = PARTS
 
 export const KIT_ROOT = Stack.name
 

@@ -7,7 +7,6 @@ export const Text = part({
   name: "Text",
   description: "A paragraph.",
   props: z.object({ words }),
-  holds: "none",
   signed: SIGNED,
   sample: { text: 'root = Text("A Tendy works in its garden and says what it needs.")', narrow: false },
 })

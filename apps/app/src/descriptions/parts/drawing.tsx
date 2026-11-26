@@ -9,8 +9,8 @@ import { cx } from "../../kit/icons"
 
 type Drawing<S extends z.ZodObject> = ComponentType<{ readonly props: z.infer<S>; readonly held: (children: readonly unknown[]) => ReactNode }>
 
-export const drawn = <S extends z.ZodObject>(part: Part<S>, Draw: Drawing<S>) =>
-  defineComponent({
+export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: Drawing<S>) => ({
+  ...defineComponent({
     name: part.name,
     description: part.description,
     props: part.props,
@@ -22,7 +22,9 @@ export const drawn = <S extends z.ZodObject>(part: Part<S>, Draw: Drawing<S>) =>
       }
       return <Draw props={props} held={held} />
     },
-  })
+  }),
+  name: part.name,
+})
 
 export const LAID_OUT: Readonly<Record<(typeof LAYOUTS)[number], string>> = {
   stack: "flex min-w-0 flex-col gap-3",
