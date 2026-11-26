@@ -86,11 +86,12 @@ function ExecutableField({ drawn, on, kind }: { readonly drawn: Drawn; readonly 
   const value = textIn(valueAt(drawn.item, drawn.field.path))
   const offered = executableOffersOf(on, kind, value)
   const fill = filledPathOf(on, kind, value)
-  const filled = useRef("")
   const asked = `${on.machine}\n${textIn(kind)}`
+  const last = useRef({ asked, filled: false })
   useEffect(() => {
-    if (fill === null || filled.current === asked) return
-    filled.current = asked
+    if (last.current.asked !== asked) last.current = { asked, filled: false }
+    if (fill === null || last.current.filled) return
+    last.current = { asked, filled: true }
     drawn.onChoose(fill)
   })
   return (

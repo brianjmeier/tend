@@ -245,6 +245,19 @@ describe("Settings › Programs", () => {
     expect(name.value).toBe("mine")
   })
 
+  test("the path follows the kind: emptied for a kind not found on the machine, and filled again when the found kind is chosen again", async () => {
+    const shown = daemon({ programs: [], ladders: [] }, NOBODY)
+    await adding(shown)
+    await pick("Machine", "Home's machine")
+    await pick("Kind", "Claude Code")
+    const path = within(form()).getByRole("textbox", { name: "Path" }) as HTMLInputElement
+    await waitFor(() => expect(path.value).toBe("/opt/claude"))
+    await pick("Kind", "Codex")
+    expect(path.value).toBe("")
+    await pick("Kind", "Claude Code")
+    await waitFor(() => expect(path.value).toBe("/opt/claude"))
+  })
+
   test("a name that is not one word is said in plain words as it is typed, and nothing is sent", async () => {
     const shown = daemon({ programs: [], ladders: [] }, NOBODY)
     await adding(shown)
